@@ -337,3 +337,67 @@ async fn pages_can_sit_below_others_and_leave_a_redirect_when_they_move() {
         refused.text
     );
 }
+
+#[tokio::test]
+async fn a_kit_brings_the_pages_that_show_its_items() {
+    let desk = Desk::new().await;
+    let kit = json!({ "name": "Posts", "kit": "posts", "related": true, "pages": true });
+    let made = desk.owner.post("/sites/s/collections", kit).await;
+    let posts = made.expect(201).json();
+    let template = posts["template_page_id"].as_str().unwrap().to_owned();
+    let all = desk.owner.get("/sites/s/collections").await.expect(200);
+    let all = all.json();
+    let tags = each(&all["collections"], "slug");
+    let tags = &all["collections"][tags.iter().position(|s| *s == "tags").unwrap()];
+
+    let tag = id(&desk.draft(&id(tags), json!({ "name": "Baking" })).await);
+    let other = id(&desk.draft(&id(tags), json!({ "name": "Garden" })).await);
+    let post =
+        |title: &str, tag: &str| json!({ "title": title, "excerpt": "Short", "tags": [tag] });
+    let first = id(&desk.draft(&id(&posts), post("Bread", &tag)).await);
+    let checks = |id: String| {
+        let owner = &desk.owner;
+        async move {
+            let got = owner.get(&format!("/items/{id}/checks")).await;
+            got.expect(200).json()["drafts"].clone()
+        }
+    };
+    // The designs are live: nobody sees them before there is an item.
+    let drafts = checks(first.clone()).await;
+    assert_eq!(each(&drafts, "kind"), ["item", "page"]);
+    assert_eq!(drafts[1]["title"], "The page “Posts” at /blog/");
+    let list = id(&drafts[1]);
+
+    let with = json!({ "with": [tag, list] });
+    let publish = format!("/items/{first}/publish");
+    desk.owner.post(&publish, with).await.expect(200);
+    let shown = |path: String| {
+        let owner = &desk.owner;
+        async move { owner.get(&path).await.expect(200).text }
+    };
+    let html = shown(format!("/pages/{list}/preview")).await;
+    assert!(html.contains("href=\"/blog/bread/\"") && html.contains("Short"));
+    let html = shown(format!("/items/{first}/preview")).await;
+    assert!(html.contains("Bread") && html.contains("href=\"/tags/baking/\""));
+    let html = shown(format!("/items/{tag}/preview")).await;
+    assert!(
+        html.contains("href=\"/blog/bread/\""),
+        "a tag lists its posts"
+    );
+    let html = shown(format!("/items/{other}/preview")).await;
+    assert!(!html.contains("/blog/bread/"), "and only its own");
+
+    // Offered once, and only the page of this collection goes out this way.
+    let second = desk.draft(&id(&posts), post("Soup", &tag)).await;
+    assert_eq!(checks(id(&second)).await, json!([]));
+    for id in [&template, &list] {
+        let page = desk.owner.get(&format!("/pages/{id}")).await.expect(200);
+        assert!(page.json()["publishedAt"].is_number());
+    }
+
+    // An address that is taken stays as it is, and the rest is made anyway.
+    desk.app.page("work").await;
+    let kit = json!({ "name": "Projects", "kit": "projects", "pages": true, "route": "work" });
+    let work = desk.owner.post("/sites/s/collections", kit).await;
+    assert!(work.expect(201).json()["template_page_id"].is_string());
+}

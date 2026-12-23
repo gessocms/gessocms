@@ -114,6 +114,8 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
 
   await screen.getByRole('button', 'Navigation').tap();
   await screen.getByRole('button', 'Add link').tap();
+  await browser.locator('.rt-picker li button').first().click();
+  await expect(browser.locator('input[aria-label="Link label"]').last()).not.toHaveValue('');
   await browser.locator('input[aria-label="Link label"]').last().fill('Home');
   await screen.getByRole('button', 'Save changes').tap();
   await browser.locator('.ap-save:has-text("All changes saved")').waitFor();
@@ -134,7 +136,8 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Analytics').tap();
   await screen.getByRole('button', 'SEO').tap();
   await browser.locator('.seo-page option:has-text("About")').first().waitFor({ state: 'attached' });
-  await browser.locator('.seo-toolbar select').selectOption({ index: 1 });
+  const about = await browser.locator('.seo-toolbar option:has-text("About")').first().getAttribute('value');
+  await browser.locator('.seo-toolbar select').selectOption(about!);
   await screen.getByLabel('SEO title').fill('Studio search title');
   await screen.getByLabel('Social title').fill('Studio social title');
   await screen.getByLabel('Old addresses').fill('studio-archive');

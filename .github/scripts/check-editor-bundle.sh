@@ -11,7 +11,7 @@
 # assets/changes.js, loaded by a page's review to show what its draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/library.js and assets/team.js, loaded by the dashboard;
-# assets/templates.js, loaded by the page library and the Content tab for the
+# assets/templates.js, loaded by the page library and the Pages tab for the
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
 # choose the item it is shown with;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
@@ -25,7 +25,7 @@
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
 # assets/versions.js, loaded by the Versions button on first click;
-# assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
+# assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
 # assets/design.js, loaded by the Design tab; assets/contentFields.js,
@@ -85,14 +85,15 @@ declare -A ON_DEMAND=(
   # The content workspace, one entry a screen: the collections and the way to a new one,
   ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-17920}"
   # the list with its search, filters, columns, views and changes of many items,
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-45056}"
-  # writing an item, with every kind of field, saving, comments and who is here,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-51712}"
-  # its history, publishing, schedule and review when their button is pressed,
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-31232}"
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-46080}"
+  # writing an item, with every kind of field, sorting pictures, alt text, a publication
+  # date, saving, comments and who is here,
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-54272}"
+  # its history, what to look at before publishing, schedule and review when their button is pressed,
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-33280}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-42496}"
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-43520}"
   # Search and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-11776}"
   # Lists collections beside pages, with drafts of both.
@@ -108,8 +109,9 @@ declare -A ON_DEMAND=(
   # Includes editorial decisions with their history, scheduling in the site's
   # time zone, the question for the public address and the approval a change may
   # need. Its approval part also serves items. Lists what is wrong with a page,
-  # what only the server knows included. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-14848}"
+  # what only the server knows included, brings back a time that an edit stopped, and
+  # says which dead links are in the menu. Loaded only when reviewing a page.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-15360}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
@@ -121,11 +123,14 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-12288}"
+  # The names of pages, items and files a menu can link to. Loads with the first link to choose.
+  ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   # The sections of a page to save for reuse, with a preview.
   ["${DIST}/assets/components.js"]="${COMPONENTS_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
-  # Imports: choosing a file, the plan with its choices, progress, and the report.
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-19456}"
+  # Imports: choosing a file, the plan with its choices and what stays behind, progress,
+  # the report, and what is left to do after it, with the question for the public address.
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-23552}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
@@ -168,13 +173,13 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
-  # The queue also keeps items.
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-16896}"
+  # The queue also keeps items, and goes on with the others when one edit is refused.
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-17408}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
-  # pages, items and files.
+  # pages, items and files, with the styles of that list.
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-8704}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Loads with the first rich text field.
   # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.

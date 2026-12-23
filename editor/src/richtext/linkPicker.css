@@ -1,0 +1,11 @@
+.rt-picker.rt-picker .g-dialog__title { color: var(--ink); margin: 0; letter-spacing: -.01em; text-transform: none; }
+.rt-picker.rt-picker p { margin: 12px 8px 0; color: var(--muted); font-size: var(--text-ui); }
+.rt-picker .g-input { width: 100%; }
+.rt-found { max-height: min(440px, 50vh); margin-top: 12px; overflow: auto; }
+.rt-picker ul { margin: 0; padding: 0; list-style: none; }
+.rt-picker.rt-picker .rt-found > p { margin-block: 8px 4px; }
+.rt-picker li button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; width: 100%; min-height: 40px; padding: 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); text-align: start; cursor: pointer; }
+.rt-picker li button:hover { background: var(--wash); }
+.rt-picker li button:focus-visible { background: var(--wash); outline: 2px solid var(--ink); outline-offset: -2px; }
+.rt-picker small { color: var(--muted); overflow-wrap: anywhere; }
+.rt-picker .rt-picker-more { display: flex; flex-wrap: wrap; gap: 8px; }

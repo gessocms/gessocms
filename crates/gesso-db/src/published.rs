@@ -331,7 +331,8 @@ pub async fn publish_item_since(
 }
 
 /// Check the stored draft of `item` and take it live. `first` counts only when
-/// it was never live before. Returns the site.
+/// it was never live before. A date that somebody chose goes before both.
+/// Returns the site.
 pub(crate) async fn put_item_live(
     conn: &mut SqliteConnection,
     item: &Item,
@@ -346,12 +347,13 @@ pub(crate) async fn put_item_live(
     sqlx::query(
         "UPDATE items SET published_slug = slug, published_data_json = data_json,
              published_seo_json = seo_json, published_at = ?1,
-             first_published_at = coalesce(first_published_at, ?2)
+             first_published_at = coalesce(?4, first_published_at, ?2)
          WHERE id = ?3 AND deleted_at IS NULL",
     )
     .bind(at)
     .bind(first)
     .bind(&item.id)
+    .bind(item.chosen_date())
     .execute(&mut *conn)
     .await?;
     let old = item.live.as_ref().filter(|live| live.slug != item.slug);

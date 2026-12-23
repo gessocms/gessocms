@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
+import { readable } from '../ui/time';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { isRecord } from '../state/guards';
 import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
@@ -30,6 +31,7 @@ export function Schedule({
   const errors = useFieldErrors({ publishAt: 'publish_at' });
   useUnsaved(!!date && date !== planned);
   const [retry, reload] = useState(0);
+  const box = useRef<HTMLElement>(null);
   useEffect(() => {
     const c = new AbortController();
     fail('');
@@ -76,6 +78,8 @@ export function Schedule({
     try {
       set(await keepTime(kind, id, stopped));
       change(undefined);
+      // Its button is gone now. The cursor stays with the schedule.
+      requestAnimationFrame(() => box.current?.querySelector('summary')?.focus());
     } catch (e) {
       errors.fail(e);
     } finally {
@@ -85,7 +89,7 @@ export function Schedule({
   const pending = plan?.status === 'pending';
   const stopped = plan?.status === 'stale' && isAhead(plan) ? plan : undefined;
   return (
-    <section class="publish-time">
+    <section class="publish-time" ref={box}>
       {plan && (
         <p role="status">
           {pending
@@ -95,7 +99,7 @@ export function Schedule({
               : plan.status === 'failed'
                 ? 'Publishing failed · '
                 : 'Published · Scheduled for '}
-          {new Date(plan.publish_at).toLocaleString()}
+          {readable(new Date(plan.publish_at))}
           {plan.reason ? ' · ' + plan.reason : plan.status === 'stale' && ' · the draft changed'}
         </p>
       )}

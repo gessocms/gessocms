@@ -37,6 +37,7 @@ use crate::policy::Bypass;
 use crate::subject::{Facts, Subject};
 use crate::webhooks::{Event, ItemAction};
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{
@@ -44,6 +45,7 @@ use gesso_core::content::{
 };
 use gesso_core::roles::Permission;
 use gesso_db::published::{self, Approval};
+use gesso_db::targets::Doc;
 use gesso_db::{items, revisions::Author, DbError};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -304,6 +306,68 @@ struct PublishBody {
     /// Draft revision on the user's screen. If the draft has moved on, nothing
     /// is published and the answer says who changed it.
     revision: Option<i64>,
+    /// Drafts to publish in the same step: the items it names, its design, or the
+    /// page at the address of its collection.
+    #[serde(default)]
+    with: Vec<String>,
+}
+
+/// Most drafts that go out together with another.
+const MAX_WITH: usize = 100;
+
+/// Publish a draft of the same site that the user chose together with `main`.
+#[allow(clippy::too_many_arguments)]
+async fn publish_with(
+    conn: &mut sqlx::SqliteConnection,
+    state: &AppState,
+    user: &AuthUser,
+    bypass: &Bypass,
+    actor: Actor<'_>,
+    main: &Facts,
+    id: &str,
+) -> Res<()> {
+    let unknown = || Fail::field("with", "Something to publish with it is gone.");
+    let target = gesso_db::targets::find_in(conn, id)
+        .await?
+        .ok_or_else(unknown)?;
+    let (doc, about) = match Facts::draft(conn, &target).await {
+        Err(DbError::NotFound) => return Err(unknown()),
+        found => found?,
+    };
+    let belongs = match &doc {
+        Doc::Page(page) if !page.is_template() => match &main.collection {
+            Some(id) => gesso_db::collections::get_in(conn, id)
+                .await?
+                .is_some_and(|c| c.route.as_ref() == Some(&page.slug)),
+            None => false,
+        },
+        _ => true,
+    };
+    if about.site != main.site || !belongs {
+        return Err(unknown());
+    }
+    // Somebody was faster. Edits made since then are not what the user chose.
+    if published_at(conn, &target).await.is_ok() {
+        return Ok(());
+    }
+    let approval = approval_for(conn, user, bypass, &target, "publish").await?;
+    go_live(conn, state, actor, &target, approval)
+        .await
+        .map_err(|err| match Fail::from(err) {
+            Fail::Api(err) => Fail::Api(err),
+            fail => {
+                let (_, body) = fail.body();
+                let why = body["message"].as_str().unwrap_or_default();
+                Fail::Body(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Box::new(json!({
+                        "error": "with",
+                        "message": format!("“{}” cannot be published yet. {why}", about.title),
+                        "id": id,
+                    })),
+                )
+            }
+        })
 }
 
 async fn publish(
@@ -320,6 +384,9 @@ async fn publish(
     } else {
         serde_json::from_slice(&body).map_err(|_| parse_fail())?
     };
+    if body.with.len() > MAX_WITH {
+        return Err(Fail::field("with", "Publish at most 100 drafts together."));
+    }
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let (draft, about) = Facts::draft(&mut tx, &target).await?;
     if let Some(seen) = body.revision {
@@ -334,6 +401,9 @@ async fn publish(
         user: &user.0.user_id,
         ip: Some(&ip),
     };
+    for id in body.with.iter().filter(|id| **id != target.id) {
+        publish_with(&mut tx, &state, &user, &bypass, actor, &about, id).await?;
+    }
     go_live(&mut tx, &state, actor, &target, approval).await?;
     let at: i64 = published_at(&mut tx, &target).await?;
     tx.commit().await.map_err(DbError::from)?;
@@ -579,7 +649,7 @@ async fn live_address(
     };
     let pages: Vec<Value> = others
         .iter()
-        .map(|(id, title)| json!({ "id": id, "title": title }))
+        .map(|(id, title, slug)| json!({ "id": id, "title": title, "slug": slug }))
         .collect();
     Ok(Json(json!({
         "path": path,

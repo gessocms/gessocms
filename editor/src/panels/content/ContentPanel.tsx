@@ -212,7 +212,7 @@ export function ContentPanel() {
       .finally(() => setBusy(false));
   };
 
-  if (!api) return <p class="slot-label">Content</p>;
+  if (!api) return <p class="slot-label">Pages</p>;
 
   return (
     <div class="content-panel">

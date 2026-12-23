@@ -14,7 +14,9 @@ import { follow } from '../ui/route';
 import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
 import type { Detail } from '../versions/describe';
+import { BeforePublishing, chosenAtFirst, Look } from './BeforePublishing';
 import { collectionsChanged, publishItem, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
+import { checkItem, type Checks } from './checks';
 import type { OpenItem } from './desk';
 import { collectionUrl, itemUrl, lower, momentText, singular, type Content, type ItemDoc, type Names } from './model';
 import { announce } from './notice';
@@ -23,8 +25,10 @@ import { describeItem, propName } from './words';
 import './itemPanels.css';
 
 export interface PanelProps {
-  what: 'publish' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
+  what: 'publish' | 'confirm' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
   thread?: string;
+  /** What `confirm` asks about. */
+  checks?: Checks;
   item: OpenItem;
   approval?: ApprovalState;
   setApproval: (next: ApprovalState) => void;
@@ -34,7 +38,8 @@ export interface PanelProps {
   reveal: (field: string) => void;
   busy: boolean;
   wait: (busy: boolean) => void;
-  publish: () => void;
+  /** With these drafts. */
+  publish: (also: string[]) => void;
   published: (before: boolean) => void;
   refuse: (cause: unknown) => void;
   trashed: () => void;
@@ -44,6 +49,12 @@ export interface PanelProps {
 export function ItemPanel(props: PanelProps) {
   switch (props.what) {
     case 'publish': return <Publishing {...props} />;
+    case 'confirm': return (
+      <BeforePublishing
+        id={props.item.id} one={lower(singular(props.item.collection))} checks={props.checks!} live={!!props.item.doc.live}
+        busy={props.busy} publish={props.publish} reveal={props.reveal} close={props.close}
+      />
+    );
     case 'history': return <History {...props} />;
     case 'preview': return <Preview {...props} />;
     case 'comments': return <ItemComments {...props} />;
@@ -107,17 +118,18 @@ function useNames(item: OpenItem, content: Content | null | undefined): Names {
   return namesOf(item);
 }
 
-/** What a visitor would notice on the finished page. */
-export interface Finding {
-  code: string;
-  level: 'stop' | 'warn' | 'note';
-  title: string;
-  message: string;
-}
-export function Findings({ id, revision }: { id: string; revision: number }) {
-  const path = `/items/${encodeURIComponent(id)}`;
+/** The finished page as the server sees it, for the overview of a draft. */
+export function Findings({ id, revision, chosen, choose }: {
+  id: string;
+  revision: number;
+  chosen: ReadonlySet<string>;
+  choose?: (next: Set<string>) => void;
+}) {
   const { value: found, error } = useLoaded(
-    (signal) => request<{ path: string | null; findings: Finding[] }>(path + '/checks', { signal }).catch((cause) => {
+    (signal) => checkItem(id, signal).then((checks) => {
+      choose?.(chosenAtFirst(checks));
+      return checks;
+    }, (cause) => {
       // Nothing there to check. Publishing says why.
       if (cause instanceof RequestError && cause.status === 404) return null;
       throw cause;
@@ -128,14 +140,7 @@ export function Findings({ id, revision }: { id: string; revision: number }) {
   if (error) return <p class="muted">Couldn’t check the finished page.</p>;
   if (!found) return <p role="status">Checking the finished page…</p>;
   // Fields that stop it are named above, by the item itself.
-  const rows = found.findings.filter((f) => f.level !== 'stop');
-  return (
-    <section class="item-findings">
-      <h3>{rows.length ? 'Worth a look' : 'Nothing to fix on the finished page'}</h3>
-      {rows.length > 0 && <ul>{rows.map((f) => <li key={f.code + f.message}><strong>{f.title}</strong> {f.message}{f.code === 'site_links' && <> <a href="?tab=Navigation">Open Navigation</a></>}</li>)}</ul>}
-      {found.path && <p><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">See the finished page</a></p>}
-    </section>
-  );
+  return <Look id={id} checks={found} chosen={chosen} choose={choose} blocking={false} />;
 }
 
 function Publishing({ item, approval, setApproval, busy, wait, publish, published, refuse, close }: PanelProps) {
@@ -143,6 +148,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
   const [state, setState] = useState(approval);
   const [error, fail] = useState('');
   const [saved, settle] = useState(false);
+  const [also, choose] = useState<ReadonlySet<string>>(new Set());
   const { mayClose } = useUnsavedInside();
   const [attempt, retry] = useState(0);
   // Reviews and schedules are about exactly what the server has.
@@ -171,7 +177,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
     wait(true);
     try {
       const before = !!item.doc.live;
-      await publishItem(item.id, item.doc.revision, headers);
+      await publishItem(item.id, item.doc.revision, headers, [...also]);
       await item.reload();
       close();
       published(before);
@@ -202,7 +208,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
               </details>
               : <p>The draft is the same as what visitors see.</p>
             : <p>Nobody can see it yet. Publishing puts it on the site{collection.route !== null ? ' and into every list that shows it' : ''}.</p>}
-          {doc.state !== 'published' && <Findings id={item.id} revision={doc.revision} />}
+          {doc.state !== 'published' && <Findings id={item.id} revision={doc.revision} chosen={also} choose={ready ? choose : undefined} />}
           {(can('edit') || can('approve')) && (
             <Approval id={item.id} kind="item" value={state} busy={busy} wait={wait}
               update={(next) => {
@@ -214,7 +220,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
           {ready && doc.state !== 'published' && !problems.length && <Schedule id={item.id} kind="item" revision={state.revision} busy={busy} wait={wait} />}
           <div class="confirm-actions">
             <Button disabled={busy} onClick={() => mayClose() && close()}>Close</Button>
-            {ready && doc.state !== 'published' && <Button variant="primary" disabled={busy || problems.length > 0} onClick={publish}>{doc.live ? 'Publish changes' : 'Publish now'}</Button>}
+            {ready && doc.state !== 'published' && <Button variant="primary" disabled={busy || problems.length > 0} onClick={() => publish([...also])}>{also.size ? `Publish all ${also.size + 1}` : doc.live ? 'Publish changes' : 'Publish now'}</Button>}
           </div>
         </>
       )}
@@ -379,23 +385,25 @@ function Preview({ item, site, close }: PanelProps) {
   const { collection, doc } = item;
   const [phone, narrow] = useState(false);
   const template = collection.template_page_id;
-  const [root, setRoot] = useState<Node>();
+  /** The design, or nothing when the server draws the page in its own layout. */
+  const [ready, show] = useState<{ root?: Node }>();
   const [error, fail] = useState('');
   useEffect(() => {
-    if (!template) return;
     item.flush()
       .catch(() => {})
-      .then(() => request<{ root: Node }>(`/pages/${encodeURIComponent(template)}`))
-      .then((page) => setRoot(page.root), (cause) => fail(messageOf(cause)));
+      .then(() => (template ? request<{ root: Node }>(`/pages/${encodeURIComponent(template)}`) : {}))
+      .then(show, (cause) => fail(messageOf(cause)));
   }, []);
   const one = lower(singular(collection));
+  const title = `Preview of ${doc.title || one}`;
+  const paged = template || collection.route;
   return (
-    <Dialog title="Preview" class={template ? 'item-preview' : ''} onDismiss={close}>
-      {!template ? (
+    <Dialog title="Preview" class={paged ? 'item-preview' : ''} onDismiss={close}>
+      {!paged ? (
         <>
           <p>
-            This collection has no page design yet, so there is nothing to look at.{' '}
-            {can('manageSchema') ? 'Choose or make one in the settings of the collection.' : 'An editor can choose one in the settings of the collection.'}
+            {collection.name} have no pages of their own. They show up in lists and in other items.{' '}
+            {can('manageSchema') && 'You can give them pages in the settings of the collection.'}
           </p>
           {can('manageSchema') && <div class="confirm-actions"><a class="g-button g-button--primary" href={collectionUrl(collection.id, 'settings')} onClick={follow}>Open the settings</a></div>}
         </>
@@ -406,12 +414,15 @@ function Preview({ item, site, close }: PanelProps) {
               <button type="button" aria-pressed={!phone} onClick={() => narrow(false)}>Desktop</button>
               <button type="button" aria-pressed={phone} onClick={() => narrow(true)}>Phone</button>
             </div>
-            <span class="muted">The draft as it will look on the site</span>
+            <span class="muted">The draft as it will look on the site{!template && ', in the built-in layout'}</span>
             {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">View the live {one}</a>}
           </div>
           {error ? <p role="alert">Couldn’t open the preview. {error}</p>
-            : !root ? <p role="status">Drawing the preview…</p>
-            : <div class={phone ? 'preview-frame is-phone' : 'preview-frame'}><PagePreview pageId={template} root={root} item={item.id} title={`Preview of ${doc.title || one}`} /></div>}
+            : !ready ? <p role="status">Drawing the preview…</p>
+            : <div class={phone ? 'preview-frame is-phone' : 'preview-frame'}>
+              {template && ready.root ? <PagePreview pageId={template} root={ready.root} item={item.id} title={title} />
+                : <iframe sandbox="" src={`/api/editor/items/${encodeURIComponent(item.id)}/preview`} title={title} />}
+            </div>}
         </>
       )}
     </Dialog>

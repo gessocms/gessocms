@@ -533,10 +533,7 @@ function Cells({ row, columns, names, narrow, pick, chosen, toggle, leave }: {
 }) {
   const check = pick && (
     <span role="gridcell" class="pick">
-      <input type="checkbox" tabIndex={-1} aria-label={`Choose ${row.title}`} checked={chosen} onClick={(e) => {
-        e.preventDefault();
-        toggle(e.shiftKey);
-      }} />
+      <input type="checkbox" tabIndex={-1} aria-label={`Choose ${row.title}`} checked={chosen} onClick={(e) => toggle(e.shiftKey)} />
     </span>
   );
   const title = row.state === 'trashed'

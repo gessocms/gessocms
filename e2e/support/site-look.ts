@@ -65,7 +65,7 @@ export function phoneMenu(browser: Browser, bin: string): Promise<Record<string,
     for (const page of pages) await publishAndVisit(site, page);
     await editor.goto(`${base}/editor/?tab=Navigation`);
     await editor.getByLabel('Header button label').fill('Book a visit');
-    await editor.getByLabel('Header button destination').fill('/studio');
+    await editor.getByLabel('Header button destination', { exact: true }).fill('/studio');
     await editor.getByLabel('Footer text').fill('Open on weekdays.');
     await editor.getByRole('button', { name: 'Save changes' }).click();
     await saved(editor);

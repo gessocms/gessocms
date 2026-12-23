@@ -24,7 +24,7 @@ test('a blog goes from its starter to readers', { timeout: 120_000 }, async ({ a
   expect(blog.author).toEqual({ path: '/authors/tomas-reyes/', posts: ['The list on the fridge'] });
   expect(blog.item).toEqual({
     live: null,
-    codes: ['description', 'link_missing', 'social_image'],
+    codes: ['link_missing', 'description', 'social_image'],
     shown: 'Mending a cup',
     public: 404,
   });

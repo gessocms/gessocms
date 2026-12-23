@@ -1,6 +1,6 @@
 +++
 title = "Editor"
-description = "The canvas, Design and Content tabs, new pages, publish, versions, and media."
+description = "The canvas, Design and Pages tabs, new pages, publish, versions, and media."
 +++
 
 Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashboard plus the visual editor. This page is the editor itself: canvas, layers, Design, Content, versions, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
@@ -55,7 +55,7 @@ The first page on an empty database also creates a site named Site with domain `
 
 ### Trash
 
-**Move to trash** is under **More** on a page's card in **Pages**, and in the **Content** tab. If visitors can see the page, Gesso asks first, because it goes offline at once.
+**Move to trash** is under **More** on a page's card in **Pages**, and in the **Pages** tab of the editor. If visitors can see the page, Gesso asks first, because it goes offline at once.
 
 **Trash**, at the top of **Pages**, lists the pages you moved there. **Restore** brings one back as a draft, so visitors see it again once you publish it. Only an owner can choose **Delete forever**, which also deletes the page's saved versions, comments and reviews.
 
@@ -121,9 +121,9 @@ Tablet and phone start from the wider sizes. Change a field in **Mobile** and on
 
 For columns that should stack on a phone, set **Direction** to column in **Mobile**, or turn on **Wrap** for all sizes.
 
-## Content
+## Pages
 
-The Content tab lists the pages of the site, where you can rename them, change their address and move them to the trash, and its collections. A collection that the open page shows is marked. Writing items, fields and settings have screens of their own: see [Collections](@/collections.md).
+The Pages tab lists the pages of the site, where you can rename them, change their address and move them to the trash, and its collections. A collection that the open page shows is marked. Writing items, fields and settings have screens of their own: see [Collections](@/collections.md).
 
 ### Design the page of an item
 

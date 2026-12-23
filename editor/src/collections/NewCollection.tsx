@@ -5,7 +5,7 @@ import { LoadError, useLoaded } from '../ui/loaded';
 import { go } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { collectionsChanged, createCollection, listKits } from './api';
-import { collectionUrl, typeOf, type Collection, type Kit } from './model';
+import { collectionUrl, lower, typeOf, type Collection, type Kit } from './model';
 import { announce } from './notice';
 import { Icon } from './Icon';
 
@@ -51,9 +51,10 @@ export function NewCollection({ siteId, kit: first, known, close }: {
   const [name, setName] = useState('');
   const [one, setOne] = useState('');
   const [related, setRelated] = useState(true);
+  const [pages, setPages] = useState(true);
   const [busy, wait] = useState(false);
   const errors = useFieldErrors({ slug: 'name' });
-  const { mayClose, done } = useUnsaved(!!(name.trim() || one.trim()) && name !== kit?.name);
+  const { mayClose, done } = useUnsaved(name.trim() !== (kit?.name ?? '') || one.trim() !== (kit?.singular_name ?? ''));
   useEffect(() => {
     if (!kit) return;
     setName(kit.name);
@@ -74,7 +75,7 @@ export function NewCollection({ siteId, kit: first, known, close }: {
       const made = await createCollection(siteId, {
         name: name.trim(),
         singular_name: one.trim() || undefined,
-        ...(kit && { kit: kit.id, related: missing.length > 0 && related }),
+        ...(kit && { kit: kit.id, related: missing.length > 0 && related, pages: !!kit.route && pages }),
       });
       collectionsChanged();
       done();
@@ -111,6 +112,15 @@ export function NewCollection({ siteId, kit: first, known, close }: {
               <span>
                 Also add {names(missing)}
                 <small>{kit!.name} point to them. Without them, those fields are left out.</small>
+              </span>
+            </label>
+          )}
+          {kit?.route && (
+            <label class="check">
+              <input type="checkbox" checked={pages} disabled={busy} onChange={(e) => setPages(e.currentTarget.checked)} />
+              <span>
+                Also make the pages visitors see
+                <small>A design for every {lower(one.trim() || kit.singular_name)}, and a page at /{kit.route}/ that lists them. The list goes online with the first one you publish.</small>
               </span>
             </label>
           )}

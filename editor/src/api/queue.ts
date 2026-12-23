@@ -124,7 +124,14 @@ export interface Wire<O, D, T extends Target> {
   makes?(op: O): string[];
   /** A batch arrived. */
   arrived?(target: T): void;
+  /** Why the server would refuse this edit, when that can be said without asking it. */
+  refuse?(op: O): string | undefined;
+  /** Whether the server's name for an input means this edit. Only where the order of edits does not matter. */
+  isFor?(op: O, field: string): boolean;
 }
+
+/** An edit the server does not take, with whatever builds on it. The others go on without it. */
+type Refused<O, D> = Batch<O> & { problem: Problem<D> };
 
 export const OTHER_ACCOUNT = 'Another account is signed in on this browser now. Sign in as yourself again to save your edits.';
 
@@ -187,17 +194,20 @@ async function readOutcome<D>(
   if (isRecord(body) && body.error === 'other_account') return stop('signin', OTHER_ACCOUNT);
   const clash = status === 409 && isRecord(body) ? readClash(body, theirs) : null;
   if (clash) return stop('conflict', said || `Someone else changed this ${noun}.`, clash);
-  return stop('rejected', said ? `The server refused this edit: ${said}` : 'The server refused this edit.');
+  // Named, the message stands next to its input and needs no introduction.
+  return stop('rejected', !said ? 'The server refused this edit.' : field ? said : `The server refused this edit: ${said}`);
 }
 
 export class Queue<O, D, T extends Target = Target> {
   client: string;
   /** Draft revision the document on screen includes. */
   base?: number;
-  problem?: Problem<D>;
+  /** Nothing is sent until the user decides, or `wake` finds that it can go on. */
+  private halt?: Problem<D>;
   /** Goes up with every edit and reply, to notice that something happened during a request. */
   ticks = 0;
   private items: Batch<O>[];
+  private refused: Refused<O, D>[] = [];
   /** The draft holds something the screen does not show. */
   behind = false;
   private busy = false;
@@ -222,16 +232,26 @@ export class Queue<O, D, T extends Target = Target> {
   ) {
     this.client = left?.client ?? newId();
     // A tab that crashed may have sent these. The ids make a second try safe, a changed batch would not be.
-    this.items = (left?.items ?? []).map((item) => ({ ...item, tried: true }));
+    this.items = (left?.items ?? []).map(({ batch, client, patch, at, base, accept }) => ({ batch, client, patch, at, base, accept, tried: true }));
     if (left) this.write();
   }
 
   get waiting(): readonly Batch<O>[] {
-    return this.items;
+    return [...this.refused, ...this.items];
   }
 
   get idle(): boolean {
-    return !this.items.length && !this.busy;
+    return !this.items.length && !this.refused.length && !this.busy;
+  }
+
+  /** What the user has to decide next. */
+  get problem(): Problem<D> | undefined {
+    return this.halt ?? this.refused[0]?.problem;
+  }
+
+  /** Every edit that was refused, by the input it was made in. */
+  get refusals(): Problem<D>[] {
+    return this.refused.map((r) => r.problem);
   }
 
   get status(): Status<D> {
@@ -242,7 +262,8 @@ export class Queue<O, D, T extends Target = Target> {
   }
 
   push(patch: O[]): void {
-    for (const { accept, patch: ops } of this.byAnswer(patch)) {
+    const free = patch.filter((op) => !this.joins(op));
+    for (const { accept, patch: ops } of this.byAnswer(free)) {
       const last = this.items.at(-1);
       const open = last && !last.tried && last.base === this.base && last.accept === accept;
       const merged = open ? this.wire.squash([...last.patch, ...ops]) : null;
@@ -270,7 +291,7 @@ export class Queue<O, D, T extends Target = Target> {
   /** Send now. Resolves when the server has every edit, rejects with a message to show if it does not get one. */
   flush(): Promise<void> {
     if (this.idle) return Promise.resolve();
-    if (this.problem) return Promise.reject(new Error(this.problem.message));
+    if (this.halt || (!this.busy && !this.items.length)) return Promise.reject(new Error(this.problem?.message));
     return new Promise((resolve, reject) => {
       this.waiters.push({ resolve, reject });
       void this.pump();
@@ -296,7 +317,12 @@ export class Queue<O, D, T extends Target = Target> {
 
   /** Try again at once: the connection is back, the user signed in or pressed Retry. */
   retry(): void {
-    this.problem = undefined;
+    this.items.unshift(...this.refused.splice(0).map(({ problem: _, ...item }) => item));
+    this.go();
+  }
+
+  private go(): void {
+    this.halt = undefined;
     this.retryAt = 0;
     this.moved();
     void this.pump();
@@ -304,13 +330,13 @@ export class Queue<O, D, T extends Target = Target> {
 
   /** Something suggests a request would work now. Unlike `retry`, never repeats an edit that was refused. */
   wake(): void {
-    if (this.problem ? this.problem.reason === 'signin' : this.retryAt && this.offline) this.retry();
+    if (this.halt ? this.halt.reason === 'signin' : this.retryAt && this.offline) this.go();
   }
 
   /** Do not send anything until the user acts or `wake` finds that it can go on. */
   stop(problem: Problem<D>): void {
-    if (this.problem) return;
-    this.problem = problem;
+    if (this.halt) return;
+    this.halt = problem;
     this.fail(problem.message);
     this.moved();
   }
@@ -318,7 +344,7 @@ export class Queue<O, D, T extends Target = Target> {
   /** The document on screen is now `revision`, plus the waiting edits as far as they fit. */
   synced(revision: number | undefined): void {
     this.base = revision;
-    this.behind = this.items.length > 0;
+    this.behind = this.waiting.length > 0;
     this.dropped = false;
     this.agreed.clear();
     this.env.changed();
@@ -336,7 +362,7 @@ export class Queue<O, D, T extends Target = Target> {
    * made since the question came up, to something else, is compared like any other.
    */
   keepMine(): void {
-    const clash = this.problem?.clash;
+    const clash = this.halt?.clash;
     if (!clash) return;
     const { revision, overlaps } = clash;
     for (const { node, field } of overlaps) this.agreed.set(`${node} ${field}`, revision);
@@ -347,7 +373,7 @@ export class Queue<O, D, T extends Target = Target> {
       if (parts.length === 1) return [{ ...item, accept: parts[0].accept ?? item.accept }];
       return item.tried ? [item] : parts.map((part) => ({ ...item, ...part, batch: newId() }));
     });
-    this.retry();
+    this.go();
   }
 
   /**
@@ -355,7 +381,7 @@ export class Queue<O, D, T extends Target = Target> {
    * the dropped text a moment longer, so an edit made on top of it still counts as made on the old page.
    */
   useTheirs(): void {
-    const clash = this.problem?.clash;
+    const clash = this.halt?.clash;
     if (!clash) return;
     const theirs = new Set(clash.overlaps.map((o) => (o.gone ? o.node : `${o.node} ${o.field}`)));
     this.drop(
@@ -370,9 +396,16 @@ export class Queue<O, D, T extends Target = Target> {
 
   /** Give up the refused edit. When it is the page or the account that is refused, give up all of them. */
   discard(): void {
-    const reason = this.problem?.reason;
-    const refused = new Set(this.items[0]?.patch);
-    this.drop((op) => reason !== 'rejected' || refused.has(op));
+    const { halt } = this;
+    if (!halt) {
+      if (!this.refused.shift()) return;
+      this.behind = true;
+      this.dropped = true;
+      return this.settle();
+    }
+    const { reason } = halt;
+    this.refused = [];
+    this.drop(() => true);
     // There is no page left to load.
     if (reason === 'gone') this.dropped = false;
     this.settle();
@@ -381,8 +414,9 @@ export class Queue<O, D, T extends Target = Target> {
   /** The document is gone, and nobody wants what was still to be saved. */
   forget(): void {
     this.items = [];
+    this.refused = [];
     this.behind = false;
-    this.problem = undefined;
+    this.halt = undefined;
     this.moved();
     this.next();
   }
@@ -390,9 +424,9 @@ export class Queue<O, D, T extends Target = Target> {
   /** The tab is going away. What the browser still sends may be lost, so the journal stays. */
   close(): void {
     this.closed = true;
+    if (!this.waiting.length) return;
     const item = this.items[0];
-    if (!item) return;
-    if (!this.busy && !this.problem) {
+    if (item && !this.busy && !this.halt) {
       item.tried = true;
       const { url, method, body } = this.wire.request(item, this.target);
       if (bytes(body) <= MAX_KEEPALIVE_BYTES) {
@@ -405,7 +439,7 @@ export class Queue<O, D, T extends Target = Target> {
   /** The browser brought the tab back from its cache. */
   reopen(): void {
     this.closed = false;
-    if (!this.items.length) return;
+    if (!this.waiting.length) return;
     this.write();
     this.wake();
     this.plan();
@@ -420,6 +454,36 @@ export class Queue<O, D, T extends Target = Target> {
   private isLost(op: O, gone: Set<string>): boolean {
     const needed = this.wire.needs?.(op);
     return needed !== undefined && gone.has(needed);
+  }
+
+  /**
+   * What goes into a block the server does not have waits with the edit that was refused. A new value for
+   * the same field takes the place of the refused one, and is sent.
+   */
+  private joins(op: O): boolean {
+    const name = this.nameOf(op);
+    let waits = false;
+    this.refused = this.refused.flatMap((r) => {
+      const never = new Set(r.patch.flatMap((o) => this.wire.makes?.(o) ?? []));
+      if (never.has(this.wire.nodeOf(op)) || this.isLost(op, never)) {
+        waits = true;
+        return [{ ...r, patch: this.wire.squash([...r.patch, op]), batch: newId() }];
+      }
+      const patch = r.patch.filter((o) => this.nameOf(o) !== name);
+      if (patch.length === r.patch.length) return [r];
+      return patch.length ? [{ ...r, patch, batch: newId() }] : [];
+    });
+    return waits;
+  }
+
+  /** Go on without this edit. Later ones that were waiting behind it may need it. */
+  private setAside(item: Batch<O>, problem: Problem<D>): void {
+    this.refused.push({ ...item, problem });
+    this.items = this.items.flatMap((later) => {
+      const patch = later.patch.filter((op) => !this.joins(op));
+      if (patch.length === later.patch.length) return [later];
+      return patch.length ? [{ ...later, patch, batch: newId() }] : [];
+    });
   }
 
   /** Cut a patch where what the user agreed to overwrite starts or ends. */
@@ -454,7 +518,7 @@ export class Queue<O, D, T extends Target = Target> {
   }
 
   private settle(): void {
-    this.problem = undefined;
+    this.halt = undefined;
     this.retryAt = 0;
     this.moved();
     if (this.items.length) void this.pump();
@@ -462,7 +526,7 @@ export class Queue<O, D, T extends Target = Target> {
   }
 
   private plan(): void {
-    if (this.problem || this.busy || !this.items.length) return;
+    if (this.halt || this.busy || !this.items.length) return;
     clearTimeout(this.timer);
     const { at, tried } = this.items[0];
     const quiet = Math.min(this.editedAt + this.pause, at + STEADY_MS);
@@ -471,14 +535,14 @@ export class Queue<O, D, T extends Target = Target> {
   }
 
   private async pump(): Promise<void> {
-    if (this.busy || this.problem) return;
+    if (this.busy || this.halt) return;
     const item = this.items[0];
     if (!item) return this.next();
     clearTimeout(this.timer);
     item.tried = true;
     this.busy = true;
     this.moved();
-    const outcome = await this.send(item);
+    const outcome = this.unsendable(item) ?? (await this.send(item));
     this.busy = false;
     if (outcome.kind === 'ok') {
       this.items.shift();
@@ -494,15 +558,31 @@ export class Queue<O, D, T extends Target = Target> {
       this.fail('Your edits aren’t saved yet. They’re kept on this device and will be sent again.');
     } else if (outcome.problem.reason === 'rejected' && item.patch.length > 1) {
       // Close in on the edit that is refused, so the others in the batch are still saved.
-      const half = item.patch.length >> 1;
-      const parts = [item.patch.slice(0, half), item.patch.slice(half)];
-      this.items.splice(0, 1, ...parts.map((patch) => ({ ...item, patch, batch: newId() })));
+      this.items.splice(0, 1, ...this.halves(item.patch, outcome.problem).map((patch) => ({ ...item, patch, batch: newId() })));
+    } else if (outcome.problem.reason === 'rejected') {
+      this.items.shift();
+      this.setAside(item, outcome.problem);
     } else {
-      this.problem = outcome.problem;
+      this.halt = outcome.problem;
       this.fail(outcome.problem.message);
     }
     this.moved();
     this.next();
+  }
+
+  private halves(patch: O[], { field }: Problem<D>): O[][] {
+    const named = field ? patch.filter((op) => this.wire.isFor?.(op, field)) : [];
+    if (named.length && named.length < patch.length) return [patch.filter((op) => !named.includes(op)), named];
+    const half = patch.length >> 1;
+    return [patch.slice(0, half), patch.slice(half)];
+  }
+
+  private unsendable({ patch }: Batch<O>): Outcome<D> | undefined {
+    for (const op of patch) {
+      const message = this.wire.refuse?.(op);
+      if (message) return { kind: 'stop', problem: { reason: 'rejected', message, field: this.wire.fieldOf(op) } };
+    }
+    return undefined;
   }
 
   private async send(item: Batch<O>): Promise<Outcome<D>> {
@@ -527,16 +607,17 @@ export class Queue<O, D, T extends Target = Target> {
     // While others' edits are missing here, the document is still based on the older revision.
     else if (!this.behind) this.base = reply.revision;
     // Made while the document was on its way for the first time, so before anybody else could change it.
-    for (const item of this.items) item.base ??= reply.revision;
+    for (const item of [...this.items, ...this.refused]) item.base ??= reply.revision;
   }
 
   private next(): void {
     if (this.items.length) {
-      if (this.waiters.length && !this.problem) void this.pump();
+      if (this.waiters.length && !this.halt) void this.pump();
       else this.plan();
       return;
     }
     if (this.busy) return;
+    if (this.refused.length) return this.fail(this.refused[0].problem.message);
     this.waiters.splice(0).forEach((w) => w.resolve());
     if (this.behind) this.env.behind();
   }
@@ -555,10 +636,10 @@ export class Queue<O, D, T extends Target = Target> {
     const { storage } = this.env;
     const key = this.wire.journal + this.target.page + ':' + this.client;
     try {
-      if (!this.items.length) storage?.removeItem(key);
+      if (!this.waiting.length) storage?.removeItem(key);
       else {
-        const { items, client, closed, target } = this;
-        const journal: Journal<O, T> = { v: 1, ...target, client, at: Date.now(), closed, items };
+        const { waiting, client, closed, target } = this;
+        const journal: Journal<O, T> = { v: 1, ...target, client, at: Date.now(), closed, items: [...waiting] };
         storage?.setItem(key, JSON.stringify(journal));
       }
     } catch {

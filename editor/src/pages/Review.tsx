@@ -317,7 +317,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
                 <span class={message ? 'attention' : ''}>{message ? 'Review' : 'Passed'}</span>
                 <div>
                   <strong>{label}</strong>
-                  {message && <p>{message}{tab && <> <a href={'?tab=' + tab}>Open {tab}</a></>}</p>}
+                  {message && <p>{message}{tab && can('manageAppearance') && <> <a href={'?tab=' + tab}>Open {tab}</a></>}</p>}
                 </div>
               </li>
             ))}

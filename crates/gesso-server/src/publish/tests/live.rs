@@ -348,7 +348,7 @@ async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
         (
             &home,
             json!({"path": "/", "url": "https://acme.test/", "home": true,
-                "pages": [{"id": live.f.about_id, "title": published["title"]}]}),
+                "pages": [{"id": live.f.about_id, "title": published["title"], "slug": "about"}]}),
         ),
         (
             &live.f.about_id,

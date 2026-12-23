@@ -1,3 +1,4 @@
+import { readable } from '../ui/time';
 import { KIND_OPTIONS, type Field } from './formFields';
 
 /** A change without a draft that waits, or waited, for an approval. */
@@ -70,7 +71,7 @@ export function shown(value: unknown, path = ''): string {
   if (value === null || value === undefined || (Array.isArray(value) && !value.length)) return 'nothing';
   if (value === '') return '(empty)';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
-  if (typeof value === 'number' && TIMES.includes(path)) return new Date(value).toLocaleString();
+  if (typeof value === 'number' && TIMES.includes(path)) return readable(value);
   if (Array.isArray(value) && value.every((entry) => typeof entry === 'string')) return value.join(', ');
   if (path === 'fields' && Array.isArray(value)) return (value as Field[]).map(formField).join('\n');
   return typeof value === 'string' ? value : JSON.stringify(value);

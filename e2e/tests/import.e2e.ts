@@ -131,7 +131,7 @@ test('an imported image loads on the editor canvas', async ({ app, screen, brows
   await screen.getByRole('button', 'Pages').tap();
   await browser.locator(`a[href="?page=${result.json.pages[0].id}"]`).click();
   await screen.getByRole('button', 'Build').tap();
-  await screen.getByRole('tab', 'Content').tap();
+  await screen.getByRole('tab', 'Pages').tap();
   await screen.getByRole('button', 'Photo page').tap();
   await expect(screen.getByRole('treeitem', 'heading · Photo page')).toBeVisible();
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('img', 'Imported photo')).toBeVisible();

@@ -16,7 +16,7 @@
 .quick button:disabled { opacity: .35; cursor: default; }
 .quick .quick-add { padding: 9px 10px; font-size: var(--text-body); font-weight: var(--medium); background: transparent; color: var(--ink); border-radius: 4px; }
 .quick-item { border-top: 1px solid var(--line); scroll-margin-block: 72px 24px; }
-.quick-item:has([aria-expanded=true]) { border-color: var(--ink); }
+.quick-item:has(> [aria-expanded=true]) { border-color: var(--ink); }
 .quick .quick-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 0; text-align: left; border-radius: 0; }
 .quick-row span { min-width: 0; flex: 1; }
 .quick-row strong, .quick-row small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -29,6 +29,9 @@
 .quick-row[aria-expanded=true]::after { transform: rotate(225deg); }
 .quick-item:last-of-type { border-bottom: 1px solid var(--line); }
 .quick .quick-item small:not([role]) { font: 10px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.quick-inside { margin: 0 0 14px 11px; padding-inline-start: 24px; border-inline-start: 1px solid var(--line); }
+.quick-inside summary { padding: 8px 0; color: var(--muted); font-size: var(--text-ui); cursor: pointer; }
+.quick-inside .quick-row { padding: 10px 0; }
 .quick .insert-sheet .quick-row { padding: 12px; }
 .quick-item fieldset { min-width: 0; border: 0; margin: 0; padding: 0 0 18px; }
 .quick-item fieldset button { padding: 8px 6px; border-radius: var(--radius-sm); font-size: var(--text-caption); color: var(--ink); background: var(--wash); }

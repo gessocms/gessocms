@@ -26,7 +26,7 @@ use gesso_core::changes::{apply_mut, Op, MAX_OPS};
 use gesso_core::content::value::{self, Problem};
 use gesso_core::content::{
     address, new_id, validate_id, validate_slug, Collection, Dir, FieldType, Filter, Item,
-    ItemStatus, SortKey, Target, MAX_SLUG_LEN, SEO_KEYS,
+    ItemStatus, SortKey, Target, MAX_SLUG_LEN, PUBLISHED_AT, SEO_KEYS,
 };
 use gesso_core::roles::Permission;
 use gesso_db::changes::SaveError;
@@ -136,6 +136,17 @@ fn check_seo_keys(seo: &Map<String, Value>) -> Res<()> {
         )),
         None => Ok(()),
     }
+}
+
+/// Dates put posts in order for visitors, so choosing one is part of publishing.
+fn check_date(user: &AuthUser, before: Option<&Value>, after: Option<&Value>) -> Res<()> {
+    if before == after || user.can(Permission::Publish) {
+        return Ok(());
+    }
+    Err(Fail::field(
+        format!("$seo.{PUBLISHED_AT}"),
+        "Only people who may publish can choose the publication date.",
+    ))
 }
 
 fn page_limit(raw: Option<i64>) -> i64 {
@@ -546,6 +557,7 @@ async fn create_item(
         }
     }
     let item = body.into_item(&mut tx, &id).await?;
+    check_date(&user, None, item.seo.get(PUBLISHED_AT))?;
     let live = item.status == ItemStatus::Published;
     if live {
         let (site, subject) = (&collection.site_id, &item.id);
@@ -800,6 +812,10 @@ async fn patch_item(
     if body.whole() {
         return put_whole(&state, tx, &user, &bypass, actor, item, body).await;
     }
+    if let Some(date) = body.seo.as_ref().and_then(|seo| seo.get(PUBLISHED_AT)) {
+        let date = Some(date).filter(|date| !date.is_null());
+        check_date(&user, item.seo.get(PUBLISHED_AT), date)?;
+    }
     let ops = body.ops(&item.id);
     let saved = match live::save_item(&mut tx, actor, &item, ops, body.base()).await {
         Ok((_, saved)) => saved,
@@ -838,7 +854,9 @@ async fn put_whole(
         )
         .into());
     }
+    let date = item.seo.get(PUBLISHED_AT).cloned();
     body.apply(&mut item)?;
+    check_date(user, date.as_ref(), item.seo.get(PUBLISHED_AT))?;
     let live = was_live || item.status == ItemStatus::Published;
     let mut approval = Approval::Required;
     if live {
@@ -915,12 +933,14 @@ async fn duplicate_item(
         }
         n += 1;
     };
+    let mut seo = src.seo;
+    seo.remove(PUBLISHED_AT);
     let copy = Item {
         id: new_id(),
         collection_id: src.collection_id,
         slug,
         data: src.data,
-        seo: src.seo,
+        seo,
         ..Item::default()
     };
     let actor = Actor::of(&user, &ip);

@@ -495,15 +495,15 @@ pub(crate) async fn sample(
     };
     let live = item.live.is_some();
     let first = item
-        .live
-        .map_or(item.updated_at, |live| live.first_published_at);
+        .chosen_date()
+        .or(item.live.map(|live| live.first_published_at));
     let draft = PublishedItem {
         id: item.id,
         slug: item.slug,
         data: item.data,
         seo: item.seo,
         updated_at: item.updated_at,
-        published_at: first,
+        published_at: first.unwrap_or(item.updated_at),
         position: item.position,
         author,
     };

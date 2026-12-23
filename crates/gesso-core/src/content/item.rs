@@ -1,21 +1,27 @@
-use super::id::{validate_id, validate_slug};
+use super::id::{now_ms, validate_id, validate_slug};
 use super::{value, Collection, Field, ValidationError};
 use crate::changes::{Node, Op, Patch};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-/// Settings for search engines and social cards an item can have. The same
-/// names as on a page.
+/// Settings an item has beside its fields: for search engines and social cards,
+/// named as on a page, and [`PUBLISHED_AT`].
 pub const SEO_KEYS: &[&str] = &[
     "canonical",
     "description",
     "noindex",
+    PUBLISHED_AT,
     "social_description",
     "social_image",
     "social_title",
     "title",
 ];
+/// The publication date somebody chose, instead of the moment the item first
+/// went live.
+pub const PUBLISHED_AT: &str = "published_at";
+/// How far ahead a clock may be before a date counts as in the future.
+const CLOCK_DRIFT_MS: i64 = 5 * 60 * 1000;
 /// Kind of the [`Node`] an item is edited as.
 pub const ITEM_KIND: &str = "item";
 const SLUG: &str = "$slug";
@@ -110,6 +116,11 @@ impl Item {
         value::item_title(collection.title_field.as_deref(), &self.data, &self.slug)
     }
 
+    /// The publication date chosen for the draft, in Unix milliseconds.
+    pub fn chosen_date(&self) -> Option<i64> {
+        value::ms_from_utc(self.seo.get(PUBLISHED_AT)?.as_str()?)
+    }
+
     /// The draft differs from what visitors see.
     pub fn has_unpublished_edits(&self) -> bool {
         self.live
@@ -197,7 +208,7 @@ pub(crate) fn is_item_prop(prop: &str) -> bool {
         || super::validate_field_key(prop).is_ok()
 }
 
-/// Problems with search settings, named `$seo.title` and so on.
+/// Problems with the settings beside the fields, named `$seo.title` and so on.
 pub fn check_seo(seo: &Map<String, Value>) -> Vec<value::Problem> {
     let mut out = Vec::new();
     for (key, v) in seo {
@@ -213,6 +224,13 @@ pub fn check_seo(seo: &Map<String, Value>) -> Vec<value::Problem> {
                 let ok = text.is_some_and(|s| s.is_empty() || is_web_address(s));
                 (!ok).then_some("Use a full address that starts with https:// or http://.")
             }
+            PUBLISHED_AT => match text.and_then(value::ms_from_utc) {
+                None => Some("This has to be a date and time like 2026-12-31T09:30:00Z."),
+                Some(at) if at > now_ms() + CLOCK_DRIFT_MS => Some(
+                    "The publication date cannot be in the future. Schedule the item to publish it later.",
+                ),
+                Some(_) => None,
+            },
             _ if !SEO_KEYS.contains(&key.as_str()) => Some("There is no such setting."),
             _ => text.is_none().then_some("This has to be text."),
         };
@@ -302,6 +320,29 @@ mod tests {
         apply_inverse_mut(&mut node, &inverse).unwrap();
         item.set_node(&node);
         assert_eq!(item, before);
+    }
+
+    #[test]
+    fn a_publication_date_is_a_moment_that_has_passed() {
+        let seo = |date: Value| json!({ PUBLISHED_AT: date }).as_object().unwrap().clone();
+        let mut item = item();
+        assert_eq!(item.chosen_date(), None);
+        item.seo = seo(json!("2019-05-04T09:30:00Z"));
+        assert!(check_seo(&item.seo).is_empty());
+        assert_eq!(item.chosen_date(), Some(1_556_962_200_000));
+        let soon = value::utc_from_ms(now_ms() + 60_000);
+        assert!(
+            check_seo(&seo(json!(soon))).is_empty(),
+            "a clock that is a little ahead"
+        );
+        for wrong in [
+            json!("2019-05-04"),
+            json!(1_556_962_200),
+            json!("2999-01-01T00:00:00Z"),
+        ] {
+            let found = check_seo(&seo(wrong.clone()));
+            assert_eq!(found[0].field, "$seo.published_at", "{wrong}");
+        }
     }
 
     #[test]

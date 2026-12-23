@@ -28,7 +28,9 @@ pub use id::{
     MAX_DOMAIN_LEN, MAX_FIELD_KEY_LEN, MAX_NAME_LEN, MAX_SLUG_LEN,
 };
 pub(crate) use item::is_item_prop;
-pub use item::{check_seo, item_node, item_parts, Item, ItemStatus, LiveItem, ITEM_KIND, SEO_KEYS};
+pub use item::{
+    check_seo, item_node, item_parts, Item, ItemStatus, LiveItem, ITEM_KIND, PUBLISHED_AT, SEO_KEYS,
+};
 pub use page::{
     is_template_slug, template_slug, Node, Page, PageSummary, MAX_PAGE_BYTES, MAX_TREE_DEPTH,
     MAX_TREE_NODES,

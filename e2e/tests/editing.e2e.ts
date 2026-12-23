@@ -61,6 +61,7 @@ test('links to nowhere and texts that are lost on the theme are named', { timeou
   await app.open('/healthz');
   const steps = await setUpLook(browser(), BIN);
   expect(steps).toEqual({
+    chosen: ['Home', '/'],
     typing: 0,
     nowhere: 'No page has the address /nope, so visitors who follow this link find nothing.',
     home: 0,

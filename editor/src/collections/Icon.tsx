@@ -9,6 +9,7 @@ export const CROSS = 'M6 6l12 12 M18 6L6 18';
 export const SEARCH = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M16 16l5 5';
 export const FILTER = 'M4 6h16 M7 12h10 M10 18h4';
 export const COLUMNS = 'M4 5h16v14H4z M10 5v14 M15 5v14';
+export const VIEWS = 'M7 4h10v16l-5-4-5 4z';
 export const COMMENT = 'M4 5h16v11H9l-5 4z';
 export const CLOCK = 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 8v4l3 2';
 export const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z';

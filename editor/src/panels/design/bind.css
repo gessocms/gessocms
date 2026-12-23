@@ -6,6 +6,7 @@ button.d-plug, button.d-unplug {
   background: none; color: var(--muted); cursor: pointer; font-size: 15px;
 }
 button.d-plug:hover, button.d-unplug:hover { background: var(--wash); color: var(--ink); }
+.d-none { color: var(--muted); }
 .d-bound { display: flex; gap: 2px; min-width: 0; }
 button.d-chip {
   display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; min-height: 26px; padding: 3px 8px; border: 1px solid #e9c3b8;

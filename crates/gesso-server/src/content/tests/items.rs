@@ -583,6 +583,20 @@ async fn items_to_point_at_are_found_by_name() {
 }
 
 #[tokio::test]
+async fn an_item_made_live_at_once_has_that_version_in_its_history() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", words()).await;
+    let made = json!({ "data": { "title": "One", "body": "First" }, "status": "published" });
+    let made = desk
+        .owner
+        .post(&format!("/collections/{posts}/items"), made)
+        .await;
+    let history = format!("/sites/s/items/{}/versions", id(&made.expect(201).json()));
+    let list = desk.owner.get(&history).await.expect(200).json();
+    assert_eq!(list["versions"].as_array().unwrap().len(), 1, "{list}");
+}
+
+#[tokio::test]
 async fn an_item_has_the_history_schedule_comments_and_presence_of_a_page() {
     let desk = Desk::new().await;
     let eddie = desk.app.person("eddie", "editor").await;
@@ -854,4 +868,58 @@ async fn a_schedule_takes_an_edit_along_when_nobody_has_to_agree() {
         desk.item(&id(&item)).await["live"]["data"]["body"],
         "Not seen yet"
     );
+}
+
+#[tokio::test]
+async fn a_publication_date_can_be_chosen_and_corrected() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let old = desk.live(&posts, json!({ "title": "Old" })).await;
+    let new = desk.live(&posts, json!({ "title": "New" })).await;
+    let path = format!("/items/{}", id(&old));
+    let order = || async {
+        let got = desk
+            .public("/collections/posts/items?sort=-publishedAt")
+            .await;
+        each(&got.expect(200).json()["data"], "slug").join(" ")
+    };
+    let choose = |date: Value, base: &Value| json!({ "seo": { "published_at": date }, "base": base, "client": "tab" });
+
+    let later = choose(json!("2999-01-01T00:00:00Z"), &old["revision"]);
+    let refused = desk.owner.patch(&path, later).await.expect(422).json();
+    assert_eq!(refused["field"], "$seo.published_at");
+
+    // Only a draft until it is published, like everything else.
+    let date = choose(json!("2019-05-04T09:30:00Z"), &old["revision"]);
+    desk.owner.patch(&path, date).await.expect(200);
+    let first = |item: &Value| item["live"]["first_published_at"].as_i64().unwrap();
+    let draft = desk.item(&id(&old)).await;
+    assert_eq!(
+        (draft["state"].as_str(), first(&draft)),
+        (Some("changed"), first(&old))
+    );
+    let publish = format!("{path}/publish");
+    desk.owner.post(&publish, json!({})).await.expect(200);
+    assert_eq!(first(&desk.item(&id(&old)).await), 1_556_962_200_000);
+    assert_eq!(order().await, "new old");
+
+    // Publishing again leaves the date, and a copy starts without it.
+    desk.owner.post(&publish, json!({})).await.expect(200);
+    assert_eq!(first(&desk.item(&id(&old)).await), 1_556_962_200_000);
+    let copy = desk
+        .owner
+        .post(&format!("{path}/duplicate"), json!({}))
+        .await;
+    assert_eq!(copy.expect(201).json()["seo"], json!({}));
+
+    // Who may not publish may not reorder the blog either, but can go on writing.
+    let author = desk.app.person("ada", "contributor").await;
+    let path = format!("/items/{}", id(&new));
+    let date = choose(json!("2019-05-04T09:30:00Z"), &new["revision"]);
+    author.patch(&path, date.clone()).await.expect(422);
+    let mut made = json!({ "data": { "title": "Mine" }, "seo": date["seo"] });
+    let create = format!("/collections/{posts}/items");
+    author.post(&create, made.clone()).await.expect(422);
+    made["seo"] = json!({ "title": "For search" });
+    author.post(&create, made).await.expect(201);
 }

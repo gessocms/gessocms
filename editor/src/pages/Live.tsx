@@ -1,3 +1,4 @@
+import { pageName } from './pageName';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Dialog, Select } from '../ui/controls';
@@ -179,7 +180,7 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
       <p>This page is the front door of your site. Choose what visitors see there instead.</p>
       <label>New home page
         <Select value={next} disabled={busy} onChange={e => choose(e.currentTarget.value)}>
-          {page.pages.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+          {page.pages.map(p => <option key={p.id} value={p.id}>{pageName(p, page.pages, (each) => each.title)}</option>)}
           <option value="">None, show a list of all pages</option>
         </Select>
       </label>

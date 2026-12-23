@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'preact/hooks';
+import { pageName } from '../../pages/pageName';
 import { canPlug } from '../../canvas/bound';
 import type { PickedImage } from '../../media/api';
 import { loadMediaPicker } from '../../media/load';
@@ -216,7 +217,10 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           </Plug>
         </>
       )}
-      {node.kind === 'heading' && <Plug {...plug} part="href" />}
+      {node.kind === 'heading' && <Plug {...plug} part="href">
+        {/* Words of a heading get their links while they are written. This one is of the whole heading. */}
+        {plug.can && <span class="d-row"><span>Link</span><span class="d-none">None</span></span>}
+      </Plug>}
       {hasHref && (
         <Plug {...plug} part="href">
           <label class="d-row">
@@ -247,7 +251,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
             <SelectField
               label="Page"
               value={pages.find((p) => pageHref(p.slug) === href)?.id ?? ''}
-              options={pages.map((p) => ({ value: p.id, label: p.title }))}
+              options={pages.map((p) => ({ value: p.id, label: pageName(p, pages, (each) => each.title) }))}
               disabled={!canEdit}
               onChange={(v) => {
                 const page = pages.find((p) => p.id === v);

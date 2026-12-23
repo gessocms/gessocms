@@ -8,7 +8,7 @@ function isPanel(v: unknown): v is ComponentType {
   return typeof v === 'function';
 }
 
-/** On-demand Content tab. Production loads assets/content.js by URL, like sign-in. */
+/** On-demand Pages tab. Production loads assets/content.js by URL, like sign-in. */
 function ContentSlot() {
   const [Panel, setPanel] = useState<ComponentType | null>(null);
   const [failed, setFailed] = useState(false);
@@ -32,8 +32,8 @@ function ContentSlot() {
       live = false;
     };
   }, []);
-  if (failed) return <p class="load-error" role="alert">Couldn't load Content.</p>;
-  if (!Panel) return <p class="slot-label">Content</p>;
+  if (failed) return <p class="load-error" role="alert">Couldn't load your pages.</p>;
+  if (!Panel) return <p class="slot-label">Pages</p>;
   return <Panel />;
 }
 

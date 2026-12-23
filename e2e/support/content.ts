@@ -29,9 +29,25 @@ async function open(page: Page, base: string, id: string): Promise<void> {
   await titleOf(page).waitFor();
 }
 
+/** A picture of its own color, with words for people who cannot see it. */
+function picture(page: Page, name: string, hue: number): Promise<string> {
+  return page.evaluate(async ([name, hue]) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 60, height: 40 });
+    const pen = canvas.getContext('2d')!;
+    pen.fillStyle = `hsl(${Number(hue) * 90} 70% 50%)`;
+    pen.fillRect(0, 0, 60, 40);
+    const form = new FormData();
+    form.append('alt', `Picture ${name}`);
+    form.append('file', await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob!), 'image/png')), `${name}.png`);
+    const csrf = decodeURIComponent(/gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '');
+    const res = await fetch('/api/editor/media', { method: 'POST', headers: { 'x-csrf-token': csrf }, body: form });
+    return ((await res.json()) as { id: string }).id;
+  }, [name, hue] as const);
+}
+
 /** From an empty site to a published post, with the keyboard alone once the collection is there. */
 export function firstPost(browser: Browser, bin: string) {
-  return withSite(browser, bin, 'north-studio', async ({ base, editor }) => {
+  return withSite(browser, bin, 'north-studio', async ({ base, editor, visitor }) => {
     await editor.goto(`${base}/editor/`);
     await button(editor, 'Collections').click();
     await button(editor, 'New collection').click();
@@ -68,8 +84,17 @@ export function firstPost(browser: Browser, bin: string) {
     await saved(editor);
 
     await button(editor, 'Publish').click();
-    await notice(editor, 'is published. Visitors do not see “Ada Smith” until you publish it too.');
+    // The writer and the page that lists the posts are drafts. They go out with it.
+    const ask = editor.getByRole('dialog', { name: 'Publish this post?' });
+    await button(editor, 'Publish all 3').waitFor();
+    const together = await ask.getByRole('group', { name: 'Publish these too' }).locator('label').allInnerTexts();
+    await button(editor, 'Publish all 3').click();
+    await notice(editor, 'is published.');
     const live = await read(editor, id);
+    await visitor.goto(`${base}/blog/`);
+    await visitor.getByRole('link', { name: 'Crème brûlée at home' }).click();
+    await visitor.getByRole('link', { name: 'Ada Smith' }).click();
+    const found = await visitor.getByRole('link', { name: 'Crème brûlée at home' }).count();
     await editor.reload();
     await titleOf(editor).waitFor();
     return {
@@ -78,6 +103,8 @@ export function firstPost(browser: Browser, bin: string) {
       body: written.data.body,
       state: [written.state, live.state],
       author: typeof live.data.author,
+      together,
+      found,
       again: await titleOf(editor).inputValue(),
     };
   });
@@ -191,6 +218,94 @@ export function keepPlan(browser: Browser, bin: string) {
   });
 }
 
+/** The line with the cursor never hides below the bars on top, on any screen. */
+export function longText(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'north-studio', async (site) => {
+    const { base, editor } = site;
+    const posts = await makePosts(site);
+    const body = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i}. ${'Bread, salt and time. '.repeat(12)}</p>`).join('');
+    const { id } = await call<Item>(editor, 'POST', `/api/editor/collections/${posts.id}/items`, { data: { title: 'Long', body } });
+    const seen = () =>
+      editor.evaluate(() => {
+        const { left, top } = getSelection()!.getRangeAt(0).getBoundingClientRect();
+        return !!document.elementFromPoint(left + 1, top + 4)?.closest('.rt-text');
+      });
+    const out: Record<string, boolean[]> = {};
+    for (const width of [1440, 390]) {
+      await editor.setViewportSize({ width, height: 800 });
+      await open(editor, base, id);
+      await editor.locator('.rt-text p').nth(30).click();
+      for (let i = 0; i < 50; i++) await editor.keyboard.press('ArrowUp');
+      const up = await seen();
+      await editor.keyboard.press('Enter');
+      await editor.evaluate(() => scrollBy(0, 200));
+      await editor.keyboard.press('Backspace');
+      out[width] = [up, await seen()];
+    }
+    return out;
+  });
+}
+
+/** Pictures in the order the writer wants, a date from before this site, and nothing asked when all is well. */
+export function picturesAndDate(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'north-studio', async ({ base, editor, visitor }) => {
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const body = { name: 'Products', kit: 'products', pages: true };
+    const products = await call<Collection>(editor, 'POST', `/api/editor/sites/${sites[0].id}/collections`, body);
+    const names = ['one', 'two', 'three'];
+    const pictures: string[] = [];
+    for (const [i, name] of names.entries()) pictures.push(await picture(editor, name, i));
+    const data = { name: 'Oak chair', price: 240, photos: pictures };
+    const { id } = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data });
+    await open(editor, base, id);
+
+    const tiles = editor.locator('.is-gallery li');
+    await tiles.nth(2).waitFor();
+    const order = async () => {
+      await saved(editor);
+      return ((await read(editor, id)).data.photos as string[]).map((file) => names[pictures.indexOf(file)]);
+    };
+    const save = () => editor.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(id));
+    let sent = save();
+    await tiles.first().locator('[data-handle]').focus();
+    await editor.keyboard.press('ArrowRight');
+    await sent;
+    const byKey = await order();
+    const held = await editor.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+    sent = save();
+    const from = (await tiles.last().locator('.media-thumb').boundingBox())!;
+    const to = (await tiles.first().boundingBox())!;
+    await editor.mouse.move(from.x + 20, from.y + 50);
+    await editor.mouse.down();
+    await editor.mouse.move(to.x + 40, to.y + 30, { steps: 8 });
+    await editor.mouse.up();
+    await sent;
+    const byMouse = await order();
+
+    await button(editor, 'Change the publication date').click();
+    const date = editor.locator('[data-field="$seo.published_at"] input');
+    await date.fill('2099-05-04T09:30');
+    const refused = await editor.locator('[data-field="$seo.published_at"] .field-error').innerText();
+    sent = save();
+    await date.fill('2019-05-04T09:30');
+    await sent;
+    // The list goes out with the first of them. Later ones ask nothing.
+    await button(editor, 'Publish').click();
+    await button(editor, 'Publish all 2').click();
+    await notice(editor, '“Oak chair” is published');
+    const next = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data: { name: 'Ash stool', price: 90 } });
+    await open(editor, base, next.id);
+    await button(editor, 'Publish').click();
+    await notice(editor, '“Ash stool” is published');
+
+    await visitor.goto(`${base}/products/`);
+    const listed = visitor.getByRole('link', { name: /Oak chair|Ash stool/ });
+    await listed.nth(1).waitFor();
+    const { live } = await call<{ live: { seo: Record<string, string> } }>(editor, 'GET', `/api/editor/items/${id}`);
+    return { byKey, held, byMouse, refused, date: live.seo.published_at.slice(0, 10), listed: await listed.allInnerTexts() };
+  });
+}
+
 /** Three hundred items: found, narrowed, kept as a view, opened with the keyboard and changed together. */
 export function longList(browser: Browser, bin: string) {
   return withSite(browser, bin, 'north-studio', async (site) => {
@@ -234,12 +349,19 @@ export function longList(browser: Browser, bin: string) {
     await editor.goBack();
     await third.waitFor();
 
+    // Ticked boxes are what is chosen, one after another.
+    for (const n of ['300', '297', '294']) await editor.getByLabel(`Choose Note ${n}`).click();
+    await editor.getByLabel('Choose Note 297').click();
+    await editor.locator('.bulk-bar').getByText('2 posts chosen').waitFor();
+    const ticked = await editor.locator('.grid-row input:checked').count();
+    await editor.keyboard.press('Escape');
+    await button(editor, 'Clear').click();
     await editor.getByLabel('Choose all').check();
     await editor.locator('.bulk-bar').getByRole('button', { name: 'Publish', exact: true }).click();
     await editor.getByRole('dialog', { name: /^Publish/ }).locator('.g-button--primary').click();
     await button(editor, 'Back to the list').click();
     await editor.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Published 100' }).waitFor();
-    return { drawn: drawn < 60, opened, place: place.replace(/\s+/g, ' ').trim(), kept: new URL(editor.url()).searchParams.get('q') };
+    return { drawn: drawn < 60, ticked, opened, place: place.replace(/\s+/g, ' ').trim(), kept: new URL(editor.url()).searchParams.get('q') };
   });
 }
 

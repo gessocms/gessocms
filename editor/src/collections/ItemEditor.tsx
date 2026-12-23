@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { messageOf, request, RequestError } from '../api/request';
+import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { isReady, type ApprovalState } from '../pages/Approval';
 import { readSite } from '../pages/liveApi';
@@ -13,16 +14,18 @@ import { useUnsaved } from '../ui/unsaved';
 import { AddressField, followsTitle, useAddress } from './AddressField';
 import { checkAddress, duplicateItem, getCollection, placeOf, publishItem, restoreItem, type Place } from './api';
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
+import { checkItem, needsALook, type Checks } from './checks';
 import { FieldControl, TextArea, type FormContext } from './FieldControl';
 import { CALENDAR, COMMENT, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
 import { newItemId } from './ids';
 import { lastQuery, listUrl } from './lastList';
 import {
-  collectionUrl, isWide, itemUrl, lower, momentText, REVIEWS, sinceText, singular, STATES, titleField, type Problem, type Value,
+  collectionUrl, isWide, itemUrl, lower, momentText, REVIEWS, sinceText, singular, STATES, titleField, type Field, type ItemDoc, type Problem, type Value,
 } from './model';
 import { announce } from './notice';
+import { PublishedOn } from './PublishedOn';
 import { SearchPanel, type SiteInfo } from './SearchPanel';
-import { SEO, SLUG } from './wire';
+import { PUBLISHED_AT, SEO, SLUG } from './wire';
 import { propName } from './words';
 import './item.css';
 
@@ -33,7 +36,7 @@ const loadPanels = (): Promise<Panels> => {
   const url = './itemPanels.js';
   return import.meta.env.DEV ? import('./ItemPanels') : import(/* @vite-ignore */ url);
 };
-type Shown = 'publish' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
+type Shown = 'publish' | 'confirm' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
 
 export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: string; collectionId?: string }) {
   const [item, open] = useState<OpenItem>();
@@ -118,7 +121,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const one = lower(singular(collection));
 
   const link = new URLSearchParams(location.search);
-  const [panel, show] = useState<{ what: Shown; thread?: string } | undefined>(() =>
+  const [panel, show] = useState<{ what: Shown; thread?: string; checks?: Checks } | undefined>(() =>
     link.get('comment') ? { what: 'comments', thread: link.get('comment')! } : link.has('review') ? { what: 'publish' } : undefined,
   );
   const [Panels, load] = useState<Panels>();
@@ -176,9 +179,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   });
 
   const problems = refused.length ? refused : doc.problems;
-  const rejected = queue.problem?.reason === 'rejected' ? queue.problem : undefined;
   const problem = (path: string): string | undefined => {
-    if (rejected?.field && (rejected.field === path || '$' + rejected.field === path)) return rejected.message;
+    const rejected = queue.refusals.find((p) => p.field === path || '$' + p.field === path);
+    if (rejected) return rejected.message;
     // While somebody writes, only what is wrong shows. What is missing waits until they want to publish.
     return problems.find((p) => p.field === path && (strict || p.code !== 'required'))?.message;
   };
@@ -204,7 +207,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     box?.querySelector<HTMLElement>('input, textarea, select, [contenteditable=true], button')?.focus({ preventScroll: true });
   }
 
-  async function publish() {
+  /** `also` are drafts that go out in the same step. Without it, whatever is worth a look comes first. */
+  async function publish(also?: string[]) {
     if (busy) return;
     insist(true);
     if (item.untouched) return void reveal(named?.key ?? '');
@@ -212,12 +216,19 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     try {
       await item.flush();
       if (item.doc.problems.length) return void requestAnimationFrame(() => reveal(item.doc.problems[0].field));
+      if (!also) {
+        // Publishing checks what it must by itself.
+        const checks = await checkItem(item.id).catch(() => undefined);
+        if (checks && needsALook(checks)) return show({ what: 'confirm', checks });
+      }
       const wasLive = !!item.doc.live;
-      const done = await withApproval('publish', null, (extra) => publishItem(item.id, item.doc.revision, extra));
+      const done = await withApproval('publish', null, (extra) => publishItem(item.id, item.doc.revision, extra, also));
       if (!done) return;
       await item.reload();
       insist(false);
-      live(wasLive);
+      show(undefined);
+      const list = panel?.checks?.drafts.find((draft) => draft.kind === 'page' && also?.includes(draft.id));
+      live(wasLive, !!list);
     } catch (cause) {
       refuse(cause);
     } finally {
@@ -241,20 +252,35 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       wait(false);
     }
   }
-  function live(before: boolean) {
+  function live(before: boolean, list = false) {
     const { path } = item.doc;
     const href = path && (site?.url ? site.url.replace(/\/$/, '') + path : path);
     // Nothing stops this, but nobody would find out why the page does not name its author.
-    const unseen = fields.flatMap((f) => (f.type === 'ref' || f.type === 'multiref' ? [item.doc.data[f.key] ?? []].flat() : []))
-      .map((id) => item.refs.get(id as string)).filter((ref) => ref?.state === 'draft').map((ref) => `“${ref!.title}”`);
+    const unseen = [...new Set(fields.flatMap((f) => (f.type === 'ref' || f.type === 'multiref' ? [item.doc.data[f.key] ?? []].flat() : [])))]
+      .map((id) => item.refs.get(id as string)).filter((ref) => ref?.state === 'draft').map((ref) => ref!);
+    const names = unseen.map(({ title }) => `“${title}”`).join(' and ');
     const hint = !unseen.length ? '' : unseen.length > 2 ? ` ${unseen.length} things it names are drafts, so visitors do not see them yet.`
-      : ` Visitors do not see ${unseen.join(' and ')} until you publish ${unseen.length > 1 ? 'them' : 'it'} too.`;
+      : ` Visitors do not see ${names} until you publish ${unseen.length > 1 ? 'them' : 'it'} too.`;
     announce({
       text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`) + hint,
       link: href ? { label: 'View it', href } : undefined,
+      action: list ? { label: 'Add the list to the menu', run: () => go('?tab=Navigation') } : unseen.length ? { label: unseen.length > 1 ? 'Publish these too' : 'Publish it too', run: () => void rest(unseen.map(({ id }) => id)) } : undefined,
     });
   }
+  /** Drafts that this item names, after it went live without them. */
+  async function rest([first, ...others]: string[]) {
+    try {
+      const done = await withApproval('publish', null, (extra) => publishItem(first, undefined, extra, others));
+      if (!done) return;
+      await item.reload();
+      announce(others.length ? `${others.length + 1} more things are published. Visitors see them on “${called}”.` : `Published. Visitors see it on “${called}”.`);
+    } catch (cause) {
+      announce(messageOf(cause));
+    }
+  }
   function refuse(cause: unknown) {
+    // What it says would be behind the dialog.
+    show((panel) => (panel?.what === 'confirm' ? undefined : panel));
     const found = cause instanceof RequestError && Array.isArray(cause.body.problems) ? (cause.body.problems as Problem[]) : [];
     if (found.length) {
       setRefused(found);
@@ -289,7 +315,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
   const clean = doc.state === 'published' && queue.idle;
   const main = item.gone ? null
-    : publisher && ready ? { label: busy ? 'Publishing…' : clean ? 'Published' : doc.live ? 'Publish changes' : 'Publish', run: () => void publish(), off: busy || clean }
+    : publisher && ready ? { label: busy ? (panel?.what === 'confirm' ? 'Publishing…' : 'Checking…') : clean ? 'Published' : doc.live ? 'Publish changes' : 'Publish', run: () => void publish(), off: busy || clean }
     : deciding ? { label: 'Review', run: () => show({ what: 'publish' }), off: false }
     : approval?.can_submit && !clean ? { label: 'Send for review', run: () => void send(), off: busy }
     : approval && approval.status !== 'unenrolled' && !clean ? { label: REVIEWS[approval.status as keyof typeof REVIEWS] ?? 'Review', run: () => show({ what: 'publish' }), off: false }
@@ -336,7 +362,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.untouched && (
             <SaveStatus
               view={{
-                noun: one, status: queue.status, offline: item.offline, editable: !readOnly, people: item.people, note: item.note,
+                noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: item.people, note: item.note,
                 waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(),
                 elsewhere: stuck(item.id).map(({ page, name }) => ({ href: itemUrl(page), name: name || 'Untitled' })),
               }}
@@ -448,6 +474,10 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             </small>
           </section>
           {beside.map(control)}
+          <PublishedOn
+            value={content.seo.published_at} first={doc.live?.first_published_at} form={form}
+            change={publisher && !readOnly ? (date) => set(PUBLISHED_AT, date) : undefined}
+          />
           <AddressField
             collection={collection.id} item={item.id} route={collection.route} slug={content.slug} live={doc.live?.slug} disabled={readOnly}
             problem={problem(SLUG)} follow={follow && !doc.live}
@@ -472,15 +502,15 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
 
       {panel && Panels && (
         <Panels.ItemPanel
-          what={panel.what} thread={panel.thread} item={item} approval={approval} setApproval={setApproval} site={site}
+          what={panel.what} thread={panel.thread} checks={panel.checks} item={item} approval={approval} setApproval={setApproval} site={site}
           field={field} reveal={reveal} busy={busy} wait={wait}
           published={(before) => {
             insist(false);
             live(before);
           }}
-          publish={() => {
-            show(undefined);
-            void publish();
+          publish={(also) => {
+            if (panel.what !== 'confirm') show(undefined);
+            void publish(also);
           }}
           refuse={refuse}
           trashed={() => {
@@ -496,6 +526,13 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       )}
     </article>
   );
+}
+
+/** Says which field the server refused, because it may be far from what is on screen. */
+function namedStatus(status: Status<ItemDoc>, fields: readonly Field[]): Status<ItemDoc> {
+  if (status.kind !== 'stopped' || status.problem.reason !== 'rejected' || !status.problem.field) return status;
+  const { problem } = status;
+  return { ...status, problem: { ...problem, message: `${propName(fields, problem.field!.split(/[[]/)[0])}: ${problem.message}` } };
 }
 
 const folds = new Set<string>();

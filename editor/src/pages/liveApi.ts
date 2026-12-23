@@ -25,7 +25,7 @@ export type LivePage = {
   url: string | null;
   home: boolean;
   /** Pages that could become the home page instead of this one. */
-  pages: { id: string; title: string }[];
+  pages: { id: string; title: string; slug: string }[];
   /** Title of the page at the front of the live site. */
   front: string | null;
   /** How many pages are live. */

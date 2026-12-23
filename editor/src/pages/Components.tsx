@@ -1,3 +1,4 @@
+import { pageName } from './pageName';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
@@ -15,7 +16,7 @@ const BATCH = 12;
 /** Saved parts of pages: to insert a copy of, or to show around every page. */
 export function Components({ draft, change, errors }: { draft: Data; change: (draft: Data) => void; errors: FieldErrors }) {
   const [offset, move] = useState(0);
-  const [batch, setBatch] = useState<{ pages: { id: string; name: string }[]; more: boolean }>();
+  const [batch, setBatch] = useState<{ pages: { id: string; name: string; slug: string }[]; more: boolean }>();
   const [source, setSource] = useState('');
   const [root, setRoot] = useState<Node>();
   const [part, setPart] = useState('');
@@ -70,7 +71,7 @@ export function Components({ draft, change, errors }: { draft: Data; change: (dr
             <option value="">{batch ? 'Choose a page' : 'Loading pages…'}</option>
             {batch?.pages.map((page) => (
               <option key={page.id} value={page.id}>
-                {page.name}
+                {pageName(page, batch.pages, (each) => each.name)}
               </option>
             ))}
           </Select>

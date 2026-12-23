@@ -7,7 +7,7 @@ test('Content pages are selectable and survive reload and back', async ({ app, s
   await app.open('/#design');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
 
-  await screen.getByRole('tab', 'Content').tap();
+  await screen.getByRole('tab', 'Pages').tap();
   await screen.getByRole('button', 'About us').tap();
   await expect(screen.getByRole('treeitem', 'heading · About us')).toBeVisible();
   await expect
@@ -18,7 +18,7 @@ test('Content pages are selectable and survive reload and back', async ({ app, s
   await expect(screen.getByRole('treeitem', 'heading · About us')).toBeVisible();
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'About us')).toBeVisible();
 
-  await screen.getByRole('tab', 'Content').tap();
+  await screen.getByRole('tab', 'Pages').tap();
   await screen.getByRole('button', 'Home').tap();
   await expect(screen.getByRole('treeitem', 'heading · Make something quiet.')).toBeVisible();
 

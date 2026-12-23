@@ -1,3 +1,4 @@
+import { readable } from '../ui/time';
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { Button, Dialog, Table } from '../ui/controls';
@@ -87,11 +88,11 @@ export function Submissions({ form, path }: { form: SiteForm; path: string }) {
       <tbody>{rows.map(row => {
         const at = new Date(row.createdAt);
         return <tr key={row.id}>
-          <td><input type="checkbox" aria-label={'Select the response of ' + at.toLocaleString()} checked={chosen.has(row.id)}
+          <td><input type="checkbox" aria-label={'Select the response of ' + readable(at)} checked={chosen.has(row.id)}
             onChange={event => toggle(row.id, event.currentTarget.checked)} /></td>
-          <td><time dateTime={at.toISOString()}>{at.toLocaleString()}</time></td>
+          <td><time dateTime={at.toISOString()}>{readable(at)}</time></td>
           {row.answers.map((answer, index) => <td key={index}>{answer}</td>)}
-          <td><Button disabled={busy} aria-label={'Delete the response of ' + at.toLocaleString()}
+          <td><Button disabled={busy} aria-label={'Delete the response of ' + readable(at)}
             onClick={() => confirmRemoval({ ids: [row.id] })}>Delete</Button></td>
         </tr>;
       })}</tbody>

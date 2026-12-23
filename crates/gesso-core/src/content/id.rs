@@ -15,13 +15,18 @@ pub const MAX_FIELD_KEY_LEN: usize = 64;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
+/// Unix milliseconds.
+pub(crate) fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or(0)
+}
+
 /// A new ULID as 26-character Crockford Base32 text.
 pub fn new_id() -> String {
-    let ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-        & 0xFFFF_FFFF_FFFF;
+    let ms = now_ms().unsigned_abs() & 0xFFFF_FFFF_FFFF;
     let mut bytes = [0u8; 10];
     getrandom::fill(&mut bytes).expect("system entropy");
     let mut rand80: u128 = 0;

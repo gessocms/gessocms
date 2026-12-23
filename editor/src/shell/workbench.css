@@ -190,6 +190,7 @@ button.save-state { padding: 5px 8px; border: 1px solid var(--line); border-radi
 .people i { width: 24px; height: 24px; margin-left: -6px; border: 2px solid var(--paper); border-radius: 50%; background: #dfe7d6; font: 600 11px/20px var(--mono); text-align: center; }
 .save-panel { position: fixed; z-index: 9; top: 68px; left: 14px; width: min(400px, calc(100vw - 28px)); max-height: calc(100vh - 140px); overflow: auto; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: #fff; box-shadow: 0 16px 48px #0002; white-space: normal; font-size: var(--text-body); }
 .save-panel h2 { margin: 0 0 6px; font-size: var(--text-lead); }
+.save-panel p { margin: 0 0 12px; }
 .save-panel ul { margin: 0 0 12px; padding: 0; list-style: none; }
 .save-panel li { padding-top: 10px; }
 .save-panel dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 4px 0; }

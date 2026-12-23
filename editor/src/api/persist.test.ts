@@ -219,9 +219,13 @@ describe('SaveQueue', () => {
     q.push([text('One', 'a'), text('Two', 'b'), text('Bad', 'gone'), text('Three', 'c'), text('Four', 'd')]);
     await vi.advanceTimersByTimeAsync(600);
     expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'rejected' } });
-    expect(q.waiting[0].patch).toEqual([text('Bad', 'gone')]);
+    expect(q.waiting.map((b) => b.patch)).toEqual([[text('Bad', 'gone')]]);
     q.push([text('Later', 'e')]);
     expect(journal().items.length).toBe(q.waiting.length);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent.at(-1)?.patch).toEqual([text('Later', 'e')]);
+    expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'rejected' } });
+    await expect(q.flush()).rejects.toThrow('invalid patch');
     const refused = sent.length;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(sent).toHaveLength(refused);
@@ -232,6 +236,31 @@ describe('SaveQueue', () => {
     expect(saved.map((op) => (op.op === 'set' ? op.value : ''))).toEqual(['One', 'Two', 'Three', 'Four', 'Later']);
     // The refused edit is still on screen until the page is loaded again.
     expect(behind).toHaveBeenCalled();
+  });
+
+  it('sends a better value for a refused field at once', async () => {
+    const q = make();
+    answers = [() => refuse(422)];
+    q.push([text('Bad')]);
+    await vi.advanceTimersByTimeAsync(500);
+    q.push([text('Good')]);
+    expect(q.status.kind).toBe('saving');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sent.at(-1)?.patch).toEqual([text('Good')]);
+    expect(q.idle).toBe(true);
+    expect(storage.length).toBe(0);
+  });
+
+  it('keeps a refused edit for the next tab and tries it again on request', async () => {
+    const q = make();
+    answers = [() => refuse(422)];
+    q.push([text('Bad')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(journal().items).toMatchObject([{ patch: [text('Bad')] }]);
+    q.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toHaveLength(2);
+    expect(q.idle).toBe(true);
   });
 
   it('forgets what was done to a block the server never accepted', async () => {

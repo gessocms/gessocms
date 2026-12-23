@@ -128,6 +128,7 @@ export function createView(options: ViewOptions): EditorView {
       ],
     }),
     editable: () => !readOnly(),
+    handleScrollToSelection: clearOfBars,
     attributes: (state) => ({ class: 'rt-text gesso-rich', ...options.attributes(state) }),
     nodeViews: nodeViews({ uploads, readOnly, replace: options.replace, frame: options.frame }),
     dispatchTransaction(tr) {
@@ -138,6 +139,20 @@ export function createView(options: ViewOptions): EditorView {
     },
   });
   return view;
+}
+
+/**
+ * Bars that stay on top of the window would cover the caret, which the browser counts as visible.
+ * `scroll-padding-top` of the page says how much they take.
+ */
+function clearOfBars(view: EditorView): boolean {
+  const taken = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+  const sheet = view.dom.parentElement;
+  // A field that scrolls by itself, or fills the window, is not under them.
+  if (!taken || !sheet || sheet.scrollHeight > sheet.clientHeight + 1 || view.dom.closest('.rt--full')) return false;
+  const { top } = view.coordsAtPos(view.state.selection.head);
+  if (top < taken) scrollBy(0, top - taken);
+  return false;
 }
 
 /** Show a value that came from outside, changing only what differs. Undo passes over it. */

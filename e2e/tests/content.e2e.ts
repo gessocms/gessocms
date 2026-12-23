@@ -2,7 +2,7 @@
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { checkContent, designFromList, firstPost, keepPlan, keepWriting, longList, shapeFields } from '../support/content.ts';
+import { checkContent, designFromList, firstPost, keepPlan, keepWriting, longList, longText, picturesAndDate, shapeFields } from '../support/content.ts';
 import { engine } from '../support/engine.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -23,6 +23,8 @@ test('a first post goes from an empty site to published', { timeout: 120_000 }, 
     body: '<h2>You need</h2><ul><li>cream</li><li>eggs</li></ul><p>Stir <strong>slowly</strong>.</p>',
     state: ['draft', 'published'],
     author: 'string',
+    together: ['Ada Smith', 'The page “Posts” at /blog/'],
+    found: 1,
     again: 'Crème brûlée at home',
   });
 });
@@ -34,6 +36,18 @@ test('the page of a post is designed from the list and published', { timeout: 12
     asked: [],
     said: ['“Post page” is published', 'Every item that uses this template shows it now.'],
     size: '61px',
+  });
+});
+
+test('pictures are put in order, an old date is kept, and what is fine goes out at once', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await picturesAndDate(browser(), BIN)).toEqual({
+    byKey: ['two', 'one', 'three'],
+    held: 'Move one.png, 2 of 3',
+    byMouse: ['three', 'two', 'one'],
+    refused: 'The publication date cannot be in the future. Schedule the item to publish it later.',
+    date: '2019-05-04',
+    listed: ['Oak chair', 'Ash stool'],
   });
 });
 
@@ -52,9 +66,14 @@ test('a planned post keeps its time through an edit, or gets it back with one pr
   expect(await keepPlan(browser(), BIN)).toEqual({ mine: 'pending', hers: 'stale', kept: 'pending', same: true });
 });
 
+test('the cursor stays in view in a long text', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await longText(browser(), BIN)).toEqual({ 1440: [true, true], 390: [true, true] });
+});
+
 test('a long list is searched, kept as a view, opened with the keyboard and published together', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  expect(await longList(browser(), BIN)).toEqual({ drawn: true, opened: 'Note 297', place: '2 of 100', kept: 'third' });
+  expect(await longList(browser(), BIN)).toEqual({ drawn: true, ticked: 2, opened: 'Note 297', place: '2 of 100', kept: 'third' });
 });
 
 test('a field is added, moved with the keyboard, and converted knowing what is lost', { timeout: 120_000 }, async ({ app }) => {
