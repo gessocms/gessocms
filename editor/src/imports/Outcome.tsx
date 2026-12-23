@@ -4,12 +4,13 @@ import { Button } from '../ui/controls';
 import { follow } from '../ui/route';
 import { getEntries, getReport, type Entry, type Job, type Report } from './api';
 import { count, linkTo, ONE, results } from './logic';
+import { NextSteps } from './NextSteps';
 import { Differences } from './parts';
 
 const DRAFTS = {
   permission: 'Everything came in as drafts, because you may not publish. Ask somebody who can.',
   approval: 'Everything came in as drafts, because this site asks for approval before something goes online.',
-  choice: 'Everything came in as drafts, as you chose. Publish what you have looked at.',
+  choice: 'Everything came in as drafts, as you chose.',
 };
 
 /** Entries that say something went differently, a page of them at a time. */
@@ -72,7 +73,7 @@ function Made({ job }: { job: Job }) {
   if (!made.length) return null;
   const about: Partial<Record<Entry['step'], string>> = { page: 'Page', home: 'Start page', list: 'Page with the list', collection: 'Entries', template: 'Layout of each page' };
   return <section class="settings-section">
-    <h2>Go on from here</h2>
+    <h2>What was made</h2>
     <ul class="import-made">{made.map((entry) => <li key={entry.seq}>
       {entry.step === 'collection' ? <a href={'?collection=' + encodeURIComponent(entry.id!)} onClick={follow}>{entry.title}</a> : <a href={linkTo(entry.step, entry.id)}>{entry.title}</a>}
       <small>{about[entry.step]}</small>
@@ -81,7 +82,7 @@ function Made({ job }: { job: Job }) {
 }
 
 /** What an import came to: numbers, links, and everything that is not as it was. */
-export function Outcome({ job }: { job: Job }) {
+export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; changed: (job: Job) => void }) {
   const [report, setReport] = useState<Report>();
   const [error, fail] = useState('');
   const [round, again] = useState(0);
@@ -109,6 +110,7 @@ export function Outcome({ job }: { job: Job }) {
         : online > 0 && <p>What was public before is online here now.</p>}
       {report && report.unused_files > 0 && <p>{count(report.unused_files, 'file')} of the old library stayed there, because nothing you imported shows {report.unused_files === 1 ? 'it' : 'them'}.</p>}
     </section>}
+    {done && report && <NextSteps job={job} report={report} siteId={siteId} changed={changed} />}
     {done && <Made job={job} />}
     {failed > 0 && <Remarks job={job} failed />}
     {/* Until then they tell what is planned, with links to what is not there yet. */}

@@ -3,28 +3,86 @@
 //! they fit a site in any language, and are ordinary pages to edit.
 
 use crate::import::migrate::{
-    BundleCollection, CollectionKind, CollectionPlan, FieldKind, FieldTarget, ImportBundle,
-    ImportPlan, AUTHOR, BODY, EXCERPT, IMAGE, TITLE,
+    BundleCollection, BundleItem, CollectionKind, CollectionPlan, FieldKind, FieldTarget,
+    ImportBundle, ImportPlan, AUTHOR, BODY, EXCERPT, IMAGE, TITLE,
 };
 use gesso_core::changes::NodeExtras;
 use gesso_core::content::{new_id, Binding, Dir, Filter, FilterOp, ListConfig, Node, SortKey};
 use serde_json::{json, Map, Value};
 
-/// Posts on one page of the list.
+/// Entries on one page of a list, also of the ones below a category or a writer.
 const PER_PAGE: u32 = 10;
-/// Posts below a category or a writer.
-const PER_GROUP: u32 = 100;
-const ON_START_PAGE: u32 = 5;
+const ON_START_PAGE: u32 = 6;
+const GROUPS_ON_START_PAGE: u32 = 9;
 
-const COLUMN: &[(&str, &str)] = &[
-    ("max-width", "720px"),
-    ("margin", "0 auto"),
+type Style = [(&'static str, &'static str)];
+
+/// The first section of a page, with its title. The look is the one of the
+/// starter sites.
+const TOP: &Style = &[
+    ("padding", "88px var(--site-gutter) 40px"),
+    ("mobile:padding", "55px var(--site-gutter) 25px"),
+];
+/// The sections after it.
+const MORE: &Style = &[
+    ("padding", "32px var(--site-gutter) 72px"),
+    ("mobile:padding", "20px var(--site-gutter) 48px"),
+];
+/// A page that is a text, to its end.
+const ARTICLE: &Style = &[
+    ("padding", "88px var(--site-gutter) 96px"),
+    ("mobile:padding", "55px var(--site-gutter) 60px"),
+];
+/// For lists.
+const WIDE: &str = "64em";
+/// For text: about 75 characters in a line.
+const NARROW: &str = "42em";
+const STACK: &Style = &[
     ("display", "flex"),
     ("flex-direction", "column"),
-    ("gap", "24px"),
+    ("align-items", "flex-start"),
 ];
-const MUTED: (&str, &str) = ("color", "var(--site-muted)");
-const IMAGE_STYLE: &[(&str, &str)] = &[("max-width", "100%"), ("height", "auto")];
+const TITLE_STYLE: &Style = &[
+    ("margin", "0"),
+    ("max-width", "18em"),
+    ("font-size", "clamp(2rem, 4.8vw, 3.25rem)"),
+    ("font-weight", "600"),
+    ("line-height", "1.08"),
+    ("letter-spacing", "-0.025em"),
+];
+const LEAD: &Style = &[
+    ("margin", "0"),
+    ("max-width", "34em"),
+    ("font-size", "1.25rem"),
+    ("line-height", "1.55"),
+    ("color", "var(--site-muted)"),
+    ("mobile:font-size", "1.125rem"),
+];
+const HEADING: &Style = &[
+    ("margin", "0"),
+    ("font-size", "1.5rem"),
+    ("font-weight", "600"),
+    ("line-height", "1.25"),
+    ("letter-spacing", "-0.01em"),
+];
+const TEXT: &Style = &[
+    ("width", "100%"),
+    ("font-size", "1.125rem"),
+    ("line-height", "1.7"),
+    ("mobile:font-size", "1.0625rem"),
+];
+/// Dates and names around the text itself.
+const SMALL: &Style = &[
+    ("margin", "0"),
+    ("font-size", "0.9375rem"),
+    ("line-height", "1.5"),
+    ("color", "var(--site-muted)"),
+];
+const IMAGE_STYLE: &Style = &[
+    ("width", "100%"),
+    ("height", "auto"),
+    ("border-radius", "8px"),
+];
 
 /// A node with what the site stores beside the tree.
 pub(super) struct Block {
@@ -99,25 +157,39 @@ fn node(kind: &str, style: &[(&str, &str)], children: Vec<Node>) -> Node {
     node
 }
 
+/// A section for a list at the end of a page that has a design of its own.
 pub(super) fn section(children: Vec<Node>) -> Node {
-    let column = node("container", COLUMN, children);
-    node("section", &[("padding", "64px 24px")], vec![column])
+    let mut section = band(MORE, WIDE, Vec::new()).node;
+    section.children[0].children = children;
+    section
 }
 
 pub(super) fn root(style: &[(&str, &str)]) -> Node {
     node("page", style, Vec::new())
 }
 
-fn page(blocks: Vec<Block>, style: &[(&str, &str)]) -> Block {
-    let column = Block::new("container").style(COLUMN).with(blocks);
-    let section = Block::new("section")
-        .style(&[("padding", "64px 24px")])
-        .with([column]);
-    Block::new("page").style(style).with([section])
+fn page(sections: Vec<Block>, style: &[(&str, &str)]) -> Block {
+    Block::new("page").style(style).with(sections)
 }
 
-fn heading(level: u8) -> Block {
-    Block::new("heading").prop("level", json!(level))
+/// A section with one column of blocks.
+fn band(style: &Style, width: &str, blocks: Vec<Block>) -> Block {
+    let column = Block::new("container")
+        .style(STACK)
+        .style(&[
+            ("gap", "24px"),
+            ("width", "100%"),
+            ("max-width", width),
+            ("margin", "0 auto"),
+        ])
+        .with(blocks);
+    Block::new("section").style(style).with([column])
+}
+
+fn heading(level: u8, style: &Style) -> Block {
+    Block::new("heading")
+        .style(style)
+        .prop("level", json!(level))
 }
 
 /// A page that is a text.
@@ -128,19 +200,27 @@ pub(super) fn text_page(
     list: Option<Block>,
     style: &[(&str, &str)],
 ) -> Block {
-    let mut blocks = vec![heading(1).text(title)];
+    let mut blocks = vec![heading(1, TITLE_STYLE).text(title)];
     blocks.extend(image.map(|(src, alt)| {
         Block::new("image")
             .style(IMAGE_STYLE)
             .prop("src", json!(src))
             .prop("alt", json!(alt))
     }));
-    let texts = texts
-        .iter()
-        .map(|html| Block::new("text").text(html).prop("rich", json!(true)));
+    let texts = texts.iter().map(|html| {
+        Block::new("text")
+            .style(TEXT)
+            .text(html)
+            .prop("rich", json!(true))
+    });
     blocks.extend(texts);
-    blocks.extend(list);
-    page(blocks, style)
+    let mut sections = vec![band(
+        if list.is_some() { TOP } else { ARTICLE },
+        NARROW,
+        blocks,
+    )];
+    sections.extend(list.map(|list| band(MORE, WIDE, vec![list])));
+    page(sections, style)
 }
 
 /// What the layouts have to know about one collection of the import.
@@ -199,7 +279,7 @@ impl<'a> Shape<'a> {
 
     fn date(&self) -> Block {
         Block::new("text")
-            .style(&[MUTED])
+            .style(SMALL)
             .prop("format", json!("date:long"))
             .bind(
                 self.slug,
@@ -208,10 +288,10 @@ impl<'a> Shape<'a> {
             )
     }
 
-    fn image(&self) -> Option<Block> {
+    fn image(&self, style: &Style) -> Option<Block> {
         let (key, kind) = self.field(IMAGE)?;
         (kind == FieldKind::Image).then(|| {
-            Block::new("image").style(IMAGE_STYLE).bind(
+            Block::new("image").style(style).bind(
                 self.slug,
                 None,
                 &[("src", key), ("alt", "$title")],
@@ -219,35 +299,77 @@ impl<'a> Shape<'a> {
         })
     }
 
-    fn shown(&self, source: &str) -> Option<Block> {
+    fn shown(&self, source: &str, style: &Style) -> Option<Block> {
         let (key, _) = self.field(source)?;
-        Some(Block::new("text").bind(self.slug, Some(key), &[]))
+        Some(
+            Block::new("text")
+                .style(style)
+                .bind(self.slug, Some(key), &[]),
+        )
     }
 
-    /// One entry of a list.
-    fn card(&self) -> Block {
-        let title = Block::new("link")
-            .style(&[
-                ("font-size", "1.5rem"),
-                ("font-weight", "700"),
-                ("color", "var(--site-ink)"),
-            ])
-            .bind(self.slug, Some("$title"), &[("href", "$url")]);
-        let mut parts = vec![title];
+    /// What it is about, in a sentence or two.
+    fn about(&self, style: &Style) -> Option<Block> {
+        [EXCERPT, "description", "bio"]
+            .iter()
+            .find_map(|key| self.shown(key, style))
+    }
+
+    /// One entry of a list: the picture beside its title, or above on phones.
+    fn row(&self, level: u8) -> Block {
+        let title = heading(
+            level,
+            &[
+                ("margin", "0"),
+                ("font-size", "clamp(1.375rem, 2.6vw, 1.75rem)"),
+                ("font-weight", "600"),
+                ("line-height", "1.25"),
+                ("letter-spacing", "-0.01em"),
+            ],
+        );
+        let mut words = Vec::new();
         if self.kind == CollectionKind::Posts {
-            parts.push(self.date());
+            words.push(self.date());
         }
-        parts.extend(self.shown(EXCERPT).or_else(|| self.shown("description")));
+        words.push(title.bind(self.slug, Some("$title"), &[("href", "$url")]));
+        words.extend(self.about(&[
+            ("margin", "0"),
+            ("max-width", "38em"),
+            ("font-size", "1.0625rem"),
+            ("line-height", "1.65"),
+        ]));
+        let words = Block::new("container")
+            .style(STACK)
+            .style(&[("gap", "8px"), ("min-width", "0")])
+            .with(words);
+        let image = self.image(&[
+            ("width", "220px"),
+            ("height", "auto"),
+            ("aspect-ratio", "3 / 2"),
+            ("object-fit", "cover"),
+            ("border-radius", "8px"),
+            ("mobile:width", "100%"),
+            ("mobile:order", "-1"),
+        ]);
+        let columns = match &image {
+            Some(_) => "1fr auto",
+            None => "1fr",
+        };
         Block::new("container")
             .style(&[
-                ("display", "flex"),
-                ("flex-direction", "column"),
-                ("gap", "8px"),
+                ("display", "grid"),
+                ("grid-template-columns", columns),
+                ("gap", "16px 40px"),
+                ("padding", "32px 0"),
+                ("border-top", "1px solid var(--site-line)"),
+                ("mobile:grid-template-columns", "1fr"),
+                ("mobile:padding", "24px 0"),
             ])
-            .with(parts)
+            .with([words])
+            .with(image)
     }
 
-    fn cards(&self, list: ListConfig) -> Block {
+    fn rows(&self, level: u8, list: ListConfig) -> Block {
         let newest = match self.kind {
             CollectionKind::Posts => vec![SortKey {
                 field: "$published_at".into(),
@@ -256,90 +378,183 @@ impl<'a> Shape<'a> {
             _ => Vec::new(),
         };
         Block::new("collection-list")
-            .style(&[
-                ("display", "flex"),
-                ("flex-direction", "column"),
-                ("gap", "40px"),
-            ])
+            .style(&[("width", "100%")])
             .bind(self.slug, None, &[])
             .list(ListConfig {
                 sort: newest,
                 ..list
             })
-            .with([self.card()])
+            .with([self.row(level)])
     }
 
     /// Everything in the collection, spread over pages.
     pub fn list(&self) -> Block {
-        self.cards(ListConfig {
-            per_page: Some(PER_PAGE),
-            ..ListConfig::default()
-        })
+        self.rows(2, paged(Vec::new()))
     }
 
     pub fn list_page(&self, style: &[(&str, &str)]) -> Block {
-        page(vec![heading(1).text(self.name), self.list()], style)
+        let title = heading(1, TITLE_STYLE).text(self.name);
+        page(
+            vec![
+                band(TOP, WIDE, vec![title]),
+                band(MORE, WIDE, vec![self.list()]),
+            ],
+            style,
+        )
+    }
+
+    /// The names of all, side by side.
+    fn tiles(&self) -> Block {
+        let name = heading(
+            3,
+            &[
+                ("margin", "0"),
+                ("font-size", "1.125rem"),
+                ("font-weight", "600"),
+                ("line-height", "1.25"),
+                ("letter-spacing", "-0.01em"),
+            ],
+        );
+        let tile = Block::new("container")
+            .style(STACK)
+            .style(&[
+                ("gap", "6px"),
+                ("padding", "20px 0 0"),
+                ("border-top", "1px solid var(--site-line)"),
+            ])
+            .with([name.bind(self.slug, Some("$title"), &[("href", "$url")])])
+            .with(self.about(SMALL));
+        Block::new("collection-list")
+            .style(&[
+                ("display", "grid"),
+                ("grid-template-columns", "1fr 1fr 1fr"),
+                ("gap", "24px 32px"),
+                ("width", "100%"),
+                ("mobile:grid-template-columns", "1fr 1fr"),
+            ])
+            .bind(self.slug, None, &[])
+            .list(ListConfig {
+                filter: vec![Filter {
+                    field: "$slug".into(),
+                    op: FilterOp::Ne,
+                    value: json!(UNCATEGORIZED),
+                }],
+                limit: Some(GROUPS_ON_START_PAGE),
+                ..ListConfig::default()
+            })
+            .with([tile])
+    }
+}
+
+/// Where WordPress puts what has no category.
+const UNCATEGORIZED: &str = "uncategorized";
+
+fn paged(filter: Vec<Filter>) -> ListConfig {
+    ListConfig {
+        filter,
+        per_page: Some(PER_PAGE),
+        ..ListConfig::default()
     }
 }
 
 /// The categories or tags of the current post, each with its address.
 fn groups(of: &Shape<'_>, key: &str, target: &str) -> Block {
-    let link = Block::new("link").bind(target, Some("$title"), &[("href", "$url")]);
+    let link = Block::new("link").style(SMALL);
     Block::new("collection-list")
         .style(&[
             ("display", "flex"),
-            ("flex-direction", "row"),
             ("flex-wrap", "wrap"),
-            ("gap", "8px 16px"),
+            ("gap", "4px 14px"),
         ])
         .bind(of.slug, Some(key), &[])
         .list(ListConfig::default())
-        .with([link])
+        .with([link.bind(target, Some("$title"), &[("href", "$url")])])
 }
 
 /// The page of one item of `of`.
 pub(super) fn template(of: &Shape<'_>, all: &[Shape<'_>], style: &[(&str, &str)]) -> Block {
-    let mut blocks = vec![heading(1).bind(of.slug, Some("$title"), &[])];
-    let slug_of = |key: &str| all.iter().find(|s| s.key() == key).map(|s| s.slug);
+    match of.kind {
+        CollectionKind::Terms | CollectionKind::Authors => group_page(of, all, style),
+        _ => item_page(of, all, style),
+    }
+}
+
+/// A post, or anything else that is there to be read.
+fn item_page(of: &Shape<'_>, all: &[Shape<'_>], style: &[(&str, &str)]) -> Block {
+    let mut blocks = Vec::new();
     if of.kind == CollectionKind::Posts {
         blocks.push(of.date());
-        match of.field(AUTHOR) {
-            Some((key, FieldKind::Ref)) => {
-                let (name, url) = (format!("{key}.$title"), format!("{key}.$url"));
-                let link = Block::new("link").style(&[MUTED]);
-                blocks.push(link.bind(of.slug, Some(&name), &[("href", &url)]));
-            }
-            Some((key, _)) => {
-                let text = Block::new("text").style(&[MUTED]);
-                blocks.push(text.bind(of.slug, Some(key), &[]));
-            }
-            None => {}
-        }
     }
+    blocks.push(heading(1, TITLE_STYLE).bind(of.slug, Some("$title"), &[]));
     let author = of.field(AUTHOR).map(|(key, _)| key);
-    let known = [TITLE, IMAGE, EXCERPT, BODY];
-    blocks.extend(of.image());
-    if of.kind != CollectionKind::Posts {
-        blocks.extend(of.shown(EXCERPT));
-        blocks.extend(others(of, &known));
+    let mut about = Vec::new();
+    if of.kind == CollectionKind::Posts {
+        about.extend(of.field(AUTHOR).map(|(key, kind)| {
+            match kind {
+                FieldKind::Ref => {
+                    let (name, url) = (format!("{key}.$title"), format!("{key}.$url"));
+                    let link = Block::new("link").style(SMALL);
+                    link.style(&[("color", "var(--site-link)")]).bind(
+                        of.slug,
+                        Some(&name),
+                        &[("href", &url)],
+                    )
+                }
+                _ => Block::new("text")
+                    .style(SMALL)
+                    .bind(of.slug, Some(key), &[]),
+            }
+        }));
     }
-    blocks.extend(of.shown(BODY));
     for (key, kind, target) in of.refs(None) {
-        let Some(target) = slug_of(target).filter(|_| Some(key) != author) else {
+        let target = all.iter().find(|s| s.key() == target).map(|s| s.slug);
+        let Some(target) = target.filter(|_| Some(key) != author) else {
             continue;
         };
-        if kind == FieldKind::MultiRef {
-            blocks.push(groups(of, key, target));
-        } else {
-            let (name, url) = (format!("{key}.$title"), format!("{key}.$url"));
-            blocks.push(Block::new("link").bind(of.slug, Some(&name), &[("href", &url)]));
-        }
+        about.push(match kind {
+            FieldKind::MultiRef => groups(of, key, target),
+            _ => {
+                let (name, url) = (format!("{key}.$title"), format!("{key}.$url"));
+                let link = Block::new("link").style(SMALL);
+                link.bind(of.slug, Some(&name), &[("href", &url)])
+            }
+        });
     }
-    // Whatever belongs to a category, a tag or a writer is listed there.
+    if !about.is_empty() {
+        let line = Block::new("container").style(&[
+            ("display", "flex"),
+            ("flex-wrap", "wrap"),
+            ("gap", "4px 20px"),
+        ]);
+        blocks.push(line.with(about));
+    }
+    blocks.extend(of.image(IMAGE_STYLE));
+    if of.kind != CollectionKind::Posts {
+        blocks.extend(of.shown(EXCERPT, LEAD));
+        blocks.extend(others(of, &[TITLE, IMAGE, EXCERPT, BODY]));
+    }
+    blocks.extend(of.shown(BODY, TEXT));
+    page(vec![band(ARTICLE, NARROW, blocks)], style)
+}
+
+/// A category, a tag or a writer, with everything that belongs to it.
+fn group_page(of: &Shape<'_>, all: &[Shape<'_>], style: &[(&str, &str)]) -> Block {
+    let mut top = Vec::new();
+    top.extend(of.image(&[
+        ("width", "112px"),
+        ("height", "auto"),
+        ("aspect-ratio", "1 / 1"),
+        ("object-fit", "cover"),
+        ("border-radius", "56px"),
+    ]));
+    top.push(heading(1, TITLE_STYLE).bind(of.slug, Some("$title"), &[]));
+    top.extend(of.about(LEAD));
+    let shown = [TITLE, IMAGE, EXCERPT, "description", "bio", BODY];
+    top.extend(others(of, &shown));
+    top.extend(of.shown(BODY, TEXT));
     let mut lists = Vec::new();
     for other in all.iter().filter(|s| s.path.is_some()) {
-        let is_group = |k| matches!(k, CollectionKind::Terms | CollectionKind::Authors);
-        if !is_group(of.kind) || is_group(other.kind) {
+        if matches!(other.kind, CollectionKind::Terms | CollectionKind::Authors) {
             continue;
         }
         for (key, kind, _) in other.refs(Some(of.key())) {
@@ -351,24 +566,31 @@ pub(super) fn template(of: &Shape<'_>, all: &[Shape<'_>], style: &[(&str, &str)]
                 },
                 value: json!("$current"),
             };
-            lists.push((
-                other.name,
-                other.cards(ListConfig {
-                    filter: vec![filter],
-                    limit: Some(PER_GROUP),
-                    ..ListConfig::default()
-                }),
-            ));
+            lists.push((other, filter));
         }
     }
     let is_one = lists.len() == 1;
-    for (name, list) in lists {
+    let mut more = Vec::new();
+    for (at, (other, filter)) in lists.into_iter().enumerate() {
         if !is_one {
-            blocks.push(heading(2).text(name));
+            more.push(heading(2, HEADING).text(other.name));
         }
-        blocks.push(list);
+        // One list of a page can be spread over several.
+        let list = match at {
+            0 => paged(vec![filter]),
+            _ => ListConfig {
+                filter: vec![filter],
+                limit: Some(PER_PAGE),
+                ..ListConfig::default()
+            },
+        };
+        more.push(other.rows(if is_one { 2 } else { 3 }, list));
     }
-    page(blocks, style)
+    let mut sections = vec![band(TOP, WIDE, top)];
+    if !more.is_empty() {
+        sections.push(band(MORE, WIDE, more));
+    }
+    page(sections, style)
 }
 
 /// The fields nothing else shows, in their order.
@@ -388,8 +610,14 @@ fn others(of: &Shape<'_>, known: &[&str]) -> Vec<Block> {
             | FieldKind::LongText
             | FieldKind::RichText
             | FieldKind::Number
-            | FieldKind::Select => Block::new("text").bind(of.slug, Some(key), &[]),
+            | FieldKind::Select => {
+                let style = [("margin", "0"), ("line-height", "1.65")];
+                Block::new("text")
+                    .style(&style)
+                    .bind(of.slug, Some(key), &[])
+            }
             FieldKind::Date | FieldKind::DateTime => Block::new("text")
+                .style(SMALL)
                 .prop("format", json!("date:long"))
                 .bind(of.slug, Some(key), &[("datetime", key)]),
             FieldKind::Image => Block::new("image").style(IMAGE_STYLE).bind(
@@ -417,18 +645,41 @@ pub(super) fn start_page(
     all: &[Shape<'_>],
     style: &[(&str, &str)],
 ) -> Block {
-    let mut blocks = vec![heading(1).text(title)];
-    if !description.trim().is_empty() {
-        blocks.push(Block::new("text").text(description.trim()));
+    let about = description.trim();
+    let mut top = vec![heading(1, TITLE_STYLE).text(title)];
+    if !about.is_empty() {
+        top.push(Block::new("text").style(LEAD).text(about));
     }
+    let mut sections = vec![band(TOP, WIDE, top)];
     let posts = all.iter().find(|s| s.kind == CollectionKind::Posts);
     if let Some((posts, path)) = posts.and_then(|s| Some((s, s.path?))) {
-        blocks.push(posts.cards(ListConfig {
-            limit: Some(ON_START_PAGE),
-            ..ListConfig::default()
-        }));
-        let link = Block::new("link").text(posts.name);
-        blocks.push(link.prop("href", json!(format!("/{path}/"))));
+        let newest = posts.rows(
+            3,
+            ListConfig {
+                limit: Some(ON_START_PAGE),
+                ..ListConfig::default()
+            },
+        );
+        let all_of_them = Block::new("link")
+            .style(&[
+                ("color", "var(--site-link)"),
+                ("font-size", "1.0625rem"),
+                ("line-height", "1.5"),
+            ])
+            .text(&format!("{} \u{2192}", posts.name))
+            .prop("href", json!(format!("/{path}/")));
+        let name = heading(2, HEADING).text(posts.name);
+        sections.push(band(MORE, WIDE, vec![name, newest, all_of_them]));
     }
-    page(blocks, style)
+    let named = |s: &&Shape<'_>| {
+        let real = |i: &&BundleItem| i.slug != UNCATEGORIZED;
+        s.kind == CollectionKind::Terms
+            && s.path.is_some()
+            && s.source.items.iter().filter(real).count() > 1
+    };
+    if let Some(groups) = all.iter().find(named) {
+        let name = heading(2, HEADING).text(groups.name);
+        sections.push(band(MORE, WIDE, vec![name, groups.tiles()]));
+    }
+    page(sections, style)
 }

@@ -36,6 +36,7 @@ pub(super) fn site() -> SiteSnapshot {
             slugs: set(&["first-walk"]),
         }],
         redirects: set(&["gone"]),
+        ..SiteSnapshot::default()
     }
 }
 

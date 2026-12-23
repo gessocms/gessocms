@@ -1285,8 +1285,10 @@ pub fn editor_page_tree(
     wrap_editor_root(page_id, from_content_tree_ex(node, &extras_from_seo(seo)))
 }
 
-fn wrap_editor_root(page_id: &str, inner: Node) -> Node {
-    if inner.kind == "page" && inner.id == page_id {
+fn wrap_editor_root(page_id: &str, mut inner: Node) -> Node {
+    if inner.kind == "page" {
+        // Imports used to give the root an id of its own.
+        page_id.clone_into(&mut inner.id);
         inner
     } else {
         Node {
@@ -2397,6 +2399,35 @@ mod tests {
         );
         assert_eq!(err, Err(ChangeError::NodeNotFound));
         assert_eq!(cur, tree);
+    }
+
+    #[test]
+    fn a_root_with_another_id_is_not_wrapped_again() {
+        let tree = crate::content::Node {
+            id: "imported".into(),
+            kind: "page".into(),
+            style: Map::new(),
+            text: None,
+            binding: None,
+            children: vec![crate::content::Node {
+                id: "section".into(),
+                kind: "section".into(),
+                style: Map::new(),
+                text: None,
+                binding: None,
+                children: Vec::new(),
+            }],
+        };
+        let root = editor_page_tree("page", &tree, &Map::new());
+        assert_eq!((root.id.as_str(), ids(&root)), ("page", vec!["section"]));
+        let set = [Op::SetStyle {
+            id: "section".into(),
+            prop: "padding".into(),
+            value: json!("8px"),
+        }];
+        let (after, seo, _) = apply_to_editor_page("page", &tree, &Map::new(), &set).unwrap();
+        let root = editor_page_tree("page", &after, &seo);
+        assert_eq!((root.id.as_str(), ids(&root)), ("page", vec!["section"]));
     }
 
     #[test]

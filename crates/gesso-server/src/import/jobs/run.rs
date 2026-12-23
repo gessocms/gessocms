@@ -4,31 +4,39 @@
 //! work before it, such as downloads, can be done again without harm.
 
 use super::layout::{self, Shape};
+use super::look;
 use super::site::{self, Ids};
 use super::write::{self, Draft, File, Writer};
 use super::{
-    bundle, clip, entries, folder, plan, reason, report, rights, to_json, Rights, Stop, SOURCE,
+    bundle, clip, day_and_time, entries, folder, plan, reason, report, rights, to_json, Rights,
+    Stop, SOURCE,
 };
+use crate::appearance::{Appearance, StarterLook};
 use crate::content::live::Actor;
 use crate::http::AppState;
 use crate::import::migrate::{
-    self, Action, BundleItem, BundlePage, Choices, CollectionKind, CollectionTarget, Download,
-    FetchError, FetchOptions, FieldKind, FieldSpec, FieldTarget, ImportBundle, ImportPlan, Limits,
-    ListPlace, MaxFile, MediaSource, Publish, SiteSnapshot, Stored, EXCERPT, IMAGE, TITLE,
+    self, Action, BundleItem, BundlePage, Choices, CollectionKind, CollectionTarget, Dates,
+    Download, FetchError, FetchOptions, FieldKind, FieldSpec, FieldTarget, ImportBundle,
+    ImportPlan, Limits, ListPlace, MaxFile, MediaSource, Publish, SiteSnapshot, Stored, EXCERPT,
+    IMAGE, TITLE,
 };
 use crate::media::{self, MediaError};
 use crate::webhooks::{self, Event};
 use gesso_core::content::address::Source;
+use gesso_core::content::value::utc_from_ms;
 use gesso_core::content::{
-    new_id, Choice, Collection, Field, FieldOptions, FieldType, Item, ItemStatus, Page, Settings,
-    Site, SortKey, Target, ValidationError,
+    new_id, Choice, Collection, Field, FieldOptions, FieldType, Item, ItemStatus, Node, Page,
+    Settings, Site, SortKey, Target, ValidationError,
 };
 use gesso_db::collections::{MAX_PER_COLLECTION, MAX_PER_SITE};
 use gesso_db::imports::{self, Entry, Job, Live, Outcome, State, Step};
 use gesso_db::published::{self, Approval};
 use gesso_db::revisions::Author;
-use gesso_db::{addresses, approvals, audit, collections, items, pages, redirects, sites, DbError};
-use sqlx::{Acquire, Sqlite, Transaction};
+use gesso_db::targets::Doc;
+use gesso_db::{
+    addresses, approvals, audit, collections, items, pages, redirects, schedules, sites, DbError,
+};
+use sqlx::{Acquire, Sqlite, SqliteConnection, Transaction};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,6 +47,14 @@ const BATCH: usize = 25;
 const FILES: usize = 24;
 /// Files that are read, checked and made smaller at the same time.
 const WORKERS: usize = 4;
+/// Begins the reason why something did not go online.
+const IS_DRAFT: &str = "It is a draft. ";
+/// Memo of a start page that went to the trash.
+pub(super) const TRASHED: &str = "trashed";
+/// End of the address of a feed.
+pub(super) const FEED: &str = "/feed.xml";
+/// What was planned for the next minute goes online right away.
+const SOON: i64 = 60_000;
 /// Bytes of all files of one import.
 const MAX_FILES: u64 = 20 * 1024 * 1024 * 1024;
 /// How soon a download notices that somebody cancelled.
@@ -72,7 +88,16 @@ pub(super) fn problems(plan: &ImportPlan, snapshot: &SiteSnapshot) -> Vec<String
         }
     }
     if plan.counts.items + plan.counts.pages == 0 {
-        out.push("With these choices there is nothing to import.".into());
+        out.push(match plan.known {
+            Some(known) => {
+                let day = day_and_time(known.at);
+                let day = day.split(',').next().unwrap_or_default();
+                format!(
+                    "Everything in this export is on the site already, since the import of {day}."
+                )
+            }
+            None => "With these choices there is nothing to import.".into(),
+        });
     }
     out
 }
@@ -84,11 +109,17 @@ pub(super) async fn begin(
     job: &Job,
     (actor, ip): (&str, &str),
     made: (&ImportBundle, &ImportPlan, &site::Current, &Choices),
-    can_publish: bool,
+    rights: &Rights,
 ) -> Result<bool, Stop> {
     let (bundle, plan, current, choices) = made;
-    let publish = can_publish && choices.publish == Publish::AsBefore;
-    let list = entries::entries(bundle, plan, current, &choices.skip_hosts, publish);
+    let publish = rights.publish && !rights.approval && choices.publish == Publish::AsBefore;
+    let menu = look::menu(bundle, plan);
+    let allowed = entries::Allowed {
+        publish,
+        schedule: choices.schedule,
+        look: look::is_wanted(&menu, choices, current, rights),
+    };
+    let list = entries::entries(bundle, plan, current, &choices.skip_hosts, allowed);
     let snapshot = to_json(&current.snapshot)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     if imports::other_at_work_in(&mut tx, &job.site_id, &job.id).await?
@@ -145,16 +176,21 @@ struct Run<'a> {
 
 type Tx = Transaction<'static, Sqlite>;
 
+mod fill;
+
 pub(super) async fn run(state: &AppState, job: Job) -> Result<(), Stop> {
     let mut run = Run::load(state, job).await?;
     run.schema().await?;
     run.fetch_files().await?;
+    run.fill().await?;
+    run.make_room().await?;
     run.make_items().await?;
     run.link_items().await?;
     run.make_pages().await?;
     run.make_layouts().await?;
     run.lead_old_addresses().await?;
     run.publish().await?;
+    run.make_look().await?;
     run.take_front().await?;
     run.finish().await
 }
@@ -173,7 +209,10 @@ impl<'a> Run<'a> {
         let site = sites::get_in(&mut conn, &job.site_id)
             .await?
             .ok_or(Stop::Cancelled)?;
-        let themed = crate::appearance::has_font_in(&mut conn, &site.id).await?;
+        let themed = crate::appearance::has_font_in(&mut conn, &site.id).await?
+            || entries
+                .iter()
+                .any(|e| e.step == Step::Look && e.outcome == Outcome::Pending && rights.look);
         drop(conn);
         let public_url = crate::publish::public_url(&site, None, state.config.site_url.as_deref());
         let mut run = Self {
@@ -315,6 +354,9 @@ impl<'a> Run<'a> {
         for e in self.of(Step::Collection) {
             let Some(id) = &e.target_id else { continue };
             let Some(collection) = collections::get_in(&mut tx, id).await? else {
+                if self.job.finished_at.is_some() {
+                    continue;
+                }
                 return Err(self.blocked(
                     &format!("The entries of \"{}\"", e.title),
                     "The collection is not there any more.",
@@ -577,7 +619,8 @@ impl<'a> Run<'a> {
             if all != failed {
                 continue;
             }
-            if !self.job.skip_missing {
+            // The question was answered when the import was done without them.
+            if !self.job.skip_missing && self.job.finished_at.is_none() {
                 return Err(Stop::problem(format!(
                     "{host} does not answer, and {all} or more files have to come from there. Go on when it is back, or go on without the files that are missing."
                 )));
@@ -676,11 +719,11 @@ impl<'a> Run<'a> {
         }
     }
 
-    fn writer(&self) -> Writer<'_> {
+    fn writer<'b>(&'b self, files: &'b HashMap<String, File>) -> Writer<'b> {
         Writer {
             bundle: &self.bundle,
             plan: &self.plan,
-            files: &self.files,
+            files,
             items: &self.items,
             public_url: &self.public_url,
         }
@@ -690,7 +733,7 @@ impl<'a> Run<'a> {
         self.bundle.pages.iter().find(|p| p.path == e.source)
     }
 
-    fn draft(&self, e: &Entry, item: &BundleItem) -> Option<Draft> {
+    fn draft(&self, e: &Entry, item: &BundleItem, files: &HashMap<String, File>) -> Option<Draft> {
         let at = self
             .plan
             .collections
@@ -698,7 +741,37 @@ impl<'a> Run<'a> {
             .position(|c| c.source == e.collection)?;
         let (_, fields) = self.collections.get(&e.collection)?;
         let (plan, source) = (&self.plan.collections[at], &self.bundle.collections[at]);
-        Some(self.writer().item(plan, source, item, fields))
+        Some(self.writer(files).item(plan, source, item, fields))
+    }
+
+    /// Move drafts of the site away from what people know at the old one.
+    async fn make_room(&mut self) -> Result<(), Stop> {
+        let waiting = self.pending(Step::Aside);
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        let mut tx = self.begin().await?;
+        for at in waiting {
+            let mut e = self.entries[at].clone();
+            let by = Author::user(&self.user);
+            let moved = imports::move_aside_in(&mut tx, &self.site.id, &e.source, &by).await?;
+            match moved {
+                Some((target, title, now)) => {
+                    e.outcome = Outcome::Done;
+                    e.target_id = Some(target.id);
+                    e.title = title;
+                    e.detail = Some(format!(
+                        "It was not public, so it made room for the import. It is at /{now}/ now."
+                    ));
+                    e.memo = Some(now);
+                }
+                None => e.outcome = Outcome::Skipped,
+            }
+            self.entries[at] = e;
+            self.settle(&mut tx, at).await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn make_items(&mut self) -> Result<(), Stop> {
@@ -708,16 +781,8 @@ impl<'a> Run<'a> {
             .map(|m| m.id)
             .collect();
         // Finding each item by its slug would read the export again and again.
-        let index = Arc::clone(&self.bundle);
-        let index: HashMap<(&str, &str), &BundleItem> = index
-            .collections
-            .iter()
-            .flat_map(|c| {
-                c.items
-                    .iter()
-                    .map(|i| ((c.key.as_str(), i.slug.as_str()), i))
-            })
-            .collect();
+        let bundle = Arc::clone(&self.bundle);
+        let index = index(&bundle);
         // By their old address: another collection may use the same ids.
         let slugs: HashMap<(String, String), String> = self
             .plan
@@ -770,9 +835,10 @@ impl<'a> Run<'a> {
         slug: &str,
         person: Option<&String>,
     ) -> Result<Result<(i64, Option<String>), String>, Stop> {
-        let (Some(mut draft), Some((collection, fields))) =
-            (self.draft(e, source), self.collections.get(&e.collection))
-        else {
+        let (Some(mut draft), Some((collection, fields))) = (
+            self.draft(e, source, &self.files),
+            self.collections.get(&e.collection),
+        ) else {
             return Ok(Err("Its collection is missing.".into()));
         };
         let (dates, mut slug) = (&source.dates, slug.to_owned());
@@ -787,13 +853,8 @@ impl<'a> Run<'a> {
                 data: draft.data.clone(),
                 seo: draft.seo.clone(),
                 status: ItemStatus::Draft,
-                created_at: dates.created.or(dates.published).unwrap_or(0).max(0),
-                updated_at: dates
-                    .updated
-                    .or(dates.published)
-                    .or(dates.created)
-                    .unwrap_or(0)
-                    .max(0),
+                created_at: past(dates.created.or(dates.published)),
+                updated_at: past(dates.updated.or(dates.published).or(dates.created)),
                 created_by: Some(creator.clone()),
                 ..Item::default()
             };
@@ -859,7 +920,7 @@ impl<'a> Run<'a> {
                 };
                 if let (Some(own), Some(source), Some(mut item)) = (made, source, stored) {
                     let (_, fields) = &self.collections[&e.collection];
-                    let draft = self.draft(&e, source);
+                    let draft = self.draft(&e, source, &self.files);
                     let mut changed = false;
                     // Only what is still empty: somebody may have edited it.
                     for (key, value) in draft.into_iter().flat_map(|d| d.data) {
@@ -903,6 +964,21 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    /// A page of the export, with these files in it.
+    fn tree(&self, source: &BundlePage, files: &HashMap<String, File>) -> write::Tree {
+        let here = ListPlace::Page(source.path.clone());
+        let here = self.plan.lists.iter().find(|l| l.place == here);
+        let shapes = Shape::all(&self.bundle, &self.plan);
+        let list = here.and_then(|l| shapes.iter().find(|s| s.key() == l.collection));
+        let writer = self.writer(files);
+        let mut tree = writer.page(source, list.map(Shape::list), self.style);
+        if let Some(shape) = list {
+            let text = format!("The list of \"{}\" is at its end.", shape.name);
+            tree.lost.part(text);
+        }
+        tree
+    }
+
     async fn make_pages(&mut self) -> Result<(), Stop> {
         let paths: HashMap<&str, &str> = self
             .plan
@@ -924,19 +1000,7 @@ impl<'a> Run<'a> {
                     self.settle(&mut tx, at).await?;
                     continue;
                 };
-                let lists = self.plan.lists.iter();
-                let here = lists
-                    .clone()
-                    .find(|l| l.place == ListPlace::Page(e.source.clone()));
-                let shapes = Shape::all(&self.bundle, &self.plan);
-                let list = here.and_then(|l| shapes.iter().find(|s| s.key() == l.collection));
-                let mut tree = self
-                    .writer()
-                    .page(source, list.map(Shape::list), self.style);
-                if let Some(shape) = list {
-                    tree.lost
-                        .part(format!("The list of \"{}\" is at its end.", shape.name));
-                }
+                let tree = self.tree(source, &self.files);
                 let page = Page {
                     id: e.target_id.clone().unwrap_or_else(new_id),
                     site_id: self.site.id.clone(),
@@ -944,12 +1008,7 @@ impl<'a> Run<'a> {
                     title: tree.title,
                     tree: tree.tree,
                     seo: tree.seo,
-                    updated_at: source
-                        .dates
-                        .updated
-                        .or(source.dates.published)
-                        .unwrap_or(0)
-                        .max(0),
+                    updated_at: past(source.dates.updated.or(source.dates.published)),
                 };
                 let detail = tree.lost.sentence(e.detail.as_deref());
                 let made = self.make_page(&mut tx, page, None).await?;
@@ -987,6 +1046,10 @@ impl<'a> Run<'a> {
         mut page: Page,
         collection: Option<&str>,
     ) -> Result<Result<(i64, Option<String>), String>, Stop> {
+        // The editor knows the root of a page by the id of the page.
+        if page.tree.kind == "page" {
+            page.tree.id.clone_from(&page.id);
+        }
         let mut moved = None;
         for _ in 0..3 {
             let mut part = tx.begin().await?;
@@ -1111,6 +1174,12 @@ impl<'a> Run<'a> {
             let mut tx = self.begin().await?;
             for &at in chunk {
                 let mut e = self.entries[at].clone();
+                if e.title.ends_with(FEED) {
+                    self.lead_feed(&mut tx, &mut e).await?;
+                    self.entries[at] = e;
+                    self.settle(&mut tx, at).await?;
+                    continue;
+                }
                 let target = match targets.get(&e.title) {
                     Some(target) => Some(target.clone()),
                     // Something of the site stands in for what was left out.
@@ -1152,6 +1221,29 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    /// Lead the readers of the old feed to the new one.
+    async fn lead_feed(&self, tx: &mut Tx, e: &mut Entry) -> Result<(), Stop> {
+        let nobody = Target::page("");
+        let way = match Source::parse(&e.source) {
+            Ok(source) => addresses::source_in_the_way(tx, &self.site.id, &source, &nobody).await?,
+            Err(why) => {
+                fail(e, why.to_owned());
+                return Ok(());
+            }
+        };
+        match way {
+            Some(found) => {
+                e.outcome = Outcome::Skipped;
+                e.detail = Some(found.message());
+            }
+            None => {
+                redirects::add_file_in(tx, &self.site.id, &e.source, &e.title).await?;
+                e.outcome = Outcome::Done;
+            }
+        }
+        Ok(())
+    }
+
     /// Put online what was public at the old site.
     async fn publish(&mut self) -> Result<(), Stop> {
         let order = [
@@ -1175,21 +1267,35 @@ impl<'a> Run<'a> {
         // Rights can change while a long import runs.
         self.rights = rights(self.state, &self.job).await?;
         let bundle = Arc::clone(&self.bundle);
-        let dates: HashMap<(&str, &str), (i64, i64)> = bundle
-            .collections
+        let items = bundle.collections.iter().flat_map(|c| {
+            c.items
+                .iter()
+                .map(move |i| ((c.key.as_str(), i.slug.as_str()), i.dates))
+        });
+        let pages = bundle
+            .pages
             .iter()
-            .flat_map(|c| c.items.iter().map(move |i| (c, i)))
-            .filter_map(|(c, i)| {
-                let first = i.dates.published.or(i.dates.created)?;
-                let changed = i.dates.updated.unwrap_or(first);
-                Some(((c.key.as_str(), i.slug.as_str()), (first, changed)))
-            })
-            .collect();
+            .map(|p| (("", p.path.as_str()), p.dates));
+        let dates: HashMap<(&str, &str), Dates> = items.chain(pages).collect();
         for chunk in waiting.chunks(BATCH) {
             let mut tx = self.begin().await?;
             for &at in chunk {
                 let mut e = self.entries[at].clone();
+                // What an earlier round said about it.
+                if let Some(at) = e.detail.as_ref().and_then(|d| d.find(IS_DRAFT)) {
+                    let before = e.detail.take().map(|d| d[..at].trim().to_owned());
+                    e.detail = before.filter(|d| !d.is_empty());
+                }
                 let id = e.target_id.clone().unwrap_or_default();
+                let now = gesso_db::now_ms();
+                let known = match e.step {
+                    Step::Item | Step::Page => {
+                        dates.get(&(e.collection.as_str(), e.source.as_str()))
+                    }
+                    _ => None,
+                };
+                let of = known.copied().unwrap_or_default();
+                let day = of.scheduled.filter(|day| *day > now + SOON);
                 let mut part = tx.begin().await?;
                 let done = if !self.rights.publish {
                     Err(DbError::Refused {
@@ -1198,12 +1304,16 @@ impl<'a> Run<'a> {
                     })
                 } else if self.rights.approval {
                     Err(DbError::ApprovalRequired)
+                } else if let Some(day) = day {
+                    let target = match e.step {
+                        Step::Item => Target::item(&id),
+                        _ => Target::page(&id),
+                    };
+                    self.schedule(&mut part, &target, day).await
                 } else if e.step == Step::Item {
-                    let now = gesso_db::now_ms();
-                    let (first, changed) = dates
-                        .get(&(e.collection.as_str(), e.source.as_str()))
-                        .copied()
-                        .unwrap_or((now, now));
+                    let first = of.scheduled.or(of.published).or(of.created);
+                    let first = first.unwrap_or(now).min(now);
+                    let changed = of.updated.unwrap_or(first).min(now);
                     published::publish_item_since(&mut part, &id, first, changed).await
                 } else {
                     published::publish_page_in(&mut part, &id, Approval::Required)
@@ -1214,6 +1324,14 @@ impl<'a> Run<'a> {
                     Ok(()) => {
                         part.commit().await?;
                         e.live = Live::Yes;
+                        if let Some(day) = day {
+                            e.live = Live::No;
+                            let day = day_and_time(day);
+                            add_detail(
+                                &mut e,
+                                &format!("It goes online on {day}, as planned at the old site."),
+                            );
+                        }
                     }
                     Err(err) => {
                         part.rollback().await?;
@@ -1223,13 +1341,85 @@ impl<'a> Run<'a> {
                             other => reason(other)?,
                         };
                         e.live = Live::No;
-                        let before = e.detail.take().map(|d| d + " ").unwrap_or_default();
-                        e.detail = Some(format!("{before}It is a draft. {why}"));
+                        add_detail(&mut e, &format!("{IS_DRAFT}{why}"));
                     }
                 }
                 self.entries[at] = e;
                 self.settle(&mut tx, at).await?;
             }
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
+    /// Publish something on the day the old site would have.
+    async fn schedule(
+        &self,
+        conn: &mut SqliteConnection,
+        target: &Target,
+        day: i64,
+    ) -> Result<(), DbError> {
+        let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+        published::check_ready(conn, &doc).await?;
+        let text = utc_from_ms(day);
+        let text = format!(
+            "{}.{:03}Z",
+            text.trim_end_matches('Z'),
+            day.rem_euclid(1000)
+        );
+        schedules::set_in(conn, target, &self.user, &text, day).await
+    }
+
+    /// Show the menu, on a site without one with a header and a footer.
+    async fn make_look(&mut self) -> Result<(), Stop> {
+        for at in self.pending(Step::Look) {
+            self.rights = rights(self.state, &self.job).await?;
+            let mut tx = self.begin().await?;
+            let mut e = self.entries[at].clone();
+            let bundle = Arc::clone(&self.bundle);
+            let menu = look::menu(&bundle, &self.plan);
+            let mut links = Vec::new();
+            for link in menu.links {
+                // A page can fail, or land at another address than planned.
+                let path = crate::appearance::page_slug(&link.href);
+                let path = path.filter(|path| !path.is_empty());
+                let is_there = match path {
+                    Some(path) => addresses::in_the_way(&mut tx, &self.site.id, path, None)
+                        .await?
+                        .is_some(),
+                    None => true,
+                };
+                if is_there {
+                    links.push(link);
+                }
+            }
+            if !self.rights.look || links.is_empty() {
+                e.outcome = Outcome::Skipped;
+                e.detail = Some(match self.rights.look {
+                    true => "There was nothing for a menu to lead to.".into(),
+                    false => "You may not change the menu of this site any more.".into(),
+                });
+            } else {
+                let was = crate::appearance::load_in(&mut tx, &self.site.id).await?;
+                let memo = to_json(&was)?;
+                let mut next = was;
+                let footer = match self.bundle.site.description.trim() {
+                    "" => self.site.name.as_str(),
+                    about => about,
+                };
+                next.frame(links, footer, &starter("blog")?, &starter("blank")?);
+                let actor = Actor {
+                    user: &self.user,
+                    ip: None,
+                };
+                let now = store_look(&mut tx, actor, &self.site.id, next).await?;
+                e.revision = Some(now);
+                e.memo = Some(memo);
+                e.outcome = Outcome::Done;
+                e.detail = look::missing(&menu.left_out);
+            }
+            self.entries[at] = e;
+            self.settle(&mut tx, at).await?;
             tx.commit().await?;
         }
         Ok(())
@@ -1252,6 +1442,10 @@ impl<'a> Run<'a> {
             let id = new.and_then(|i| self.entries[i].target_id.clone());
             if let (Some(new), Some(id)) = (new, id) {
                 let old = pages::front_in(&mut tx, &self.site.id).await?;
+                let empty = match &old {
+                    Some((id, false)) => is_placeholder(&mut tx, id, &self.site.name).await?,
+                    _ => false,
+                };
                 let actor = Actor {
                     user: &self.user,
                     ip: None,
@@ -1269,6 +1463,11 @@ impl<'a> Run<'a> {
                 self.settle(&mut tx, new).await?;
                 e.outcome = Outcome::Done;
                 e.target_id = old.map(|(id, _)| id);
+                if let (true, Some(id)) = (empty, &e.target_id) {
+                    pages::trash_in(&mut tx, id).await?;
+                    e.memo = Some(TRASHED.to_owned());
+                    e.detail = Some("The empty start page of the site is in the trash.".into());
+                }
             } else {
                 e.outcome = Outcome::Skipped;
                 e.detail = Some(
@@ -1317,7 +1516,16 @@ impl<'a> Run<'a> {
         .await?;
         announce(&mut tx, &self.site.id).await?;
         tx.commit().await?;
-        close(self.state, &self.job.id).await;
+        // The export stays for a while when something can still come out of it.
+        let failed = |e: &Entry| e.step == Step::File && e.outcome == Outcome::Failed;
+        let is_open = self.entries.iter().any(failed)
+            || imports::unpublished(&self.state.pool, &self.job.id).await? > 0;
+        if is_open {
+            self.state.imports.forget(&self.job.id);
+            webhooks::wake(self.state);
+        } else {
+            close(self.state, &self.job.id).await;
+        }
         if shows(&self.entries) {
             crate::publish::export_and_deploy(self.state).await;
         } else {
@@ -1331,11 +1539,53 @@ impl<'a> Run<'a> {
     }
 }
 
-/// Whether visitors notice what an import brought: something is live, or a new
-/// collection came with a feed.
+/// Whether visitors notice what an import brought: something is live, a new
+/// collection came with a feed, or old addresses or the menu lead somewhere.
 pub(super) fn shows(entries: &[Entry]) -> bool {
-    let new = |e: &Entry| e.step == Step::Collection && e.outcome == Outcome::Done;
-    entries.iter().any(|e| e.live == Live::Yes || new(e))
+    let shown = |e: &Entry| {
+        let seen = matches!(e.step, Step::Collection | Step::Redirect | Step::Look);
+        e.live == Live::Yes || (seen && e.outcome == Outcome::Done)
+    };
+    entries.iter().any(shown)
+}
+
+/// Whether a draft is still what a new site begins with: one heading that says
+/// its name.
+async fn is_placeholder(tx: &mut Tx, id: &str, site: &str) -> Result<bool, DbError> {
+    fn texts<'a>(node: &'a Node, count: &mut usize, out: &mut Vec<&'a str>) {
+        *count += 1;
+        out.extend(node.text.as_deref());
+        node.children.iter().for_each(|n| texts(n, count, out));
+    }
+    let Some(page) = pages::get_in(tx, id).await? else {
+        return Ok(false);
+    };
+    let (mut count, mut found) = (0, Vec::new());
+    texts(&page.tree, &mut count, &mut found);
+    let known = |text: &&str| [site, page.title.as_str(), ""].contains(&text.trim());
+    Ok(count <= 3 && found.iter().all(known))
+}
+
+fn starter(id: &str) -> Result<StarterLook, Stop> {
+    crate::templates::load(id).map(|t| t.look).map_err(|e| {
+        tracing::error!(error = ?e, "starter cannot be read");
+        Stop::problem("The look of the site could not be set up.")
+    })
+}
+
+/// Write the look of a site and return its new revision.
+pub(super) async fn store_look(
+    tx: &mut Tx,
+    actor: Actor<'_>,
+    site: &str,
+    doc: Appearance,
+) -> Result<i64, Stop> {
+    let stored = crate::appearance::write_in(tx, actor, site, doc).await;
+    let stored = stored.map_err(|e| {
+        tracing::error!(answer = %e.body().1, "the look of a site cannot be stored");
+        Stop::problem("The look of the site could not be set up.")
+    })?;
+    Ok(stored.revision().into())
 }
 
 /// Tell the webhooks once that much of a site is new or gone.
@@ -1354,6 +1604,28 @@ pub(super) async fn close(state: &AppState, job: &str) {
     state.imports.forget(job);
     super::remove_folder(state, job).await;
     webhooks::wake(state);
+}
+
+/// A date of the old site, which cannot be later than now. 0 stands for now.
+fn past(ms: Option<i64>) -> i64 {
+    ms.unwrap_or(0).clamp(0, gesso_db::now_ms())
+}
+
+/// The items of an export by their collection and slug.
+fn index(bundle: &ImportBundle) -> HashMap<(&str, &str), &BundleItem> {
+    let mut out = HashMap::new();
+    for c in &bundle.collections {
+        for item in &c.items {
+            out.insert((c.key.as_str(), item.slug.as_str()), item);
+        }
+    }
+    out
+}
+
+/// Say one more thing about an entry.
+fn add_detail(e: &mut Entry, text: &str) {
+    let before = e.detail.take().map(|d| d + " ").unwrap_or_default();
+    e.detail = Some(before + text);
 }
 
 fn fail(e: &mut Entry, why: String) {
@@ -1376,7 +1648,7 @@ fn file_of(row: &gesso_db::media::Media) -> File {
     }
 }
 
-fn host_of(url: &str) -> String {
+pub(super) fn host_of(url: &str) -> String {
     url::Url::parse(url)
         .ok()
         .and_then(|u| u.host_str().map(str::to_lowercase))

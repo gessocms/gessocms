@@ -78,6 +78,14 @@ pub struct FeedLink {
     pub route: String,
 }
 
+impl FeedLink {
+    /// Path of the RSS file, as a redirect leads to it.
+    #[must_use]
+    pub fn file(&self) -> String {
+        format!("{}/feed.xml", self.route)
+    }
+}
+
 /// Fonts the site serves itself, analytics tags, and Gesso's page-view script.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeadAssets {

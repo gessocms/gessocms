@@ -6,12 +6,12 @@ import type { Job, Progress } from './api';
 import { JobView } from './JobView';
 
 const page: Progress = { step: 'page', total: 1, pending: 0, done: 1, reused: 0, skipped: 0, failed: 0, undone: 0, to_publish: 0, published: 0 };
-const nothing = { run: false, cancel: false, resume: false, skip_missing: false, undo: false, delete: false };
+const nothing = { run: false, cancel: false, resume: false, skip_missing: false, fetch_again: false, publish: false, undo: false, delete: false };
 const job = (part: Partial<Job>): Job => ({
   id: 'j1', source: 'oak.xml', format: 'WordPress', state: 'done', is_undo: false, is_feed: false, problem: null,
   created_at: 0, started_at: 1, by: 'Ada', progress: [page], can: nothing, ...part,
 } as Job);
-const report = { site: '', drafts_because: null, notes: [], lost: [], links: { updated: 0, broken: 0, list: [] }, comments: { total: 0, approved: 0 }, menus: [], unused_files: 0 };
+const report = { site: '', site_url: null, menu: null, drafts_because: null, notes: [], lost: [], links: { updated: 0, broken: 0, list: [] }, comments: { total: 0, approved: 0 }, menus: [], unused_files: 0 };
 const entry = { seq: 1, step: 'page', title: 'About', source: 'about', outcome: 'done', live: false, detail: '/about/ was taken.', id: 'p1', collection_id: null };
 
 let box: HTMLElement;
@@ -29,7 +29,9 @@ async function show(now: Job, answers: Record<string, [number, unknown]> = {}) {
       : call.endsWith('/entries') ? [200, { total: 1, next: null, entries: [entry] }] : [200, now]);
     return Promise.resolve(new Response(JSON.stringify(body), { status }));
   }));
-  await act(() => render(<JobView id="j1" />, box));
+  await act(() => render(<JobView id="j1" siteId="s1" />, box));
+  await settle();
+  // The report is asked for once the job is known.
   await settle();
 }
 
@@ -61,6 +63,36 @@ it('names what stands in the way of taking an import back', async () => {
   expect(text).toContain('changed since the import, in the trash');
   expect(text).toContain('And 2 more.');
   expect(document.querySelector('dialog a, [role=dialog] a')!.getAttribute('href')).toBe('?page=p1');
+});
+
+it('lists what is left to do, each with its button', async () => {
+  vi.stubGlobal('__gesso', { permissions: ['edit', 'publish', 'manageSchema', 'manageSettings', 'delete'] });
+  const file: Progress = { ...page, step: 'file', done: 0, failed: 2, total: 2 };
+  const now = job({
+    progress: [page, file], can: { ...nothing, fetch_again: true, publish: true },
+    next: { needs_address: true, drafts: 4, needs_approval: false, planned: 1, has_menu: false },
+  });
+  const running = job({ state: 'running', progress: [page, { ...file, failed: 0, pending: 2 }] });
+  await show(now, { 'GET /report': [200, { ...report, site_url: 'http://marsh.example/' }], 'POST /files': [200, running] });
+  const next = box.querySelector('.import-next')!;
+  expect(next.querySelector<HTMLInputElement>('input')!.value).toBe('https://marsh.example');
+  expect(next.textContent).toContain('2 files are missing');
+  expect(next.textContent).toContain('4 entries and pages were public at the old site');
+  expect(next.textContent).toContain('1 entry goes online by itself');
+  expect(next.textContent).toContain('Add a menu');
+  expect(button('Publish all 4', next)).toBeTruthy();
+  await act(() => button('Try again', next)!.click());
+  await settle();
+  expect(calls).toContain('POST /files');
+  expect(box.querySelector('.import-now')!.textContent).toContain('Pictures and files');
+});
+
+it('says who can do the rest', async () => {
+  await show(job({ next: { needs_address: true, drafts: 1, needs_approval: true, planned: 0, has_menu: true } }));
+  const next = box.querySelector('.import-next')!;
+  expect(next.querySelector('input, button')).toBeNull();
+  expect(next.textContent).toContain('Ask an owner to add it');
+  expect(next.textContent).toContain('send them for review');
 });
 
 it('offers to go on, and links to nothing that is not made yet', async () => {

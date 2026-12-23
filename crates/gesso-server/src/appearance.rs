@@ -53,7 +53,7 @@ const CURRENT_LOOK: u8 = 1;
 pub(crate) struct Appearance {
     revision: u32,
     components: Vec<Component>,
-    links: Vec<Link>,
+    links: Vec<MenuEntry>,
     theme: Option<Theme>,
     /// [`CURRENT_LOOK`], or absent on a site from before. Absent keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -109,13 +109,37 @@ struct Component {
     node: Node,
     placement: String,
 }
+/// Entries a menu can have.
+pub(crate) const MAX_LINKS: usize = 40;
+const MAX_LABEL: usize = 60;
+
+/// An entry of the menu.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Link {
-    label: String,
-    href: String,
+pub(crate) struct MenuEntry {
+    pub label: String,
+    pub href: String,
+    /// 1 below the entry before it.
     #[serde(default)]
-    depth: u8,
+    pub depth: u8,
+}
+
+impl MenuEntry {
+    /// A text from elsewhere as a label. Empty when nothing is left of it.
+    pub fn label(raw: &str) -> String {
+        let words = raw.split(|c: char| c.is_whitespace() || c.is_control());
+        let text = words
+            .filter(|w| !w.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        match text.char_indices().nth(MAX_LABEL) {
+            None => text,
+            Some(_) => {
+                let cut: String = text.chars().take(MAX_LABEL - 1).collect();
+                format!("{}…", cut.trim_end())
+            }
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -176,7 +200,7 @@ const MAX_FOOTER_TEXT: usize = 300;
 pub struct StarterLook {
     theme: Theme,
     #[serde(default)]
-    links: Vec<Link>,
+    links: Vec<MenuEntry>,
     #[serde(default)]
     header: Option<Header>,
     #[serde(default)]
@@ -227,7 +251,7 @@ impl WireBody for Appearance {
 }
 
 fn label(s: &str) -> bool {
-    !s.trim().is_empty() && s.chars().count() <= 60 && !s.chars().any(char::is_control)
+    !s.trim().is_empty() && s.chars().count() <= MAX_LABEL && !s.chars().any(char::is_control)
 }
 fn address(s: &str) -> bool {
     s.len() <= 2048
@@ -253,7 +277,7 @@ fn valid_node(n: &Node) -> bool {
 }
 impl Appearance {
     fn valid(&self) -> bool {
-        if self.plugins.len() > 16 || self.components.len() > 20 || self.links.len() > 40 {
+        if self.plugins.len() > 16 || self.components.len() > 20 || self.links.len() > MAX_LINKS {
             return false;
         }
         if let Some(icon) = self.favicon.as_deref().filter(|s| !s.is_empty()) {
@@ -337,6 +361,78 @@ impl Appearance {
             && self.components.is_empty()
             && self.webfont_url.is_none()
             && self.webfont_family.is_none()
+    }
+
+    pub(crate) fn revision(&self) -> u32 {
+        self.revision
+    }
+
+    /// Whether the pages stand alone: no menu, header or footer.
+    pub(crate) fn has_no_frame(&self) -> bool {
+        self.links.is_empty() && self.header.is_none() && self.footer.is_none()
+    }
+
+    /// Lead visitors with this menu. Pages that stood alone get a header and a
+    /// footer with it, and the type and colours of `look` when nobody has
+    /// chosen others than those of `plain`.
+    pub(crate) fn frame(
+        &mut self,
+        links: Vec<MenuEntry>,
+        footer: &str,
+        look: &StarterLook,
+        plain: &StarterLook,
+    ) {
+        if self.has_no_frame() {
+            self.look = Some(CURRENT_LOOK);
+            self.header = Some(Header {
+                show: true,
+                center: false,
+                line: true,
+                button: None,
+            });
+            self.footer = Some(Footer {
+                show: true,
+                text: footer
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(MAX_FOOTER_TEXT)
+                    .collect(),
+                menu: true,
+            });
+            let is_plain = self.theme.as_ref().is_none_or(|t| *t == plain.theme);
+            if is_plain && self.webfont_url.is_none() && self.webfont_family.is_none() {
+                self.theme = Some(look.theme.clone());
+            }
+        } else if let Some(header) = &mut self.header {
+            header.show = true;
+        }
+        self.links = links;
+    }
+
+    /// The document `was` again, as a change of this one.
+    pub(crate) fn back_to(&self, mut was: Self) -> Self {
+        was.revision = self.revision;
+        was
+    }
+
+    /// Take links out of the menu that `was` did not have. True if there were
+    /// any.
+    pub(crate) fn drop_links(&mut self, was: &Self, gone: impl Fn(&str) -> bool) -> bool {
+        let before = self.links.len();
+        self.links
+            .retain(|l| was.links.contains(l) || page_slug(&l.href).is_none_or(|slug| !gone(slug)));
+        // Nothing can be below an entry that is not there.
+        if let Some(first) = self.links.first_mut() {
+            first.depth = 0;
+        }
+        self.links.len() != before
+    }
+
+    pub(crate) fn links(&self) -> &[MenuEntry] {
+        &self.links
     }
 
     /// Theme colours, header and footer. Links to `offline` pages (their slugs)
@@ -528,7 +624,7 @@ fn is_offline(href: &str, offline: &HashSet<String>) -> bool {
 
 /// The stored flat list as groups. Links nested under one that is left out
 /// move up, so that none is lost with it.
-fn menu(links: &[Link], offline: &HashSet<String>) -> Vec<MenuLink> {
+fn menu(links: &[MenuEntry], offline: &HashSet<String>) -> Vec<MenuLink> {
     let mut out: Vec<MenuLink> = Vec::new();
     let mut parent = false;
     for l in links {

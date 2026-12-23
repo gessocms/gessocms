@@ -3,10 +3,10 @@
 
 use super::report::{menus, planned_notes};
 use super::site::Current;
-use super::{clip, run, Rights};
+use super::{clip, look, run, Rights};
 use crate::import::migrate::{
-    can_hold, Action, BundleCollection, Choices, CollectionPlan, CollectionTarget, FieldValue,
-    ImportBundle, ImportPlan, ItemPlan, PagePlan, Publish, Status,
+    can_hold, Action, BundleCollection, Choices, CollectionPlan, CollectionTarget, Dates,
+    FieldValue, ImportBundle, ImportPlan, ItemPlan, PagePlan, Publish, Status,
 };
 use gesso_core::content::value::{plain_text, utc_from_ms};
 use gesso_db::imports::Member;
@@ -72,6 +72,12 @@ pub(super) fn view(
         "people": people(bundle),
         "members": members,
         "menus": menus(bundle, plan),
+        "menu": menu(bundle, plan, current, rights),
+        // Here already from an earlier import.
+        "known": plan.known,
+        // Drafts of the site that move.
+        "aside": cut(&plan.aside),
+        "scheduled": scheduled(bundle, plan),
         "comments": plan.comments,
         "notes": planned_notes(plan),
         "publish": {
@@ -86,6 +92,38 @@ pub(super) fn view(
     })
 }
 
+/// The menu the site gets, if that is chosen.
+fn menu(bundle: &ImportBundle, plan: &ImportPlan, current: &Current, rights: &Rights) -> Value {
+    let menu = look::menu(bundle, plan);
+    json!({
+        "can": rights.look && look::can_have(&menu, current),
+        "reason": match (rights.look, rights.approval) {
+            (true, _) => None,
+            (_, true) => Some("approval"),
+            _ => Some("permission"),
+        },
+        // Then it comes with a header, a footer and colours.
+        "is_first": current.has_no_frame,
+        "name": menu.name,
+        "links": menu.links,
+        "left_out": menu.left_out,
+    })
+}
+
+/// How many entries were waiting for their day at the old site.
+fn scheduled(bundle: &ImportBundle, plan: &ImportPlan) -> usize {
+    let now = gesso_db::now_ms();
+    let waits = |dates: &Dates| dates.scheduled.is_some_and(|day| day > now);
+    let pages = bundle.pages.iter().zip(&plan.pages);
+    let pages = pages.filter(|(p, to)| to.action.writes() && waits(&p.dates));
+    let items = bundle.collections.iter().zip(&plan.collections);
+    let items = items.flat_map(|(c, to)| c.items.iter().zip(&to.items));
+    pages.count()
+        + items
+            .filter(|(i, to)| to.action.writes() && waits(&i.dates))
+            .count()
+}
+
 fn first<T>(list: &[T]) -> &[T] {
     &list[..list.len().min(LISTED)]
 }
@@ -96,17 +134,19 @@ fn cut<T: serde::Serialize>(list: &[T]) -> Value {
 
 /// How many entries go where.
 fn totals<'a>(entries: impl Iterator<Item = (Action, Status)> + 'a) -> Value {
-    let (mut total, mut public, mut renamed, mut reused, mut skipped) = (0, 0, 0, 0, 0);
+    let (mut total, mut public, mut renamed) = (0, 0, 0);
+    let (mut reused, mut known, mut skipped) = (0, 0, 0);
     for (action, status) in entries {
         total += 1;
         renamed += usize::from(action == Action::Rename);
         reused += usize::from(action == Action::Reuse);
+        known += usize::from(action == Action::Known);
         skipped += usize::from(action == Action::Skip);
         public += usize::from(action.writes() && status == Status::Published);
     }
     json!({
         "total": total, "public": public, "renamed": renamed, "reused": reused,
-        "skipped": skipped,
+        "known": known, "skipped": skipped,
     })
 }
 

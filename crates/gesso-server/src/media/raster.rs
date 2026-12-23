@@ -18,13 +18,16 @@ use image::{
     AnimationDecoder, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageEncoder,
     ImageError,
 };
+use std::borrow::Cow;
 use std::io::{self, Cursor, Write};
 
 const JPEG_QUALITY: u8 = 85;
 /// Looks like the JPEG at [`JPEG_QUALITY`] at well under half its size.
 const WEBP_QUALITY: f32 = 80.0;
-/// Speed against size, 0 to 6. Higher values take twice as long for about 3%.
-const WEBP_METHOD: u8 = 2;
+/// Speed against size, 0 to 6. Measured on photos at the three sizes, 2 takes
+/// twice as long as 1 for files that are 5% smaller and look the same. An
+/// import of a few thousand pictures spends nearly all its time here.
+const WEBP_METHOD: u8 = 1;
 /// Fast and good enough for downscaling photos.
 const FILTER: FilterType = FilterType::Triangle;
 
@@ -269,15 +272,22 @@ fn read_gif(cur: Cursor<&[u8]>, limits: &Limits) -> Result<Gif, MediaError> {
     }
 }
 
+/// The pixels as RGB, not copied when they are that already.
+fn rgb(img: &DynamicImage) -> Cow<'_, [u8]> {
+    match img {
+        DynamicImage::ImageRgb8(rgb) => Cow::Borrowed(rgb.as_raw()),
+        other => Cow::Owned(other.to_rgb8().into_raw()),
+    }
+}
+
 fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
     let (width, height) = (img.width(), img.height());
     let mut out = Vec::new();
     let fail = |_| MediaError::Internal;
     match kind {
         Kind::Jpeg => {
-            let rgb = img.to_rgb8();
             JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
-                .write_image(rgb.as_raw(), width, height, ExtendedColorType::Rgb8)
+                .write_image(&rgb(img), width, height, ExtendedColorType::Rgb8)
                 .map_err(fail)?;
         }
         Kind::Png => {
@@ -285,8 +295,7 @@ fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
                 let px = img.to_rgba8();
                 encode_png(px.as_raw(), width, height, ExtendedColorType::Rgba8)?
             } else {
-                let px = img.to_rgb8();
-                encode_png(px.as_raw(), width, height, ExtendedColorType::Rgb8)?
+                encode_png(&rgb(img), width, height, ExtendedColorType::Rgb8)?
             };
         }
         Kind::Webp => {
@@ -296,9 +305,8 @@ fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
                     .write_image(px.as_raw(), width, height, ExtendedColorType::Rgba8)
                     .map_err(fail)?;
             } else {
-                let px = img.to_rgb8();
                 WebPEncoder::new_lossless(&mut out)
-                    .write_image(px.as_raw(), width, height, ExtendedColorType::Rgb8)
+                    .write_image(&rgb(img), width, height, ExtendedColorType::Rgb8)
                     .map_err(fail)?;
             }
         }
@@ -407,17 +415,9 @@ fn encode_webp(kind: Kind, img: &DynamicImage) -> Option<Vec<u8>> {
             return Some(lossless);
         }
     }
-    let converted;
-    let rgb = match img {
-        DynamicImage::ImageRgb8(rgb) => rgb,
-        other => {
-            converted = other.to_rgb8();
-            &converted
-        }
-    };
     let config = webp_lossy::Config::new(WEBP_QUALITY).with_method(WEBP_METHOD);
     webp_lossy::Encoder::new(config)
-        .encode_rgb(width, height, rgb.as_raw())
+        .encode_rgb(width, height, &rgb(img))
         .ok()
 }
 

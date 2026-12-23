@@ -106,6 +106,49 @@ pub async fn add_in(
     Ok(())
 }
 
+/// `source` leads to the file at `path` from now on, such as the feed of a
+/// collection. No page or item moves it.
+pub async fn add_file_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    source: &str,
+    path: &str,
+) -> Result<(), DbError> {
+    validate_id(site_id)?;
+    sqlx::query(
+        "INSERT INTO redirects (id, site_id, source, to_path, created_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(site_id, source) DO UPDATE SET target_kind = NULL, target_id = NULL,
+             to_path = excluded.to_path, created_at = excluded.created_at",
+    )
+    .bind(new_id())
+    .bind(site_id)
+    .bind(source)
+    .bind(path)
+    .bind(now_ms())
+    .execute(conn)
+    .await
+    .map_err(map_db_err)?;
+    Ok(())
+}
+
+/// Take away the redirect from `source`, if it still leads to the file at
+/// `path`.
+pub async fn delete_file_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    source: &str,
+    path: &str,
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM redirects WHERE site_id = ? AND source = ? AND to_path = ?")
+        .bind(site_id)
+        .bind(source)
+        .bind(path)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Something lives at `path` now, so a redirect from there is over.
 pub async fn claim(pool: &SqlitePool, site_id: &str, path: &str) -> Result<(), DbError> {
     let mut conn = pool.acquire().await?;
@@ -255,6 +298,28 @@ mod tests {
         assert_eq!(to("team").await.unwrap(), None);
         published::publish_page(&pool, &about.id).await.unwrap();
         assert_eq!(to("team").await.unwrap().as_deref(), Some("about"));
+    }
+
+    #[tokio::test]
+    async fn an_old_feed_leads_to_a_file() {
+        let pool = test_pool().await;
+        let site = site(&pool).await;
+        let to = || resolve(&pool, &site.id, "feed");
+        let forget = async |file: &str| {
+            let mut conn = pool.acquire().await.unwrap();
+            let done = delete_file_in(&mut conn, &site.id, "feed", file).await;
+            done.unwrap();
+        };
+        for file in ["feed.xml", "posts/feed.xml"] {
+            let mut conn = pool.acquire().await.unwrap();
+            let done = add_file_in(&mut conn, &site.id, "feed", file).await;
+            done.unwrap();
+        }
+        // One that somebody has changed since is not taken away.
+        forget("feed.xml").await;
+        assert_eq!(to().await.unwrap().as_deref(), Some("posts/feed.xml"));
+        forget("posts/feed.xml").await;
+        assert_eq!(to().await.unwrap(), None);
     }
 
     #[tokio::test]

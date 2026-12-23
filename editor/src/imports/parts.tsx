@@ -71,8 +71,8 @@ export function Differences({ notes, lost, links, comments, menus }: {
     {comments.total > 0 && <Fold title={count(comments.total, 'comment stays', 'comments stay') + ' behind'}>
       <p>Gesso has no comments by visitors. Keep the export if you want to look at them again.</p>
     </Fold>}
-    {menus.length > 0 && <Fold title={count(menus.length, 'menu') + ' to build again'}>
-      <p>Build them under Navigation. These are their links with the new addresses.</p>
+    {menus.length > 0 && <Fold title={count(menus.length, 'menu') + ' of the old site'}>
+      <p>These are {menus.length === 1 ? 'its' : 'their'} links with the new addresses, in case you want to use them under Navigation.</p>
       {menus.map((menu) => <div key={menu.name}>
         <h3>{menu.name}</h3>
         <ul class="import-list">{menu.items.map((item, i) => <li key={i} style={{ paddingLeft: `${item.depth * 16}px` }}>

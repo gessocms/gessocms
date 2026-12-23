@@ -1,12 +1,13 @@
 //! Everything a plan will make, one entry each, in the order it is made.
 
+use super::day_and_time;
 use super::site::Current;
 use crate::import::migrate::{
     Action, BundleCollection, CollectionKind, CollectionPlan, CollectionTarget, FieldTarget,
     FieldValue, ImportBundle, ImportPlan, ItemPlan, ListPlace, Status,
 };
 use gesso_core::content::new_id;
-use gesso_db::imports::{Entry, Live, Outcome, Step};
+use gesso_db::imports::{Entry, Live, Outcome, Step, PUBLIC};
 use std::collections::{BTreeSet, HashMap};
 
 struct List {
@@ -27,6 +28,7 @@ impl List {
             live: Live::No,
             revision: None,
             detail: None,
+            memo: None,
         });
         &mut self.entries[seq]
     }
@@ -38,13 +40,25 @@ impl List {
     }
 }
 
-/// `publish` says whether what was public before may go online here.
+/// For what the import leaves out, because an earlier one brought it in.
+const IS_KNOWN: &str = "It is here already, from an earlier import.";
+
+#[derive(Clone, Copy)]
+pub(super) struct Allowed {
+    /// What was public before may go online here.
+    pub publish: bool,
+    /// What was waiting for its day goes online then.
+    pub schedule: bool,
+    /// The menu, header and footer are set up.
+    pub look: bool,
+}
+
 pub(super) fn entries(
     bundle: &ImportBundle,
     plan: &ImportPlan,
     current: &Current,
     skip_hosts: &BTreeSet<String>,
-    publish: bool,
+    allowed: Allowed,
 ) -> Vec<Entry> {
     let mut out = List {
         entries: Vec::new(),
@@ -78,16 +92,36 @@ pub(super) fn entries(
             entry.detail = Some(format!("You chose to leave out the files from {host}."));
         }
     }
-    let wanted = |status: Status| match publish && status == Status::Published {
-        true => Live::Wanted,
-        false => Live::No,
+    for path in &plan.aside {
+        out.add(Step::Aside, "", path, "");
+    }
+    let now = gesso_db::now_ms();
+    let wanted = |entry: &mut Entry, status: Status, planned: Option<i64>| {
+        if status == Status::Published {
+            entry.memo = Some(PUBLIC.to_owned());
+        }
+        let on_its_day = allowed.schedule && planned.is_some();
+        if allowed.publish && (status == Status::Published || on_its_day) {
+            entry.live = Live::Wanted;
+        } else if let Some(day) = planned.filter(|day| *day > now) {
+            let day = day_and_time(day);
+            let before = entry.detail.take().map(|d| d + " ").unwrap_or_default();
+            entry.detail = Some(format!(
+                "{before}It is a draft. At the old site it was to go online on {day}."
+            ));
+        }
     };
     items(&mut out, bundle, plan, current, &wanted);
-    for page in &plan.pages {
+    for (page, source) in plan.pages.iter().zip(&bundle.pages) {
         let entry = out.make(Step::Page, "", &page.source, &page.title);
         match page.action {
             Action::Create => {}
             Action::Rename => entry.detail = Some(renamed(&page.source, &page.path)),
+            Action::Known => {
+                entry.outcome = Outcome::Skipped;
+                entry.target_id = current.known_id("", &page.source);
+                entry.detail = Some(IS_KNOWN.to_owned());
+            }
             Action::Reuse | Action::Skip => {
                 entry.outcome = Outcome::Skipped;
                 entry.target_id = None;
@@ -96,29 +130,30 @@ pub(super) fn entries(
             }
         }
         if entry.outcome == Outcome::Pending {
-            entry.live = wanted(page.status);
+            wanted(entry, page.status, source.dates.scheduled);
         }
     }
-    let has_public = |source: &str| {
-        let items = out.entries.iter().filter(|e| e.step == Step::Item);
-        let wanted = |e: &&Entry| e.live == Live::Wanted && e.collection == source;
-        items.filter(wanted).count() > 0
-    };
-    let public: BTreeSet<&str> = plan
-        .collections
-        .iter()
-        .map(|c| c.source.as_str())
-        .filter(|source| has_public(source))
+    // What shows the entries of a collection is as public as they are.
+    let is_shown = |e: &&Entry| e.live == Live::Wanted || e.memo.is_some();
+    let items = out.entries.iter().filter(|e| e.step == Step::Item);
+    let shown: BTreeSet<String> = items
+        .filter(is_shown)
+        .map(|e| e.collection.clone())
         .collect();
-    let live = |source: &str| match public.contains(source) {
-        true => Live::Wanted,
-        false => Live::No,
+    let show = |entry: &mut Entry, is_shown: bool| {
+        if is_shown {
+            entry.memo = Some(PUBLIC.to_owned());
+        }
+        if is_shown && allowed.publish {
+            entry.live = Live::Wanted;
+        }
     };
     // A plan has lists only when it was asked for layouts.
     for c in &plan.collections {
         if let (CollectionTarget::New(key), Some(_), true) = (&c.target, &c.route, plan.layouts) {
             let title = format!("{} template", c.name);
-            out.make(Step::Template, &c.source, key, &title).live = live(&c.source);
+            let entry = out.make(Step::Template, &c.source, key, &title);
+            show(entry, shown.contains(&c.source));
         }
     }
     for list in &plan.lists {
@@ -130,7 +165,7 @@ pub(super) fn entries(
         match &list.place {
             ListPlace::New => {
                 let entry = out.make(Step::List, &list.collection, &list.path, name);
-                entry.live = live(&list.collection);
+                show(entry, shown.contains(&list.collection));
             }
             // Part of that page.
             ListPlace::Page(_) => {}
@@ -147,13 +182,16 @@ pub(super) fn entries(
     if let Some(path) = &plan.home {
         let title = Some(bundle.site.title.trim()).filter(|t| !t.is_empty());
         let entry = out.make(Step::Home, "", path, title.unwrap_or("Home"));
-        entry.live = match public.is_empty() {
-            true => Live::No,
-            false => Live::Wanted,
-        };
+        show(entry, !shown.is_empty());
     }
     for redirect in &plan.redirects {
         out.add(Step::Redirect, "", &redirect.from, &redirect.to);
+    }
+    for feed in &plan.feeds {
+        out.add(Step::Redirect, "", &feed.from, &feed.to);
+    }
+    if allowed.look {
+        out.add(Step::Look, "", "", "Menu, header and footer");
     }
     if plan.front {
         out.add(Step::Front, "", "", "/");
@@ -193,7 +231,7 @@ fn items(
     bundle: &ImportBundle,
     plan: &ImportPlan,
     current: &Current,
-    wanted: &dyn Fn(Status) -> Live,
+    wanted: &dyn Fn(&mut Entry, Status, Option<i64>),
 ) {
     let order = order(plan);
     // Place of every item in the order, to find references that lead forward.
@@ -219,6 +257,11 @@ fn items(
             match plan_of.action {
                 Action::Create => {}
                 Action::Rename => entry.detail = Some(moved(c, plan_of)),
+                Action::Known => {
+                    entry.outcome = Outcome::Skipped;
+                    entry.target_id = known();
+                    entry.detail = Some(IS_KNOWN.to_owned());
+                }
                 Action::Reuse => {
                     entry.outcome = Outcome::Reused;
                     entry.target_id = known();
@@ -232,7 +275,7 @@ fn items(
             if entry.outcome != Outcome::Pending {
                 continue;
             }
-            entry.live = wanted(plan_of.status);
+            wanted(entry, plan_of.status, item.dates.scheduled);
             let id = entry.target_id.clone();
             let own = places
                 .get(&(c.source.as_str(), item.slug.as_str()))

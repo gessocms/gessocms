@@ -1,0 +1,77 @@
+import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
+import { messageOf } from '../api/request';
+import { AddressPrompt } from '../pages/Address';
+import { can } from '../state/role';
+import { Button } from '../ui/controls';
+import { follow } from '../ui/route';
+import { fetchAgain, publishRest, type Job, type Report } from './api';
+import { count, listOf, oldAddress } from './logic';
+
+function Row({ title, children, action }: { title: string; children: ComponentChildren; action?: ComponentChildren }) {
+  return <li><div><h3>{title}</h3><p>{children}</p></div>{action}</li>;
+}
+
+/** What is still to do for a site that is as good as the old one, each with the button that does it. */
+export function NextSteps({ job, report, siteId, changed }: { job: Job; report: Report; siteId: string; changed: (job: Job) => void }) {
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const [address, keep] = useState('');
+  const { next } = job;
+  if (!next) return null;
+  async function act(action: (id: string) => Promise<Job>) {
+    wait(true);
+    fail('');
+    try {
+      changed(await action(job.id));
+      scrollTo(0, 0);
+    } catch (cause) {
+      fail(messageOf(cause));
+      wait(false);
+    }
+  }
+  const files = job.progress.find((p) => p.step === 'file')?.failed ?? 0;
+  const { menu } = report;
+  const steps: ComponentChildren[] = [];
+  if (address) steps.push(<Row key="address" title="The public address is set">Search engines, feeds and shared links use {address} from now on.</Row>);
+  else if (next.needs_address) {
+    steps.push(<li key="address" class="import-address"><AddressPrompt siteId={siteId} owner={can('manageSettings')} suggested={oldAddress(report.site_url)}
+      note={'Without it there is no feed and no sitemap.' + (oldAddress(report.site_url) ? ' Keep this one if the site takes the place of the old one.' : '')}
+      saved={(site) => keep(site.publicUrl ?? '')} /></li>);
+  }
+  if (files) {
+    steps.push(<Row key="files" title={`${count(files, 'file is', 'files are')} missing`}
+      action={job.can.fetch_again && <Button disabled={busy} onClick={() => void act(fetchAgain)}>Try again</Button>}>
+      {job.can.fetch_again ? `The old site did not hand ${files === 1 ? 'it' : 'them'} out. Once it does, ${files === 1 ? 'it goes where it belongs' : 'they go where they belong'}, and what you have changed since stays.`
+        : 'The export is not on the server any more. Upload it again to bring in what is missing, or add the files in Media.'}
+    </Row>);
+  }
+  if (next.drafts) {
+    const what = `${count(next.drafts, 'entry or page was', 'entries and pages were')} public at the old site`;
+    const may = job.can.publish && can('publish');
+    steps.push(<Row key="drafts" title="Put the drafts online"
+      action={may && <Button disabled={busy} onClick={() => void act(publishRest)}>Publish {next.drafts === 1 ? 'it' : `all ${next.drafts.toLocaleString()}`}</Button>}>
+      {what}. {may ? 'They keep their dates.' : next.needs_approval ? 'This site asks for approval first, so send them for review.'
+        : can('publish') ? 'Publish them from their lists.' : 'Ask somebody who may publish.'}
+    </Row>);
+  }
+  if (next.planned) {
+    steps.push(<Row key="planned" title={`${count(next.planned, 'entry goes', 'entries go')} online by ${next.planned === 1 ? 'itself' : 'themselves'}`}
+      action={<a href="?tab=Calendar" onClick={follow}>Open the calendar</a>}>On the day that was planned at the old site.</Row>);
+  }
+  if (menu) {
+    const names = menu.links.filter((link) => !link.depth).map((link) => link.label);
+    steps.push(<Row key="menu" title="Look at the menu" action={<a href="?tab=Navigation" onClick={follow}>Open Navigation</a>}>
+      It leads to {listOf(names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} more`] : names)}.
+      {menu.left_out.length > 0 && ` ${listOf(menu.left_out.slice(0, 5))} ${menu.left_out.length === 1 ? 'leads' : 'lead'} nowhere here, so ${menu.left_out.length === 1 ? 'it is' : 'they are'} not in it.`}
+    </Row>);
+  } else if (!next.has_menu) {
+    steps.push(<Row key="menu" title="Add a menu" action={<a href="?tab=Navigation" onClick={follow}>Open Navigation</a>}>Visitors have no way yet from one page to the next.</Row>);
+  }
+  if (!steps.length) return null;
+  return <section class="settings-section" aria-labelledby="import-next">
+    <h2 id="import-next">What to do next</h2>
+    {error && <p role="alert">{error}</p>}
+    <ol class="import-next">{steps}</ol>
+  </section>;
+}

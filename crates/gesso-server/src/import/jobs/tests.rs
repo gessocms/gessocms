@@ -275,8 +275,8 @@ async fn a_wordpress_site_moves_in() {
     assert_eq!(
         job["can"],
         json!({
-            "run": true, "cancel": false, "resume": false, "skip_missing": false, "undo": false,
-            "delete": true,
+            "run": true, "cancel": false, "resume": false, "skip_missing": false,
+            "fetch_again": false, "publish": false, "undo": false, "delete": true,
         })
     );
     let plan = plan_of(&owner, &id).await;
@@ -365,6 +365,28 @@ async fn a_wordpress_site_moves_in() {
     assert!(list.contains("/posts/cutting-a-dovetail-joint/"), "{list}");
     assert!(!list.contains("Prices"), "{list}");
     assert!(served(&app, "about/workshop").contains("Our workshop"));
+    let shown = served(&app, "posts/cutting-a-dovetail-joint");
+    assert!(shown.contains("datetime=\"2024-03-02"), "{shown}");
+
+    // Pages of the import are pages like others: their root is the page, and
+    // no list of theirs ends in silence.
+    let trees: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, tree_json FROM pages ORDER BY page_kind")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+    let mut paged = 0;
+    for (id, tree) in &trees {
+        let tree: Value = serde_json::from_str(tree).unwrap();
+        // A page around one block is stored as that block.
+        assert!(tree["kind"] != "page" || tree["id"] == json!(id), "{tree}");
+        let text = tree.to_string();
+        assert!(!text.contains("\"limit\":100"), "{text}");
+        paged += usize::from(text.contains("\"per_page\":10"));
+    }
+    // The posts, and the ones of each category, tag and writer.
+    assert!(paged >= 4, "{paged}");
+
     // Old addresses lead to the new ones.
     let to = |from: &'static str| {
         let pool = app.pool.clone();
@@ -643,7 +665,26 @@ async fn the_same_export_twice_does_not_mix_things_up() {
         plan["collections"][0]["target"],
         json!({ "existing": "posts" })
     );
+    // What came in before is known, also under another address by now.
+    assert_eq!(plan["conflicts"]["total"], 0);
+    let known = plan["known"]["entries"].as_u64().unwrap();
+    let items = plan["collections"].as_array().unwrap().iter();
+    let items = items.filter(|c| !["terms", "authors"].contains(&c["kind"].as_str().unwrap()));
+    let items: u64 = items.map(|c| c["counts"]["known"].as_u64().unwrap()).sum();
+    let pages = plan["pages"]["counts"]["known"].as_u64().unwrap();
+    assert_eq!(items + pages, known);
+    assert_eq!(plan["files"]["total"], 0);
+    let problem = plan["problems"][0].as_str().unwrap();
+    assert!(problem.contains("on the site already, since"), "{problem}");
+    owner
+        .post(&format!("/imports/{second}/run"), Value::Null)
+        .await
+        .expect(422);
+    assert_eq!(inventory(&app).await, once);
+
+    let plan = choose(&owner, &second, |c| c["known"] = json!("copy")).await;
     assert!(plan["conflicts"]["total"].as_u64().unwrap() > 0);
+    assert_eq!(plan["known"]["entries"], known);
     let job = go(&app, &owner, &second).await;
     assert_eq!(job["state"], "done", "{job:#}");
     assert_eq!(progress(&job, "collection")["done"], 0);
@@ -671,9 +712,518 @@ async fn the_same_export_twice_does_not_mix_things_up() {
 
     // Skipping instead leaves the posts of the site alone.
     let third = upload(&app, &owner, "oak.xml", &old.export()).await;
-    let plan = choose(&owner, &third, |c| c["on_conflict"] = json!("skip")).await;
+    let plan = choose(&owner, &third, |c| {
+        c["on_conflict"] = json!("skip");
+        c["known"] = json!("copy");
+    })
+    .await;
     let posts = &plan["collections"][0]["counts"];
     assert_eq!(posts["skipped"], posts["total"], "{posts}");
+}
+
+/// An import as the first thing on a site makes a whole site: the menu, a
+/// header, a footer and colours. Taking it back leaves the site as it was.
+#[tokio::test]
+async fn a_new_site_gets_the_menu_of_the_old_one() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let look = || async {
+        let look = owner.get("/sites/s/appearance").await.expect(200).json();
+        let mut look = look.as_object().unwrap().clone();
+        look.remove("revision");
+        Value::Object(look)
+    };
+    // As a new site begins: one page with its name.
+    let blank = crate::templates::instantiate("blank", crate::testkit::SITE, "Test").unwrap();
+    let blank = blank.pages.into_iter().next().unwrap();
+    let blank = gesso_db::pages::create(&app.pool, blank).await.unwrap().id;
+    sqlx::query("UPDATE sites SET name = 'Test'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let before = (inventory(&app).await, look().await);
+
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(plan["choices"]["menu"], true);
+    let menu = &plan["menu"];
+    assert_eq!(
+        (&menu["can"], &menu["is_first"], &menu["name"]),
+        (&json!(true), &json!(true), &json!("Main"))
+    );
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(progress(&job, "look")["done"], 1, "{job:#}");
+    let now = look().await;
+    assert_eq!(now["links"], menu["links"]);
+    assert_eq!(now["header"]["show"], true);
+    assert_eq!(now["footer"]["menu"], true);
+    assert_eq!(now["theme"]["accent"], "#7a2e5d");
+    // The empty page the site began with is out of the way.
+    let trashed = "SELECT count(*) FROM pages WHERE deleted_at IS NOT NULL AND slug <> ''";
+    assert_eq!(count(&app, trashed).await, 1);
+
+    // Every link of the menu opens a page, and is on every page.
+    let links = now["links"].as_array().unwrap();
+    assert!(links.len() >= 4, "{links:?}");
+    let home = served(&app, "");
+    assert!(
+        home.contains("<header") && home.contains("<footer"),
+        "{home}"
+    );
+    for link in links {
+        let href = link["href"].as_str().unwrap();
+        let written = format!("href=\"{}\"", href.replace('&', "&amp;"));
+        assert!(home.contains(&written), "{href}: {home}");
+        if href.starts_with('/') {
+            served(&app, href.trim_matches('/'));
+        }
+    }
+    let report = owner.get(&format!("/imports/{id}/report")).await;
+    let report = report.expect(200).json();
+    assert_eq!(report["menu"]["name"], "Main");
+    assert_eq!(report["menus"], json!([]));
+
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "undone");
+    assert_eq!((inventory(&app).await, look().await), before);
+    let front: (String, Option<i64>) =
+        sqlx::query_as("SELECT slug, deleted_at FROM pages WHERE id = ?")
+            .bind(&blank)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(front, (String::new(), None));
+
+    // A menu that somebody changed since stays, without what is gone.
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    go(&app, &owner, &id).await;
+    let mut doc = owner.get("/sites/s/appearance").await.expect(200).json();
+    let own = json!({ "label": "Mine", "href": "https://mine.example/" });
+    doc["links"].as_array_mut().unwrap().insert(0, own);
+    owner.put("/sites/s/appearance", doc).await.expect(200);
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+    let left = look().await["links"].take();
+    let left: Vec<&str> = left
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["href"].as_str().unwrap())
+        .filter(|href| href.starts_with('/') && *href != "/")
+        .collect();
+    assert_eq!(left, [""; 0]);
+}
+
+/// Somebody who has set up a menu keeps it.
+#[tokio::test]
+async fn a_site_with_a_menu_keeps_it() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let mut doc = owner.get("/sites/s/appearance").await.expect(200).json();
+    doc["links"] = json!([{ "label": "Shop", "href": "https://shop.example/" }]);
+    owner.put("/sites/s/appearance", doc).await.expect(200);
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(
+        (&plan["choices"]["menu"], &plan["menu"]["is_first"]),
+        (&json!(false), &json!(false))
+    );
+    go(&app, &owner, &id).await;
+    let doc = owner.get("/sites/s/appearance").await.expect(200).json();
+    assert_eq!(doc["links"][0]["label"], "Shop");
+    let report = owner.get(&format!("/imports/{id}/report")).await;
+    let report = report.expect(200).json();
+    assert_eq!(report["menu"], Value::Null);
+    assert_eq!(report["menus"][0]["name"], "Main");
+}
+
+/// What people know at the old site keeps its address here, and a draft nobody
+/// has seen moves.
+#[tokio::test]
+async fn drafts_make_room_for_what_was_public() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let draft = app.page("about").await;
+    let binned = app.page("about/workshop").await;
+    owner.delete(&format!("/pages/{binned}")).await.expect(204);
+    let slug = |id: String| {
+        let pool = app.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT slug FROM pages WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(plan["aside"]["list"], json!(["about", "about/workshop"]));
+    assert_eq!(plan["conflicts"]["total"], 0);
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(progress(&job, "aside")["done"], 2, "{job:#}");
+    assert_eq!(slug(draft.clone()).await, "about-2");
+    assert_eq!(slug(binned.clone()).await, "about/workshop-2");
+    assert!(served(&app, "about").contains("About us"));
+
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+    assert_eq!(slug(draft.clone()).await, "about");
+    assert_eq!(slug(binned).await, "about/workshop");
+
+    // Once it is online it stays, and the plan says what that means.
+    owner
+        .post(&format!("/pages/{draft}/publish"), json!({}))
+        .await
+        .expect(200);
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(plan["aside"]["list"], json!(["about/workshop"]));
+    assert_eq!(plan["conflicts"]["list"][0]["wanted"], "/about/");
+    assert_eq!(plan["conflicts"]["list"][0]["taken_by"], "page");
+    let lost = plan["lost"]["list"].as_array().unwrap();
+    let about = |l: &&Value| l["reason"] == "in_use" && l["to"] == "/about-2/";
+    assert!(lost.iter().any(|l| about(&l)), "{lost:?}");
+}
+
+/// What the old site was going to publish later goes online that day here.
+#[tokio::test]
+async fn what_was_scheduled_keeps_its_day() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(plan["scheduled"], 1);
+    let detail = |id: String| {
+        let owner = &owner;
+        async move {
+            let path = format!("/imports/{id}/entries?step=item&detail=1");
+            let found = owner.get(&path).await.expect(200).json();
+            let found = found["entries"].as_array().unwrap().iter();
+            let mut own = found.filter(|e| e["source"] == "summer-hours");
+            own.next().map(|e| e["detail"].as_str().unwrap().to_owned())
+        }
+    };
+    go(&app, &owner, &id).await;
+    let (at, due, created): (String, i64, i64) = sqlx::query_as(
+        "SELECT s.publish_at, s.due_at, i.created_at FROM schedules s
+         JOIN items i ON i.id = s.target_id WHERE i.slug = 'summer-hours' AND s.status = 'pending'",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (at.as_str(), due),
+        ("2030-06-01T08:00:00.000Z", 1_906_531_200_000)
+    );
+    // It is not from the future before that.
+    assert!(created <= gesso_db::now_ms());
+    let said = detail(id.clone()).await.unwrap();
+    assert!(
+        said.contains("goes online on 1 June 2030, 08:00 UTC"),
+        "{said}"
+    );
+    gesso_db::schedules::run_due(&app.pool, due).await.unwrap();
+    let live = "SELECT count(*) FROM items WHERE slug = 'summer-hours' AND published_at > 0";
+    assert_eq!(count(&app, live).await, 1);
+
+    // Unless somebody wants to do that by hand.
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+    assert_eq!(count(&app, "SELECT count(*) FROM schedules").await, 0);
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| c["schedule"] = json!(false)).await;
+    go(&app, &owner, &id).await;
+    assert_eq!(count(&app, "SELECT count(*) FROM schedules").await, 0);
+    let said = detail(id).await.unwrap();
+    assert!(said.contains("was to go online on 1 June 2030"), "{said}");
+}
+
+/// Pictures that did not come at first are put in later, and what somebody has
+/// changed since stays.
+#[tokio::test]
+async fn files_that_failed_can_be_fetched_again() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let whole = {
+        let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+        go(&app, &owner, &id).await;
+        let whole = contents(&app).await;
+        let undo = format!("/imports/{id}/undo");
+        owner.post(&undo, Value::Null).await.expect(200);
+        work(&app).await;
+        whole
+    };
+    let empty = inventory(&app).await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    old.is_down.store(true, Ordering::SeqCst);
+    go(&app, &owner, &id).await;
+    let on = json!({ "skip_missing": true });
+    let resume = format!("/imports/{id}/resume");
+    owner.post(&resume, on).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(job["can"]["fetch_again"], true, "{job:#}");
+    assert!(folder(&app.state, &id).join(SOURCE).exists());
+    assert_ne!(contents(&app).await, whole);
+
+    // It is still down: nothing is lost, and nothing is asked.
+    let again = format!("/imports/{id}/files");
+    let running = owner.post(&again, Value::Null).await.expect(200).json();
+    assert_eq!(running["state"], "running");
+    owner.post(&again, Value::Null).await.expect(409);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(
+        (&job["state"], progress(&job, "file")["failed"].as_i64()),
+        (&json!("done"), Some(3))
+    );
+
+    old.is_down.store(false, Ordering::SeqCst);
+    owner.post(&again, Value::Null).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(progress(&job, "file")["failed"], 0, "{job:#}");
+    assert_eq!(job["can"]["fetch_again"], false);
+    assert!(!folder(&app.state, &id).exists());
+    assert_eq!(contents(&app).await, whole);
+    let missing = "SELECT count(*) FROM import_entries WHERE detail LIKE '%missing%'";
+    assert_eq!(count(&app, missing).await, 0);
+    same_as_a_full_build(&app).await;
+    owner.post(&again, Value::Null).await.expect(409);
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+    assert_eq!(inventory(&app).await, empty);
+}
+
+#[tokio::test]
+async fn files_that_come_later_leave_the_work_of_people_alone() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    old.is_down.store(true, Ordering::SeqCst);
+    go(&app, &owner, &id).await;
+    let on = json!({ "skip_missing": true });
+    let resume = format!("/imports/{id}/resume");
+    owner.post(&resume, on).await.expect(200);
+    work(&app).await;
+    sqlx::query(
+        "UPDATE items SET data_json = json_set(data_json, '$.body', '<p>Mine</p>')
+         WHERE slug = 'cutting-a-dovetail-joint'",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    old.is_down.store(false, Ordering::SeqCst);
+    let again = format!("/imports/{id}/files");
+    owner.post(&again, Value::Null).await.expect(200);
+    work(&app).await;
+    let (data, live): (String, String) = sqlx::query_as(
+        "SELECT data_json, published_data_json FROM items WHERE slug = 'cutting-a-dovetail-joint'",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    let data: Value = serde_json::from_str(&data).unwrap();
+    // The picture of the article is put where nothing was, the text stays.
+    assert_eq!(data["body"], "<p>Mine</p>");
+    assert!(data["image"].is_string(), "{data}");
+    // Their change is not published by the way.
+    assert!(!live.contains("Mine"));
+    let found = owner
+        .get(&format!("/imports/{id}/entries?step=item&detail=1"))
+        .await
+        .expect(200)
+        .json();
+    let told = found["entries"].to_string();
+    assert!(told.contains("somebody has changed this since"), "{told}");
+}
+
+/// Texts and pictures of everything there is, without ids.
+async fn contents(app: &App) -> Vec<String> {
+    let mut out: Vec<String> = sqlx::query_scalar(
+        "SELECT slug || json_remove(data_json, '$.author', '$.categories', '$.tags',
+                                    '$.event_types', '$.parent', '$.host')
+                || ' ' || CASE WHEN published_at < 1750000000000 THEN published_at
+                                ELSE published_at IS NOT NULL END FROM items",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let pages: Vec<(String, String, bool)> = sqlx::query_as(
+        "SELECT slug, tree_json, published_tree_json IS tree_json FROM pages
+         WHERE page_kind = 'page'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    for (slug, tree, is_live) in pages {
+        let mut texts = Vec::new();
+        let mut waiting = vec![serde_json::from_str::<Value>(&tree).unwrap()];
+        while let Some(mut node) = waiting.pop() {
+            texts.extend(node["text"].as_str().map(str::to_owned));
+            if let Value::Array(children) = node["children"].take() {
+                waiting.extend(children);
+            }
+        }
+        out.push(format!("{slug} {is_live} {texts:?}"));
+    }
+    out.sort();
+    out
+}
+
+/// Somebody who looked at the drafts first puts them online in one step.
+#[tokio::test]
+async fn drafts_go_online_later_with_their_dates() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let live = async || {
+        // Topics have no date at the old site, and layouts no address.
+        let sql = "SELECT slug || CASE WHEN published_at < 1750000000000
+                                      THEN ' ' || published_at || ' ' || first_published_at
+                                      ELSE '' END FROM items
+                   WHERE published_at IS NOT NULL
+                   UNION ALL SELECT iif(page_kind = 'page', slug, '') || ' ' || page_kind
+                   FROM pages WHERE published_at IS NOT NULL ORDER BY 1";
+        let all: Vec<String> = sqlx::query_scalar(sql).fetch_all(&app.pool).await.unwrap();
+        all
+    };
+    let first = app.page("").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    go(&app, &owner, &id).await;
+    let whole = live().await;
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| c["publish"] = json!("drafts")).await;
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(live().await, [""; 0]);
+    let drafts = job["next"]["drafts"].as_i64().unwrap();
+    assert!(drafts > 5 && job["can"]["publish"] == true, "{job:#}");
+    // One that somebody threw away in the meantime is not among them.
+    owner
+        .put("/sites/s/policy", json!({ "requireApproval": true }))
+        .await
+        .expect(200);
+    let put_online = format!("/imports/{id}/publish");
+    owner.post(&put_online, Value::Null).await.expect(409);
+    assert_eq!(show(&owner, &id).await["can"]["publish"], false);
+    owner
+        .put("/sites/s/policy", json!({ "requireApproval": false }))
+        .await
+        .expect(200);
+    owner.post(&put_online, Value::Null).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(job["state"], "done");
+    assert_eq!(live().await, whole);
+    assert_eq!(
+        (&job["next"]["drafts"], &job["can"]["publish"]),
+        (&json!(0), &json!(false))
+    );
+    let slug: String = sqlx::query_scalar("SELECT slug FROM pages WHERE id = ?")
+        .bind(&first)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(slug, "home-2");
+    let report = owner.get(&format!("/imports/{id}/report")).await;
+    assert_eq!(report.expect(200).json()["drafts_because"], Value::Null);
+    same_as_a_full_build(&app).await;
+}
+
+/// People who read the old site in a feed reader go on reading.
+#[tokio::test]
+async fn the_old_feed_leads_to_the_new_one() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    sqlx::query("UPDATE sites SET domain = 'oak.example'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    go(&app, &owner, &id).await;
+    let rules = std::fs::read_to_string(app.state.public_dir.join("_redirects")).unwrap();
+    assert!(rules.contains("/feed /posts/feed.xml 301"), "{rules}");
+    assert!(app.state.public_dir.join("posts/feed.xml").exists());
+    same_as_a_full_build(&app).await;
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+    assert_eq!(count(&app, "SELECT count(*) FROM redirects").await, 0);
+}
+
+/// A later export of the same site brings in only what is new.
+#[tokio::test]
+async fn a_later_export_brings_only_what_is_new() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let export = String::from_utf8(old.export()).unwrap();
+    let at = export.find("<item>").unwrap();
+    let new = "<item><title>Made since</title><wp:post_id>9001</wp:post_id>
+         <wp:post_name>made-since</wp:post_name><wp:status>publish</wp:status>
+         <wp:post_type>post</wp:post_type>
+         <content:encoded><![CDATA[<p>See <a href=\"SITE/2024/03/choosing-oak/\">oak</a>.</p>]]></content:encoded>
+         <category domain=\"category\" nicename=\"joinery\"><![CDATA[Joinery]]></category></item>";
+    let later = format!(
+        "{}{}{}",
+        &export[..at],
+        new.replace("SITE", &old.url()),
+        &export[at..]
+    );
+    let first = upload(&app, &owner, "oak.xml", export.as_bytes()).await;
+    go(&app, &owner, &first).await;
+
+    // Since then the owner has worked with it, and taken the import off the
+    // list.
+    sqlx::query("UPDATE items SET slug = 'all-about-oak', published_slug = 'all-about-oak' WHERE slug = 'choosing-oak'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE collections SET slug = 'articles', name = 'Articles' WHERE slug = 'posts'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    owner.delete(&format!("/imports/{first}")).await.expect(204);
+    let list = owner.get("/sites/s/imports").await.expect(200).json();
+    assert_eq!(list["imports"], json!([]));
+    let before = inventory(&app).await;
+
+    let second = upload(&app, &owner, "later.xml", later.as_bytes()).await;
+    let plan = plan_of(&owner, &second).await;
+    assert_eq!(plan["counts"]["items"], 1, "{:#}", plan["collections"][0]);
+    assert_eq!(plan["counts"]["pages"], 0);
+    assert_eq!(
+        plan["collections"][0]["target"],
+        json!({ "existing": "articles" })
+    );
+    let job = go(&app, &owner, &second).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    let after = inventory(&app).await;
+    for ((name, had), (_, has)) in before.iter().zip(&after) {
+        let more = i64::from(name.ends_with("items"));
+        assert_eq!(*has, had + more, "{name}");
+    }
+    let data: String = sqlx::query_scalar("SELECT data_json FROM items WHERE slug = 'made-since'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    // Links and categories lead to what is there already.
+    assert!(data.contains("/posts/all-about-oak/"), "{data}");
+    let data: Value = serde_json::from_str(&data).unwrap();
+    let group: String = sqlx::query_scalar("SELECT id FROM items WHERE slug = 'joinery'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(data["categories"], json!([group]));
 }
 
 #[tokio::test]
@@ -1056,9 +1606,24 @@ async fn folders_nobody_needs_are_cleared_at_the_start() {
         .execute(&app.pool)
         .await
         .unwrap();
+    // Two that were done without their files. One of them long ago.
+    let done = [(kept.clone(), gesso_db::now_ms()), {
+        let old_one = upload(&app, &owner, "oak.xml", &old.export()).await;
+        (old_one, 1)
+    }];
+    for (id, at) in &done {
+        sqlx::query("UPDATE import_jobs SET state = 'done', finished_at = ? WHERE id = ?")
+            .bind(at)
+            .bind(id)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
     let orphan = folder(&app.state, "orphan");
     std::fs::create_dir_all(&orphan).unwrap();
     tidy(&app.restart()).await.unwrap();
+    assert!(!folder(&app.state, &done[1].0).exists());
+    assert!(imports::get(&app.pool, &done[1].0).await.unwrap().is_some());
     assert!(folder(&app.state, &kept).join(SOURCE).exists());
     assert!(!orphan.exists() && !folder(&app.state, &stale).exists());
     assert!(imports::get(&app.pool, &stale).await.unwrap().is_none());
@@ -1108,7 +1673,7 @@ async fn the_old_start_page_takes_the_front_and_gives_it_back() {
         .await
         .expect(200)
         .json();
-    assert_eq!(report["menus"][0]["items"][0]["href"], "/", "{report:#}");
+    assert_eq!(report["menu"]["links"][0]["href"], "/", "{report:#}");
     assert_eq!(slug_of(first.clone()).await, ("home-2".to_owned(), None));
     let home = std::fs::read_to_string(app.state.public_dir.join("index.html")).unwrap();
     assert!(home.contains("Home"), "{home}");

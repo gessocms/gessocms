@@ -7,9 +7,9 @@ import { Review } from './Review';
 
 const choices: Choices = {
   collections: {}, fields: {}, on_conflict: 'rename', pages: true, redirects: true, layouts: true,
-  start_page: false, publish: 'as_before', skip_hosts: [], people: {},
+  start_page: false, known: 'skip', menu: true, schedule: true, publish: 'as_before', skip_hosts: [], people: {},
 };
-const totals = (total: number) => ({ total, public: total, renamed: 0, reused: 0, skipped: 0 });
+const totals = (total: number) => ({ total, public: total, renamed: 0, reused: 0, known: 0, skipped: 0 });
 const plan: Plan = {
   site: { title: 'Harbour', description: '', url: null },
   counts: { items: 2, pages: 1, published: 3 },
@@ -21,6 +21,9 @@ const plan: Plan = {
   }],
   site_collections: [{ key: 'news', name: 'News', route: null, fields: [] }],
   pages: { counts: totals(1), list: [] },
+  lists: [{ collection: 'posts', path: 'blog', place: 'new' }],
+  menu: { can: false, reason: null, is_first: false, name: null, links: [], left_out: [] },
+  known: null, aside: { total: 0, list: [] }, scheduled: 0,
   home: null, can_start: false, front: false, site_front: null,
   conflicts: { total: 0, list: [] }, redirects: { total: 0, list: [] }, lost: { total: 0, list: [] },
   links: { updated: 0, broken: 0, list: [] },
@@ -100,6 +103,34 @@ it('cannot start what the site has no room for', async () => {
   await show();
   expect(start().disabled).toBe(true);
   expect(box.querySelector('.import-start [role=alert]')!.textContent).toContain('nothing to import');
+});
+
+it('asks about what is here already, the menu and planned entries', async () => {
+  server({
+    ...plan, known: { entries: 21, at: Date.UTC(2026, 11, 20, 12) }, scheduled: 2, comments: { total: 3, approved: 3 },
+    aside: { total: 1, list: ['about'] },
+    menu: { can: true, reason: null, is_first: true, name: 'Main', links: [{ label: 'About', href: '/about/', depth: 0 }], left_out: ['Shop'] },
+  });
+  await show();
+  expect(box.textContent).toContain('21 entries and pages of this export came in with the import of');
+  expect(box.textContent).toContain('3 comments by visitors');
+  expect(box.textContent).toContain('and a list of Posts at /blog/');
+  expect(box.textContent).toContain('makes room for what was public at the same address: /about/');
+  expect(box.querySelector('.import-menu ul')!.textContent).toBe('About');
+  expect(box.textContent).toContain('Shop leads nowhere on this site');
+  await pick('Import them once more');
+  await pick('Set up a header');
+  await pick('Publish 2 entries later');
+  await sent[0]!.answer(200, { ...plan, choices: sent[0]!.body });
+  expect(sent[1]!.body).toMatchObject({ known: 'copy', menu: false, schedule: false });
+});
+
+it('leaves the menu alone where people approve what goes online', async () => {
+  const menu = { can: false, reason: 'approval' as const, is_first: false, name: 'Main', links: [{ label: 'About', href: '/about/', depth: 0 }], left_out: [] };
+  server({ ...plan, menu });
+  await show();
+  expect(box.textContent).toContain('the import does not touch its menu');
+  expect(box.querySelector('.import-menu')).toBeNull();
 });
 
 it('says why everything becomes a draft', async () => {

@@ -3,14 +3,16 @@
 //! Refused as long as people have worked with it, see [`blockers`]. What is
 //! changed while the undo runs is kept and named in the entries.
 
-use super::run::{announce, close};
+use super::run::{announce, close, store_look, FEED, TRASHED};
 use super::{reason, Stop};
+use crate::appearance::{self, Appearance};
+use crate::content::live::Actor;
 use crate::http::AppState;
 use crate::media;
 use gesso_db::imports::{self, Blocker, Entry, Job, Live, Outcome, State, Step};
 use gesso_db::revisions::Author;
 use gesso_db::usage::{self, Target};
-use gesso_db::{collections, items, pages, redirects, DbError};
+use gesso_db::{addresses, collections, items, pages, redirects, DbError};
 use sqlx::{Sqlite, SqliteConnection, Transaction};
 use std::collections::HashSet;
 
@@ -25,7 +27,14 @@ pub(super) async fn blockers(
     entries: &[Entry],
 ) -> Result<Vec<Blocker>, DbError> {
     let mut out = imports::blockers_in(conn, &job.id, &job.site_id).await?;
-    let done = |e: &&Entry| e.outcome == Outcome::Done && e.step != Step::Front;
+    // What an old address leads to, or made room, can be a page of the site.
+    let done = |e: &&Entry| {
+        e.outcome == Outcome::Done
+            && !matches!(
+                e.step,
+                Step::Front | Step::Aside | Step::Redirect | Step::Look
+            )
+    };
     let ours: HashSet<&str> = entries
         .iter()
         .filter(done)
@@ -82,9 +91,11 @@ pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
     let (schema, rest): (Vec<_>, Vec<_>) = rest
         .into_iter()
         .partition(|e| matches!(e.step, Step::Collection | Step::Field));
-    let (front, content): (Vec<_>, Vec<_>) = rest.into_iter().partition(|e| e.step == Step::Front);
+    let (frame, content): (Vec<_>, Vec<_>) = rest
+        .into_iter()
+        .partition(|e| matches!(e.step, Step::Front | Step::Look));
     undo.content(content).await?;
-    undo.front(front).await?;
+    undo.frame(frame).await?;
     undo.files(files).await?;
     undo.schema(schema).await?;
     undo.finish().await?;
@@ -125,10 +136,23 @@ impl Undo<'_> {
                 let id = e.target_id.clone().unwrap_or_default();
                 let mut kept = None;
                 match e.step {
+                    Step::Redirect if e.title.ends_with(FEED) => {
+                        let site = &self.job.site_id;
+                        redirects::delete_file_in(&mut tx, site, &e.source, &e.title).await?;
+                    }
                     Step::Redirect => {
                         redirects::delete_in(&mut tx, &self.job.site_id, &e.source, &id).await?;
                     }
                     Step::Link => {}
+                    Step::Aside => {
+                        let by = Author::user(self.job.user_id.as_deref().unwrap_or_default());
+                        let now = e.memo.as_deref().unwrap_or_default();
+                        let back = (now, e.source.as_str());
+                        let site = &self.job.site_id;
+                        if !imports::move_back_in(&mut tx, site, &id, back, &by).await? {
+                            kept = Some("It keeps the address it has now.".to_owned());
+                        }
+                    }
                     step => match imports::present_in(&mut tx, &id).await? {
                         None => {}
                         Some(now) if !now.trashed && Some(now.revision) != e.revision => {
@@ -145,12 +169,54 @@ impl Undo<'_> {
         Ok(())
     }
 
-    /// The start page the site had comes back.
-    async fn front(&self, entries: Vec<Entry>) -> Result<(), Stop> {
+    /// The menu, header and footer the site had. When somebody has changed them
+    /// since, only the links that lead nowhere now are taken out.
+    async fn look(&self, tx: &mut Tx, e: &Entry) -> Result<Option<String>, Stop> {
+        let site = &self.job.site_id;
+        let Some(memo) = &e.memo else { return Ok(None) };
+        let was: Appearance = serde_json::from_str(memo).map_err(DbError::from)?;
+        let mut now = appearance::load_in(tx, site).await?;
+        let actor = Actor {
+            user: self.job.user_id.as_deref().unwrap_or_default(),
+            ip: None,
+        };
+        if e.revision == Some(now.revision().into()) {
+            store_look(tx, actor, site, now.back_to(was)).await?;
+            return Ok(None);
+        }
+        let mut gone = HashSet::new();
+        for link in now.links() {
+            let slug = appearance::page_slug(&link.href).filter(|slug| !slug.is_empty());
+            if let Some(slug) = slug {
+                if addresses::in_the_way(tx, site, slug, None).await?.is_none() {
+                    gone.insert(slug.to_owned());
+                }
+            }
+        }
+        if now.drop_links(&was, |slug| gone.contains(slug)) {
+            store_look(tx, actor, site, now).await?;
+        }
+        Ok(Some("It was changed since, so it stays.".to_owned()))
+    }
+
+    /// The start page the site had comes back, and what was around its pages.
+    async fn frame(&self, entries: Vec<Entry>) -> Result<(), Stop> {
         for e in entries {
             let mut tx = self.begin().await?;
+            if e.step == Step::Look {
+                let kept = self.look(&mut tx, &e).await?;
+                self.settle(&mut tx, e, kept).await?;
+                tx.commit().await?;
+                continue;
+            }
             let by = self.job.user_id.as_deref().unwrap_or_default();
             if let Some(id) = &e.target_id {
+                if e.memo.as_deref() == Some(TRASHED) {
+                    match pages::restore_in(&mut tx, id).await {
+                        Ok(_) | Err(DbError::NotFound) => {}
+                        Err(e) => return Err(e.into()),
+                    }
+                }
                 pages::return_home_in(&mut tx, id, &Author::user(by)).await?;
             }
             self.settle(&mut tx, e, None).await?;

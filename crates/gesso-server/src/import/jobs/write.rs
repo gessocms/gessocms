@@ -64,6 +64,11 @@ impl Lost {
         self.parts.push(text.into());
     }
 
+    /// Names of files that are not there.
+    pub fn files(&self) -> &BTreeSet<String> {
+        &self.files
+    }
+
     /// `before` is what the entry says already.
     pub fn sentence(&self, before: Option<&str>) -> Option<String> {
         let mut all: Vec<String> = before.map(str::to_owned).into_iter().collect();

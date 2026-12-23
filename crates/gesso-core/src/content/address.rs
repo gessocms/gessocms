@@ -85,12 +85,13 @@ pub fn served_name(path: &str) -> Option<&str> {
     reserved_name(path).or_else(|| Some(first).filter(|p| SERVER.contains(p)))
 }
 
-/// `/a/b/`, or `/` for the home page.
+/// `/a/b/`, or `/` for the home page. Files, such as `/a/feed.xml`, have no
+/// slash at their end.
 pub fn url_path(path: &str) -> String {
-    if path.is_empty() {
-        "/".into()
-    } else {
-        format!("/{path}/")
+    match path.rsplit('/').next() {
+        _ if path.is_empty() => "/".into(),
+        Some(name) if name.ends_with(".xml") => format!("/{path}"),
+        _ => format!("/{path}/"),
     }
 }
 
@@ -489,6 +490,17 @@ mod tests {
             assert_eq!(field_key(name), key, "{name}");
         }
         assert!(field_key(&"long name ".repeat(20)).len() <= MAX_FIELD_KEY_LEN);
+    }
+
+    #[test]
+    fn files_have_no_slash_at_their_end() {
+        for (path, url) in [
+            ("", "/"),
+            ("about/team", "/about/team/"),
+            ("posts/feed.xml", "/posts/feed.xml"),
+        ] {
+            assert_eq!(url_path(path), url);
+        }
     }
 
     #[test]

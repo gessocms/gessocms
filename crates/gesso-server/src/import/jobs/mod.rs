@@ -11,6 +11,7 @@
 mod entries;
 mod feed;
 mod layout;
+mod look;
 mod plan_view;
 mod report;
 mod routes;
@@ -25,6 +26,7 @@ pub(crate) use routes::{router, upload_router};
 
 use super::migrate::{self, Choices, ImportBundle, ImportPlan, ParseOptions};
 use crate::http::AppState;
+use gesso_core::content::value::civil_from_days;
 use gesso_core::content::ValidationError;
 use gesso_core::roles::Permission;
 use gesso_db::imports::{self, Job, State};
@@ -269,17 +271,31 @@ async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
     Ok(true)
 }
 
-/// Free the memory of a file nobody asks about any more.
+/// Free the memory of a file nobody asks about any more, and the disk of
+/// exports that waited too long.
 async fn let_go(state: &AppState) {
+    const TIDY: Duration = Duration::from_secs(24 * 60 * 60);
+    let mut tidied = Instant::now();
     loop {
         tokio::time::sleep(Duration::from_secs(60)).await;
         state.imports.cache().take_if(|c| c.used.elapsed() > KEEP);
+        if tidied.elapsed() > TIDY {
+            tidied = Instant::now();
+            if let Err(e) = tidy(state).await {
+                tracing::error!(error = ?e, "old imports could not be removed");
+            }
+        }
     }
 }
 
-/// Remove uploads nobody started, and folders without a job.
+/// Remove uploads nobody started, folders without a job, and exports that were
+/// kept in case something can still come out of them.
 async fn tidy(state: &AppState) -> Result<(), DbError> {
-    let stale = imports::stale(&state.pool, gesso_db::now_ms() - STALE_MS).await?;
+    let before = gesso_db::now_ms() - STALE_MS;
+    for id in imports::done_before(&state.pool, before).await? {
+        remove_folder(state, &id).await;
+    }
+    let stale = imports::stale(&state.pool, before).await?;
     if !stale.is_empty() {
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;
         for id in &stale {
@@ -312,12 +328,14 @@ async fn read(state: &AppState, job: &Job) -> Result<(), Stop> {
     let members = imports::members(&state.pool).await?;
     let mut conn = state.pool.acquire().await?;
     let front = gesso_db::pages::front_in(&mut conn, &job.site_id).await?;
+    let look = crate::appearance::load_in(&mut conn, &job.site_id).await?;
     drop(conn);
     let choices = Choices {
         people: site::same_people(&bundle, &members),
         // A start page nobody has published yet is most likely the first
         // draft of a new site.
         start_page: matches!(front, Some((_, false))),
+        menu: look.has_no_frame(),
         ..Choices::default()
     };
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
@@ -326,6 +344,9 @@ async fn read(state: &AppState, job: &Job) -> Result<(), Stop> {
     }
     imports::set_format(&mut tx, &job.id, bundle.format.label()).await?;
     imports::set_choices(&mut tx, &job.id, &to_json(&choices)?).await?;
+    if let Some(url) = &bundle.site.url {
+        imports::set_site_url(&mut tx, &job.id, url).await?;
+    }
     tx.commit().await?;
     Ok(())
 }
@@ -399,6 +420,18 @@ struct Rights {
     publish: bool,
     /// Publishing needs somebody else's approval here.
     approval: bool,
+    /// Menu, header, footer and colours.
+    look: bool,
+}
+
+impl Rights {
+    fn of(role: gesso_core::roles::Role, approval: bool) -> Self {
+        Self {
+            publish: role.can(Permission::Publish),
+            approval,
+            look: role.can(Permission::ManageAppearance) && !approval,
+        }
+    }
 }
 
 async fn rights(state: &AppState, job: &Job) -> Result<Rights, Stop> {
@@ -415,10 +448,31 @@ async fn rights(state: &AppState, job: &Job) -> Result<Rights, Stop> {
         ));
     };
     let mut conn = state.pool.acquire().await?;
-    Ok(Rights {
-        publish: role.can(Permission::Publish),
-        approval: gesso_db::approvals::required(&mut conn, &job.site_id).await?,
-    })
+    let approval = gesso_db::approvals::required(&mut conn, &job.site_id).await?;
+    Ok(Rights::of(role, approval))
+}
+
+/// `5 January 2027, 08:00 UTC`
+fn day_and_time(ms: i64) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let (year, month, day) = civil_from_days(ms.div_euclid(86_400_000));
+    let month = MONTHS[(month as usize + 11) % 12];
+    let minutes = ms.rem_euclid(86_400_000) / 60_000;
+    let (hour, minute) = (minutes / 60, minutes % 60);
+    format!("{day} {month} {year}, {hour:02}:{minute:02} UTC")
 }
 
 /// At most `max` bytes of a text, without cutting a character in half.

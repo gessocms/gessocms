@@ -452,7 +452,10 @@ fn articles(
             created: millis(&post.created_at),
             updated: millis(&post.updated_at),
             published: published.filter(|_| post.status != "scheduled"),
-            scheduled: published.filter(|_| post.status == "scheduled"),
+            // Not what only members were going to read.
+            scheduled: published.filter(|_| {
+                post.status == "scheduled" && matches!(post.visibility.as_str(), "public" | "")
+            }),
         };
         if !post.codeinjection_head.is_empty() || !post.codeinjection_foot.is_empty() {
             assets.note(
@@ -579,10 +582,7 @@ fn status(post: &Post, assets: &mut Assets) -> Status {
             "newsletter",
             "It was sent by email and never on the site. It comes in as a draft.",
         ),
-        ("scheduled", _) => (
-            "scheduled",
-            "It was scheduled. It comes in as a draft with its date.",
-        ),
+        ("scheduled", _) => ("scheduled", "It was waiting for its day at the old site."),
         _ => return Status::Draft,
     };
     assets.note(NoteKind::Visibility, name, detail);

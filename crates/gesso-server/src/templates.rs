@@ -311,11 +311,14 @@ pub(crate) async fn create_page_in(
     conn: &mut sqlx::SqliteConnection,
     mut page: Page,
 ) -> Result<Page, gesso_db::DbError> {
-    let tree = &mut page.tree;
+    as_stored(&mut page.tree);
+    gesso_db::pages::create_in(conn, page).await
+}
+
+pub(crate) fn as_stored(tree: &mut Node) {
     if tree.kind == "page" && tree.style.is_empty() && tree.children.len() == 1 {
         *tree = tree.children.remove(0);
     }
-    gesso_db::pages::create_in(conn, page).await
 }
 
 pub(crate) async fn insert_collections(

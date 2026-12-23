@@ -53,7 +53,7 @@ export function Imports({ siteId }: { siteId: string }) {
   if (!can('manageSchema') || !can('edit')) return <section class="settings-panel import">
     <header><h1>Import</h1><p>Only people who may change collections can import. Ask an owner of this site.</p></header>
   </section>;
-  if (id) return <JobView key={id} id={id} />;
+  if (id) return <JobView key={id} id={id} siteId={siteId} />;
   return <section class="settings-panel import">
     <header>
       <h1>Import</h1>
