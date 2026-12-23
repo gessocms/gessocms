@@ -1736,6 +1736,19 @@ async fn a_site_from_before_starter_themes_keeps_its_exact_pages() {
         publish_site(&pool, request(&out, &tmp.path().join("data")))
             .await
             .unwrap();
-        assert_eq!(fs::read_to_string(out.join("index.html")).unwrap(), golden);
+        let mut html = fs::read_to_string(out.join("index.html")).unwrap();
+        // Since then the content is marked for screen readers and the keyboard.
+        let rule = html.find(".site-skip{").unwrap();
+        let rest = html[rule..].find("</style>").unwrap();
+        html.replace_range(rule..rule + rest, "");
+        for new in [
+            "<a class=\"site-skip\" href=\"#site-content\">Skip to content</a>",
+            "<main id=\"site-content\">",
+            "</main>",
+        ] {
+            assert_eq!(html.matches(new).count(), 1, "{new}");
+            html = html.replace(new, "");
+        }
+        assert_eq!(html, golden);
     }
 }

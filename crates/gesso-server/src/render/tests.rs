@@ -84,11 +84,11 @@ fn body_tags(html: &str) -> Vec<String> {
 fn editor_fixture_matches_canvas_structure() {
     let out = html(home_tree(), &NoMedia, true);
     snap("editor_fixture.html", &out);
-    // Canvas: page→div, section, heading→h1, text→p, button with href→a,
+    // The landmark around the page is not part of the canvas. Canvas: page→div, section, heading→h1, text→p, button with href→a,
     // collection list→div repeating its children per item.
     assert_eq!(
         body_tags(&out),
-        ["div", "section", "h1", "p", "a", "div", "h2", "h2", "section", "p"]
+        ["main", "div", "section", "h1", "p", "a", "div", "h2", "h2", "section", "p"]
     );
     assert!(out.contains("<h1>Make something quiet.</h1>"));
     assert!(out.contains("href=\"/start\""));

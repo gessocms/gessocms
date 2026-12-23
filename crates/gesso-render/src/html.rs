@@ -202,7 +202,12 @@ fn write_document(
     let slug = shell::has_address(page).then_some(page.slug.as_str());
     let whole = !shell::has(tree, RenderNodeKind::Content);
     if whole {
+        out.push_str(shell::MAIN);
+        nl(out, opts);
         ext::write_start(out, slug, ext, opts);
+    } else if shell::leads_up(tree) {
+        shell::write_skip(out, site);
+        nl(out, opts);
     }
     // Only in the page itself, not under a heading of the blocks around it.
     let below = slug.and_then(|_| ext::heading_place(ext::own_content(tree)));
@@ -224,6 +229,8 @@ fn write_document(
     if whole {
         let timed = slug.is_none() || below.is_some();
         ext::write_end(out, &site.lang, ext, opts, words, timed);
+        nl(out, opts);
+        out.push_str(shell::MAIN_END);
     }
     if opts.pretty {
         out.push('\n');
@@ -406,7 +413,7 @@ fn write_head(
     if has(RenderNodeKind::Slot) {
         ext_css.extend(shell::FORM_CSS.lines());
     }
-    let shell_css = shell::stylesheet(
+    let mut shell_css = shell::stylesheet(
         site,
         site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
         site.shell.footer.is_some() && has(RenderNodeKind::SiteFooter),
@@ -416,6 +423,9 @@ fn write_head(
             css
         },
     );
+    if shell::leads_up(tree) {
+        shell_css.push_str(shell::SKIP_CSS);
+    }
     let used = Styles::of(tree);
     let embed_css = if used.embeds { EMBED_CSS } else { "" };
     let rich_css = if used.rich {
@@ -599,6 +609,9 @@ fn write_node(
             return Ok(());
         }
         RenderNodeKind::Content => {
+            indent(out, opts, depth);
+            out.push_str(shell::MAIN);
+            nl(out, opts);
             ext::write_start(out, slug, ext, opts);
             for child in &node.children {
                 write_node(
@@ -619,6 +632,9 @@ fn write_node(
             }
             let timed = slug.is_none() || below.is_some();
             ext::write_end(out, &site.lang, ext, opts, words, timed);
+            nl(out, opts);
+            indent(out, opts, depth);
+            out.push_str(shell::MAIN_END);
             return Ok(());
         }
         _ => {}
