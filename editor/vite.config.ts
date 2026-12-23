@@ -36,6 +36,7 @@ const ENTRIES = {
   metrics: 'src/metrics.ts',
   extensions: 'src/pages/Extensions.tsx',
   appearance: 'src/pages/Appearance.tsx',
+  linkPicker: 'src/richtext/LinkPicker.tsx',
   components: 'src/pages/Components.tsx',
   forms: 'src/pages/Forms.tsx',
   imports: 'src/imports/Imports.tsx',

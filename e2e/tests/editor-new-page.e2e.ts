@@ -114,6 +114,8 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
 
   await screen.getByRole('button', 'Navigation').tap();
   await screen.getByRole('button', 'Add link').tap();
+  await browser.locator('.rt-picker li button').first().click();
+  await expect(browser.locator('input[aria-label="Link label"]').last()).not.toHaveValue('');
   await browser.locator('input[aria-label="Link label"]').last().fill('Home');
   await screen.getByRole('button', 'Save changes').tap();
   await browser.locator('.ap-save:has-text("All changes saved")').waitFor();

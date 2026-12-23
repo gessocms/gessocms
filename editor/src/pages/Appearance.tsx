@@ -6,6 +6,7 @@ import { fieldProblem, useFieldErrors, type Problem } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { addressHint, loadAddresses, type Addresses } from './addresses';
 import { withApproval } from './approvals';
+import { Goal, PickLink, type Chosen } from './Goal';
 import { SiteHeader } from './SiteHeader';
 import { ThemeLook } from './ThemeLook';
 import type { PickedImage } from '../media/api';
@@ -152,6 +153,11 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     setDirty(true);
     errors.clear();
   };
+  const add = (link: Chosen) => {
+    change({ ...draft, links: [...draft.links, { ...link, depth: 0 }] });
+    // The dialog gives the cursor back to the button first.
+    setTimeout(() => [...document.querySelectorAll<HTMLElement>('[aria-label="Link label"]')].at(-1)?.focus());
+  };
   const path = '/sites/' + encodeURIComponent(siteId) + '/appearance';
   const save = () => {
     const problem = appearanceProblem(draft);
@@ -223,15 +229,12 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                 }}
                 {...errors.at(`links.${i}.label`)}
               />
-              <Input
-                aria-label="Link destination"
-                value={l.href}
-                onInput={(e) => {
+              <Goal name="Link destination" value={l.href} input={goal.props}
+                change={(href, label) => {
                   const a = [...draft.links];
-                  a[i] = { ...l, href: e.currentTarget.value };
+                  a[i] = { ...l, href, label: l.label || label.slice(0, 60) };
                   change({ ...draft, links: a });
                 }}
-                {...goal.props}
               />
               <Button
                 aria-label="Move up"
@@ -275,12 +278,12 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
               {goal.note}
             </div>;
           })}
-          <Button
-            disabled={draft.links.length >= 40}
-            onClick={() => change({ ...draft, links: [...draft.links, { label: '', href: '/', depth: 0 }] })}
+          <PickLink disabled={draft.links.length >= 40}
+            choose={({ href, label }) => add({ href, label: label.slice(0, 60) })}
+            type={() => add({ href: '', label: '' })}
           >
             Add link
-          </Button>
+          </PickLink>
           <SiteHeader draft={draft} current={current} change={change} errors={errors}
             goal={destination('header.href', draft.header?.button?.href ?? '')} />
         </section>

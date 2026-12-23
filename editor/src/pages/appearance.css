@@ -97,11 +97,13 @@
   .ap-row > * {
     flex: 1 1 40%;
   }
+  .ap-row > .ap-goal { flex-basis: 100%; }
 }
 
 .appearance fieldset { min-width:0; margin:0; padding:0; border:0 }
 .appearance .ap-row, .appearance .ap-add { flex-wrap:wrap }
 .appearance .ap-add select,.appearance .ap-row input { flex:1 1 130px; min-width:0; max-width:100% }
+.ap-goal { display: flex; flex: 1.4 1 230px; align-items: center; gap: 6px; }
 .appearance .nested { margin-left:24px; border-left:2px solid var(--line); padding-left:10px }
 .dashboard main .ap-sample p { color:inherit }
 .appearance label { flex-wrap:wrap }

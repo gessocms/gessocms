@@ -121,6 +121,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
+  # The names of pages, items and files a menu can link to. Loads with the first link to choose.
+  ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-12288}"
   # The sections of a page to save for reuse, with a preview.
   ["${DIST}/assets/components.js"]="${COMPONENTS_BUDGET_BYTES:-6144}"
@@ -169,13 +171,13 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
-  # The queue also keeps items.
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-16896}"
+  # The queue also keeps items, and goes on with the others when one edit is refused.
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-17408}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
-  # pages, items and files.
+  # pages, items and files, with the styles of that list.
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-8704}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Loads with the first rich text field.
   # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.

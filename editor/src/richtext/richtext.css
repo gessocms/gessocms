@@ -63,13 +63,6 @@
 .rt-find { display: flex; align-items: center; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); }
 .rt-find .g-input { flex: 1; min-width: 80px; }
 .rt-find output { min-width: 56px; color: var(--muted); font-size: var(--text-caption); text-align: end; }
-.rt-picker.rt-picker .g-dialog__title { color: var(--ink); letter-spacing: -.01em; text-transform: none; }
-.rt-picker.rt-picker p { margin: 12px 8px 0; color: var(--muted); font-size: var(--text-ui); }
-.rt-picker .g-input { width: 100%; }
-.rt-picker ul { max-height: min(380px, 50vh); margin: 12px 0 0; padding: 0; overflow: auto; list-style: none; }
-.rt-picker li button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; width: 100%; min-height: 40px; padding: 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); text-align: start; cursor: pointer; }
-.rt-picker li button:hover { background: var(--wash); }
-.rt-picker small { color: var(--muted); overflow-wrap: anywhere; }
 
 /* The text while it is being written. What it needs everywhere, also on the canvas, is in text.css. */
 .rt .rt-text.rt-text.rt-text { white-space: break-spaces; }

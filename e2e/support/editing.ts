@@ -231,6 +231,16 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     const { answers } = questions(editor);
     await editor.goto(`${base}/editor/?tab=Navigation`);
     await button(editor, 'Add link').click();
+    const picker = editor.getByRole('dialog', { name: 'Link to a page, an item or a file' });
+    await picker.getByRole('button', { name: /home page/ }).waitFor();
+    await editor.keyboard.type('home');
+    await editor.keyboard.press('ArrowDown');
+    await editor.keyboard.press('Enter');
+    await picker.waitFor({ state: 'detached' });
+    const row = editor.locator('.ap-row').filter({ hasText: 'Nest' }).last();
+    steps.chosen = await row.getByRole('textbox').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+    await button(editor, 'Add link').click();
+    await button(editor, 'Type an address').click();
     const link = editor.locator('.ap-row').filter({ hasText: 'Nest' }).last();
     const [label, address] = [link.getByRole('textbox').first(), link.getByRole('textbox').last()];
     await label.fill('Nowhere');

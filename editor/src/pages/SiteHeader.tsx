@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { Button, Input } from '../ui/controls';
 import type { FieldErrors } from '../ui/fieldErrors';
 import type { Data } from './Appearance';
+import { Goal } from './Goal';
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ComponentChildren }) {
   return (
@@ -64,12 +65,8 @@ export function SiteHeader({ draft, current, change, errors, goal }: {
               onInput={(e) => setButton({ label: e.currentTarget.value })}
               {...errors.at('header.label')}
             />
-            <Input
-              aria-label="Header button destination"
-              placeholder="/contact"
-              value={button.href}
-              onInput={(e) => setButton({ href: e.currentTarget.value.trim() })}
-              {...goal.props}
+            <Goal name="Header button destination" value={button.href} input={goal.props}
+              change={(href, label) => setButton({ href: href.trim(), label: button.label || label.slice(0, 60) })}
             />
             {errors.note('header.label')}
             {goal.note}
