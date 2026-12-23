@@ -259,7 +259,6 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   const site = `/api/editor/sites/${sites[0].id}`;
   const { collections } = await call<{ collections: { id: string; slug: string }[] }>(page, 'GET', `${site}/collections`);
   const posts = `/api/editor/collections/${collections.find((c) => c.slug === 'posts')!.id}`;
-  await call(page, 'PATCH', posts, { singular_name: 'Post' });
   const { fields } = await call<{ fields: { key: string }[] }>(page, 'GET', posts);
   if (!fields.some((f) => f.key === 'published')) await call(page, 'POST', `${posts}/fields`, { name: 'Published', key: 'published', type: 'date', required: false });
   const photo = every ? await upload(page) : null;
@@ -283,6 +282,17 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   });
   const look = await call(page, 'GET', `${site}/appearance`);
   await call(page, 'PUT', `${site}/appearance`, { ...look, ...SITE_CHROME });
+}
+
+/** A collection that no starter has laid out: "Notes" with Alpha and Beta, and no pages for them yet. */
+async function addNotes(page: Page): Promise<void> {
+  const { sites } = await call<{ sites: { id: string }[] }>(page, 'GET', '/api/editor/sites');
+  const { id } = await call<{ id: string }>(page, 'POST', `/api/editor/sites/${sites[0].id}/collections`, { name: 'Notes', singular_name: 'Note' });
+  const notes = `/api/editor/collections/${id}`;
+  await call(page, 'POST', `${notes}/fields`, { name: 'Published', key: 'published', type: 'date', required: false });
+  for (const { slug, status, data } of POSTS) {
+    await call(page, 'POST', `${notes}/items`, { slug, status, data: { title: data.title, published: data.published } });
+  }
 }
 
 export interface Site {
@@ -434,21 +444,22 @@ export function compareTemplate(browser: Browser, bin: string): Promise<Found> {
 }
 
 /**
- * Design the page of a post by hand: start it from the library, look at it with another post and with long
- * values, show the date as its heading, disconnect it, undo that from the canvas, and list the other posts
+ * Design the page of a note by hand: start it from the library, look at it with another note and with long
+ * values, show the date as its heading, disconnect it, undo that from the canvas, and list the other notes
  * below it. Returns what the canvas showed at each step.
  */
 export function designItems(browser: Browser, bin: string) {
   return withSite(browser, bin, 'journal', async ({ base, editor }) => {
+    await addNotes(editor);
     await editor.goto(`${base}/editor/?tab=Pages`);
-    await editor.getByRole('region', { name: 'Item templates' }).getByRole('button', { name: 'Design the post page' }).click();
-    await editor.getByRole('dialog', { name: 'Design the post page' }).getByRole('button', { name: 'Start designing' }).click();
-    const bar = editor.getByRole('toolbar', { name: 'Preview of the post page' });
+    await editor.getByRole('region', { name: 'Item templates' }).getByRole('button', { name: 'Design the note page' }).click();
+    await editor.getByRole('dialog', { name: 'Design the note page' }).getByRole('button', { name: 'Start designing' }).click();
+    const bar = editor.getByRole('toolbar', { name: 'Preview of the note page' });
     await bar.waitFor();
     const canvas = editor.frameLocator('iframe[title="Page canvas"]');
     const title = canvas.getByRole('heading', { level: 1 });
-    await bar.getByRole('button', { name: /^Choose the post to show/ }).click();
-    await editor.getByRole('dialog', { name: 'Choose the post to show' }).getByRole('button', { name: /^Alpha/ }).click();
+    await bar.getByRole('button', { name: /^Choose the note to show/ }).click();
+    await editor.getByRole('dialog', { name: 'Choose the note to show' }).getByRole('button', { name: /^Alpha/ }).click();
     await title.getByText('Alpha', { exact: true }).waitFor();
     await bar.getByRole('button', { name: 'Long' }).click();
     await title.getByText('Alpha Alpha').waitFor();
@@ -473,36 +484,36 @@ export function designItems(browser: Browser, bin: string) {
     await title.getByText('Alpha', { exact: true }).waitFor();
 
     await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Collection list' });
-    await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Posts' });
+    await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
     const names = canvas.getByRole('heading', { level: 3 });
     await names.nth(1).waitFor();
     const all = (await names.allTextContents()).sort();
     await editor.getByRole('button', { name: 'Add a filter…' }).click();
     await editor.getByLabel('Comparison, filter 1').selectOption({ label: 'is not' });
-    await editor.getByLabel('Value, filter 1').selectOption({ label: 'The post on this page' });
+    await editor.getByLabel('Value, filter 1').selectOption({ label: 'The note on this page' });
     await names.filter({ hasText: /^Alpha$/ }).waitFor({ state: 'detached' });
     await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<void> } }).__gesso.flushPersist());
     await editor.reload();
     await names.first().waitFor();
-    const others = (await names.allTextContents()).sort();
-    return { date, kept, left: all.filter((name) => !others.includes(name)), others: others.length === all.length - 1 && others.includes('Beta') };
+    return { date, kept, all, others: await names.allTextContents() };
   });
 }
 
 /**
- * Build a list of posts by hand: add the block, choose the collection, show one item, bind a link,
+ * Build a list of notes by hand: add the block, choose the collection, show one item, bind a link,
  * then undo and redo the lot. Returns the headings and links of the page that the canvas and a visitor end up with.
  */
 export function buildList(browser: Browser, bin: string): Promise<Record<'canvas' | 'undone' | 'published', string[]>> {
   return withSite(browser, bin, 'journal', async (site) => {
     const { base, editor, visitor, pages } = site;
     const about = pages.find((page) => page.slug === 'about')!;
+    await addNotes(editor);
     await editor.goto(`${base}/editor/?page=${about.id}#design`);
     const canvas = editor.frameLocator('iframe[title="Page canvas"]');
     await canvas.getByRole('heading', { name: 'Written slowly.' }).waitFor();
     const add = (label: string) => editor.locator('select[aria-label="Add block"]').selectOption({ label });
     await add('Collection list');
-    await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Posts' });
+    await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
     // It starts with a layout made from the fields.
     await canvas.getByRole('heading', { name: 'Beta' }).waitFor();
     await editor.getByLabel('Number of items').fill('1');

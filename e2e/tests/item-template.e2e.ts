@@ -9,14 +9,14 @@ const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
   process.env.GESSO_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'debug', 'gesso');
 
-test('the page of a post is designed with real posts', { timeout: 120_000 }, async ({ app }) => {
+test('the page of a note is designed with real notes', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
   expect(await designItems(browser, BIN)).toEqual({
     date: 'December 1, 2026',
     kept: 'December 1, 2026',
-    left: ['Alpha'],
-    others: true,
+    all: ['Alpha', 'Beta'],
+    others: ['Beta'],
   });
 });
