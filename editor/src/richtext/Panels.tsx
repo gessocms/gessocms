@@ -129,7 +129,7 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
           <input type="checkbox" checked={blank} onChange={(e) => setBlank(e.currentTarget.checked)} /> Open in a new tab
         </label>
         <div class="rt-actions">
-          {pickLink && <Button variant="ghost" onClick={pick}>Choose a page…</Button>}
+          {pickLink && <Button variant="ghost" onClick={pick}>Choose from this site…</Button>}
           {link && <Button variant="danger" onClick={() => apply(null)}>Remove link</Button>}
           <Button type="submit" variant="primary">{link ? 'Save' : 'Add link'}</Button>
         </div>

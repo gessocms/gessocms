@@ -115,7 +115,9 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .media-grid span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption); color: var(--muted); }
 .content-panel { display: flex; flex-direction: column; gap: 16px; }
 .content-panel h2 { margin: 0; font-size: 11px; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-.content-link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; }
+.content-link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: none; }
+a.content-link:hover { text-decoration: underline; }
+.content-note { margin-top: 10px; }
 .content-link:disabled { opacity: 0.45; cursor: not-allowed; }
 .content-muted { color: var(--muted); }
 .content-list { list-style: none; margin: 0; padding: 0; }

@@ -139,6 +139,8 @@ export interface Found {
   collectionId: string;
   title: string;
   slug: string;
+  /** Where visitors find it, or will. Null without pages. */
+  path: string | null;
   state: Row['state'];
   updatedAt: number;
 }

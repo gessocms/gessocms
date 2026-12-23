@@ -604,6 +604,8 @@ pub struct Found {
     pub collection_id: String,
     pub title: String,
     pub slug: String,
+    /// Where visitors find it, or will: `/blog/hello/`. `None` without pages.
+    pub path: Option<String>,
     pub state: String,
     pub updated_at: i64,
 }
@@ -621,8 +623,9 @@ pub async fn find_in(
         return Err(refused("This search is too long.".into()));
     }
     let mut qb = QueryBuilder::<Sqlite>::new(
-        "SELECT id, collection_id, title, slug, state, updated_at FROM (
-           SELECT i.id, i.collection_id, i.slug, i.updated_at, ",
+        "SELECT id, collection_id, title, slug, path, state, updated_at FROM (
+           SELECT i.id, i.collection_id, i.slug, i.updated_at,
+             '/' || c.route || '/' || COALESCE(i.published_slug, i.slug) || '/' AS path, ",
     );
     qb.push(item_title!()).push(" AS title, ");
     qb.push(STATE).push(

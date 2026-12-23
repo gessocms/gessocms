@@ -350,13 +350,13 @@ export function ContentPanel() {
       <section>
         <h2>Collections</h2>
         {collections.length === 0 ? (
-          <p class="slot-label">No collections{can('manageSchema') && <>. <a href="?tab=Collections">Set one up</a></>}</p>
+          <p class="slot-label">No collections{can('manageSchema') && <>. <a class="content-link" href="?tab=Collections">Set one up</a></>}</p>
         ) : (
           <>
             <ul class="content-list">
               {collections.map((c) => (
                 <li key={c.id}>
-                  <a href={collectionUrl(c.id)}>{c.name}</a>
+                  <a class="content-link" href={collectionUrl(c.id)}>{c.name}</a>
                   <span class="content-muted">
                     {shown.split(',').includes(c.slug) && 'On this page · '}
                     {(c.items ?? 0).toLocaleString()} {c.items === 1 ? 'item' : 'items'}
@@ -364,7 +364,7 @@ export function ContentPanel() {
                 </li>
               ))}
             </ul>
-            <p class="slot-label">Writing and fields open in their own workspace. Edits to this page are kept.</p>
+            <p class="slot-label content-note">Items and fields open in the content workspace. Your edits to this page are kept.</p>
           </>
         )}
       </section>

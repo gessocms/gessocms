@@ -249,6 +249,10 @@ async fn a_search_of_the_site_finds_items_of_every_collection() {
     desk.draft(&posts, json!({ "title": "About harbors" }))
         .await;
     desk.draft(&tags, json!({ "title": "Harbor" })).await;
+    desk.owner
+        .patch(&format!("/collections/{posts}"), json!({ "route": "blog" }))
+        .await
+        .expect(200);
     let found = desk
         .owner
         .get("/sites/s/find?q=harbor")
@@ -263,6 +267,8 @@ async fn a_search_of_the_site_finds_items_of_every_collection() {
         .collect();
     assert_eq!(titles, ["Harbor", "About harbors"]);
     assert_eq!(found["items"][0]["collectionId"], json!(tags));
+    assert_eq!(found["items"][0]["path"], Value::Null);
+    assert_eq!(found["items"][1]["path"], "/blog/about-harbors/");
 }
 
 #[tokio::test]
@@ -328,7 +334,10 @@ async fn views_are_private_until_somebody_who_may_shares_them() {
 
 #[tokio::test]
 async fn what_was_published_can_be_brought_back() {
-    let desk = Desk::new().await;
+    // More requests than one person makes in a moment.
+    let app = App::with(|config| config.rate_limit_burst = 1000).await;
+    let owner = app.person("olga", "owner").await;
+    let desk = Desk { app, owner };
     let posts = desk.collection("Posts", json!([])).await;
     let item = id(&desk.draft(&posts, json!({ "title": "First" })).await);
     let publish = async || {
