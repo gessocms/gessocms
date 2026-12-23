@@ -1,5 +1,5 @@
 /** How the edits of an item are saved. See api/queue.ts for the queue. */
-import { Queue, readJournals, type Batch, type Env, type Journal, type Target, type Wire } from '../api/queue';
+import { bytes, Queue, readJournals, type Batch, type Env, type Journal, type Target, type Wire } from '../api/queue';
 import { isRecord } from '../state/guards';
 import type { Content, Data, ItemDoc, Value } from './model';
 
@@ -21,6 +21,11 @@ export const JOURNAL = 'gesso:qi:';
 export const SLUG = '$slug';
 export const SEO = '$seo.';
 
+/** One text of an item, as `MAX_TEXT` in gesso-core has it. */
+const MAX_TEXT_BYTES = 512 * 1024;
+/** Below the server's 1 MiB for a request. */
+const MAX_BATCH_BYTES = 1000 * 1024;
+
 const cleared = (value: Value | undefined) => value === undefined || value === null;
 
 /** The body of a request that makes these edits. */
@@ -34,6 +39,21 @@ export function writeOf(patch: readonly ItemOp[]) {
   }
   return out;
 }
+
+/** Whether the server's name for an input, such as `slug` or `rows[2].label`, means `prop`. */
+export const isAt = (prop: string, field: string) =>
+  prop === field || prop === '$' + field || prop === field.split(/[[.]/)[0];
+
+/** Counts only a text that may be over the limit: this runs for every batch. */
+function tooLong(value: Value | undefined): string | undefined {
+  if (typeof value !== 'string' || value.length * 3 <= MAX_TEXT_BYTES) return undefined;
+  const size = bytes(value);
+  if (size <= MAX_TEXT_BYTES) return undefined;
+  return `This text is too long to save: ${Math.ceil(size / 1024).toLocaleString()} KB of at most ${MAX_TEXT_BYTES / 1024} KB. Move a part of it to another item.`;
+}
+
+const weight = (patch: readonly ItemOp[]) => bytes(JSON.stringify(patch));
+const fits = (patch: readonly ItemOp[]) => patch.length < 2 || weight(patch) <= MAX_BATCH_BYTES;
 
 const wire: Wire<ItemOp, ItemDoc, ItemTarget> = {
   noun: 'item',
@@ -59,8 +79,18 @@ const wire: Wire<ItemOp, ItemDoc, ItemTarget> = {
   nodeOf: (op) => op.id,
   fieldOf: (op) => op.prop,
   squash: (patch) => [...new Map(patch.map((op) => [op.prop, op])).values()],
-  fits: () => true,
-  split: (patch) => [patch],
+  fits,
+  split(patch) {
+    const out: ItemOp[][] = [];
+    for (const op of patch) {
+      const last = out.at(-1);
+      if (last && fits([...last, op])) last.push(op);
+      else out.push([op]);
+    }
+    return out;
+  },
+  refuse: ({ value }) => tooLong(value),
+  isFor: ({ prop }, field) => isAt(prop, field),
   theirs: ({ item }) => (isRecord(item) ? (item as unknown as ItemDoc) : null),
   arrived(target) {
     target.fresh = false;

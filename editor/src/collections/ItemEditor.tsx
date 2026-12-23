@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { messageOf, request, RequestError } from '../api/request';
+import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { isReady, type ApprovalState } from '../pages/Approval';
 import { readSite } from '../pages/liveApi';
@@ -17,7 +18,7 @@ import { CALENDAR, COMMENT, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
 import { newItemId } from './ids';
 import { lastQuery, listUrl } from './lastList';
 import {
-  collectionUrl, isWide, itemUrl, lower, momentText, REVIEWS, sinceText, singular, STATES, titleField, type Problem, type Value,
+  collectionUrl, isWide, itemUrl, lower, momentText, REVIEWS, sinceText, singular, STATES, titleField, type Field, type ItemDoc, type Problem, type Value,
 } from './model';
 import { announce } from './notice';
 import { SearchPanel, type SiteInfo } from './SearchPanel';
@@ -181,9 +182,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   });
 
   const problems = refused.length ? refused : doc.problems;
-  const rejected = queue.problem?.reason === 'rejected' ? queue.problem : undefined;
   const problem = (path: string): string | undefined => {
-    if (rejected?.field && (rejected.field === path || '$' + rejected.field === path)) return rejected.message;
+    const rejected = queue.refusals.find((p) => p.field === path || '$' + p.field === path);
+    if (rejected) return rejected.message;
     // While somebody writes, only what is wrong shows. What is missing waits until they want to publish.
     return problems.find((p) => p.field === path && (strict || p.code !== 'required'))?.message;
   };
@@ -325,7 +326,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.untouched && (
             <SaveStatus
               view={{
-                noun: one, status: queue.status, offline: item.offline, editable: !readOnly, people: item.people, note: item.note,
+                noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: item.people, note: item.note,
                 waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(),
                 elsewhere: stuck(item.id).map(({ page, name }) => ({ href: itemUrl(page), name: name || 'Untitled' })),
               }}
@@ -481,6 +482,13 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       )}
     </article>
   );
+}
+
+/** Says which field the server refused, because it may be far from what is on screen. */
+function namedStatus(status: Status<ItemDoc>, fields: readonly Field[]): Status<ItemDoc> {
+  if (status.kind !== 'stopped' || status.problem.reason !== 'rejected' || !status.problem.field) return status;
+  const { problem } = status;
+  return { ...status, problem: { ...problem, message: `${propName(fields, problem.field!.split(/[[]/)[0])}: ${problem.message}` } };
 }
 
 const folds = new Set<string>();

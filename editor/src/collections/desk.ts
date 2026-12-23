@@ -133,12 +133,9 @@ export class OpenItem {
 
   set(prop: string, value: Value | undefined): void {
     if (same(valueOf(this.content, prop) ?? null, value ?? null)) return;
-    const { problem } = this.queue;
     const op = { id: this.id, prop, value };
     this.content = withEdits(this.content, [[op]]);
     this.named();
-    // A better value takes the place of the one that was refused.
-    if (problem?.reason === 'rejected' && this.queue.waiting[0]?.patch.every((o) => o.prop === prop)) this.queue.discard();
     this.queue.push([op]);
   }
 

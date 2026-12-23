@@ -65,7 +65,7 @@ fn check(fields: &[Field], data: &Data, all: bool) -> Vec<Problem> {
         check_value(&f.spec(), data.get(&f.key), &f.key, all, &mut out);
     }
     if data.iter().map(|(k, v)| k.len() + weight(v)).sum::<usize>() > MAX_ITEM_BYTES {
-        out.push(Problem::new("", "too_long", "This item is too large."));
+        out.push(Problem::new("", "too_long", "This item is too large. An item can hold 1 MB."));
     }
     out
 }
@@ -132,7 +132,7 @@ fn wrong_kind(f: &Spec<'_>, value: &Value) -> Option<&'static str> {
     };
     match f.field_type {
         T::Text | T::LongText | T::RichText | T::Url | T::Email | T::Color => match text {
-            Some(s) if s.len() > MAX_TEXT => Some("This text is too long."),
+            Some(s) if s.len() > MAX_TEXT => Some("This text is too long. A text can hold 512 KB."),
             Some(_) => None,
             None => Some("This has to be text."),
         },

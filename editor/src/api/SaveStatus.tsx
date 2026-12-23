@@ -82,7 +82,13 @@ function Attention({ problem, view, act }: { problem: Problem<unknown>; view: Sa
           {sides.length > SHOWN && <p>And {sides.length - SHOWN} more.</p>}
         </>
       ) : (
-        waiting > 0 && <p>Your edits are kept on this device until you decide.</p>
+        waiting > 0 && (
+          <p>
+            {reason === 'rejected'
+              ? 'This edit is kept on this device until you change or discard it. The others are saved.'
+              : 'Your edits are kept on this device until you decide.'}
+          </p>
+        )
       )}
       <div class="save-actions">
         {reason === 'signin' && (
