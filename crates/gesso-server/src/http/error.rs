@@ -103,6 +103,15 @@ impl ApiError {
         }
     }
 
+    /// 503 + `Retry-After`: others wrote for too long. Nothing was changed.
+    pub const fn database_busy() -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            error: "busy",
+            message: "The server is busy. Nothing was changed. Try again in a moment.",
+        }
+    }
+
     pub const fn not_found() -> Self {
         Self {
             status: StatusCode::NOT_FOUND,
@@ -207,6 +216,10 @@ impl From<gesso_db::DbError> for ApiError {
             }
             gesso_db::DbError::Sqlx(sqlx::Error::Database(ref db)) if db.is_unique_violation() => {
                 Self::conflict("conflict")
+            }
+            gesso_db::DbError::Busy => {
+                tracing::warn!("a request waited too long for the database");
+                Self::database_busy()
             }
             gesso_db::DbError::ApprovalRequired => Self::approval_required(),
             gesso_db::DbError::Conflict => Self::conflict("conflict"),

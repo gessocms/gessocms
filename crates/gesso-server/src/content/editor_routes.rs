@@ -242,9 +242,11 @@ pub(super) async fn record(
     let ip = ip.to_string();
     let detail = (!detail.is_empty()).then_some(detail);
     let actor = Some(user.0.user_id.as_str());
-    if let Err(error) =
-        audit::record(&state.pool, event, actor, Some(subject), Some(&ip), detail).await
-    {
+    let done = async {
+        let mut turn = gesso_db::turn(&state.pool).await?;
+        audit::record(&mut *turn, event, actor, Some(subject), Some(&ip), detail).await
+    };
+    if let Err(error) = done.await {
         tracing::error!(%error, "audit write failed");
     }
 }

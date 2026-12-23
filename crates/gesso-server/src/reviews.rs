@@ -1154,7 +1154,7 @@ async fn settle(
 /// The target changed after this was proposed. Close it, tell the requester,
 /// and report the conflict.
 async fn void(
-    mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+    mut tx: gesso_db::Tx,
     state: &AppState,
     id: &str,
     request: &Stored,

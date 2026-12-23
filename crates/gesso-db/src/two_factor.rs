@@ -50,7 +50,7 @@ pub async fn begin(
         ciphertext,
         now
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?
     .rows_affected()
         == 1)
@@ -134,7 +134,7 @@ pub async fn use_step(pool: &SqlitePool, user: &str, step: i64) -> Result<bool, 
         user,
         step
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?
     .rows_affected()
         == 1)
@@ -147,7 +147,7 @@ pub async fn use_code(pool: &SqlitePool, user: &str, code: &[u8]) -> Result<bool
         code,
         user
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?
     .rows_affected()
         == 1)
@@ -186,7 +186,7 @@ pub async fn replace_codes(
 
 pub async fn remove(pool: &SqlitePool, user: &str) -> Result<(), DbError> {
     sqlx::query!("DELETE FROM two_factor WHERE user_id = ?", user)
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     Ok(())
 }
@@ -235,7 +235,8 @@ pub async fn set_required_roles(pool: &SqlitePool, roles: &[Role]) -> Result<(),
         .map(|r| role_str(*r))
         .collect::<Vec<_>>()
         .join(",");
-    crate::meta::set(pool, POLICY_KEY, (!roles.is_empty()).then_some(&text)).await
+    let mut turn = crate::turn(pool).await?;
+    crate::meta::set(&mut *turn, POLICY_KEY, (!roles.is_empty()).then_some(&text)).await
 }
 
 #[cfg(test)]

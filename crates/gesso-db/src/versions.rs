@@ -67,7 +67,7 @@ pub async fn create(pool: &SqlitePool, mut version: Version) -> Result<Version, 
     if version.created_at == 0 {
         version.created_at = now_ms();
     }
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     insert(&mut conn, &version).await?;
     Ok(version)
 }
@@ -175,7 +175,7 @@ pub async fn list(
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     let res = sqlx::query!("DELETE FROM versions WHERE id = ?", id)
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     if res.rows_affected() == 0 {
         Err(DbError::NotFound)

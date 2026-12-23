@@ -36,7 +36,7 @@ use gesso_db::targets::Doc;
 use gesso_db::{
     addresses, approvals, audit, collections, items, pages, redirects, schedules, sites, DbError,
 };
-use sqlx::{Acquire, Sqlite, SqliteConnection, Transaction};
+use sqlx::{Acquire, SqliteConnection};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -174,7 +174,7 @@ struct Run<'a> {
     silent: HashSet<String>,
 }
 
-type Tx = Transaction<'static, Sqlite>;
+type Tx = gesso_db::Tx;
 
 mod fill;
 

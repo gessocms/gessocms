@@ -394,9 +394,7 @@ async fn log(
 }
 
 /// Erase on disk as well: a freed page otherwise keeps its old text.
-async fn begin_erase(
-    state: &AppState,
-) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, DbError> {
+async fn begin_erase(state: &AppState) -> Result<gesso_db::Tx, DbError> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     sqlx::query("PRAGMA secure_delete = ON")
         .execute(&mut *tx)
@@ -784,10 +782,10 @@ async fn export(
     user.require(Permission::ManageSettings)?;
     let (fields, id) = form_for_export(state, form, site).await?;
     let csv = write_csv(state, &id, &fields).await?;
-    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let mut turn = gesso_db::turn(&state.pool).await?;
     let ip = ip.to_string();
     let actor = Actor::of(user, &ip);
-    log(&mut conn, "form.export", actor, &id, None).await?;
+    log(&mut turn, "form.export", actor, &id, None).await?;
     Ok(csv)
 }
 
@@ -1016,11 +1014,7 @@ async fn receive(
     Ok(frame.thanks())
 }
 
-async fn mark_cap_alert(
-    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
-    form_id: &str,
-    ip: IpAddr,
-) -> Res<bool> {
+async fn mark_cap_alert(tx: &mut gesso_db::Tx, form_id: &str, ip: IpAddr) -> Res<bool> {
     let already: bool = sqlx::query_scalar(
         "SELECT EXISTS (
             SELECT 1 FROM audit_log

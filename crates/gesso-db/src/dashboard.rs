@@ -272,7 +272,7 @@ pub async fn cancel_invite(pool: &SqlitePool, id: &str) -> Result<Option<String>
     )
     .bind(id)
     .bind(now)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *crate::turn(pool).await?)
     .await?)
 }
 

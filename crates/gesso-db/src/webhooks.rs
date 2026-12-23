@@ -422,7 +422,7 @@ pub async fn claim_one(
     .bind(now + lease)
     .bind(id)
     .bind(now)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *crate::turn(pool).await?)
     .await?)
 }
 

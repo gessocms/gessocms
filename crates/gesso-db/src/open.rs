@@ -217,7 +217,7 @@ pub async fn in_use(file: &Path) -> bool {
 }
 
 /// `SQLITE_BUSY` (5) or `SQLITE_LOCKED` (6), extended codes included.
-fn is_busy(code: Option<&str>) -> bool {
+pub(crate) fn is_busy(code: Option<&str>) -> bool {
     code.and_then(|c| c.parse::<i64>().ok())
         .is_some_and(|c| matches!(c & 0xff, 5 | 6))
 }

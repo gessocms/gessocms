@@ -839,7 +839,7 @@ async fn patch_item(
 /// or becomes, published.
 async fn put_whole(
     state: &AppState,
-    mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+    mut tx: gesso_db::Tx,
     user: &AuthUser,
     bypass: &Bypass,
     actor: Actor<'_>,

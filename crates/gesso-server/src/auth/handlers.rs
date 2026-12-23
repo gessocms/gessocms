@@ -378,7 +378,11 @@ async fn audit_event(
     detail: Option<&str>,
 ) {
     let ip = ip.to_string();
-    if let Err(e) = audit::record(&state.pool, event, actor, None, Some(&ip), detail).await {
+    let done = async {
+        let mut turn = gesso_db::turn(&state.pool).await?;
+        audit::record(&mut *turn, event, actor, None, Some(&ip), detail).await
+    };
+    if let Err(e) = done.await {
         tracing::error!(error = %e, "audit write failed");
     }
 }
@@ -400,9 +404,11 @@ async fn fail_sign_in(
             .record_failure(&(id.to_owned(), ip), t);
     }
     let ip_s = ip.to_string();
-    if let Err(e) =
-        audit::record(&state.pool, event, None, account, Some(&ip_s), Some(reason)).await
-    {
+    let done = async {
+        let mut turn = gesso_db::turn(&state.pool).await?;
+        audit::record(&mut *turn, event, None, account, Some(&ip_s), Some(reason)).await
+    };
+    if let Err(e) = done.await {
         tracing::error!(error = %e, "audit write failed");
     }
     Reply::Api(ApiError::unauthorized())

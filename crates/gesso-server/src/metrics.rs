@@ -160,7 +160,7 @@ async fn record(
     .bind(item)
     .bind(path)
     .bind(&site)
-    .execute(&state.pool)
+    .execute(&mut *gesso_db::turn(&state.pool).await?)
     .await
     .map_err(DbError::from)?
     .rows_affected();
@@ -171,7 +171,7 @@ async fn record(
         sqlx::query("DELETE FROM page_measurements WHERE site_id=? AND day<?")
             .bind(site)
             .bind(day - 89)
-            .execute(&state.pool)
+            .execute(&mut *gesso_db::turn(&state.pool).await?)
             .await
             .map_err(DbError::from)?;
     }

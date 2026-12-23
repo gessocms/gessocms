@@ -178,7 +178,7 @@ struct Edit {
     bypass: Bypass,
     site: String,
     plugin: &'static Manifest,
-    tx: sqlx::Transaction<'static, sqlx::Sqlite>,
+    tx: gesso_db::Tx,
 }
 
 impl Edit {

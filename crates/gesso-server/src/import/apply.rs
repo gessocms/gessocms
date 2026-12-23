@@ -342,16 +342,18 @@ async fn audit_import(state: &AppState, user_id: &str, ip: IpAddr, report: &Repo
         audit::counted(report.warnings.len(), "warning"),
     ]
     .join(", ");
-    if let Err(e) = audit::record(
-        &state.pool,
-        "site.import",
-        Some(user_id),
-        Some(&report.site_id),
-        Some(&ip.to_string()),
-        Some(&detail),
-    )
-    .await
-    {
+    let done = async {
+        audit::record(
+            &mut *gesso_db::turn(&state.pool).await?,
+            "site.import",
+            Some(user_id),
+            Some(&report.site_id),
+            Some(&ip.to_string()),
+            Some(&detail),
+        )
+        .await
+    };
+    if let Err(e) = done.await {
         tracing::error!(error = %e, "audit write failed");
     }
 }

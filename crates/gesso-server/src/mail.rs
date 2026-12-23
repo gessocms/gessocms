@@ -315,7 +315,7 @@ async fn claim(pool: &SqlitePool, now: i64) -> Result<Option<Queued>, DbError> {
     .bind(now + LEASE_MS)
     .bind(id)
     .bind(now)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *gesso_db::turn(pool).await?)
     .await?)
 }
 
@@ -334,7 +334,7 @@ pub(crate) async fn run(state: AppState) {
 pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> {
     sqlx::query("DELETE FROM mail_outbox WHERE status = 'failed' AND created_at < ?")
         .bind(now - KEEP_FAILED_MS)
-        .execute(&state.pool)
+        .execute(&mut *gesso_db::turn(&state.pool).await?)
         .await?;
     while let Some(mail) = claim(&state.pool, now).await? {
         let mut conn = state.pool.acquire().await?;
@@ -359,7 +359,7 @@ pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> 
         let Err(err) = sent else {
             sqlx::query("DELETE FROM mail_outbox WHERE id = ?")
                 .bind(mail.id)
-                .execute(&state.pool)
+                .execute(&mut *gesso_db::turn(&state.pool).await?)
                 .await?;
             continue;
         };
@@ -378,7 +378,7 @@ pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> 
         .bind(err.to_string())
         .bind(now + retry.copied().unwrap_or_default() * 1000)
         .bind(mail.id)
-        .execute(&state.pool)
+        .execute(&mut *gesso_db::turn(&state.pool).await?)
         .await?;
     }
     Ok(())
@@ -456,7 +456,7 @@ async fn save_preferences(
     .bind(wanted.reviews)
     .bind(wanted.schedules)
     .bind(wanted.forms)
-    .execute(&state.pool)
+    .execute(&mut *gesso_db::turn(&state.pool).await?)
     .await
     .map_err(DbError::from)?;
     preferences(State(state), Extension(user)).await

@@ -383,7 +383,7 @@ pub async fn add_try(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
     let tries: Option<i64> =
         sqlx::query_scalar("UPDATE import_jobs SET tries = tries + 1 WHERE id = ? RETURNING tries")
             .bind(id)
-            .fetch_optional(pool)
+            .fetch_optional(&mut *crate::turn(pool).await?)
             .await?;
     tries.ok_or(DbError::NotFound)
 }
@@ -393,7 +393,7 @@ pub async fn add_try(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
 pub async fn forgive_try(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     sqlx::query("UPDATE import_jobs SET tries = tries - 1 WHERE id = ? AND tries > 0")
         .bind(id)
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     Ok(())
 }

@@ -23,7 +23,7 @@ fn to_site(row: SiteRow) -> Result<Site, DbError> {
 }
 
 pub async fn create(pool: &SqlitePool, site: Site) -> Result<Site, DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     create_in(&mut conn, site).await
 }
 
@@ -121,7 +121,7 @@ pub async fn update(pool: &SqlitePool, site: &Site) -> Result<Site, DbError> {
         settings_json,
         site.id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *crate::turn(pool).await?)
     .await?;
     to_site(row.ok_or(DbError::NotFound)?)
 }
@@ -142,7 +142,7 @@ pub async fn save_in(conn: &mut SqliteConnection, site: &Site) -> Result<(), DbE
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     let res = sqlx::query!("DELETE FROM sites WHERE id = ?", id)
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     if res.rows_affected() == 0 {
         Err(DbError::NotFound)

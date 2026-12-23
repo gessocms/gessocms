@@ -29,7 +29,7 @@ fn to_page(row: PageRow) -> Result<Page, DbError> {
 }
 
 pub async fn create(pool: &SqlitePool, page: Page) -> Result<Page, DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     create_in(&mut conn, page).await
 }
 
@@ -467,7 +467,7 @@ pub async fn rename_in(
 
 /// Permanently remove a trashed page. Live pages 404 so trash is the only door.
 pub async fn purge(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     purge_in(&mut conn, id).await
 }
 
@@ -486,7 +486,7 @@ pub async fn purge_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbErr
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     delete_in(&mut conn, id).await
 }
 
@@ -556,7 +556,7 @@ pub async fn trash_in(
 }
 
 pub async fn restore(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     restore_in(&mut conn, id).await
 }
 

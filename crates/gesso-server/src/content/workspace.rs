@@ -241,10 +241,11 @@ async fn export(
             ..list.query(None)
         };
         let page = listing::list_in(&mut conn, &first, &list.fields).await?;
+        drop(conn);
         let ip = ip.to_string();
         let detail = format!("{} items", page.total);
         audit::record(
-            &mut *conn,
+            &mut *gesso_db::turn(&state.pool).await?,
             "item.export",
             Some(&user.0.user_id),
             Some(&id),

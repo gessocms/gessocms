@@ -76,7 +76,7 @@ pub async fn add(
     source: &str,
     target: &Target,
 ) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     add_in(&mut conn, site_id, source, target).await
 }
 
@@ -151,7 +151,7 @@ pub async fn delete_file_in(
 
 /// Something lives at `path` now, so a redirect from there is over.
 pub async fn claim(pool: &SqlitePool, site_id: &str, path: &str) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     claim_in(&mut conn, site_id, path).await
 }
 

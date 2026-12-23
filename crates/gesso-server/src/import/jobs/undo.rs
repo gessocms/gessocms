@@ -13,7 +13,7 @@ use gesso_db::imports::{self, Blocker, Entry, Job, Live, Outcome, State, Step};
 use gesso_db::revisions::Author;
 use gesso_db::usage::{self, Target};
 use gesso_db::{addresses, collections, items, pages, redirects, DbError};
-use sqlx::{Sqlite, SqliteConnection, Transaction};
+use sqlx::SqliteConnection;
 use std::collections::HashSet;
 
 const BATCH: usize = 50;
@@ -78,7 +78,7 @@ struct Undo<'a> {
     job: &'a Job,
 }
 
-type Tx = Transaction<'static, Sqlite>;
+type Tx = gesso_db::Tx;
 
 pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
     let entries = imports::entries(&state.pool, &job.id).await?;

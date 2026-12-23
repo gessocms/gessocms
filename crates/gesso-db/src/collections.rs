@@ -483,7 +483,7 @@ pub async fn rename(pool: &SqlitePool, id: &str, name: &str) -> Result<Collectio
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     delete_in(&mut conn, id).await
 }
 

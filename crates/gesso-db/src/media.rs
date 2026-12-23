@@ -161,7 +161,7 @@ pub async fn next_without_webp(pool: &SqlitePool) -> Result<Option<String>, DbEr
 pub async fn webp_done(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     sqlx::query("DELETE FROM media_without_webp WHERE media_id = ?")
         .bind(id)
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     Ok(())
 }

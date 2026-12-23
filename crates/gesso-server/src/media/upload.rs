@@ -832,16 +832,18 @@ async fn audit(
     detail: &str,
 ) {
     let ip = ip.to_string();
-    if let Err(e) = gesso_db::audit::record(
-        &state.pool,
-        event,
-        Some(actor),
-        Some(subject),
-        Some(&ip),
-        Some(detail),
-    )
-    .await
-    {
+    let done = async {
+        gesso_db::audit::record(
+            &mut *gesso_db::turn(&state.pool).await?,
+            event,
+            Some(actor),
+            Some(subject),
+            Some(&ip),
+            Some(detail),
+        )
+        .await
+    };
+    if let Err(e) = done.await {
         tracing::error!(error = %e, "audit write failed");
     }
 }

@@ -631,7 +631,7 @@ pub async fn purge_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbErr
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     delete_in(&mut conn, id).await
 }
 

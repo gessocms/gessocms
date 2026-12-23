@@ -201,7 +201,15 @@ async fn record(
     kind: &str,
     detail: Option<&str>,
 ) -> Result<(), gesso_db::DbError> {
-    gesso_db::audit::record(&state.pool, event, actor, Some(kind), None, detail).await
+    gesso_db::audit::record(
+        &mut *gesso_db::turn(&state.pool).await?,
+        event,
+        actor,
+        Some(kind),
+        None,
+        detail,
+    )
+    .await
 }
 
 fn secret_of(state: &AppState) -> Res<&str> {
