@@ -1,3 +1,5 @@
+/* What stays on top while a long text scrolls below it: the two bars and the tools. */
+html:has(.item-screen) { scroll-padding: 165px 0 24px; }
 .item-screen { min-width: 0; }
 .item-head { position: sticky; z-index: 3; top: 58px; display: flex; align-items: center; gap: var(--space-3); min-height: 56px; margin: -24px calc(-1 * var(--gutter)) var(--space-4); padding: 0 var(--gutter); border-bottom: 1px solid var(--line); background: var(--paper); }
 .item-head .item-back { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
@@ -62,12 +64,12 @@
 }
 @media (max-width: 900px) { .item-head { margin-top: 0; } }
 @media (max-width: 700px) {
-  .item-head { top: 62px; flex-wrap: wrap; gap: 4px var(--space-2); padding-block: 6px; }
+  .item-head { top: 58px; flex-wrap: wrap; gap: 4px var(--space-2); padding-block: 6px; }
   .item-head .item-back { flex: 1; min-height: 36px; }
   .item-actions { flex: 1 0 100%; }
   .item-actions .g-button--primary { margin-left: auto; }
   .item-saves { margin: 0; }
-  .item-saves .save-panel { top: 160px; right: 14px; }
+  .item-saves .save-panel { top: 156px; right: 14px; }
   .item-place :is(a, span[aria-hidden]) { width: 36px; height: 36px; }
   .item-main .rt--field .rt-top { position: static; }
   .item-main .rt--field .rt-text { min-height: 220px; padding: 14px 12px; }

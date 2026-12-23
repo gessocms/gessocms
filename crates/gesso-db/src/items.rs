@@ -1128,7 +1128,11 @@ pub(crate) mod tests {
             .fetch_all(&posts.pool)
             .await
             .unwrap();
-        assert_eq!(kept, [good.id.clone()], "what went live is in the history");
+        assert_eq!(
+            kept,
+            std::slice::from_ref(&good.id),
+            "what went live is in the history"
+        );
         let ended = crate::schedules::unreported(&posts.pool).await.unwrap();
         let bad = ended.iter().find(|o| o.target.id == bad.id).unwrap();
         assert_eq!(bad.status, "failed");

@@ -180,6 +180,34 @@ export function keepWriting(browser: Browser, bin: string) {
   });
 }
 
+/** The line with the cursor never hides below the bars on top, on any screen. */
+export function longText(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'north-studio', async (site) => {
+    const { base, editor } = site;
+    const posts = await makePosts(site);
+    const body = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i}. ${'Bread, salt and time. '.repeat(12)}</p>`).join('');
+    const { id } = await call<Item>(editor, 'POST', `/api/editor/collections/${posts.id}/items`, { data: { title: 'Long', body } });
+    const seen = () =>
+      editor.evaluate(() => {
+        const { left, top } = getSelection()!.getRangeAt(0).getBoundingClientRect();
+        return !!document.elementFromPoint(left + 1, top + 4)?.closest('.rt-text');
+      });
+    const out: Record<string, boolean[]> = {};
+    for (const width of [1440, 390]) {
+      await editor.setViewportSize({ width, height: 800 });
+      await open(editor, base, id);
+      await editor.locator('.rt-text p').nth(30).click();
+      for (let i = 0; i < 50; i++) await editor.keyboard.press('ArrowUp');
+      const up = await seen();
+      await editor.keyboard.press('Enter');
+      await editor.evaluate(() => scrollBy(0, 200));
+      await editor.keyboard.press('Backspace');
+      out[width] = [up, await seen()];
+    }
+    return out;
+  });
+}
+
 /** Pictures in the order the writer wants, a date from before this site, and nothing asked when all is well. */
 export function picturesAndDate(browser: Browser, bin: string) {
   return withSite(browser, bin, 'north-studio', async ({ base, editor, visitor }) => {
@@ -283,12 +311,19 @@ export function longList(browser: Browser, bin: string) {
     await editor.goBack();
     await third.waitFor();
 
+    // Ticked boxes are what is chosen, one after another.
+    for (const n of ['300', '297', '294']) await editor.getByLabel(`Choose Note ${n}`).click();
+    await editor.getByLabel('Choose Note 297').click();
+    await editor.locator('.bulk-bar').getByText('2 posts chosen').waitFor();
+    const ticked = await editor.locator('.grid-row input:checked').count();
+    await editor.keyboard.press('Escape');
+    await button(editor, 'Clear').click();
     await editor.getByLabel('Choose all').check();
     await editor.locator('.bulk-bar').getByRole('button', { name: 'Publish', exact: true }).click();
     await editor.getByRole('dialog', { name: /^Publish/ }).locator('.g-button--primary').click();
     await button(editor, 'Back to the list').click();
     await editor.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Published 100' }).waitFor();
-    return { drawn: drawn < 60, opened, place: place.replace(/\s+/g, ' ').trim(), kept: new URL(editor.url()).searchParams.get('q') };
+    return { drawn: drawn < 60, ticked, opened, place: place.replace(/\s+/g, ' ').trim(), kept: new URL(editor.url()).searchParams.get('q') };
   });
 }
 

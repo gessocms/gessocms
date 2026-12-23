@@ -2,7 +2,7 @@
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { checkContent, designFromList, firstPost, keepWriting, longList, picturesAndDate, shapeFields } from '../support/content.ts';
+import { checkContent, designFromList, firstPost, keepWriting, longList, longText, picturesAndDate, shapeFields } from '../support/content.ts';
 import { engine } from '../support/engine.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -61,9 +61,14 @@ test('writing survives no network, a closed tab and another writer', { timeout: 
   });
 });
 
+test('the cursor stays in view in a long text', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await longText(browser(), BIN)).toEqual({ 1440: [true, true], 390: [true, true] });
+});
+
 test('a long list is searched, kept as a view, opened with the keyboard and published together', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  expect(await longList(browser(), BIN)).toEqual({ drawn: true, opened: 'Note 297', place: '2 of 100', kept: 'third' });
+  expect(await longList(browser(), BIN)).toEqual({ drawn: true, ticked: 2, opened: 'Note 297', place: '2 of 100', kept: 'third' });
 });
 
 test('a field is added, moved with the keyboard, and converted knowing what is lost', { timeout: 120_000 }, async ({ app }) => {

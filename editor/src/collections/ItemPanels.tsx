@@ -385,23 +385,25 @@ function Preview({ item, site, close }: PanelProps) {
   const { collection, doc } = item;
   const [phone, narrow] = useState(false);
   const template = collection.template_page_id;
-  const [root, setRoot] = useState<Node>();
+  /** The design, or nothing when the server draws the page in its own layout. */
+  const [ready, show] = useState<{ root?: Node }>();
   const [error, fail] = useState('');
   useEffect(() => {
-    if (!template) return;
     item.flush()
       .catch(() => {})
-      .then(() => request<{ root: Node }>(`/pages/${encodeURIComponent(template)}`))
-      .then((page) => setRoot(page.root), (cause) => fail(messageOf(cause)));
+      .then(() => (template ? request<{ root: Node }>(`/pages/${encodeURIComponent(template)}`) : {}))
+      .then(show, (cause) => fail(messageOf(cause)));
   }, []);
   const one = lower(singular(collection));
+  const title = `Preview of ${doc.title || one}`;
+  const paged = template || collection.route;
   return (
-    <Dialog title="Preview" class={template ? 'item-preview' : ''} onDismiss={close}>
-      {!template ? (
+    <Dialog title="Preview" class={paged ? 'item-preview' : ''} onDismiss={close}>
+      {!paged ? (
         <>
           <p>
-            This collection has no page design yet, so there is nothing to look at.{' '}
-            {can('manageSchema') ? 'Choose or make one in the settings of the collection.' : 'An editor can choose one in the settings of the collection.'}
+            {collection.name} have no pages of their own. They show up in lists and in other items.{' '}
+            {can('manageSchema') && 'You can give them pages in the settings of the collection.'}
           </p>
           {can('manageSchema') && <div class="confirm-actions"><a class="g-button g-button--primary" href={collectionUrl(collection.id, 'settings')} onClick={follow}>Open the settings</a></div>}
         </>
@@ -412,12 +414,15 @@ function Preview({ item, site, close }: PanelProps) {
               <button type="button" aria-pressed={!phone} onClick={() => narrow(false)}>Desktop</button>
               <button type="button" aria-pressed={phone} onClick={() => narrow(true)}>Phone</button>
             </div>
-            <span class="muted">The draft as it will look on the site</span>
+            <span class="muted">The draft as it will look on the site{!template && ', in the built-in layout'}</span>
             {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">View the live {one}</a>}
           </div>
           {error ? <p role="alert">Couldn’t open the preview. {error}</p>
-            : !root ? <p role="status">Drawing the preview…</p>
-            : <div class={phone ? 'preview-frame is-phone' : 'preview-frame'}><PagePreview pageId={template} root={root} item={item.id} title={`Preview of ${doc.title || one}`} /></div>}
+            : !ready ? <p role="status">Drawing the preview…</p>
+            : <div class={phone ? 'preview-frame is-phone' : 'preview-frame'}>
+              {template && ready.root ? <PagePreview pageId={template} root={ready.root} item={item.id} title={title} />
+                : <iframe sandbox="" src={`/api/editor/items/${encodeURIComponent(item.id)}/preview`} title={title} />}
+            </div>}
         </>
       )}
     </Dialog>
