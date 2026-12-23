@@ -25,9 +25,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 
 pub(crate) fn router() -> Router<AppState> {
-    Router::new()
-        .route("/pages/{id}/canvas", get(read))
-        .merge(super::bound::router())
+    Router::new().route("/pages/{id}/canvas", get(read))
 }
 
 /// Something around the page: a block of the site, or the header or footer

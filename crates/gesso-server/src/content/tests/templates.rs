@@ -63,6 +63,12 @@ async fn a_template_shows_the_item_that_was_chosen() {
     assert_eq!(shown["nodes"]["a"]["text"], "In work");
     assert!(shown["problems"]["b"].is_string(), "{shown}");
     assert_eq!(shown["nodes"]["c"]["text"], "Draft");
+    // Whoever looks at a draft sees its lists, also without editing it.
+    for role in ["viewer", "reviewer", "contributor"] {
+        let person = desk.app.person(role, role).await;
+        let ask = json!({ "tree": tree, "item": id(&draft) });
+        assert_eq!(person.post(&bound, ask).await.expect(200).json(), shown);
+    }
 
     let other = desk.app.page("about").await;
     let wrong = format!("/pages/{other}/bound?item={}", id(&draft));

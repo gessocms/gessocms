@@ -14,8 +14,7 @@ test('an old site moves in, is seen by visitors, and is taken back', { timeout: 
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
   const { old, ...seen } = await moveIn(browser, BIN);
-  // To the page of the post, wherever posts are.
-  expect(old).toMatch(/\/choosing-oak\/$/);
+  expect(old).toBe('/posts/choosing-oak/');
   expect(seen).toEqual({
     found: '3 posts, 1 entry in categories, 1 entry in authors and 1 page. Nothing has changed on your site yet.',
     before: '404 /posts/',

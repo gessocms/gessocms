@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { Button, Table } from '../ui/controls';
+import { can } from '../state/role';
 import { follow, go, useSearch } from '../ui/route';
 import { listJobs, type JobRow } from './api';
 import { JobView } from './JobView';
@@ -48,6 +49,10 @@ function Earlier({ siteId }: { siteId: string }) {
 
 export function Imports({ siteId }: { siteId: string }) {
   const id = new URLSearchParams(useSearch()).get('import');
+  // The menu leaves it out for them, but somebody may have sent them the address.
+  if (!can('manageSchema') || !can('edit')) return <section class="settings-panel import">
+    <header><h1>Import</h1><p>Only people who may change collections can import. Ask an owner of this site.</p></header>
+  </section>;
   if (id) return <JobView key={id} id={id} />;
   return <section class="settings-panel import">
     <header>

@@ -28,7 +28,8 @@ use serde_json::Value;
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) fn router() -> Router<AppState> {
+/// It only reads, also with POST, so whoever may look at drafts may ask.
+pub(crate) fn router() -> Router<AppState> {
     Router::new().route("/pages/{id}/bound", get(stored).post(unsaved))
 }
 
