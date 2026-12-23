@@ -1,7 +1,7 @@
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../auth/webauthn';
-import { createInvite, fetchStatus, OtherAccount, refusal } from '../auth/api';
+import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { ResetLink, TwoStepPolicy } from './TeamAccess';
@@ -53,7 +53,7 @@ export function Team() {
       if (reload) await refresh();
       setNotice(message);
     } catch (e) {
-      setError(e instanceof OtherAccount ? e.message : 'Couldn’t update the team view. Refresh to check the latest changes.');
+      setError(e instanceof Explained ? e.message : 'Couldn’t update the team view. Refresh to check the latest changes.');
     } finally {
       setBusy(false);
     }

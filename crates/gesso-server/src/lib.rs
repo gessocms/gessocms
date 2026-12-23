@@ -11,6 +11,8 @@ mod appearance;
 mod audit;
 pub mod auth;
 pub mod backup;
+#[cfg(test)]
+mod busy_tests;
 mod collaboration;
 pub mod config;
 pub mod content;

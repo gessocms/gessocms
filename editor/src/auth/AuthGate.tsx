@@ -6,7 +6,7 @@ import { RecoveryKey } from './RecoveryKey';
 import type { Live } from './ring';
 import { isSecret, overhear } from './ringEvents';
 import { RingPanel } from './RingPanel';
-import { acceptInvite, call, createOwner, fetchStatus, login, passwordLogin, type Status } from './api';
+import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, type Status } from './api';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
 function takeInvite(): string | null {
@@ -175,7 +175,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
                   setError('Passkey request canceled or timed out. Try again when you’re ready.');
                 } else {
                   refused();
-                  setError('Couldn’t sign in. Try the device or password manager where you saved your passkey.');
+                  setError(err instanceof Explained ? err.message : 'Couldn’t sign in. Try the device or password manager where you saved your passkey.');
                 }
               } finally {
                 setBusy(false);
@@ -238,7 +238,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       }
     } catch (err) {
       refused();
-      if (err instanceof Error && err.message === '429') {
+      if (err instanceof Explained) {
+        errors.fail(err);
+      } else if (err instanceof Error && err.message === '429') {
         errors.fail(Error('Too many attempts. Wait a moment and try again.'));
       } else if (invite) {
         errors.fail(Error('Couldn’t join. Try again or ask the owner for a new invitation.'));

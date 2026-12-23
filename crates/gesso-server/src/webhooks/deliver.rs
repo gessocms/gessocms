@@ -34,6 +34,8 @@ pub enum DeliverError {
     Ssrf(SsrfError),
     Crypto,
     Db,
+    /// Others wrote for too long.
+    Busy,
     Io,
     Tls,
     Timeout,
@@ -46,6 +48,7 @@ impl std::fmt::Display for DeliverError {
             Self::Ssrf(e) => return write!(f, "{e}"),
             Self::Crypto => "webhook secret could not be opened",
             Self::Db => "database error",
+            Self::Busy => "the database is busy",
             Self::Io => "webhook request failed",
             Self::Tls => "webhook TLS handshake failed",
             Self::Timeout => "webhook request timed out",
@@ -72,8 +75,11 @@ impl From<SsrfError> for DeliverError {
 }
 
 impl From<gesso_db::DbError> for DeliverError {
-    fn from(_: gesso_db::DbError) -> Self {
-        Self::Db
+    fn from(err: gesso_db::DbError) -> Self {
+        match err {
+            gesso_db::DbError::Busy => Self::Busy,
+            _ => Self::Db,
+        }
     }
 }
 

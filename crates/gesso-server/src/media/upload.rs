@@ -763,7 +763,10 @@ async fn ingest<'a>(
     let existing = gesso_db::media::get(&state.pool, &hash).await;
     if let Some(row) = existing.map_err(|e| {
         tracing::error!(error = %e, "media lookup failed");
-        MediaError::Internal
+        match e {
+            gesso_db::DbError::Busy => MediaError::Busy,
+            _ => MediaError::Internal,
+        }
     })? {
         return Ok(Ingested { row, commit: None });
     }

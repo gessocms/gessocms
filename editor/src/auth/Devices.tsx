@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
-import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, OtherAccount, removeLastPasskey } from './api';
+import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, Explained, removeLastPasskey } from './api';
 
 interface Item { id: string; label: string; created: number }
 export interface AccountInfo {
@@ -45,7 +45,7 @@ export function Devices({ view, user, refresh, back }: Props) {
       setNotice(message);
       try { await refresh(); } catch { setError('Reopen your account to refresh this list.'); }
     } catch (e) {
-      if (e instanceof OtherAccount) setError(e.message);
+      if (e instanceof Explained) setError(e.message);
       else if (e instanceof DOMException && e.name === 'InvalidStateError') setError('This provider already has a passkey. Choose a different device or provider.');
       else if (e instanceof DOMException && e.name === 'NotAllowedError') setError('Passkey request canceled or timed out. Please try again.');
       else if (e instanceof Error && e.message === '429') setError('Too many attempts. Wait a moment before trying again.');

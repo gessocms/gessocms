@@ -445,6 +445,7 @@ async fn test_delivery(
                 super::deliver::DeliverError::Crypto => {
                     ApiError::unavailable("server secret is not configured").into()
                 }
+                super::deliver::DeliverError::Busy => ApiError::database_busy().into(),
                 _ => ApiError::bad_gateway().into(),
             }
         })?;
