@@ -31,7 +31,8 @@ pub enum OnSite {
 
 impl Shape {
     /// `None` while the site takes nothing from this collection. Without live
-    /// items it still has a feed, when it is set to have one.
+    /// items it still has a feed, when it is set to have one and the site does
+    /// not ask for approval.
     pub fn face(&self, on_site: OnSite) -> Option<String> {
         let Collection {
             id: _,

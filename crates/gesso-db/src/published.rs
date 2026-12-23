@@ -27,7 +27,7 @@ use gesso_core::content::{
 };
 use serde_json::{Map, Value};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Hard cap on one page of public results.
 pub const MAX_PAGE_SIZE: i64 = 100;
@@ -440,6 +440,22 @@ pub async fn any(pool: &SqlitePool) -> Result<bool, DbError> {
     )
     .fetch_one(pool)
     .await?)
+}
+
+/// Collections of a site that visitors see something of: those with an item
+/// that is live.
+pub async fn filled_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+) -> Result<HashSet<String>, DbError> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM collections c WHERE site_id = ? AND EXISTS
+             (SELECT 1 FROM items WHERE collection_id = c.id AND published_at IS NOT NULL)",
+    )
+    .bind(site_id)
+    .fetch_all(conn)
+    .await?;
+    Ok(ids.into_iter().collect())
 }
 
 /// Every published page of a site, ordered by slug, for `gesso publish`.
