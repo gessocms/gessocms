@@ -412,7 +412,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       )}
       {plan?.status === 'stale' && doc.state !== 'published' && (
         <p class="item-note is-warning" role="status">
-          {plan.reason ? 'It was sent for review' : 'It was edited'}, so it will not go live {momentText(plan.publish_at)} as planned.{' '}
+          {plan.reason ? `It was not approved in time, so it did not go live ${momentText(plan.publish_at)}` : `It was edited, so it will not go live ${momentText(plan.publish_at)}`} as planned.{' '}
           {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>Keep the time</Button>}{' '}
           {publisher && ready && <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Choose another time</Button>}
         </p>

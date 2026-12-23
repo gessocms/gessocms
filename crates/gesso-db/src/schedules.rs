@@ -105,10 +105,10 @@ pub(crate) async fn follow_in(
     (before, now): (i64, i64),
 ) -> Result<(), DbError> {
     // Stale only because of this edit: an earlier one that ended it did not
-    // take the revision along.
+    // take the revision along, and one that ended at its time has a reason.
     let role: Option<Option<String>> = sqlx::query_scalar(
         "SELECT (SELECT role FROM users WHERE id = ?1) FROM schedules
-         WHERE target_id = ?2 AND status = 'stale' AND revision = ?3",
+         WHERE target_id = ?2 AND status = 'stale' AND reason IS NULL AND revision = ?3",
     )
     .bind(user)
     .bind(&target.id)
@@ -124,11 +124,14 @@ pub(crate) async fn follow_in(
     if approvals::binds(conn, target, &site).await? {
         return Ok(());
     }
-    sqlx::query("UPDATE schedules SET status = 'pending', revision = ? WHERE target_id = ?")
-        .bind(now)
-        .bind(&target.id)
-        .execute(conn)
-        .await?;
+    // Whoever scheduled it past an approval has not seen this edit.
+    sqlx::query(
+        "UPDATE schedules SET status = 'pending', bypass = 0, revision = ? WHERE target_id = ?",
+    )
+    .bind(now)
+    .bind(&target.id)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 

@@ -49,6 +49,33 @@ pub fn doc_revision(doc: &Doc) -> String {
     }
 }
 
+/// Ids of pages and items whose draft is what visitors see.
+macro_rules! unchanged {
+    () => {
+        "(SELECT id FROM pages WHERE published_at IS NOT NULL
+            AND (slug, title, tree_json, seo_json) IS
+                (published_slug, published_title, published_tree_json, published_seo_json)
+          UNION ALL
+          SELECT id FROM items WHERE published_at IS NOT NULL
+            AND (slug, data_json, seo_json) IS
+                (published_slug, published_data_json, published_seo_json))"
+    };
+}
+
+/// Whether somebody is asked to look at this draft, or agreed to it and it is
+/// not live yet. Any write to the draft would undo that.
+pub async fn is_open(conn: &mut SqliteConnection, target: &Target) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT EXISTS (SELECT 1 FROM approvals WHERE target_id = ?1 AND (status = 'in_review'
+             OR (status = 'approved' AND target_id NOT IN ",
+        unchanged!(),
+        ")))"
+    ))
+    .bind(&target.id)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Whether the site requires approval for every live change.
 pub async fn required(conn: &mut SqliteConnection, site_id: &str) -> Result<bool, DbError> {
     let on: Option<bool> =
@@ -78,14 +105,19 @@ pub async fn set_required(
     .execute(&mut *conn)
     .await?;
     if !required {
-        // Reviews that only the setting asked for, and that are over.
-        sqlx::query(
-            "DELETE FROM approvals WHERE status IN ('approved', 'draft') AND target_id IN
+        // Reviews that only the setting asked for, and that are over. What was
+        // approved and is not live yet keeps its approval, in case the setting
+        // comes back.
+        sqlx::query(concat!(
+            "DELETE FROM approvals WHERE target_id IN
                (SELECT id FROM pages WHERE site_id = ?1 AND published_at IS NOT NULL
                 UNION ALL
                 SELECT i.id FROM items i JOIN collections c ON c.id = i.collection_id
-                WHERE c.site_id = ?1 AND i.published_at IS NOT NULL)",
-        )
+                WHERE c.site_id = ?1 AND i.published_at IS NOT NULL)
+             AND (status = 'draft' OR (status = 'approved' AND target_id IN ",
+            unchanged!(),
+            "))"
+        ))
         .bind(site_id)
         .execute(conn)
         .await?;
@@ -467,6 +499,78 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(live, "The newest draft");
+    }
+
+    #[tokio::test]
+    async fn an_edit_does_not_bring_back_a_schedule_that_is_over() {
+        let (pool, page) = seed().await;
+        let id = page.id.as_str();
+        schedule(&pool, id).await;
+        // Sent for review, and its time comes before anybody has looked.
+        let mut conn = pool.acquire().await.unwrap();
+        sqlx::query(
+            "INSERT INTO approvals (target_kind, target_id, status, revision, note)
+             VALUES ('page', ?, 'in_review', 'r', '')",
+        )
+        .bind(id)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        drop(conn);
+        schedules::run_due(&pool, 2).await.unwrap();
+        assert_eq!(plan(&pool, id).await, "stale");
+        // The review is withdrawn. An edit is only an edit then: its time has
+        // passed, and the page would go live at once.
+        sqlx::query("DELETE FROM approvals")
+            .execute(&pool)
+            .await
+            .unwrap();
+        edit(&pool, id, "A typo less", ANN).await;
+        assert_eq!(plan(&pool, id).await, "stale");
+    }
+
+    #[tokio::test]
+    async fn a_schedule_past_an_approval_does_not_carry_later_edits_past_it() {
+        let (pool, page) = seed().await;
+        let (id, target) = (page.id.as_str(), Target::page(&page.id));
+        let mut conn = pool.acquire().await.unwrap();
+        set_required(&mut conn, S, true, ANN).await.unwrap();
+        let at = "2099-01-01T00:00:00.000Z";
+        schedules::set_bypassed_in(&mut conn, &target, ANN, at, 1)
+            .await
+            .unwrap();
+        set_required(&mut conn, S, false, ANN).await.unwrap();
+        drop(conn);
+        edit(&pool, id, "Nobody looked at this", ANN).await;
+        assert_eq!(plan(&pool, id).await, "pending");
+        let mut conn = pool.acquire().await.unwrap();
+        set_required(&mut conn, S, true, ANN).await.unwrap();
+        drop(conn);
+        schedules::run_due(&pool, 2).await.unwrap();
+        assert_eq!(plan(&pool, id).await, "stale");
+    }
+
+    #[tokio::test]
+    async fn an_approval_outlives_the_setting_until_it_is_used() {
+        let (pool, page) = seed().await;
+        let id = page.id.as_str();
+        published::publish_page(&pool, id).await.unwrap();
+        let set = async |on| {
+            let mut conn = pool.acquire().await.unwrap();
+            set_required(&mut conn, S, on, ANN).await.unwrap();
+        };
+        set(true).await;
+        edit(&pool, id, "Approved, not live yet", ANN).await;
+        approve(&pool, id).await;
+        set(false).await;
+        set(true).await;
+        published::publish_page(&pool, id)
+            .await
+            .expect("it was approved");
+        // Live now, so that round is over.
+        set(false).await;
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(!guards_live(&mut conn, &Target::page(id)).await.unwrap());
     }
 
     #[tokio::test]

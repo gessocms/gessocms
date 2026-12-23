@@ -129,6 +129,35 @@ async fn the_release_opens_with_everything_it_had() {
     assert_eq!(told, 3);
 }
 
+/// A schedule that had ended before the upgrade does not start again with the
+/// next edit.
+#[tokio::test]
+async fn schedules_that_were_over_stay_over() {
+    let db = old().await;
+    let mut conn = SqliteConnection::connect(&db.url).await.unwrap();
+    sqlx::query("UPDATE page_schedules SET status = 'stale', due_at = 1")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    conn.close().await.unwrap();
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    let actor: String = sqlx::query_scalar("SELECT actor FROM schedules")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let mut page = pages::get(&pool, PLAN).await.unwrap().unwrap();
+    page.title = "Edited after the upgrade".into();
+    let by = gesso_db::revisions::Author {
+        user: Some(&actor),
+        ..Default::default()
+    };
+    let mut conn = pool.acquire().await.unwrap();
+    pages::update_by(&mut conn, &page, &by).await.unwrap();
+    drop(conn);
+    let plan = schedules::status(&pool, &Target::page(PLAN)).await.unwrap();
+    assert_eq!(plan.unwrap().1, "stale");
+}
+
 #[tokio::test]
 async fn work_goes_on_after_the_upgrade() {
     let db = old().await;
