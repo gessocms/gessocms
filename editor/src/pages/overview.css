@@ -33,15 +33,21 @@
 .overview-prompt:focus-within { border-color: #90929a; }
 .overview button:hover:not(:disabled), .overview-event:hover b { text-decoration: underline; }
 .overview-event, .overview-chooser > button { overflow-wrap: anywhere; }
-.overview-event:last-child, .status-total:last-child { border-bottom: none; }
+.overview-event:last-child, .status-total:last-child > * { border-bottom: none; }
 .overview-event time { font-size: var(--text-ui); }
 .overview-card { font-size: var(--text-body); }
 .site-overview progress { width: 100%; height: 12px; accent-color: var(--ink); margin: 18px 0; }
-.status-total { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); min-height: 52px; }
-.status-total b { margin-left: auto; }
-.status-total::before { content: ''; border-radius: 50%; background: #999; width: 9px; height: 9px; }
-.status-total:nth-last-child(3)::before { background: #349363; }
-.status-total:nth-last-child(2)::before { background: #dd8828; }
+.status-totals { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.status-totals :is(th, td) { padding: 0 0 0 12px; border-bottom: 1px solid var(--line); text-align: right; font-weight: var(--medium); }
+.status-totals :is(th, td):first-child { padding-left: 0; text-align: left; }
+.status-totals thead th { padding-bottom: 8px; color: #60616a; font-size: var(--text-caption); }
+.status-totals thead th:first-child { color: inherit; font-size: var(--text-lead); }
+.status-total > * { height: 46px; }
+.status-totals tbody th { font-weight: var(--regular); }
+.status-total th::before { content: ''; display: inline-block; margin-right: 12px; border-radius: 50%; background: #999; width: 9px; height: 9px; }
+.status-total.published th::before { background: #349363; }
+.status-total.changed th::before { background: #dd8828; }
+.status-total.scheduled th::before { background: #6661d1; }
 @media(max-width:600px) {
   .overview .prompt-actions button:not(.prompt-send) { font-size: var(--text-caption); padding: 7px; }
   .overview .prompt-actions .prompt-send { width: 34px; height: 34px; }

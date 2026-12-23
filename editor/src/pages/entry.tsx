@@ -175,11 +175,11 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   }, [focus, tools, open, Account]);
   const busy = note === 'publish' || note === 'unpublish';
   const err = busy ? '' : note;
-  const publish = (action: PublishAction, headers?: Record<string, string>) => {
+  const publish = (action: PublishAction, headers?: Record<string, string>, also?: string[]) => {
     if (!page || busy) return;
     setNote(action);
     setResult(undefined);
-    const send: Send<Outcome> = (extra) => publishCurrent(action, extra);
+    const send: Send<Outcome> = (extra) => publishCurrent(action, extra, also);
     const change = page.siteId ? { siteId: page.siteId, kind: 'page.unpublish' as const, targetId: page.id } : null;
     const run = action === 'publish'
       ? send(headers).then(value => ({ value }))
@@ -258,7 +258,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
         <panel.View page={page} review={panel.review} saved={() => { mark(page.id); void h.pullPage?.(); }}
-          close={() => show(undefined)} publish={headers => { show(undefined); publish('publish', headers); }} />
+          close={() => show(undefined)} publish={(headers, also) => { show(undefined); publish('publish', headers, also); }} />
       )}
       {canPublish && (
         <button
@@ -336,12 +336,13 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
 }
 
 /** Top-bar publish or unpublish. Flushes saves first and records the result on the store. */
-export function publishCurrent(action: PublishAction, headers?: Record<string, string>): Promise<Outcome> {
+export function publishCurrent(action: PublishAction, headers?: Record<string, string>, also?: string[]): Promise<Outcome> {
   const h = host();
   const page = h.store.getState().page;
   return runPublish({
     allowed: can('publish'),
     headers,
+    also,
     action,
     page: page ? { id: page.id, publishedAt: page.publishedAt } : null,
     flush: () => h.flushPersist(),

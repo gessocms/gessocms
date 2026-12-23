@@ -10,10 +10,12 @@ const FIELD: SubField = {
 };
 
 /** The date that visitors see. It is chosen here only when it is not the day the item first went live. */
-export function PublishedOn({ value, first, change, form }: {
+export function PublishedOn({ value, first, live, change, form }: {
   value: Value | undefined;
-  /** When it first went live. */
+  /** When it first went live, also while it is off the site. */
   first?: number;
+  /** Visitors see it now. */
+  live: boolean;
   /** Absent for people who may not publish. */
   change?: (value: Value | undefined) => void;
   form: FormContext;
@@ -30,6 +32,7 @@ export function PublishedOn({ value, first, change, form }: {
         {shown === undefined ? 'The moment you publish' : momentText(String(shown))}
         {change && <Button variant="ghost" aria-label="Change the publication date" onClick={() => setOpen(true)}>Change</Button>}
       </span>
+      {!live && value === undefined && first !== undefined && <small class="field-help">The day it first went live. It keeps it when you publish it again.</small>}
     </div>
   );
 }

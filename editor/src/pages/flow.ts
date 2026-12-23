@@ -96,6 +96,8 @@ export interface PublishDeps {
   allowed: boolean;
   /** Sent along, for an owner who skips a required approval. */
   headers?: Record<string, string>;
+  /** Drafts that go out in the same step. */
+  also?: string[];
   action: PublishAction;
   page: { id: string; publishedAt?: number | null } | null;
   flush: () => Promise<void>;
@@ -125,7 +127,7 @@ export async function runPublish(deps: PublishDeps): Promise<Outcome> {
       deps.setPublished(page.id, null);
       return offline;
     }
-    const publish = () => postPublish(page.id, deps.cookie, deps.post, deps.revision?.(), deps.headers);
+    const publish = () => postPublish(page.id, deps.cookie, deps.post, deps.revision?.(), deps.headers, deps.also);
     const { at, ...live } = await publish().catch(async (e: unknown) => {
       if (!(e instanceof StaleDraft) || !deps.pull) throw e;
       const same = await deps.pull();

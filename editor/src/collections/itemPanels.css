@@ -52,15 +52,11 @@
 .collections .item-review .publish-time { margin-top: 0; }
 .item-review .review-more { margin: 0; padding-block: 12px; border-block: 1px solid var(--line); border-bottom: 0; }
 
-.collections .named-drafts { min-width: 0; margin: 0; padding: 12px 14px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); }
-.named-drafts legend { float: left; width: 100%; margin-bottom: 2px; padding: 0; font-size: var(--text-body); font-weight: var(--medium); }
-.collections .named-drafts p { clear: both; margin: 0 0 6px; color: var(--muted); font-size: var(--text-ui); }
-.named-drafts div { display: grid; gap: 2px; max-height: 210px; overflow: auto; }
-.named-drafts label { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: var(--text-ui); overflow-wrap: anywhere; cursor: pointer; }
-.named-drafts input { flex: none; }
 .item-review :is(.item-findings, .item-problems) .g-button { min-height: 0; padding: 0; vertical-align: baseline; text-decoration: underline; text-underline-offset: 3px; }
 .item-review :is(.item-findings, .item-problems) ul { display: grid; gap: 0; padding: 0; list-style: none; }
 .item-review :is(.item-findings, .item-problems) li { padding: 9px 0; border-top: 1px solid var(--line); color: var(--muted); }
 .item-review .item-problems li { border-color: #ecd3a4; color: inherit; }
 .item-review :is(.item-findings, .item-problems) li strong { display: block; color: var(--ink); font-size: var(--text-ui); }
 .see-finished a { color: inherit; }
+.schedule-form p { color: var(--muted); }
+.schedule-form [role=alert] { color: #a43024; }

@@ -4,6 +4,7 @@ import { request } from '../api/request';
 import { can } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
+import { dateText } from '../ui/time';
 import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
 import './page-address.css';
@@ -110,7 +111,6 @@ function Start({ collection, close }: { collection: Designed; close: () => void 
   );
 }
 
-const when = (time: number) => new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 /** The designs of every collection of the site, apart from its pages. */
 export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: ComponentType<{ page: { id: string } }> }) {
@@ -152,7 +152,7 @@ export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: Co
               </div>
             </a>
             <div class="card-actions">
-              <time dateTime={new Date(design.updated_at).toISOString()}>Edited {when(design.updated_at)}</time>
+              <time dateTime={new Date(design.updated_at).toISOString()}>Edited {dateText(design.updated_at)}</time>
               {designer && <Actions collection={collection} design={design} done={() => reload(turn + 1)} />}
             </div>
           </article>

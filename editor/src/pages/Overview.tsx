@@ -3,6 +3,7 @@ import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { newItemId } from '../collections/ids';
 import { follow } from '../ui/route';
+import { dateText } from '../ui/time';
 import { forgetUnsaved, useUnsaved } from '../ui/unsaved';
 import { activityLine } from './activity';
 import './overview.css';
@@ -13,11 +14,15 @@ type Collection = { id: string; name: string; singular_name: string; items: numb
 type Found = { id: string; collectionId: string; title: string; state: string; updatedAt: number };
 type Batch = { pages: Page[]; more: boolean };
 type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
-type Summary = { total: number; draft: number; published: number; changed: number };
+type Counts = { total: number; live: number; draft: number; published: number; changed: number; scheduled: number };
+type Summary = Counts & { items: Counts };
+const STATUS = [['published', 'Published'], ['changed', 'Unpublished changes'], ['scheduled', 'Scheduled'], ['draft', 'Drafts']] as const;
 const href = (id: string, kind = 'page') => `?${kind}=` + encodeURIComponent(id);
 
-function ago(at: number) {
-  const minutes = Math.floor((Date.now() - at) / 60000);
+/** Nobody counts back more than a month, so that gets its date. */
+export function ago(at: number, now = Date.now()) {
+  const minutes = Math.floor((now - at) / 60000);
+  if (minutes >= 43200) return dateText(at, now);
   if (minutes < 1) return 'Just now';
   if (minutes < 60) return minutes + ' min ago';
   if (minutes < 1440) return Math.floor(minutes / 60) + ' hr ago';
@@ -164,14 +169,17 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
         </section>
         <section class="overview-card site-overview">
           <header><h2>Site overview</h2><button onClick={() => select('Pages')}>Pages ↗</button></header>
-          {data.homeless && counts.total > counts.draft && <p>Search engines, feeds and shared links need the public address of this site. <button onClick={() => select('Site settings')}>Add it</button></p>}
+          {data.homeless && counts.live + counts.items.live > 0 && <p>Search engines, feeds and shared links need the public address of this site. <button onClick={() => select('Site settings')}>Add it</button></p>}
           <div class="overview-muted">Total pages</div>
           <strong class="overview-count">{counts.total}</strong>
-          <progress aria-label="Published pages including pending changes" value={counts.total-counts.draft} max={counts.total || 1} />
+          <progress aria-label="Published pages including pending changes" value={counts.live} max={counts.total || 1} />
           <div class="overview-rule" />
-          <h3>Publishing status</h3>
-          {([['Published', counts.published], ['Unpublished changes', counts.changed], ['Drafts', counts.draft]] as const).map(([label, count]) =>
-            <div key={label} class="status-total"><span>{label}</span><b>{count}</b></div>)}
+          <table class="status-totals">
+            <thead><tr><th scope="col">Publishing status</th><th scope="col">Pages</th>{counts.items.total > 0 && <th scope="col">Items</th>}</tr></thead>
+            <tbody>{STATUS.map(([key, label]) => <tr key={key} class={`status-total ${key}`}>
+              <th scope="row">{label}</th><td>{counts[key].toLocaleString()}</td>{counts.items.total > 0 && <td>{counts.items[key].toLocaleString()}</td>}
+            </tr>)}</tbody>
+          </table>
         </section>
         {data.collections.length > 0 && <Content collections={data.collections} select={select} />}
       </div>}

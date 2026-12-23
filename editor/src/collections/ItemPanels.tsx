@@ -14,9 +14,9 @@ import { follow } from '../ui/route';
 import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
 import type { Detail } from '../versions/describe';
-import { BeforePublishing, chosenAtFirst, Look } from './BeforePublishing';
+import { BeforePublishing, Look } from './BeforePublishing';
 import { collectionsChanged, publishItem, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
-import { checkItem, type Checks } from './checks';
+import { checkItem, chosenAtFirst, rememberLeft, type Checks } from './checks';
 import type { OpenItem } from './desk';
 import { collectionUrl, itemUrl, lower, momentText, singular, type Content, type ItemDoc, type Names } from './model';
 import { announce } from './notice';
@@ -25,9 +25,9 @@ import { describeItem, propName } from './words';
 import './itemPanels.css';
 
 export interface PanelProps {
-  what: 'publish' | 'confirm' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
+  what: 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
   thread?: string;
-  /** What `confirm` asks about. */
+  /** What `confirm` and `schedule` ask about. */
   checks?: Checks;
   item: OpenItem;
   approval?: ApprovalState;
@@ -40,6 +40,8 @@ export interface PanelProps {
   wait: (busy: boolean) => void;
   /** With these drafts. */
   publish: (also: string[]) => void;
+  /** Choose a time instead. */
+  schedule: () => void;
   published: (before: boolean) => void;
   refuse: (cause: unknown) => void;
   trashed: () => void;
@@ -55,6 +57,7 @@ export function ItemPanel(props: PanelProps) {
         busy={props.busy} publish={props.publish} reveal={props.reveal} close={props.close}
       />
     );
+    case 'schedule': return <Scheduling {...props} />;
     case 'history': return <History {...props} />;
     case 'preview': return <Preview {...props} />;
     case 'comments': return <ItemComments {...props} />;
@@ -119,15 +122,17 @@ function useNames(item: OpenItem, content: Content | null | undefined): Names {
 }
 
 /** The finished page as the server sees it, for the overview of a draft. */
-export function Findings({ id, revision, chosen, choose }: {
+export function Findings({ id, revision, chosen, choose, found }: {
   id: string;
   revision: number;
   chosen: ReadonlySet<string>;
   choose?: (next: Set<string>) => void;
+  found?: (checks: Checks) => void;
 }) {
-  const { value: found, error } = useLoaded(
+  const { value: page, error } = useLoaded(
     (signal) => checkItem(id, signal).then((checks) => {
-      choose?.(chosenAtFirst(checks));
+      choose?.(chosenAtFirst(checks.drafts));
+      found?.(checks);
       return checks;
     }, (cause) => {
       // Nothing there to check. Publishing says why.
@@ -136,19 +141,21 @@ export function Findings({ id, revision, chosen, choose }: {
     }),
     [id, revision],
   );
-  if (found === null) return null;
+  if (page === null) return null;
   if (error) return <p class="muted">Couldn’t check the finished page.</p>;
-  if (!found) return <p role="status">Checking the finished page…</p>;
+  if (!page) return <p role="status">Checking the finished page…</p>;
   // Fields that stop it are named above, by the item itself.
-  return <Look id={id} checks={found} chosen={chosen} choose={choose} blocking={false} />;
+  return <Look id={id} checks={page} chosen={chosen} choose={choose} blocking={false} />;
 }
 
-function Publishing({ item, approval, setApproval, busy, wait, publish, published, refuse, close }: PanelProps) {
+function Publishing({ item, approval, setApproval, busy, wait, publish, schedule, published, refuse, close }: PanelProps) {
   const { collection, doc } = item;
   const [state, setState] = useState(approval);
   const [error, fail] = useState('');
   const [saved, settle] = useState(false);
   const [also, choose] = useState<ReadonlySet<string>>(new Set());
+  const [checks, setChecks] = useState<Checks>();
+  const settled = () => checks && rememberLeft(checks.drafts, also);
   const { mayClose } = useUnsavedInside();
   const [attempt, retry] = useState(0);
   // Reviews and schedules are about exactly what the server has.
@@ -175,6 +182,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
   const problems = doc.problems;
   async function bypass(headers: Record<string, string>) {
     wait(true);
+    settled();
     try {
       const before = !!item.doc.live;
       await publishItem(item.id, item.doc.revision, headers, [...also]);
@@ -208,7 +216,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
               </details>
               : <p>The draft is the same as what visitors see.</p>
             : <p>Nobody can see it yet. Publishing puts it on the site{collection.route !== null ? ' and into every list that shows it' : ''}.</p>}
-          {doc.state !== 'published' && <Findings id={item.id} revision={doc.revision} chosen={also} choose={ready ? choose : undefined} />}
+          {doc.state !== 'published' && <Findings id={item.id} revision={doc.revision} chosen={also} choose={ready ? choose : undefined} found={setChecks} />}
           {(can('edit') || can('approve')) && (
             <Approval id={item.id} kind="item" value={state} busy={busy} wait={wait}
               update={(next) => {
@@ -217,12 +225,51 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
               }}
               publish={publisher ? (headers) => void bypass(headers) : undefined} />
           )}
-          {ready && doc.state !== 'published' && !problems.length && <Schedule id={item.id} kind="item" revision={state.revision} busy={busy} wait={wait} />}
           <div class="confirm-actions">
             <Button disabled={busy} onClick={() => mayClose() && close()}>Close</Button>
-            {ready && doc.state !== 'published' && <Button variant="primary" disabled={busy || problems.length > 0} onClick={() => publish([...also])}>{also.size ? `Publish all ${also.size + 1}` : doc.live ? 'Publish changes' : 'Publish now'}</Button>}
+            {ready && doc.state !== 'published' && <Button disabled={busy || problems.length > 0} onClick={schedule}>Schedule…</Button>}
+            {ready && doc.state !== 'published' && <Button variant="primary" disabled={busy || problems.length > 0} onClick={() => {
+              settled();
+              publish([...also]);
+            }}>{also.size ? `Publish all ${also.size + 1}` : doc.live ? 'Publish changes' : 'Publish now'}</Button>}
           </div>
         </>
+      )}
+    </Dialog>
+  );
+}
+
+/** Choosing a time, straight from the menu beside Publish or from the notice of a plan. */
+function Scheduling({ item, checks, busy, wait, reveal, close }: PanelProps) {
+  const { collection, doc } = item;
+  const [also, choose] = useState(() => chosenAtFirst(checks?.drafts));
+  const { mayClose } = useUnsavedInside();
+  const { value: state, error, reload } = useLoaded(
+    (signal) => request<ApprovalState>(`/items/${encodeURIComponent(item.id)}/approval`, { signal }), [item.id, doc.revision]);
+  const one = lower(singular(collection));
+  const leave = () => void (!busy && mayClose() && close());
+  return (
+    <Dialog title={doc.live ? `Schedule the changes to this ${one}` : `Schedule this ${one}`} class="item-review" onDismiss={leave}>
+      {error && <LoadError retry={reload}>Couldn’t load the schedule.</LoadError>}
+      {!state && !error && <p role="status">Loading the schedule…</p>}
+      {checks && <Look id={item.id} checks={checks} chosen={also} choose={choose} reveal={(field) => {
+        close();
+        requestAnimationFrame(() => reveal(field));
+      }} />}
+      {state && (
+        <div class="schedule-form">
+          <Schedule id={item.id} kind="item" revision={state.revision} busy={busy} wait={wait} also={also} direct={{
+            refused: !!checks?.findings.some((f) => f.level === 'stop'),
+            close: leave,
+            done: (plan) => {
+              if (plan && checks) rememberLeft(checks.drafts, also);
+              close();
+              announce(plan
+                ? `“${doc.title || 'Untitled'}” goes live ${momentText(plan.publish_at)}${also.size ? `, with ${also.size} more` : ''}.`
+                : 'The schedule is cancelled. The draft stays as it is.');
+            },
+          }} />
+        </div>
       )}
     </Dialog>
   );

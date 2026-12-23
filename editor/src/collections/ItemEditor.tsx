@@ -16,7 +16,7 @@ import { checkAddress, duplicateItem, getCollection, placeOf, publishItem, resto
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
 import { checkItem, needsALook, type Checks } from './checks';
 import { FieldControl, TextArea, type FormContext } from './FieldControl';
-import { CALENDAR, COMMENT, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
+import { CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
 import { newItemId } from './ids';
 import { lastQuery, listUrl } from './lastList';
 import {
@@ -36,7 +36,7 @@ const loadPanels = (): Promise<Panels> => {
   const url = './itemPanels.js';
   return import.meta.env.DEV ? import('./ItemPanels') : import(/* @vite-ignore */ url);
 };
-type Shown = 'publish' | 'confirm' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
+type Shown = 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
 
 export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: string; collectionId?: string }) {
   const [item, open] = useState<OpenItem>();
@@ -143,7 +143,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const [place, setPlace] = useState<Place>();
   const [talks, setTalks] = useState<{ nodeId: string | null; status: string }[]>([]);
   const [field, setField] = useState('');
-  const [follow, setFollow] = useState(() => !doc.live && followsTitle(content.slug, title));
+  // Whoever kept its address finds it only as long as the title leaves it alone.
+  const isNew = !doc.live && !doc.first_published_at;
+  const [follow, setFollow] = useState(() => isNew && followsTitle(content.slug, title));
   const [sending, setSending] = useState<Record<string, number>>({});
   const pictures = Object.values(sending).reduce((sum, n) => sum + n, 0);
   useUnsaved(pictures > 0, 'An image is still being uploaded. Leave without it?');
@@ -174,7 +176,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     return () => abort.abort();
   }, [item.fresh, panel]);
   useAddress({
-    collection: collection.id, item: item.id, title, slug: content.slug, follow: follow && !doc.live && !readOnly,
+    collection: collection.id, item: item.id, title, slug: content.slug, follow: follow && isNew && !readOnly,
     set: (slug) => item.set(SLUG, slug),
   });
 
@@ -207,8 +209,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     box?.querySelector<HTMLElement>('input, textarea, select, [contenteditable=true], button')?.focus({ preventScroll: true });
   }
 
-  /** `also` are drafts that go out in the same step. Without it, whatever is worth a look comes first. */
-  async function publish(also?: string[]) {
+  /** `also` are drafts that go out in the same step. Without it, whatever is worth a look comes first. `later` asks for the time. */
+  async function publish(also?: string[], later = false) {
     if (busy) return;
     insist(true);
     if (item.untouched) return void reveal(named?.key ?? '');
@@ -219,6 +221,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       if (!also) {
         // Publishing checks what it must by itself.
         const checks = await checkItem(item.id).catch(() => undefined);
+        if (later) return show({ what: 'schedule', checks });
         if (checks && needsALook(checks)) return show({ what: 'confirm', checks });
       }
       const wasLive = !!item.doc.live;
@@ -255,32 +258,15 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   function live(before: boolean, list = false) {
     const { path } = item.doc;
     const href = path && (site?.url ? site.url.replace(/\/$/, '') + path : path);
-    // Nothing stops this, but nobody would find out why the page does not name its author.
-    const unseen = [...new Set(fields.flatMap((f) => (f.type === 'ref' || f.type === 'multiref' ? [item.doc.data[f.key] ?? []].flat() : [])))]
-      .map((id) => item.refs.get(id as string)).filter((ref) => ref?.state === 'draft').map((ref) => ref!);
-    const names = unseen.map(({ title }) => `“${title}”`).join(' and ');
-    const hint = !unseen.length ? '' : unseen.length > 2 ? ` ${unseen.length} things it names are drafts, so visitors do not see them yet.`
-      : ` Visitors do not see ${names} until you publish ${unseen.length > 1 ? 'them' : 'it'} too.`;
     // Said once per item, and only when nothing else is to do.
-    const homeless = !before && !list && !unseen.length && site && !site.url && path;
+    const homeless = !before && !list && site && !site.url && path;
     announce({
-      text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`) + hint
+      text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`)
         + (homeless ? ' Feeds and search engines need the public address of the site first.' : ''),
       link: href ? { label: 'View it', href } : undefined,
-      action: list ? { label: 'Add the list to the menu', run: () => go('?tab=Navigation') } : unseen.length ? { label: unseen.length > 1 ? 'Publish these too' : 'Publish it too', run: () => void rest(unseen.map(({ id }) => id)) }
+      action: list ? { label: 'Add the list to the menu', run: () => go('?tab=Navigation') }
         : homeless && can('manageSettings') ? { label: 'Add the address', run: () => go('?tab=Site%20settings') } : undefined,
     });
-  }
-  /** Drafts that this item names, after it went live without them. */
-  async function rest([first, ...others]: string[]) {
-    try {
-      const done = await withApproval('publish', null, (extra) => publishItem(first, undefined, extra, others));
-      if (!done) return;
-      await item.reload();
-      announce(others.length ? `${others.length + 1} more things are published. Visitors see them on “${called}”.` : `Published. Visitors see it on “${called}”.`);
-    } catch (cause) {
-      announce(messageOf(cause));
-    }
   }
   function refuse(cause: unknown) {
     // What it says would be behind the dialog.
@@ -318,6 +304,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const ready = !approval || isReady(approval);
   const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
   const clean = doc.state === 'published' && queue.idle;
+  const schedules = !item.gone && publisher && ready && !clean;
   const main = item.gone ? null
     : publisher && ready ? { label: busy ? (panel?.what === 'confirm' ? 'Publishing…' : 'Checking…') : clean ? 'Published' : doc.live ? 'Publish changes' : 'Publish', run: () => void publish(), off: busy || clean }
     : deciding ? { label: 'Review', run: () => show({ what: 'publish' }), off: false }
@@ -389,7 +376,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.fresh && (
             <Menu variant="ghost" aria-label={`More for this ${one}`} label={<Icon path={MORE} size={18} />}>
               {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">View it on the site</a>}
-              <button type="button" onClick={() => show({ what: 'publish' })}>{publisher ? 'What changed, and scheduling' : 'What changed'}</button>
+              <button type="button" onClick={() => show({ what: 'publish' })}>What changed</button>
               <button type="button" onClick={() => show({ what: 'history' })}>History</button>
               {can('edit') && <button type="button" onClick={() => void duplicate()}>Duplicate</button>}
               {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>New {one}</button>}
@@ -399,6 +386,11 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             </Menu>
           )}
           {main && <Button variant="primary" disabled={main.off} onClick={main.run}>{main.label}</Button>}
+          {schedules && (
+            <Menu variant="primary" aria-label="More ways to publish" title="More ways to publish" disabled={busy} label={<Icon path={EXPAND} />}>
+              <button type="button" onClick={() => void publish(undefined, true)}><Icon path={CALENDAR} /> {plan?.status === 'pending' ? 'Change the time…' : 'Schedule…'}</button>
+            </Menu>
+          )}
         </span>
       </header>
 
@@ -412,13 +404,13 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       {plan?.status === 'pending' && (
         <p class="item-note"><Icon path={CALENDAR} /> Goes live {momentText(plan.publish_at)}{publisher && approval?.status === 'unenrolled' && !approval.required
           ? ', with what you change until then.' : '. An edit stops this.'}{' '}
-          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Change</Button></p>
+          {schedules && <Button variant="ghost" disabled={busy} onClick={() => void publish(undefined, true)}>Change</Button>}</p>
       )}
       {plan?.status === 'stale' && doc.state !== 'published' && (
         <p class="item-note is-warning" role="status">
           {plan.reason ? `It was not approved in time, so it did not go live ${momentText(plan.publish_at)}` : `It was edited, so it will not go live ${momentText(plan.publish_at)}`} as planned.{' '}
           {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>Keep the time</Button>}{' '}
-          {publisher && ready && <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Choose another time</Button>}
+          {schedules && <Button variant="ghost" disabled={busy} onClick={() => void publish(undefined, true)}>Choose another time</Button>}
         </p>
       )}
       {plan?.status === 'failed' && (
@@ -471,7 +463,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </div>
         <aside class="item-side" aria-label="Details">
           <section class="item-facts">
-            <span class={`state ${doc.state}`}>{STATES[doc.state]}</span>
+            <span class={`state ${plan?.status === 'pending' ? 'scheduled' : doc.state}`}>{plan?.status === 'pending' ? 'Scheduled' : STATES[doc.state]}</span>
             <small>
               {doc.live ? `Published ${sinceText(doc.live.published_at)}` : item.fresh ? 'Not saved yet' : `Created ${sinceText(doc.created_at)}`}
               {doc.live && doc.updated_at > doc.live.published_at && ` · edited ${sinceText(doc.updated_at)}`}
@@ -479,12 +471,12 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           </section>
           {beside.map(control)}
           <PublishedOn
-            value={content.seo.published_at} first={doc.live?.first_published_at} form={form}
+            value={content.seo.published_at} first={doc.first_published_at} live={!!doc.live} form={form}
             change={publisher && !readOnly ? (date) => set(PUBLISHED_AT, date) : undefined}
           />
           <AddressField
             collection={collection.id} item={item.id} route={collection.route} slug={content.slug} live={doc.live?.slug} disabled={readOnly}
-            problem={problem(SLUG)} follow={follow && !doc.live}
+            problem={problem(SLUG)} follow={follow && isNew} before={!doc.live && !isNew}
             set={(slug) => {
               setFollow(false);
               set(SLUG, slug);
@@ -516,6 +508,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             if (panel.what !== 'confirm') show(undefined);
             void publish(also);
           }}
+          schedule={() => void publish(undefined, true)}
           refuse={refuse}
           trashed={() => {
             forget(item.id);

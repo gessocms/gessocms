@@ -3,6 +3,7 @@ export const MORE = 'M5 12h.01 M12 12h.01 M19 12h.01';
 export const GRIP = 'M9 6h.01 M15 6h.01 M9 12h.01 M15 12h.01 M9 18h.01 M15 18h.01';
 export const UP = 'M12 19V5 M6 11l6-6 6 6';
 export const DOWN = 'M12 5v14 M6 13l6 6 6-6';
+export const EXPAND = 'M7 10l5 5 5-5';
 export const LEFT = 'M15 5l-7 7 7 7';
 export const RIGHT = 'M9 5l7 7-7 7';
 export const CROSS = 'M6 6l12 12 M18 6L6 18';

@@ -1,4 +1,6 @@
 import { Approval, isReady, type ApprovalState } from './Approval';
+import { AlsoDrafts } from '../collections/AlsoDrafts';
+import { chosenAtFirst, rememberLeft, type NamedDraft } from '../collections/checks';
 import { Schedule } from './Schedule';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page, Node } from '../state/types';
@@ -34,6 +36,8 @@ export function inspectPage(
   found: Finding[] = [],
   /** An item template: every item brings its own title, summary and address. */
   template = false,
+  /** Drafts that can go out in the same step, which says more than a warning. */
+  offered: NamedDraft[] = [],
 ) {
   const live = new Set<string | null>(targets && [targets.current, ...targets.published, ...targets.redirects]);
   const drafts = new Set(targets?.drafts);
@@ -77,6 +81,7 @@ export function inspectPage(
     if (code === 'link_missing') paths.forEach((path) => missingPages.add(path));
     if (code === 'link_draft') paths.forEach((path) => draftPages.add(path));
   }
+  for (const { path } of offered) if (path) draftPages.delete(path === '/' ? path : path.replace(/\/$/, ''));
   const name = metadata.title.trim() || title.trim();
   return [
     ...(template ? [] : [
@@ -118,7 +123,7 @@ export function inspectPage(
       refused &&
         `${refused} ${refused === 1 ? 'embed has a link' : 'embeds have links'} that cannot be shown and will not be published. Use a YouTube, Vimeo, Google Maps or Calendly link.`,
     ]),
-    ...found.filter(({ code }) => !code.startsWith('link_'))
+    ...found.filter(({ code }) => !code.startsWith('link_') && !(code === 'list_drafts' && offered.length))
       .map(({ code, title, message }) => [title, message, ...(code === 'site_links' ? ['Navigation'] : [])]),
     ...(targets?.unsupported ?? []).map(({ host, sources }) => [
       'Old addresses',
@@ -156,8 +161,8 @@ type Props = {
   page: Page;
   review: boolean;
   close: () => void;
-  /** `headers` come with an owner's decision to skip the approval. */
-  publish: (headers?: Record<string, string>) => void;
+  /** `headers` come with an owner's decision to skip the approval, `also` are drafts that go out in the same step. */
+  publish: (headers: Record<string, string> | undefined, also: string[]) => void;
   saved: () => void;
 };
 
@@ -173,6 +178,8 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const [lists, setLists] = useState<Lists | null>();
   const [reading, setReading] = useState('');
   const [found, setFound] = useState<Finding[] | null>();
+  const [drafts, offer] = useState<NamedDraft[]>([]);
+  const [also, choose] = useState<ReadonlySet<string>>(new Set());
   const [retry, refresh] = useState(0);
   const [saving, wait] = useState(false);
   const { mayClose } = useUnsavedInside();
@@ -209,7 +216,6 @@ export function Review({ page, review, close, publish, saved }: Props) {
         .catch(() => null);
       const checked = fetch(path + '/checks', options)
         .then((r) => (r.ok ? r.json() : null))
-        .then((body) => body?.findings ?? null)
         .catch(() => null);
       const items = loadLists(page.id, page.root, c.signal);
       const colors = checkColors(page, c.signal);
@@ -225,13 +231,15 @@ export function Review({ page, review, close, publish, saved }: Props) {
       const result = await lookup;
       const shown = await items;
       const hard = await colors;
-      const findings = await checked;
+      const finished: { findings: Finding[]; drafts?: NamedDraft[] } | null = await checked;
       if (!c.signal.aborted) {
         setApproval(state);
         setTargets(result);
         setLists(shown);
         setReading(hard);
-        setFound(findings);
+        setFound(finished?.findings ?? null);
+        offer(finished?.drafts ?? []);
+        choose(chosenAtFirst(finished?.drafts));
         setData(doc);
       }
     }
@@ -249,9 +257,13 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const template = page.kind === 'item_template';
   const ready = publisher && !!approval && isReady(approval);
   const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
+  const go = (headers?: Record<string, string>) => {
+    rememberLeft(drafts, also);
+    publish(headers, [...also]);
+  };
   const checks = data
     ? openFirst([
-        ...inspectPage(page.root, data, targets, found ?? [], template),
+        ...inspectPage(page.root, data, targets, found ?? [], template, ready ? drafts : []),
         ...only('Readable text', [reading]),
         ...leftovers(page.root, lists),
         ...(found === null ? [['Finished page', 'Could not check the page as visitors will see it.']] : []),
@@ -308,7 +320,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
               }}
               busy={saving}
               wait={wait}
-              publish={publisher ? publish : undefined}
+              publish={publisher ? go : undefined}
             />
           )}
           <ul>
@@ -332,7 +344,8 @@ export function Review({ page, review, close, publish, saved }: Props) {
                 : 'Publishing replaces what visitors see on this page. Other pages stay as they are.'
               : 'Visitors see the live page until an editor or owner publishes this draft.'}
           </p>
-          {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} />}
+          {ready && <AlsoDrafts drafts={drafts} chosen={also} choose={choose} disabled={saving} />}
+          {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} also={also} />}
         </>
       )}
       <footer>
@@ -347,8 +360,18 @@ export function Review({ page, review, close, publish, saved }: Props) {
               </Button>
             )}
             {ready && (
-              <Button variant="primary" disabled={saving || refused} onClick={() => publish()}>
-                {warnings ? 'Publish anyway' : 'Publish now'}
+              <Button disabled={saving || refused} onClick={() => {
+                const later = document.querySelector<HTMLDetailsElement>('.publish-time details');
+                if (!later) return;
+                later.open = true;
+                later.querySelector('input')?.focus();
+              }}>
+                Schedule…
+              </Button>
+            )}
+            {ready && (
+              <Button variant="primary" disabled={saving || refused} onClick={() => go()}>
+                {also.size ? `Publish all ${also.size + 1}` : warnings ? 'Publish anyway' : 'Publish now'}
               </Button>
             )}
           </>

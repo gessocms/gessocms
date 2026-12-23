@@ -51,6 +51,8 @@ pub struct Summary {
     pub published: i64,
     pub changed: i64,
     pub scheduled: i64,
+    /// On the site now, whatever its draft waits for.
+    pub live: i64,
 }
 
 impl Summary {
@@ -66,8 +68,9 @@ macro_rules! summary {
              SELECT count(*) FILTER (WHERE state = 'draft') AS draft,
                     count(*) FILTER (WHERE state = 'published') AS published,
                     count(*) FILTER (WHERE state = 'changed') AS changed,
-                    count(*) FILTER (WHERE state = 'scheduled') AS scheduled
-             FROM (SELECT CASE WHEN id IN planned THEN 'scheduled'
+                    count(*) FILTER (WHERE state = 'scheduled') AS scheduled,
+                    count(published_at) AS live
+             FROM (SELECT published_at, CASE WHEN id IN planned THEN 'scheduled'
                                WHEN published_at IS NULL THEN 'draft'
                                WHEN ",
             $changed,

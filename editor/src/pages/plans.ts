@@ -6,6 +6,8 @@ export interface Plan {
   status: 'pending' | 'failed' | 'stale' | 'published';
   /** Why it did not go out. */
   reason: string | null;
+  /** What the same person planned for the same moment. */
+  with?: { id: string; title: string }[];
 }
 
 export const isAhead = (plan: Plan, now = Date.now()) => Date.parse(plan.publish_at) > now;
@@ -23,4 +25,9 @@ export function localInput(at: string): string {
   const time = new Date(at);
   time.setMinutes(time.getMinutes() - time.getTimezoneOffset());
   return Number.isNaN(time.getTime()) ? '' : time.toISOString().slice(0, 16);
+}
+
+/** Tomorrow morning, a time to begin with. */
+export function tomorrow(now = new Date()): string {
+  return localInput(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9).toISOString());
 }

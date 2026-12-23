@@ -46,11 +46,12 @@ export async function postPublish(
   post: typeof fetch,
   revision?: number,
   extra?: Record<string, string>,
+  also?: string[],
 ): Promise<Outcome & { at: number }> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
     headers: { ...headers(cookie), ...extra },
-    ...(revision !== undefined && { body: JSON.stringify({ revision }) }),
+    ...((revision !== undefined || also?.length) && { body: JSON.stringify({ revision, with: also?.length ? also : undefined }) }),
   });
   if (res.status === 409) {
     const body: unknown = await res.clone().json().catch(() => null);

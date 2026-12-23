@@ -1,12 +1,8 @@
-import { useId, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
-import type { Checks, Finding } from './checks';
-
-/** Said by the list of drafts, in better words. */
-const LISTED = ['reference_draft', 'template_draft'];
-
-export const chosenAtFirst = (checks: Checks | undefined | null) => new Set(checks?.drafts.map((draft) => draft.id));
+import { AlsoDrafts } from './AlsoDrafts';
+import { chosenAtFirst, LISTED, rememberLeft, type Checks, type Finding } from './checks';
 
 function List({ rows, reveal }: { rows: Finding[]; reveal?: (field: string) => void }) {
   return (
@@ -33,7 +29,6 @@ export function Look({ id, checks, chosen, choose, reveal, blocking = true }: {
   /** Whether to say what keeps it from being published. */
   blocking?: boolean;
 }) {
-  const heading = useId();
   const { drafts, findings } = checks;
   const listed = drafts.length > 0 && choose;
   const stops = blocking ? findings.filter((f) => f.level === 'stop') : [];
@@ -48,25 +43,7 @@ export function Look({ id, checks, chosen, choose, reveal, blocking = true }: {
           <List rows={stops} reveal={reveal} />
         </section>
       )}
-      {listed && (
-        <fieldset class="named-drafts" aria-describedby={heading}>
-          <legend>Publish these too</legend>
-          <p id={heading}>{drafts.length === 1 ? 'This is still a draft. Visitors do not see it yet.' : 'These are still drafts. Visitors do not see them yet.'}</p>
-          <div>
-            {drafts.map((draft) => (
-              <label key={draft.id}>
-                <input type="checkbox" checked={chosen.has(draft.id)} onChange={(event) => {
-                  const next = new Set(chosen);
-                  if (event.currentTarget.checked) next.add(draft.id);
-                  else next.delete(draft.id);
-                  choose(next);
-                }} />
-                <span>{draft.title}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
+      {listed && <AlsoDrafts drafts={drafts} chosen={chosen} choose={choose} />}
       {serious.length + minor.length > 0 ? (
         <section class="item-findings">
           <h3>{serious.length ? 'Worth a look' : 'Good to know'}</h3>
@@ -91,7 +68,7 @@ export function BeforePublishing({ id, one, checks, live, busy, publish, reveal,
   reveal: (field: string) => void;
   close: () => void;
 }) {
-  const [chosen, choose] = useState<Set<string>>(() => chosenAtFirst(checks));
+  const [chosen, choose] = useState(() => chosenAtFirst(checks.drafts));
   const stopped = checks.findings.some((f) => f.level === 'stop');
   const go = live ? 'Publish changes' : 'Publish';
   return (
@@ -103,7 +80,10 @@ export function BeforePublishing({ id, one, checks, live, busy, publish, reveal,
       }} />
       <div class="confirm-actions">
         <Button disabled={busy} onClick={close}>Keep editing</Button>
-        <Button variant="primary" disabled={busy || stopped} onClick={() => publish([...chosen])}>
+        <Button variant="primary" disabled={busy || stopped} onClick={() => {
+          rememberLeft(checks.drafts, chosen);
+          publish([...chosen]);
+        }}>
           {busy ? 'Publishing…' : chosen.size ? `Publish all ${chosen.size + 1}` : go}
         </Button>
       </div>
