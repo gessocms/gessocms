@@ -1,4 +1,5 @@
 /** Calls for collections and items. */
+export { collectionsChanged, onCollections } from './changed';
 import { request } from '../api/request';
 import type { Choice, Collection, Data, Field, FieldOptions, FieldType, ItemDoc, Kit, Row, Settings, Value } from './model';
 import type { MediaItem } from '../media/api';
@@ -8,14 +9,6 @@ const at = encodeURIComponent;
 const post = <T>(path: string, body: unknown = {}, headers?: Extra) => request<T>(path, { method: 'POST', body, headers });
 const patch = <T>(path: string, body: unknown, headers?: Extra) => request<T>(path, { method: 'PATCH', body, headers });
 const remove = (path: string, headers?: Extra) => request<void>(path, { method: 'DELETE', headers });
-
-/** Tell the navigation and other screens that collections came, went or changed their names. */
-const CHANGED = 'gesso:collections';
-export const collectionsChanged = () => dispatchEvent(new Event(CHANGED));
-export function onCollections(follow: () => void): () => void {
-  addEventListener(CHANGED, follow);
-  return () => removeEventListener(CHANGED, follow);
-}
 
 export const listCollections = (site: string, signal?: AbortSignal) =>
   request<{ collections: Collection[] }>(`/sites/${at(site)}/collections`, { signal }).then((r) => r.collections);

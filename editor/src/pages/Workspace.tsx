@@ -6,7 +6,7 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import type { SiteTools } from './Library';
 import { can } from '../state/role';
-import { collectionsChanged } from '../collections/api';
+import { collectionsChanged } from '../collections/changed';
 import { follow } from '../ui/route';
 import { SETTINGS_TABS } from './settingsTabs';
 
