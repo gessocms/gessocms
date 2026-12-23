@@ -217,6 +217,21 @@ item pages. The load of the machine differed between the runs: in a run beside
 | one author | 1.51 s | 0.74 s | 1.09 s |
 | no change | 0.19 s | 0.14 s | 0.17 s |
 
+### A site that moved here
+
+The export of the next section, with 2,000 posts and as many old addresses that
+lead to the new ones. Every old address is a file. Before 23 Dec 2026 all of
+them were written again at each publish. Same laptop, release build.
+
+| | before | after |
+| --- | ---: | ---: |
+| publish one post, once the server has done it before | 0.95 to 1.1 s | 0.18 s |
+| the first post after a full build | 2.5 s | 0.9 s |
+
+With 22 KB of text in each post (44 MB in all), the largest memory footprint of
+a server that builds the whole site was 407 MB when it read all items at once,
+and is 155 MB now that it reads them in parts.
+
 ## Moving a large site in
 
 A generated WordPress export with 2,000 posts, 20 pages, 60 tags, 20
