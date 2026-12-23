@@ -13,6 +13,7 @@
 .page-review details + ul { margin-top: 0; }
 .page-review details + ul > li:first-child { border-top: 0; padding-top: 0; }
 .page-review li span { color: #206341; background: #eff8f1; font-size: var(--text-caption); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+.page-review li a { color: inherit; }
 .page-review li .attention { background: #fff4df; color: #80500e; }
 .page-review footer {
   display: flex; gap: 8px; flex-wrap: wrap; align-items: center; position: sticky; bottom: 0; background: var(--surface);

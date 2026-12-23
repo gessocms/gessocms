@@ -50,3 +50,4 @@
 }
 .item-review .editorial-review, .item-review .publish-time { margin: 0; padding-block: 12px; border-bottom: 0; }
 .collections .item-review .publish-time { margin-top: 0; }
+.item-review .review-more { margin: 0; padding-block: 12px; border-block: 1px solid var(--line); border-bottom: 0; }
