@@ -14,7 +14,7 @@ test('the ring hears that something happened, and never what was typed', { timeo
   await app.open('/healthz');
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
-  const { setup, status, refused, entered, enrol, calm, errors } = await ringJourney(browser, BIN);
+  const { setup, status, refused, entered, enrol, calm, reset, errors } = await ringJourney(browser, BIN);
 
   // Setup: no site, so no shape. One pulse for each letter of the name and the email, none for the password.
   expect(setup[0]).toEqual(['start', { intro: true, secret: false }]);
@@ -54,5 +54,7 @@ test('the ring hears that something happened, and never what was typed', { timeo
   expect(calm.lines).toBe(112);
   expect(calm.requests.filter((path) => path.endsWith('/ring.js'))).toEqual([]);
   expect(calm.pictureAfter).toBe(0);
+  // A reset link leads to its own account, also when somebody else is signed in on this browser.
+  expect(reset).toEqual({ email: true, workspace: 0, leaving: 0, told: 0, user: null });
   expect(errors).toEqual([]);
 });

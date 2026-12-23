@@ -192,6 +192,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             setError('');
             setPassword('');
             if (as) setEmail(as);
+            // The session that was here has ended. Its workspace may not open for a moment.
+            if (as !== undefined) setStatus((now) => now && { ...now, user: null });
             void refresh();
           }} />
         ) : (

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, OtherAccount, passwordLogin, recoverAccount } from './api';
+import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, OtherAccount, passwordLogin, recoverAccount, endSession } from './api';
 
 const user = { id: 'u1', name: 'Ann', role: 'editor' };
 
@@ -109,6 +109,21 @@ describe('password access', () => {
     expect(post).toHaveBeenLastCalledWith('/api/auth/password/login', expect.objectContaining({
       body: JSON.stringify({ email: 'ann@example.test', password: 'a test password', code: '123456' }),
     }));
+  });
+
+  it('ends a session, also when there is none, and says when it could not', async () => {
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
+    const post = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', post);
+    await endSession();
+    expect(post).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ 'x-csrf-token': 'test' }),
+    }));
+    await endSession();
+    await expect(endSession()).rejects.toThrow('503');
   });
 
   it('requires a replacement key after recovery', async () => {

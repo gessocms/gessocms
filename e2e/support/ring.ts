@@ -35,6 +35,7 @@ export interface Journey {
   /** What the picture heard up to the screen that asks a member to set up two-step sign-in. */
   enrol: Heard;
   calm: { requests: string[]; lines: number; pictureAfter: number };
+  reset: { email: boolean; workspace: number; leaving: number; told: number; user: unknown };
   errors: string[];
 }
 
@@ -157,7 +158,30 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     await third.keyboard.press('Enter');
     await third.locator('.dashboard h1').waitFor();
     const pictureAfter = await third.locator('.signin').count();
-    return { setup, status, refused, entered, enrol, calm: { requests, lines, pictureAfter }, errors };
+
+    // The owner opens the reset link of somebody else in the same browser.
+    const link = await second.evaluate(async () => {
+      const headers = { 'content-type': 'application/json', 'x-csrf-token': /gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '' };
+      const { users }: { users: { id: string; email: string; role: string }[] } = await (await fetch('/api/auth/users')).json();
+      const { id, email } = users.find((user) => user.role !== 'owner')!;
+      const made = await fetch(`/api/auth/users/${id}/reset`, { method: 'POST', headers, body: '{"removeTwoFactor":true}' });
+      return { email, token: ((await made.json()) as { token: string }).token };
+    });
+    await second.goto('about:blank');
+    await second.goto(`${base}/editor/?reset#${link.token}`);
+    await second.getByLabel('New password', { exact: true }).fill(password);
+    await second.getByLabel('Confirm password').fill(password);
+    await second.getByLabel('Confirm password').press('Enter');
+    await second.getByRole('button', { name: 'Continue to sign in' }).click();
+    await second.getByRole('heading', { name: 'Welcome back' }).waitFor();
+    const reset = {
+      email: (await second.getByLabel('Email').inputValue()) === link.email,
+      workspace: await second.locator('.dashboard').count(),
+      leaving: await second.locator('.signin.leaving').count(),
+      told: (await heard(second)).filter(([event]) => event === 'done').length,
+      user: await second.evaluate(async () => (await (await fetch('/api/auth/status')).json()).user),
+    };
+    return { setup, status, refused, entered, enrol, calm: { requests, lines, pictureAfter }, reset, errors };
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     const gone = new Promise((done) => server.once('exit', done));

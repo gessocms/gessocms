@@ -56,6 +56,16 @@ export async function call<T>(path: string, body?: unknown, guard?: (v: unknown)
 
 export const fetchStatus = (): Promise<Status> => call('/status', undefined, isStatus);
 
+/** Ends the session of this browser, if there is one. */
+export async function endSession(): Promise<void> {
+  const res = await fetch('/api/auth/logout', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
+    body: '{}',
+  });
+  if (!res.ok && res.status !== 401) throw new Error(String(res.status));
+}
+
 /** `begin` is the name (and invite token). */
 export async function register(kind: 'setup' | 'invite', begin: object): Promise<void> {
   await completeRegistration(await call(`/${kind}/begin`, begin), kind, begin);
