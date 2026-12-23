@@ -110,13 +110,20 @@ fn check_value(f: &Spec<'_>, value: Option<&Value>, at: &str, all: bool, out: &m
     }
 }
 
+/// Whether stored rich text shows something that is no words: a picture, a
+/// film, a recording or what another site plays.
+fn shows_media(html: &str) -> bool {
+    ["<img", "<video", "<audio", "<iframe", "data-embed"]
+        .iter()
+        .any(|part| html.contains(part))
+}
+
 /// Whether `value` says nothing. `false` and 0 are answers.
 pub fn is_empty(ty: FieldType, value: &Value) -> bool {
     match value {
         Value::Null => true,
         Value::String(s) if ty == FieldType::RichText => {
-            let shows = ["<img", "<hr", "data-embed", "<iframe"];
-            !shows.iter().any(|tag| s.contains(tag)) && plain_text(s).trim().is_empty()
+            !shows_media(s) && !s.contains("<hr") && plain_text(s).trim().is_empty()
         }
         Value::String(s) if ty != FieldType::Json => s.trim().is_empty(),
         Value::Array(a) if ty != FieldType::Json => a.is_empty(),
@@ -592,7 +599,7 @@ fn convert_spec(from: &Spec<'_>, to: &Spec<'_>, value: &Value) -> Converted {
             };
             Converted {
                 value: Some(lines.collect::<Vec<_>>().join(glue).into()),
-                lost: text.contains("<img") || text.contains("<a ") || text.contains("data-embed"),
+                lost: shows_media(text) || text.contains("<a "),
             }
         }
         (T::Text, T::Number) => match trimmed.parse::<f64>() {
@@ -1119,6 +1126,20 @@ mod tests {
                 (T::LongText, json!({})),
                 json!("<p>a</p><p>b<img src=\"x\"></p>"),
                 json!("a\n\nb"),
+                true,
+            ),
+            (
+                (T::RichText, json!({})),
+                (T::LongText, json!({})),
+                json!("<figure><video src=\"x\" controls></video></figure>"),
+                json!(""),
+                true,
+            ),
+            (
+                (T::RichText, json!({})),
+                (T::Text, json!({})),
+                json!("<p>a</p><figure><audio src=\"x\" controls></audio></figure>"),
+                json!("a"),
                 true,
             ),
             (

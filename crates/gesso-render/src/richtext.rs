@@ -1828,6 +1828,72 @@ mod tests {
         out
     }
 
+    /// Whatever rich text may hold has a side: it only shows words, or it shows
+    /// something without them. A text with only that is not an empty one.
+    #[test]
+    fn what_shows_without_words_counts_as_content() {
+        use gesso_core::content::{value, FieldType};
+        let id = "a".repeat(64);
+        let alone = [
+            ("hr", "<hr>".to_owned()),
+            ("img", format!("<img src=\"/media/{id}.png\" alt=\"\">")),
+            ("video", format!("<video src=\"/media/{id}.mp4\"></video>")),
+            ("audio", format!("<audio src=\"/media/{id}.mp3\"></audio>")),
+            (
+                "figure",
+                "<figure data-embed=\"https://vimeo.com/76979871\"></figure>".to_owned(),
+            ),
+        ];
+        let words = [
+            "a",
+            "b",
+            "blockquote",
+            "br",
+            "code",
+            "em",
+            "figcaption",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "i",
+            "li",
+            "mark",
+            "ol",
+            "p",
+            "pre",
+            "s",
+            "strong",
+            "sub",
+            "sup",
+            "table",
+            "tbody",
+            "td",
+            "th",
+            "thead",
+            "tr",
+            "u",
+            "ul",
+        ];
+        for tag in allowlist().elements.keys() {
+            let shown = alone.iter().find(|(name, _)| name == tag);
+            assert!(
+                shown.is_some() || words.contains(tag),
+                "say whether <{tag}> shows something without words"
+            );
+        }
+        for (tag, html) in alone {
+            let kept = clean(&html);
+            assert!(kept.contains(tag), "{kept}");
+            assert!(
+                !value::is_empty(FieldType::RichText, &kept.clone().into()),
+                "{kept}"
+            );
+        }
+        assert!(value::is_empty(FieldType::RichText, &"<p><br></p>".into()));
+    }
+
     #[test]
     fn only_the_exact_address_of_a_library_file_is_one() {
         for ext in ["mp4", "mp3", "pdf", "png"] {

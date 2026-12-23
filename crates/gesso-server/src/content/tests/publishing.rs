@@ -299,6 +299,42 @@ async fn an_address_with_markup_behind_it_reaches_nobody() {
     }
 }
 
+/// A post can be a film or a recording and nothing else.
+#[tokio::test]
+async fn a_text_that_is_only_a_film_is_content() {
+    let desk = Desk::new().await;
+    let fields = json!([{ "name": "Body", "type": "richtext", "required": true }]);
+    let posts = desk.collection("Posts", fields).await;
+    let path = format!("/collections/{posts}");
+    let route = json!({ "route": "blog" });
+    desk.owner.patch(&path, route).await.expect(200);
+    for (id, tag, ext) in [("ab", "video", "mp4"), ("cd", "audio", "mp3")] {
+        let file = id.repeat(32);
+        sqlx::query(
+            "INSERT INTO media (id, kind, mime, ext, bytes, width, height, original_name, created_at)
+             VALUES (?1, ?2, ?2 || '/' || ?3, ?3, 1, 0, 0, 'one', 0)",
+        )
+        .bind(&file)
+        .bind(tag)
+        .bind(ext)
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+        let src = format!("/media/{file}.{ext}");
+        let body = format!("<figure><{tag} src=\"{src}\"></{tag}></figure>");
+        // Publishing refuses an item with a required field that says nothing.
+        let data = json!({ "title": tag, "body": body });
+        assert_eq!(desk.live(&posts, data).await["state"], "published");
+        let page = desk.app.state.public_dir.join("blog").join(tag);
+        let page = std::fs::read_to_string(page.join("index.html")).unwrap();
+        assert!(page.contains(&format!("<{tag} ")), "{page}");
+    }
+    let body = desk.field_id(&posts, "body").await;
+    let plain = json!({ "type": "longtext" });
+    let refused = desk.owner.patch(&format!("/fields/{body}"), plain).await;
+    assert_eq!(refused.expect(409).json()["conversion"]["lost"], 2);
+}
+
 /// What is due goes live before anybody is told. When telling fails, the site
 /// shows it all the same, and is not built again each time it is tried.
 #[tokio::test]
