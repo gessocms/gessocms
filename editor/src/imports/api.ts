@@ -1,3 +1,4 @@
+import type { Checks } from '../collections/checks';
 import { request, RequestError } from '../api/request';
 import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';
@@ -210,7 +211,11 @@ export const fetchAgain = (id: string) => request<Job>(of(id) + '/files', { meth
 /** Put online what was public at the old site, and plan what was planned there. */
 export const publishRest = (id: string) => request<Job>(of(id) + '/publish', { method: 'POST' });
 
-export const publishPage = (id: string) => request<unknown>(`/pages/${encodeURIComponent(id)}/publish`, { method: 'POST' });
+const page = (id: string) => `/pages/${encodeURIComponent(id)}`;
+/** The drafts that visitors would miss when this page goes live. */
+export const draftsOf = async (id: string) => (await request<Checks>(page(id) + '/checks')).drafts;
+export const publishPage = (id: string, also: string[]) =>
+  request<unknown>(page(id) + '/publish', { method: 'POST', body: { with: also } });
 
 /** People have worked with what the import made, so it stays. */
 export class UndoBlocked extends Error {

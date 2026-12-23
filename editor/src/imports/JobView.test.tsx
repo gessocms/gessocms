@@ -16,15 +16,18 @@ const entry = { seq: 1, step: 'page', title: 'About', source: 'about', outcome: 
 
 let box: HTMLElement;
 let calls: string[];
+let bodies: unknown[];
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done)); });
 const button = (name: string, from: ParentNode = document) =>
   [...from.querySelectorAll('button')].find((b) => b.textContent === name);
 
 async function show(now: Job, answers: Record<string, [number, unknown]> = {}) {
   calls = [];
+  bodies = [];
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     const call = `${init?.method ?? 'GET'} ${url.replace('/api/editor/imports/j1', '').replace(/\?.*/, '')}`;
     calls.push(call);
+    if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body));
     const [status, body] = answers[call] ?? (call.endsWith('/report') ? [200, report]
       : call.endsWith('/entries') ? [200, { total: 1, next: null, entries: [entry] }] : [200, now]);
     return Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -106,6 +109,29 @@ it('says what visitors do not find yet, and publishes it', async () => {
   await settle();
   expect(calls).toContain(publish);
   expect(calls.filter((call) => call === 'GET ').length).toBe(asked + 1);
+});
+
+it('asks about the drafts that a page leads on to', async () => {
+  vi.stubGlobal('__gesso', { permissions: ['edit', 'publish', 'manageSchema'] });
+  const items: Progress = { ...page, step: 'item', total: 9, done: 9, published: 9 };
+  const next = { needs_address: false, drafts: 0, needs_approval: false, planned: 0, has_menu: true, hidden: [{ id: 'h1', title: 'Home', path: '' }] };
+  const blog = { id: 'b1', title: 'Blog', kind: 'page', path: '/blog/', suggested: true };
+  const other = { id: 'p9', title: 'Prices', kind: 'page', path: '/prices/', suggested: false };
+  const publish = 'POST /api/editor/pages/h1/publish';
+  await show(job({ progress: [items], next }), {
+    'GET /api/editor/pages/h1/checks': [200, { path: '/', findings: [], drafts: [blog, other] }],
+    [publish]: [200, { publishedAt: 1, changed: true }],
+  });
+  await act(() => button('Publish it', box)!.click());
+  await settle();
+  expect(calls).not.toContain(publish);
+  const dialog = document.querySelector('dialog')!;
+  expect(dialog.textContent).toContain('Publish the start page?');
+  expect([...dialog.querySelectorAll('input')].map((input) => input.checked)).toEqual([true, false]);
+  await act(() => button('Publish all 2', dialog)!.click());
+  await settle();
+  expect(calls).toContain(publish);
+  expect(bodies.at(-1)).toEqual({ with: ['b1'] });
 });
 
 it('says who can do the rest', async () => {

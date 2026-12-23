@@ -2,14 +2,34 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { AddressPrompt } from '../pages/Address';
+import { AlsoDrafts } from '../collections/AlsoDrafts';
+import { chosenAtFirst, rememberLeft, type NamedDraft } from '../collections/checks';
 import { can } from '../state/role';
-import { Button } from '../ui/controls';
+import { Button, Dialog } from '../ui/controls';
 import { follow } from '../ui/route';
-import { fetchAgain, getJob, publishPage, publishRest, type Job, type Report } from './api';
+import { draftsOf, fetchAgain, getJob, publishPage, publishRest, type Job, type Report } from './api';
 import { count, linkTo, listOf, oldAddress } from './logic';
 
 function Row({ title, children, action }: { title: string; children: ComponentChildren; action?: ComponentChildren }) {
   return <li><div><h3>{title}</h3><p>{children}</p></div>{action}</li>;
+}
+
+type Hidden = NonNullable<Job['next']>['hidden'][number];
+const named = ({ path }: Hidden) => (path ? `the page /${path}/` : 'the start page');
+
+/** The page leads on to other drafts, so they can go out in the same step. */
+function Together({ page, drafts, publish, close }: { page: Hidden; drafts: NamedDraft[]; publish: (also: string[]) => void; close: () => void }) {
+  const [also, choose] = useState<ReadonlySet<string>>(() => chosenAtFirst(drafts));
+  return <Dialog title={`Publish ${named(page)}?`} onDismiss={close}>
+    <AlsoDrafts drafts={drafts} chosen={also} choose={choose} />
+    <div class="confirm-actions">
+      <Button onClick={close}>Cancel</Button>
+      <Button variant="primary" onClick={() => {
+        rememberLeft(drafts, also);
+        publish([...also]);
+      }}>{also.size ? `Publish all ${also.size + 1}` : 'Publish'}</Button>
+    </div>
+  </Dialog>;
 }
 
 /** What is still to do for a site that is as good as the old one, each with the button that does it. */
@@ -17,6 +37,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [address, keep] = useState('');
+  const [asking, ask] = useState<{ page: Hidden; drafts: NamedDraft[] }>();
   const { next } = job;
   if (!next) return null;
   async function act(action: (id: string) => Promise<Job>) {
@@ -30,6 +51,18 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
       fail(messageOf(cause));
     }
     wait(false);
+  }
+  const goLive = (page: Hidden, also: string[] = []) => act(async (id) => {
+    await publishPage(page.id, also);
+    return getJob(id);
+  });
+  async function look(page: Hidden) {
+    wait(true);
+    // Without an answer the page can still go live. The next steps name what is hidden then.
+    const drafts = await draftsOf(page.id).catch(() => []);
+    if (!chosenAtFirst(drafts).size) return goLive(page);
+    wait(false);
+    ask({ page, drafts });
   }
   const files = job.progress.find((p) => p.step === 'file')?.failed ?? 0;
   const { menu } = report;
@@ -49,11 +82,8 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
   }
   for (const page of next.hidden) {
     const may = can('publish') && !next.needs_approval;
-    steps.push(<Row key={page.id} title={page.path ? `Publish the page /${page.path}/` : 'Publish the start page'}
-      action={may ? <Button disabled={busy} onClick={() => void act(async (id) => {
-        await publishPage(page.id);
-        return getJob(id);
-      })}>Publish it</Button> : undefined}>
+    steps.push(<Row key={page.id} title={`Publish ${named(page)}`}
+      action={may ? <Button disabled={busy} onClick={() => void look(page)}>Publish it</Button> : undefined}>
       <a href={linkTo('page', page.id)}>{page.title || 'Untitled'}</a> is a draft of this site, so {page.path ? 'visitors find no list of what is online now' : 'visitors have nothing to start from'}.
       {!may && ` ${next.needs_approval ? 'This site asks for approval first, so send it for review.' : 'Ask somebody who may publish.'}`}
     </Row>);
@@ -85,5 +115,9 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     <h2 id="import-next">What to do next</h2>
     {error && <p role="alert">{error}</p>}
     <ol class="import-next">{steps}</ol>
+    {asking && <Together {...asking} close={() => ask(undefined)} publish={(also) => {
+      ask(undefined);
+      void goLive(asking.page, also);
+    }} />}
   </section>;
 }
