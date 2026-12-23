@@ -15,7 +15,7 @@ mod trace;
 pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
-pub(crate) use heavy::Turn;
+pub(crate) use heavy::{Download, Turn};
 pub(crate) use listen::{listen, serve};
 pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};

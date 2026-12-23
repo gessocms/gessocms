@@ -9,7 +9,7 @@ use super::{ApiError, AppState};
 use crate::auth::AuthUser;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -20,6 +20,22 @@ pub(crate) struct Heavy {
     all: Arc<Semaphore>,
     /// Only people who have a request running or waiting.
     people: Mutex<HashMap<String, Weak<Semaphore>>>,
+    /// People who are downloading the whole site.
+    downloads: Arc<Mutex<HashSet<String>>>,
+}
+
+/// Held as long as a download of the whole site goes on, which is up to the
+/// other end. So it is not in the line: the next one of that person is refused.
+pub(crate) struct Download {
+    all: Arc<Mutex<HashSet<String>>>,
+    user: String,
+}
+
+impl Drop for Download {
+    fn drop(&mut self) {
+        let mut all = self.all.lock().unwrap_or_else(PoisonError::into_inner);
+        all.remove(&self.user);
+    }
 }
 
 impl Default for Heavy {
@@ -27,6 +43,7 @@ impl Default for Heavy {
         Self {
             all: Arc::new(Semaphore::new(TOGETHER)),
             people: Mutex::default(),
+            downloads: Arc::default(),
         }
     }
 }
@@ -57,6 +74,17 @@ impl Heavy {
             _own: own,
             _all: Arc::clone(&self.all).acquire_owned().await.ok(),
         }
+    }
+}
+
+impl Heavy {
+    /// `None` while `user` has another one.
+    pub(crate) fn download(&self, user: &str) -> Option<Download> {
+        let mut all = (self.downloads.lock()).unwrap_or_else(PoisonError::into_inner);
+        all.insert(user.to_owned()).then(|| Download {
+            all: Arc::clone(&self.downloads),
+            user: user.to_owned(),
+        })
     }
 }
 

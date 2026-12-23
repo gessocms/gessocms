@@ -613,12 +613,17 @@ async fn a_large_site_downloads_as_a_stream() {
         let path = live.public().join(format!("media/{n}.jpg"));
         fs::File::create(path).unwrap().set_len(20_000_000).unwrap();
     }
-    let req = Request::get("/api/editor/export.zip")
-        .header(header::COOKIE, &live.owner)
-        .body(Body::empty())
-        .unwrap();
-    let res = live.env.app.clone().oneshot(req).await.unwrap();
+    let download = async || {
+        let req = Request::get("/api/editor/export.zip")
+            .header(header::COOKIE, &live.owner)
+            .body(Body::empty())
+            .unwrap();
+        live.env.app.clone().oneshot(req).await.unwrap()
+    };
+    let res = download().await;
     assert_eq!(res.status(), StatusCode::OK);
+    let second = download().await.status();
+    assert_eq!(second, StatusCode::TOO_MANY_REQUESTS, "one at a time");
     // Publishing goes on while someone is downloading.
     published::unpublish_page(&live.env.pool, &live.f.about_id)
         .await
@@ -628,6 +633,8 @@ async fn a_large_site_downloads_as_a_stream() {
 
     let path = live.tmp.path().join("site.zip");
     let (total, largest) = save_sparse(res.into_body(), &path).await;
+    let next = download().await;
+    assert_eq!(next.status(), StatusCode::OK, "the first one is finished");
     assert!(total > 220_000_000, "{total}");
     assert!(
         largest < 1_000_000,
