@@ -105,6 +105,8 @@ export function bootCanvas(
     as: 'text' | 'rich' | 'raw';
     /** What to say when the element takes no space, or '' to leave it alone. */
     hollow: string;
+    /** Its children stand side by side. */
+    columns?: boolean;
     children: View[];
   };
 
@@ -217,7 +219,7 @@ export function bootCanvas(
 
   function draw(node: CanvasNode, place: Place, seen: Set<string>): View | null {
     const { kind, props, binding } = node;
-    const v = el(node.id, 'div', { kind });
+    const v = el(node.id, 'div', { kind, columns: inColumns(node.style) });
     const isList = kind === 'collection-list';
     const parts = rec(binding?.props) ?? {};
     const field = str(binding?.field);
@@ -367,20 +369,32 @@ export function bootCanvas(
     return text ? [{ ...group(key, [], { 'data-region': 'extension' }), text, as: 'raw' }] : [];
   }
 
-  function afterHeading(views: View[], extra: View[]): boolean {
-    return views.some((v, i) => {
-      if (v.kind === 'heading') views.splice(i + 1, 0, ...extra);
-      return v.kind === 'heading' || afterHeading(v.children, extra);
-    });
+  /** Whether the children of a node stand side by side on a wide screen. */
+  function inColumns(style: Fields): boolean {
+    const is = (prop: string) => str(style[prop] ?? style[prop.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())]).trim().toLowerCase();
+    const display = is('display');
+    if (display === 'flex') return !is('flex-direction').startsWith('column');
+    return display === 'grid' && !['', '1fr', 'none'].includes(is('grid-template-columns'));
+  }
+
+  /** Put plugin output under the first heading, or under the outermost row around it: `heading_place` in gesso-render. */
+  function belowHeading(views: View[], extra: View[]): boolean {
+    for (const [i, v] of views.entries()) {
+      if (v.kind === 'collection-list' || (v.kind !== 'heading' && !belowHeading(v.children, v.columns ? [] : extra))) continue;
+      if (v.kind === 'heading' || v.columns) views.splice(i + 1, 0, ...extra);
+      return true;
+    }
+    return false;
   }
 
   function render(): void {
     const body = tree ? drawPage(tree) : null;
     // Plugin output stands around and in the page, not around the site.
-    if (body) afterHeading([body], drawExtra('afterHeading'));
+    const own = body ? [body] : [];
+    belowHeading(own, drawExtra('afterHeading'));
     const root = group('root', [
       ...(site?.before.flatMap(drawRegion) ?? []),
-      ...(body ? [...drawExtra('start'), body, ...drawExtra('end')] : []),
+      ...(body ? [...drawExtra('start'), ...own, ...drawExtra('end')] : []),
       ...(site?.after.flatMap(drawRegion) ?? []),
     ]);
     if (site?.root) root.style = Object.entries(site.root).map(([k, v]) => [k, str(v)]);

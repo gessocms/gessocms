@@ -412,9 +412,10 @@ done
 # the way gesso-render publishes it, rich text with its styles included, and
 # carries its own style and script. It also marks what is bound, hidden or
 # repeated, has the button that opens the menu of fields, and keeps the text
-# that is being written in step with the undo history of the page.
+# that is being written in step with the undo history of the page. What plugins
+# write stands where visitors get it, below a row that holds the first heading.
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-12288}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-12544}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

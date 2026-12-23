@@ -285,7 +285,7 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   await addGuide(page, site);
 }
 
-/** What plugins write into pages, and a page long enough for all of it. */
+/** What plugins write into pages, and two pages long enough for all of it. */
 const PLUGINS = {
   'home-link': {},
   'reading-time': {},
@@ -294,16 +294,24 @@ const PLUGINS = {
 };
 
 async function addGuide(page: Page, site: string): Promise<void> {
-  const { id } = await call<{ id: string }>(page, 'POST', '/api/editor/pages', { title: 'Guide', slug: 'guide' });
-  const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${id}`);
   const node = (n: number, kind: string, props: Json, children: Block[] = [], style = {}): Block =>
     ({ id: String(900 + n).padStart(26, '0'), kind, props, style, children });
   const guide = node(0, 'section', {}, [
     ...['Finding us', 'By train', 'By car'].map((text, i) => node(i + 1, 'heading', { level: i ? 2 : 1, text })),
     node(4, 'text', { text: 'Two minutes from the station.' }),
   ], { padding: '40px var(--site-gutter)' });
-  const patch = [...root.children.map((c) => ({ op: 'remove', id: c.id })), { op: 'insert', parent: root.id, index: 0, node: guide }];
-  await call(page, 'POST', `${site}/pages/${id}/changes`, { keep: true, patch });
+  // The first heading beside something else: what plugins write goes under both.
+  const beside = node(10, 'section', {}, [
+    node(11, 'container', {}, [node(12, 'heading', { level: 1, text: 'Opening hours' }), node(13, 'text', { text: 'Every day but Monday.' })], { flex: '1' }),
+    node(14, 'text', { text: 'Call before you come.' }, [], { flex: '1' }),
+  ], { display: 'flex', gap: '32px', padding: '40px var(--site-gutter)', 'mobile:flex-direction': 'column' });
+  const hours = node(15, 'section', {}, [beside, node(16, 'heading', { level: 2, text: 'In summer' }), node(17, 'heading', { level: 2, text: 'In winter' })]);
+  for (const [title, own] of [['Guide', guide], ['Hours', hours]] as const) {
+    const { id } = await call<{ id: string }>(page, 'POST', '/api/editor/pages', { title, slug: title.toLowerCase() });
+    const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${id}`);
+    const patch = [...root.children.map((c) => ({ op: 'remove', id: c.id })), { op: 'insert', parent: root.id, index: 0, node: own }];
+    await call(page, 'POST', `${site}/pages/${id}/changes`, { keep: true, patch });
+  }
   for (const [plugin, config] of Object.entries(PLUGINS)) {
     await call(page, 'POST', `${site}/extensions/${plugin}/install`);
     await call(page, 'PUT', `${site}/extensions/${plugin}/config`, { config });
@@ -542,8 +550,8 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
     // It starts with a layout made from the fields.
     await canvas.getByRole('heading', { name: 'Beta' }).waitFor();
-    await editor.getByLabel('Show', { exact: true }).fill('1');
-    await editor.getByLabel('Show', { exact: true }).press('Tab');
+    await editor.getByLabel('Number of items').fill('1');
+    await editor.getByLabel('Number of items').press('Tab');
     await canvas.getByRole('heading', { name: 'Beta' }).waitFor({ state: 'detached' });
     // A script is faster than the message from the canvas and the redraw, so wait for the panel each time.
     const selected = (kind: RegExp) => editor.locator('.d-kind', { hasText: kind }).waitFor();

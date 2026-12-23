@@ -95,6 +95,60 @@ fn html_extensions_are_csp_safe() {
     assert!(html.contains("<script type=\"application/ld+json\">"));
 }
 
+#[test]
+fn a_heading_in_a_row_has_the_reading_time_under_the_row() {
+    let node = |id: &str, kind| RenderNode::new(id, kind);
+    let heading = |id: &str| node(id, RenderNodeKind::Heading).with_text(id);
+    let text = |id: &str| node(id, RenderNodeKind::Text).with_text(id);
+    let styled = |mut node: RenderNode, style: &[(&str, &str)]| {
+        for (prop, value) in style {
+            node = node.with_style_prop(*prop, *value);
+        }
+        node
+    };
+    let stack = [("display", "flex"), ("flexDirection", "column")];
+    let row = [("display", "flex")];
+    let grid = [("display", "grid"), ("gridTemplateColumns", "2fr 1fr")];
+    let one_column = [("display", "grid"), ("grid-template-columns", "1fr")];
+    let hero = |outer: &[(&str, &str)], inner: &[(&str, &str)]| {
+        styled(node("hero", RenderNodeKind::Section), outer)
+            .with_child(
+                styled(node("words", RenderNodeKind::Container), inner)
+                    .with_child(heading("First"))
+                    .with_child(text("Under")),
+            )
+            .with_child(text("Beside"))
+    };
+    let mark = "<p class=\"gesso-ext-reading-time\">";
+    for (outer, inner, order) in [
+        (&row[..], &stack[..], ["First", "Under", "Beside", mark]),
+        (&grid, &row, ["First", "Under", "Beside", mark]),
+        (&stack, &grid, ["First", "Under", mark, "Beside"]),
+        (&stack, &one_column, ["First", mark, "Under", "Beside"]),
+    ] {
+        let mut site = article();
+        let mut list = node("list", RenderNodeKind::CollectionList);
+        list.children = vec![heading("Of an item")];
+        site.pages[0].tree.children = vec![hero(outer, inner), heading("Second"), list];
+        let html = render_page_with(&site, &site.pages[0], &RenderOptions::default(), &all_on())
+            .unwrap()
+            .html;
+        let body = &html[html.find("<body>").unwrap()..];
+        let shown = order.map(|text| match text.starts_with('<') {
+            true => text.to_owned(),
+            false => format!(">{text}</"),
+        });
+        let places = places(
+            body,
+            [&shown[0], &shown[1], &shown[2], &shown[3]].map(String::as_str),
+        );
+        assert!(places.is_sorted(), "{outer:?} {inner:?}: {body}");
+        assert_eq!(body.matches(mark).count(), 1);
+        let toc = body.find("<details class=\"gesso-ext-toc\"").unwrap();
+        assert!(toc > body.find(mark).unwrap());
+    }
+}
+
 /// `site` with a header and a banner around the page, as a publish does it.
 fn inside_a_site(mut site: RenderSite) -> RenderSite {
     let node = |id: &str, kind| RenderNode::new(id, kind);

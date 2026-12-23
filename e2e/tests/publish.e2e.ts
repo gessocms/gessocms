@@ -76,10 +76,16 @@ function seed(db: string): { hash: string; png: Buffer } {
   conn
     .prepare("INSERT INTO fields (id, collection_id, name, key, type, required, position) VALUES (?, ?, 'Title', 'title', 'text', 1, 0)")
     .run(ulid(3), posts);
-  const item = conn.prepare('INSERT INTO items (id, collection_id, slug, data_json, status, updated_at) VALUES (?, ?, ?, ?, ?, 1)');
-  item.run(ulid(10), posts, 'alpha', JSON.stringify({ title: 'Alpha post' }), 'published');
-  item.run(ulid(11), posts, 'beta', JSON.stringify({ title: 'Beta post' }), 'published');
-  item.run(ulid(12), posts, 'secret', JSON.stringify({ title: 'SECRET draft post' }), 'draft');
+  const item = conn.prepare(
+    `INSERT INTO items (id, collection_id, slug, data_json, created_at, updated_at,
+       published_slug, published_data_json, published_seo_json, published_at, first_published_at)
+     VALUES (?, ?, ?, ?, 1, 1, ?, ?, '{}', ?, ?)`,
+  );
+  const alpha = JSON.stringify({ title: 'Alpha post' });
+  item.run(ulid(10), posts, 'alpha', JSON.stringify({ title: 'SECRET newer title' }), 'alpha', alpha, 1, 1);
+  const beta = JSON.stringify({ title: 'Beta post' });
+  item.run(ulid(11), posts, 'beta', beta, 'beta', beta, 1, 1);
+  item.run(ulid(12), posts, 'secret', JSON.stringify({ title: 'SECRET draft post' }), null, null, null, null);
 
   const page = conn.prepare(
     `INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at,

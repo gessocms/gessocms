@@ -195,8 +195,6 @@ fn write_document(
     nl(out, opts);
     out.push_str("<body>");
     let mut first_image = true;
-    // Nothing goes under the headings of the blocks around the page.
-    let mut reading_time_done = true;
     let depth = usize::from(opts.pretty);
     if opts.pretty {
         out.push('\n');
@@ -205,8 +203,9 @@ fn write_document(
     let whole = !shell::has(tree, RenderNodeKind::Content);
     if whole {
         ext::write_start(out, slug, ext, opts);
-        reading_time_done = slug.is_none();
     }
+    // Only in the page itself, not under a heading of the blocks around it.
+    let below = slug.and_then(|_| ext::heading_place(ext::own_content(tree)));
     write_node(
         out,
         site,
@@ -220,10 +219,11 @@ fn write_document(
         ext,
         headings,
         words,
-        &mut reading_time_done,
+        below,
     )?;
     if whole {
-        ext::write_end(out, &site.lang, ext, opts, words, &mut reading_time_done);
+        let timed = slug.is_none() || below.is_some();
+        ext::write_end(out, &site.lang, ext, opts, words, timed);
     }
     if opts.pretty {
         out.push('\n');
@@ -566,7 +566,7 @@ fn write_node(
     ext: &ExtensionRuntime,
     headings: &[Heading],
     words: u32,
-    reading_time_done: &mut bool,
+    below: Option<&RenderNode>,
 ) -> Result<(), RenderError> {
     if level >= MAX_TREE_DEPTH {
         return Err(RenderError::MaxDepth);
@@ -600,7 +600,6 @@ fn write_node(
         }
         RenderNodeKind::Content => {
             ext::write_start(out, slug, ext, opts);
-            *reading_time_done = slug.is_none();
             for child in &node.children {
                 write_node(
                     out,
@@ -615,10 +614,11 @@ fn write_node(
                     ext,
                     headings,
                     words,
-                    reading_time_done,
+                    below,
                 )?;
             }
-            ext::write_end(out, &site.lang, ext, opts, words, reading_time_done);
+            let timed = slug.is_none() || below.is_some();
+            ext::write_end(out, &site.lang, ext, opts, words, timed);
             return Ok(());
         }
         _ => {}
@@ -686,7 +686,7 @@ fn write_node(
             ext,
             headings,
             words,
-            reading_time_done,
+            below,
         )?;
         if opts.pretty {
             out.push('\n');
@@ -705,16 +705,8 @@ fn write_node(
     out.push_str("</");
     out.push_str(tag);
     out.push('>');
-    if node.kind == RenderNodeKind::Heading {
-        ext::write_under_heading(
-            out,
-            &site.lang,
-            ext,
-            opts,
-            words,
-            headings,
-            reading_time_done,
-        );
+    if below.is_some_and(|place| std::ptr::eq(place, node)) {
+        ext::write_under_heading(out, &site.lang, ext, opts, words, headings);
     }
     Ok(())
 }
@@ -994,7 +986,8 @@ impl FieldValue {
 pub struct PageExtras {
     pub css: String,
     pub start: String,
-    /// Placed after the first heading. Empty when there is none.
+    /// Placed after the first heading, or after the row it stands in. Empty when
+    /// there is none.
     pub after_heading: String,
     pub end: String,
 }
@@ -1010,13 +1003,11 @@ pub fn page_extras(page: &RenderPage, lang: &str, ext: &ExtensionRuntime) -> Pag
     let headings = ext::outline(&page.slug, own, ext);
     ext::write_start(&mut out.start, Some(&page.slug), ext, &opts);
     let words = ext::count_words(own);
-    let mut done = !shell::has(own, RenderNodeKind::Heading);
-    if !done {
-        let below = &mut out.after_heading;
-        ext::write_under_heading(below, lang, ext, &opts, words, &headings, &mut done);
+    let timed = ext::heading_place(own).is_some();
+    if timed {
+        ext::write_under_heading(&mut out.after_heading, lang, ext, &opts, words, &headings);
     }
-    done = !out.after_heading.is_empty();
-    ext::write_end(&mut out.end, lang, ext, &opts, words, &mut done);
+    ext::write_end(&mut out.end, lang, ext, &opts, words, timed);
     out
 }
 

@@ -3,7 +3,7 @@
 use super::runtime::ExtensionRuntime;
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::html::RenderOptions;
-use crate::model::{RenderNode, RenderNodeKind, RenderPage, RenderSite};
+use crate::model::{RenderNode, RenderNodeKind, RenderPage, RenderSite, Style};
 use crate::paths::{is_home, page_url, site_href};
 use crate::sanitize::{sanitize_url, UrlKind};
 use std::fmt::Write as _;
@@ -190,6 +190,43 @@ pub(crate) fn outline(slug: &str, own: &RenderNode, ext: &ExtensionRuntime) -> V
     headings
 }
 
+/// The node that the reading time and the table of contents stand under: the
+/// first heading of the page itself, or the outermost row or grid around it,
+/// where they would become a column. The canvas follows the same rule, see
+/// `belowHeading` in `editor/src/canvas/runtime.ts`.
+pub(crate) fn heading_place(own: &RenderNode) -> Option<&RenderNode> {
+    match own.kind {
+        RenderNodeKind::Heading => return Some(own),
+        // Those of its items are not headings of the page.
+        RenderNodeKind::CollectionList | RenderNodeKind::Image | RenderNodeKind::Embed => {
+            return None
+        }
+        _ => {}
+    }
+    let found = own.children.iter().find_map(heading_place)?;
+    Some(if in_columns(&own.style) { own } else { found })
+}
+
+/// Whether children stand side by side on a wide screen.
+fn in_columns(style: &Style) -> bool {
+    let is = |prop: &str, one: &str| {
+        let value = style.props.iter().find(|(key, _)| {
+            let key = gesso_core::css::normalize_prop(key);
+            key.as_deref() == Some(prop)
+        });
+        value.is_some_and(|(_, value)| value.trim().eq_ignore_ascii_case(one))
+    };
+    if is("display", "flex") {
+        return !is("flex-direction", "column") && !is("flex-direction", "column-reverse");
+    }
+    is("display", "grid")
+        && style.props.keys().any(|key| {
+            gesso_core::css::normalize_prop(key).as_deref() == Some("grid-template-columns")
+        })
+        && !is("grid-template-columns", "1fr")
+        && !is("grid-template-columns", "none")
+}
+
 /// Before the blocks of the page at `slug`, or of one without an address.
 pub(crate) fn write_start(
     out: &mut String,
@@ -213,7 +250,7 @@ pub(crate) fn write_start(
     nl(out, opts);
 }
 
-/// Reading time and table of contents, once, under the first heading.
+/// Reading time and table of contents, under [`heading_place`].
 pub(crate) fn write_under_heading(
     out: &mut String,
     lang: &str,
@@ -221,11 +258,7 @@ pub(crate) fn write_under_heading(
     opts: &RenderOptions,
     words: u32,
     headings: &[Heading],
-    done: &mut bool,
 ) {
-    if std::mem::replace(done, true) {
-        return;
-    }
     write_reading_time(out, lang, ext, opts, words);
     if headings.is_empty() {
         return;
@@ -279,17 +312,17 @@ pub(crate) fn contact_form_action(ext: &ExtensionRuntime) -> Option<String> {
     sanitize_url(action, UrlKind::Link).filter(|u| u.starts_with("https://"))
 }
 
-/// After the blocks of the page. `done` says whether the reading time stands
-/// under a heading already.
+/// After the blocks of the page. `timed` says whether the reading time stands
+/// under a heading already, or has no place on this page.
 pub(crate) fn write_end(
     out: &mut String,
     lang: &str,
     ext: &ExtensionRuntime,
     opts: &RenderOptions,
     words: u32,
-    done: &mut bool,
+    timed: bool,
 ) {
-    if !std::mem::replace(done, true) && ext.is_enabled("reading-time") {
+    if !timed && ext.is_enabled("reading-time") {
         out.push_str("<div class=\"gesso-ext-end\">");
         write_reading_time(out, lang, ext, opts, words);
         out.push_str("</div>");

@@ -92,7 +92,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('.event-row:has-text("published")').waitFor();
 
   await screen.getByRole('button', 'Marketplace').tap();
-  await browser.locator('.catalog article:has-text("Article") button').click();
+  await browser.locator('.catalog article:has(h2:text-is("Article")) button').click();
   const layoutDialog = screen.getByRole('dialog', 'New page');
   await expect(layoutDialog).toBeVisible();
   await browser.locator('dialog[aria-label="New page"] .layout-options .article input:checked').waitFor({ state: 'attached' });
