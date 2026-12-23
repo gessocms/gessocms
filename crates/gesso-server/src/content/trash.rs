@@ -13,7 +13,7 @@ use axum::{Extension, Json};
 use gesso_core::content::{Target, TargetKind};
 use gesso_core::roles::Permission;
 use gesso_db::revisions::Author;
-use gesso_db::{approvals, audit, items, pages, redirects, DbError};
+use gesso_db::{approvals, audit, items, pages, DbError};
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::SqliteConnection;
@@ -52,7 +52,8 @@ async fn event(
     })
 }
 
-/// Move a page or an item to the trash, tell whoever had scheduled it, and
+/// Move a page or an item to the trash, with its old addresses: they lead
+/// nowhere from now on, and work again once it is back. Tell whoever had scheduled it, and
 /// record it. An item that others point at stays, unless `detach` takes it out
 /// of them.
 pub(crate) async fn move_to_trash(
@@ -78,7 +79,6 @@ pub(crate) async fn move_to_trash(
             items::trash_in(conn, &target.id).await?
         }
     };
-    redirects::delete_for_in(conn, target).await?;
     audit::record(
         &mut *conn,
         &target.event("trash"),

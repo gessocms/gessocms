@@ -898,6 +898,7 @@ pub struct Taken {
     /// Paths of pages: of the draft and of the live version.
     pub pages: Vec<String>,
     /// Where redirects start, and old addresses that pages list themselves.
+    /// Those that wait for something in the trash are free.
     pub sources: Vec<String>,
     /// Collection, id and slug of every item outside the trash. An item whose
     /// live version has another slug is here twice.
@@ -938,7 +939,9 @@ pub async fn taken_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Take
     .fetch_all(&mut *conn)
     .await?;
     let sources = sqlx::query_scalar(
-        "SELECT source FROM redirects WHERE site_id = ?1
+        "SELECT r.source FROM redirects r
+               LEFT JOIN pages p ON p.id = r.target_id LEFT JOIN items i ON i.id = r.target_id
+               WHERE r.site_id = ?1 AND p.deleted_at IS NULL AND i.deleted_at IS NULL
          UNION SELECT j.value FROM pages p, json_each(p.seo_json, '$.gesso_redirects') j
                WHERE p.site_id = ?1
          UNION SELECT j.value FROM pages p, json_each(p.published_seo_json, '$.gesso_redirects') j
@@ -1512,6 +1515,10 @@ mod tests {
         assert_eq!((item.updated_at, item.revision), (7, 2));
         let stored = items::get_in(&mut conn, &item.id).await.unwrap().unwrap();
         assert_eq!(stored.updated_at, 7);
+        let gone = gesso_core::content::Target::item(&ids[1]);
+        redirects::add_in(&mut conn, &site, "before", &gone)
+            .await
+            .unwrap();
         items::trash_in(&mut conn, &ids[1]).await.unwrap();
         let target = gesso_core::content::Target::page(&about.id);
         redirects::add_in(&mut conn, &site, "Old/Page.html", &target)

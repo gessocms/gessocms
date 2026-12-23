@@ -2,7 +2,8 @@
 //!
 //! A row names what it leads to, not where: it follows the page or item to
 //! every later address, and has no effect while that is not published. One that
-//! leads to a feed follows its collection in the same way.
+//! leads to a feed follows its collection in the same way. The rows of what is
+//! in the trash stay for its return, and whoever wants such an address has it.
 
 use crate::{map_db_err, now_ms, DbError};
 use gesso_core::content::{new_id, validate_id, Target, TargetKind};
@@ -285,15 +286,6 @@ pub(crate) async fn sources_of(
     Ok(sources.fetch_all(conn).await?)
 }
 
-/// Forget every old address of a page or item.
-pub async fn delete_for_in(conn: &mut SqliteConnection, target: &Target) -> Result<(), DbError> {
-    sqlx::query("DELETE FROM redirects WHERE target_id = ?")
-        .bind(&target.id)
-        .execute(conn)
-        .await?;
-    Ok(())
-}
-
 pub async fn get(
     pool: &SqlitePool,
     site_id: &str,
@@ -446,7 +438,13 @@ mod tests {
         .unwrap();
         assert_eq!(list_for_site(&pool, &a.id).await.unwrap().len(), 1);
         assert!(list_for_site(&pool, &b.id).await.unwrap().is_empty());
-        pages::delete(&pool, &about.id).await.unwrap();
+        pages::trash(&pool, &about.id).await.unwrap();
+        let kept = list_for_site(&pool, &a.id).await.unwrap();
+        assert_eq!(kept.len(), 2, "the last address and the one before");
+        assert!(kept.iter().all(|r| r.to.is_none()));
+        let mut conn = pool.acquire().await.unwrap();
+        pages::purge_in(&mut conn, &about.id).await.unwrap();
+        drop(conn);
         assert!(list_for_site(&pool, &a.id).await.unwrap().is_empty());
     }
 }

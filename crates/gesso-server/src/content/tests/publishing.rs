@@ -420,3 +420,78 @@ async fn the_site_follows_the_name_of_a_writer() {
     desk.app.rebuilt(builds).await;
     assert!(!shows("Wanda"));
 }
+
+/// Old links work again after a page or an item was in the trash. While it is
+/// there they lead nowhere, and others can have the addresses. Deleted for
+/// good, it takes them along.
+#[tokio::test]
+async fn old_addresses_wait_while_something_is_in_the_trash() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let path = format!("/collections/{posts}");
+    let route = json!({ "route": "blog" });
+    desk.owner.patch(&path, route).await.expect(200);
+    let item = id(&desk.live(&posts, json!({ "title": "one" })).await);
+    let new = json!({ "title": "One", "slug": "one", "site_id": SITE });
+    let page = id(&desk.owner.post("/pages", new).await.expect(201).json());
+    let public = desk.app.state.public_dir.clone();
+    let rules = || std::fs::read_to_string(public.join("_redirects")).unwrap_or_default();
+
+    let page = (format!("/pages/{page}"), "");
+    for (path, under) in [page, (format!("/items/{item}"), "blog/")] {
+        let publish = format!("{path}/publish");
+        let move_to = async |slug: &str| {
+            let to = match under {
+                "" => json!({ "slug": slug }),
+                _ => {
+                    let revision =
+                        desk.owner.get(&path).await.expect(200).json()["revision"].clone();
+                    json!({ "base": revision, "slug": slug })
+                }
+            };
+            desk.owner.patch(&path, to).await.expect(200);
+            desk.owner.post(&publish, json!({})).await.expect(200);
+        };
+        if under.is_empty() {
+            desk.owner.post(&publish, json!({})).await.expect(200);
+        }
+        for slug in ["two", "three", "four"] {
+            move_to(slug).await;
+        }
+        let leads = |from: &str, to: &str| {
+            let rule = format!("/{under}{from}/ /{under}{to}/ ");
+            rules().contains(&rule)
+        };
+        let all = ["one", "two", "three"];
+        assert!(all.iter().all(|old| leads(old, "four")), "{}", rules());
+
+        desk.owner.delete(&path).await.expect(204);
+        assert!(!rules().contains(&format!("/{under}one")), "{}", rules());
+        assert!(!public.join(format!("{under}one/index.html")).exists());
+        // Somebody takes one of them meanwhile.
+        let slug = format!("{under}two");
+        let new = json!({ "title": "Two", "slug": slug, "site_id": SITE });
+        let other = id(&desk.owner.post("/pages", new).await.expect(201).json());
+        let live = format!("/pages/{other}/publish");
+        desk.owner.post(&live, json!({})).await.expect(200);
+
+        let back = format!("{path}/restore");
+        desk.owner.post(&back, json!({})).await.expect(200);
+        assert!(!leads("one", "four"), "a draft is not on the site");
+        desk.owner.post(&publish, json!({})).await.expect(200);
+        assert!(
+            leads("one", "four") && leads("three", "four"),
+            "{}",
+            rules()
+        );
+        let two = std::fs::read_to_string(public.join(format!("{under}two/index.html")));
+        assert!(!leads("two", "four") && two.unwrap().contains("<title>Two"));
+
+        desk.owner.delete(&path).await.expect(204);
+        let gone = format!("{path}/permanent");
+        desk.owner.delete(&gone).await.expect(204);
+        let left = "SELECT count(*) FROM redirects";
+        let left = sqlx::query_scalar::<_, i64>(left);
+        assert_eq!(left.fetch_one(&desk.app.pool).await.unwrap(), 0);
+    }
+}

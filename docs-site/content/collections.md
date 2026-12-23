@@ -100,7 +100,7 @@ Open the arrow beside **Publish** and choose **Schedule…**. Pick a time, and t
 
 ### Trash
 
-**Move to trash** takes an item off the site. When other items point to it, Gesso names them first and takes the reference out. **Undo** in the notice brings it back, and so does the **Trash** tab of the list. Only an owner can delete an item for good.
+**Move to trash** takes an item off the site. When other items point to it, Gesso names them first and takes the reference out. **Undo** in the notice brings it back, and so does the **Trash** tab of the list. Once it is published again, its [old addresses](@/publish.md#redirect-old-links) work again too. Only an owner can delete an item for good.
 
 ## The list
 

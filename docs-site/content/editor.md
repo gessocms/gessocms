@@ -57,7 +57,7 @@ The first page on an empty database also creates a site named Site with domain `
 
 **Move to trash** is under **More** on a page's card in **Pages**, and in the **Pages** tab of the editor. If visitors can see the page, Gesso asks first, because it goes offline at once.
 
-**Trash**, at the top of **Pages**, lists the pages you moved there. **Restore** brings one back as a draft, so visitors see it again once you publish it. Only an owner can choose **Delete forever**, which also deletes the page's saved versions, comments and reviews.
+**Trash**, at the top of **Pages**, lists the pages you moved there. **Restore** brings one back as a draft, so visitors see it again once you publish it. Its [old addresses](@/publish.md#redirect-old-links) then work again too. Only an owner can choose **Delete forever**, which also deletes the page's saved versions, comments and reviews.
 
 ## Publish
 
