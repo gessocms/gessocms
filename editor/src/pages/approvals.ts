@@ -1,7 +1,5 @@
-import { request } from '../api/request';
 import { isRecord } from '../state/guards';
 import { can, type Permission } from '../state/role';
-import type { ApprovalState } from './Approval';
 
 /** Changes without a draft, which another person approves as a whole. */
 export type ChangeKind =
@@ -36,13 +34,6 @@ export const bypassHeader = (reason: string) => ({ 'x-gesso-approval-bypass': en
 
 export function needsApproval(cause: unknown): boolean {
   return isRecord(cause) && cause.code === 'approval_required';
-}
-
-/** Ask for a review of a draft, exactly as the server has it now. */
-export async function sendForReview(kind: 'page' | 'item', id: string): Promise<ApprovalState> {
-  const path = `/${kind}s/${encodeURIComponent(id)}/approval`;
-  const { revision } = await request<ApprovalState>(path);
-  return request<ApprovalState>(path, { method: 'POST', body: { action: 'submit', revision, note: '' } });
 }
 
 /**

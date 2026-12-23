@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
-import { listMedia } from '../media/api';
-import { formatName, sizeOf } from '../media/formats';
+import type { MediaItem } from '../media/api';
 
 /** Something of this site that a link can lead to. */
 export interface Target {
@@ -41,8 +40,8 @@ async function findItems(q: string, signal: AbortSignal): Promise<Target[]> {
 /** Files of the library. Only for a word, as the library has its own screen to look around in. */
 async function findFiles(q: string, signal: AbortSignal): Promise<Target[]> {
   if (!q) return [];
-  const { items } = await listMedia({ q, signal });
-  return items.slice(0, MAX_FILES).map(({ id, src, name, mime, bytes }) => ({ id, href: src, label: name, title: name, note: `${formatName(mime)} · ${sizeOf(bytes)}` }));
+  const { items } = await request<{ items: MediaItem[] }>('/media?' + new URLSearchParams({ q }), { signal });
+  return items.slice(0, MAX_FILES).map(({ id, src, name }) => ({ id, href: src, label: name, title: name, note: src.split('.').pop()!.toUpperCase() }));
 }
 
 export interface Found {

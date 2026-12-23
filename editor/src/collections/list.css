@@ -72,7 +72,6 @@
 
 .bulk-bar { position: sticky; z-index: 5; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); padding: 10px 10px 10px 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 8px 32px #0002; }
 .bulk-bar > span { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.bulk-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-2) var(--space-4); min-width: 0; margin: 0; padding: 0; border: 0; }
 .collections progress { width: 100%; margin-top: var(--space-3); accent-color: var(--ink); }
 .collections .g-dialog p + .check { margin-top: var(--space-4); }
 

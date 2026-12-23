@@ -4,7 +4,7 @@ import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { isReady, type ApprovalState } from '../pages/Approval';
 import { readSite } from '../pages/liveApi';
-import { sendForReview, withApproval } from '../pages/approvals';
+import { withApproval } from '../pages/approvals';
 import { isAhead, keepTime, type Plan } from '../pages/plans';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
@@ -12,7 +12,7 @@ import { Menu } from '../ui/Menu';
 import { follow as followLink, go, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { AddressField, followsTitle, useAddress } from './AddressField';
-import { checkAddress, duplicateItem, getCollection, placeOf, publishItem, restoreItem, type Place } from './api';
+import { checkAddress, duplicateItem, getCollection, placeOf, publishItem, restoreItem, sendForReview, type Place } from './api';
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
 import { checkItem, needsALook, type Checks } from './checks';
 import { FieldControl, TextArea, type FormContext } from './FieldControl';
@@ -333,7 +333,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     try {
       await item.flush();
       if (item.doc.problems.length) return void requestAnimationFrame(() => reveal(item.doc.problems[0].field));
-      setApproval(await sendForReview('item', item.id));
+      setApproval(await sendForReview(item.id));
       insist(false);
       announce({ text: `“${called}” is sent for review. Somebody else can approve it now.`, action: { label: 'Look at the review', run: () => show({ what: 'publish' }) } });
     } catch (cause) {

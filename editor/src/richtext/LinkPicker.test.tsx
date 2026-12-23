@@ -58,7 +58,7 @@ it('finds the files of the library too, and says so only when nothing at all mat
   await act(() => render(<LinkPicker onPick={pick} onClose={() => {}} />, host));
   await vi.waitFor(() => expect(links()).toHaveLength(3));
   await type('price');
-  await vi.waitFor(() => expect(links()).toEqual(['Price list.pdfPDF · 2\u00a0KB']));
+  await vi.waitFor(() => expect(links()).toEqual(['Price list.pdfPDF']));
   expect(host.textContent).not.toContain('Nothing matches');
   await press('Enter');
   expect(pick).toHaveBeenCalledWith({ href: PDF.src, label: 'Price list.pdf' });
@@ -82,7 +82,7 @@ it('takes the first match with Enter, and never one of an earlier word', async (
   expect(pick).toHaveBeenLastCalledWith({ href: '/about', label: 'About us' });
 
   await type('price');
-  await vi.waitFor(() => expect(links()).toEqual(['Price list.pdfPDF · 2\u00a0KB']));
+  await vi.waitFor(() => expect(links()).toEqual(['Price list.pdfPDF']));
   pick.mockClear();
   await type('tid');
   await press('Enter');

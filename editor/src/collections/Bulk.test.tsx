@@ -20,24 +20,23 @@ it('adds to a field that holds several values, and says what a replacement loses
   const host = document.body.appendChild(document.createElement('div'));
   await act(() => render(<BulkBar {...props} />, host));
   await act(() => host.querySelector<HTMLElement>('button')!.click());
-  const choose = (key: string) => act(() => {
-    const select = host.querySelector('select')!;
-    select.value = key;
+  const choose = (value: string, at = 0) => act(() => {
+    const select = host.querySelectorAll('select')[at];
+    select.value = value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await choose('topic');
-  expect(host.querySelector('[type=radio]'), 'one value can only be another one').toBeNull();
+  expect(host.querySelectorAll('select'), 'one value can only become another one').toHaveLength(2);
   await choose('tags');
-  const how = [...host.querySelectorAll<HTMLInputElement>('[type=radio]')];
-  expect(how.map((input) => input.checked)).toEqual([true, false, false]);
+  expect(host.querySelectorAll('select')[1].value).toBe('add');
   const go = () => host.querySelector<HTMLButtonElement>('.confirm-actions button:last-child')!;
   expect(go().disabled, 'nothing to add yet').toBe(true);
-  await act(() => how[2].click());
+  await choose('set', 1);
   expect(host.textContent).toContain('Tags is emptied in the drafts of 2 posts.');
   await act(() => host.querySelector<HTMLElement>('[type=checkbox]')!.click());
-  expect(host.textContent).toContain('This replaces whatever the drafts of 2 posts have in Tags now.');
-  await act(() => how[0].click());
-  expect(host.textContent).toContain('get this beside what they have in Tags');
+  expect(host.textContent).toContain('The drafts of 2 posts lose what they have in Tags now.');
+  await choose('add', 1);
+  expect(host.textContent).not.toContain('lose');
   await act(async () => go().click());
   await vi.waitFor(() => expect(sent).toEqual([{ action: 'set', ids: ['a', 'b'], add: { tags: ['Slow'] } }]));
   vi.unstubAllGlobals();

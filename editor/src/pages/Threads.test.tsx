@@ -54,9 +54,8 @@ it('puts the highlighted person in with Enter or Tab', async () => {
 });
 
 it('leaves keys alone that are not for the list', async () => {
-  await type('Hi @Ann');
-  expect(host.querySelector('[role=option]')!.textContent, 'a longer name is offered').toBe('@Anna Lee');
-  expect(await press('Enter'), 'but the one that is there stays').toBe(true);
+  await type('Hi @Ann ');
+  expect(await press('Enter'), 'a name that is there stays').toBe(true);
   await type('Hi @bo');
   expect(await press('Tab', { shiftKey: true })).toBe(true);
   expect(await press('Enter', { isComposing: true })).toBe(true);

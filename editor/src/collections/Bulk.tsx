@@ -49,23 +49,10 @@ const QUESTIONS: Record<Exclude<BulkAction, 'set'>, (n: number) => string> = {
 };
 
 type How = 'add' | 'remove' | 'set';
-const HOW: [How, string, string][] = [
-  ['add', 'Add', 'What is there stays.'],
-  ['remove', 'Remove', 'Only these are taken out.'],
-  ['set', 'Replace', 'Everything that is there goes.'],
-];
-
 /** What a change of one field sends. Without a value, only `set` does something: it empties the field. */
 export function changeOf(how: How, key: string, value: Value | undefined): { set?: Data; unset?: string[]; add?: Data; remove?: Data } | undefined {
   if (isEmpty(value)) return how === 'set' ? { unset: [key] } : undefined;
   return { [how]: { [key]: value! } };
-}
-
-/** What will happen, said before it does. */
-function consequence(how: How, name: string, items: string, empty: boolean): string {
-  if (how === 'set') return empty ? `${name} is emptied in the drafts of ${items}.` : `This replaces whatever the drafts of ${items} have in ${name} now.`;
-  if (empty) return how === 'add' ? 'Choose what to add.' : 'Choose what to take out.';
-  return how === 'add' ? `The drafts of ${items} get this beside what they have in ${name}.` : `The drafts of ${items} lose this from ${name}. The rest stays.`;
 }
 
 function BulkDialog({ action, items, count, collection, siteId, selection, source, close, done }: {
@@ -152,15 +139,14 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
                 </Select>
               </label>
               {several && (
-                <fieldset class="bulk-how">
-                  <legend class="sr-only">What to do with {field.name}</legend>
-                  {HOW.map(([id, label, help]) => (
-                    <label class="check" key={id}>
-                      <input type="radio" name="how" checked={how === id} onChange={() => setHow(id)} />
-                      <span>{label}<small>{help}</small></span>
-                    </label>
-                  ))}
-                </fieldset>
+                <label>
+                  What to do
+                  <Select value={how} onChange={(e) => setHow(e.currentTarget.value as How)}>
+                    <option value="add">Add to what is there</option>
+                    <option value="remove">Remove from what is there</option>
+                    <option value="set">Replace everything that is there</option>
+                  </Select>
+                </label>
               )}
               {field && (
                 <FieldControl
@@ -174,7 +160,8 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
                   }}
                 />
               )}
-              {field && <p>{consequence(how, field.name, items, isEmpty(value))} The site changes when you publish them, and the history of each item keeps it as it was.</p>}
+              {field && <p>{isEmpty(value) ? (how === 'set' ? `${field.name} is emptied in the drafts of ${items}.` : 'Nothing is chosen yet.')
+                : how === 'set' && several ? `The drafts of ${items} lose what they have in ${field.name} now.` : `The drafts of ${items} change.`} The site changes when you publish them, and the history of each item keeps it as it was.</p>}
             </div>
           ) : <p>{QUESTIONS[action](count)}</p>}
           {action === 'trash' && (

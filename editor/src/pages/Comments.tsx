@@ -1,6 +1,9 @@
 import type { Node } from '../state/types';
 import { Threads } from './Threads';
 
+/** The comments of an item load this file too. */
+export { Threads };
+
 function blockLabel(node: Node): string {
   const props = node.props;
   const label =
