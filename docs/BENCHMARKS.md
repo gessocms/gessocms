@@ -176,3 +176,24 @@ in place before swapping it in. The first edit creates that copy.
 
 A site with 300 MiB of images, same machine: the zip download starts after
 11 ms and takes 0.42 s, and the process never uses more than 17 MB of memory.
+
+## Moving a large site in
+
+A generated WordPress export with 2,000 posts, 20 pages, 60 tags, 20
+categories and 5 writers. Each post has two pictures of 1200 x 800, all
+different, from a server on the same machine. Release build, same laptop, busy
+with other work.
+
+| step | time |
+| --- | ---: |
+| read 14 MB and show the plan | 1.3 s |
+| work the plan out again after a choice | 0.02 s |
+| fetch, check and resize 4,000 pictures | 2 min |
+| write and publish 2,085 entries and 26 pages | under 10 s |
+| take everything back | 2.6 s |
+
+The process used at most 231 MB. The server
+was killed with 1,512 pictures done and went on from there. A second export
+with 3,000 posts and no pictures was killed while writing entries, while
+publishing, and while taking them back; nothing was missing or there twice.
+Pages of the single posts were not built in this run.

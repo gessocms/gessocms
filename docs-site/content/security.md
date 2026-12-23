@@ -58,7 +58,8 @@ The editor, the static publish output, and the public content API are real today
 | Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passwords, optional passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
-| Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai`. Import does not fetch remote URLs. |
+| Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai` |
+| Outbound fetch (import) | The server, tricked by an export or a feed | SSRF, data exfil | Files only from the hosts the person confirmed, a feed only from the address they entered. Public addresses only, checked again for every redirect. Size and time limits; files are checked like uploads |
 | Hosted forms | Anyone with the public form URL | Hostile POST | Origin check, size limits, rate limits. Extra bot controls belong on the proxy |
 
 We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions. First-party extensions are compiled into the binary.

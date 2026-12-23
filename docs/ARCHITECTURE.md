@@ -96,7 +96,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `ai`: bring-your-own-key proposals. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
-- `import::migrate`: exports of other systems (WordPress, Ghost, Webflow, CSV, JSON, Markdown folders, RSS/Atom). `parse` streams a file into an `ImportBundle`, `plan` compares it with a `SiteSnapshot` and touches nothing, `fetch` downloads approved media through the guarded egress. No route calls it yet.
+- `import::migrate`: exports of other systems (WordPress, Ghost, Webflow, CSV, JSON, Markdown folders, RSS/Atom). `parse` streams a file into an `ImportBundle`, `plan` compares it with a `SiteSnapshot` and touches nothing, `fetch` downloads approved media through the guarded egress.
+- `import::jobs`: imports as jobs, in the tables `import_jobs` and `import_entries`. An upload only stores the file; one loop reads files, one writes to sites. `entries` lists what a plan makes before `run` begins, and each batch of work commits together with the entries it settles, so a job goes on after a restart and `undo` knows what to delete. `layout` makes the templates and lists of new collections. The files of a job are in `{data_dir}/imports/{id}`.
 - `editor_assets`: `/editor`.
 - `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it.
 - `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`. Restore keeps what it replaces and finishes after a crash from a journal.
@@ -110,6 +111,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
+- `src/imports`: the import screens, loaded with the first visit to **Import**. The server works out every plan; `Review.tsx` sends one change of the choices at a time and shows the plan that comes back.
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
 - `src/richtext`: the writing editor (ProseMirror), loaded as `assets/richtext.js` with the first rich text field. `html.ts` reads and writes the same HTML as the server, and `agree.test.ts` runs both against `crates/gesso-render/tests/richtext_cases.json`. `Lazy.tsx` is what other panels import.

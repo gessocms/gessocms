@@ -500,7 +500,25 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 
 ### Import
 
-`POST /import` (needs `manageSchema`) multipart: `file` (zip, PK header, ≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One import at a time; otherwise 503 `busy`.
+An import is a job. It is read, waits in `review` for a decision, runs, and can be taken back. Needs `manageSchema` and `edit`. Without `publish`, or with `requireApproval` on, everything comes in as drafts.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/sites/{site}/imports` | `{ "imports" }`, newest first, at most 50. |
+| `POST` | `/sites/{site}/imports` | `multipart/form-data`: `file` (≤ 512 MiB), optional `site_url`. **201** with the job. **413** above the limit, **409** with ten open imports. |
+| `POST` | `/sites/{site}/imports/feed` | `{ "url", "site_url"? }`. **201**. |
+| `GET` | `/imports/{id}` | `state` (`reading`, `review`, `running`, `cancelled`, `failed`, `done`, `undoing`, `undone`), `is_undo`, `problem`, `can` with what may be done now, and `progress`: for each step `total`, `pending`, `done`, `reused`, `skipped`, `failed`, `undone`, `to_publish`, `published`. |
+| `GET` | `/imports/{id}/plan` | What it would make, with `choices`, samples, conflicts, old addresses and `notes`. **409** unless in `review`. |
+| `PUT` | `/imports/{id}/choices` | All `choices`, as the plan has them. Returns the new plan. |
+| `POST` | `/imports/{id}/run` | Starts it. |
+| `POST` | `/imports/{id}/cancel` | Stops it. What is made stays. |
+| `POST` | `/imports/{id}/resume` | `{ "skip_missing"? }`. Goes on. `true` leaves out files the old site does not give. |
+| `POST` | `/imports/{id}/undo` | Also needs `delete`. Deletes what it made. **409** `undo_blocked` with `total` and `blockers: [{ "reason": "edited"\|"added"\|"value"\|"refers", "kind", "id", "title", "trashed" }]` when people have worked with it. With `requireApproval` on it needs an owner's bypass when something of it is live. |
+| `GET` | `/imports/{id}/entries` | Everything it makes, 100 at a time: `step`, `outcome`, `detail=1` for entries with a remark, `after`. |
+| `GET` | `/imports/{id}/report` | What did not come along, once it is done. |
+| `DELETE` | `/imports/{id}` | **204**. Forgets the import. What it made stays. |
+
+`POST /import` (needs `manageSchema`) is the older way for a zip of web pages, in one request: multipart `file` (≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One at a time; otherwise 503 `busy`. It cannot be taken back as a whole.
 
 ---
 
