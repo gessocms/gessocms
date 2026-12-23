@@ -29,6 +29,22 @@ async function open(page: Page, base: string, id: string): Promise<void> {
   await titleOf(page).waitFor();
 }
 
+/** A picture of its own color, with words for people who cannot see it. */
+function picture(page: Page, name: string, hue: number): Promise<string> {
+  return page.evaluate(async ([name, hue]) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 60, height: 40 });
+    const pen = canvas.getContext('2d')!;
+    pen.fillStyle = `hsl(${Number(hue) * 90} 70% 50%)`;
+    pen.fillRect(0, 0, 60, 40);
+    const form = new FormData();
+    form.append('alt', `Picture ${name}`);
+    form.append('file', await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob!), 'image/png')), `${name}.png`);
+    const csrf = decodeURIComponent(/gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '');
+    const res = await fetch('/api/editor/media', { method: 'POST', headers: { 'x-csrf-token': csrf }, body: form });
+    return ((await res.json()) as { id: string }).id;
+  }, [name, hue] as const);
+}
+
 /** From an empty site to a published post, with the keyboard alone once the collection is there. */
 export function firstPost(browser: Browser, bin: string) {
   return withSite(browser, bin, 'north-studio', async ({ base, editor, visitor }) => {
@@ -161,6 +177,66 @@ export function keepWriting(browser: Browser, bin: string) {
     } finally {
       await edda.context().close();
     }
+  });
+}
+
+/** Pictures in the order the writer wants, a date from before this site, and nothing asked when all is well. */
+export function picturesAndDate(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'north-studio', async ({ base, editor, visitor }) => {
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const body = { name: 'Products', kit: 'products', pages: true };
+    const products = await call<Collection>(editor, 'POST', `/api/editor/sites/${sites[0].id}/collections`, body);
+    const names = ['one', 'two', 'three'];
+    const pictures: string[] = [];
+    for (const [i, name] of names.entries()) pictures.push(await picture(editor, name, i));
+    const data = { name: 'Oak chair', price: 240, photos: pictures };
+    const { id } = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data });
+    await open(editor, base, id);
+
+    const tiles = editor.locator('.is-gallery li');
+    await tiles.nth(2).waitFor();
+    const order = async () => {
+      await saved(editor);
+      return ((await read(editor, id)).data.photos as string[]).map((file) => names[pictures.indexOf(file)]);
+    };
+    const save = () => editor.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(id));
+    let sent = save();
+    await tiles.first().locator('[data-handle]').focus();
+    await editor.keyboard.press('ArrowRight');
+    await sent;
+    const byKey = await order();
+    const held = await editor.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+    sent = save();
+    const from = (await tiles.last().locator('.media-thumb').boundingBox())!;
+    const to = (await tiles.first().boundingBox())!;
+    await editor.mouse.move(from.x + 20, from.y + 50);
+    await editor.mouse.down();
+    await editor.mouse.move(to.x + 40, to.y + 30, { steps: 8 });
+    await editor.mouse.up();
+    await sent;
+    const byMouse = await order();
+
+    await button(editor, 'Change the publication date').click();
+    const date = editor.locator('[data-field="$seo.published_at"] input');
+    await date.fill('2099-05-04T09:30');
+    const refused = await editor.locator('[data-field="$seo.published_at"] .field-error').innerText();
+    sent = save();
+    await date.fill('2019-05-04T09:30');
+    await sent;
+    // The list goes out with the first of them. Later ones ask nothing.
+    await button(editor, 'Publish').click();
+    await button(editor, 'Publish all 2').click();
+    await notice(editor, '“Oak chair” is published');
+    const next = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data: { name: 'Ash stool', price: 90 } });
+    await open(editor, base, next.id);
+    await button(editor, 'Publish').click();
+    await notice(editor, '“Ash stool” is published');
+
+    await visitor.goto(`${base}/products/`);
+    const listed = visitor.getByRole('link', { name: /Oak chair|Ash stool/ });
+    await listed.nth(1).waitFor();
+    const { live } = await call<{ live: { seo: Record<string, string> } }>(editor, 'GET', `/api/editor/items/${id}`);
+    return { byKey, held, byMouse, refused, date: live.seo.published_at.slice(0, 10), listed: await listed.allInnerTexts() };
   });
 }
 
