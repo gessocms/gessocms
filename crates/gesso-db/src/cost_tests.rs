@@ -4,7 +4,9 @@
 use crate::items::tests::{field, posts, Posts};
 use crate::pages::sample_tree;
 use crate::revisions::Author;
-use crate::{addresses, collections, imports, items, pages, published, redirects, DbError};
+use crate::{
+    addresses, collections, imports, items, pages, published, redirects, schedules, DbError,
+};
 use futures_util::future::BoxFuture;
 use gesso_core::content::{new_id, FieldType, Item, ItemStatus, Page, Target};
 use serde_json::{json, Map};
@@ -33,6 +35,7 @@ async fn site(n: usize) -> Site {
     let count =
         format!("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {n})");
     for sql in [
+        "INSERT INTO users (id, name, role, created_at) VALUES ('u', 'Olga', 'owner', 0)".into(),
         format!(
             "{count} INSERT INTO items (id, collection_id, slug, data_json, position, created_at,
                  updated_at, published_slug, published_data_json, published_seo_json, published_at,
@@ -60,6 +63,11 @@ async fn site(n: usize) -> Site {
         format!(
             "{count} INSERT INTO import_entries (job_id, seq, step, source, target_id, state)
              SELECT 'job', i, 'item', 'p' || i, 'item' || i, 'done' FROM n"
+        ),
+        format!(
+            "{count} INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, revision)
+             SELECT 'page', 'page' || i, 'u', '2099-01-01T00:00:00.000Z', 4070908800000 + i, 1
+             FROM n"
         ),
     ] {
         sqlx::query(AssertSqlSafe(sql))
@@ -102,7 +110,7 @@ async fn steps(site: &Site, job: Job) -> usize {
 
 #[tokio::test]
 async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
-    let jobs: [(&str, Job); 14] = [
+    let jobs: [(&str, Job); 17] = [
         ("create an item", |conn, site| {
             Box::pin(async move {
                 let item = Item {
@@ -192,6 +200,29 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
                 items::detach_in(conn, &site.item.id, &by).await.map(drop)
             })
         }),
+        ("take an item off the site", |conn, site| {
+            Box::pin(async move {
+                let item = Target::item(&site.item.id);
+                published::unpublish_in(conn, &item).await.map(drop)
+            })
+        }),
+        ("schedule two drafts together", |conn, site| {
+            Box::pin(async move {
+                let at = "2098-01-01T00:00:00.000Z";
+                for target in [Target::item(&site.item.id), Target::page(&site.page.id)] {
+                    schedules::set_bypassed_in(conn, &target, "u", at, 4_039_372_800_000).await?;
+                }
+                let with = schedules::together_in(conn, &Target::page(&site.page.id)).await?;
+                assert_eq!(with.len(), 1);
+                Ok(())
+            })
+        }),
+        ("call a schedule off", |conn, site| {
+            Box::pin(async move {
+                let item = Target::item(&site.item.id);
+                schedules::cancel_in(conn, &item).await.map(drop)
+            })
+        }),
         ("trash an item", |conn, site| {
             Box::pin(async move { items::trash_in(conn, &site.item.id).await.map(drop) })
         }),
@@ -211,6 +242,38 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
         }
     }
     assert!(slow.is_empty(), "{slow:#?}");
+}
+
+/// The report of an import names the pages that are still hidden. It reads what
+/// the import made once, and no other draft of the site.
+#[tokio::test]
+async fn the_report_of_an_import_does_not_read_every_draft_for_every_page() {
+    async fn steps_for(n: usize) -> usize {
+        let site = site(n).await;
+        let (pool, id) = (&site.posts.pool, &site.posts.collection.id);
+        for sql in [
+            "UPDATE import_entries SET live = 2".to_owned(),
+            format!(
+                "INSERT INTO import_entries (job_id, seq, step, source, target_id, state)
+                 VALUES ('job', 0, 'collection', 'posts', '{id}', 'done')"
+            ),
+            "DELETE FROM schedules".to_owned(),
+            "UPDATE pages SET slug = 'blog' WHERE slug = 'own'".to_owned(),
+        ] {
+            sqlx::query(AssertSqlSafe(sql)).execute(pool).await.unwrap();
+        }
+        steps(&site, |conn, _| {
+            Box::pin(async move {
+                let hidden = imports::hidden_pages_in(conn, "job").await?;
+                let paths: Vec<_> = hidden.iter().map(|(_, _, path)| path.as_str()).collect();
+                assert_eq!(paths, ["blog"]);
+                Ok(())
+            })
+        })
+        .await
+    }
+    let (once, twice) = (steps_for(400).await, steps_for(800).await);
+    assert!(twice < once * 5 / 2, "{once} steps became {twice}");
 }
 
 /// Planning an import reads the whole site once. Twice as many drafts take

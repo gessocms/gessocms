@@ -586,22 +586,24 @@ pub async fn hidden_pages_in(
     id: &str,
 ) -> Result<Vec<(String, String, String)>, DbError> {
     Ok(sqlx::query_as(concat!(
-        "SELECT p.id, p.title, p.slug FROM import_jobs j JOIN pages p ON p.site_id = j.site_id
+        // By address, so that a site with many drafts is not read as a whole.
+        "SELECT p.id, p.title, p.slug FROM import_jobs j JOIN pages p
+             ON p.site_id = j.site_id AND p.slug IN (
+                 SELECT '' WHERE EXISTS (SELECT 1 FROM import_entries
+                                         WHERE job_id = ?1 AND live = 2)
+                 UNION ALL
+                 SELECT c.route FROM import_entries e JOIN collections c ON c.id = e.target_id
+                 WHERE e.job_id = ?1 AND e.step = 'collection' AND c.route IS NOT NULL
+                     AND EXISTS (SELECT 1 FROM import_entries i JOIN items t ON t.id = i.target_id
+                                 WHERE i.job_id = ?1 AND i.step = 'item' AND i.live = 2
+                                     AND t.collection_id = c.id AND t.published_at IS NOT NULL))
          WHERE j.id = ?1 AND p.page_kind = 'page' AND p.published_at IS NULL
              AND p.deleted_at IS NULL
              AND NOT EXISTS (SELECT 1 FROM schedules s
                              WHERE s.target_id = p.id AND s.status = 'pending')
              AND NOT EXISTS (SELECT 1 FROM pages o
-                             WHERE o.site_id = p.site_id AND o.published_slug = p.slug)
-             AND ((p.slug = '' AND EXISTS (SELECT 1 FROM import_entries
-                                           WHERE job_id = ?1 AND live = 2))
-                  OR EXISTS (SELECT 1 FROM import_entries e JOIN collections c ON c.id = e.target_id
-                             WHERE e.job_id = ?1 AND e.step = 'collection' AND c.route = p.slug
-                                 AND EXISTS (SELECT 1 FROM import_entries i JOIN items t
-                                                 ON t.id = i.target_id
-                                             WHERE i.job_id = ?1 AND i.step = 'item' AND i.live = 2
-                                                 AND t.collection_id = c.id
-                                                 AND t.published_at IS NOT NULL)))
+                             WHERE o.site_id = p.site_id AND o.published_slug = p.slug
+                                 AND o.published_at IS NOT NULL)
              AND NOT EXISTS (SELECT 1 FROM import_entries WHERE target_id = p.id AND ",
         unpublished!(),
         ") ORDER BY p.slug LIMIT 50"
