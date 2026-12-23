@@ -536,6 +536,9 @@ pub const PUBLIC: &str = "public";
 /// Memo of a file that is asked for again after the import was done.
 pub const LATE: &str = "late";
 
+/// Memo of a file whose host did not answer when the import stopped there.
+pub const SILENT: &str = "silent";
+
 /// Entries that were public at the old site and are drafts here that wait for
 /// nothing.
 macro_rules! unpublished {
@@ -570,6 +573,40 @@ pub async fn planned(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
     )
     .bind(id)
     .fetch_one(pool)
+    .await?)
+}
+
+/// Pages of the site that visitors look for since an import, and that are
+/// drafts: the start page, and lists of collections it put something online
+/// in. Id, title and path. Those that [`unpublished`] counts wait for the same
+/// button as its entries.
+pub async fn hidden_pages_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Vec<(String, String, String)>, DbError> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT p.id, p.title, p.slug FROM import_jobs j JOIN pages p ON p.site_id = j.site_id
+         WHERE j.id = ?1 AND p.page_kind = 'page' AND p.published_at IS NULL
+             AND p.deleted_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM schedules s
+                             WHERE s.target_id = p.id AND s.status = 'pending')
+             AND NOT EXISTS (SELECT 1 FROM pages o
+                             WHERE o.site_id = p.site_id AND o.published_slug = p.slug)
+             AND ((p.slug = '' AND EXISTS (SELECT 1 FROM import_entries
+                                           WHERE job_id = ?1 AND live = 2))
+                  OR EXISTS (SELECT 1 FROM import_entries e JOIN collections c ON c.id = e.target_id
+                             WHERE e.job_id = ?1 AND e.step = 'collection' AND c.route = p.slug
+                                 AND EXISTS (SELECT 1 FROM import_entries i JOIN items t
+                                                 ON t.id = i.target_id
+                                             WHERE i.job_id = ?1 AND i.step = 'item' AND i.live = 2
+                                                 AND t.collection_id = c.id
+                                                 AND t.published_at IS NOT NULL)))
+             AND NOT EXISTS (SELECT 1 FROM import_entries WHERE target_id = p.id AND ",
+        unpublished!(),
+        ") ORDER BY p.slug LIMIT 50"
+    ))
+    .bind(id)
+    .fetch_all(conn)
     .await?)
 }
 
@@ -1155,11 +1192,13 @@ pub async fn stale(pool: &SqlitePool, before: i64) -> Result<Vec<String>, DbErro
     .await?)
 }
 
-/// Jobs of a site that still keep an uploaded file.
+/// Jobs of a site that still keep an uploaded file. One that could not be read
+/// does not.
 pub async fn count_open_in(conn: &mut SqliteConnection, site_id: &str) -> Result<i64, DbError> {
     Ok(sqlx::query_scalar(
         "SELECT count(*) FROM import_jobs
-         WHERE site_id = ? AND state NOT IN ('done', 'undone')",
+         WHERE site_id = ? AND state NOT IN ('done', 'undone')
+             AND NOT (state = 'failed' AND started_at IS NULL)",
     )
     .bind(site_id)
     .fetch_one(conn)

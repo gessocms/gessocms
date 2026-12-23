@@ -495,7 +495,18 @@ impl<'a> Run<'a> {
             .iter()
             .map(|m| (m.key.clone(), m.source.clone()))
             .collect();
-        for chunk in self.pending(Step::File).chunks(FILES) {
+        let waiting = self.pending(Step::File);
+        for &at in &waiting {
+            let e = &mut self.entries[at];
+            // A person who goes on without the files does not wait for them
+            // once more. Otherwise the host may be back.
+            if e.memo.take_if(|m| m == imports::SILENT).is_some() && self.job.skip_missing {
+                if let Some(MediaSource::Url(url)) = sources.get(&e.source) {
+                    self.silent.insert(host_of(url));
+                }
+            }
+        }
+        for chunk in waiting.chunks(FILES) {
             let mut stored: Vec<(usize, Result<Stored, FetchError>)> = Vec::new();
             let (mut web, mut packed) = (Vec::new(), Vec::new());
             for &at in chunk {
@@ -620,6 +631,12 @@ impl<'a> Run<'a> {
             }
             // The question was answered when the import was done without them.
             if !self.job.skip_missing && self.job.finished_at.is_none() {
+                let mut tx = self.begin().await?;
+                for (at, _) in files.iter().filter(|(_, url)| host_of(url) == host) {
+                    self.entries[*at].memo = Some(imports::SILENT.to_owned());
+                    self.settle(&mut tx, *at).await?;
+                }
+                tx.commit().await?;
                 return Err(Stop::problem(format!(
                     "{host} does not answer, and {all} or more files have to come from there. Go on when it is back, or go on without the files that are missing."
                 )));

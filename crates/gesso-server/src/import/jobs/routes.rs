@@ -433,6 +433,15 @@ struct Next {
     planned: i64,
     /// The site has a menu, from the import or from somebody.
     has_menu: bool,
+    /// Drafts of the site that keep visitors from what is online now.
+    hidden: Vec<Hidden>,
+}
+
+#[derive(serde::Serialize)]
+struct Hidden {
+    id: String,
+    title: String,
+    path: String,
 }
 
 async fn next_steps(state: &AppState, job: &Job) -> Res<Next> {
@@ -450,6 +459,11 @@ async fn next_steps(state: &AppState, job: &Job) -> Res<Next> {
         planned,
         needs_approval: approvals::required(&mut conn, &job.site_id).await?,
         has_menu: !look.links().is_empty(),
+        hidden: imports::hidden_pages_in(&mut conn, &job.id)
+            .await?
+            .into_iter()
+            .map(|(id, title, path)| Hidden { id, title, path })
+            .collect(),
     })
 }
 

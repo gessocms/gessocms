@@ -34,6 +34,7 @@ impl Old {
         tokio::spawn(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
                 if is_down.load(Ordering::SeqCst) {
+                    asked.fetch_add(1, Ordering::SeqCst);
                     continue;
                 }
                 let (asked, page) = (Arc::clone(&asked), page.clone());
@@ -627,12 +628,15 @@ async fn an_old_site_that_is_down_is_a_question_and_not_a_loss() {
     assert_eq!(progress(&job, "file")["failed"], 0);
     assert_eq!(count(&app, "SELECT count(*) FROM items").await, 0);
 
+    // Whoever goes on without the files does not wait for them once more.
+    let asked = old.asked.load(Ordering::SeqCst);
     let on = json!({ "skip_missing": true });
     owner
         .post(&format!("/imports/{id}/resume"), on)
         .await
         .expect(200);
     work(&app).await;
+    assert_eq!(old.asked.load(Ordering::SeqCst), asked);
     let job = show(&owner, &id).await;
     assert_eq!(job["state"], "done", "{job:#}");
     assert_eq!(progress(&job, "file")["failed"], 3);
@@ -1318,6 +1322,54 @@ async fn a_spreadsheet_comes_in_as_a_person_explains_it() {
     assert!(served(&app, "shop/oak-stool").contains("49.5"));
 }
 
+/// Entries go online in a collection whose own list is still a draft.
+#[tokio::test]
+async fn pages_that_visitors_cannot_find_are_named() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    sqlx::query("UPDATE sites SET domain = 'oak.example'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let posts = json!({ "kit": "posts", "name": "Posts", "route": "blog", "pages": true });
+    owner.post("/sites/s/collections", posts).await.expect(201);
+    let front = app.page("").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(
+        plan["collections"][0]["target"],
+        json!({ "existing": "posts" })
+    );
+    choose(&owner, &id, |c| {
+        c["publish"] = json!("drafts");
+        c["pages"] = json!(false);
+    })
+    .await;
+    // As long as nothing is online, nothing is missing.
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["next"]["hidden"], json!([]));
+    let put_online = format!("/imports/{id}/publish");
+    owner.post(&put_online, Value::Null).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    let hidden = job["next"]["hidden"].as_array().unwrap();
+    let paths: Vec<&Value> = hidden.iter().map(|p| &p["path"]).collect();
+    assert_eq!(paths, ["", "blog"], "{job:#}");
+    assert_eq!(hidden[0]["id"], front);
+    assert!(!app.state.public_dir.join("blog/index.html").exists());
+    for page in hidden {
+        let path = format!("/pages/{}/publish", page["id"].as_str().unwrap());
+        owner.post(&path, json!({})).await.expect(200);
+    }
+    let job = show(&owner, &id).await;
+    assert_eq!(job["next"]["hidden"], json!([]));
+    assert!(served(&app, "blog").contains("Choosing oak"));
+    // The feed of the old site has a place to lead to.
+    let rules = std::fs::read_to_string(app.state.public_dir.join("_redirects")).unwrap();
+    assert!(rules.contains("/feed /blog/feed.xml 301"), "{rules}");
+    same_as_a_full_build(&app).await;
+}
+
 /// People who read the old site in a feed reader go on reading.
 #[tokio::test]
 async fn the_old_feed_leads_to_the_new_one() {
@@ -1707,6 +1759,23 @@ async fn files_that_are_no_exports_are_explained() {
     let list = owner.get("/sites/s/imports").await.expect(200).json();
     assert_eq!(list["imports"].as_array().unwrap().len(), 1);
     owner.delete(&format!("/imports/{id}")).await.expect(204);
+}
+
+/// Nothing waits in an upload that could not be read.
+#[tokio::test]
+async fn files_that_could_not_be_read_do_not_use_up_the_room() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    for i in 0..11 {
+        let id = upload(&app, &owner, "photo.png", &picture(&i.to_string())).await;
+        assert_eq!(show(&owner, &id).await["state"], "failed");
+    }
+    for i in 0..10 {
+        let csv = format!("title\nRow {i}\n");
+        upload(&app, &owner, "rows.csv", csv.as_bytes()).await;
+    }
+    let more = owner.send_file("/sites/s/imports", "rows.csv", b"title\nOne\n", &[]);
+    more.await.expect(409);
 }
 
 /// A file that takes the server down again and again is given up.
