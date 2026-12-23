@@ -1,5 +1,7 @@
-//! Persistent schedules for publishing the current, unchanged draft of a page
-//! or an item.
+//! Persistent schedules for publishing the draft of a page or an item.
+//!
+//! What goes live is the draft as it is then. An edit makes the schedule stale,
+//! unless the person who made it could have published it too: see [`follow_in`].
 //!
 //! A schedule that ends keeps its row until the outcome is reported to the
 //! person who set it: [`unreported`] lists those, [`mark_reported`] settles one.
@@ -54,7 +56,7 @@ pub async fn set_in(
 }
 
 /// Schedule a draft without the approval it needs. The caller records which
-/// owner did that and why. An edit still makes the schedule stale.
+/// owner did that and why. An edit makes the schedule stale.
 pub async fn set_bypassed_in(
     conn: &mut SqliteConnection,
     target: &Target,
@@ -74,11 +76,13 @@ async fn put(
     approval: Approval,
 ) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, bypass)
-         VALUES (?, ?, ?, ?, ?, ?)
+        "INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, bypass, revision)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+                 (SELECT revision FROM pages WHERE id = ?2 UNION ALL
+                  SELECT revision FROM items WHERE id = ?2))
          ON CONFLICT(target_id) DO UPDATE SET actor = excluded.actor, publish_at = excluded.publish_at,
-         due_at = excluded.due_at, bypass = excluded.bypass, status = 'pending', reported = 0,
-         reason = NULL",
+         due_at = excluded.due_at, bypass = excluded.bypass, revision = excluded.revision,
+         status = 'pending', reported = 0, reason = NULL",
     )
     .bind(target.kind.as_str())
     .bind(&target.id)
@@ -88,6 +92,43 @@ async fn put(
     .bind(approval == Approval::Bypassed)
     .execute(conn)
     .await?;
+    Ok(())
+}
+
+/// Keep the schedule after an edit by `user` that made revision `now` out of
+/// `before`: this person may publish, and nobody has to agree. It publishes the
+/// newest draft then.
+pub(crate) async fn follow_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    user: &str,
+    (before, now): (i64, i64),
+) -> Result<(), DbError> {
+    // Stale only because of this edit: an earlier one that ended it did not
+    // take the revision along.
+    let role: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT (SELECT role FROM users WHERE id = ?1) FROM schedules
+         WHERE target_id = ?2 AND status = 'stale' AND revision = ?3",
+    )
+    .bind(user)
+    .bind(&target.id)
+    .bind(before)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let role = role.flatten().as_deref().and_then(Role::parse);
+    if !role.is_some_and(|role| role.can(Permission::Publish)) {
+        return Ok(());
+    }
+    let info = targets::info_in(conn, target).await?;
+    let site = info.ok_or(DbError::NotFound)?.site_id;
+    if approvals::binds(conn, target, &site).await? {
+        return Ok(());
+    }
+    sqlx::query("UPDATE schedules SET status = 'pending', revision = ? WHERE target_id = ?")
+        .bind(now)
+        .bind(&target.id)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

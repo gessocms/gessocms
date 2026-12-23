@@ -12,7 +12,7 @@
 use super::out_dir;
 use super::PublishError;
 use crate::auth::AuthUser;
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, Download};
 use crate::site::{is_copy, Export};
 use axum::body::{Body, Bytes};
 use axum::extract::State;
@@ -151,6 +151,11 @@ async fn download(
         return Err(ApiError::unauthorized());
     };
     user.require(Permission::Edit)?;
+    // Each one is a copy of the site on disk and a busy thread.
+    let held = state.heavy.download(&user.0.user_id);
+    let held = held.ok_or(ApiError::too_many(
+        "Your last download of the site is still running. Wait until it is finished.",
+    ))?;
     let site = snapshot(&state.public_dir).await.map_err(|e| match e {
         PublishError::NoSite => ApiError::not_found(),
         PublishError::Busy(_) => {
@@ -163,7 +168,7 @@ async fn download(
     })?;
     let actor = Some(user.0.user_id.as_str());
     gesso_db::audit::record(&state.pool, "site.export", actor, None, None, None).await?;
-    let mut res = Response::new(zip_body(site));
+    let mut res = Response::new(zip_body(site, held));
     let h = res.headers_mut();
     h.insert(
         header::CONTENT_TYPE,
@@ -180,7 +185,7 @@ async fn download(
 const CHUNK: usize = 64 * 1024;
 
 /// Pack on a blocking thread that waits whenever the download is slower.
-fn zip_body(site: Snapshot) -> Body {
+fn zip_body(site: Snapshot, held: Download) -> Body {
     let (tx, rx) = mpsc::channel::<io::Result<Bytes>>(8);
     tokio::task::spawn_blocking(move || {
         let out = Chunks {
@@ -195,6 +200,8 @@ fn zip_body(site: Snapshot) -> Body {
             }
             let _ = tx.blocking_send(Err(e));
         }
+        // Before `tx`: whoever has the whole file may ask for the next one.
+        drop((site, held));
     });
     Body::from_stream(ReceiverStream::new(rx))
 }

@@ -453,6 +453,44 @@ async fn feeds_follow_the_collection_and_private_items_stay_out() {
     assert_eq!(json["items"][0]["content_html"], "<p>Body 2</p>");
     assert!(!blog.has("people/feed.xml"));
 
+    // Two went live together: the one made last is the newest, and the first in
+    // the list, in the feed and in the API.
+    sqlx::query("UPDATE items SET first_published_at = 1700000000000 WHERE collection_id = ?")
+        .bind(&blog.posts.id)
+        .execute(&blog.env.pool)
+        .await
+        .unwrap();
+    blog.env.check("all at the same moment").await;
+    for file in ["blog/index.html", "blog/feed.xml"] {
+        let text = blog.read(file);
+        let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s} in {text}"));
+        let order = [at("Post 2<"), at("Post 1<"), at("Post 0<")];
+        assert!(order.is_sorted(), "{file} {order:?}");
+    }
+    let sort = published::ItemSort {
+        key: published::ItemKey::PublishedAt,
+        desc: true,
+    };
+    let mut query = published::ItemQuery {
+        sort,
+        limit: 2,
+        ..Default::default()
+    };
+    let mut slugs = Vec::new();
+    loop {
+        let page = published::list_items(&blog.env.pool, &blog.posts.id, &query).await;
+        let (page, more) = page.unwrap();
+        slugs.extend(page.iter().map(|item| item.slug.clone()));
+        query.after = page.last().map(|last| published::ItemCursor {
+            value: sort.key.of(last),
+            last: sort.key.unique(last).to_owned(),
+        });
+        if !more {
+            break;
+        }
+    }
+    assert_eq!(slugs, ["post-2", "post-1", "post-0"]);
+
     let id = blog.id(&blog.posts, "post-2").await;
     let quiet = |item: &mut Item| {
         item.seo.insert("noindex".into(), json!(true));

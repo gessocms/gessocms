@@ -87,17 +87,17 @@ pub use paths::{page_path, plain_origin};
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use resolve::{
     At, Bound, Current, CutOff, ListRead, Paging, Reads, Resolved, Resolver, View,
-    MAX_RESOLVED_NODES,
+    MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
 };
 pub use richtext::{
-    media_file_id, rich_text_embeds, rich_text_files, rich_text_images, rich_text_lacks_alt,
-    rich_text_plain,
+    media_file_id, rich_text_embeds, rich_text_lacks_alt, rich_text_media, rich_text_plain,
+    TextMedia,
 };
 pub use sanitize::sanitize_rich_text;
 pub use search::excerpt;
 pub use shell::{
-    draw_shell, fill_slot, not_found, not_found_site, own_page, DrawnShell, MenuLink, SiteFooter,
-    SiteHeader, SiteShell,
+    draw_shell, fill_slot, not_found, not_found_site, own_page, own_part, DrawnShell, MenuLink,
+    SiteFooter, SiteHeader, SiteShell,
 };
 pub use sitemap::render_sitemap;
 pub use theme::{theme_font, SiteTheme};

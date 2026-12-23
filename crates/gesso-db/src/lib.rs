@@ -30,6 +30,7 @@ pub mod revisions;
 pub mod schedules;
 pub mod sessions;
 pub mod sites;
+mod stop;
 pub mod targets;
 pub mod two_factor;
 pub mod usage;
@@ -133,6 +134,48 @@ pub(crate) fn parse_object(
         _ => Err(DbError::NotAnObject(column)),
     }
 }
+
+/// [`parse_object`] with only the keys that `keep` wants. The values of the
+/// others are skipped, not read into memory.
+pub(crate) fn parse_some(
+    json: &str,
+    column: &'static str,
+    keep: &dyn Fn(&str) -> bool,
+) -> Result<serde_json::Map<String, serde_json::Value>, DbError> {
+    struct Keep<'k>(&'k dyn Fn(&str) -> bool);
+    impl<'de> serde::de::Visitor<'de> for Keep<'_> {
+        type Value = serde_json::Map<String, serde_json::Value>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an object")
+        }
+
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut out = serde_json::Map::new();
+            while let Some(key) = map.next_key::<String>()? {
+                if (self.0)(&key) {
+                    out.insert(key, map.next_value()?);
+                } else {
+                    map.next_value::<serde::de::IgnoredAny>()?;
+                }
+            }
+            Ok(out)
+        }
+    }
+    let mut from = serde_json::Deserializer::from_str(json);
+    let read = serde::Deserializer::deserialize_map(&mut from, Keep(keep));
+    match read.and_then(|map| from.end().map(|()| map)) {
+        Err(error) if error.is_data() => Err(DbError::NotAnObject(column)),
+        read => Ok(read?),
+    }
+}
+
+/// Bytes of content after which a page of items ends early. An item may hold
+/// a megabyte, and a page has up to 200 of them.
+pub(crate) const MAX_PAGE_BYTES: usize = 4 * 1024 * 1024;
 
 pub async fn begin_immediate(
     pool: &SqlitePool,

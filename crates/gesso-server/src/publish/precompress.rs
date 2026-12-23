@@ -15,7 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Smaller files fit in the first packet either way.
-const MIN_BYTES: usize = 512;
+const MIN_BYTES: u64 = 512;
 /// Larger ones, such as a text file from the media library, are not read into
 /// memory for this.
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
@@ -28,6 +28,7 @@ pub(super) type Packed = BTreeMap<String, Stamp>;
 /// A file of the new site.
 pub(super) struct Plain {
     pub rel: String,
+    pub bytes: u64,
     /// Holds the same bytes as the last publish.
     pub same: bool,
 }
@@ -91,22 +92,19 @@ fn one(
         if kept {
             fs::remove_file(&dest)?;
         }
-        if plain.is_none() {
-            if fs::metadata(&path)?.len() > MAX_BYTES {
-                break;
-            }
-            plain = Some(fs::read(&path)?);
-        }
-        let Some(plain) = plain.as_ref().filter(|plain| plain.len() >= MIN_BYTES) else {
+        if !(MIN_BYTES..=MAX_BYTES).contains(&file.bytes) {
             continue;
+        }
+        let plain = match &mut plain {
+            Some(plain) => &*plain,
+            none => none.insert(fs::read(&path)?),
         };
         let packed = compress(plain, coding, QUALITY)?;
         if packed.len() + packed.len() / 16 >= plain.len() {
             continue;
         }
         out_dir::write_new(&dest, &packed)?;
-        let stamp = Stamp::of(&dest)
-            .ok_or_else(|| std::io::Error::other(format!("{rel} disappeared while publishing")))?;
+        let stamp = out_dir::stamp_of_new(&dest)?;
         placed.push((rel, stamp, Some(dest)));
     }
     Ok(placed)
@@ -132,12 +130,17 @@ mod tests {
     }
 
     fn files(same: bool) -> Vec<Plain> {
-        ["about/index.html", "photo.jpg", "tiny.txt"]
-            .map(|rel| Plain {
-                rel: rel.into(),
-                same,
-            })
-            .into()
+        [
+            ("about/index.html", 3800),
+            ("photo.jpg", 3800),
+            ("tiny.txt", 2),
+        ]
+        .map(|(rel, bytes)| Plain {
+            rel: rel.into(),
+            bytes,
+            same,
+        })
+        .into()
     }
 
     #[test]

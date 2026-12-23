@@ -609,6 +609,9 @@ pub struct CollectionItem {
     /// When it first went online, in UTC.
     #[serde(default)]
     pub published_at: String,
+    /// The same in milliseconds. It only tells items of one second apart.
+    #[serde(default)]
+    pub published_ms: i64,
     #[serde(default)]
     pub updated_at: String,
     #[serde(default)]
@@ -619,8 +622,21 @@ pub struct CollectionItem {
     pub data: BTreeMap<String, FieldValue>,
 }
 
+impl CollectionItem {
+    /// Greater is newer. Of items that went online together the one that was
+    /// made last is the newest: ids grow with time.
+    #[must_use]
+    pub fn newer(&self, other: &Self) -> std::cmp::Ordering {
+        self.published_at
+            .cmp(&other.published_at)
+            .then_with(|| self.published_ms.cmp(&other.published_ms))
+            .then_with(|| self.id.cmp(&other.id))
+    }
+}
+
 /// Rich text as stored, and what the media library knows about the images in
-/// it, by address. It is cleaned when it is written, whatever it holds.
+/// it, by address. One without an address was deleted, and so was a linked file
+/// that is listed here. It is cleaned when it is written, whatever it holds.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RichText {
     pub html: String,

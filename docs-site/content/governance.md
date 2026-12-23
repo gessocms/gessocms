@@ -31,7 +31,7 @@ Owners turn this on under **Site settings → Site → Require approval before p
 
 - publishing, scheduling and unpublishing a page or a collection item, and choosing the home page
 - moving a published page or item to the trash
-- changing the address, template or title field of a collection, or the key, type or options of a field, while it has published items, and deleting either
+- changing a collection or its fields where visitors see it, while it has published items, and deleting either. That is the name, address, template, title field, order and feed of the collection, and the key, type and choices of a field. The names and the order of the fields count too while the pages use the built-in layout, which prints them
 - changing the appearance (theme, navigation, header, footer, shared components)
 - creating a form, and opening or closing one
 - deleting a file that is shown on the live site
@@ -44,7 +44,7 @@ Some changes are open to owners only, so there is nobody to ask. While the setti
 - the analytics services, and page view counting
 - the alt text of an image in the media library, while the live site shows that image
 
-These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, the name of a collection or of a field (pages do not show it; the content API lists it), the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
+These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, collections that have nothing published, help texts and rules for writers, the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
 
 The server enforces the rule, so it also covers templates, AI proposals, imports, restored versions, scheduled releases and direct API calls.
 
@@ -55,6 +55,8 @@ The server enforces the rule, so it also covers templates, AI proposals, imports
 3. A person who can publish publishes or schedules the approved draft.
 
 An approval belongs to the exact content that was reviewed. Any later change, including SEO edits and image replacements, makes it invalid, and the draft needs another review. If you submitted the draft, or edited it since it was last approved, you cannot approve it. The checklist says why.
+
+If the site does not ask for approval every time, a review is about one version: when that is published, it is over.
 
 **Review history** in the checklist lists every submission and decision with its note.
 
@@ -74,7 +76,7 @@ If you work alone, leave the setting off. You can still ask for a review of a si
 
 The dashboard bell shows comments, replies, mentions, reviews and scheduled releases. Write `@` and a name in a comment to mention a person.
 
-The person who scheduled a release hears about it when it is published, when somebody cancels it, when it goes stale because the draft changed, and when it fails. The reason is in the notification, on the schedule in the checklist and in the audit log.
+The person who scheduled a release hears about it when it is published, when somebody cancels it, when an edit stops it that somebody has to look at first, and when it fails. The reason is in the notification, on the schedule in the checklist and in the audit log.
 
 ### Email
 

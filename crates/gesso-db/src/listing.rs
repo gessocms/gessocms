@@ -4,10 +4,13 @@
 //! caller value, including the JSON path of a field, is a bound parameter.
 
 use crate::items::{self, ItemRow};
+use crate::stop::Watch;
 use crate::targets::item_title;
-use crate::{map_db_err, DbError};
+use crate::{map_db_err, DbError, MAX_PAGE_BYTES};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use futures_util::TryStreamExt;
+use gesso_core::content::binding::MAX_FILTERS;
 use gesso_core::content::value;
 use gesso_core::content::{Dir, Field, FieldType, Filter, FilterOp, Item, SortKey};
 use serde::Serialize;
@@ -18,6 +21,10 @@ use sqlx::{FromRow, QueryBuilder, Row, Sqlite, SqliteConnection};
 pub const MAX_LIMIT: i64 = 200;
 /// Longest search text and filter value, in bytes.
 const MAX_TEXT: usize = 256;
+/// Most characters of a text in a table.
+const SHORT: usize = 500;
+/// Most bytes of rows or free data in a table.
+const MAX_CELL: usize = 8 * 1024;
 
 /// Where an item stands. Each item is in exactly one state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,11 +91,25 @@ pub struct Query<'a> {
     /// together with `after`.
     pub offset: i64,
     pub limit: i64,
+    pub want: Want<'a>,
+}
+
+/// How much of its content each item of a page brings along.
+#[derive(Debug, Clone, Copy, Default)]
+pub enum Want<'a> {
+    /// All of the draft. The page is shorter than its limit when its items are
+    /// long.
+    #[default]
+    Whole,
+    /// These fields, as a table shows them: the start of a text, and nothing
+    /// of rows and free data that are too long for a cell.
+    Cells(&'a [&'a str]),
 }
 
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listed {
+    /// With an empty live version: the state already says how it differs.
     pub item: Item,
     pub title: String,
     pub state: String,
@@ -296,6 +317,11 @@ fn push_where(
             qb.push(")");
         }
     }
+    if query.filters.len() > MAX_FILTERS {
+        return Err(refused(format!(
+            "A list can have {MAX_FILTERS} filters at most."
+        )));
+    }
     for filter in query.filters {
         push_filter(qb, filter, fields)?;
     }
@@ -408,6 +434,7 @@ pub async fn list_in(
     fields: &[Field],
 ) -> Result<Page, DbError> {
     let limit = query.limit.clamp(1, MAX_LIMIT);
+    let watch = Watch::over(conn).await?;
     let mut count = QueryBuilder::<Sqlite>::new(
         "SELECT count(*) FROM items i JOIN collections c ON c.id = i.collection_id",
     );
@@ -471,29 +498,60 @@ pub async fn list_in(
     } else {
         " ASC, i.id ASC"
     });
-    let mut rows = qb.build().fetch_all(conn).await.map_err(map_db_err)?;
-    let more = rows.len() as i64 > limit;
-    rows.truncate(usize::try_from(limit).unwrap_or(0));
-    let next = match rows.last().filter(|_| more) {
-        Some(row) => Some(encode(&order_value(row)?, row.try_get("id")?, &sort)),
-        None => None,
-    };
-    let mut out = Vec::with_capacity(rows.len());
-    for row in &rows {
-        out.push(Listed {
+    let mut items = Vec::new();
+    let mut next = None;
+    let mut bytes = 0;
+    let mut rows = qb.build().fetch(&mut *conn);
+    let mut last = None;
+    // One after the other: a page of long articles is not in memory twice.
+    while let Some(row) = rows.try_next().await.map_err(map_db_err)? {
+        if items.len() as i64 == limit || bytes > MAX_PAGE_BYTES {
+            next = last;
+            break;
+        }
+        last = Some(encode(&order_value(&row)?, row.try_get("id")?, &sort));
+        let mut found = ItemRow::from_row(&row)?;
+        found.leave_live();
+        match query.want {
+            Want::Whole => bytes += found.len(),
+            Want::Cells(keys) => found.keep(&|key| keys.contains(&key))?,
+        }
+        let mut item = items::to_item(found)?;
+        if matches!(query.want, Want::Cells(_)) {
+            shorten(&mut item, fields);
+        }
+        items.push(Listed {
             title: row.try_get("title")?,
             state: row.try_get("state")?,
             scheduled_for: row.try_get("publish_at")?,
             review: row.try_get("review")?,
             author: row.try_get("author")?,
-            item: items::to_item(ItemRow::from_row(row)?)?,
+            item,
         });
     }
-    Ok(Page {
-        items: out,
-        total,
-        next,
-    })
+    drop(rows);
+    watch.done(conn).await?;
+    Ok(Page { items, total, next })
+}
+
+fn shorten(item: &mut Item, fields: &[Field]) {
+    for (key, value) in &mut item.data {
+        let field = fields.iter().find(|field| field.key == *key);
+        match field.map(|field| field.field_type) {
+            Some(FieldType::RichText | FieldType::LongText) => {
+                if let Value::String(text) = value {
+                    if let Some((at, _)) = text.char_indices().nth(SHORT) {
+                        text.truncate(at);
+                        text.push('…');
+                    }
+                }
+            }
+            Some(FieldType::Repeater | FieldType::Json) if value::weight(value) > MAX_CELL => {
+                *value = Value::Null;
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Where an item stands in a list.
@@ -529,8 +587,11 @@ pub async fn place_in(
         Dir::Asc => " ASC, i.id ASC)",
     });
     qb.push(") WHERE id = ").push_bind(id.to_owned());
-    let place = qb.build_query_as().fetch_optional(conn).await;
-    place.map_err(map_db_err)
+    let watch = Watch::over(conn).await?;
+    let place = qb.build_query_as().fetch_optional(&mut *conn).await;
+    let place = place.map_err(map_db_err)?;
+    watch.done(conn).await?;
+    Ok(place)
 }
 
 fn order_value(row: &sqlx::sqlite::SqliteRow) -> Result<Value, DbError> {
@@ -572,7 +633,9 @@ pub async fn counts_in(
         .push(" AS state, count(*) FROM items i WHERE i.collection_id = ")
         .push_bind(collection_id)
         .push(" GROUP BY state");
-    let rows: Vec<(String, i64)> = qb.build_query_as().fetch_all(conn).await?;
+    let watch = Watch::over(conn).await?;
+    let rows: Vec<(String, i64)> = qb.build_query_as().fetch_all(&mut *conn).await?;
+    watch.done(conn).await?;
     let of = |state: State| {
         let row = rows.iter().find(|(name, _)| name == state.as_str());
         row.map_or(0, |(_, n)| *n)
@@ -648,7 +711,10 @@ pub async fn find_in(
     }
     qb.push("updated_at DESC, id DESC");
     qb.push(" LIMIT ").push_bind(limit.clamp(1, MAX_LIMIT));
-    Ok(qb.build_query_as().fetch_all(conn).await?)
+    let watch = Watch::over(conn).await?;
+    let found = qb.build_query_as().fetch_all(&mut *conn).await?;
+    watch.done(conn).await?;
+    Ok(found)
 }
 
 /// Name these items, whatever state they are in. Ids of other sites and of

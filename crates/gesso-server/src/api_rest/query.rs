@@ -391,19 +391,23 @@ pub fn encode_item_cursor(sort: ItemSort<'_>, item: &PublishedItem) -> String {
         Some(FilterValue::Bool(b)) => json!(b),
         None => Value::Null,
     };
-    URL_SAFE_NO_PAD.encode(json!([sort_name(sort), value, item.slug]).to_string())
+    URL_SAFE_NO_PAD.encode(json!([sort_name(sort), value, sort.key.unique(item)]).to_string())
 }
 
 /// Decode and validate an item cursor. It must have been issued for `sort`.
 pub fn decode_item_cursor(raw: &str, sort: ItemSort<'_>) -> Result<ItemCursor, &'static str> {
     const BAD: &str = "invalid cursor";
     let text = decode(raw).ok_or(BAD)?;
-    let (name, value, slug): (String, Value, String) =
+    let (name, value, last): (String, Value, String) =
         serde_json::from_str(&text).map_err(|_| BAD)?;
     if name != sort_name(sort) {
         return Err("cursor does not match sort");
     }
-    validate_slug(&slug, false).map_err(|_| BAD)?;
+    match sort.key {
+        ItemKey::Slug => validate_slug(&last, false),
+        _ => validate_id(&last),
+    }
+    .map_err(|_| BAD)?;
     let value = match value {
         Value::Null => None,
         Value::String(s) => Some(FilterValue::Text(s)),
@@ -411,7 +415,7 @@ pub fn decode_item_cursor(raw: &str, sort: ItemSort<'_>) -> Result<ItemCursor, &
         Value::Number(n) => Some(FilterValue::Number(n.as_f64().ok_or(BAD)?)),
         _ => return Err(BAD),
     };
-    Ok(ItemCursor { value, slug })
+    Ok(ItemCursor { value, last })
 }
 
 /// Opaque cursor after the page with published slug `slug`.
@@ -458,7 +462,7 @@ mod tests {
         let title = field("title", FieldType::Text);
         let data = json!({ "title": "Ünïcode \"quoted\" ".repeat(20) });
         let item = PublishedItem {
-            id: "x".into(),
+            id: gesso_core::content::new_id(),
             slug: "hello-world".into(),
             updated_at: 42,
             data: data.as_object().unwrap().clone(),
@@ -468,8 +472,11 @@ mod tests {
         let newest = sort(ItemKey::UpdatedAt, true);
         let c = encode_item_cursor(newest, &item);
         let back = decode_item_cursor(&c, newest).unwrap();
-        assert_eq!(back.slug, "hello-world");
+        assert_eq!(back.last, item.id);
         assert_eq!(back.value, Some(FilterValue::Number(42.0)));
+        let by = ItemSort::default();
+        let back = decode_item_cursor(&encode_item_cursor(by, &item), by).unwrap();
+        assert_eq!(back.last, "hello-world");
         assert!(decode_item_cursor(&c, ItemSort::default()).is_err());
         assert!(decode_item_cursor(&c, sort(ItemKey::UpdatedAt, false)).is_err());
         for (field, filled) in [(&title, true), (&price, false)] {

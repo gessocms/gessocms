@@ -12,11 +12,14 @@
 use crate::addresses::{self, Look};
 use crate::changes::SaveError;
 use crate::revisions::{self, Clash};
+use crate::stop::Watch;
 use crate::targets::Doc;
 use crate::{
-    approvals, begin_immediate, collections, items, map_db_err, now_ms, parse_object, redirects,
-    schedules, DbError,
+    approvals, begin_immediate, collections, items, map_db_err, now_ms, parse_object, parse_some,
+    redirects, schedules, DbError, MAX_PAGE_BYTES,
 };
+use futures_util::stream::BoxStream;
+use futures_util::TryStreamExt;
 use gesso_core::content::address::Source;
 use gesso_core::content::{
     validate_field_key, validate_slug, Collection, Field, FieldType, FilterOp, Item, Shape, Target,
@@ -222,7 +225,8 @@ pub async fn publish_page_in(
         }
         redirects::claim_in(conn, &site_id, &page.slug).await?;
     }
-    approvals::settle(conn, &target).await?;
+    let approved = approval == Approval::Required;
+    approvals::published(conn, &target, &site_id, approved).await?;
     Ok(page)
 }
 
@@ -303,8 +307,9 @@ pub async fn publish_item_in(
         .await?
         .ok_or(DbError::NotFound)?;
     let now = now_ms();
-    put_item_live(conn, &item, now, now).await?;
-    approvals::settle(conn, &target).await?;
+    let site = put_item_live(conn, &item, now, now).await?;
+    let approved = approval == Approval::Required;
+    approvals::published(conn, &target, &site, approved).await?;
     items::get_in(conn, item_id).await?.ok_or(DbError::NotFound)
 }
 
@@ -321,18 +326,18 @@ pub async fn publish_item_since(
     let item = items::get_in(conn, item_id)
         .await?
         .ok_or(DbError::NotFound)?;
-    put_item_live(conn, &item, changed.max(first), first).await?;
-    approvals::settle(conn, &target).await
+    let site = put_item_live(conn, &item, changed.max(first), first).await?;
+    approvals::published(conn, &target, &site, true).await
 }
 
 /// Check the stored draft of `item` and take it live. `first` counts only when
-/// it was never live before.
+/// it was never live before. Returns the site.
 pub(crate) async fn put_item_live(
     conn: &mut SqliteConnection,
     item: &Item,
     at: i64,
     first: i64,
-) -> Result<(), DbError> {
+) -> Result<String, DbError> {
     let target = Target::item(&item.id);
     let collection = collections::get_in(conn, &item.collection_id)
         .await?
@@ -356,7 +361,7 @@ pub(crate) async fn put_item_live(
     if let Some(path) = collection.path_of(&item.slug) {
         redirects::claim_in(conn, &collection.site_id, &path).await?;
     }
-    Ok(())
+    Ok(collection.site_id)
 }
 
 /// Remove the published snapshot. The draft is untouched.
@@ -698,19 +703,46 @@ pub async fn all_items(
     conn: &mut SqliteConnection,
     collection_id: &str,
 ) -> Result<Vec<PublishedItem>, DbError> {
-    let rows = all_rows(conn, collection_id).await?;
-    rows.iter().map(LiveRow::parse).collect()
+    let mut rows = all_rows(conn, collection_id);
+    let mut out = Vec::new();
+    while let Some(row) = rows.try_next().await? {
+        out.push(row.parse()?);
+    }
+    Ok(out)
 }
 
-/// [`all_items`] before they are parsed.
-pub async fn all_rows(
+/// [`all_items`] with only the fields that `keep` wants. The rest of a row is
+/// gone before the next one is read, so what is in memory depends on what is
+/// asked for and not on how much people have written.
+pub async fn all_items_with(
     conn: &mut SqliteConnection,
     collection_id: &str,
-) -> Result<Vec<LiveRow>, DbError> {
-    Ok(sqlx::query_as(live_items!("? ORDER BY i.published_slug"))
+    keep: &(dyn Fn(&str) -> bool + Sync),
+) -> Result<Vec<PublishedItem>, DbError> {
+    let mut rows = all_rows(conn, collection_id);
+    let mut out = Vec::new();
+    while let Some(mut row) = rows.try_next().await? {
+        let data = parse_some(&row.published_data_json, "published_data_json", &|key| {
+            keep(key)
+        })?;
+        row.published_data_json = "{}".into();
+        row.published_seo_json = "{}".into();
+        out.push(PublishedItem {
+            data,
+            ..row.parse()?
+        });
+    }
+    Ok(out)
+}
+
+/// [`all_items`] one after the other, before they are parsed.
+pub fn all_rows<'c>(
+    conn: &'c mut SqliteConnection,
+    collection_id: &'c str,
+) -> BoxStream<'c, Result<LiveRow, sqlx::Error>> {
+    sqlx::query_as(live_items!("? ORDER BY i.published_slug"))
         .bind(collection_id)
-        .fetch_all(conn)
-        .await?)
+        .fetch(conn)
 }
 
 /// One published item by slug.
@@ -727,21 +759,29 @@ pub async fn item_by_slug(
     row.map(|row| row.parse()).transpose()
 }
 
-/// The live items with these ids that belong to `collection_id`, by id.
+/// The live items with these ids that belong to `collection_id`, by id. `None`
+/// when their content is longer than the bytes that are `left`.
 pub async fn items_by_id(
     pool: &SqlitePool,
     collection_id: &str,
     ids: &[&str],
-) -> Result<HashMap<String, PublishedItem>, DbError> {
-    let rows: Vec<LiveRow> = sqlx::query_as(live_items!(
+    left: &mut usize,
+) -> Result<Option<HashMap<String, PublishedItem>>, DbError> {
+    let mut rows = sqlx::query_as::<_, LiveRow>(live_items!(
         "? AND i.id IN (SELECT value FROM json_each(?))"
     ))
     .bind(collection_id)
     .bind(serde_json::to_string(ids)?)
-    .fetch_all(pool)
-    .await?;
-    let each = rows.iter().map(|row| Ok((row.id.clone(), row.parse()?)));
-    each.collect()
+    .fetch(pool);
+    let mut out = HashMap::new();
+    while let Some(row) = rows.try_next().await? {
+        let Some(rest) = left.checked_sub(row.published_data_json.len()) else {
+            return Ok(None);
+        };
+        *left = rest;
+        out.insert(row.id.clone(), row.parse()?);
+    }
+    Ok(Some(out))
 }
 
 /// A typed filter operand, also the value a cursor stands at.
@@ -776,6 +816,14 @@ impl ItemKey<'_> {
         !matches!(self, Self::Field(_))
     }
 
+    /// What tells items with an equal value apart.
+    pub fn unique(self, item: &PublishedItem) -> &str {
+        match self {
+            Self::Slug => &item.slug,
+            _ => &item.id,
+        }
+    }
+
     /// The value of a live item, or `None` when the field is not filled in. The
     /// same as [`push_key`] reads in SQL.
     pub fn of(self, item: &PublishedItem) -> Option<FilterValue> {
@@ -805,8 +853,8 @@ pub struct ItemFilter<'a> {
     pub value: Option<FilterValue>,
 }
 
-/// Order of a list. Items without a value come last both ways, and equal ones
-/// follow their slug.
+/// Order of a list. Items without a value come last both ways. Of equal ones
+/// the one that was made last counts as the greatest.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ItemSort<'a> {
     pub key: ItemKey<'a>,
@@ -818,7 +866,8 @@ pub struct ItemSort<'a> {
 pub struct ItemCursor {
     /// What [`ItemKey::of`] says of that row.
     pub value: Option<FilterValue>,
-    pub slug: String,
+    /// What [`ItemKey::unique`] says of it.
+    pub last: String,
 }
 
 /// One page of published items.
@@ -827,24 +876,36 @@ pub struct ItemQuery<'a> {
     pub filters: Vec<ItemFilter<'a>>,
     pub sort: ItemSort<'a>,
     pub after: Option<ItemCursor>,
-    /// Rows to fetch, clamped to `1..=MAX_PAGE_SIZE + 1` (the extra row tells
-    /// the caller whether there is a next page).
+    /// Most rows on the page, `1..=MAX_PAGE_SIZE`.
     pub limit: i64,
 }
 
-/// Published items of one collection matching `query`.
+/// Published items of one collection matching `query`, and whether there are
+/// more after them. A page of very long items ends before its limit.
 pub async fn list_items(
     pool: &SqlitePool,
     collection_id: &str,
     query: &ItemQuery<'_>,
-) -> Result<Vec<PublishedItem>, DbError> {
+) -> Result<(Vec<PublishedItem>, bool), DbError> {
     let mut qb = build_list_query(collection_id, query)?;
-    let rows: Vec<LiveRow> = qb
-        .build_query_as()
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_err)?;
-    rows.iter().map(LiveRow::parse).collect()
+    let mut conn = pool.acquire().await?;
+    let watch = Watch::over(&mut conn).await?;
+    let mut out = Vec::new();
+    let mut more = false;
+    let mut bytes = 0;
+    {
+        let mut rows = qb.build_query_as::<LiveRow>().fetch(&mut *conn);
+        while let Some(row) = rows.try_next().await.map_err(map_db_err)? {
+            if out.len() as i64 == query.limit.clamp(1, MAX_PAGE_SIZE) || bytes > MAX_PAGE_BYTES {
+                more = true;
+                break;
+            }
+            bytes += row.published_data_json.len();
+            out.push(row.parse()?);
+        }
+    }
+    watch.done(&mut conn).await?;
+    Ok((out, more))
 }
 
 /// How many published items of one collection match `filters`.
@@ -858,8 +919,12 @@ pub async fn count_items(
     );
     qb.push_bind(collection_id);
     push_filters(&mut qb, filters)?;
-    let count = qb.build_query_scalar().fetch_one(pool).await;
-    count.map_err(map_db_err)
+    let mut conn = pool.acquire().await?;
+    let watch = Watch::over(&mut conn).await?;
+    let count = qb.build_query_scalar().fetch_one(&mut *conn).await;
+    let count = count.map_err(map_db_err)?;
+    watch.done(&mut conn).await?;
+    Ok(count)
 }
 
 fn json_path(field: &Field) -> Result<String, DbError> {
@@ -1018,10 +1083,13 @@ fn build_list_query(
     } else {
         (" > ", " ASC")
     };
+    let unique = match key {
+        ItemKey::Slug => "i.published_slug",
+        _ => "i.id",
+    };
     if let Some(after) = &query.after {
-        validate_slug(&after.slug, false)?;
         match &after.value {
-            _ if key == ItemKey::Slug => {}
+            _ if key == ItemKey::Slug => validate_slug(&after.last, false)?,
             Some(value) => {
                 qb.push(" AND (");
                 if !key.is_column() {
@@ -1042,8 +1110,8 @@ fn build_list_query(
                 qb.push(" IS NULL");
             }
         }
-        qb.push(" AND i.published_slug").push(beyond);
-        qb.push_bind(after.slug.clone());
+        qb.push(" AND ").push(unique).push(beyond);
+        qb.push_bind(after.last.clone());
         qb.push(if key == ItemKey::Slug { "" } else { "))" });
     }
     qb.push(" ORDER BY ");
@@ -1055,8 +1123,9 @@ fn build_list_query(
         push_sort_key(&mut qb, key)?;
         qb.push(dir).push(", ");
     }
-    qb.push("i.published_slug").push(dir).push(" LIMIT ");
-    qb.push_bind(query.limit.clamp(1, MAX_PAGE_SIZE + 1));
+    qb.push(unique).push(dir).push(" LIMIT ");
+    // One more tells whether there is a next page.
+    qb.push_bind(query.limit.clamp(1, MAX_PAGE_SIZE) + 1);
     Ok(qb)
 }
 
@@ -1172,7 +1241,7 @@ mod tests {
     fn after(slug: &str) -> ItemCursor {
         ItemCursor {
             value: Some(text(slug)),
-            slug: slug.into(),
+            last: slug.into(),
         }
     }
 
@@ -1189,7 +1258,7 @@ mod tests {
             ..ItemQuery::default()
         };
         assert_eq!(
-            slugs(&list_items(&pool, &c.id, &q).await.unwrap()),
+            slugs(&list_items(&pool, &c.id, &q).await.unwrap().0),
             ["a", "c"]
         );
         let mut conn = pool.acquire().await.unwrap();
@@ -1206,7 +1275,7 @@ mod tests {
             limit: 50,
             ..ItemQuery::default()
         };
-        assert!(list_items(&pool, &c.id, &q).await.unwrap().is_empty());
+        assert!(list_items(&pool, &c.id, &q).await.unwrap().0.is_empty());
     }
 
     #[tokio::test]
@@ -1228,13 +1297,16 @@ mod tests {
             after: None,
             limit: 2,
         };
-        let page = list_items(&pool, &c.id, &q).await.unwrap();
+        let (page, _) = list_items(&pool, &c.id, &q).await.unwrap();
         assert_eq!(slugs(&page), ["e", "d"]);
         let q2 = ItemQuery {
             after: Some(after("d")),
             ..q.clone()
         };
-        assert_eq!(slugs(&list_items(&pool, &c.id, &q2).await.unwrap()), ["c"]);
+        assert_eq!(
+            slugs(&list_items(&pool, &c.id, &q2).await.unwrap().0),
+            ["c"]
+        );
 
         let q = ItemQuery {
             filters: vec![
@@ -1244,7 +1316,7 @@ mod tests {
             limit: 10,
             ..ItemQuery::default()
         };
-        assert_eq!(slugs(&list_items(&pool, &c.id, &q).await.unwrap()), ["b"]);
+        assert_eq!(slugs(&list_items(&pool, &c.id, &q).await.unwrap().0), ["b"]);
     }
 
     #[tokio::test]
@@ -1264,7 +1336,7 @@ mod tests {
             limit: 10,
             ..ItemQuery::default()
         };
-        assert!(list_items(&pool, &c.id, &q).await.unwrap().is_empty());
+        assert!(list_items(&pool, &c.id, &q).await.unwrap().0.is_empty());
         let q = ItemQuery {
             filters: vec![filter(&forged, FilterOp::Eq, text("x"))],
             limit: 10,
@@ -1289,7 +1361,7 @@ mod tests {
         for slug in ["old", "undated", "waits"] {
             item(&pool, &c, slug, 1, ItemStatus::Draft).await;
         }
-        let items = items::list(&pool, &c.id, None, None, 10).await.unwrap();
+        let (items, _) = items::list(&pool, &c.id, None, None, 10).await.unwrap();
         let id = |slug: &str| items.iter().find(|i| i.slug == slug).unwrap().id.clone();
         let mut conn = pool.acquire().await.unwrap();
         publish_item_since(&mut conn, &id("old"), 1_000, 5_000)
@@ -1411,7 +1483,7 @@ mod tests {
             for value in [None, Some(5.0)] {
                 let after = value.map(|value| ItemCursor {
                     value: Some(FilterValue::Number(value)),
-                    slug: "b".into(),
+                    last: "b".into(),
                 });
                 let q = ItemQuery {
                     sort: ItemSort { key, desc },
@@ -1518,7 +1590,7 @@ mod tests {
                 limit: 10,
                 ..ItemQuery::default()
             };
-            let found = list_items(&pool, &c.id, &q).await.unwrap();
+            let (found, _) = list_items(&pool, &c.id, &q).await.unwrap();
             assert_eq!(slugs(&found).concat(), wanted, "{} {op:?}", field.key);
         }
 
@@ -1542,12 +1614,12 @@ mod tests {
                 };
                 let mut seen = String::new();
                 loop {
-                    let page = list_items(&pool, &c.id, &q).await.unwrap();
+                    let (page, _) = list_items(&pool, &c.id, &q).await.unwrap();
                     let Some(last) = page.last() else { break };
                     seen.push_str(&slugs(&page).concat());
                     q.after = Some(ItemCursor {
                         value: sort.key.of(last),
-                        slug: last.slug.clone(),
+                        last: sort.key.unique(last).to_owned(),
                     });
                 }
                 assert_eq!(seen, wanted, "{} {limit}", field.key);

@@ -306,3 +306,52 @@ async fn a_collection_goes_with_its_templates_but_not_while_others_need_it() {
     let gone = format!("/pages/{}", id(&template));
     desk.owner.get(&gone).await.expect(404);
 }
+
+#[tokio::test]
+async fn what_visitors_see_of_a_collection_needs_approval() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let body = json!([{ "name": "Body", "key": "body", "type": "text" }]);
+    let empty = desk.collection("Events", body.clone()).await;
+    let posts = desk.collection("Posts", body).await;
+    desk.live(&posts, json!({ "title": "One", "body": "Text" }))
+        .await;
+    let on = json!({ "requireApproval": true });
+    desk.owner.put("/sites/s/policy", on).await.expect(200);
+
+    let field = desk.field_id(&posts, "body").await;
+    let (posts, field) = (format!("/collections/{posts}"), format!("/fields/{field}"));
+    let feed = json!({ "settings": { "feed": true } });
+    let renamed = json!({ "name": "News" });
+    for change in [&renamed, &json!({ "route": "news" })] {
+        eddie.patch(&posts, change.clone()).await.expect(409);
+    }
+    assert_eq!(
+        eddie.get(&posts).await.json()["name"],
+        "Posts",
+        "a refused change leaves nothing behind"
+    );
+    let quiet = json!({ "singular_name": "Article", "description": "Short texts" });
+    eddie.patch(&posts, quiet).await.expect(200);
+    let quiet = json!({ "name": "Text", "help": "The whole article", "required": true });
+    eddie.patch(&field, quiet).await.expect(200);
+    eddie.delete(&field).await.expect(409);
+
+    // With the built-in layout, visitors read the names of the fields.
+    let reason = [("x-gesso-approval-bypass", "Moving")];
+    let route = json!({ "route": "news" });
+    desk.owner
+        .call_with(axum::http::Method::PATCH, &posts, route, &reason)
+        .await
+        .expect(200);
+    let label = json!({ "name": "Article" });
+    eddie.patch(&field, label).await.expect(409);
+    eddie.patch(&posts, feed.clone()).await.expect(409);
+
+    // Nothing of this one is live, so it can be set up in peace.
+    let empty = format!("/collections/{empty}");
+    for change in [renamed, json!({ "route": "events" }), feed] {
+        eddie.patch(&empty, change).await.expect(200);
+    }
+    eddie.delete(&empty).await.expect(204);
+}

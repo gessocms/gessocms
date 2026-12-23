@@ -150,7 +150,7 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | No email arrives | **Settings → Mail** lists failed messages with the error. Private and loopback mail servers are refused. |
 | AI prompt 422 about pending proposals | Keep or undo existing AI proposals on that page. |
 | Publish slug refused | Reserved names (`index`, `media`, `con`, …) or invalid slug. |
-| Scheduled page did not go live | Process was stopped (it publishes on restart if still due); draft changed (schedule becomes `stale`); submitter lost publish permission; the approval is no longer valid. The submitter gets a notification with the reason. |
+| Scheduled page did not go live | Process was stopped (it publishes on restart if still due); somebody who cannot publish changed the draft, or it needs approval again (schedule becomes `stale`); submitter lost publish permission; the approval is no longer valid. The submitter gets a notification with the reason. |
 | "The live site was not updated" | The reason is in the message and in **Settings → Live site**. Usually a full disk or a folder the process may not write to. Fix it and choose **Try again**. |
 | No sitemap, no canonical links | The site has no public address. Set it under **Settings** or with `GESSO_SITE_URL`. |
 | Static export missing pages | Only **published** snapshots are written. Publish in the editor first. |

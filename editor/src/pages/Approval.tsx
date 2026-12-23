@@ -150,7 +150,7 @@ export function Approval({
         </summary>
         {optional && (
           <p>
-            Submitting stops any scheduled release. Somebody else must approve this draft and future changes.
+            Submitting stops any scheduled release. Somebody else must then approve the draft before it goes live.
           </p>
         )}
         {value.status === 'unenrolled' && value.required && (

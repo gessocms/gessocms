@@ -62,6 +62,35 @@ pub struct SiteFooter {
 const CSS: &str = include_str!("shell.css");
 const PHONE_CSS: &str = include_str!("shell-phone.css");
 
+/// Around what is the page's own, so that a screen reader can go there.
+pub(crate) const MAIN: &str = "<main id=\"site-content\">";
+pub(crate) const MAIN_END: &str = "</main>";
+/// The HTML of a page before, in and after what is its own.
+#[must_use]
+pub fn own_part(html: &str) -> (&str, &str, &str) {
+    let found = html.split_once(MAIN).and_then(|(before, rest)| {
+        let (own, after) = rest.rsplit_once(MAIN_END)?;
+        Some((before, own, after))
+    });
+    found.unwrap_or(("", html, ""))
+}
+
+/// Out of sight until the keyboard reaches it.
+pub(crate) const SKIP_CSS: &str = ".site-skip{position:absolute;z-index:20;inset:-99em auto auto 8px;padding:12px 18px;border-radius:6px;font:600 1rem/1.5 system-ui,sans-serif;color:#fff;background:#111}.site-skip:focus{top:8px;outline:2px solid #fff;outline-offset:-5px}";
+
+/// Whether something of the site stands before the content of the page.
+pub(crate) fn leads_up(tree: &RenderNode) -> bool {
+    let at = (tree.children.iter()).position(|c| c.kind == RenderNodeKind::Content);
+    at.is_some_and(|at| at > 0)
+}
+
+/// The first thing the Tab key finds on such a page.
+pub(crate) fn write_skip(out: &mut String, site: &RenderSite) {
+    out.push_str("<a class=\"site-skip\" href=\"#site-content\">");
+    escape_text_into(words(site).skip, out);
+    out.push_str("</a>");
+}
+
 fn words(site: &RenderSite) -> Phrases {
     phrases::of(&site.lang).unwrap_or(ENGLISH)
 }
@@ -414,6 +443,44 @@ mod tests {
     fn html(site: &RenderSite) -> String {
         let page = render_page(site, &site.pages[0], &RenderOptions::default());
         page.unwrap().html
+    }
+
+    #[test]
+    fn a_keyboard_and_a_screen_reader_find_the_content() {
+        use RenderNodeKind::{Container, Content, SiteFooter, SiteHeader, Text};
+        let mut site = site("home");
+        let own = RenderNode::new("p", Text).with_text("Own");
+        let own = RenderNode::new("own", Content).with_child(own);
+        let with = |children| RenderNode::new("root", Container).with_children(children);
+        site.pages[0].tree = with(vec![
+            RenderNode::new("top", SiteHeader),
+            own.clone(),
+            RenderNode::new("end", SiteFooter),
+        ]);
+        let page = html(&site);
+        let body = page.split("<body>").nth(1).unwrap();
+        let skip = "<a class=\"site-skip\" href=\"#site-content\">Skip to content</a>";
+        assert!(body.starts_with(skip), "{body}");
+        assert!(body.contains("</header><main id=\"site-content\"><p>Own</p></main><footer"));
+        assert!(page.contains(".site-skip:focus{"));
+
+        // With nothing before the content there is nothing to skip.
+        site.pages[0].tree = with(vec![own, RenderNode::new("end", SiteFooter)]);
+        let page = html(&site);
+        assert!(!page.contains("site-skip"));
+        assert_eq!(page.matches("<main").count(), 1);
+
+        for page in [not_found(&site), own_page()] {
+            let page = render_page(&site, &page, &RenderOptions::default()).unwrap();
+            assert_eq!(page.html.matches("<main ").count(), 1);
+        }
+        site.lang = "pt-BR".into();
+        site.pages[0].tree = with(vec![RenderNode::new("top", SiteHeader)]);
+        site.pages[0]
+            .tree
+            .children
+            .push(RenderNode::new("own", Content));
+        assert!(html(&site).contains(">Ir para o conteúdo</a>"));
     }
 
     #[test]

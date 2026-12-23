@@ -71,6 +71,7 @@ pub async fn open(db: &Database, create: bool) -> Result<SqlitePool, DbError> {
     let max_connections = if db.in_memory() { 1 } else { 5 };
     Ok(SqlitePoolOptions::new()
         .max_connections(max_connections)
+        .before_acquire(|conn, meta| Box::pin(crate::stop::clear(conn, meta)))
         .connect_with(options)
         .await?)
 }

@@ -50,7 +50,7 @@ Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, 
 
 `url` is the public address, or `null` for an item without a page of its own. While the site has no public address it is a path. `publishedAt` is the day an item first went live, in Unix ms, and stays the same when the item is changed. `total` counts everything that matches, on all pages. A collection whose `public_api` setting is off answers 404 and is left out everywhere: in the list of collections, and behind a reference or a filter.
 
-`sort` is `slug`, `updatedAt`, `publishedAt`, `position` (the order by hand) or the key of a field with `"sort": true`. Put `-` in front to turn it round. A field called like one of the first four is `data.slug` and so on.
+`sort` is `slug`, `updatedAt`, `publishedAt`, `position` (the order by hand) or the key of a field with `"sort": true`. Put `-` in front to turn it round. Of items with the same value, such as two that were published together, the one that was made last counts as the greater. A field called like one of the first four is `data.slug` and so on.
 
 `filter[field]` compares for equality, `filter[field][op]` with another operator. `publishedAt` and `updatedAt` take `lt`, `lte`, `gt` and `gte` with a date or a time.
 
@@ -66,7 +66,7 @@ A reference is compared with the slug or the id of an item. For a `multiref` or 
 
 `expand=author,cover,author.photo` puts items and files in the place of their ids, up to 10 fields. A reference becomes an item as above, an image becomes `{ "id", "url", "type", "alt", "width", "height", "sizes" }` and a file `{ "id", "url", "type", "name", "bytes" }`. What is not published or not public becomes `null`, or is left out of a list. Without `expand` you get ids.
 
-A `cursor` belongs to the order it came from: pass `nextCursor` back with the same `sort` and `filter`. Unknown query keys, fields or operators → 400. Writes → 405.
+A `cursor` belongs to the order it came from: pass `nextCursor` back with the same `sort` and `filter`. A page of very long items ends before its `limit`, after about 4 MB of content, so go on while there is a `nextCursor`. Unknown query keys, fields or operators → 400. Writes → 405.
 
 A `richtext` value is the HTML a published page shows, limited to the [allowed elements](#rich-text), whatever was stored before.
 
@@ -115,6 +115,8 @@ curl -sS -H 'Content-Type: application/json' \
   -d '{"query":"{ pages { items { slug title } hasNextPage } page(slug:\"index\") { title } }"}' \
   http://localhost:4848/graphql
 ```
+
+One request reads up to 8 MB of content, over all its lists. A larger answer is an error that asks for fewer items at once.
 
 GET GraphQL that succeeds is cached like REST. POST is `Cache-Control: no-store`.
 
@@ -231,14 +233,14 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `DELETE` | `/pages/{id}/permanent` | Delete a trashed page for good, with its versions, comments and reviews. Owner-only. **204** |
 | `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "missingImages", "path", "url" }`. `missingImages` counts the images and linked files that visitors do not get, because they were deleted from the media library. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
 | `POST` | `/pages/{id}/unpublish` | Needs `publish`. `{ "id", "publishedAt": null, "staticExport", "error" }` |
-| `GET`/`POST` | `/pages/{id}/bound` | What the nodes connected to a collection show: `{ "item", "nodes", "problems" }`. A template is filled with an item: `?item=` chooses it, drafts included. POST `{ "tree", "item"?, "page"?, "values"? }` does the same for a tree that is not saved. `values` (`long`, `short` or `empty`) fills the fields of the item with other values, to test a design. `problems` maps a node id to the reason its connection does not work. |
+| `GET`/`POST` | `/pages/{id}/bound` | What the nodes connected to a collection show: `{ "item", "nodes", "problems" }`. A template is filled with an item: `?item=` chooses it, drafts included. POST `{ "tree", "item"?, "page"?, "values"? }` does the same for a tree that is not saved. `values` (`long`, `short` or `empty`) fills the fields of the item with other values, to test a design. `problems` maps a node id to the reason its connection does not work. Texts in lists are cut to 10,000 bytes, and lists end after 4 MB: this is for a design, not for reading content. |
 | `GET` | `/pages/{id}/preview` | HTML of the draft as it would be published, for the browser. Also `/items/{id}/preview`. Query `page` for a later page of a list, and `item` for the item that fills a template. Scripts and embeds do not run in it. 409 when there is nothing to show: a collection without an address, or a template without items. |
-| `GET` | `/pages/{id}/checks` | What to look at before publishing, also `/items/{id}/checks`: `{ "path", "live", "findings": [{ "code", "level", "title", "message", "fields"?, "nodes"?, "links"? }] }`, worst first. `level` is `stop` (publishing will be refused), `warn` or `note`. `live` is the path visitors use now. |
+| `GET` | `/pages/{id}/checks` | What to look at before publishing, also `/items/{id}/checks`: `{ "path", "live", "findings": [{ "code", "level", "title", "message", "fields"?, "nodes"?, "links"? }] }`, worst first. `level` is `stop` (publishing will be refused), `warn` or `note`. `live` is the path visitors use now. `link_missing` and `link_draft` are links of the draft itself. `template_links` and `site_links` name dead links of the item template and of the menu, header or footer, which the draft cannot mend. |
 | `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages", "front", "live" }`. Where visitors find the page now; `path` is `null` when it is not published. `front` is the title of the page at `/`, or `null`, and `live` counts the published pages. For the home page, `pages` lists `{ "id", "title" }` of others that could replace it. |
 | `POST` | `/pages/{id}/home` | Needs `publish`. Makes a published page the home page. The page that was there gets its earlier address back. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
 | `POST` | `/publish/rebuild` | Needs `publish`. Updates the live site again and returns the status |
-| `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory, streamed |
-| `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. |
+| `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory, streamed; one at a time for each person, else `429` |
+| `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. An edit by a person with `publish` keeps it `pending` while nobody has to approve the draft; every other edit makes it `stale`. |
 | `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "required", "can_submit", "can_approve", "conflict", "can_request_changes", "can_withdraw", "can_bypass", "history": [{ "action", "by", "note", "at", "current" }] }`. `conflict` is why you cannot approve: `submitted` (your own submission) or `edited` (you changed the draft since the last approval). POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. `submit` needs `edit`; `approve` and `request_changes` need `approve`; `withdraw` is owner-only. |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 [old addresses](#addresses)). Stale revision → 409. |
 | `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects", "unsupported": [{ "host", "sources" }], "missingImages" }`. `unsupported` lists the old addresses a connected host cannot redirect. |
@@ -279,13 +281,13 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 | `PATCH`/`DELETE` | `/fields/{id}` | PATCH any of those keys. A new `key` moves the values and every connection along. A new `type` converts the values: when some would be lost it answers **409** `would_lose` with `conversion`, and does it with `"accept_loss": true`. |
 | `GET` | `/sites/{id}/templates` | `{ "templates": [{ "id", "collection_id", "title", "updated_at", "published_at", "assigned" }] }`: the item templates of all collections. |
 | `GET`/`POST` | `/collections/{id}/templates` | Pages that lay out one item. POST `{ "title"?, "copy_of"? }` → **201**, an editor page that starts with the fields of the collection, already connected. The first one is assigned to the collection. |
-| `GET` | `/collections/{id}/rows` | The table: `{ "rows", "total", "next", "counts", "refs" }`. Query `q`, `state` (`draft`\|`published`\|`changed`\|`trashed`), `sort` (a field, `$title`, `$updated_at`, `$published_at`, `$created_at`, `$slug`, `$position`, `$author`; `-` in front for descending), `filter` (a JSON list as in a [connection](#connecting-a-node-to-a-collection)), `fields`, `after`, `limit`. |
+| `GET` | `/collections/{id}/rows` | The table: `{ "rows", "total", "next", "counts", "refs" }`. Query `q`, `state` (`draft`\|`published`\|`changed`\|`trashed`), `sort` (a field, `$title`, `$updated_at`, `$published_at`, `$created_at`, `$slug`, `$position`, `$author`; `-` in front for descending), `filter` (a JSON list of up to 5, as in a [connection](#connecting-a-node-to-a-collection)), `fields`, `after`, `limit`. |
 | `GET` | `/collections/{id}/items.csv` | The same list with every field, as a file. Query `q`, `state`, `sort`, `filter`. |
 | `GET` | `/collections/{id}/place` | `?item=` and the query of the list → `{ "number", "total", "previous", "next" }`. `number` is 0 when the item is not in it. |
 | `GET` | `/collections/{id}/address` | `?text=` (a title or an address) and `item` → `{ "wanted", "problem", "slug", "path" }`. `slug` is free. |
 | `GET`/`POST` | `/collections/{id}/views` | Saved lists: `{ "views": [{ "id", "name", "shared", "mine", "query" }] }`. POST `{ "name", "shared"?, "query" }` with `q`, `state`, `sort`, `filter` and `columns`. `shared` needs `manageSchema`. |
 | `PATCH`/`DELETE` | `/views/{id}` | Your own views, or shared ones with `manageSchema`. |
-| `GET`/`POST` | `/collections/{id}/items` | GET whole items, query `status`, `after`, `limit` (default 50, max 200). POST `{ "slug"?, "status"?, "data", "seo"? }`, default status `draft`. Without `slug` the address is made from the title. An `id` (a ULID) of your own makes it safe to send twice: the second answer is **200** with `"repeated": true`. |
+| `GET`/`POST` | `/collections/{id}/items` | GET whole items, query `status`, `after`, `limit` (default 50, max 200). A page of very long items ends sooner: go on with `next_after`. POST `{ "slug"?, "status"?, "data", "seo"? }`, default status `draft`. Without `slug` the address is made from the title. An `id` (a ULID) of your own makes it safe to send twice: the second answer is **200** with `"repeated": true`. |
 | `PUT` | `/collections/{id}/items/order` | `{ "ids", "after"? }`. The order by hand. **204** |
 | `POST` | `/collections/{id}/items/bulk` | `{ "action", "ids", "set"?, "unset"?, "detach"? }`, up to 200 ids. `action`: `set`, `publish`, `unpublish`, `trash`, `restore`, `delete`. `{ "done", "failed", "results": [{ "id", "ok", "error"? }] }` |
 | `GET` | `/sites/{site}/find` | Items of every collection by title, `?q=`, `limit`. Each has `path`, the address on the site, or `null`. Without `q` the last edited ones. |
@@ -466,7 +468,7 @@ With `requireApproval` on, these answer **409** `approval_required` without an a
 
 - publishing, scheduling and unpublishing a page or an item, making a page the home page, and moving a published page or item to the trash
 - creating or changing a published item in the older form that writes it as a whole
-- changing the address, template, title field or settings of a collection, or the key, type or options of a field, while the collection has published items, and deleting either of them
+- changing something of a collection or its fields that visitors see, while the collection has published items, and deleting either of them. `singular_name`, `help`, `required` and the rules in `options` are free, and so is `description` without a feed. The `name` and the order of fields count while the items have pages with the built-in layout
 - `PUT` of the appearance, the analytics services and `/sites/{site}/metrics`
 - creating a form, changing its `active` state, changing its Turnstile, `maxSubmissions` or `allowedOrigins` settings while it is open, and deleting an open form
 - `PATCH /sites/{site}`

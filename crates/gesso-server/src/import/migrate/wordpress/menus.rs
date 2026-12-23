@@ -100,66 +100,73 @@ struct Classic<'a> {
     assets: &'a mut Assets,
 }
 
-impl Classic<'_> {
+impl<'a> Classic<'a> {
+    /// The entries below `parent`. Menus that go deeper than [`MAX_DEPTH`]
+    /// continue flat, in the same order.
     fn level(&mut self, parent: u64, depth: usize) -> Vec<MenuItem> {
-        // Taken out, so items that name each other as parents end here.
-        let items = self.children.remove(&parent).unwrap_or_default();
+        let items = self.below(parent);
         let mut out = Vec::new();
-        for post in items {
-            let children = self.level(post.id, depth + 1);
-            let object = id_of(post, "_menu_item_object_id");
-            let (target, name) = match post.meta("_menu_item_type") {
-                Some("post_type") => (
-                    object.and_then(|id| self.links.posts.get(&id).cloned()),
-                    object.and_then(|id| self.titles.get(&id)),
-                ),
-                Some("taxonomy") => (
-                    object
-                        .and_then(|id| self.links.terms.get(&id).cloned())
-                        .map(|(collection, slug)| Target::Item { collection, slug }),
-                    object.and_then(|id| self.term_names.get(&id)),
-                ),
-                _ => (
-                    post.meta("_menu_item_url")
-                        .and_then(|u| self.assets.link(u))
-                        .map(Target::Url),
-                    None,
-                ),
-            };
-            let label = markup::plain(&post.title);
-            let label = match label.is_empty() {
-                true => name.map(|n| markup::plain(n)).unwrap_or_default(),
-                false => label,
-            };
-            let Some(target) = target else {
-                self.assets.note(
-                    NoteKind::Reference,
-                    "menu",
-                    "A menu entry leads to something the export does not have.",
-                );
-                // `#` entries only open their submenu.
-                if !children.is_empty() && !label.is_empty() {
-                    out.push(MenuItem {
-                        label,
-                        target: Target::Url("#".into()),
-                        children,
-                    });
-                }
-                continue;
-            };
-            let item = MenuItem {
-                label,
-                target,
-                children: Vec::new(),
-            };
-            if depth < MAX_DEPTH {
-                out.push(MenuItem { children, ..item });
-            } else {
-                out.push(item);
-                out.extend(children);
+        if depth < MAX_DEPTH {
+            for post in items {
+                let children = self.level(post.id, depth + 1);
+                out.extend(self.entry(post, children));
             }
+            return out;
+        }
+        let mut waiting: Vec<&RawPost> = items.into_iter().rev().collect();
+        while let Some(post) = waiting.pop() {
+            out.extend(self.entry(post, Vec::new()));
+            waiting.extend(self.below(post.id).into_iter().rev());
         }
         out
+    }
+
+    /// Taken out, so items that name each other as parents end there.
+    fn below(&mut self, parent: u64) -> Vec<&'a RawPost> {
+        self.children.remove(&parent).unwrap_or_default()
+    }
+
+    fn entry(&mut self, post: &RawPost, children: Vec<MenuItem>) -> Option<MenuItem> {
+        let object = id_of(post, "_menu_item_object_id");
+        let (target, name) = match post.meta("_menu_item_type") {
+            Some("post_type") => (
+                object.and_then(|id| self.links.posts.get(&id).cloned()),
+                object.and_then(|id| self.titles.get(&id)),
+            ),
+            Some("taxonomy") => (
+                object
+                    .and_then(|id| self.links.terms.get(&id).cloned())
+                    .map(|(collection, slug)| Target::Item { collection, slug }),
+                object.and_then(|id| self.term_names.get(&id)),
+            ),
+            _ => (
+                post.meta("_menu_item_url")
+                    .and_then(|u| self.assets.link(u))
+                    .map(Target::Url),
+                None,
+            ),
+        };
+        let label = markup::plain(&post.title);
+        let label = match label.is_empty() {
+            true => name.map(|n| markup::plain(n)).unwrap_or_default(),
+            false => label,
+        };
+        if target.is_none() {
+            self.assets.note(
+                NoteKind::Reference,
+                "menu",
+                "A menu entry leads to something the export does not have.",
+            );
+            // `#` entries only open their submenu.
+            if children.is_empty() || label.is_empty() {
+                return None;
+            }
+        }
+        Some(MenuItem {
+            label,
+            target: target.unwrap_or_else(|| Target::Url("#".into())),
+            children,
+        })
     }
 }
 

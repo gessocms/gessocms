@@ -13,6 +13,7 @@ use sqlx::SqlitePool;
 use std::fs;
 use tower::ServiceExt;
 
+mod actions;
 mod incremental;
 mod items;
 mod linked_files;
@@ -1464,10 +1465,6 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
         StatusCode::OK
     );
     assert_eq!(
-        env.post(&publish, Some(&writer), true).await,
-        StatusCode::OK
-    );
-    assert_eq!(
         request("schedule", &writer, schedule())
             .await
             .unwrap()
@@ -1502,14 +1499,8 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
             .1,
         "stale"
     );
-    assert_eq!(
-        published::page_by_slug(&env.pool, &fixture.site_id, "unreleased")
-            .await
-            .unwrap()
-            .unwrap()
-            .title,
-        page.title
-    );
+    let live = published::page_by_slug(&env.pool, &fixture.site_id, "unreleased").await;
+    assert!(live.unwrap().is_none());
 
     let revised_page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
     let withdraw =
@@ -1745,6 +1736,19 @@ async fn a_site_from_before_starter_themes_keeps_its_exact_pages() {
         publish_site(&pool, request(&out, &tmp.path().join("data")))
             .await
             .unwrap();
-        assert_eq!(fs::read_to_string(out.join("index.html")).unwrap(), golden);
+        let mut html = fs::read_to_string(out.join("index.html")).unwrap();
+        // Since then the content is marked for screen readers and the keyboard.
+        let rule = html.find(".site-skip{").unwrap();
+        let rest = html[rule..].find("</style>").unwrap();
+        html.replace_range(rule..rule + rest, "");
+        for new in [
+            "<a class=\"site-skip\" href=\"#site-content\">Skip to content</a>",
+            "<main id=\"site-content\">",
+            "</main>",
+        ] {
+            assert_eq!(html.matches(new).count(), 1, "{new}");
+            html = html.replace(new, "");
+        }
+        assert_eq!(html, golden);
     }
 }

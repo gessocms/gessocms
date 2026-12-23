@@ -282,6 +282,8 @@ async fn create_collection(
     .map_err(slug_taken)?;
     let body = body_of(&mut tx, &collection.id).await?;
     let ip = ip.to_string();
+    // A feed is there before its first item.
+    let visible = collection.feed_route().is_some();
     for id in related.iter().chain([&collection.id]) {
         let actor = Some(user.0.user_id.as_str());
         audit::record(
@@ -295,6 +297,9 @@ async fn create_collection(
         .await?;
     }
     tx.commit().await.map_err(DbError::from)?;
+    if visible {
+        export_and_deploy(&state).await;
+    }
     Ok((StatusCode::CREATED, Json(body)))
 }
 
@@ -436,43 +441,22 @@ async fn patch_collection(
     if let Some(settings) = body.settings {
         next.settings = settings;
     }
-    let mut changed = Vec::new();
-    for (name, differs) in [
-        ("name", before.name != next.name),
-        ("singular_name", before.singular_name != next.singular_name),
-        ("description", before.description != next.description),
-        ("route", before.route != next.route),
-        (
-            "template_page_id",
-            before.template_page_id != next.template_page_id,
-        ),
-        ("title_field", before.title_field != next.title_field),
-        ("settings", before.settings != next.settings),
-    ] {
-        if differs {
-            changed.push(name);
-        }
-    }
-    let shown = ["route", "template_page_id", "title_field", "settings"];
-    let live = changed.iter().any(|name| shown.contains(name))
-        && live::has_live_items(&mut tx, &id).await?;
-    if live {
-        bypass
-            .live(&mut tx, &user, &before.site_id, &id, "collection.update")
-            .await?;
-    }
-    if !changed.is_empty() {
+    let mut visible = false;
+    if next != before {
+        let shown = live::Shown::of(&mut tx, &id).await?;
         collections::update_in(&mut tx, &next)
             .await
             .map_err(route_taken)?;
+        let event = "collection.update";
+        let by = (&user, &bypass);
+        visible = shown.changed(&mut tx, by, &before, event).await?;
         let detail = described(&mut tx, &before, &next).await?;
         let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
-        let event = "collection.update";
         audit::record(&mut *tx, event, who, Some(&id), Some(&ip), Some(&detail)).await?;
     }
     let out = body_of(&mut tx, &id).await?;
     tx.commit().await.map_err(DbError::from)?;
-    if live {
+    if visible {
         export_and_deploy(&state).await;
     }
     Ok(Json(out))
@@ -633,16 +617,14 @@ async fn delete_collection(
         .await?
         .ok_or_else(ApiError::not_found)?;
     live::check_unused(&mut tx, &collection).await?;
-    let live = live::has_live_items(&mut tx, &id).await?;
-    if live {
-        let site = &collection.site_id;
-        bypass
-            .live(&mut tx, &user, site, &id, "collection.delete")
-            .await?;
-    }
+    let shown = live::Shown::of(&mut tx, &id).await?;
     live::delete_collection(&mut tx, Actor::of(&user, &ip), &id).await?;
+    let by = (&user, &bypass);
+    let visible = shown
+        .changed(&mut tx, by, &collection, "collection.delete")
+        .await?;
     tx.commit().await.map_err(DbError::from)?;
-    if live {
+    if visible {
         export_and_deploy(&state).await;
     }
     Ok(StatusCode::NO_CONTENT)
@@ -827,18 +809,12 @@ async fn patch_field(
     let collection = collections::get_in(&mut tx, &before.collection_id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    // The other settings only count when the next version goes live.
-    let shown = before.key != next.key
-        || before.field_type != next.field_type
-        || before.options != next.options;
-    let live = shown && live::has_live_items(&mut tx, &collection.id).await?;
-    if live {
-        let (site, subject) = (&collection.site_id, &collection.id);
-        bypass
-            .live(&mut tx, &user, site, subject, "field.update")
-            .await?;
-    }
+    let shown = live::Shown::of(&mut tx, &collection.id).await?;
     let saved = collections::update_field_in(&mut tx, &next, body.accept_loss).await?;
+    let by = (&user, &bypass);
+    let visible = shown
+        .changed(&mut tx, by, &collection, "field.update")
+        .await?;
     let yes = |field: &Field| if field.required { "yes" } else { "no" };
     let mut detail = audit::changes(&[
         ("name", &before.name, &saved.name),
@@ -867,7 +843,7 @@ async fn patch_field(
         audit::record(&mut *tx, event, who, subject, Some(&ip), Some(&detail)).await?;
     }
     tx.commit().await.map_err(DbError::from)?;
-    if live {
+    if visible {
         export_and_deploy(&state).await;
     }
     Ok(Json(saved.into()))
@@ -877,15 +853,24 @@ async fn order_fields(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(id): Path<String>,
     Wire(body): Wire<Order>,
 ) -> Res<Json<CollectionOut>> {
     user.require(Permission::ManageSchema)?;
-    require_collection(&state.pool, &id).await?;
+    let collection = require_collection(&state.pool, &id).await?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let shown = live::Shown::of(&mut tx, &id).await?;
     collections::order_fields_in(&mut tx, &id, &body.ids).await?;
+    let by = (&user, &bypass);
+    let visible = shown
+        .changed(&mut tx, by, &collection, "field.order")
+        .await?;
     let out = body_of(&mut tx, &id).await?;
     tx.commit().await.map_err(DbError::from)?;
+    if visible {
+        export_and_deploy(&state).await;
+    }
     record(&state, "field.order", &user, ip, &id, "").await;
     Ok(Json(out))
 }
@@ -907,16 +892,14 @@ async fn delete_field(
     let collection = collections::get_in(&mut tx, &field.collection_id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let live = live::has_live_items(&mut tx, &collection.id).await?;
-    if live {
-        let (site, subject) = (&collection.site_id, &collection.id);
-        bypass
-            .live(&mut tx, &user, site, subject, "field.delete")
-            .await?;
-    }
+    let shown = live::Shown::of(&mut tx, &collection.id).await?;
     live::delete_field(&mut tx, Actor::of(&user, &ip), &id).await?;
+    let by = (&user, &bypass);
+    let visible = shown
+        .changed(&mut tx, by, &collection, "field.delete")
+        .await?;
     tx.commit().await.map_err(DbError::from)?;
-    if live {
+    if visible {
         export_and_deploy(&state).await;
     }
     Ok(StatusCode::NO_CONTENT)

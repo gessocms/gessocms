@@ -84,6 +84,13 @@ pub(crate) struct Copied {
 
 pub(crate) type Copies = BTreeMap<String, Copied>;
 
+impl Copied {
+    /// Size of the copy.
+    pub(crate) fn len(&self) -> u64 {
+        self.to.len()
+    }
+}
+
 impl MediaFiles {
     /// Look up each `/media/` src and each media id (two queries in all).
     /// Each resolved image is reachable under both keys.

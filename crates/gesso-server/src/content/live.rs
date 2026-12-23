@@ -5,14 +5,14 @@
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
 use crate::http::AppState;
+use crate::policy::Bypass;
 use crate::webhooks::{queue_in, Event, ItemAction};
 use gesso_core::changes::{ChangeSource, Patch};
-use gesso_core::content::{Collection, Item, ItemStatus, Target};
+use gesso_core::content::{Collection, Item, ItemStatus, OnSite, Shape, Target};
 use gesso_db::changes::{self, NewChange, SaveError, Saved};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
-use gesso_db::usage;
-use gesso_db::{audit, collections, items, DbError};
+use gesso_db::{audit, collections, items, targets, usage, DbError};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 
@@ -237,11 +237,63 @@ pub(crate) async fn has_live_items(
     collection: &str,
 ) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM items WHERE collection_id = ? AND status = 'published')",
+        "SELECT EXISTS (SELECT 1 FROM items
+                        WHERE collection_id = ? AND published_at IS NOT NULL)",
     )
     .bind(collection)
     .fetch_one(conn)
     .await?)
+}
+
+/// What visitors have of a collection. Taken before a change to the
+/// collection or its fields, it says afterwards what the change means to them.
+#[derive(Default)]
+pub(crate) struct Shown {
+    on_site: OnSite,
+    face: Option<String>,
+}
+
+impl Shown {
+    pub(crate) async fn of(conn: &mut SqliteConnection, id: &str) -> Result<Self, DbError> {
+        let Some(collection) = collections::get_in(conn, id).await? else {
+            return Ok(Self::default());
+        };
+        let template = match &collection.template_page_id {
+            Some(page) => targets::info_in(conn, &Target::page(page)).await?,
+            None => None,
+        };
+        let designed = collection.route.is_none() || template.is_some_and(|page| page.published);
+        let on_site = match (has_live_items(conn, id).await?, designed) {
+            (false, _) => OnSite::NoItems,
+            (true, true) => OnSite::Items,
+            (true, false) => OnSite::BuiltIn,
+        };
+        let fields = collections::list_fields_on(conn, id).await?;
+        let face = Shape { collection, fields }.face(on_site);
+        Ok(Self { on_site, face })
+    }
+
+    /// Whether the site has to be published because of what the transaction
+    /// did. What is live only changes with approval, if the site asks for it;
+    /// a collection without live items can be set up without.
+    pub(crate) async fn changed(
+        self,
+        conn: &mut SqliteConnection,
+        by: (&AuthUser, &Bypass),
+        about: &Collection,
+        action: &str,
+    ) -> Res<bool> {
+        let now = Self::of(conn, &about.id).await?;
+        if now.face == self.face {
+            return Ok(false);
+        }
+        if self.on_site != OnSite::NoItems {
+            let (user, bypass) = by;
+            let (site, id) = (&about.site_id, &about.id);
+            bypass.live(conn, user, site, id, action).await?;
+        }
+        Ok(true)
+    }
 }
 
 pub(crate) async fn delete_collection(

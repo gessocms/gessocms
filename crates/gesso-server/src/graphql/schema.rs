@@ -37,10 +37,12 @@ use async_graphql::dynamic::{
     ResolverContext, Scalar, Schema, SchemaError, TypeRef,
 };
 use async_graphql::{Error, Lookahead, Value as GqlValue};
+use gesso_core::content::value::weight;
 use gesso_core::content::{self, FieldType, Shape};
 use gesso_db::published::{self, FilterValue, ItemKey, ItemQuery, ItemSort, MAX_FILTERS};
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::Arc;
 
 /// Per-request data handed to resolvers.
@@ -52,6 +54,24 @@ pub(crate) struct GqlCtx {
     /// Held around every query: async-graphql resolves aliases concurrently,
     /// and this keeps one request on one pool connection at a time.
     pub db: tokio::sync::Mutex<()>,
+    /// Bytes of content this request has read.
+    pub read: AtomicUsize,
+}
+
+/// Most bytes of content one request may read, over all its lists and pages.
+const MAX_CONTENT_BYTES: usize = 8 << 20;
+
+impl GqlCtx {
+    fn spend(&self, content: &Value) -> Result<(), Error> {
+        let bytes = weight(content);
+        let read = self.read.fetch_add(bytes, Relaxed) + bytes;
+        match read > MAX_CONTENT_BYTES {
+            true => Err(Error::new(
+                "the answer is too large, ask for fewer items at once",
+            )),
+            false => Ok(()),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -511,6 +531,7 @@ impl Coll {
             for Expand { field, .. } in &expand {
                 json["data"][reached_key(field)] = expanded.of(field, item).map_err(refused)?;
             }
+            g.spend(&json)?;
             out.push(json);
         }
         Ok(out)
@@ -630,15 +651,13 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                     filters,
                     sort,
                     after,
-                    limit: first + 1,
+                    limit: first,
                 };
-                let mut rows = published::list_items(&g.pool, id, &query)
+                let (rows, more) = published::list_items(&g.pool, id, &query)
                     .await
                     .map_err(internal)?;
-                let limit = usize::try_from(first).unwrap_or(0);
-                let more = rows.len() > limit;
-                let next = more.then(|| encode_item_cursor(sort, &rows[limit - 1]));
-                rows.truncate(limit);
+                let last = rows.last().filter(|_| more);
+                let next = last.map(|last| encode_item_cursor(sort, last));
                 Ok(Some(FieldValue::owned_any(json!({
                     "items": coll.items(g, &rows, &data).await?,
                     "nextCursor": next,
@@ -749,7 +768,11 @@ fn page_field() -> Field {
                     .await
                     .map_err(internal)?;
             }
-            Ok(page.map(|p| FieldValue::owned_any(crate::api_rest::page_json(p, &g.base))))
+            let page = page.map(|p| crate::api_rest::page_json(p, &g.base));
+            if let Some(page) = &page {
+                g.spend(page)?;
+            }
+            Ok(page.map(FieldValue::owned_any))
         })
     })
     .argument(InputValue::new("slug", TypeRef::named_nn(TypeRef::STRING)))

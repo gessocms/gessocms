@@ -153,6 +153,44 @@ export function keepWriting(browser: Browser, bin: string) {
   });
 }
 
+/** A planned post goes live as it is then. An edit by somebody who may not publish stops the plan, with one press to go on. */
+export function keepPlan(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'north-studio', async (site) => {
+    const { base, editor } = site;
+    const posts = await makePosts(site);
+    const { id } = await call<Item>(editor, 'POST', `/api/editor/collections/${posts.id}/items`, { data: { title: 'Tides' } });
+    const plan = () => call<{ publish_at: string; status: string }>(editor, 'GET', `/api/editor/items/${id}/schedule`);
+    const { revision } = await call<{ revision: string }>(editor, 'GET', `/api/editor/items/${id}/approval`);
+    const publish_at = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 86_400_000).toISOString();
+    await call(editor, 'POST', `/api/editor/items/${id}/schedule`, { revision, publish_at });
+    const cora = await join(browser, site, 'contributor', 'Cora Writer');
+    try {
+      await open(editor, base, id);
+      await editor.locator('.item-note').getByText('with what you change until then').waitFor();
+      await titleOf(editor).fill('Tides of March');
+      await saved(editor);
+      const mine = (await plan()).status;
+
+      await cora.locator('.dashboard, .recovery-key').first().waitFor();
+      await open(cora, base, id);
+      await titleOf(cora).fill('Tides of April');
+      await saved(cora);
+      const hers = (await plan()).status;
+
+      await editor.reload();
+      await editor.locator('.item-note').getByText('It was edited, so it will not go live').waitFor();
+      await button(editor, 'Keep the time').focus();
+      await editor.keyboard.press('Enter');
+      await editor.locator('.item-note').getByText('with what you change until then').waitFor();
+      await editor.locator('.item-note button:focus').waitFor();
+      const kept = await plan();
+      return { mine, hers, kept: kept.status, same: Date.parse(kept.publish_at) === Date.parse(publish_at) };
+    } finally {
+      await cora.context().close();
+    }
+  });
+}
+
 /** Three hundred items: found, narrowed, kept as a view, opened with the keyboard and changed together. */
 export function longList(browser: Browser, bin: string) {
   return withSite(browser, bin, 'north-studio', async (site) => {

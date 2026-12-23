@@ -6,7 +6,7 @@ use super::{origin, parallel, redirects, PublishError};
 use crate::forms::page::{Frame, FILE as FORM_PAGE};
 use crate::render::{self, Subject, Template};
 use gesso_core::content::address::Source as Address;
-use gesso_core::content::{is_template_slug, Shape};
+use gesso_core::content::{is_template_slug, OnSite, Shape};
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::DbError;
 use gesso_render::{
@@ -19,6 +19,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use tokio_stream::StreamExt;
+
+/// Items that are in memory in two shapes at once while they are read.
+const PART: usize = 256;
 
 /// What a page refers to, read from its tree and SEO settings.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -161,6 +165,8 @@ pub(super) struct Filled {
     /// How many pages its list takes.
     pub pages: u32,
     pub cut: Vec<gesso_render::CutOff>,
+    /// Nodes that would make the page too large.
+    pub left_out: Vec<String>,
 }
 
 impl Site {
@@ -202,20 +208,10 @@ impl Site {
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
             if reached.contains(shape.collection.slug.as_str()) {
-                let rows = published::all_rows(&mut conn, &shape.collection.id).await?;
-                listed.push((at, rows));
+                listed.push((at, items_of(&mut conn, &shape.collection.id).await?));
             }
         }
         drop(conn);
-        let mut listed = super::blocking(move || {
-            let read = listed.into_iter().map(|(at, rows)| {
-                let items = parallel(&rows, published::LiveRow::parse);
-                let items: Result<Vec<_>, DbError> = items.into_iter().collect();
-                Ok((at, items?))
-            });
-            read.collect::<Result<Vec<_>, PublishError>>()
-        })
-        .await?;
         let draft = ask.draft.take().and_then(|(collection, item)| {
             let (at, items) =
                 (listed.iter_mut()).find(|(at, _)| schema[*at].collection.id == collection)?;
@@ -309,13 +305,20 @@ impl Site {
         super::blocking(move || {
             for (at, items) in listed {
                 let shape = &site.schema[at];
-                let made = parallel(&items, |item| render::item(shape, item, &site.media));
+                let mut made = Vec::with_capacity(items.len());
+                let mut seo = Vec::with_capacity(items.len());
+                let mut items = items.into_iter();
+                while !items.as_slice().is_empty() {
+                    let part: Vec<_> = items.by_ref().take(PART).collect();
+                    let part_made = parallel(&part, |item| render::item(shape, item, &site.media));
+                    made.extend(part_made);
+                    seo.extend(part.into_iter().map(|item| item.seo));
+                }
                 site.render.collections.push(gesso_render::Collection {
                     slug: shape.collection.slug.clone(),
                     sort: shape.collection.settings.sort.clone(),
                     items: made,
                 });
-                let seo = items.into_iter().map(|item| item.seo).collect();
                 site.loaded.push(Loaded { shape: at, seo });
             }
             Ok(site)
@@ -433,10 +436,11 @@ impl Site {
     /// What an item page takes from its collection and its template.
     fn shape_key(&self, shape: &Shape) -> String {
         if let Some((key, _)) = self.templates.get(&shape.collection.id) {
-            return hash([key.as_bytes(), describe(shape).as_bytes()]);
+            let face = shape.face(OnSite::Items).unwrap_or_default();
+            return hash([key.as_bytes(), face.as_bytes()]);
         }
         // The built-in layout also asks whether what a field refers to has pages.
-        let mut parts = vec![describe(shape)];
+        let mut parts = vec![shape.face(OnSite::BuiltIn).unwrap_or_default()];
         for slug in shape.fields.iter().filter_map(|f| f.refers_to()) {
             let target = self.schema.iter().find(|s| s.collection.slug == slug);
             let pages = target.is_some_and(|s| s.collection.route.is_some());
@@ -575,10 +579,7 @@ impl Site {
             let shape = &self.schema[loaded.shape];
             let link = feed_link(shape, &self.render.name)?;
             let mut entries: Vec<_> = items.items.iter().zip(&loaded.seo).collect();
-            entries.sort_by(|(a, _), (b, _)| {
-                let newest = b.published_at.cmp(&a.published_at);
-                newest.then_with(|| a.slug.cmp(&b.slug))
-            });
+            entries.sort_by(|(a, _), (b, _)| b.newer(a));
             let entries = entries.into_iter().filter_map(|(item, seo)| {
                 self.feed_entry(self.subject(shape, item, seo), resolver)
             });
@@ -618,22 +619,12 @@ impl Site {
     }
 }
 
-/// The part of a collection that shows on the pages of its items.
-fn describe(shape: &Shape) -> String {
-    let c = &shape.collection;
-    let own = (&c.slug, &c.name, &c.title_field, &c.settings.seo);
-    let rest = (c.settings.feed, c.settings.public_api, &shape.fields);
-    serde_json::json!([own, rest]).to_string()
-}
-
-/// The feed of a collection whose settings ask for one. A collection that is
-/// kept out of the public API has none.
+/// The feed of a collection whose settings ask for one.
 fn feed_link(shape: &Shape, site: &str) -> Option<FeedLink> {
     let c = &shape.collection;
-    let route = c.route.clone()?;
-    (c.settings.feed && c.settings.public_api).then(|| FeedLink {
+    c.feed_route().map(|route| FeedLink {
         title: format!("{site} - {}", c.name),
-        route,
+        route: route.to_owned(),
     })
 }
 
@@ -652,6 +643,7 @@ fn fill(mut page: RenderPage, at: At<'_>, resolver: &Resolver<'_>) -> Result<Fil
             reads: Reads::default(),
             pages: 1,
             cut: Vec::new(),
+            left_out: Vec::new(),
         });
     }
     let done = resolver.resolve(&page.tree, at)?;
@@ -667,6 +659,7 @@ fn fill(mut page: RenderPage, at: At<'_>, resolver: &Resolver<'_>) -> Result<Fil
         reads: done.reads,
         pages,
         cut: done.cut,
+        left_out: done.left_out,
     })
 }
 
@@ -753,6 +746,29 @@ fn binary_stamp() -> String {
             || format!("{}-{}", std::process::id(), gesso_db::now_ms()),
             |stamp| format!("{stamp:?}"),
         )
+}
+
+/// The published items of a collection, by slug.
+async fn items_of(
+    conn: &mut sqlx::SqliteConnection,
+    collection: &str,
+) -> Result<Vec<PublishedItem>, PublishError> {
+    let mut rows = published::all_rows(conn, collection);
+    let mut items = Vec::new();
+    loop {
+        let mut part = Vec::new();
+        while part.len() < PART {
+            let Some(row) = rows.next().await else { break };
+            part.push(row.map_err(DbError::from)?);
+        }
+        if part.is_empty() {
+            return Ok(items);
+        }
+        let read = super::blocking(move || Ok(parallel(&part, published::LiveRow::parse)));
+        for item in read.await? {
+            items.push(item?);
+        }
+    }
 }
 
 /// Paths that visitors cannot open: drafts, and pages in the trash. `/` always

@@ -91,10 +91,19 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     let state = AppState::new(&config, pool);
     publish::start(&state).await;
     startup::greet_first_owner(&config, &state).await;
-    tokio::select! {
-        result = http::serve(listener, http::app_with_state(state.clone())) => result,
-        () = background(state) => unreachable!("background work must run until shutdown"),
-    }
+    let (up, is_up) = tokio::sync::oneshot::channel();
+    let router = http::app_with_state(state.clone());
+    let result = tokio::select! {
+        result = http::serve(listener, router, up) => result,
+        () = async {
+            // Work that could take the server down must not keep it from
+            // answering at all.
+            let _ = is_up.await;
+            background(state.clone()).await;
+        } => unreachable!("background work must run until shutdown"),
+    };
+    import::jobs::pause(&state).await;
+    result
 }
 
 /// Work that runs beside the server until it stops.

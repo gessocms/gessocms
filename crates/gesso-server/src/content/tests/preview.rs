@@ -378,3 +378,65 @@ async fn only_people_of_the_site_see_drafts() {
         .await
         .expect(404);
 }
+
+/// A link of the menu or the template is the same for every item, so an item
+/// that has none of its own is not told to fix one.
+#[tokio::test]
+async fn a_dead_link_is_named_where_it_is() {
+    let desk = Desk::new().await;
+    let (_, posts) = blog(&desk).await;
+    desk.app.page("plan").await;
+    let menu = json!({ "revision": 0, "components": [], "theme": null, "header": {},
+        "links": [{ "label": "Lost", "href": "/nowhere/" },
+            { "label": "Other", "href": "/gone/" }] });
+    let path = format!("/sites/{SITE}/appearance");
+    desk.owner.put(&path, menu).await.expect(200);
+    let made = format!("/collections/{posts}/templates");
+    let template = desk.owner.post(&made, json!({})).await.expect(201).json();
+    let tree = json!([
+        { "id": "t", "kind": "heading", "binding": { "collection": "posts", "field": "$title" } },
+        { "id": "b", "kind": "text",
+          "binding": { "collection": "posts", "field": "body" } },
+        { "id": "l", "kind": "link", "text": "Plan" },
+        { "id": "m", "kind": "link", "text": "Old" },
+    ]);
+    save_tree(&desk, &id(&template), &tree).await;
+    let kept = json!({ "import": { "nodes": {
+        "b": { "rich": true }, "l": { "href": "/plan/" }, "m": { "href": "/old/" } } } });
+    sqlx::query("UPDATE pages SET seo_json = ? WHERE id = ?")
+        .bind(kept.to_string())
+        .bind(id(&template))
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+    let publish = format!("/pages/{}/publish", id(&template));
+    desk.owner.post(&publish, json!({})).await.expect(200);
+
+    let body = "<p><a href=\"/gone/\">Gone</a></p>";
+    let post = json!({ "title": "First", "intro": "Hi", "body": body });
+    let post = desk.live(&posts, post).await;
+    let checks = format!("/items/{}/checks", id(&post));
+    let found = findings(&desk.owner.get(&checks).await.expect(200).json());
+    let codes: Vec<&str> = found.keys().map(String::as_str).collect();
+    let all = [
+        "link_missing",
+        "site_links",
+        "social_image",
+        "template_links",
+    ];
+    assert_eq!(codes, all);
+    assert_eq!(found["link_missing"]["links"], json!(["/gone/"]));
+    assert_eq!(found["link_missing"]["level"], "warn");
+    assert_eq!(found["site_links"]["links"], json!(["/gone/", "/nowhere/"]));
+    assert_eq!(found["site_links"]["level"], "note");
+    assert_eq!(found["template_links"]["links"], json!(["/old/", "/plan/"]));
+    let said = "The template links to missing pages (/old/) and unpublished pages (/plan/).";
+    assert_eq!(found["template_links"]["message"], said);
+
+    // In the template itself they are its own.
+    let checks = format!("/pages/{}/checks", id(&template));
+    let found = findings(&desk.owner.get(&checks).await.expect(200).json());
+    assert_eq!(found["link_missing"]["links"], json!(["/gone/", "/old/"]));
+    assert_eq!(found["link_draft"]["links"], json!(["/plan/"]));
+    assert!(!found.contains_key("template_links"));
+}

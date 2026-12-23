@@ -5,7 +5,7 @@
 use super::site::{Ask, Filled, Row, Site, Uses, What};
 use super::{blocking, parallel, PublishError};
 use crate::http::wire::{Fail, Res};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, Turn};
 use crate::render::bound;
 use crate::subject::{Facts, Subject};
 use axum::extract::{Query, State};
@@ -187,6 +187,7 @@ impl Draft {
 /// The page of a draft as visitors would see it, without anything that runs.
 pub(super) async fn preview(
     State(state): State<AppState>,
+    _turn: Turn,
     Subject(target): Subject,
     Query(look): Query<Look>,
 ) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
@@ -287,6 +288,7 @@ impl Finding {
 /// Everything to look at before this draft goes live, the worst first.
 pub(super) async fn checks(
     State(state): State<AppState>,
+    _turn: Turn,
     Subject(target): Subject,
     Query(look): Query<Look>,
 ) -> Res<Json<Value>> {
@@ -524,6 +526,11 @@ fn key_of(place: &str) -> &str {
 
 /// Lists that leave out items because of the limit of a page.
 fn lists(draft: &Draft, filled: &Filled, out: &mut Vec<Finding>) {
+    if !filled.left_out.is_empty() {
+        let message = "This page would be too large for a browser, so the marked blocks are left out. Show long texts once, or show shorter ones.";
+        let found = Finding::new(Level::Warn, "page_too_large", "Page size", message);
+        out.push(found.nodes(filled.left_out.clone()));
+    }
     for cut in &filled.cut {
         let shape = draft
             .site
@@ -568,44 +575,108 @@ impl Paths {
         if let Some(path) = &draft.path {
             all.insert(path.clone(), true);
         }
+        // Without a home page the publisher writes a list of the pages there.
+        all.insert(String::new(), true);
         Ok(Self(all))
     }
 }
 
-/// Links that lead nowhere on the finished page, its header and footer
-/// included.
-fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) {
-    let mut missing = BTreeSet::new();
-    let mut hidden = BTreeSet::new();
-    for path in linked_paths(html, &draft.site.render.base_url) {
-        match paths.0.get(&path) {
-            Some(true) => {}
-            _ if draft.site.forwards(&path) => {}
-            Some(false) => drop(hidden.insert(address::url_path(&path))),
-            None => drop(missing.insert(address::url_path(&path))),
-        }
+/// Up to five addresses for a sentence.
+fn some(links: &[String]) -> String {
+    let first = links.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+    match links.len().saturating_sub(5) {
+        0 => first,
+        more => format!("{first} and {more} more"),
     }
-    let some = |links: &[String]| {
-        let more = links.len().saturating_sub(5);
-        let first = links.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
-        match more {
-            0 => first,
-            more => format!("{first} and {more} more"),
+}
+
+/// Addresses that nobody can open: of no page at all, and of drafts.
+#[derive(Default)]
+struct Dead {
+    missing: Vec<String>,
+    hidden: Vec<String>,
+}
+
+impl Dead {
+    fn among(paths: BTreeSet<String>, all: &Paths, site: &Site) -> Self {
+        let mut dead = Self::default();
+        for path in paths {
+            match all.0.get(&path) {
+                Some(true) => {}
+                _ if site.forwards(&path) => {}
+                Some(false) => dead.hidden.push(address::url_path(&path)),
+                None => dead.missing.push(address::url_path(&path)),
+            }
         }
-    };
+        dead
+    }
+
+    /// Links that are not in the draft, so they are the same elsewhere.
+    fn shared(self, code: &str, title: &'static str, place: &str) -> Option<Finding> {
+        let mut to = Vec::new();
+        if !self.missing.is_empty() {
+            to.push(format!("missing pages ({})", some(&self.missing)));
+        }
+        if !self.hidden.is_empty() {
+            to.push(format!("unpublished pages ({})", some(&self.hidden)));
+        }
+        let message = format!("{place} to {}.", to.join(" and "));
+        let links = [self.missing, self.hidden].concat();
+        (!links.is_empty()).then(|| Finding::new(Level::Note, code, title, message).links(links))
+    }
+}
+
+/// Links that lead nowhere on the finished page. Those of the site around it
+/// and of a template are named as such: nothing in the draft can mend them.
+fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) {
+    let base = &draft.site.render.base_url;
+    let (before, main, after) = gesso_render::own_part(html);
+    let mut around = linked_paths(before, base);
+    around.extend(linked_paths(after, base));
+    let mut own = linked_paths(main, base);
+    let mut layout = BTreeSet::new();
+    if let Doc::Item { item, .. } = &draft.doc {
+        let mut written = BTreeSet::new();
+        if let Some(subject) = draft.site.find(&item.id) {
+            for value in subject.item.data.values() {
+                written_paths(value, base, &mut written);
+            }
+        }
+        (own, layout) = own.into_iter().partition(|path| written.contains(path));
+    }
     let title = "Links and buttons";
+    let dead = |among| Dead::among(among, paths, &draft.site);
+    let Dead { missing, hidden } = dead(own);
     if !missing.is_empty() {
-        let links: Vec<String> = missing.into_iter().collect();
-        let message = format!("Fix links to missing pages ({}).", some(&links));
-        out.push(Finding::new(Level::Warn, "link_missing", title, message).links(links));
+        let message = format!("Fix links to missing pages ({}).", some(&missing));
+        out.push(Finding::new(Level::Warn, "link_missing", title, message).links(missing));
     }
     if !hidden.is_empty() {
-        let links: Vec<String> = hidden.into_iter().collect();
         let message = format!(
             "Publish these draft destinations or update their links ({}).",
-            some(&links)
+            some(&hidden)
         );
-        out.push(Finding::new(Level::Warn, "link_draft", title, message).links(links));
+        out.push(Finding::new(Level::Warn, "link_draft", title, message).links(hidden));
+    }
+    let place = "The template links";
+    out.extend(dead(layout).shared("template_links", "Template", place));
+    let place = "The menu, header or footer of the site links";
+    out.extend(dead(around).shared("site_links", "Site menu", place));
+}
+
+/// Paths of this site that somebody wrote into a field.
+fn written_paths(value: &FieldValue, base_url: &str, out: &mut BTreeSet<String>) {
+    match value {
+        FieldValue::RichText(text) => out.extend(linked_paths(&text.html, base_url)),
+        FieldValue::Text(text) | FieldValue::LongText(text) => {
+            out.extend(site_path(text.trim(), base_url));
+        }
+        FieldValue::Rows(rows) => {
+            for value in rows.iter().flat_map(BTreeMap::values) {
+                written_paths(value, base_url, out);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -620,30 +691,33 @@ fn linked_paths(html: &str, base_url: &str) -> BTreeSet<String> {
             continue;
         };
         let href = rest.split('"').next().unwrap_or_default();
-        let inside = match href.strip_prefix(base_url).filter(|_| !base_url.is_empty()) {
-            Some(rest) if rest.is_empty() || rest.starts_with(['/', '?', '#']) => rest,
-            _ if href.starts_with('/') && !href.starts_with("//") => href,
-            _ => continue,
-        };
-        let path = inside.split(['?', '#']).next().unwrap_or_default();
-        let path = path.trim_matches('/');
-        // `/blog/page/2/` goes on with a list.
-        let path = match path.rsplit_once('/') {
-            Some((list, n)) if n.bytes().all(|b| b.is_ascii_digit()) => {
-                list.strip_suffix("/page").unwrap_or(match list {
-                    "page" => "",
-                    _ => path,
-                })
-            }
-            _ => path,
-        };
-        let file = path
-            .rsplit('/')
-            .next()
-            .is_some_and(|last| last.contains('.'));
-        if !file && address::served_name(path).is_none() {
-            out.insert(path.to_owned());
-        }
+        out.extend(site_path(href, base_url));
     }
     out
+}
+
+/// The path of an address on this site that a page can have.
+fn site_path(href: &str, base_url: &str) -> Option<String> {
+    let inside = match href.strip_prefix(base_url).filter(|_| !base_url.is_empty()) {
+        Some(rest) if rest.is_empty() || rest.starts_with(['/', '?', '#']) => rest,
+        _ if href.starts_with('/') && !href.starts_with("//") => href,
+        _ => return None,
+    };
+    let path = inside.split(['?', '#']).next().unwrap_or_default();
+    let path = path.trim_matches('/');
+    // `/blog/page/2/` goes on with a list.
+    let path = match path.rsplit_once('/') {
+        Some((list, n)) if n.bytes().all(|b| b.is_ascii_digit()) => {
+            list.strip_suffix("/page").unwrap_or(match list {
+                "page" => "",
+                _ => path,
+            })
+        }
+        _ => path,
+    };
+    let file = path
+        .rsplit('/')
+        .next()
+        .is_some_and(|last| last.contains('.'));
+    (!file && address::served_name(path).is_none()).then(|| path.to_owned())
 }

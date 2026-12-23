@@ -73,7 +73,7 @@ type Tx = Transaction<'static, Sqlite>;
 
 pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
     let entries = imports::entries(&state.pool, &job.id).await?;
-    let was_live = entries.iter().any(|e| e.live == Live::Yes);
+    let was_seen = super::run::shows(&entries);
     let undo = Undo { state, job };
     let done = entries.into_iter().filter(|e| e.outcome == Outcome::Done);
     let mut done: Vec<Entry> = done.collect();
@@ -88,7 +88,7 @@ pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
     undo.files(files).await?;
     undo.schema(schema).await?;
     undo.finish().await?;
-    if was_live {
+    if was_seen {
         crate::publish::export_and_deploy(state).await;
     }
     Ok(())

@@ -24,6 +24,12 @@ it('says what a visitor would notice, and leaves what stops it to the fields', a
   expect(host.querySelector('a')!.getAttribute('href')).toBe('/api/editor/items/i/preview');
 });
 
+it('leads to the menu for a link that is not in the item', async () => {
+  const message = 'The menu, header or footer of the site links to missing pages (/x/).';
+  const host = await show(200, { path: null, findings: [{ code: 'site_links', level: 'note', title: 'Site menu', message }] });
+  expect(host.querySelector('li a')!.getAttribute('href')).toBe('?tab=Navigation');
+});
+
 it('says so when the page could not be checked', async () => {
   expect((await show(500, { error: 'internal', message: 'no' })).textContent).toBe('Couldn’t check the finished page.');
 });

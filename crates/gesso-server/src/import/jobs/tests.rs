@@ -997,7 +997,52 @@ async fn an_import_that_never_gets_anywhere_is_given_up() {
     work(&app).await;
     let job = show(&owner, id).await;
     assert_eq!(job["state"], "failed");
-    assert!(job["problem"].as_str().unwrap().contains("stopped 3 times"));
+    assert!(job["problem"].as_str().unwrap().contains("stopped 2 times"));
+}
+
+/// It does not matter how much of it was done in between.
+#[tokio::test]
+async fn an_import_that_takes_the_server_down_twice_is_given_up() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let started = owner.post(&format!("/imports/{id}/run"), Value::Null).await;
+    started.expect(200);
+    let tries = || async { imports::get(&app.pool, &id).await.unwrap().unwrap().tries };
+    for n in 1..=MAX_TRIES {
+        imports::add_try(&app.pool, &id).await.unwrap();
+        let mut tx = gesso_db::begin_immediate(&app.pool).await.unwrap();
+        assert!(imports::hold_in(&mut tx, &id, State::Running)
+            .await
+            .unwrap());
+        tx.commit().await.unwrap();
+        assert_eq!(tries().await, n);
+    }
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "failed");
+}
+
+/// Stopping the server for an update is not a sign of a bad file.
+#[tokio::test]
+async fn a_server_that_stops_as_it_should_does_not_use_up_the_tries() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let sent = owner
+        .send_file("/sites/s/imports", "oak.xml", &old.export(), &[])
+        .await;
+    let job = sent.expect(201).json();
+    let id = job["id"].as_str().unwrap();
+    for _ in 0..5 {
+        imports::add_try(&app.pool, id).await.unwrap();
+        app.state.imports.started().insert(id.to_owned());
+        pause(&app.state).await;
+    }
+    // Pausing twice does not give away a try of an earlier crash.
+    imports::add_try(&app.pool, id).await.unwrap();
+    pause(&app.state).await;
+    assert_eq!(imports::get(&app.pool, id).await.unwrap().unwrap().tries, 1);
+    work(&app).await;
+    assert_eq!(show(&owner, id).await["state"], "review");
 }
 
 #[tokio::test]
@@ -1189,4 +1234,55 @@ async fn entries_name_everything_that_was_made() {
     );
     let by_import = "SELECT count(*) FROM redirects";
     assert_eq!(made(&[Step::Redirect]), count(&app, by_import).await);
+}
+
+/// Going on with an import that runs is refused and leaves it alone.
+#[tokio::test]
+async fn a_refused_resume_does_not_take_the_import_over() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let editor = app.person("eve", "editor").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let started = owner.post(&format!("/imports/{id}/run"), Value::Null).await;
+    started.expect(200);
+    let path = format!("/imports/{id}/resume");
+    let resume = || editor.post(&path, json!({"skip_missing": true}));
+    let before = imports::get(&app.pool, &id).await.unwrap().unwrap();
+    resume().await.expect(409);
+    let after = imports::get(&app.pool, &id).await.unwrap().unwrap();
+    assert_eq!(
+        (&after.user_id, after.skip_missing),
+        (&before.user_id, false)
+    );
+
+    owner
+        .post(&format!("/imports/{id}/cancel"), Value::Null)
+        .await
+        .expect(200);
+    resume().await.expect(200);
+    let after = imports::get(&app.pool, &id).await.unwrap().unwrap();
+    assert_ne!(after.user_id, before.user_id);
+    assert!(after.skip_missing);
+}
+
+/// One at a time on a site, also when both start in the same moment.
+#[tokio::test]
+async fn a_second_import_waits_until_the_first_is_done() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let first = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let second = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let start = |id: String| {
+        let owner = &owner;
+        async move {
+            owner
+                .post(&format!("/imports/{id}/run"), Value::Null)
+                .await
+                .status
+        }
+    };
+    let (a, b) = tokio::join!(start(first), start(second));
+    let mut both = [a.as_u16(), b.as_u16()];
+    both.sort_unstable();
+    assert_eq!(both, [200, 409]);
 }

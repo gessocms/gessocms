@@ -37,7 +37,7 @@ use serde_json::{Map, Value};
 pub(crate) use item_page::{Subject, Template};
 pub(crate) use items::{
     collection, image_field_values, image_srcs, item, listed_collections, media_field_values,
-    media_values, reached,
+    media_values, reached, read_keys,
 };
 
 /// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).
@@ -245,6 +245,16 @@ fn walk(n: &Value, depth: usize, f: &mut dyn FnMut(&Value)) {
     }
 }
 
+/// Whether an address is of a library file that was deleted.
+fn leads_to_gone(href: &str, media: &dyn MediaSource) -> bool {
+    let src = href.split(['?', '#']).next().unwrap_or(href);
+    gesso_render::media_file_id(src).is_some_and(|id| {
+        media.resolve(id).is_none()
+            && media.resolve(src).is_none()
+            && (media.deleted(src) || media.deleted(id))
+    })
+}
+
 pub(crate) fn node(
     n: &Value,
     media: &dyn MediaSource,
@@ -264,7 +274,7 @@ pub(crate) fn node(
     if let Some(html) = text.filter(|_| out.rich) {
         out.text_images = rich_images(html, media);
     }
-    let href = attr_str(n, "href");
+    let href = attr_str(n, "href").filter(|href| !leads_to_gone(href, media));
     out.anchor = attr_str(n, "anchor")
         .filter(|s| gesso_core::changes::looks_like_anchor(s))
         .map(str::to_owned);

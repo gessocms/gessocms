@@ -1,5 +1,5 @@
 //! Signed-in dashboard. Team operations are separate, behind the owner guard.
-use crate::http::{wire::Res, ApiError, AppState};
+use crate::http::{wire::Res, ApiError, AppState, Turn};
 use axum::{
     extract::{Query, State},
     routing::get,
@@ -34,7 +34,11 @@ struct Filter {
     offset: u32,
 }
 
-async fn pages(State(state): State<AppState>, Query(f): Query<Filter>) -> Res<Json<Value>> {
+async fn pages(
+    State(state): State<AppState>,
+    _turn: Turn,
+    Query(f): Query<Filter>,
+) -> Res<Json<Value>> {
     if f.q.len() > 512 || !matches!(f.status.as_str(), "" | "draft" | "published" | "changed") {
         return Err(ApiError::bad_request("invalid page filter").into());
     }
@@ -57,7 +61,11 @@ struct History {
     before: Option<i64>,
 }
 
-async fn activity(State(state): State<AppState>, Query(f): Query<History>) -> Res<Json<Value>> {
+async fn activity(
+    State(state): State<AppState>,
+    _turn: Turn,
+    Query(f): Query<History>,
+) -> Res<Json<Value>> {
     if let Some(id) = &f.page {
         gesso_core::content::validate_id(id).map_err(|_| ApiError::bad_request("invalid page"))?;
     }
@@ -97,6 +105,7 @@ impl CalendarWindow {
 
 async fn calendar(
     State(state): State<AppState>,
+    _turn: Turn,
     Query(window): Query<CalendarWindow>,
 ) -> Res<Json<Value>> {
     if !window.valid() {
@@ -128,6 +137,7 @@ struct Period {
 
 async fn analytics(
     State(state): State<AppState>,
+    _turn: Turn,
     axum::extract::Path(site): axum::extract::Path<String>,
     Query(period): Query<Period>,
 ) -> Res<Json<Value>> {

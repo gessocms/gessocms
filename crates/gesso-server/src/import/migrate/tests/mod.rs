@@ -4,6 +4,7 @@ mod fetch;
 mod fuzz;
 mod ghost;
 mod markdown;
+mod nesting;
 mod plan;
 mod scale;
 mod tables;

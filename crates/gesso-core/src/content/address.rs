@@ -320,6 +320,53 @@ pub fn numbered(base: &str, n: u32) -> String {
     format!("{parent}{head}{suffix}")
 }
 
+/// Looks for the first name in `base`, `base-2`, `base-3`, … that is free. The
+/// first few are tried one after the other, then in growing steps: whoever
+/// has a thousand items called "Untitled" does not wait for a thousand looks.
+///
+/// Ask [`Self::next`], say with [`Self::tried`] whether it is free, and go on
+/// until there is nothing left to try. The last free one is the answer.
+#[derive(Debug, Default)]
+pub struct Numbers {
+    taken: u32,
+    free: Option<u32>,
+    asked: u32,
+}
+
+impl Numbers {
+    const ONE_BY_ONE: u32 = 10;
+
+    /// The next name to try.
+    pub fn next(&mut self, base: &str) -> Option<String> {
+        self.asked = match self.free {
+            Some(free) if free - self.taken <= 1 => return None,
+            Some(free) => self.taken + (free - self.taken) / 2,
+            None if self.taken < Self::ONE_BY_ONE => self.taken + 1,
+            None => self.taken.saturating_mul(2),
+        };
+        Some(Self::name(base, self.asked))
+    }
+
+    pub fn tried(&mut self, free: bool) {
+        match free {
+            true => self.free = Some(self.asked),
+            false => self.taken = self.asked,
+        }
+    }
+
+    /// The free name, after [`Self::next`] had nothing more to try.
+    pub fn found(&self, base: &str) -> String {
+        Self::name(base, self.free.unwrap_or(1))
+    }
+
+    fn name(base: &str, n: u32) -> String {
+        match n {
+            1 => base.to_owned(),
+            n => numbered(base, n),
+        }
+    }
+}
+
 /// Marks that belong to the letter or word around them.
 fn is_joiner(c: char) -> bool {
     matches!(
@@ -572,6 +619,17 @@ mod tests {
         assert_eq!(slug_or("Media", "post"), "media-1");
         assert_eq!(slug_or("Page", "post"), "page-1");
         assert_eq!(numbered("a/b", 2), "a/b-2");
+        for (taken, wanted) in [(0, "a"), (1, "a-2"), (9, "a-10"), (4_321, "a-4322")] {
+            let mut numbers = Numbers::default();
+            let mut looks = 0;
+            while let Some(name) = numbers.next("a") {
+                looks += 1;
+                let n = name.strip_prefix("a-").map_or(1, |n| n.parse().unwrap());
+                numbers.tried(n > taken);
+            }
+            assert_eq!(numbers.found("a"), wanted);
+            assert!(looks <= 32, "{looks} looks for {taken}");
+        }
         assert_eq!(numbered("", 2), "home-2");
     }
 

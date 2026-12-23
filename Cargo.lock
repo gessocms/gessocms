@@ -1190,6 +1190,7 @@ name = "gesso-db"
 version = "0.0.1"
 dependencies = [
  "base64 0.23.1",
+ "futures-util",
  "gesso-core",
  "gesso-render",
  "serde",

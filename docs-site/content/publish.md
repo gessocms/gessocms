@@ -31,7 +31,7 @@ When you publish an item, Gesso renders its page and everything that shows it: l
 
 ## Check before you publish
 
-The checklist looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **Preview the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
+The checklist looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **Preview the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
 
 ## Public address and language
 
@@ -54,6 +54,8 @@ gesso publish --out dist
 `--out` is created if it is missing. If it already exists it must be empty or be a previous publish, and it must not overlap the data directory. One site in the database is enough. Several sites need `--site` (id or domain). `--base-url` (for example `https://example.com`) sets canonical URLs, `sitemap.xml`, and `robots.txt`. Without it, gesso uses the public address from **Settings**, then `GESSO_SITE_URL`, then the domain of the site. With none of these it leaves out canonical links and the sitemap. `--pretty` indents the HTML. `--data-dir` is the same flag as the server.
 
 The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, stored web fonts, `_headers` with the site's security policy, `_redirects` plus a small redirect page per old address when there are any, and `.br` and `.gz` copies of text files. `404.html` has the theme, header and footer of the site. Collection lists expand to published items. Appearance (theme, nav, header/footer) and enabled first-party extensions are applied at export. The HTML has no editor scripts. It has no scripts at all unless you turn on measurements or add an analytics service. Do not reverse-proxy the editor port as the public site. Serve `dist/` from a file host or CDN.
+
+Every page marks its own content with one `<main>` landmark for screen readers. When the site has a header, the first press of the Tab key shows a link that skips it, in the language of the site.
 
 To send the site to Cloudflare Pages, Netlify, S3/R2 or a webhook, use **Deploy** under **Settings**. See [Deploy](@/deploy.md#editor-deploys). Hosted forms and opt-in analytics POST to the running process, not to the static files.
 

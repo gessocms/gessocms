@@ -22,6 +22,7 @@ use gesso_db::imports::{self, Entry, Filter, Job, Live, NewJob, Outcome, State, 
 use gesso_db::{approvals, audit, pages, users, DbError};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use sqlx::SqliteConnection;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -524,11 +525,9 @@ async fn choose(
     plan_json(&state, &job, &user).await
 }
 
-/// Two imports at the same time would plan around a site that changes.
-async fn alone(state: &AppState, job: &Job) -> Res<()> {
-    let jobs = imports::list(&state.pool, &job.site_id, LISTED).await?;
-    let busy = |j: &Job| j.id != job.id && matches!(j.state, State::Running | State::Undoing);
-    match jobs.iter().any(busy) {
+/// Call it in the transaction that starts the work.
+async fn alone(conn: &mut SqliteConnection, job: &Job) -> Res<()> {
+    match imports::other_at_work_in(conn, &job.site_id, &job.id).await? {
         true => Err(ApiError::conflict(
             "Another import is at work on this site. Wait until it is done.",
         )
@@ -544,7 +543,9 @@ async fn start(
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
     let job = find(&state, &user, &id).await?;
-    alone(&state, &job).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    alone(&mut conn, &job).await?;
+    drop(conn);
     let made = make_plan(&state, &job, &user).await?;
     if let Some(problem) = run::problems(&made.plan, &made.current.snapshot).first() {
         return Err(Stop::problem(problem.as_str()).into());
@@ -553,7 +554,10 @@ async fn start(
     let ip = ip.to_string();
     let parts = (&*made.bundle, &made.plan, &made.current, &made.choices);
     if !run::begin(&state, &job, (&user.0.user_id, &ip), parts, publish).await? {
-        return Err(ApiError::conflict("This import has started already.").into());
+        return Err(ApiError::conflict(
+            "This import has started already, or another one is at work on this site.",
+        )
+        .into());
     }
     state.imports.write.notify_one();
     let job = find(&state, &user, &id).await?;
@@ -569,9 +573,7 @@ async fn change(
     event: Option<&str>,
 ) -> Res<Json<Value>> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    if !imports::go(&mut tx, &job.id, from, to, None).await? {
-        return Err(ApiError::conflict("This import has changed. Load it again.").into());
-    }
+    move_on(&mut tx, job, from, to).await?;
     if let Some(event) = event {
         let who = Some(user.0.user_id.as_str());
         audit::record(
@@ -585,9 +587,21 @@ async fn change(
         .await?;
     }
     tx.commit().await.map_err(DbError::from)?;
+    at_work(state, &job.id).await
+}
+
+async fn move_on(conn: &mut SqliteConnection, job: &Job, from: &[State], to: State) -> Res<()> {
+    match imports::go(conn, &job.id, from, to, None).await? {
+        true => Ok(()),
+        false => Err(ApiError::conflict("This import has changed. Load it again.").into()),
+    }
+}
+
+/// Wake the workers and answer with the job as it is now.
+async fn at_work(state: &AppState, id: &str) -> Res<Json<Value>> {
     state.imports.read.notify_one();
     state.imports.write.notify_one();
-    let job = imports::get(&state.pool, &job.id)
+    let job = imports::get(&state.pool, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
     Ok(Json(view(state, &job).await?))
@@ -625,7 +639,6 @@ impl WireBody for Resume {
 async fn resume(
     Shared(state): Shared<AppState>,
     Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Wire(body): Wire<Resume>,
 ) -> Res<Json<Value>> {
@@ -635,19 +648,18 @@ async fn resume(
         (_, Some(_)) => State::Running,
         _ => State::Reading,
     };
-    if to != State::Reading {
-        alone(&state, &job).await?;
-    }
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    if to != State::Reading {
+        alone(&mut tx, &job).await?;
+    }
+    move_on(&mut tx, &job, &[State::Cancelled, State::Failed], to).await?;
     if body.skip_missing {
         imports::set_skip_missing(&mut tx, &id, true).await?;
     }
     // The rest is made with the rights of whoever goes on with it.
     imports::set_user(&mut tx, &id, &user.0.user_id).await?;
     tx.commit().await.map_err(DbError::from)?;
-    let from = [State::Cancelled, State::Failed];
-    let ip = ip.to_string();
-    change(&state, &job, (&user, &ip), (&from, to), None).await
+    at_work(&state, &id).await
 }
 
 async fn take_back(
@@ -659,12 +671,12 @@ async fn take_back(
 ) -> Res<Json<Value>> {
     let job = find(&state, &user, &id).await?;
     user.require(Permission::Delete)?;
-    alone(&state, &job).await?;
     if job.started_at.is_none() || job.is_undo {
         return Err(ApiError::conflict("There is nothing to take back.").into());
     }
     let entries = imports::entries(&state.pool, &id).await?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    alone(&mut tx, &job).await?;
     let found = undo::blockers(&mut tx, &job, &entries).await?;
     if !found.is_empty() {
         const SHOWN: usize = 50;

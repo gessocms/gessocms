@@ -77,7 +77,7 @@ The dashboard bell shows your latest 100 notifications. People who can comment r
 
 ### Editorial review
 
-Open **Request editorial review** in the checklist, add context and select **Submit for review**. This enrolls the page in review and stops any pending release. Someone else with the approve permission can **Approve draft** or **Request changes** with a note. A person who edited the draft since it was last approved cannot approve it. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Only an owner can choose **Remove requirement** to return to direct publishing. If you work alone, leave review off. To require approval for the whole site, see [Roles & review](@/governance.md#require-approval-before-publishing).
+Open **Request editorial review** in the checklist, add context and select **Submit for review**. This enrolls the page in review and stops any pending release. Someone else with the approve permission can **Approve draft** or **Request changes** with a note. A person who edited the draft since it was last approved cannot approve it. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Once the approved draft is published, the review is over and the next change can be published directly again, unless the site asks for approval every time. Before that, only an owner can choose **Remove requirement**. If you work alone, leave review off. To require approval for the whole site, see [Roles & review](@/governance.md#require-approval-before-publishing).
 
 ### Publishing calendar
 
@@ -85,7 +85,7 @@ Open **Calendar** in the dashboard to see scheduled releases in your local time 
 
 For a future release, open **Schedule publishing** in the checklist, choose a date and time in the displayed time zone, and select **Schedule**. You can close the checklist. Reopen it and choose **Manage schedule** to change the time or cancel. Publishing immediately clears the schedule.
 
-The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. The person who scheduled the page is told why. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
+The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. The draft goes live as it is then, so a person who can publish may go on editing it. Two kinds of change stop the schedule: any edit while the page needs approval, and an edit by a person who cannot publish. The person who scheduled the page is told why. Read the new draft and choose **Keep the time**, or another time. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
 **Publish now** updates the live snapshot and the static HTML at `/`, then tells you whether visitors see it and where. See [Publish](@/publish.md#is-it-live). The checklist also names collection lists that have no collection or nothing to show, texts that are hard to read on the color behind them, and sample addresses left from a starter. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** removes the published snapshot while keeping the draft. For the home page it first offers another page for the front of the site. Only editors and owners can publish; contributors see **Submit for review** instead. Set the public address and language, download a zip or configure deploys under **Settings**.
 
@@ -164,7 +164,7 @@ When a field or a collection is gone, the layer has a red mark. Point at it, or 
 
 | Setting | |
 | --- | --- |
-| **Order** | Up to three fields. Without one, the order set for the collection, or the newest first. |
+| **Order** | Up to three fields. Without one, the order set for the collection, or the newest first. Of items that went live together, the one made last comes first. |
 | **Only items where** | Up to five filters. An item has to match all of them. |
 | **Show**, **Skip first** | How many items, up to 1,000, and how many to leave out first. |
 | **Split over several pages** | Twelve on each page, or another number. One list on a page can do this. |
@@ -233,6 +233,6 @@ For new PNG uploads and imports, Gesso tries a second lossless compression pass 
 
 Files live under `{data_dir}/media/`. Public URLs look like `/media/<hash>.png`. The picker is loaded the first time you click Media, so it is not in the initial editor script.
 
-Deleting a file that something still uses asks first and names the places. After **Delete anyway** visitors get those pages without the image, a link to it finds nothing, and the publish checklist says which pages and items still name a deleted file. An image inside an article goes with its caption. Uploading the same file again brings it back everywhere.
+Deleting a file that something still uses asks first and names the places. After **Delete anyway** visitors get those pages without the image, a link to it becomes plain text, and the publish checklist says which pages and items still name a deleted file. An image inside an article goes with its caption. Uploading the same file again brings it back everywhere.
 
 The limits are settings of the server, see [Deploy](@/deploy.md#environment-variables). Viewers can list media; they cannot upload or delete.

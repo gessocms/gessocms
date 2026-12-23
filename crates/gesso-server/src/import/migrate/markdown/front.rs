@@ -121,15 +121,21 @@ fn lines(block: &str) -> Map<String, Value> {
     map
 }
 
+/// One value, or a list of them. A list inside a list stays text.
 fn unquoted(raw: &str) -> Value {
-    let raw = raw.trim();
-    if let Some(list) = raw.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
-        return list
+    let list = raw.trim().strip_prefix('[');
+    match list.and_then(|r| r.strip_suffix(']')) {
+        Some(list) => list
             .split(',')
-            .map(unquoted)
+            .map(single)
             .filter(|v| !v.is_null())
-            .collect();
+            .collect(),
+        None => single(raw),
     }
+}
+
+fn single(raw: &str) -> Value {
+    let raw = raw.trim();
     for quote in ['"', '\''] {
         let inner = raw.strip_prefix(quote).and_then(|r| r.strip_suffix(quote));
         if let Some(inner) = inner {
@@ -302,6 +308,18 @@ mod tests {
             assert!(front.values.is_empty(), "{text}");
             assert_eq!(front.body, text);
         }
+    }
+
+    #[test]
+    fn lists_in_lists_do_not_go_down_without_end() {
+        let n = 200_000;
+        let deep = format!("a: {}{}", "[".repeat(n), "]".repeat(n));
+        let file = format!("---\n{deep}\n---\nText");
+        assert!(split(&file).repaired);
+        let map = lines(&deep);
+        assert_eq!(map["a"][0].as_str().map(str::len), Some(2 * n - 2));
+        let map = lines(&format!("a:\n- {}{}", "[".repeat(n), "]".repeat(n)));
+        assert_eq!(map["a"][0][0].as_str().map(str::len), Some(2 * n - 2));
     }
 
     #[test]

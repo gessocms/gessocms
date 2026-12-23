@@ -528,6 +528,29 @@ pub(crate) fn reuse(published: &Path, stamp: Stamp, dest: &Path) -> bool {
     false
 }
 
+/// What a file looks like that was written a moment ago.
+pub(crate) fn stamp_of_new(path: &Path) -> std::io::Result<Stamp> {
+    let gone = || format!("{} disappeared while publishing", path.display());
+    Stamp::of(path).ok_or_else(|| std::io::Error::other(gone()))
+}
+
+/// Remove a file that [`stage_spare`] kept, and the folders it leaves empty.
+pub(crate) fn take_out(staging: &Path, rel: &str) -> std::io::Result<()> {
+    match fs::remove_file(staging.join(rel)) {
+        // A copy that did not fit a changed file any more is gone already.
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let folders = Path::new(rel).ancestors().skip(1);
+    for folder in folders.filter(|folder| !folder.as_os_str().is_empty()) {
+        // Refused while something is in it.
+        if fs::remove_dir(staging.join(folder)).is_err() {
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// Best-effort cleanup after a failed publish.
 pub(crate) fn discard(staging: &Path) {
     if let Err(e) = fs::remove_dir_all(staging) {

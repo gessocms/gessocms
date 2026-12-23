@@ -455,12 +455,6 @@ async fn move_items(
     from: &Collection,
     to: &Collection,
 ) -> Result<(), DbError> {
-    let had_pages: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM pages WHERE id = ? AND published_at IS NOT NULL)",
-    )
-    .bind(&from.template_page_id)
-    .fetch_one(&mut *conn)
-    .await?;
     let live: Vec<(String, String)> = sqlx::query_as(
         "SELECT id, published_slug FROM items WHERE collection_id = ? AND published_at IS NOT NULL",
     )
@@ -471,7 +465,7 @@ async fn move_items(
         if let Some(path) = to.path_of(&slug) {
             redirects::claim_in(conn, &from.site_id, &path).await?;
         }
-        if let Some(path) = from.path_of(&slug).filter(|_| had_pages) {
+        if let Some(path) = from.path_of(&slug) {
             redirects::add_in(conn, &from.site_id, &path, &Target::item(&id)).await?;
         }
     }
@@ -1426,6 +1420,47 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         let live = items::live_path_in(&mut conn, &Target::item(&item.id)).await;
         assert_eq!(live.unwrap().as_deref(), Some("articles/hello"));
+    }
+
+    #[tokio::test]
+    async fn old_links_work_after_a_new_route_whatever_lays_the_items_out() {
+        use gesso_core::content::Page;
+        let pool = test_pool().await;
+        let (collection, _, _) = posts(&pool).await;
+        let site = collection.site_id.clone();
+        let move_to = |route: &str| {
+            let (pool, id, route) = (pool.clone(), collection.id.clone(), route.to_owned());
+            async move {
+                let mut collection = get(&pool, &id).await.unwrap().unwrap();
+                collection.route = Some(route);
+                update(&pool, &collection).await.unwrap()
+            }
+        };
+        // The built-in layout.
+        move_to("one").await;
+        let collection = move_to("two").await;
+        assert_eq!(collection.template_page_id, None);
+        // A template that nobody has published yet.
+        let page = Page {
+            id: new_id(),
+            site_id: site.clone(),
+            slug: "x".into(),
+            title: "Post".into(),
+            tree: crate::pages::sample_tree(),
+            seo: Map::new(),
+            updated_at: 0,
+        };
+        let mut tx = begin_immediate(&pool).await.unwrap();
+        crate::pages::create_template_in(&mut tx, &collection.id, page)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let collection = move_to("three").await;
+        assert!(collection.template_page_id.is_some());
+        for old in ["one/hello", "two/hello"] {
+            let to = redirects::resolve(&pool, &site, old).await.unwrap();
+            assert_eq!(to.as_deref(), Some("three/hello"), "{old}");
+        }
     }
 
     #[tokio::test]

@@ -22,8 +22,9 @@ cargo bench -p gesso-render --bench render          # Criterion (full)
 bash scripts/check-editor-bundle.sh
 ```
 
-`--mode ci` uses 8 warmup + 40 timed samples (write_site: 2/8, media upload:
-2/10). `--mode full` uses 20/200 (write_site: 4/20, media upload: 4/30). The
+`--mode ci` uses 8 warmup + 40 timed samples (publishing: 2/10, media
+upload: 2/10). `--mode full` uses 20/200 (publishing: 2/50, media upload:
+4/30). The
 runner writes `target/perf/summary.md` and `summary.json`.
 
 CI: `.github/workflows/perf.yml` runs `scripts/bench.sh --mode ci` on every
@@ -45,7 +46,7 @@ Custom harness (`suite`) plus Criterion (`render`). Fixtures:
 | `render_robots` | `robots.txt` |
 | `render_redirect_rules_100` | 100 Netlify `_redirects` pairs |
 | `render_redirect_html` | script-free HTML refresh page |
-| `write_site_100_pages` | `write_site` of 100 pages to a temp dir |
+| `render_100_pages` | the HTML of 100 pages, in memory |
 
 ### HTTP / Axum / SQLite (`crates/gesso-server/benches/http.rs`)
 
@@ -75,12 +76,13 @@ RSS is `VmRSS` from `/proc/self/status` after warmup.
 
 ### Publishing (`crates/gesso-server/benches/publish.rs`)
 
-A site with 5,000 published posts and 50 authors that have pages from
+A site of 100 plain pages, and one with 5,000 published posts and 50 authors that have pages from
 templates, a paged list and feeds, written to a temp dir. Each number is one update of the public
 folder, from reading the database to swapping the folders.
 
 | bench | update |
 | --- | --- |
+| `publish_100_pages` | the small site, built anew |
 | `publish_5000_items_full` | first build |
 | `publish_5000_items_one_edit` | one item published |
 | `publish_5000_items_author` | an author published, with the pages that name them |
@@ -115,12 +117,13 @@ on a real regression.
 | `render_robots` | 0.5 ms |
 | `render_redirect_rules_100` | 1 ms |
 | `render_redirect_html` | 0.5 ms |
-| `write_site_100_pages` | 250 ms |
+| `render_100_pages` | 10 ms |
 | `http_public_page_get` / `_304` / JSON / editor GET | 25 ms |
 | `http_graphql_page` | 40 ms |
 | `http_draft_save` / `http_publish` | 80 ms |
 | `http_media_upload` | 800 ms |
 | `http_cold_start` / `http_app_init` | 3 s |
+| `publish_100_pages` | 250 ms |
 | `publish_5000_items_full` | 30 s |
 | `publish_5000_items_one_edit` / `_author` | 2.5 s |
 | `publish_5000_items_no_change` | 1.5 s |
@@ -151,7 +154,6 @@ Run of `scripts/bench.sh --mode ci` on 18 Dec 2026.
 | `render_robots` | 40 | 59 ns | 82 ns | 136 ns | 63 ns | — |
 | `render_redirect_rules_100` | 40 | 0.001 ms | 0.001 ms | 0.008 ms | 0.002 ms | 598802 |
 | `render_redirect_html` | 40 | 125 ns | 135 ns | 156 ns | 123 ns | — |
-| `write_site_100_pages` | 8 | 19.440 ms | 22.554 ms | 23.125 ms | 20.095 ms | 50 |
 | `http_public_page_get` | 40 | 0.087 ms | 0.098 ms | 0.102 ms | 0.089 ms | 11243 |
 | `http_public_page_304` | 40 | 0.093 ms | 0.142 ms | 0.152 ms | 0.098 ms | 10199 |
 | `http_public_json_items` | 40 | 0.237 ms | 0.314 ms | 0.337 ms | 0.241 ms | 4142 |
@@ -169,6 +171,12 @@ Run of `scripts/bench.sh --mode ci` on 18 Dec 2026.
 Process after warmup: RSS **15116 KiB** (budget 192 MiB).
 
 Editor initial gzip -9: JS **15355** / 15360 bytes; CSS **18112** / 20480 bytes.
+
+`render_100_pages` and `publish_100_pages` came later. On an Apple laptop on
+23 Dec 2026 their p50 was 0.8 ms and 58 ms. They replace `write_site_100_pages`,
+which timed a function that the server does not use. That one asks the disk to
+flush after every single file, which took 71% of its time on macOS and none of
+it in Gesso. A publish flushes once, before the folders are swapped.
 
 Re-run with `scripts/bench.sh --mode ci` and replace this table when the
 hardware or the code changes. Do not invent numbers.
@@ -208,6 +216,21 @@ item pages. The load of the machine differed between the runs: in a run beside
 | one item | 1.61 s | 0.33 s | 0.36 s |
 | one author | 1.51 s | 0.74 s | 1.09 s |
 | no change | 0.19 s | 0.14 s | 0.17 s |
+
+### A site that moved here
+
+The export of the next section, with 2,000 posts and as many old addresses that
+lead to the new ones. Every old address is a file. Before 23 Dec 2026 all of
+them were written again at each publish. Same laptop, release build.
+
+| | before | after |
+| --- | ---: | ---: |
+| publish one post, once the server has done it before | 0.95 to 1.1 s | 0.18 s |
+| the first post after a full build | 2.5 s | 0.9 s |
+
+With 22 KB of text in each post (44 MB in all), the largest memory footprint of
+a server that builds the whole site was 407 MB when it read all items at once,
+and is 155 MB now that it reads them in parts.
 
 ## Moving a large site in
 

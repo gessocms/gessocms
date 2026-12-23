@@ -65,6 +65,8 @@ async-graphql = { version = "7", default-features = false, features = ["dynamic-
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 quick-xml = "0.42"
+# In the tree through sqlx already. Reads rows one after the other.
+futures-util = { version = "0.3", default-features = false }
 tokio-stream = { version = "0.1", default-features = false }
 # Content imports: Markdown files and their front matter.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }

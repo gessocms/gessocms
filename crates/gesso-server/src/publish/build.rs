@@ -9,7 +9,8 @@
 //! file are all unchanged since the last publish is taken over from the live
 //! site; all others are rendered. So an edit to an item renders its own page and
 //! the pages that show it, and nothing else. The rest of the site (sitemap,
-//! feeds, redirects, host rules) is cheap and always rebuilt.
+//! feeds, redirects, host rules) is cheap to make and always made again, but only
+//! written where it differs: a site can have thousands of old addresses.
 //! The result is byte for byte what a full build would write, because a page
 //! is only reused when nothing it is made from differs.
 
@@ -55,9 +56,9 @@ struct Cache {
     build: String,
     pages: HashMap<String, PageEntry>,
     media: Copies,
-    /// Hash of each file that is neither a page nor media.
+    /// Hash of each file that is neither a page nor media, and what it looks like.
     #[serde(default)]
-    others: HashMap<String, String>,
+    others: HashMap<String, (String, Stamp)>,
     #[serde(default)]
     packed: Packed,
 }
@@ -266,7 +267,10 @@ impl<'a> Build<'a> {
         let entries = known.iter().flatten().flatten();
         let pages = entries.map(|entry| (page_file(&entry.meta.slug), entry.stamp));
         let media = self.site.media.reusable(&self.before.media);
-        let mut reuse: HashMap<String, Stamp> = pages.chain(media).collect();
+        // Whether they still hold the same is known later. Most of them do.
+        let others = self.before.others.iter();
+        let others = others.map(|(rel, (_, stamp))| (rel.clone(), *stamp));
+        let mut reuse: HashMap<String, Stamp> = pages.chain(media).chain(others).collect();
         let packed: Vec<(String, Stamp)> = reuse
             .keys()
             .flat_map(|rel| precompress::names(rel))
@@ -299,18 +303,22 @@ impl<'a> Build<'a> {
             .into_iter()
             .all(|same| same)
         };
-        if !same_media || !same_pages() || !same_packed() {
+        let same_others = || {
+            let others: Vec<_> = self.before.others.iter().collect();
+            parallel(&others, |(rel, (_, stamp))| {
+                Stamp::of(&self.root.join(rel)) == Some(*stamp)
+            })
+            .into_iter()
+            .all(|same| same)
+        };
+        if !same_media || !same_pages() || !same_packed() || !same_others() {
             return Ok(None);
         }
         let metas: Vec<PageMeta> = entries.iter().map(|p| p.meta.clone()).collect();
         let others = self.others(&metas)?;
         let pages = entries.iter().map(|p| (page_file(&p.meta.slug), &p.html));
         let (build, files) = build_id(pages, &self.before.media, &others);
-        let same = build == self.before.build
-            && others
-                .iter()
-                .all(|o| fs::read(self.root.join(&o.rel)).is_ok_and(|b| b == o.body));
-        Ok(same.then_some(files))
+        Ok((build == self.before.build).then_some(files))
     }
 
     fn others(&self, metas: &[PageMeta]) -> Result<Vec<Other>, PublishError> {
@@ -345,17 +353,25 @@ impl<'a> Build<'a> {
             .place(self.root, &self.before.media, staging)?;
         let metas: Vec<PageMeta> = placed.iter().map(|p| p.entry.meta.clone()).collect();
         let others = self.others(&metas)?;
-        for other in &others {
-            let dest = dir.join(&other.rel);
-            if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            out_dir::write_new(&dest, &other.body)?;
-            written.push(dest);
+        let mut stamps = HashMap::with_capacity(others.len());
+        for (other, done) in others
+            .iter()
+            .zip(parallel(&others, |other| self.place_other(other, staging)))
+        {
+            let (stamp, new) = done?;
+            stamps.insert(other.rel.clone(), (other.hash.clone(), stamp));
+            written.extend(new);
         }
         let plain = self.plain(&placed, &media, &others);
         let (packed, new) = precompress::place(&plain, self.root, &self.before.packed, staging)?;
         written.extend(new);
+        let used = plain.iter().map(|file| file.rel.as_str());
+        let used: HashSet<&str> = used.chain(packed.keys().map(String::as_str)).collect();
+        for rel in &staging.kept {
+            if !used.contains(rel.as_str()) {
+                out_dir::take_out(dir, rel)?;
+            }
+        }
         let pages = placed
             .iter()
             .map(|p| (page_file(&p.entry.meta.slug), &p.entry.html));
@@ -383,7 +399,7 @@ impl<'a> Build<'a> {
                 build,
                 pages,
                 media,
-                others: others.into_iter().map(|o| (o.rel, o.hash)).collect(),
+                others: stamps,
                 packed,
             },
             rendered,
@@ -398,6 +414,7 @@ impl<'a> Build<'a> {
             let slug = &p.entry.meta.slug;
             Plain {
                 rel: page_file(slug),
+                bytes: p.entry.stamp.len(),
                 same: before
                     .pages
                     .get(slug)
@@ -406,13 +423,43 @@ impl<'a> Build<'a> {
         });
         let media = media.iter().map(|(name, copied)| Plain {
             rel: format!("media/{name}"),
+            bytes: copied.len(),
             same: before.media.get(name) == Some(copied),
         });
         let others = others.iter().map(|o| Plain {
             rel: o.rel.clone(),
-            same: before.others.get(&o.rel) == Some(&o.hash),
+            bytes: o.body.len() as u64,
+            same: (before.others.get(&o.rel)).is_some_and(|(hash, _)| *hash == o.hash),
         });
         pages.chain(media).chain(others).collect()
+    }
+
+    /// Link the published file if it holds the same, else write it. Returns the
+    /// new file, if there is one.
+    fn place_other(
+        &self,
+        other: &Other,
+        staging: &Staging,
+    ) -> Result<(Stamp, Option<PathBuf>), PublishError> {
+        let kept = staging.kept.contains(&other.rel);
+        let dest = staging.dir.join(&other.rel);
+        if !kept {
+            if let Some((folder, _)) = other.rel.rsplit_once('/') {
+                out_dir::make_dirs(&staging.dir, folder)?;
+            }
+        }
+        let before = self.before.others.get(&other.rel);
+        if let Some((_, stamp)) = before.filter(|(hash, _)| *hash == other.hash) {
+            if kept || out_dir::reuse(&self.root.join(&other.rel), *stamp, &dest) {
+                return Ok((*stamp, None));
+            }
+        }
+        // Never write through a link to the live file.
+        if kept {
+            fs::remove_file(&dest)?;
+        }
+        out_dir::write_new(&dest, &other.body)?;
+        Ok((out_dir::stamp_of_new(&dest)?, Some(dest)))
     }
 
     /// Link the published page if nothing it is made from changed, else render it.
@@ -442,9 +489,12 @@ impl<'a> Build<'a> {
             .site
             .page(&source.what, &source.path, number, self.resolver)?;
         let html = self.site.html(&filled.page)?;
+        // Something else had this address before, such as a redirect.
+        if kept {
+            fs::remove_file(&dest)?;
+        }
         out_dir::write_new(&dest, html.as_bytes())?;
-        let stamp = Stamp::of(&dest)
-            .ok_or_else(|| std::io::Error::other(format!("{rel} disappeared while publishing")))?;
+        let stamp = out_dir::stamp_of_new(&dest)?;
         let (row, uses) = match &source.what {
             What::Page(row) => (row.hash.clone(), row.uses.clone()),
             What::Item(_) => Default::default(),

@@ -8,7 +8,7 @@
 
 use crate::appearance::Appearance;
 use crate::http::wire::Res;
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, Turn};
 use crate::import::{convert, EditorNode};
 use axum::extract::{Path, State};
 use axum::routing::get;
@@ -69,7 +69,11 @@ struct Canvas {
     extras: Extras,
 }
 
-async fn read(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Canvas>> {
+async fn read(
+    State(state): State<AppState>,
+    _turn: Turn,
+    Path(id): Path<String>,
+) -> Res<Json<Canvas>> {
     validate_id(&id).map_err(|_| ApiError::bad_request("invalid id"))?;
     let page = gesso_db::pages::get(&state.pool, &id)
         .await?

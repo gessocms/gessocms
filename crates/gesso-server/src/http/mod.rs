@@ -5,6 +5,7 @@
 
 pub(crate) mod encoding;
 mod error;
+mod heavy;
 mod listen;
 mod prom;
 pub(crate) mod range;
@@ -14,6 +15,7 @@ mod trace;
 pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
+pub(crate) use heavy::{Download, Turn};
 pub(crate) use listen::{listen, serve};
 pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
@@ -65,6 +67,8 @@ pub struct AppState {
     /// At most one import file is read at a time, so unzip/parse cannot pile up.
     pub import_slots: Arc<Semaphore>,
     pub(crate) imports: Arc<crate::import::jobs::Imports>,
+    /// Requests that read whole collections take turns ([`Turn`]).
+    pub(crate) heavy: Arc<heavy::Heavy>,
     /// Snapshot + archive work. One at a time so VACUUM INTO cannot pile up.
     pub backup_slots: Arc<Semaphore>,
     /// Process config used by online backup (data dir, SQLite URL, media).
@@ -126,6 +130,7 @@ impl AppState {
             pool,
             import_slots: Arc::new(Semaphore::new(1)),
             imports: Arc::new(crate::import::jobs::Imports::new()),
+            heavy: Arc::default(),
             backup_slots: Arc::new(Semaphore::new(1)),
             config: Arc::new(config.clone()),
             webhook_wake: Arc::default(),

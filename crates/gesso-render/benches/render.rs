@@ -10,7 +10,7 @@ use fixtures::{
 };
 use gesso_render::{
     render_page, render_redirect_html, render_redirect_rules, render_robots, render_sitemap,
-    write_site, RenderOptions,
+    RenderOptions,
 };
 use std::hint::black_box;
 use std::time::Duration;
@@ -88,15 +88,14 @@ fn bench_sitemap_redirects(c: &mut Criterion) {
     });
 }
 
-fn bench_publish(c: &mut Criterion) {
+fn bench_site(c: &mut Criterion) {
     let site = site_100_pages();
     let opts = RenderOptions::default();
-    let dir = tempfile::tempdir().expect("tempdir");
-    c.bench_function("write_site_100_pages", |b| {
+    c.bench_function("render_100_pages", |b| {
         b.iter(|| {
-            let report = write_site(black_box(&site), black_box(dir.path()), black_box(&opts))
-                .expect("100-page site should publish");
-            black_box(report.files.len())
+            for page in &site.pages {
+                black_box(render_page(black_box(&site), page, &opts).expect("render"));
+            }
         });
     });
 }
@@ -104,6 +103,6 @@ fn bench_publish(c: &mut Criterion) {
 criterion_group! {
     name = benches;
     config = criterion_config();
-    targets = bench_pages, bench_seo, bench_sitemap_redirects, bench_publish
+    targets = bench_pages, bench_seo, bench_sitemap_redirects, bench_site
 }
 criterion_main!(benches);
