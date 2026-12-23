@@ -185,18 +185,10 @@
 .name-form { display: grid; width: 100%; gap: 12px; justify-items: start; padding: 18px 0; }
 .name-form label, .name-form input { width: 100%; display: block; }
 .name-form input { margin-top: 8px; }
-.site-settings, .workspace .ai-panel, .workspace .content-panel { max-width: 700px; }
+.site-settings, .workspace .ai-panel { max-width: 700px; }
 .site-settings dl { border-top: 1px solid var(--line); }
 .site-settings dt { margin-top: 24px; }
 .site-settings dd { margin: 8px 0; overflow-wrap: anywhere; }
-.workspace .content-head h2 { margin: 0; font-size: 20px; }
-.workspace .content-panel > section { margin-bottom: 36px; }
-.workspace .content-panel .content-head { margin-bottom: 16px; align-items: center; }
-.workspace .content-head > button { padding: 8px 12px; border-radius: 5px; background: var(--ink); color: white; }
-.workspace .content-list li { border-bottom: 1px solid var(--line); padding: 14px 0; flex-wrap: wrap; }
-.workspace .content-list .content-link { margin-left: 10px; text-decoration: underline; text-underline-offset: 3px; }
-.workspace .content-pills button { font-size: var(--text-body); padding: 8px 14px; }
-.workspace .content-pills button[aria-pressed=true] { color: var(--ink); border-color: var(--ink); background: white; }
 @media (min-width: 901px) and (max-width: 1180px) {
   .page-cards:not(.as-list) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }

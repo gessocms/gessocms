@@ -115,7 +115,6 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .media-grid span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption); color: var(--muted); }
 .content-panel { display: flex; flex-direction: column; gap: 16px; }
 .content-panel h2 { margin: 0; font-size: 11px; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-.content-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .content-link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; }
 .content-link:disabled { opacity: 0.45; cursor: not-allowed; }
 .content-muted { color: var(--muted); }
@@ -124,24 +123,6 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .content-tools { display: flex; gap: 8px; }
 .content-list .content-link { text-align: left; color: var(--ink); }
 .content-list .content-link[aria-current='page'] { font-weight: var(--medium); }
-.content-pills { display: flex; flex-wrap: wrap; gap: 4px; }
-.content-pills button {
-  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface);
-  padding: 4px 8px; color: var(--muted); cursor: pointer;
-}
-.content-pills button[aria-pressed='true'] { color: var(--ink); background: var(--bg); }
-.content-table { min-width: 32rem; table-layout: fixed; font-size: var(--text-caption); }
-.content-table th { text-align: left; color: var(--muted); font-weight: var(--medium); padding: var(--space-2); }
-.content-table td { padding: var(--space-2); border-top: 1px solid var(--line); vertical-align: middle; }
-.content-table th:last-child, .content-table td:last-child { width: 7.5em; white-space: nowrap; }
-.content-table th:nth-child(3), .content-table td:nth-child(3) { width: 6.5em; }
-.content-table input, .content-table select {
-  width: 100%; padding: 3px 4px; border: 1px solid transparent; border-radius: 4px;
-  background: transparent; color: inherit;
-}
-.content-table input:hover, .content-table input:focus, .content-table select:hover, .content-table select:focus {
-  border-color: var(--line); background: var(--surface);
-}
 .content-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .content-actions button { padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; }
 .content-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
