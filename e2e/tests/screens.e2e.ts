@@ -33,17 +33,15 @@ test('Back and Forward go through the screens and ask before typed input is lost
   });
 });
 
-test('what is typed in a collection item is not lost without a question', { timeout: 120_000 }, async ({ app }) => {
+test('what is typed in a collection item is kept, whichever way somebody leaves it', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   expect(await leaveItem(browser(), BIN)).toEqual({
-    nothingTyped: [],
-    byButton: [['confirm'], 'Half an item'],
-    byMenu: [['confirm'], 'Half an item'],
-    warns: true,
-    saved: [],
-    byDuplicate: [['confirm'], 'Half a change'],
+    nothingTyped: [[], 0],
+    byLink: [],
+    byMenu: [[], 'Half a change'],
+    byDuplicate: [[], 'Half a copy'],
+    uploading: [['confirm'], 1],
     agreed: ['confirm'],
-    after: [],
   });
 });
 

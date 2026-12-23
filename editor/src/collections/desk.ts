@@ -471,7 +471,15 @@ export function useItem(item: OpenItem | undefined): void {
       removeEventListener('online', online);
       removeEventListener('offline', offline);
       removeEventListener('pagehide', hide);
-      if (item.queue.idle) open.delete(item.id);
+      if (item.queue.idle) return void open.delete(item.id);
+      // The list somebody goes back to was read before this arrives.
+      item.flush().then(
+        () => {
+          if (!item.watched) open.delete(item.id);
+          collectionsChanged();
+        },
+        () => {},
+      );
     };
   }, [item]);
 }

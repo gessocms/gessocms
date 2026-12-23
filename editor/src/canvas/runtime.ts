@@ -68,7 +68,7 @@ export function bootCanvas(
   let picks = 0;
   let heard = 0;
   let echo = false;
-  let last = { at: 0, way: 0, size: 0 };
+  let last = { at: 0, way: 0, size: 0, text: '' };
   const waiting = new Map<number, (answer: Fields) => void>();
   let linkR: Range | 1 | null = null;
 
@@ -580,13 +580,26 @@ export function bootCanvas(
     });
   }
 
+  /** Whatever comes next is a new undo step after this text. */
+  function fresh(el: Element, text: string): void {
+    last = { at: 0, way: 0, size: el.textContent?.length ?? 0, text };
+  }
+
   /** Tell the editor about new text. A pause, or a change of what somebody does, starts a new undo step. */
   function report(text: string, size: number): void {
     if (!editing) return;
-    const by = size - last.size;
-    const way = Math.abs(by) > 12 ? 0 : Math.sign(by);
+    const was = last.text;
+    let a = 0;
+    while (a < text.length && text[a] === was[a]) a++;
+    let b = 0;
+    while (b < Math.min(text.length, was.length) - a && text.at(-1 - b) === was.at(-1 - b)) b++;
+    const added = text.slice(a, text.length - b);
+    const gone = was.slice(a, was.length - b);
+    // Typing over a selection goes on as typing. Formatting, pasting and cutting are steps of their own.
+    const format = added.includes('<') || (size === last.size && gone.includes('<'));
+    const way = format || (added || gone).length > 12 ? 0 : added ? 1 : -1;
     if (!way || way !== last.way || Date.now() - last.at > 700) parent.postMessage({ type: 'gesso:step' }, '*');
-    last = { at: Date.now(), way, size };
+    last = { at: Date.now(), way, size, text };
     parent.postMessage({ type: 'gesso:edit', id: editing.id, text, whole: !!editing.writer, n: ++sent }, '*');
   }
 
@@ -616,7 +629,7 @@ export function bootCanvas(
       s?.selectAllChildren(el);
       s?.collapseToEnd();
     }
-    last = { at: 0, way: 0, size: el.textContent?.length ?? 0 };
+    fresh(el, writer ? text : editing.sent);
   }
 
   function done(): void {
@@ -678,7 +691,7 @@ export function bootCanvas(
     const el = find(id);
     if (!editable || editing || selId !== id || !(el instanceof HTMLElement) || el.dataset.text !== 'rich') return;
     const stored = drawn.get(el)!.view.text;
-    last = { at: 0, way: 0, size: el.textContent?.length ?? 0 };
+    fresh(el, stored);
     parent.postMessage({ type: 'gesso:editing', id }, '*');
     editing = { el, id, start: stored, sent: stored, stored, rich: true, writer: null };
     editing.writer = write({
@@ -720,7 +733,7 @@ export function bootCanvas(
     const rich = /^(heading|text)$/.test(drawn.get(el)?.view.kind ?? '');
     const start = rich ? el.innerHTML : (el.textContent ?? '');
     editing = { el, id, start, sent: start, stored: drawn.get(el)!.view.text, rich, writer: null };
-    last = { at: 0, way: 0, size: el.textContent?.length ?? 0 };
+    fresh(el, start);
     parent.postMessage({ type: 'gesso:editing', id }, '*');
     el.setAttribute('contenteditable', rich ? 'true' : 'plaintext-only');
     if (el.contentEditable !== 'plaintext-only' && !rich) el.contentEditable = 'true';

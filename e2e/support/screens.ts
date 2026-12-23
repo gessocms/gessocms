@@ -137,45 +137,70 @@ export function leaveScreens(browser: Browser, bin: string): Promise<Record<stri
   });
 }
 
-/** Leave a new and a saved collection item with typed input by each way out, and see what stays. */
+/** Leave an item by each way out right after typing, and see that nothing is asked and nothing is lost. */
 export function leaveItem(browser: Browser, bin: string): Promise<Record<string, unknown>> {
   return withSite(browser, bin, 'journal', async ({ base, editor }) => {
     await editor.setViewportSize({ width: 1440, height: 900 });
     const { answers, asked } = questions(editor);
-    await editor.goto(`${base}/editor/?tab=Collections`);
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const { collections } = await call<{ collections: { id: string; slug: string }[] }>(editor, 'GET', `/api/editor/sites/${sites[0].id}/collections`);
+    const posts = collections.find((c) => c.slug === 'posts')!.id;
+    await editor.goto(`${base}/editor/?collection=${posts}`);
     const steps: Record<string, unknown> = {};
-    const field = editor.getByRole('textbox', { name: 'Title', exact: true });
-    const open = async (name: string) => {
-      await button(editor, name).first().click();
-      await field.waitFor();
+    const name = editor.locator('.item-title textarea');
+    const back = editor.locator('.item-back');
+    const open = async (title: string) => {
+      await editor.locator('.grid-row').getByRole('link', { name: title, exact: true }).click();
+      await name.waitFor();
     };
-    await open('New item');
-    await button(editor, 'Back').click();
-    await field.waitFor({ state: 'detached' });
-    steps.nothingTyped = asked();
+    await button(editor, 'New post').click();
+    await name.waitFor();
+    await back.click();
+    await name.waitFor({ state: 'detached' });
+    steps.nothingTyped = [asked(), await editor.getByText('Untitled').count()];
 
-    await open('New item');
-    await field.fill('Half an item');
-    await button(editor, 'Back').click();
-    steps.byButton = [asked(), await field.inputValue()];
-    await button(editor, 'Pages').click();
-    steps.byMenu = [asked(), await field.inputValue()];
-    steps.warns = await editor.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })));
-    await button(editor, 'Create').click();
-    await field.waitFor({ state: 'detached' });
-    steps.saved = asked();
+    await button(editor, 'New post').click();
+    await name.fill('Half a post');
+    await back.click();
+    await open('Half a post');
+    steps.byLink = asked();
 
-    await open('Open Half an item');
-    await field.fill('Half a change');
-    await button(editor, 'Duplicate').click();
-    steps.byDuplicate = [asked(), await field.inputValue()];
-    answers.push(true);
-    await button(editor, 'Back').click();
-    await field.waitFor({ state: 'detached' });
-    steps.agreed = asked();
+    await name.fill('Half a change');
     await button(editor, 'Pages').click();
     await title(editor, 'Pages');
-    steps.after = asked();
+    await editor.goBack();
+    await name.waitFor();
+    steps.byMenu = [asked(), await name.inputValue()];
+
+    await name.fill('Half a copy');
+    await button(editor, 'More for this post').click();
+    await button(editor, 'Duplicate').click();
+    await editor.locator('.notice').getByText('This is a copy of “Half a copy”').waitFor();
+    steps.byDuplicate = [asked(), await name.inputValue()];
+
+    // What is still being uploaded has no place yet, so that is asked.
+    let send = () => {};
+    const held = new Promise<void>((done) => { send = done; });
+    await editor.route('**/api/editor/media', async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.continue().catch(() => {});
+    });
+    const text = editor.locator('.item-body .ProseMirror').first();
+    await text.waitFor();
+    const file = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await text.evaluate((el, file) => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob(file), (c) => c.charCodeAt(0))], 'dot.png', { type: 'image/png' }));
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, file);
+    await editor.waitForTimeout(300);
+    await back.click();
+    steps.uploading = [asked(), await name.count()];
+    answers.push(true);
+    await back.click();
+    await name.waitFor({ state: 'detached' });
+    steps.agreed = asked();
+    send();
     return steps;
   });
 }

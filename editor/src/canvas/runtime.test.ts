@@ -191,6 +191,17 @@ describe('text that is being typed', () => {
     expect(said('gesso:step')).toHaveLength(3);
     now.mockRestore();
   });
+
+  it('counts typing over a selection as typing, and a paste as a step', () => {
+    double(at('h'));
+    const steps = said('gesso:step').length;
+    type('T');
+    type('Ty');
+    type('Typ');
+    expect(said('gesso:step')).toHaveLength(steps + 1);
+    type('Typ and a long pasted text');
+    expect(said('gesso:step')).toHaveLength(steps + 2);
+  });
 });
 
 describe('formatted text on the canvas', () => {
