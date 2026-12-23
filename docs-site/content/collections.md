@@ -23,6 +23,8 @@ Choose **New collection** and start from a template or from your own idea:
 
 Posts offers to add Authors and Tags at the same time. Give the collection a name, and say what one item is called: buttons then read **New post** instead of **New item**. Everything a template brings can be changed later.
 
+**Also make the pages visitors see** is on for templates whose items have a page, such as Posts and Products. It makes a design for one item and a page that lists them all, for posts at `/blog/`. You do not have to open either: the list goes online together with the first item you publish. Without it, items use a built-in layout, and you can [design their page](@/editor.md#design-the-page-of-an-item) later.
+
 The same templates are under **Marketplace → Collection kits**.
 
 ## Fields
@@ -65,7 +67,9 @@ The title and the text are in the middle. Everything else is at the side, or bel
 
 - **Address.** Made from the title until you set one or publish. Gesso says at once when it is taken, and by what.
 - **References.** Type to search. An author or a tag that does not exist yet can be made right there.
-- **Pictures.** Choose from the library, upload, or drop files on the field. The arrows on a picture move it within its gallery.
+- **Pictures.** Choose from the library, upload, or drop files on the field. Drag a picture to another place in its gallery, or focus its handle and press the arrow keys. **Add alt text** describes it for people who cannot see it.
+- **Files.** A file field takes everything the library does: documents, audio, video and pictures.
+- **Publication date.** The moment the item first goes live, unless you choose another, for an article that appeared elsewhere before. Lists, feeds, search engines and the public API use it. To publish later, [schedule](@/editor.md#editorial-review) the item instead. A date in the future is refused.
 - **Search and social.** Shows how the item looks in search results and when it is shared.
 - **Comments.** For the item or for one field.
 - **Preview.** The item in its design, wide or as on a phone, before it is published.
@@ -76,13 +80,17 @@ Two people can work on one item. Different fields are combined. When both change
 
 ### Publish
 
-An item has a draft and a live version, like a page. **Publish** puts the draft on the site and into every list that shows it. What is missing is marked at its field. After that, edits wait in the draft until you choose **Publish changes**.
+An item has a draft and a live version, like a page. **Publish** puts the draft on the site and into every list that shows it. What is missing is marked at its field.
+
+When a visitor would notice something, such as a picture without alt text or a broken link, Gesso says so first. **Go there** opens the field. Drafts that the item names, such as its author, its design or the page that lists it, are ticked under **Publish these too** and go online in the same step. When there is nothing to say, **Publish** publishes at once.
+
+After that, edits wait in the draft until you choose **Publish changes**.
 
 **⋯ → What changed, and scheduling** compares the draft with the site, field by field. There you can also schedule a time, ask for a review, or approve one, by the [same rules](@/editor.md#editorial-review) as for a page. Contributors see **Send for review** instead of **Publish**.
 
 ### History
 
-**⋯ → History** lists the versions that were kept: one for each time the item was published, and those you keep under a name yourself. Choose one to see what has changed since, and **Restore** to bring it back as the draft. The site does not change until you publish. Before a restore, the draft is kept as a version called *Before a restore*. An item has room for 50 versions. The ones Gesso keeps are the latest 20, and they make room for yours.
+**⋯ → History** lists the versions that were kept: one for each time the item was published, by hand or on a schedule, and those you keep under a name yourself. Choose one to see what has changed since, and **Restore** to bring it back as the draft. The site does not change until you publish. Before a restore, the draft is kept as a version called *Before a restore*. An item has room for 50 versions. The ones Gesso keeps are the latest 20, and they make room for yours.
 
 ### Trash
 

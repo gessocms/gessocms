@@ -40,7 +40,7 @@ Owners and editors can enter a prompt in **Ask Gesso** and select a page. Review
 
 Use the left sidebar to switch tools. On smaller screens, open **Workspace**. Choose **Settings** to see the public address, the language and the state of the live site. Owners can change these and rename the site here without changing page titles or URLs.
 
-**Marketplace** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, name the collection, then select **Install kit** and open it to add items. Installation creates an empty collection and does not publish anything. The catalog does not download third-party code or support purchases.
+**Marketplace** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, name the collection, then select **Install kit** and open it to add items. Installation creates an empty collection, the design of its items and a page that lists them. Visitors see that page once you publish the first item. The catalog does not download third-party code or support purchases.
 
 Under **Pages**, search by title or path and filter by publication status. **Unpublished changes** means the draft has changed since the last publish. **Preview** shows the latest draft, including those changes. On larger screens, switch to **Phone** to check narrow layouts.
 
@@ -50,7 +50,7 @@ Choose **History** on a page to see who edited or published it. **Activity** sho
 
 Use **Collections** for content that repeats, such as articles or products: see [Collections](@/collections.md). Use **Components** for parts of a page that you need again, such as a call to action. Choose a page and one of its sections, look at the preview, give the component a name, and save your changes. Sections are named by their first heading. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
 
-To share a component across pages, assign it to the global header or footer. Check the contents before saving, since a section taken from a draft can appear on every exported page. Under **Navigation**, add labels and links, drag or use the arrows to reorder them, and choose **Nest** for a child link.
+To share a component across pages, assign it to the global header or footer. Check the contents before saving, since a section taken from a draft can appear on every exported page. Under **Navigation**, **Add link** lists your pages, items and files: type part of a name and choose one, or **Type an address** for another website. Drag or use the arrows to reorder links, and choose **Nest** for a child link.
 
 ### Header, footer and menu
 

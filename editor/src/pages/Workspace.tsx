@@ -34,7 +34,7 @@ function KitForm({ site, kit }: Props & { kit: Product }) {
     errors.clear();
     try {
       save(await request('/sites/' + encodeURIComponent(site.id) + '/collections', {
-        method: 'POST', body: { name: name.trim(), kit: kit.id, related: true },
+        method: 'POST', body: { name: name.trim(), kit: kit.id, related: true, pages: true },
       }));
       collectionsChanged();
     } catch (cause) {
