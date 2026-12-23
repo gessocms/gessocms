@@ -442,6 +442,15 @@ pub async fn get_any_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<
     row.map(to_item).transpose()
 }
 
+/// Mark an item as one that came with a starter, until somebody edits it.
+pub async fn mark_sample_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    sqlx::query("UPDATE items SET sample = 1 WHERE id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// An item to show a template with: the newest one online, else the newest.
 pub async fn sample_in(
     conn: &mut SqliteConnection,
@@ -568,7 +577,7 @@ pub(crate) async fn write_in(
         return Ok(stored.clone());
     }
     sqlx::query(
-        "UPDATE items SET slug = ?, data_json = ?, seo_json = ?, updated_at = ?
+        "UPDATE items SET slug = ?, data_json = ?, seo_json = ?, updated_at = ?, sample = 0
          WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(&next.slug)

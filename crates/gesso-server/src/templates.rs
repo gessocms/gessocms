@@ -21,9 +21,9 @@ use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::changes::{extras_into_seo, looks_like_href, NodeExtras};
 use gesso_core::content::{
-    new_id, validate_field_key, validate_id, validate_slug, Binding, Collection, Field,
-    FieldOptions, FieldType, Item, ItemStatus, LiveItem, Node, Page, Settings, Shape, SortKey,
-    MAX_NAME_LEN,
+    new_id, validate_field_key, validate_id, validate_slug, value, Binding, Collection, Field,
+    FieldOptions, FieldType, Item, ItemStatus, Node, Page, Settings, Shape, SortKey, MAX_NAME_LEN,
+    PUBLISHED_AT,
 };
 use gesso_db::published::{Approval, PublishedItem, PublishedPage};
 use gesso_render::{render_page, RenderOptions, RenderSite};
@@ -332,11 +332,12 @@ pub(crate) async fn insert_collections(
         }
     }
     for item in &instance.items {
-        gesso_db::items::create_in(conn, item.clone()).await?;
+        let item = gesso_db::items::create_in(conn, item.clone()).await?;
+        gesso_db::items::mark_sample_in(conn, &item.id).await?;
     }
     for (collection, page) in &instance.templates {
         let page = gesso_db::pages::create_template_in(conn, collection, page.clone()).await?;
-        // The samples are live from the start, and so is what they look like.
+        // Ready for the first item somebody publishes. Until then nobody sees it.
         gesso_db::published::publish_page_in(conn, &page.id, Approval::Bypassed).await?;
     }
     Ok(())
@@ -668,24 +669,18 @@ fn materialize_item(
         Some(published) => day(published, fill.now).ok_or(LoadError::Invalid("published"))?,
         None => fill.now,
     };
-    let live = LiveItem {
-        slug: spec.slug.clone(),
-        data: data.clone(),
-        seo: Map::new(),
-        published_at: at,
-        first_published_at: at,
-    };
+    // A draft: only the person who publishes it puts it online. It keeps its
+    // day then, so that a list of samples has dates that lie apart.
+    let date = Value::from(value::utc_from_ms(at));
     let item = Item {
         id: new_id(),
         collection_id: collection_id.into(),
         slug: spec.slug.clone(),
         data,
-        status: ItemStatus::Published,
-        // Later than `published_at`: that is how `published::any` tells a
-        // sample from what a person has published.
-        created_at: fill.now + 1,
+        seo: Map::from_iter([(PUBLISHED_AT.to_owned(), date)]),
+        status: ItemStatus::Draft,
+        created_at: fill.now,
         updated_at: at,
-        live: Some(Box::new(live)),
         ..Item::default()
     };
     item.validate(fields)
@@ -787,7 +782,7 @@ fn published_item(item: &Item) -> PublishedItem {
         id: item.id.clone(),
         slug: item.slug.clone(),
         data: item.data.clone(),
-        published_at: item.live.as_ref().map_or(0, |l| l.first_published_at),
+        published_at: item.chosen_date().unwrap_or_default(),
         updated_at: item.updated_at,
         ..PublishedItem::default()
     }
@@ -1179,12 +1174,82 @@ mod tests {
             1
         );
         assert!(inst.pages.iter().any(|p| p.slug.is_empty()));
-        let published: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM items WHERE status = 'published'")
-                .fetch_one(&pool)
+        // The samples are drafts: nobody has decided to show them to the world.
+        let samples: Vec<(String, bool)> = sqlx::query_as("SELECT status, sample FROM items")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(samples, vec![("draft".to_owned(), true); 3]);
+    }
+
+    /// Ids of the drafts that are chosen from the start.
+    fn offered(checks: &Value) -> Vec<String> {
+        let drafts = checks["drafts"].as_array().unwrap().iter();
+        let ids = drafts.filter(|d| d["suggested"] == true);
+        ids.map(|d| d["id"].as_str().unwrap().to_owned()).collect()
+    }
+
+    /// The first post of a new site brings the pages that lead to it, and none
+    /// of the samples.
+    #[tokio::test]
+    async fn the_first_post_opens_a_site_without_samples() {
+        for (starter, collection, front, listed) in [
+            ("blog", "posts", "index.html", Some("blog/index.html")),
+            ("journal", "posts", "index.html", None),
+            ("changelog", "releases", "index.html", None),
+        ] {
+            let app = crate::testkit::App::new().await;
+            sqlx::query("DELETE FROM sites")
+                .execute(&app.pool)
                 .await
                 .unwrap();
-        assert_eq!(published, 3);
+            let owner = app.person("olga", "owner").await;
+            let body = serde_json::json!({ "title": "Casa Lume", "starter": starter });
+            let home = owner.post("/pages", body).await.expect(201).json();
+            let site = home["siteId"].as_str().unwrap();
+            let (id, route): (String, String) =
+                sqlx::query_as("SELECT id, route FROM collections WHERE slug = ?")
+                    .bind(collection)
+                    .fetch_one(&app.pool)
+                    .await
+                    .unwrap();
+            let mut data = serde_json::json!({ "title": "My own first note" });
+            if starter == "changelog" {
+                data["version"] = "1.0".into();
+            }
+            let mine = serde_json::json!({ "data": data });
+            let mine = owner.post(&format!("/collections/{id}/items"), mine).await;
+            let mine = mine.expect(201).json();
+            let mine = mine["id"].as_str().unwrap();
+
+            // The canvas shows the samples, so that the design can be seen.
+            let home = home["id"].as_str().unwrap();
+            let shown = owner.get(&format!("/pages/{home}/preview")).await;
+            assert!(shown.expect(200).text.contains("My own first note"));
+
+            let checks = owner.get(&format!("/items/{mine}/checks")).await;
+            let checks = checks.expect(200).json();
+            let drafts = checks["drafts"].as_array().unwrap();
+            assert!(drafts.iter().all(|d| d["sample"] == false), "{checks}");
+            let body = serde_json::json!({ "with": offered(&checks) });
+            let publish = format!("/items/{mine}/publish");
+            owner.post(&publish, body).await.expect(200);
+
+            let public = &app.state.public_dir;
+            for page in [Some(front), listed].into_iter().flatten() {
+                let html = std::fs::read_to_string(public.join(page)).unwrap();
+                assert!(html.contains("My own first note"), "{starter} {page}");
+            }
+            let pages: Vec<_> = std::fs::read_dir(public.join(&route)).unwrap().collect();
+            let own = |e: &std::io::Result<std::fs::DirEntry>| e.as_ref().unwrap().path().is_dir();
+            assert_eq!(pages.iter().filter(|e| own(e)).count(), 1, "{starter}");
+            let online: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM items WHERE published_at IS NOT NULL")
+                    .fetch_one(&app.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(online, 1, "{starter} {site}");
+        }
     }
 
     /// Every binding of a starter works, and its samples are a whole site.
@@ -1216,10 +1281,13 @@ mod tests {
                 let checks = owner.get(&format!("/pages/{page}/checks")).await;
                 let checks = checks.expect(200).json();
                 let codes: Vec<&Value> = checks["findings"].as_array().unwrap().iter().collect();
-                let bad = |f: &&&Value| f["code"] != "link_draft";
+                let bad = |f: &&&Value| f["code"] != "link_draft" && f["code"] != "list_drafts";
                 assert_eq!(codes.iter().find(bad), None, "{starter}");
+                // The samples of its lists are offered, with whoever wrote them.
+                let with = offered(&checks);
                 let publish = format!("/pages/{page}/publish");
-                owner.post(&publish, Value::Null).await.expect(200);
+                let body = serde_json::json!({ "with": with });
+                owner.post(&publish, body).await.expect(200);
             }
             let templates: Vec<String> = sqlx::query_scalar(
                 "SELECT id FROM pages WHERE page_kind = 'item_template' AND published_at > 0",

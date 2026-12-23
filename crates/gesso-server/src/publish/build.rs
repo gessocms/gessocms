@@ -137,6 +137,7 @@ pub async fn publish_site(
         media_dir: req.media_dir.as_deref(),
         only: None,
         draft: None,
+        stand_ins: false,
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     super::blocking(move || {

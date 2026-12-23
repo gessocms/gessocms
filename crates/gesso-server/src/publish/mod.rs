@@ -45,7 +45,6 @@ use gesso_core::content::{
 };
 use gesso_core::roles::Permission;
 use gesso_db::published::{self, Approval};
-use gesso_db::targets::Doc;
 use gesso_db::{items, revisions::Author, DbError};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -306,8 +305,7 @@ struct PublishBody {
     /// Draft revision on the user's screen. If the draft has moved on, nothing
     /// is published and the answer says who changed it.
     revision: Option<i64>,
-    /// Drafts to publish in the same step: the items it names, its design, or the
-    /// page at the address of its collection.
+    /// Drafts of the same site to publish in the same step.
     #[serde(default)]
     with: Vec<String>,
 }
@@ -330,20 +328,11 @@ async fn publish_with(
     let target = gesso_db::targets::find_in(conn, id)
         .await?
         .ok_or_else(unknown)?;
-    let (doc, about) = match Facts::draft(conn, &target).await {
+    let (_, about) = match Facts::draft(conn, &target).await {
         Err(DbError::NotFound) => return Err(unknown()),
         found => found?,
     };
-    let belongs = match &doc {
-        Doc::Page(page) if !page.is_template() => match &main.collection {
-            Some(id) => gesso_db::collections::get_in(conn, id)
-                .await?
-                .is_some_and(|c| c.route.as_ref() == Some(&page.slug)),
-            None => false,
-        },
-        _ => true,
-    };
-    if about.site != main.site || !belongs {
+    if about.site != main.site {
         return Err(unknown());
     }
     // Somebody was faster. Edits made since then are not what the user chose.

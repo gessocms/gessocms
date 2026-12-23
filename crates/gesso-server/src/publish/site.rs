@@ -7,7 +7,7 @@ use crate::forms::page::{Frame, FILE as FORM_PAGE};
 use crate::render::{self, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_template_slug, OnSite, Shape};
-use gesso_db::published::{self, PublishedItem, PublishedRow};
+use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::DbError;
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, At,
@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
-use tokio_stream::StreamExt;
+use tokio_stream::{Stream, StreamExt};
 
 /// Items that are in memory in two shapes at once while they are read.
 const PART: usize = 256;
@@ -99,6 +99,9 @@ pub(super) struct Ask<'a> {
     pub only: Option<&'a [&'a Uses]>,
     /// Id of a collection, and an item of it as it would be once published.
     pub draft: Option<(&'a str, PublishedItem)>,
+    /// Show the drafts of a collection while nothing of it is online, like the
+    /// canvas. Never for visitors.
+    pub stand_ins: bool,
 }
 
 /// Items of one collection, next to `RenderSite::collections`.
@@ -121,6 +124,10 @@ pub(super) struct Site {
     redirects: redirects::Map,
     pub schema: Vec<Shape>,
     loaded: Vec<Loaded>,
+    /// Slugs of the collections whose drafts stand in for live items.
+    pub drafts_of: Vec<String>,
+    /// Slugs of drafts that the menu leaves out.
+    pub menu_drafts: Vec<String>,
     /// By id of the collection: a key of everything a template brings along,
     /// and the template.
     templates: HashMap<String, (String, Template)>,
@@ -205,10 +212,19 @@ impl Site {
         }
         let reached = render::reached(&schema, wanted.iter().copied());
         let mut listed = Vec::new();
+        let mut drafts_of = Vec::new();
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
             if reached.contains(shape.collection.slug.as_str()) {
-                listed.push((at, items_of(&mut conn, &shape.collection.id).await?));
+                let id = &shape.collection.id;
+                let mut items = items_of(published::all_rows(&mut conn, id)).await?;
+                if items.is_empty() && ask.stand_ins {
+                    items = items_of(published::stand_ins(&mut conn, id)).await?;
+                    if !items.is_empty() {
+                        drafts_of.push(shape.collection.slug.clone());
+                    }
+                }
+                listed.push((at, items));
             }
         }
         drop(conn);
@@ -253,6 +269,7 @@ impl Site {
         let redirects = redirects::resolve(old_paths, &hops, &paths)?;
         let hidden = known.iter().filter(|(_, live)| !live).map(|(p, _)| &**p);
         let offline = offline(pool, &site_id, hidden, &paths, &redirects).await?;
+        let menu_drafts = appearance.hidden_links(&offline);
         let titles = rows
             .iter()
             .map(|r| (r.row.slug.clone(), r.row.title.clone()))
@@ -300,6 +317,8 @@ impl Site {
             redirects,
             schema,
             loaded: Vec::new(),
+            drafts_of,
+            menu_drafts,
             templates,
             titles,
             shared: String::new(),
@@ -751,12 +770,10 @@ fn binary_stamp() -> String {
         )
 }
 
-/// The published items of a collection, by slug.
+/// The items in some rows. They are read a part at a time.
 async fn items_of(
-    conn: &mut sqlx::SqliteConnection,
-    collection: &str,
+    mut rows: impl Stream<Item = Result<LiveRow, sqlx::Error>> + Unpin,
 ) -> Result<Vec<PublishedItem>, PublishError> {
-    let mut rows = published::all_rows(conn, collection);
     let mut items = Vec::new();
     loop {
         let mut part = Vec::new();
@@ -767,7 +784,7 @@ async fn items_of(
         if part.is_empty() {
             return Ok(items);
         }
-        let read = super::blocking(move || Ok(parallel(&part, published::LiveRow::parse)));
+        let read = super::blocking(move || Ok(parallel(&part, LiveRow::parse)));
         for item in read.await? {
             items.push(item?);
         }

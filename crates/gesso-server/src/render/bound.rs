@@ -207,7 +207,7 @@ pub(super) async fn around(
     Ok(shelf.show(state, trees, None, None).await?.nodes)
 }
 
-/// A collection that is read, and its live items.
+/// A collection that is read, and its live items; its drafts while it has none.
 type Stock<'s> = (&'s Shape, Vec<PublishedItem>);
 
 /// The collections that some trees read.
@@ -249,8 +249,12 @@ impl<'s> Shelf<'s> {
         let mut stock = Vec::new();
         for shape in schema {
             if reached.contains(shape.collection.slug.as_str()) {
-                let items = published::all_items_with(conn, &shape.collection.id, &keep);
-                stock.push((shape, items.await?));
+                let id = &shape.collection.id;
+                let mut items = published::all_items_with(conn, id, &keep).await?;
+                if items.is_empty() {
+                    items = published::stand_ins_with(conn, id, &keep).await?;
+                }
+                stock.push((shape, items));
             }
         }
         let lang = gesso_db::sites::get_in(conn, site_id)

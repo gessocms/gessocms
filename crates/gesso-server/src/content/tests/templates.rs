@@ -365,7 +365,8 @@ async fn a_kit_brings_the_pages_that_show_its_items() {
     // The designs are live: nobody sees them before there is an item.
     let drafts = checks(first.clone()).await;
     assert_eq!(each(&drafts, "kind"), ["item", "page"]);
-    assert_eq!(drafts[1]["title"], "The page “Posts” at /blog/");
+    assert_eq!(each(&drafts, "title"), ["Baking", "Posts"]);
+    assert_eq!(drafts[1]["path"], "/blog/");
     let list = id(&drafts[1]);
 
     let with = json!({ "with": [tag, list] });
@@ -387,7 +388,7 @@ async fn a_kit_brings_the_pages_that_show_its_items() {
     let html = shown(format!("/items/{other}/preview")).await;
     assert!(!html.contains("/blog/bread/"), "and only its own");
 
-    // Offered once, and only the page of this collection goes out this way.
+    // Offered until it is online.
     let second = desk.draft(&id(&posts), post("Soup", &tag)).await;
     assert_eq!(checks(id(&second)).await, json!([]));
     for id in [&template, &list] {

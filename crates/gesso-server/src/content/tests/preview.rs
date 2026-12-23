@@ -459,13 +459,14 @@ async fn drafts_that_an_item_names_go_out_with_it() {
         got.expect(200).json()
     };
     let before = checks().await;
+    let (ann_offer, design_offer) = (&before["drafts"][0], &before["drafts"][1]);
     assert_eq!(
-        before["drafts"],
-        json!([
-            { "id": ann, "title": "Ann", "kind": "item" },
-            { "id": id(&design), "title": "The design of “Posts”", "kind": "template" },
-        ])
+        (id(ann_offer), id(design_offer)),
+        (ann.clone(), id(&design))
     );
+    assert_eq!(ann_offer["collection"], "People");
+    assert_eq!(design_offer["kind"], "template");
+    assert!(ann_offer["suggested"] == true && design_offer["suggested"] == true);
     assert_eq!(
         findings(&before)["reference_draft"]["message"],
         "“Ann” is a draft. Visitors do not see it under “Author” until you publish it too."
@@ -507,12 +508,9 @@ async fn drafts_that_an_item_names_go_out_with_it() {
     desk.owner.post(&publish, with).await.expect(200);
     assert_eq!(desk.item(&ann).await["state"], "changed");
 
-    // Pages, unknown ids and people without the right are refused.
-    let about = desk.app.page("about").await;
-    for id in [about.as_str(), "01HZZZZZZZZZZZZZZZZZZZZZZZ"] {
-        let with = json!({ "with": [id] });
-        desk.owner.post(&publish, with).await.expect(422);
-    }
+    // Unknown ids and people without the right are refused.
+    let with = json!({ "with": ["01HZZZZZZZZZZZZZZZZZZZZZZZ"] });
+    desk.owner.post(&publish, with).await.expect(422);
     let editor = desk.app.person("ed", "contributor").await;
     let with = json!({ "with": [ann] });
     editor.post(&publish, with).await.expect(403);
