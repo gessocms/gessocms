@@ -223,8 +223,13 @@ pub async fn cancel_in(
     Ok(waiting)
 }
 
-/// Publish or fail every schedule that is due.
-pub async fn run_due(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
+/// Publish or fail every schedule that is due. `goes_live` is called before
+/// each commit that puts something on the site.
+pub async fn run_due(
+    pool: &SqlitePool,
+    now: i64,
+    goes_live: impl Fn() + Sync,
+) -> Result<(), DbError> {
     let due: Vec<(String, String)> = sqlx::query_as(
         "SELECT target_kind, target_id FROM schedules WHERE status = 'pending' AND due_at <= ?
          ORDER BY due_at, target_id LIMIT ?",
@@ -240,14 +245,19 @@ pub async fn run_due(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
             kind: kind.parse()?,
             id,
         };
-        if let Err(err) = run_one(pool, now, &target).await {
+        if let Err(err) = run_one(pool, now, &target, &goes_live).await {
             outcome = Err(err);
         }
     }
     outcome
 }
 
-async fn run_one(pool: &SqlitePool, now: i64, target: &Target) -> Result<(), DbError> {
+async fn run_one(
+    pool: &SqlitePool,
+    now: i64,
+    target: &Target,
+    goes_live: &(impl Fn() + Sync),
+) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
     // Recheck eligibility under the write lock. A draft edit marks the schedule
     // stale in its own transaction, and a second worker sees the terminal status.
@@ -323,6 +333,9 @@ async fn run_one(pool: &SqlitePool, now: i64, target: &Target) -> Result<(), DbE
         .bind(&target.id)
         .execute(&mut *tx)
         .await?;
+    if status == "published" {
+        goes_live();
+    }
     tx.commit().await?;
     Ok(())
 }

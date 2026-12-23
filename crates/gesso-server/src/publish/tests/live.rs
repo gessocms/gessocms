@@ -574,7 +574,7 @@ async fn many_requests_share_few_rebuilds() {
     let all: Vec<_> = (0..40)
         .map(|_| {
             let state = live.state.clone();
-            tokio::spawn(async move { export_and_deploy(&state).await })
+            tokio::spawn(async move { owe(&state).pay().await })
         })
         .collect();
     for done in all {
@@ -628,7 +628,7 @@ async fn a_large_site_downloads_as_a_stream() {
     published::unpublish_page(&live.env.pool, &live.f.about_id)
         .await
         .unwrap();
-    assert_eq!(export_and_deploy(&live.state).await, "ok");
+    assert_eq!(owe(&live.state).pay().await, "ok");
     assert!(!live.public().join("about").exists());
 
     let path = live.tmp.path().join("site.zip");

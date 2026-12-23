@@ -9,6 +9,7 @@ use crate::appearance::{self, Appearance};
 use crate::content::live::Actor;
 use crate::http::AppState;
 use crate::media;
+use crate::publish::{self, Owed};
 use gesso_db::imports::{self, Blocker, Entry, Job, Live, Outcome, State, Step};
 use gesso_db::revisions::Author;
 use gesso_db::usage::{self, Target};
@@ -76,14 +77,16 @@ pub(super) async fn blockers(
 struct Undo<'a> {
     state: &'a AppState,
     job: &'a Job,
+    /// One rebuild for all of it, also when it ends before its end.
+    owed: Owed,
 }
 
 type Tx = gesso_db::Tx;
 
 pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
     let entries = imports::entries(&state.pool, &job.id).await?;
-    let was_seen = super::run::shows(&entries);
-    let undo = Undo { state, job };
+    let owed = publish::owe_if(state, false);
+    let undo = Undo { state, job, owed };
     let done = entries.into_iter().filter(|e| e.outcome == Outcome::Done);
     let mut done: Vec<Entry> = done.collect();
     done.reverse();
@@ -99,9 +102,7 @@ pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
     undo.files(files).await?;
     undo.schema(schema).await?;
     undo.finish().await?;
-    if was_seen {
-        crate::publish::export_and_deploy(state).await;
-    }
+    undo.owed.pay().await;
     Ok(())
 }
 
@@ -115,6 +116,12 @@ impl Undo<'_> {
     }
 
     async fn settle(&self, tx: &mut Tx, mut e: Entry, kept: Option<String>) -> Result<(), Stop> {
+        if matches!(
+            e.step,
+            Step::Redirect | Step::Front | Step::Look | Step::Collection | Step::Field
+        ) {
+            self.owed.note();
+        }
         match kept {
             Some(why) => {
                 e.detail = Some(why);
@@ -159,8 +166,15 @@ impl Undo<'_> {
                         Some(now) if !now.trashed && Some(now.revision) != e.revision => {
                             kept = Some("It was changed since, so it stays.".to_owned());
                         }
-                        Some(_) if step == Step::Item => items::delete_in(&mut tx, &id).await?,
-                        Some(_) => pages::delete_in(&mut tx, &id).await?,
+                        Some(now) => {
+                            if now.live {
+                                self.owed.note();
+                            }
+                            match step {
+                                Step::Item => items::delete_in(&mut tx, &id).await?,
+                                _ => pages::delete_in(&mut tx, &id).await?,
+                            }
+                        }
                     },
                 }
                 self.settle(&mut tx, e.clone(), kept).await?;
@@ -298,7 +312,7 @@ impl Undo<'_> {
         Ok(())
     }
 
-    async fn finish(self) -> Result<(), Stop> {
+    async fn finish(&self) -> Result<(), Stop> {
         let mut tx = self.begin().await?;
         let states = [State::Undoing];
         if !imports::go(&mut tx, &self.job.id, &states, State::Undone, None).await? {

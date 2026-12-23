@@ -274,15 +274,17 @@ pub(crate) async fn run(state: AppState) {
 /// those of this run, of an edit that made a schedule stale, and of a run that
 /// was cut short.
 pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> {
-    let ran = schedules::run_due(&state.pool, now).await;
-    let mut published = false;
+    let owed = super::owe_if(state, false);
+    let mut ran = schedules::run_due(&state.pool, now, || owed.note()).await;
+    // An outcome that cannot be passed on must not hold up the rest.
     for outcome in schedules::unreported(&state.pool).await? {
-        published |= outcome.status == "published";
-        report(state, &outcome).await?;
+        match report(state, &outcome).await {
+            Ok(()) if outcome.status == "published" => owed.note(),
+            Ok(()) => {}
+            Err(err) => ran = Err(err),
+        }
     }
-    if published {
-        super::export_and_deploy(state).await;
-    }
+    owed.pay().await;
     ran
 }
 

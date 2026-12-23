@@ -1,7 +1,8 @@
 //! The background job that keeps the published site in step with the database.
 //!
-//! Every change that visitors can see asks for a rebuild. Requests that arrive
-//! while one is running share the next run. The job does not belong to the
+//! Every change that visitors can see asks for a rebuild with [`owe`], also when
+//! whoever made it is cut off. Requests that arrive while one is running share
+//! the next run. The job does not belong to the
 //! request that started it, so a closed tab or a timed-out request can neither
 //! stop it nor hide how it ended: the last result stays readable through
 //! `GET /api/editor/publish/status`.
@@ -17,6 +18,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -67,6 +69,17 @@ impl Default for Rebuild {
 impl Rebuild {
     fn queue(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Rebuilds asked for so far.
+    #[cfg(test)]
+    pub(crate) fn asked(&self) -> u64 {
+        self.queue().asked
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_running(&self) -> bool {
+        self.queue().running_since.is_some()
     }
 
     /// Record the end of the rebuild that covered requests up to `covered`.
@@ -269,16 +282,78 @@ fn live(state: &AppState) -> (Live, Option<String>) {
     (live, None)
 }
 
-/// Rebuild the public directory and, when it changed, fire the automatic
-/// deploys. Waits a few seconds for the result: `ok`, `failed`, `no_site`, or
-/// `building` while the job is still going.
-pub(crate) async fn export_and_deploy(state: &AppState) -> &'static str {
-    update(state).await.0
+/// A rebuild that is due because of something visitors can see.
+///
+/// Whoever changes such a thing makes this before the commit and pays it when
+/// all is done. When it never comes to that, because a request was dropped, a
+/// later step failed or a job was cancelled, dropping this asks for the rebuild.
+/// So work that commits piece by piece has one of these for all of it.
+#[must_use]
+pub(crate) struct Owed {
+    state: AppState,
+    due: AtomicBool,
 }
 
-/// [`export_and_deploy`], with the reason when the live site was not updated.
-pub(super) async fn update(state: &AppState) -> (&'static str, Option<String>) {
-    update_within(state, ANSWER_WITHIN).await
+/// To be called before the commit of a change that visitors can see.
+pub(crate) fn owe(state: &AppState) -> Owed {
+    owe_if(state, true)
+}
+
+/// [`owe`], for a change that may not be visible, or not yet: see [`Owed::note`].
+pub(crate) fn owe_if(state: &AppState, visible: bool) -> Owed {
+    Owed {
+        state: state.clone(),
+        due: AtomicBool::new(visible),
+    }
+}
+
+impl Owed {
+    /// The next commit holds something visitors can see.
+    pub(crate) fn note(&self) {
+        self.due.store(true, Ordering::Relaxed);
+    }
+
+    /// Nothing came of it that visitors can see.
+    pub(crate) fn waive(mut self) {
+        *self.due.get_mut() = false;
+    }
+
+    /// Rebuild the public directory and, when it changed, fire the automatic
+    /// deploys. Waits a few seconds for the result: `ok`, `failed`, `no_site`,
+    /// or `building` while the job is still going. Does nothing when no rebuild
+    /// is due.
+    pub(crate) async fn pay(self) -> &'static str {
+        self.pay_and_tell().await.0
+    }
+
+    /// [`Owed::pay`], with the reason when the live site was not updated.
+    pub(super) async fn pay_and_tell(mut self) -> (&'static str, Option<String>) {
+        if !std::mem::take(self.due.get_mut()) {
+            let (live, error) = live(&self.state);
+            return (live.as_str(), error);
+        }
+        // Asks before it waits, so nothing is lost when this is dropped.
+        update_within(&self.state, ANSWER_WITHIN).await
+    }
+}
+
+impl Drop for Owed {
+    fn drop(&mut self) {
+        if !*self.due.get_mut() {
+            return;
+        }
+        // Without a runtime the server is gone. It rebuilds when it starts.
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let state = self.state.clone();
+        runtime.spawn(async move {
+            // SQLite may still be at work on the commit nobody waits for now.
+            // Whoever gets the next turn comes after it.
+            drop(gesso_db::begin_immediate(&state.pool).await);
+            request(&state);
+        });
+    }
 }
 
 pub(super) async fn update_within(
@@ -360,6 +435,6 @@ async fn rebuild(
     user: Option<Extension<AuthUser>>,
 ) -> Result<Json<Status>, ApiError> {
     let user = require_publisher(user)?;
-    export_and_deploy(&state).await;
+    owe(&state).pay().await;
     status(State(state), Extension(user)).await
 }

@@ -599,17 +599,15 @@ async fn upload(
 
     // Writing files and the row, and cleaning up after a failure, run as one
     // task that a dropped request cannot cancel half way.
-    let task = tokio::spawn(commit_upload(
-        state.clone(),
-        meta,
-        stored,
-        user.user_id.clone(),
-        ip,
-    ));
+    let user_id = user.user_id.clone();
+    let task = tokio::spawn(async move {
+        let done = commit_upload(state.clone(), meta, stored, user_id, ip).await?;
+        if done.1 && is_awaited(&state, &[&done.0.id]).await {
+            crate::publish::owe(&state).pay().await;
+        }
+        Ok::<_, ApiError>(done)
+    });
     let (row, created) = task.await.map_err(|_| ApiError::internal())??;
-    if created {
-        back_on_the_site(&state, &[&row.id]).await;
-    }
     let status = if created {
         StatusCode::CREATED
     } else {
@@ -618,19 +616,19 @@ async fn upload(
     Ok((status, Json(Item::from(&row))).into_response())
 }
 
-/// A file that was deleted while live pages used it comes back under the same
-/// name when it is uploaded again. Those pages need it in the published folder.
-pub(crate) async fn back_on_the_site(state: &AppState, new: &[&str]) {
+/// Whether live pages show one of these new files. One that was deleted while
+/// they used it comes back under the same name when it is uploaded again, and
+/// they need it in the published folder.
+pub(crate) async fn is_awaited(state: &AppState, new: &[&str]) -> bool {
     let live = async {
         let mut conn = state.pool.acquire().await?;
         gesso_db::usage::is_live(&mut conn, new).await
     };
     // The upload itself is done, and the next publish makes up for this.
-    match live.await {
-        Ok(true) => drop(crate::publish::export_and_deploy(state).await),
-        Ok(false) => {}
-        Err(e) => tracing::warn!(error = %e, "could not check where an uploaded file is used"),
-    }
+    live.await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "could not check where an uploaded file is used");
+        false
+    })
 }
 
 /// A visitor downloads a file under this name, so it has to end in what the

@@ -275,7 +275,7 @@ async fn an_address_with_markup_behind_it_reaches_nobody() {
                 .execute(&desk.app.pool)
                 .await
                 .unwrap();
-                crate::publish::export_and_deploy(&desk.app.state).await;
+                crate::publish::owe(&desk.app.state).pay().await;
             }
             let dir = desk.app.state.public_dir.join("blog");
             let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
@@ -297,4 +297,90 @@ async fn an_address_with_markup_behind_it_reaches_nobody() {
             }
         }
     }
+}
+
+/// What is due goes live before anybody is told. When telling fails, the site
+/// shows it all the same, and is not built again each time it is tried.
+#[tokio::test]
+async fn what_was_scheduled_is_on_the_site_when_nobody_can_be_told() {
+    let desk = Desk::new().await;
+    let (posts, _) = blog(&desk).await;
+    let mut ids = Vec::new();
+    for title in ["Spring", "Summer"] {
+        let data = json!({ "title": title, "excerpt": "Short" });
+        ids.push(id(&desk.draft(&posts, data).await));
+        let at = "2099-03-20T12:00:00Z";
+        plan(&desk, &ids[ids.len() - 1], at, &[]).await.expect(200);
+    }
+    let run = async |sql: String| {
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql));
+        sql.execute(&desk.app.pool).await.unwrap();
+    };
+    run(format!(
+        "CREATE TRIGGER stop BEFORE UPDATE OF reported ON schedules WHEN NEW.target_id = '{}'
+         BEGIN SELECT RAISE(ABORT, 'the disk is full'); END",
+        ids[0]
+    ))
+    .await;
+    let fire = || crate::publish::schedule::fire_due(&desk.app.state, i64::MAX);
+    let public = desk.app.state.public_dir.join("blog");
+    let rebuild = &desk.app.state.rebuild;
+    let before = rebuild.asked();
+    assert!(fire().await.is_err());
+    assert!(public.join("spring/index.html").exists());
+    assert!(public.join("summer/index.html").exists());
+    assert!(fire().await.is_err());
+    assert_eq!(rebuild.asked(), before + 1);
+    let told = async || desk.app.events("item.publish").await.len();
+    assert_eq!(told().await, 2);
+    run("DROP TRIGGER stop".into()).await;
+    fire().await.unwrap();
+    assert_eq!(told().await, 2);
+}
+
+/// A page can name whoever wrote an item, so it follows when they change their
+/// name or leave.
+#[tokio::test]
+async fn the_site_follows_the_name_of_a_writer() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let writer = desk.app.person("wanda", "editor").await;
+    let made = json!({ "data": { "title": "Bread" } });
+    let made = writer
+        .post(&format!("/collections/{posts}/items"), made)
+        .await;
+    let path = format!("/items/{}/publish", id(&made.expect(201).json()));
+    writer.post(&path, json!({})).await.expect(200);
+    let tree = json!({ "id": "root", "kind": "page", "children": [{
+        "id": "list", "kind": "collection-list", "binding": { "collection": "posts", "list": {} },
+        "children": [{ "id": "by", "kind": "text",
+            "binding": { "collection": "posts", "field": "$author" } }],
+    }] });
+    let home = json!({ "title": "Home", "slug": "", "site_id": SITE });
+    let home = id(&desk.owner.post("/pages", home).await.expect(201).json());
+    sqlx::query("UPDATE pages SET tree_json = ? WHERE id = ?")
+        .bind(tree.to_string())
+        .bind(&home)
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+    let path = format!("/pages/{home}/publish");
+    desk.owner.post(&path, json!({})).await.expect(200);
+    let shows = |name: &str| {
+        let page = desk.app.state.public_dir.join("index.html");
+        std::fs::read_to_string(page).unwrap().contains(name)
+    };
+    assert!(shows("wanda"));
+
+    let builds = desk.app.state.rebuild.asked();
+    let name = json!({ "name": "Wanda Woolf" });
+    writer.post("/api/auth/account", name).await.expect(200);
+    desk.app.rebuilt(builds).await;
+    assert!(shows("Wanda Woolf"));
+
+    let builds = desk.app.state.rebuild.asked();
+    let account = format!("/api/auth/users/{}", writer.id);
+    desk.owner.delete(&account).await.expect(200);
+    desk.app.rebuilt(builds).await;
+    assert!(!shows("Wanda"));
 }

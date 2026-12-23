@@ -2,6 +2,7 @@ use super::*;
 use axum::http::Method;
 use gesso_core::content::{new_id, Item};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 fn words() -> Value {
     json!([
@@ -1059,5 +1060,68 @@ async fn a_change_to_many_items_lets_others_write_in_between() {
             most < value * 3 / 4,
             "{path}: {most} items went ahead of one person"
         );
+    }
+}
+
+/// Whoever leaves while many items change does not leave the site behind: it
+/// shows what was done until then, after one rebuild.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_site_follows_a_change_to_many_items_that_is_cut_off() {
+    const MANY: i64 = 200;
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::on_disk(dir.path(), |_| {}).await;
+    let owner = Arc::new(app.person("ada", "owner").await);
+    let kit = json!({ "name": "Posts", "kit": "posts", "related": true, "pages": true });
+    let made = owner.post("/sites/s/collections", kit).await.expect(201);
+    let collection = id(&made.json());
+    let mut tx = gesso_db::begin_immediate(&app.pool).await.unwrap();
+    let mut ids = Vec::new();
+    for n in 0..MANY {
+        let body = format!("<p>{}</p>", "word ".repeat(2000));
+        let data = json!({ "title": "One", "excerpt": "Short", "body": body });
+        let item = Item {
+            id: new_id(),
+            collection_id: collection.clone(),
+            slug: format!("p{n}"),
+            data: data.as_object().unwrap().clone(),
+            ..Item::default()
+        };
+        ids.push(item.id.clone());
+        gesso_db::items::create_in(&mut tx, item).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let path = format!("/collections/{collection}/items/bulk");
+    let live = async || -> i64 {
+        let sql = "SELECT count(*) FROM items WHERE published_at IS NOT NULL";
+        sqlx::query_scalar(sql).fetch_one(&app.pool).await.unwrap()
+    };
+    for action in ["publish", "unpublish", "publish", "trash"] {
+        let body = json!({ "action": action, "ids": ids });
+        let before = live().await;
+        let builds = app.state.rebuild.asked();
+        let request = tokio::spawn({
+            let (owner, path, body) = (Arc::clone(&owner), path.clone(), body.clone());
+            async move { owner.post(&path, body).await.status }
+        });
+        while live().await == before {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        request.abort();
+        assert!(request.await.unwrap_err().is_cancelled());
+        app.rebuilt(builds).await;
+        let now = live().await;
+        assert!(
+            now != before && ![0, MANY].contains(&now),
+            "{action}: {now}"
+        );
+        app.same_as_a_full_build().await;
+        assert_eq!(app.state.rebuild.asked(), builds + 1, "{action}");
+
+        // Then all of it. Many pieces are one rebuild.
+        owner.post(&path, body).await.expect(200);
+        assert_eq!(app.state.rebuild.asked(), builds + 2, "{action}");
+        assert_eq!(live().await, if action == "publish" { MANY } else { 0 });
+        app.same_as_a_full_build().await;
     }
 }

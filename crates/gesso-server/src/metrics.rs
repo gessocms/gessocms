@@ -74,9 +74,10 @@ async fn configure(
         )
         .await?;
     }
-    tx.commit().await.map_err(DbError::from)?;
     // The script is part of the published pages, so the switch rebuilds them.
-    let exported = crate::publish::export_and_deploy(&state).await;
+    let owed = crate::publish::owe(&state);
+    tx.commit().await.map_err(DbError::from)?;
+    let exported = owed.pay().await;
     Ok(Json(json!({
         "enabled": setting.enabled,
         "staticExport": exported,

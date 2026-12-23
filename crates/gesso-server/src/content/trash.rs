@@ -119,9 +119,10 @@ pub(crate) async fn trash(
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     move_to_trash(&mut tx, &state, actor, &target, query.detach).await?;
+    let owed = crate::publish::owe(&state);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
-    crate::publish::export_and_deploy(&state).await;
+    owed.pay().await;
     Ok(StatusCode::NO_CONTENT)
 }
 

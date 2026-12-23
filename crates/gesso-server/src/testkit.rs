@@ -7,6 +7,8 @@ use axum::http::{header, HeaderMap, Method, Request, StatusCode};
 use axum::Router;
 use gesso_core::content::new_id;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::time::Duration;
 use tower::ServiceExt;
 
 /// Id of the one site every [`App`] starts with.
@@ -105,6 +107,44 @@ impl App {
     /// A second server over the same database, as after a restart.
     pub fn restart(&self) -> AppState {
         AppState::new(&self.state.config, self.pool.clone())
+    }
+
+    /// Wait for a rebuild after the first `before`, and until none runs.
+    pub async fn rebuilt(&self, before: u64) {
+        let rebuild = &self.state.rebuild;
+        let waited = async {
+            while rebuild.asked() <= before || rebuild.is_running() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let waited = tokio::time::timeout(Duration::from_secs(20), waited).await;
+        waited.expect("nobody asked for a rebuild");
+    }
+
+    /// What visitors get is what building the whole site again would give.
+    pub async fn same_as_a_full_build(&self) {
+        let out = tempfile::tempdir().unwrap();
+        let to = out.path().join("site");
+        let request = crate::publish::PublishRequest {
+            out: &to,
+            site: None,
+            base_url: None,
+            default_url: None,
+            pretty: false,
+            protected: vec![],
+            media_dir: Some(self.state.media.dir.clone()),
+            incremental: false,
+        };
+        crate::publish::publish_site(&self.pool, request)
+            .await
+            .unwrap();
+        let (live, full) = (all_files(&self.state.public_dir), all_files(&to));
+        let names =
+            |files: &BTreeMap<String, Vec<u8>>| -> Vec<String> { files.keys().cloned().collect() };
+        assert_eq!(names(&live), names(&full));
+        for (name, bytes) in &full {
+            assert!(live[name] == *bytes, "{name} differs from a full build");
+        }
     }
 
     /// A visitor's POST of a form body.
@@ -313,4 +353,21 @@ impl Person {
     pub async fn delete(&self, path: &str) -> Reply {
         self.call(Method::DELETE, path, Value::Null).await
     }
+}
+
+fn all_files(dir: &std::path::Path) -> BTreeMap<String, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.strip_prefix(dir).unwrap().display().to_string();
+                found.insert(name, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    found
 }

@@ -1119,14 +1119,13 @@ async fn settle_as(
         }
     }
     let result = view(&mut tx, id, user).await?;
+    let owed = crate::publish::owe_if(state, status == "approved");
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(state);
     if let Some(file) = &file {
         media::remove_files(state, file).await;
     }
-    if status == "approved" {
-        crate::publish::export_and_deploy(state).await;
-    }
+    owed.pay().await;
     Ok(Json(result))
 }
 

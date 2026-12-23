@@ -168,6 +168,26 @@ async fn inventory(app: &App) -> Vec<(String, i64)> {
     out
 }
 
+/// An export with this many public posts.
+fn many(posts: usize) -> String {
+    let posts: String = (0..posts)
+        .map(|i| {
+            format!(
+                "<item><title>P{i}</title><content:encoded><![CDATA[<p>Text {i}</p>]]></content:encoded>\
+                 <wp:post_id>{}</wp:post_id><wp:post_name>p{i}</wp:post_name>\
+                 <wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>",
+                i + 1
+            )
+        })
+        .collect();
+    format!(
+        "<?xml version=\"1.0\"?><rss version=\"2.0\" \
+         xmlns:content=\"http://purl.org/rss/1.0/modules/content/\" \
+         xmlns:wp=\"http://wordpress.org/export/1.2/\"><channel><title>Old</title>\
+         <wp:wxr_version>1.2</wp:wxr_version>{posts}</channel></rss>"
+    )
+}
+
 fn progress(job: &Value, step: &str) -> Value {
     let all = job["progress"].as_array().unwrap();
     let own = all.iter().find(|p| p["step"] == step);
@@ -216,50 +236,6 @@ async fn item_page(app: &App, collection: &str, slug: &str) -> String {
 fn served(app: &App, path: &str) -> String {
     let file = app.state.public_dir.join(path).join("index.html");
     std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
-}
-
-fn all_files(dir: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
-    let mut found = std::collections::BTreeMap::new();
-    let mut folders = vec![dir.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                folders.push(path);
-            } else {
-                let name = path.strip_prefix(dir).unwrap().display().to_string();
-                found.insert(name, std::fs::read(&path).unwrap());
-            }
-        }
-    }
-    found
-}
-
-/// What visitors get is what building the whole site again would give.
-async fn same_as_a_full_build(app: &App) {
-    let out = tempfile::tempdir().unwrap();
-    let to = out.path().join("site");
-    let request = crate::publish::PublishRequest {
-        out: &to,
-        site: None,
-        base_url: None,
-        default_url: None,
-        pretty: false,
-        protected: vec![],
-        media_dir: Some(app.state.media.dir.clone()),
-        incremental: false,
-    };
-    crate::publish::publish_site(&app.pool, request)
-        .await
-        .unwrap();
-    let (live, full) = (all_files(&app.state.public_dir), all_files(&to));
-    let names = |files: &std::collections::BTreeMap<String, Vec<u8>>| -> Vec<String> {
-        files.keys().cloned().collect()
-    };
-    assert_eq!(names(&live), names(&full));
-    for (name, bytes) in &full {
-        assert!(live[name] == *bytes, "{name} differs from a full build");
-    }
 }
 
 #[tokio::test]
@@ -445,7 +421,7 @@ async fn an_import_is_taken_back_as_a_whole() {
     assert_eq!(progress(&job, "file")["reused"], 1);
     assert_ne!(inventory(&app).await, before);
     assert!(app.state.public_dir.join("posts/index.html").exists());
-    same_as_a_full_build(&app).await;
+    app.same_as_a_full_build().await;
 
     owner
         .post(&format!("/imports/{id}/undo"), Value::Null)
@@ -457,7 +433,7 @@ async fn an_import_is_taken_back_as_a_whole() {
     assert_eq!(job["can"]["undo"], false);
     assert_eq!(inventory(&app).await, before);
     assert!(!app.state.public_dir.join("posts/index.html").exists());
-    same_as_a_full_build(&app).await;
+    app.same_as_a_full_build().await;
     for step in ["item", "page", "collection", "redirect"] {
         assert_eq!(progress(&job, step)["done"], 0, "{step}");
     }
@@ -838,7 +814,7 @@ async fn a_menu_that_comes_with_drafts_is_published() {
     .await;
     go(&app, &owner, &id).await;
     assert!(served(&app, "hello").contains("<header"));
-    same_as_a_full_build(&app).await;
+    app.same_as_a_full_build().await;
 
     // Also when nothing else that a second upload brings can be seen.
     let mut doc = owner.get("/sites/s/appearance").await.expect(200).json();
@@ -853,7 +829,7 @@ async fn a_menu_that_comes_with_drafts_is_published() {
     .await;
     let job = go(&app, &owner, &id).await;
     assert_eq!(progress(&job, "look")["done"], 1, "{job:#}");
-    same_as_a_full_build(&app).await;
+    app.same_as_a_full_build().await;
 }
 
 /// Somebody who has set up a menu keeps it.
@@ -966,7 +942,9 @@ async fn what_was_scheduled_keeps_its_day() {
         said.contains("goes online on 1 June 2030, 08:00 UTC"),
         "{said}"
     );
-    gesso_db::schedules::run_due(&app.pool, due).await.unwrap();
+    gesso_db::schedules::run_due(&app.pool, due, || ())
+        .await
+        .unwrap();
     let live = "SELECT count(*) FROM items WHERE slug = 'summer-hours' AND published_at > 0";
     assert_eq!(count(&app, live).await, 1);
 
@@ -1033,7 +1011,7 @@ async fn files_that_failed_can_be_fetched_again() {
     assert_eq!(contents(&app).await, whole);
     let missing = "SELECT count(*) FROM import_entries WHERE detail LIKE '%missing%'";
     assert_eq!(count(&app, missing).await, 0);
-    same_as_a_full_build(&app).await;
+    app.same_as_a_full_build().await;
     owner.post(&again, Value::Null).await.expect(409);
     let undo = format!("/imports/{id}/undo");
     owner.post(&undo, Value::Null).await.expect(200);
@@ -1201,7 +1179,7 @@ async fn drafts_go_online_later_with_their_dates() {
     assert_eq!(slug, "home-2");
     let report = owner.get(&format!("/imports/{id}/report")).await;
     assert_eq!(report.expect(200).json()["drafts_because"], Value::Null);
-    same_as_a_full_build(&app).await;
+    app.same_as_a_full_build().await;
 }
 
 /// The button of the report is not the only way to publish what came in.
@@ -1367,7 +1345,7 @@ async fn pages_that_visitors_cannot_find_are_named() {
     // The feed of the old site has a place to lead to.
     let rules = std::fs::read_to_string(app.state.public_dir.join("_redirects")).unwrap();
     assert!(rules.contains("/feed /blog/feed.xml 301"), "{rules}");
-    same_as_a_full_build(&app).await;
+    app.same_as_a_full_build().await;
 }
 
 /// People who read the old site in a feed reader go on reading.
@@ -1384,7 +1362,7 @@ async fn the_old_feed_leads_to_the_new_one() {
     let rules = std::fs::read_to_string(app.state.public_dir.join("_redirects")).unwrap();
     assert!(rules.contains("/feed /posts/feed.xml 301"), "{rules}");
     assert!(app.state.public_dir.join("posts/feed.xml").exists());
-    same_as_a_full_build(&app).await;
+    app.same_as_a_full_build().await;
 
     let posts: String = sqlx::query_scalar("SELECT id FROM collections WHERE route = 'posts'")
         .fetch_one(&app.pool)
@@ -1410,7 +1388,7 @@ async fn the_old_feed_leads_to_the_new_one() {
             }
         }
         assert!(!rules.contains(&format!("/{route}/feed.xml /")), "{rules}");
-        same_as_a_full_build(&app).await;
+        app.same_as_a_full_build().await;
     }
     let undo = format!("/imports/{id}/undo");
     owner.post(&undo, Value::Null).await.expect(200);
@@ -2141,22 +2119,7 @@ async fn others_get_their_turn_while_an_import_runs() {
     let form = json!({ "title": "Contact", "fields": [{ "label": "Text", "kind": "text", "required": false }] });
     let form = owner.post("/sites/s/forms", form).await.expect(201).json();
     let form = format!("/forms/{}", form["id"].as_str().unwrap());
-    let posts: String = (0..POSTS)
-        .map(|i| {
-            format!(
-                "<item><title>P{i}</title><content:encoded><![CDATA[<p>Text {i}</p>]]></content:encoded>\
-                 <wp:post_id>{}</wp:post_id><wp:post_name>p{i}</wp:post_name>\
-                 <wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>",
-                i + 1
-            )
-        })
-        .collect();
-    let export = format!(
-        "<?xml version=\"1.0\"?><rss version=\"2.0\" \
-         xmlns:content=\"http://purl.org/rss/1.0/modules/content/\" \
-         xmlns:wp=\"http://wordpress.org/export/1.2/\"><channel><title>Old</title>\
-         <wp:wxr_version>1.2</wp:wxr_version>{posts}</channel></rss>"
-    );
+    let export = many(POSTS);
     let id = upload(&app, &owner, "old.xml", export.as_bytes()).await;
     let run = format!("/imports/{id}/run");
     owner.post(&run, Value::Null).await.expect(200);
@@ -2220,4 +2183,108 @@ async fn an_import_without_its_file_does_not_offer_to_start() {
     let run = format!("/imports/{id}/run");
     let refused = owner.post(&run, Value::Null).await;
     assert!(refused.status.is_client_error(), "{}", refused.text);
+}
+
+const LIVE: &str = "SELECT count(*) FROM items WHERE published_at IS NOT NULL";
+
+/// Let the import work until `ready`, then do something, and wait for its end.
+async fn interrupt(app: &App, ready: impl Fn(i64) -> bool, then: impl AsyncFnOnce()) {
+    let state = app.state.clone();
+    let at_work = tokio::spawn(async move {
+        let states = [State::Running, State::Undoing];
+        while super::step(&state, &states).await.unwrap() {}
+    });
+    while !ready(count(app, LIVE).await) {
+        assert!(!at_work.is_finished(), "too late");
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    then().await;
+    at_work.await.unwrap();
+}
+
+/// Whatever an import or its undo has done when it ends too soon, visitors see
+/// that, and one rebuild is enough for it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_site_follows_an_import_that_ends_too_soon() {
+    const POSTS: i64 = 600;
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::on_disk(dir.path(), |_| {}).await;
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "old.xml", many(POSTS as usize).as_bytes()).await;
+    let go_on = async |what: &str| {
+        let path = format!("/imports/{id}/{what}");
+        owner.post(&path, json!({})).await
+    };
+    let cancel = async || {
+        let job = go_on("cancel").await.expect(200).json();
+        assert_eq!(job["state"], "cancelled");
+    };
+    let in_step = async |from: u64, live: std::ops::Range<i64>| {
+        app.rebuilt(from).await;
+        assert_eq!(app.state.rebuild.asked(), from + 1);
+        app.same_as_a_full_build().await;
+        assert!(live.contains(&count(&app, LIVE).await));
+    };
+
+    // Cancelled while it publishes.
+    let builds = app.state.rebuild.asked();
+    go_on("run").await.expect(200);
+    interrupt(&app, |live| live > 50, cancel).await;
+    in_step(builds, 51..POSTS).await;
+
+    // Failed while it publishes.
+    let builds = app.state.rebuild.asked();
+    let stop = "CREATE TRIGGER stop BEFORE UPDATE OF published_at ON items
+         WHEN (SELECT count(*) FROM items WHERE published_at IS NOT NULL) >= 400
+         BEGIN SELECT RAISE(ABORT, 'the disk is full'); END";
+    sqlx::query(stop).execute(&app.pool).await.unwrap();
+    go_on("resume").await.expect(200);
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "failed");
+    in_step(builds, 300..401).await;
+    let on = sqlx::query("DROP TRIGGER stop");
+    on.execute(&app.pool).await.unwrap();
+
+    // Carried out.
+    let builds = app.state.rebuild.asked();
+    go_on("resume").await.expect(200);
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "done");
+    in_step(builds, POSTS..POSTS + 1).await;
+
+    // Cancelled while it is taken back.
+    let builds = app.state.rebuild.asked();
+    go_on("undo").await.expect(200);
+    interrupt(&app, |live| live < POSTS - 50, cancel).await;
+    in_step(builds, 1..POSTS - 50).await;
+
+    let builds = app.state.rebuild.asked();
+    go_on("resume").await.expect(200);
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "undone");
+    in_step(builds, 0..1).await;
+}
+
+/// Drafts of an import that somebody published by hand are on the site, so
+/// taking them back changes it.
+#[tokio::test]
+async fn taking_back_what_was_published_by_hand_rebuilds_the_site() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "old.xml", many(3).as_bytes()).await;
+    choose(&owner, &id, |c| c["publish"] = json!("drafts")).await;
+    go(&app, &owner, &id).await;
+    let post: String = sqlx::query_scalar("SELECT id FROM items WHERE slug = 'p1'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let publish = format!("/items/{post}/publish");
+    owner.post(&publish, Value::Null).await.expect(200);
+    assert_eq!(count(&app, LIVE).await, 1);
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "undone");
+    assert_eq!(count(&app, LIVE).await, 0);
+    app.same_as_a_full_build().await;
 }

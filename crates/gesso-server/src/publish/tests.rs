@@ -410,7 +410,7 @@ async fn a_rebuild_retries_after_a_busy_lock() {
     let held = out_dir::lock(&root).unwrap();
     let export = {
         let state = state.clone();
-        tokio::spawn(async move { export_and_deploy(&state).await })
+        tokio::spawn(async move { owe(&state).pay().await })
     };
     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
     assert!(
@@ -439,12 +439,12 @@ async fn a_rebuild_waiter_sees_leader_no_site() {
     let held = out_dir::lock(&root).unwrap();
     let leader = {
         let state = state.clone();
-        tokio::spawn(async move { export_and_deploy(&state).await })
+        tokio::spawn(async move { owe(&state).pay().await })
     };
     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
     let waiter = {
         let state = state.clone();
-        tokio::spawn(async move { export_and_deploy(&state).await })
+        tokio::spawn(async move { owe(&state).pay().await })
     };
     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
     drop(held);
@@ -462,6 +462,39 @@ async fn a_rebuild_waiter_sees_leader_no_site() {
         "waiter must not report ok for a failed rebuild"
     );
     assert!(!state.public_dir.join("index.html").is_file());
+}
+
+/// A rebuild that is due is asked for once, whether somebody pays it, leaves
+/// while waiting for it, or never comes to that.
+#[tokio::test]
+async fn a_rebuild_that_is_due_is_asked_for_once() {
+    let app = crate::testkit::App::new().await;
+    let state = &app.state;
+    let asked = async || {
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        state.rebuild.asked()
+    };
+    owe_if(state, false).pay().await;
+    drop(owe_if(state, false));
+    owe(state).waive();
+    assert_eq!(asked().await, 0, "nothing is due");
+    owe(state).pay().await;
+    assert_eq!(asked().await, 1);
+    let owed = owe_if(state, false);
+    owed.note();
+    owed.note();
+    drop(owed);
+    assert_eq!(asked().await, 2);
+    // Whoever waits for the answer leaves.
+    let held = gesso_db::begin_immediate(&app.pool).await.unwrap();
+    let waited = std::time::Duration::from_millis(20);
+    let paid = tokio::time::timeout(waited, owe(state).pay()).await;
+    assert!(paid.is_err());
+    drop(held);
+    assert_eq!(asked().await, 3);
 }
 
 #[cfg(unix)]
@@ -931,7 +964,7 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
             .status(),
         StatusCode::OK
     );
-    schedules::run_due(&env.pool, gesso_db::now_ms())
+    schedules::run_due(&env.pool, gesso_db::now_ms(), || ())
         .await
         .unwrap();
     assert!(published::page_published_at(&env.pool, &id)
@@ -952,7 +985,9 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
         serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
         json!({"publish_at": publish_at, "status": "stale", "reason": null})
     );
-    schedules::run_due(&env.pool, i64::MAX).await.unwrap();
+    schedules::run_due(&env.pool, i64::MAX, || ())
+        .await
+        .unwrap();
     assert!(published::page_published_at(&env.pool, &id)
         .await
         .unwrap()
@@ -1006,7 +1041,9 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
             .status(),
         StatusCode::OK
     );
-    schedules::run_due(&env.pool, i64::MAX).await.unwrap();
+    schedules::run_due(&env.pool, i64::MAX, || ())
+        .await
+        .unwrap();
     let live = published::page_by_slug(&env.pool, &f.site_id, "unreleased")
         .await
         .unwrap()
@@ -1240,7 +1277,9 @@ async fn scheduled_publish_records_slug_redirect() {
         .await
         .unwrap()
         .is_none());
-    schedules::run_due(&env.pool, i64::MAX).await.unwrap();
+    schedules::run_due(&env.pool, i64::MAX, || ())
+        .await
+        .unwrap();
     let hop = gesso_db::redirects::get(&env.pool, &f.site_id, "about")
         .await
         .unwrap()
@@ -1488,7 +1527,7 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
         env.post(&publish, Some(&writer), true).await,
         StatusCode::CONFLICT
     );
-    gesso_db::schedules::run_due(&env.pool, i64::MAX)
+    gesso_db::schedules::run_due(&env.pool, i64::MAX, || ())
         .await
         .unwrap();
     assert_eq!(

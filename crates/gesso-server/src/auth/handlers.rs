@@ -1017,6 +1017,8 @@ async fn remove_user(
         actor: Some(&me.user_id),
         ip: Some(&ip_s),
     };
+    // What they wrote had their name on it. The answer does not wait.
+    let _owed = crate::publish::owe(&state);
     users::remove(&state.pool, &id, by).await?;
     Ok(Json(json!({ "ok": true })))
 }

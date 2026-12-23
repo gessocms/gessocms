@@ -233,10 +233,9 @@ impl Edit {
             Some(&detail),
         )
         .await?;
+        let owed = crate::publish::owe_if(&self.state, live);
         self.tx.commit().await.map_err(DbError::from)?;
-        if live {
-            crate::publish::export_and_deploy(&self.state).await;
-        }
+        owed.pay().await;
         Ok(())
     }
 }

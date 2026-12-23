@@ -1105,13 +1105,17 @@ pub async fn members(pool: &SqlitePool) -> Result<Vec<Member>, DbError> {
 pub struct Present {
     pub revision: i64,
     pub trashed: bool,
+    pub live: bool,
 }
 
 /// `None` when it is gone.
 pub async fn present_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Present>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT revision, deleted_at IS NOT NULL AS trashed FROM items WHERE id = ?1
-         UNION ALL SELECT revision, deleted_at IS NOT NULL FROM pages WHERE id = ?1",
+        "SELECT revision, deleted_at IS NOT NULL AS trashed, published_at IS NOT NULL AS live
+         FROM items WHERE id = ?1
+         UNION ALL
+         SELECT revision, deleted_at IS NOT NULL, published_at IS NOT NULL
+         FROM pages WHERE id = ?1",
     )
     .bind(id)
     .fetch_optional(conn)

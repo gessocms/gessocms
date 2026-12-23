@@ -9,7 +9,7 @@ use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::import::{load_editor_by_id, EditorPage};
 use crate::policy::Bypass;
-use crate::publish::export_and_deploy;
+use crate::publish::owe_if;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post, put};
@@ -303,13 +303,12 @@ async fn create_collection(
         first_pages::create_in(&mut tx, &state, actor, id, &related, publish).await?;
     }
     let body = body_of(&mut tx, &collection.id).await?;
+    let owed = owe_if(&state, with_pages || visible);
     tx.commit().await.map_err(DbError::from)?;
     if with_pages {
         crate::webhooks::wake(&state);
     }
-    if with_pages || visible {
-        export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     Ok((StatusCode::CREATED, Json(body)))
 }
 
@@ -465,10 +464,9 @@ async fn patch_collection(
         audit::record(&mut *tx, event, who, Some(&id), Some(&ip), Some(&detail)).await?;
     }
     let out = body_of(&mut tx, &id).await?;
+    let owed = owe_if(&state, visible);
     tx.commit().await.map_err(DbError::from)?;
-    if visible {
-        export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     Ok(Json(out))
 }
 
@@ -633,10 +631,9 @@ async fn delete_collection(
     let visible = shown
         .changed(&mut tx, by, &collection, "collection.delete")
         .await?;
+    let owed = owe_if(&state, visible);
     tx.commit().await.map_err(DbError::from)?;
-    if visible {
-        export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -852,10 +849,9 @@ async fn patch_field(
         let event = "field.update";
         audit::record(&mut *tx, event, who, subject, Some(&ip), Some(&detail)).await?;
     }
+    let owed = owe_if(&state, visible);
     tx.commit().await.map_err(DbError::from)?;
-    if visible {
-        export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     Ok(Json(saved.into()))
 }
 
@@ -877,10 +873,9 @@ async fn order_fields(
         .changed(&mut tx, by, &collection, "field.order")
         .await?;
     let out = body_of(&mut tx, &id).await?;
+    let owed = owe_if(&state, visible);
     tx.commit().await.map_err(DbError::from)?;
-    if visible {
-        export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     record(&state, "field.order", &user, ip, &id, "").await;
     Ok(Json(out))
 }
@@ -908,10 +903,9 @@ async fn delete_field(
     let visible = shown
         .changed(&mut tx, by, &collection, "field.delete")
         .await?;
+    let owed = owe_if(&state, visible);
     tx.commit().await.map_err(DbError::from)?;
-    if visible {
-        export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     Ok(StatusCode::NO_CONTENT)
 }
 

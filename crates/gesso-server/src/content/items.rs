@@ -15,7 +15,7 @@ use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::media::handlers;
 use crate::policy::Bypass;
-use crate::publish::{approval_for, export_and_deploy, go_live, publish_with, take_down};
+use crate::publish::{approval_for, go_live, owe_if, publish_with, take_down};
 use crate::subject::Subject;
 use crate::versions::check_user;
 use axum::extract::{Path, Query, State};
@@ -569,11 +569,10 @@ async fn create_item(
     let actor = Actor::of(&user, &ip);
     let item = live::create_item(&mut tx, actor, item).await?;
     let body = body_of(&mut tx, &item.id).await?;
+    let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
-    if live {
-        export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     Ok((StatusCode::CREATED, Json(Patched::unseen(body, false))))
 }
 
@@ -872,11 +871,10 @@ async fn put_whole(
     }
     let item = live::put_item(&mut tx, state, actor, actor.user, &item, approval).await?;
     let item = body_of(&mut tx, &item.id).await?;
+    let owed = owe_if(state, live);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(state);
-    if live {
-        export_and_deploy(state).await;
-    }
+    owed.pay().await;
     Ok(Json(Patched {
         item,
         change_id: None,
@@ -1000,10 +998,9 @@ async fn order_items(
         Some(&format!("{} moved", body.ids.len())),
     )
     .await?;
+    let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
-    if live {
-        export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1177,6 +1174,9 @@ async fn bulk(
         BulkAction::Set => collections::list_fields_on(&mut tx, &collection.id).await?,
         _ => Vec::new(),
     };
+    // Every piece is stored on its own, and all of them share one rebuild.
+    let owed = owe_if(&state, false);
+    let is_seen = !matches!(body.action, BulkAction::Set | BulkAction::Restore);
     let mut results = Vec::with_capacity(body.ids.len());
     let mut done = 0;
     let mut with = Vec::with_capacity(body.with.len());
@@ -1187,6 +1187,7 @@ async fn bulk(
         match publish_with(&mut step, &state, &user, &bypass, actor, site, other).await {
             Ok(()) => {
                 step.commit().await.map_err(DbError::from)?;
+                owed.note();
                 with.push(json!({ "id": other, "ok": true }));
             }
             Err(fail) => {
@@ -1215,6 +1216,9 @@ async fn bulk(
             Ok(()) => {
                 step.commit().await.map_err(DbError::from)?;
                 done += 1;
+                if is_seen {
+                    owed.note();
+                }
                 results.push(json!({ "id": item, "ok": true }));
             }
             Err(fail) => {
@@ -1226,11 +1230,7 @@ async fn bulk(
     }
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
-    // A draft that went out with them is live even when none of them is.
-    let live = done > 0 || with.iter().any(|draft| draft["ok"] == true);
-    if live && !matches!(body.action, BulkAction::Set | BulkAction::Restore) {
-        export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     let failed = results.len() - done;
     Ok(Json(
         json!({ "done": done, "failed": failed, "results": results, "with": with }),

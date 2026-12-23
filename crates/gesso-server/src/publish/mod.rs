@@ -53,8 +53,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
 pub(crate) use draft::offers;
-pub(crate) use jobs::export_and_deploy;
 pub use jobs::Rebuild;
+pub(crate) use jobs::{owe, owe_if, Owed};
 pub(crate) use managed::start;
 pub(crate) use media::count_deleted;
 pub use origin::parse_public_url;
@@ -405,9 +405,10 @@ async fn publish(
     }
     go_live(&mut tx, &state, actor, &target, approval).await?;
     let at: i64 = published_at(&mut tx, &target).await?;
+    let owed = owe(&state);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
-    let (exported, error) = jobs::update(&state).await;
+    let (exported, error) = owed.pay_and_tell().await;
     let missing = media::missing_images(&state, &draft).await?;
     let (path, url) = address_of(&state, &about).await?;
     let slug = Some(&about.slug).filter(|slug| !is_template_slug(slug));
@@ -582,9 +583,10 @@ async fn unpublish(
         ip: Some(&ip),
     };
     take_down(&mut tx, &state, actor, &target).await?;
+    let owed = owe(&state);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
-    let (exported, error) = jobs::update(&state).await;
+    let (exported, error) = owed.pay_and_tell().await;
     Ok(Json(json!({
         "id": target.id,
         "publishedAt": null,
@@ -706,8 +708,9 @@ async fn make_home(
         }
         e => crate::http::wire::Fail::from(e),
     })?;
+    let owed = owe(&state);
     tx.commit().await.map_err(DbError::from)?;
-    let (exported, error) = jobs::update(&state).await;
+    let (exported, error) = owed.pay_and_tell().await;
     Ok(Json(json!({
         "id": id,
         "slug": "",

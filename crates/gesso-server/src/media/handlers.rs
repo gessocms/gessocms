@@ -221,10 +221,9 @@ async fn describe(
         Some(&gesso_db::audit::changes(&changes)),
     )
     .await?;
+    let owed = crate::publish::owe_if(&state, !sites.is_empty());
     tx.commit().await.map_err(gesso_db::DbError::from)?;
-    if !sites.is_empty() {
-        crate::publish::export_and_deploy(&state).await;
-    }
+    owed.pay().await;
     Ok(Json(Item::from(&after)))
 }
 
@@ -602,13 +601,12 @@ async fn remove(
             }
         }
         delete_row(&mut tx, Actor::of(&person, &ip), &row).await?;
+        // The published files still have a copy.
+        let owed = crate::publish::owe_if(&state, !live.is_empty());
         tx.commit().await.map_err(gesso_db::DbError::from)?;
         remove_files(&state, &row).await;
         drop(lock);
-        if !live.is_empty() {
-            // The published files still have a copy.
-            crate::publish::export_and_deploy(&state).await;
-        }
+        owed.pay().await;
         Ok::<_, ApiError>(StatusCode::NO_CONTENT.into_response())
     });
     task.await.map_err(|_| ApiError::internal())?
