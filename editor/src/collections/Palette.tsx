@@ -142,7 +142,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
         ))}
       </ul>
       <p role="status">
-        {found?.error && !waiting ? `Couldn’t search your content. ${found.error}` : !list.length ? (waiting ? 'Searching…' : `Nothing found for “${q}”`) : <span class="sr-only">{list.length} results</span>}
+        {found?.error && !waiting ? `Couldn’t search your content. ${found.error}` : !list.length ? (waiting ? 'Searching…' : `Nothing found for “${q}”`) : <span class="sr-only">{list.length === 1 ? '1 result' : `${list.length} results`}</span>}
       </p>
     </dialog>
   );

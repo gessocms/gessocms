@@ -6,7 +6,7 @@ import { expect } from 'e2e';
 test('tabs switch and the selection survives a reload via the URL hash', async ({ app, screen, browser }) => {
   await app.open('/#design');
   const design = screen.getByRole('tab', 'Design');
-  const content = screen.getByRole('tab', 'Content');
+  const content = screen.getByRole('tab', 'Pages');
   const ai = screen.getByRole('tab', 'AI');
 
   await expect(design).toHaveAttribute('aria-selected', 'true');

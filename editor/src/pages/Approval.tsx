@@ -1,3 +1,4 @@
+import { readable } from '../ui/time';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isRecord } from '../state/guards';
 import { Button, Input } from '../ui/controls';
@@ -233,7 +234,7 @@ export function Approval({
                   {step.current && ' · this version'}
                   {step.note && <p>{step.note}</p>}
                 </div>
-                <time dateTime={new Date(step.at).toISOString()}>{new Date(step.at).toLocaleString()}</time>
+                <time dateTime={new Date(step.at).toISOString()}>{readable(step.at)}</time>
               </li>
             ))}
           </ol>

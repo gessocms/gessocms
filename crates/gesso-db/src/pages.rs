@@ -573,15 +573,15 @@ pub async fn live_slug(pool: &SqlitePool, id: &str) -> Result<Option<(String, St
     .await?)
 }
 
-/// Id and title of the published pages besides `id`: what can become the
+/// Id, title and slug of the published pages besides `id`: what can become the
 /// front page in its place.
 pub async fn other_live(
     pool: &SqlitePool,
     site_id: &str,
     id: &str,
-) -> Result<Vec<(String, String)>, DbError> {
+) -> Result<Vec<(String, String, String)>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT id, published_title FROM pages
+        "SELECT id, published_title, published_slug FROM pages
          WHERE site_id = ? AND id <> ? AND published_at IS NOT NULL AND deleted_at IS NULL
            AND page_kind = 'page'
          ORDER BY published_title COLLATE NOCASE, id LIMIT 200",

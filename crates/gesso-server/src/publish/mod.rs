@@ -649,7 +649,7 @@ async fn live_address(
     };
     let pages: Vec<Value> = others
         .iter()
-        .map(|(id, title)| json!({ "id": id, "title": title }))
+        .map(|(id, title, slug)| json!({ "id": id, "title": title, "slug": slug }))
         .collect();
     Ok(Json(json!({
         "path": path,

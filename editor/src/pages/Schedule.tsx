@@ -1,3 +1,4 @@
+import { readable } from '../ui/time';
 import { useEffect, useState } from 'preact/hooks';
 import { isRecord } from '../state/guards';
 import { Button, Input } from '../ui/controls';
@@ -85,7 +86,7 @@ export function Schedule({
               : plan.status === 'failed'
                 ? 'Publishing failed · '
                 : 'Published · Scheduled for '}
-          {new Date(plan.publish_at).toLocaleString()}
+          {readable(new Date(plan.publish_at))}
           {plan.reason ? ' · ' + plan.reason : plan.status === 'stale' && ' · the draft changed'}
         </p>
       )}

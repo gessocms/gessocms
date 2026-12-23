@@ -37,7 +37,7 @@ test('switch pages from Content, keep the page across reload and back', async ({
   await browser.reload();
   await expect(screen.getByRole('treeitem', 'heading · Switch Two')).toBeVisible();
 
-  await screen.getByRole('tab', 'Content').tap();
+  await screen.getByRole('tab', 'Pages').tap();
   await screen.getByRole('button', 'Switch One').tap();
   await expect(screen.getByRole('treeitem', 'heading · Switch One')).toBeVisible();
 

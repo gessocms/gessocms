@@ -126,7 +126,7 @@ Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `media/`, `bac
 
 ## What you get
 
-The editor shell: canvas, layers, and the Design / Content / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a checklist. Confirm publication to update the live snapshot. **Menu → Versions** saves and restores a named snapshot.
+The editor shell: canvas, layers, and the Design / Pages / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a checklist. Confirm publication to update the live snapshot. **Menu → Versions** saves and restores a named snapshot.
 
 The binary ships its starters (`north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `changelog`, plus `blank`) as JSON: a theme, menu, pages and collections with sample items. `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
 
