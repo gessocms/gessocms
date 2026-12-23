@@ -99,6 +99,32 @@ async fn scheduled_items_are_in_a_list_of_their_own() {
     let items = json!({ "draft": 1, "published": 0, "changed": 0, "scheduled": 2, "total": 3 });
     assert_eq!(sum["items"], items);
 
+    // Both move together, and whoever looks at one hears of the other.
+    let later = "2099-04-20T12:00:00.000Z";
+    plan(&desk, &post, later, &[&tag]).await.expect(200);
+    let of = async |id: &str| {
+        let path = format!("/items/{id}/schedule");
+        desk.owner.get(&path).await.expect(200).json()
+    };
+    assert_eq!(of(&tag).await["publish_at"], later);
+    assert_eq!(
+        of(&post).await["with"],
+        json!([{ "id": tag, "title": "Bread" }])
+    );
+    let checks = desk.owner.get(&format!("/items/{post}/checks")).await;
+    assert_eq!(checks.json()["drafts"][0]["scheduled_for"], later);
+    // Calling one off says nothing about the other, unless both are meant.
+    let path = format!("/items/{post}/schedule");
+    desk.owner.delete(&path).await.expect(204);
+    assert_eq!(of(&tag).await["status"], "pending");
+    plan(&desk, &post, later, &[&tag]).await.expect(200);
+    let both = format!("{path}?with=true");
+    desk.owner.delete(&both).await.expect(204);
+    assert_eq!(
+        [of(&post).await, of(&tag).await],
+        [Value::Null, Value::Null]
+    );
+
     // A tag that goes live before stays as it is.
     plan(&desk, &tag, "2098-01-01T00:00:00Z", &[])
         .await

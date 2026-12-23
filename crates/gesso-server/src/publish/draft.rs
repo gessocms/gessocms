@@ -388,6 +388,9 @@ struct Offer {
     suggested: bool,
     /// Came with the starter, and nobody has changed it.
     sample: bool,
+    /// When it goes live by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scheduled_for: Option<String>,
 }
 
 /// Most drafts of one list that are offered with a page.
@@ -404,16 +407,18 @@ impl Offers {
 
     /// Add a page of the site, or a design.
     async fn page(&mut self, conn: &mut SqliteConnection, id: &str, suggested: bool) -> Res<()> {
-        let page: Option<(String, String, String, bool)> = sqlx::query_as(
+        let page: Option<(String, String, String, bool, Option<String>)> = sqlx::query_as(
             "SELECT title, slug, page_kind,
-                    EXISTS (SELECT 1 FROM redirects WHERE target_id = ?1 AND source = slug)
+                    EXISTS (SELECT 1 FROM redirects WHERE target_id = ?1 AND source = slug),
+                    (SELECT publish_at FROM schedules WHERE target_id = ?1 AND status = 'pending')
              FROM pages WHERE id = ?1 AND published_at IS NULL AND deleted_at IS NULL",
         )
         .bind(id)
         .fetch_optional(conn)
         .await
         .map_err(DbError::from)?;
-        let Some((title, slug, kind, was_public)) = page.filter(|_| !self.has(id)) else {
+        let Some((title, slug, kind, was_public, scheduled_for)) = page.filter(|_| !self.has(id))
+        else {
             return Ok(());
         };
         let page = kind == "page";
@@ -425,13 +430,16 @@ impl Offers {
             collection: None,
             suggested: suggested && !was_public,
             sample: false,
+            scheduled_for,
         });
         Ok(())
     }
 
     async fn item(&mut self, conn: &mut SqliteConnection, choice: &Choice) -> Res<()> {
-        let item: Option<(Option<String>, String, String, bool, bool)> = sqlx::query_as(
-            "SELECT c.route, c.name, i.slug, i.first_published_at IS NOT NULL, i.sample
+        type Found = (Option<String>, String, String, bool, bool, Option<String>);
+        let item: Option<Found> = sqlx::query_as(
+            "SELECT c.route, c.name, i.slug, i.first_published_at IS NOT NULL, i.sample,
+                    (SELECT publish_at FROM schedules WHERE target_id = i.id AND status = 'pending')
              FROM items i JOIN collections c ON c.id = i.collection_id
              WHERE i.id = ? AND i.published_at IS NULL AND i.deleted_at IS NULL",
         )
@@ -439,7 +447,7 @@ impl Offers {
         .fetch_optional(conn)
         .await
         .map_err(DbError::from)?;
-        let Some((route, name, slug, was_public, sample)) =
+        let Some((route, name, slug, was_public, sample, scheduled_for)) =
             item.filter(|_| self.0.len() < super::MAX_WITH && !self.has(&choice.id))
         else {
             return Ok(());
@@ -452,6 +460,7 @@ impl Offers {
             collection: Some(name),
             suggested: !was_public,
             sample,
+            scheduled_for,
         });
         Ok(())
     }

@@ -6,7 +6,7 @@ use crate::notify::{self, About, Kind, Notice, To};
 use crate::policy::Bypass;
 use crate::subject::{Facts, Subject};
 use crate::webhooks::Event;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
@@ -35,9 +35,15 @@ async fn read(
     let _user = user.ok_or_else(ApiError::unauthorized)?;
     let schedule = schedules::status(&state.pool, &target).await?;
     let reason = schedules::reason(&state.pool, &target).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let with = schedules::together_in(&mut conn, &target).await?;
     Ok(Json(match schedule {
         Some((publish_at, status)) => {
-            json!({ "publish_at": publish_at, "status": status, "reason": reason })
+            let mut plan = json!({ "publish_at": publish_at, "status": status, "reason": reason });
+            if !with.is_empty() {
+                plan["with"] = json!(with);
+            }
+            plan
         }
         None => Value::Null,
     }))
@@ -97,6 +103,7 @@ async fn set(
     if approvals::doc_revision(&doc) != input.revision {
         return Err(ApiError::conflict("Draft changed. Reload before scheduling.").into());
     }
+    let together = schedules::together_in(&mut tx, &target).await?;
     let ip = ip.to_string();
     let plan = Plan {
         state: &state,
@@ -107,7 +114,8 @@ async fn set(
         due_at,
     };
     for id in input.with.iter().filter(|id| **id != target.id) {
-        plan.with(&mut tx, &about.site, id).await?;
+        let moves = together.iter().any(|other| other.id == *id);
+        plan.with(&mut tx, &about.site, id, moves).await?;
     }
     plan.set(&mut tx, &target, &doc, &about).await?;
     tx.commit().await.map_err(DbError::from)?;
@@ -129,8 +137,14 @@ struct Plan<'a> {
 
 impl Plan<'_> {
     /// Schedule a draft that goes out together with another, unless it is online
-    /// by then anyway.
-    async fn with(&self, conn: &mut SqliteConnection, site: &str, id: &str) -> Res<()> {
+    /// by then anyway. `moves` when both had the same moment before.
+    async fn with(
+        &self,
+        conn: &mut SqliteConnection,
+        site: &str,
+        id: &str,
+        moves: bool,
+    ) -> Res<()> {
         let unknown = || Fail::field("with", "Something to publish with it is gone.");
         let target = gesso_db::targets::find_in(conn, id)
             .await?
@@ -144,7 +158,7 @@ impl Plan<'_> {
         }
         let sooner = schedules::due_in(conn, &target).await?;
         if super::published_at(conn, &target).await.is_ok()
-            || sooner.is_some_and(|due_at| due_at <= self.due_at)
+            || sooner.is_some_and(|due_at| due_at <= self.due_at && !moves)
         {
             return Ok(());
         }
@@ -206,25 +220,35 @@ impl Plan<'_> {
     }
 }
 
+#[derive(Deserialize)]
+struct Cancel {
+    /// Also what was planned together with it.
+    #[serde(default)]
+    with: bool,
+}
+
 async fn cancel(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
     ClientIp(ip): ClientIp,
     Subject(target): Subject,
+    Query(Cancel { with }): Query<Cancel>,
 ) -> Res<StatusCode> {
     let user = require_publisher(user)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let (_, about) = Facts::draft(&mut tx, &target).await?;
-    let schedule = schedules::cancel_in(&mut tx, &target).await?;
-    notify::schedule_cancelled(
-        &mut tx,
-        &state,
-        &about,
-        schedule,
-        (&user.0.user_id, Some(&ip.to_string())),
-        "",
-    )
-    .await?;
+    let mut all = Vec::new();
+    if with {
+        for other in schedules::together_in(&mut tx, &target).await? {
+            all.extend(gesso_db::targets::find_in(&mut tx, &other.id).await?);
+        }
+    }
+    all.push(target);
+    let actor = (user.0.user_id.as_str(), Some(&*ip.to_string()));
+    for target in &all {
+        let (_, about) = Facts::draft(&mut tx, target).await?;
+        let schedule = schedules::cancel_in(&mut tx, target).await?;
+        notify::schedule_cancelled(&mut tx, &state, &about, schedule, actor, "").await?;
+    }
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     Ok(StatusCode::NO_CONTENT)

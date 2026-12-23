@@ -41,6 +41,60 @@ pub async fn due_in(conn: &mut SqliteConnection, target: &Target) -> Result<Opti
     Ok(due.fetch_optional(conn).await?)
 }
 
+/// Another draft with the same plan.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Together {
+    pub id: String,
+    pub title: String,
+}
+
+/// What the same person planned for the same moment on the same site. That is
+/// how drafts end up that were scheduled in one step.
+pub async fn together_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Vec<Together>, DbError> {
+    let Some(own) = targets::info_in(conn, target).await? else {
+        return Ok(Vec::new());
+    };
+    let same: Vec<Target> = sqlx::query_as::<_, (String, String)>(
+        "SELECT other.target_kind, other.target_id
+         FROM schedules own JOIN schedules other
+              ON other.due_at = own.due_at AND other.actor = own.actor
+              AND other.status = 'pending' AND other.target_id <> own.target_id
+         WHERE own.target_id = ? AND own.status = 'pending' ORDER BY other.rowid LIMIT 100",
+    )
+    .bind(&target.id)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(|(kind, id)| {
+        Ok(Target {
+            kind: kind.parse()?,
+            id,
+        })
+    })
+    .collect::<Result<_, DbError>>()?;
+    let mut out = Vec::new();
+    for Target { kind, id } in same {
+        let info = targets::info_in(
+            conn,
+            &Target {
+                kind,
+                id: id.clone(),
+            },
+        )
+        .await?;
+        if let Some(info) = info.filter(|info| !info.deleted && info.site_id == own.site_id) {
+            out.push(Together {
+                id,
+                title: info.title,
+            });
+        }
+    }
+    Ok(out)
+}
+
 /// Why the last schedule did not publish.
 pub async fn reason(pool: &SqlitePool, target: &Target) -> Result<Option<String>, DbError> {
     let reason: Option<Option<String>> =
