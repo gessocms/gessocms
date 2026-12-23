@@ -55,7 +55,7 @@ function Steps({ job }: { job: Job }) {
   </div>)}</dl>;
 }
 
-export function JobView({ id }: { id: string }) {
+export function JobView({ id, siteId }: { id: string; siteId: string }) {
   const [job, setJob] = useState<Job>();
   const [lost, lose] = useState('');
   const [error, fail] = useState('');
@@ -123,7 +123,7 @@ export function JobView({ id }: { id: string }) {
       </div>
     </section>}
     {state === 'review' && <Review job={job} started={setJob} />}
-    {(state === 'done' || state === 'undone' || (stopped && job.started_at !== null)) && <Outcome key={state} job={job} />}
+    {(state === 'done' || state === 'undone' || (stopped && job.started_at !== null)) && <Outcome key={state} job={job} siteId={siteId} changed={setJob} />}
     <div class="settings-actions import-end">
       {may.cancel && <Button disabled={busy} onClick={() => ask('cancel')}>Stop</Button>}
       {may.undo && can('delete') && <Button disabled={busy} onClick={() => ask('undo')}>Take this import back…</Button>}
@@ -134,7 +134,7 @@ export function JobView({ id }: { id: string }) {
       <p>What is done until now stays. You can go on later{state === 'undoing' ? '' : ', or take it back'}.</p>
     </Ask>}
     {asking === 'undo' && <Ask title="Take this import back?" yes="Take it back" danger busy={busy} act={() => void undo()} close={() => ask('')}>
-      <p>Everything this import made is deleted: collections, entries, pages, old addresses, and files nothing else uses. It is not moved to the trash. What was on the site before stays as it is.</p>
+      <p>Everything this import made is deleted: collections, entries, pages, the menu, old addresses, and files nothing else uses. It is not moved to the trash. What was on the site before is as it was.</p>
       <p>When somebody has worked with imported content since, nothing is deleted and you see what it is about.</p>
     </Ask>}
     {asking === 'delete' && <Ask title={job.started_at === null ? 'Throw this file away?' : 'Remove from this list?'} yes={job.started_at === null ? 'Throw away' : 'Remove'} danger busy={busy}

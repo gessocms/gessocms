@@ -5,12 +5,19 @@ import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, saveSite, type Site } from './liveApi';
 
 /** Asks for the public address where it is about to matter. */
-export function AddressPrompt({ siteId, owner, saved }: { siteId?: string; owner: boolean; saved: (site: Site) => void }) {
-  const [url, setUrl] = useState('');
+export function AddressPrompt({ siteId, owner, saved, suggested = '', note }: {
+  siteId?: string;
+  owner: boolean;
+  saved: (site: Site) => void;
+  /** An address that is likely the right one. */
+  suggested?: string;
+  note?: string;
+}) {
+  const [url, setUrl] = useState(suggested);
   const [busy, wait] = useState(false);
   const [doubted, doubt] = useState('');
   const errors = useFieldErrors();
-  useUnsaved(!!url.trim());
+  useUnsaved(url.trim() !== suggested);
   async function submit(e: Event) {
     e.preventDefault();
     if (!siteId || busy) return;
@@ -34,7 +41,7 @@ export function AddressPrompt({ siteId, owner, saved }: { siteId?: string; owner
     <strong>Where will visitors find this site?</strong>
     <p>Search engines and shared links need its public address. {owner
       ? 'Until you add it, Gesso leaves it out of your pages.'
-      : 'Ask an owner to add it in Settings.'}</p>
+      : 'Ask an owner to add it in Settings.'} {owner && note}</p>
     {owner && <div>
       <Input required aria-label="Public address" placeholder="https://www.example.com" autocomplete="url" inputMode="url"
         value={url} disabled={busy} onInput={e => setUrl(e.currentTarget.value)} {...errors.at('publicUrl')} />

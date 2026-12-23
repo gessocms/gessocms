@@ -47,6 +47,19 @@
 .import-made { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
 .import-made > li { display: block; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
 
+.import-next { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.import-next > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-4); padding: var(--space-4); }
+.import-next > li + li { border-top: 1px solid var(--line); }
+.import-next > li > div { flex: 1 1 260px; min-width: 0; display: grid; gap: var(--space-1); }
+.dashboard .import .import-next p { margin: 0; color: var(--muted); }
+.import-next > li > a { color: var(--ink); font-weight: var(--medium); }
+.import-next .address-prompt { flex: 1; margin: 0; padding: 0; background: none; }
+.import-behind ul { margin: 0; padding-left: 1.2em; display: grid; gap: var(--space-2); line-height: var(--leading-body); }
+.import-menu { display: grid; gap: var(--space-2); }
+.import-menu ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0 0 0 calc(16px + var(--space-3)); list-style: none; font-size: var(--text-ui); }
+.import-menu .is-below { color: var(--muted); }
+.import-menu > small { padding-left: calc(16px + var(--space-3)); }
+
 .import-collection .settings-row select { max-width: 100%; }
 .import .settings-card label.import-route { display: grid; gap: var(--space-2); justify-items: start; }
 .import-route > span { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); max-width: 100%; }

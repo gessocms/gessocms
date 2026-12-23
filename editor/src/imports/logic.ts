@@ -9,6 +9,7 @@ export const STEPS: Record<Step, string> = {
   collection: 'Collections',
   field: 'Fields',
   file: 'Pictures and files',
+  aside: 'Drafts that make room',
   item: 'Entries',
   link: 'References between entries',
   page: 'Pages',
@@ -16,6 +17,7 @@ export const STEPS: Record<Step, string> = {
   list: 'List pages',
   home: 'Start page',
   redirect: 'Old addresses',
+  look: 'Menu and header',
   front: 'Home page',
 };
 
@@ -23,6 +25,7 @@ export const ONE: Record<Step, string> = {
   collection: 'Collection',
   field: 'Field',
   file: 'File',
+  aside: 'Draft of this site',
   item: 'Entry',
   link: 'Reference',
   page: 'Page',
@@ -30,6 +33,7 @@ export const ONE: Record<Step, string> = {
   list: 'List page',
   home: 'Start page',
   redirect: 'Old address',
+  look: 'Menu',
   front: 'Home page',
 };
 
@@ -88,6 +92,53 @@ export function found(plan: Plan): string {
 
 export function listOf(parts: string[]): string {
   return parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+const FORMS = /contact-form|wpcf7|wpforms|gravityform|ninja[-_]form|formidable|forminator|fluentform|caldera|mc4wp|^feedback$/;
+
+/** What stays at the old site, in plain words. The details are further down. */
+export function staysBehind(plan: Plan, format: string | null): string[] {
+  const out: string[] = [];
+  const of = (kind: Note['kind']) => plan.notes.filter((note) => note.kind === kind);
+  const names = (list: Note[]) => {
+    const all = [...new Set(list.map((note) => note.name))];
+    return listOf(all.length > 4 ? [...all.slice(0, 3), `${all.length - 3} more`] : all);
+  };
+  const codes = [...of('shortcode'), ...of('block').filter((note) => note.name !== 'Elementor')];
+  const types = of('content_type').filter((note) => note.name !== 'trash');
+  if (plan.comments.total) out.push(`${count(plan.comments.total, 'comment')} by visitors. This site has no comments.`);
+  if ([...codes, ...types].some((note) => FORMS.test(note.name))) out.push('Forms, and what people sent with them. Build them again under Forms.');
+  if (types.some((note) => note.name.startsWith('shop_'))) out.push('Orders, coupons and other data of the shop.');
+  const plugins = codes.filter((note) => !FORMS.test(note.name));
+  if (plugins.length) out.push(`What plugins showed inside the text: ${names(plugins)}.`);
+  const fields = of('field').filter((note) => note.detail.startsWith('Pages have no'));
+  if (fields.length) out.push(`Custom fields of pages: ${names(fields)}. Those of entries come along.`);
+  for (const c of plan.collections) {
+    const lost = c.target === 'skip' ? [] : c.fields.filter((f) => f.target === 'skip' && f.filled);
+    if (lost.length) out.push(`Fields of ${c.name} that go nowhere here: ${listOf(lost.map((f) => f.name))}.`);
+  }
+  if (plan.files.unused) out.push(`${count(plan.files.unused, 'file')} of the old library that nothing shows.`);
+  if (format === 'WordPress') out.push('The theme, plugins and their settings, and the accounts of writers and readers.');
+  if (format === 'Ghost') out.push('The theme and its settings, members, newsletters and the accounts of writers.');
+  return out;
+}
+
+/** "Posts at /posts/ and Events on your page /events/" */
+export function listPages(plan: Plan): string {
+  return listOf(plan.lists.filter((list) => list.place !== 'taken').map((list) => {
+    const name = plan.collections.find((c) => c.source === list.collection)?.name ?? list.collection;
+    return `${name} ${typeof list.place === 'object' ? 'on your page' : 'at'} /${list.path}${list.path && '/'}`;
+  }));
+}
+
+/** The start of the old site, as a suggestion for the new one. Empty for what no visitor could open. */
+export function oldAddress(raw: string | null): string {
+  try {
+    const { protocol, hostname, origin } = new URL(raw ?? '');
+    return /^https?:$/.test(protocol) && /\.[a-z]{2,}$/.test(hostname) ? origin.replace(/^http:/, 'https:') : '';
+  } catch {
+    return '';
+  }
 }
 
 /** Where a collection goes, as the value of a menu. */
@@ -207,5 +258,6 @@ export function results(job: Pick<Job, 'progress'>): string[] {
   say('page', 'page');
   say('file', 'file');
   say('redirect', 'old address leads to its new page', 'old addresses lead to their new pages');
+  if (of('look')?.done) lines.push('The menu of the site, in its header');
   return lines;
 }

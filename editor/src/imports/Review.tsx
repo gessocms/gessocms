@@ -4,7 +4,7 @@ import { messageOf } from '../api/request';
 import { Button, Input, Select, Table } from '../ui/controls';
 import { choose, getPlan, runJob, type Choices, type Job, type Plan, type PlannedCollection, type Sample } from './api';
 import {
-  count, fieldTargetOf, found, kindOf, listOf, targetOf, toggled, withCollection, withField,
+  count, fieldTargetOf, found, kindOf, listOf, listPages, staysBehind, targetOf, toggled, withCollection, withField,
 } from './logic';
 import { Differences, Fold, More } from './parts';
 
@@ -30,7 +30,7 @@ function Radios<T extends string>({ name, legend, value, change, options }: {
   </fieldset>;
 }
 
-const FATE: Record<string, string> = { rename: 'gets a free address', reuse: 'is here already', skip: 'left out' };
+const FATE: Record<string, string> = { rename: 'gets a free address', reuse: 'is here already', known: 'is here already', skip: 'left out' };
 
 const Samples = ({ list, total }: { list: Sample[]; total: number }) => <>
   <ul class="import-list">{list.map((one, i) => <li key={i}>
@@ -50,7 +50,7 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
     count(counts.total, 'entry', 'entries'),
     counts.public && `${counts.public.toLocaleString()} public`,
     counts.renamed && `${counts.renamed.toLocaleString()} with a new address`,
-    counts.reused && `${counts.reused.toLocaleString()} here already`,
+    counts.reused + counts.known > 0 && `${(counts.reused + counts.known).toLocaleString()} here already`,
     counts.skipped && target !== 'skip' && `${counts.skipped.toLocaleString()} left out`,
   ].filter(Boolean).join(' · ');
   const id = 'import-' + c.source;
@@ -106,6 +106,24 @@ function WhatGoesLive({ plan, choices, change }: { plan: Plan; choices: Choices;
     ['as_before', 'Publish what was public', `${count(n, 'entry or page goes', 'entries and pages go')} online when the import is done. Drafts and private ones stay drafts.`],
     ['drafts', 'Bring everything in as drafts', 'Nothing changes for visitors. You publish when you have looked at it.'],
   ]} />;
+}
+
+/** The menu the site gets, with what is around it. */
+function MenuChoice({ menu, on, change }: { menu: Plan['menu']; on: boolean; change: (on: boolean) => void }) {
+  if (!menu.links.length || (!menu.is_first && !menu.name)) return null;
+  if (!menu.can) {
+    return <p>{menu.reason === 'approval'
+      ? 'This site asks for approval, so the import does not touch its menu. You find the links of the old one in the report.'
+      : 'You may not change the menu of this site, so it stays as it is. You find the links of the old one in the report.'}</p>;
+  }
+  const old = menu.name ? `the menu of the old site, “${menu.name}”` : 'a menu that leads to what is imported';
+  return <div class="import-menu">
+    <Check on={on} change={change}>{menu.is_first
+      ? `Set up a header with ${old}, a footer, and colours that go with them.`
+      : `Replace the menu of this site with ${old}. The colours stay.`}</Check>
+    {on && <ul aria-label="Links of the menu">{menu.links.map((link, i) => <li key={i} class={link.depth ? 'is-below' : ''}>{link.label}</li>)}</ul>}
+    {on && menu.left_out.length > 0 && <small>{listOf(menu.left_out.slice(0, 8))} {menu.left_out.length === 1 ? 'leads' : 'lead'} nowhere on this site, so {menu.left_out.length === 1 ? 'it is' : 'they are'} left out.</small>}
+  </div>;
 }
 
 export function Review({ job, started }: { job: Job; started: (job: Job) => void }) {
@@ -171,28 +189,46 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
     return error ? <p role="alert">{error} <Button onClick={() => again((n) => n + 1)}>Try again</Button></p>
       : <p role="status">Working out what will be made…</p>;
   }
-  const { pages, files, people, conflicts, redirects } = plan;
+  const { pages, files, people, conflicts, redirects, known, aside } = plan;
   const { layouts } = choices;
   const differences = plan.notes.length + plan.links.broken + plan.lost.total + plan.comments.total + plan.menus.length;
   const listed = plan.collections.filter((c) => c.route && targetOf(c) === 'new');
   const hosts = files.hosts.filter((h) => h.name);
+  const behind = staysBehind(plan, job.format);
+  const lists = listPages(plan);
   return <>
     <section class="import-found">
       <h2>{plan.site.title ? `What is in “${plan.site.title}”` : 'What is in this file'}</h2>
       <p>{found(plan)}. Nothing has changed on your site yet.</p>
     </section>
+    {known && <section class="settings-section">
+      <h2>Here already</h2>
+      <p>{count(known.entries, 'entry or page', 'entries and pages')} of this export came in with the import of {new Date(known.at).toLocaleDateString(undefined, { dateStyle: 'long' })}.</p>
+      <Radios name="import-known" legend="Here already" value={choices.known} change={(next) => void change({ ...choices, known: next })} options={[
+        ['skip', 'Leave them out', 'Also those that were changed here since. Only what is new comes in.'],
+        ['copy', 'Import them once more', 'As copies, with addresses that are free.'],
+      ]} />
+    </section>}
+    {behind.length > 0 && <section class="settings-card import-behind">
+      <h2>What stays at the old site</h2>
+      <ul>{behind.map((line) => <li key={line}>{line}</li>)}</ul>
+    </section>}
     <section class="settings-section">
       <h2>What visitors see</h2>
       <WhatGoesLive plan={plan} choices={choices} change={change} />
+      {plan.scheduled > 0 && plan.publish.allowed && choices.publish === 'as_before' && <Check on={choices.schedule} change={(schedule) => void change({ ...choices, schedule })}>
+        Publish {count(plan.scheduled, 'entry', 'entries')} later, on the day that was planned at the old site.
+      </Check>}
       {plan.can_start && plan.site_front !== null && <Check on={choices.start_page} change={(start_page) => void change({ ...choices, start_page })}>
         {plan.home !== null || choices.start_page ? 'Use the start page of the import as the home page.' : 'Make the import the home page.'} {plan.site_front ? `“${plan.site_front}”` : 'The one you have'} stays, under another address.
       </Check>}
+      <MenuChoice menu={plan.menu} on={choices.menu} change={(menu) => void change({ ...choices, menu })} />
     </section>
     {plan.collections.length > 0 && <section class="settings-section">
       <h2>Collections</h2>
       {plan.collections.map((c) => <Collection key={c.source} of={c} plan={plan} choices={choices} change={change} />)}
       {(listed.length > 0 || !layouts) && <Check on={layouts} change={(on) => void change({ ...choices, layouts: on })}>
-        Make a layout for the page of an entry, and a page that lists them{listed.length > 0 && layouts ? `: ${listOf(listed.map((c) => `/${c.route}/`))}` : ''}. You can design them afterwards.
+        Make a layout for the page of each entry{lists ? `, and lists of ${lists}` : layouts ? '' : ', and pages that list them'}. You can design them afterwards.
       </Check>}
     </section>}
     {pages.counts.total > 0 && <section class="settings-section">
@@ -200,13 +236,14 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       <Check on={choices.pages} change={(on) => void change({ ...choices, pages: on })}>Import {count(pages.counts.total, 'page')}</Check>
       {choices.pages && <Fold title="Pages and their addresses"><Samples list={pages.list} total={pages.counts.total} /></Fold>}
     </section>}
-    {(conflicts.total > 0 || choices.on_conflict === 'skip') && <section class="settings-section">
+    {(conflicts.total > 0 || aside.total > 0 || choices.on_conflict === 'skip') && <section class="settings-section">
       <h2>Addresses in use</h2>
-      <p>{count(conflicts.total, 'address', 'addresses')} of the import {conflicts.total === 1 ? 'is' : 'are'} taken already.</p>
-      <Radios name="import-conflict" legend="Addresses in use" value={choices.on_conflict} change={(on_conflict) => void change({ ...choices, on_conflict })} options={[
-        ['rename', 'Import them under a free address', 'Their old addresses lead there.'],
-        ['skip', 'Leave them out', 'What is on your site stays, and answers at the old address.'],
-      ]} />
+      {aside.total > 0 && <p>{count(aside.total, 'draft', 'drafts')} of this site that nobody has seen yet {aside.total === 1 ? 'makes' : 'make'} room for what was public at the same address: {listOf([...aside.list.slice(0, 5).map((path) => `/${path}/`), ...(aside.total > 5 ? [`${aside.total - 5} more`] : [])])}. {aside.total === 1 ? 'It gets' : 'They get'} another address.</p>}
+      {conflicts.total > 0 && <p>{count(conflicts.total, 'address', 'addresses')} of the import {conflicts.total === 1 ? 'is' : 'are'} taken already.</p>}
+      {(conflicts.total > 0 || choices.on_conflict === 'skip') && <Radios name="import-conflict" legend="Addresses in use" value={choices.on_conflict} change={(on_conflict) => void change({ ...choices, on_conflict })} options={[
+        ['rename', 'Import them under a free address', 'The old addresses go on showing what is on your site.'],
+        ['skip', 'Leave them out', 'Only what has an address of its own comes in.'],
+      ]} />}
       {conflicts.total > 0 && <Fold title="Which ones">
         <ul class="import-list">{conflicts.list.map((c, i) => <li key={i}>
           <span>{c.origin.title || 'Untitled'}</span><small>{c.wanted} {c.given === null ? 'is left out' : `becomes ${c.given}`}</small>

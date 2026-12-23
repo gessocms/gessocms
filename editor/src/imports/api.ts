@@ -5,7 +5,8 @@ import { isRecord } from '../state/guards';
 
 export type State = 'reading' | 'review' | 'running' | 'cancelled' | 'failed' | 'done' | 'undoing' | 'undone';
 export type Step =
-  | 'collection' | 'field' | 'file' | 'item' | 'link' | 'page' | 'template' | 'list' | 'home' | 'redirect' | 'front';
+  | 'collection' | 'field' | 'file' | 'aside' | 'item' | 'link' | 'page' | 'template' | 'list' | 'home' | 'redirect'
+  | 'look' | 'front';
 export type Outcome = 'pending' | 'done' | 'reused' | 'skipped' | 'failed' | 'undone';
 
 export type Progress = Record<Outcome, number> & { step: Step; total: number; to_publish: number; published: number };
@@ -26,9 +27,22 @@ export interface JobRow {
   finished_at: number | null;
 }
 
+/** What may still be left to do after an import. */
+export interface Next {
+  needs_address: boolean;
+  /** Were public at the old site, and are drafts here. */
+  drafts: number;
+  needs_approval: boolean;
+  /** Go online on the day the old site had for them. */
+  planned: number;
+  has_menu: boolean;
+}
+
 export interface Job extends JobRow {
   progress: Progress[];
-  can: Record<'run' | 'cancel' | 'resume' | 'skip_missing' | 'undo' | 'delete', boolean>;
+  can: Record<'run' | 'cancel' | 'resume' | 'skip_missing' | 'fetch_again' | 'publish' | 'undo' | 'delete', boolean>;
+  /** Once it is done. */
+  next?: Next;
 }
 
 export type CollectionChoice = 'skip' | { existing: string } | { new: { route: string } };
@@ -38,6 +52,10 @@ export interface Choices {
   collections: Record<string, CollectionChoice>;
   fields: Record<string, Record<string, FieldChoice>>;
   on_conflict: 'rename' | 'skip';
+  /** What an earlier import brought in. */
+  known: 'skip' | 'copy';
+  menu: boolean;
+  schedule: boolean;
   pages: boolean;
   redirects: boolean;
   layouts: boolean;
@@ -47,7 +65,7 @@ export interface Choices {
   people: Record<string, string>;
 }
 
-export interface Totals { total: number; public: number; renamed: number; reused: number; skipped: number }
+export interface Totals { total: number; public: number; renamed: number; reused: number; known: number; skipped: number }
 export interface Sample { title: string; address: string | null; status: string; action: string }
 export interface Listed<T> { total: number; list: T[] }
 
@@ -82,6 +100,8 @@ export type NoteKind = 'shortcode' | 'block' | 'element' | 'style' | 'embed' | '
   | 'address' | 'media' | 'comments' | 'reference' | 'file';
 export interface Note { kind: NoteKind; name: string; detail: string; count: number; items: Place[] }
 export interface Menu { name: string; items: { label: string; href: string; depth: number }[] }
+export interface SiteMenu { name: string | null; links: { label: string; href: string; depth: number }[]; left_out: string[] }
+export interface PlannedList { collection: string; path: string; place: 'new' | 'taken' | { page: string } }
 export interface Lost { address: string; reason: string; to: string }
 export interface Comments { total: number; approved: number }
 
@@ -92,6 +112,7 @@ export interface Plan {
   collections: PlannedCollection[];
   site_collections: SiteCollection[];
   pages: { counts: Totals; list: Sample[] };
+  lists: PlannedList[];
   /** Path of a new start page with the newest posts. */
   home: string | null;
   /** Whether it has a start page for this site, or could make one. */
@@ -107,6 +128,12 @@ export interface Plan {
   people: { slug: string; name: string; items: number }[];
   members: { id: string; name: string }[];
   menus: Menu[];
+  menu: SiteMenu & { can: boolean; reason: 'permission' | 'approval' | null; is_first: boolean };
+  known: { entries: number; at: number } | null;
+  /** Addresses of drafts of the site that move. */
+  aside: Listed<string>;
+  /** Entries that wait for their day. */
+  scheduled: number;
   comments: Comments;
   notes: Note[];
   publish: { allowed: boolean; reason: 'permission' | 'approval' | null };
@@ -115,11 +142,14 @@ export interface Plan {
 
 export interface Report {
   site: string;
+  site_url: string | null;
   drafts_because: 'permission' | 'approval' | 'choice' | null;
   notes: Note[];
   lost: Lost[];
   links: { updated: number; broken: number; list: { href: string; place: Place }[] };
   comments: Comments;
+  menu: SiteMenu | null;
+  /** Menus of the old site that are not in use here. */
   menus: Menu[];
   unused_files: number;
 }
@@ -170,6 +200,10 @@ export const runJob = (id: string) => request<Job>(of(id) + '/run', { method: 'P
 export const cancelJob = (id: string) => request<Job>(of(id) + '/cancel', { method: 'POST' });
 export const resumeJob = (id: string, skip_missing = false) =>
   request<Job>(of(id) + '/resume', { method: 'POST', body: { skip_missing } });
+/** Ask the old site once more for the files that failed. */
+export const fetchAgain = (id: string) => request<Job>(of(id) + '/files', { method: 'POST' });
+/** Put online what was public at the old site. */
+export const publishRest = (id: string) => request<Job>(of(id) + '/publish', { method: 'POST' });
 
 /** People have worked with what the import made, so it stays. */
 export class UndoBlocked extends Error {

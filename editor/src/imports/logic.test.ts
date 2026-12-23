@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Choices, Job, Outcome, Progress, Step } from './api';
-import { fieldTargetOf, linkTo, listOf, nameOf, overall, results, stateOf, targetOf, toggled, withCollection, withField } from './logic';
+import type { Choices, Job, Outcome, Plan, Progress, Step } from './api';
+import {
+  fieldTargetOf, linkTo, listOf, listPages, nameOf, oldAddress, overall, results, stateOf, staysBehind, targetOf, toggled, withCollection,
+  withField,
+} from './logic';
 
 const step = (name: Step, part: Partial<Record<Outcome, number>>, live: { to_publish?: number; published?: number } = {}): Progress => {
   const counts = { pending: 0, done: 0, reused: 0, skipped: 0, failed: 0, undone: 0, ...part };
@@ -9,7 +12,7 @@ const step = (name: Step, part: Partial<Record<Outcome, number>>, live: { to_pub
 const job = (state: Job['state'], progress: Progress[]) => ({ state, progress });
 const choices: Choices = {
   collections: {}, fields: { posts: { body: 'skip' } }, on_conflict: 'rename', pages: true, redirects: true, layouts: true,
-  start_page: false, publish: 'as_before', skip_hosts: [], people: {},
+  start_page: false, known: 'skip', menu: true, schedule: true, publish: 'as_before', skip_hosts: [], people: {},
 };
 
 describe('how far an import is', () => {
@@ -48,6 +51,55 @@ it('says what an import came to', () => {
   ]);
   expect(results({ progress: [step('collection', { reused: 6 }), step('file', { reused: 1 })] }))
     .toEqual(['6 collections, here already', '1 file, here already']);
+});
+
+describe('what a plan says in words', () => {
+  const plan = {
+    comments: { total: 0, approved: 0 }, notes: [], collections: [], files: { total: 0, download: 0, unused: 0, hosts: [] }, lists: [],
+  } as unknown as Plan;
+  const note = (kind: string, name: string, detail = '') => ({ kind, name, detail, count: 1, items: [] });
+
+  it('names what stays at the old site', () => {
+    expect(staysBehind(plan, 'CSV')).toEqual([]);
+    const all = {
+      ...plan,
+      comments: { total: 12, approved: 10 },
+      notes: [
+        note('shortcode', 'contact-form-7'), note('content_type', 'wpcf7_contact_form'), note('shortcode', 'rev_slider'),
+        note('content_type', 'shop_order'), note('field', 'mood', 'Pages have no custom fields. The value stays in the export file.'),
+        note('visibility', 'private'), note('block', 'Elementor'),
+      ],
+      collections: [{ source: 'posts', name: 'Posts', target: { existing: 'posts' }, fields: [
+        { name: 'Price', target: 'skip', filled: 3 }, { name: 'Empty', target: 'skip', filled: 0 },
+      ] }],
+    } as unknown as Plan;
+    expect(staysBehind(all, 'WordPress')).toEqual([
+      '12 comments by visitors. This site has no comments.',
+      'Forms, and what people sent with them. Build them again under Forms.',
+      'Orders, coupons and other data of the shop.',
+      'What plugins showed inside the text: rev_slider.',
+      'Custom fields of pages: mood. Those of entries come along.',
+      'Fields of Posts that go nowhere here: Price.',
+      'The theme, plugins and their settings, and the accounts of writers and readers.',
+    ]);
+  });
+
+  it('names only the lists that are made', () => {
+    const collections = [{ source: 'posts', name: 'Posts' }, { source: 'events', name: 'Events' }, { source: 'tags', name: 'Tags' }];
+    const lists = [
+      { collection: 'posts', path: 'posts', place: 'new' }, { collection: 'events', path: 'dates', place: { page: 'dates' } },
+      { collection: 'tags', path: 'tags', place: 'taken' },
+    ];
+    expect(listPages({ ...plan, collections, lists } as unknown as Plan)).toBe('Posts at /posts/ and Events on your page /dates/');
+    expect(listPages(plan)).toBe('');
+  });
+});
+
+it('suggests the address of the old site when visitors could open it', () => {
+  expect(oldAddress('http://www.marsh.example/blog/')).toBe('https://www.marsh.example');
+  for (const raw of [null, '', 'marsh.example', 'http://localhost:8080', 'http://127.0.0.1:4963', 'ftp://marsh.example']) {
+    expect(oldAddress(raw)).toBe('');
+  }
 });
 
 it('names remarks in words', () => {

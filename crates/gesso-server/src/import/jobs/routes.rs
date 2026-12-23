@@ -428,12 +428,15 @@ struct Next {
     /// Were public at the old site, and are drafts here.
     drafts: i64,
     needs_approval: bool,
+    /// Go online on the day the old site had for them.
+    planned: i64,
     /// The site has a menu, from the import or from somebody.
     has_menu: bool,
 }
 
 async fn next_steps(state: &AppState, job: &Job) -> Res<Next> {
     let drafts = imports::unpublished(&state.pool, &job.id).await?;
+    let planned = imports::planned(&state.pool, &job.id).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let site = gesso_db::sites::get_in(&mut conn, &job.site_id)
         .await?
@@ -443,6 +446,7 @@ async fn next_steps(state: &AppState, job: &Job) -> Res<Next> {
     Ok(Next {
         needs_address: crate::publish::public_url(&site, None, default).is_empty(),
         drafts,
+        planned,
         needs_approval: approvals::required(&mut conn, &job.site_id).await?,
         has_menu: !look.links().is_empty(),
     })

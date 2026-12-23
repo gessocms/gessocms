@@ -531,6 +531,18 @@ pub async fn unpublished(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
     .await?)
 }
 
+/// How many entries and pages go online on a day that is still to come.
+pub async fn planned(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM schedules s JOIN import_entries e ON e.target_id = s.target_id
+         WHERE s.status = 'pending' AND e.job_id = ? AND e.step IN ('item', 'page')
+             AND e.state = 'done'",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await?)
+}
+
 /// Ask for everything of [`unpublished`] to go online, with the pages around
 /// it. Returns how many there are.
 pub async fn publish_again_in(conn: &mut SqliteConnection, id: &str) -> Result<u64, DbError> {
