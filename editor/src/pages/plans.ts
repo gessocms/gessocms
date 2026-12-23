@@ -21,8 +21,6 @@ export async function keepTime(kind: 'page' | 'item', id: string, plan: Plan): P
 /** A moment as an input for local time takes it. */
 export function localInput(at: string): string {
   const time = new Date(at);
-  if (Number.isNaN(time.getTime())) return '';
-  const two = (n: number) => String(n).padStart(2, '0');
-  const day = [String(time.getFullYear()).padStart(4, '0'), two(time.getMonth() + 1), two(time.getDate())].join('-');
-  return `${day}T${two(time.getHours())}:${two(time.getMinutes())}`;
+  time.setMinutes(time.getMinutes() - time.getTimezoneOffset());
+  return Number.isNaN(time.getTime()) ? '' : time.toISOString().slice(0, 16);
 }

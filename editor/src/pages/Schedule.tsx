@@ -114,8 +114,8 @@ export function Schedule({
         >
           <summary>{pending ? 'Manage schedule' : stopped ? 'Choose another time' : 'Schedule publishing'}</summary>
           <p>
-            The draft goes live as it is then. An edit stops the schedule when somebody has to approve it, or when a person
-            who cannot publish makes it. Keep Gesso running to publish on time.
+            The draft goes live as it is then. An edit that somebody has to approve stops the schedule. Keep Gesso running
+            to publish on time.
           </p>
           <label>
             Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}
