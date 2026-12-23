@@ -6,7 +6,7 @@ const sources = import.meta.glob<string>('../{auth,media,pages,panels/ai}/**/*.t
   query: '?raw', import: 'default', eager: true,
 });
 /** Parts of Appearance.tsx, which keeps their input and asks. */
-const PARTS = ['../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
+const PARTS = ['../pages/Goal.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
 /** Controls whose every change is applied or saved at once, or only narrows a list. */
 const NOTHING_TO_LOSE = [
   '../auth/RecoveryKey.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx', '../pages/Library.tsx',

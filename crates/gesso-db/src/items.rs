@@ -1103,7 +1103,7 @@ pub(crate) mod tests {
         let mut title = field("title", FieldType::Text, json!({}));
         title.required = true;
         let posts = posts(vec![title]).await;
-        let user = crate::new_id();
+        let user = gesso_core::content::new_id();
         sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, 'U', 'owner', 0)")
             .bind(&user)
             .execute(&posts.pool)
