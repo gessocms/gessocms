@@ -261,10 +261,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     const names = unseen.map(({ title }) => `“${title}”`).join(' and ');
     const hint = !unseen.length ? '' : unseen.length > 2 ? ` ${unseen.length} things it names are drafts, so visitors do not see them yet.`
       : ` Visitors do not see ${names} until you publish ${unseen.length > 1 ? 'them' : 'it'} too.`;
+    // Said once per item, and only when nothing else is to do.
+    const homeless = !before && !list && !unseen.length && site && !site.url && path;
     announce({
-      text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`) + hint,
+      text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`) + hint
+        + (homeless ? ' Feeds and search engines need the public address of the site first.' : ''),
       link: href ? { label: 'View it', href } : undefined,
-      action: list ? { label: 'Add the list to the menu', run: () => go('?tab=Navigation') } : unseen.length ? { label: unseen.length > 1 ? 'Publish these too' : 'Publish it too', run: () => void rest(unseen.map(({ id }) => id)) } : undefined,
+      action: list ? { label: 'Add the list to the menu', run: () => go('?tab=Navigation') } : unseen.length ? { label: unseen.length > 1 ? 'Publish these too' : 'Publish it too', run: () => void rest(unseen.map(({ id }) => id)) }
+        : homeless && can('manageSettings') ? { label: 'Add the address', run: () => go('?tab=Site%20settings') } : undefined,
     });
   }
   /** Drafts that this item names, after it went live without them. */

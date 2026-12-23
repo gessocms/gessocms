@@ -3,7 +3,7 @@ title = "Editor"
 description = "The canvas, Design and Pages tabs, new pages, publish, versions, and media."
 +++
 
-Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashboard plus the visual editor. This page is the editor itself: canvas, layers, Design, Content, versions, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
+Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashboard plus the visual editor. This page is the editor itself: canvas, layers, Design, Pages, versions, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
 
 Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter to finish, or Escape to go back to the text you started with. On a phone, choose **Page content** to use the same fields in a list.
 

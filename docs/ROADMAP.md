@@ -37,7 +37,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 
 - Canvas that shows the real page; click to select.
 - Design tab: spacing, type, color, layout.
-- Content tab: collections as rows.
+- Pages tab: pages, and collections as rows.
 - Layers panel.
 - Undo/redo and saved versions.
 

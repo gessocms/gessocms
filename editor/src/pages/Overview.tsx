@@ -111,7 +111,7 @@ function Content({ collections, select }: { collections: Collection[]; select: (
 }
 
 export function Overview({ select, name, siteId }: { select: (tab: string) => void; name: string; siteId: string }) {
-  const [data, setData] = useState<{ events: Change[]; drafts: Draft[]; summary: Summary; collections: Collection[] }>();
+  const [data, setData] = useState<{ events: Change[]; drafts: Draft[]; summary: Summary; collections: Collection[]; homeless: boolean }>();
   const [recent, showRecent] = useState(true);
   const [error, fail] = useState(false);
   useEffect(() => {
@@ -124,8 +124,9 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
       read<Summary>('summary', signal),
       siteId ? read<{ collections: Collection[] }>('collections', signal, site) : { collections: [] },
       siteId ? read<{ items: Found[] }>('find?q=&limit=50', signal, site) : { items: [] },
-    ]).then(([activity, drafts, summary, { collections }, { items }]) => {
-      setData({ events: activity.events.slice(0, 6), drafts: draftsOf(drafts.pages, items, collections), summary, collections });
+      can('manageSettings') ? read<{ sites: { effectiveUrl: string | null }[] }>('sites', signal, '') : { sites: [] },
+    ]).then(([activity, drafts, summary, { collections }, { items }, { sites }]) => {
+      setData({ events: activity.events.slice(0, 6), drafts: draftsOf(drafts.pages, items, collections), summary, collections, homeless: sites[0]?.effectiveUrl === null });
     }).catch(() => { if (!signal.aborted) fail(true); });
     return () => controller.abort();
   }, [siteId]);
@@ -163,6 +164,7 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
         </section>
         <section class="overview-card site-overview">
           <header><h2>Site overview</h2><button onClick={() => select('Pages')}>Pages ↗</button></header>
+          {data.homeless && counts.total > counts.draft && <p>Search engines, feeds and shared links need the public address of this site. <button onClick={() => select('Site settings')}>Add it</button></p>}
           <div class="overview-muted">Total pages</div>
           <strong class="overview-count">{counts.total}</strong>
           <progress aria-label="Published pages including pending changes" value={counts.total-counts.draft} max={counts.total || 1} />

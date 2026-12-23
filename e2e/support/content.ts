@@ -96,7 +96,11 @@ export function firstPost(browser: Browser, bin: string) {
     await visitor.getByRole('link', { name: 'Ada Smith' }).click();
     const found = await visitor.getByRole('link', { name: 'Crème brûlée at home' }).count();
     await editor.reload();
-    await titleOf(editor).waitFor();
+    const again = await titleOf(editor).inputValue();
+    // The site is live, but feeds and search engines cannot use it yet.
+    await editor.goto(`${base}/editor/`);
+    await editor.locator('.site-overview').getByRole('button', { name: 'Add it' }).click();
+    await editor.getByLabel('Public address').waitFor();
     return {
       made,
       slug: written.slug,
@@ -105,7 +109,7 @@ export function firstPost(browser: Browser, bin: string) {
       author: typeof live.data.author,
       together,
       found,
-      again: await titleOf(editor).inputValue(),
+      again,
     };
   });
 }
@@ -296,7 +300,7 @@ export function picturesAndDate(browser: Browser, bin: string) {
     const next = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data: { name: 'Ash stool', price: 90 } });
     await open(editor, base, next.id);
     await button(editor, 'Publish').click();
-    await notice(editor, '“Ash stool” is published');
+    await notice(editor, '“Ash stool” is published. Feeds and search engines need the public address');
 
     await visitor.goto(`${base}/products/`);
     const listed = visitor.getByRole('link', { name: /Oak chair|Ash stool/ });

@@ -34,7 +34,7 @@ Gesso is the white primer that painters lay on a canvas in many thin coats befor
 
 Choose **New page**, give it a title and path, then pick **Blank**, **Article**, or **Landing**. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
 
-**Overview** shows recent page activity, the latest drafts across the workspace and page counts by publishing status. Select an activity or draft to open its page. Use **Search pages** or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
+**Overview** shows recent page activity, the latest drafts across the workspace and page counts by publishing status. Once something is published, it also reminds you as long as the site has no public address, which feeds and search engines need. Select an activity or draft to open its page. Use **Search pages** or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
 
 Owners and editors can enter a prompt in **Ask Gesso** and select a page. Review the prompt in the AI panel, configure a provider if needed, then choose **Send**. Selecting a page alone never sends the prompt to a provider.
 
