@@ -6,6 +6,8 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import type { SiteTools } from './Library';
 import { can } from '../state/role';
+import { collectionsChanged } from '../collections/api';
+import { follow } from '../ui/route';
 import { SETTINGS_TABS } from './settingsTabs';
 
 type Props = SiteTools & {
@@ -19,23 +21,22 @@ const layouts: Product[] = [
   { id: 'article', name: 'Article', detail: 'A starting point for long-form writing', layout: true },
 ];
 
-function KitForm({ site, select, kit }: Props & { kit: Product }) {
+function KitForm({ site, kit }: Props & { kit: Product }) {
   const [name, setName] = useState(kit.name);
   const [busy, wait] = useState(false);
   const errors = useFieldErrors({ slug: 'name' });
-  const [saved, save] = useState('');
+  const [saved, save] = useState<{ id: string; name: string }>();
   useUnsaved(!saved && name.trim() !== kit.name);
   const submit = async (event: Event) => {
     event.preventDefault();
     if (busy || !name.trim()) return;
     wait(true);
     errors.clear();
-    save('');
     try {
-      await request('/sites/' + encodeURIComponent(site.id) + '/collections', {
+      save(await request('/sites/' + encodeURIComponent(site.id) + '/collections', {
         method: 'POST', body: { name: name.trim(), kit: kit.id, related: true },
-      });
-      save(name.trim() + ' installed.');
+      }));
+      collectionsChanged();
     } catch (cause) {
       errors.fail(!(cause instanceof RequestError) ? new Error('Connection interrupted. Check your changes before retrying.')
         : cause.status === 409 ? fieldProblem('name', 'That collection already exists. Choose a different name.')
@@ -52,7 +53,7 @@ function KitForm({ site, select, kit }: Props & { kit: Product }) {
       <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Install kit'}</Button>
     </>}
     {errors.rest()}
-    {saved && <p role="status">{saved} <Button variant="ghost" onClick={() => select('Collections')}>View collections →</Button></p>}
+    {saved && <p role="status">{saved.name} installed. <a class="g-button g-button--ghost" href={'?collection=' + encodeURIComponent(saved.id)} onClick={follow}>Open {saved.name} →</a></p>}
   </form>;
 }
 

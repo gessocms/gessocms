@@ -179,14 +179,16 @@ struct CreateCollection {
     singular_name: String,
     #[serde(default)]
     description: String,
-    route: Option<String>,
+    /// Left out, the kit decides. `null` is a collection without pages.
+    #[serde(default, deserialize_with = "sent")]
+    route: Option<Option<String>>,
 }
 
 impl WireBody for CreateCollection {
     const MAX_BYTES: usize = 8 * 1024;
     fn validate(&self) -> Res<()> {
         check_name(&self.name)?;
-        check_route(self.route.as_deref())?;
+        check_route(self.route.as_ref().and_then(Option::as_deref))?;
         if let Some(slug) = &self.slug {
             validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
         }
@@ -249,7 +251,7 @@ async fn create_collection(
         slug,
         singular_name: body.singular_name.trim().to_owned(),
         description: body.description.trim().to_owned(),
-        route: body.route,
+        route: body.route.clone().flatten(),
         title_field: Some("title".into()),
         ..Collection::default()
     };
@@ -262,13 +264,20 @@ async fn create_collection(
                 true => kit.related_in(&mut tx, site).await?,
                 false => Vec::new(),
             };
-            (kit.fields_in(&mut tx, site, &id).await?, related)
+            let fields = kit.fields_in(&mut tx, site, &id).await?;
+            if body.route.is_none() {
+                collection.route.clone_from(&kit.route);
+            }
+            (fields, related)
         }
         None => (simple_fields(kit, &id)?, Vec::new()),
     };
-    collections::create_with_fields_in(&mut tx, &collection, &fields)
-        .await
-        .map_err(slug_taken)?;
+    // Only an address that nobody asked for gives way to another.
+    match body.route {
+        None => kits::create_in(&mut tx, &mut collection, &fields).await,
+        Some(_) => collections::create_with_fields_in(&mut tx, &collection, &fields).await,
+    }
+    .map_err(slug_taken)?;
     let body = body_of(&mut tx, &collection.id).await?;
     let ip = ip.to_string();
     for id in related.iter().chain([&collection.id]) {

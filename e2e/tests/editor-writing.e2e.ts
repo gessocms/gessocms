@@ -10,15 +10,17 @@ test('write an article with the keyboard, add a picture, save it and find it aga
 
   await page.getByRole('button', { name: 'Collections', exact: true }).click();
   await page.getByRole('button', { name: 'New collection', exact: true }).click();
-  await page.getByLabel('Collection name').fill(slug);
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await page.getByRole('button', { name: 'New field', exact: true }).click();
+  await page.getByRole('button', { name: /^Your own/ }).click();
+  await page.getByLabel('Name', { exact: true }).fill(slug);
+  await page.getByRole('button', { name: 'Create collection', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a field', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Article text/ }).click();
   await page.getByLabel('Name', { exact: true }).fill('Body');
-  await page.getByLabel('Type').selectOption('richtext');
   await page.getByRole('button', { name: 'Add field', exact: true }).click();
-  await page.getByRole('button', { name: 'Edit Body' }).waitFor();
-  await page.getByRole('button', { name: 'New item', exact: true }).click();
-  await page.getByLabel('Title', { exact: true }).fill(slug);
+  await page.locator('.field-open', { hasText: 'Body' }).waitFor();
+  await page.locator('.collections').getByRole('link', { name: slug }).first().click();
+  await page.locator('.list-empty .g-button--primary').click();
+  await page.locator('.item-title textarea').fill(slug);
 
   const text = page.getByRole('textbox', { name: 'Body' });
   await text.click();
@@ -48,17 +50,18 @@ test('write an article with the keyboard, add a picture, save it and find it aga
   await page.getByRole('dialog', { name: 'Writing: Body' }).waitFor();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
 
-  const answer = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/items'));
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
-  const saved = ((await (await answer).json()) as { data: { body: string } }).data.body;
+  // Nothing to press: what was typed is on the server a moment later.
+  await page.locator('.save-state').getByText('Saved', { exact: true }).waitFor();
+  const id = new URL(page.url()).searchParams.get('item');
+  const saved = (await page.evaluate(async (id) => (await fetch(`/api/editor/items/${id}`)).json(), id)).data.body as string;
   expect(saved).toContain('<h2>The harbor</h2><p>It is <strong>quiet</strong> here.</p><figure><img src="/media/');
   expect(saved).toContain('<ul><li data-checked="true">Bring rope</li><li data-checked="false">and a flask</li></ul>');
   expect(saved).toContain('<table><thead><tr><th>Day</th><th>Tide</th><th></th></tr></thead>');
 
   await page.reload();
   await page.getByRole('button', { name: 'Collections', exact: true }).click();
-  await page.getByRole('button', { name: slug, exact: true }).click();
-  await page.getByRole('button', { name: `Open ${slug}` }).click();
+  await page.locator('.collections').getByRole('link', { name: slug }).first().click();
+  await page.locator('.grid-row').getByRole('link', { name: slug, exact: true }).click();
   await text.getByRole('heading', { name: 'The harbor' }).waitFor();
   expect(await text.getByRole('checkbox').first().isChecked()).toBe(true);
 });

@@ -24,11 +24,12 @@ async fn every_kit_makes_a_collection_that_works() {
             continue;
         }
         let body = json!({
-            "kit": kit["id"], "name": kit["name"], "route": kit["route"], "related": true,
+            "kit": kit["id"], "name": kit["name"], "related": true,
         });
         let made = desk.owner.post("/sites/s/collections", body).await;
         let made = made.expect(201).json();
         assert_eq!(made["singular_name"], kit["singular_name"]);
+        assert_eq!(made["route"], kit["route"]);
         let count = |list: &Value| list.as_array().unwrap().len();
         assert_eq!(count(&made["fields"]), count(&kit["fields"]), "{kit}");
         let title = made["title_field"].as_str().unwrap();
@@ -64,6 +65,27 @@ async fn a_kit_leaves_out_what_the_site_does_not_have() {
         .map(|field| &field["key"])
         .collect();
     assert_eq!(keys, ["title", "cover", "excerpt", "body", "featured"]);
+    assert_eq!(made["route"], "blog");
+    // The address of the kit is taken now. One that somebody asks for is not given up silently.
+    let mut second = json!({ "kit": "posts", "name": "Notes" });
+    let made = desk
+        .owner
+        .post("/sites/s/collections", second.clone())
+        .await;
+    assert_eq!(made.expect(201).json()["route"], Value::Null);
+    second["name"] = json!("Diary");
+    second["route"] = json!("blog");
+    let refused = desk
+        .owner
+        .post("/sites/s/collections", second.clone())
+        .await;
+    assert_eq!(refused.expect(409).json()["field"], "route");
+    second["route"] = json!("diary");
+    let made = desk.owner.post("/sites/s/collections", second).await;
+    assert_eq!(made.expect(201).json()["route"], "diary");
+    let none = json!({ "kit": "events", "name": "Events", "route": null });
+    let made = desk.owner.post("/sites/s/collections", none).await;
+    assert_eq!(made.expect(201).json()["route"], Value::Null);
 }
 
 #[tokio::test]

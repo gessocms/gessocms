@@ -1,7 +1,7 @@
 //! Collections to start from: what people most often make, with sensible
 //! fields, address, order and search settings. `kits.json` holds them.
 
-use crate::http::wire::{Fail, Res};
+use crate::http::wire::Res;
 use gesso_core::content::{new_id, Collection, Field, FieldOptions, FieldType, Settings};
 use gesso_db::{collections, DbError};
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ pub(super) struct Kit {
     singular_name: String,
     description: String,
     #[serde(default)]
-    route: Option<String>,
+    pub route: Option<String>,
     title_field: String,
     #[serde(default, skip_serializing)]
     settings: Settings,
@@ -47,6 +47,22 @@ pub(super) fn all() -> &'static [Kit] {
 
 pub(super) fn find(id: &str) -> Option<&'static Kit> {
     all().iter().find(|kit| kit.id == id)
+}
+
+/// Create a collection at the address of its kit. When something else has that
+/// address, it starts without one and can get another later.
+pub(super) async fn create_in(
+    conn: &mut SqliteConnection,
+    collection: &mut Collection,
+    fields: &[Field],
+) -> Result<(), DbError> {
+    match collections::create_with_fields_in(conn, collection, fields).await {
+        Err(DbError::Address(_)) => {
+            collection.route = None;
+            collections::create_with_fields_in(conn, collection, fields).await
+        }
+        made => made,
+    }
 }
 
 impl Kit {
@@ -123,18 +139,7 @@ impl Kit {
             };
             kit.fill(&mut collection);
             let fields = kit.fields_in(conn, site_id, &collection.id).await?;
-            match collections::create_with_fields_in(conn, &collection, &fields).await {
-                // Something else has its address. It can get another one later.
-                Err(DbError::Address(_)) => {
-                    collection.route = None;
-                    collections::create_with_fields_in(conn, &collection, &fields)
-                        .await
-                        .map_err(Fail::from)?;
-                }
-                made => {
-                    made?;
-                }
-            }
+            create_in(conn, &mut collection, &fields).await?;
             made.push(collection.id);
         }
         Ok(made)
