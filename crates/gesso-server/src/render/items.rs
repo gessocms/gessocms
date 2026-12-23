@@ -345,8 +345,8 @@ pub(crate) fn hrefs(tree: &Value) -> (Vec<String>, Vec<String>) {
 pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
     walk(tree, 0, &mut |n| {
         if let Some(href) = super::attr_str(n, "href") {
-            if gesso_render::media_file_id(href).is_some() {
-                push_new(out, href.split(['?', '#']).next().unwrap_or(href));
+            if let Some((src, _)) = gesso_render::linked_file(href) {
+                push_new(out, src);
             }
         }
         if super::kind_of(n) == gesso_render::RenderNodeKind::Image {

@@ -214,7 +214,7 @@ impl Person {
         body: Value,
         extra: &[(&'static str, &str)],
     ) -> Reply {
-        let uri = if path.starts_with("/api/") {
+        let uri = if path.starts_with("/api/") || path == "/graphql" {
             path.to_owned()
         } else {
             match path.strip_prefix("/sites/s") {

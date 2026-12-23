@@ -56,7 +56,7 @@ struct Allowlist {
 }
 
 /// What an attribute value must be to stay.
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum Check {
     Audio,
@@ -411,12 +411,10 @@ fn media_id(src: &str) -> Option<&str> {
     ok.then_some(id)
 }
 
-/// The library file an address names, whatever its type. `None` for any other
-/// address, and for a resized copy.
-#[must_use]
-pub fn media_file_id(href: &str) -> Option<&str> {
-    let path = href.split(['?', '#']).next()?;
-    let (id, ext) = path.strip_prefix("/media/")?.split_once('.')?;
+/// The library file whose address is exactly `src`, whatever its type. `None`
+/// for any other address, one with a `?` or `#` behind it, and a resized copy.
+fn media_file_id(src: &str) -> Option<&str> {
+    let (id, ext) = src.strip_prefix("/media/")?.split_once('.')?;
     let ok = id.len() == 64
         && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         && (1..=4).contains(&ext.len())
@@ -443,10 +441,20 @@ pub fn player_of(src: &str) -> Option<&'static str> {
     }
 }
 
-/// The value to write for `raw`, escaped, or `None` to leave it out.
+/// The value to write for `raw`, escaped, or `None` to leave it out. Escaping
+/// happens here for every rule, so that none has to be trusted with it.
 fn check(check: Check, raw: &str) -> Option<String> {
-    let value = decode(raw);
-    let value = value.trim();
+    let mut out = String::with_capacity(raw.len());
+    if check == Check::Text {
+        escape_html_into(raw, &mut out, escape_attr_into);
+    } else {
+        escape_attr_into(&accepted(check, decode(raw).trim())?, &mut out);
+    }
+    Some(out)
+}
+
+/// What a rule keeps of a value, without references. `None` when it is refused.
+fn accepted(check: Check, value: &str) -> Option<String> {
     let list = allowlist();
     let number = |max: u32| {
         value
@@ -456,11 +464,6 @@ fn check(check: Check, raw: &str) -> Option<String> {
             .map(|n| n.to_string())
     };
     let one_of = |all: &[&str]| all.contains(&value).then(|| value.to_owned());
-    let escaped = |s: &str| {
-        let mut out = String::with_capacity(s.len());
-        escape_attr_into(s, &mut out);
-        out
-    };
     match check {
         Check::Audio => is_file_of(value, &list.audio).then(|| value.to_owned()),
         Check::Video => is_file_of(value, &list.video).then(|| value.to_owned()),
@@ -468,7 +471,7 @@ fn check(check: Check, raw: &str) -> Option<String> {
             .eq_ignore_ascii_case("_blank")
             .then(|| "_blank".to_owned()),
         Check::Bool => one_of(&["true", "false"]),
-        Check::Embed => parse_embed(value).map(|_| escaped(value)),
+        Check::Embed => parse_embed(value).map(|_| value.to_owned()),
         Check::Language => value
             .split_ascii_whitespace()
             .find(|c| {
@@ -482,7 +485,7 @@ fn check(check: Check, raw: &str) -> Option<String> {
                 })
             })
             .map(str::to_owned),
-        Check::Link => sanitize_url(value, UrlKind::Link).map(|url| escaped(&url)),
+        Check::Link => sanitize_url(value, UrlKind::Link),
         Check::Media => media_id(value).map(|_| value.to_owned()),
         Check::Number => number(99_999),
         Check::Pixels => number(20_000),
@@ -498,11 +501,7 @@ fn check(check: Check, raw: &str) -> Option<String> {
         }
         Check::Size => one_of(&list.sizes),
         Check::Span => number(100).filter(|n| n != "1"),
-        Check::Text => {
-            let mut out = String::with_capacity(raw.len());
-            escape_html_into(raw, &mut out, escape_attr_into);
-            Some(out)
-        }
+        Check::Text => Some(value.to_owned()),
     }
 }
 
@@ -1573,8 +1572,10 @@ pub fn rich_text_media(input: &str) -> Vec<TextMedia> {
     out
 }
 
-/// Address and id of the library file that `href` leads to.
-fn linked_file(href: &str) -> Option<(&str, &str)> {
+/// Address and id of the library file that `href` leads to, also to a place in
+/// it. The address is without what follows a `?` or `#`.
+#[must_use]
+pub fn linked_file(href: &str) -> Option<(&str, &str)> {
     let src = href.split(['?', '#']).next()?;
     Some((src, media_file_id(src)?))
 }
@@ -1788,6 +1789,114 @@ mod tests {
         deepest
     }
 
+    /// Library addresses with something behind or in them, in every element
+    /// that takes one, with quotes and brackets plain and as references, once
+    /// and twice.
+    fn hostile_addresses() -> Vec<String> {
+        let mut out = Vec::new();
+        let plain = "\"><img src=x onerror=alert(1)>";
+        let once = "&quot;&gt;&lt;img src=x onerror=alert(1)&gt;";
+        let numbers = "&#34;&#x3e;&#60;img src=x onerror=alert(1)&#62;";
+        let twice = once.replace('&', "&amp;");
+        for bad in [
+            plain,
+            once,
+            numbers,
+            &twice,
+            "&#39; onplay=x a=&#39;",
+            "&NewLine;",
+        ] {
+            for sep in ["?", "#", "&quest;", "&#63;", ".", "-480", "/", ""] {
+                for (tag, ext) in [
+                    ("video", "webm"),
+                    ("audio", "mp3"),
+                    ("source", "mp4"),
+                    ("track", "vtt"),
+                    ("img", "png"),
+                    ("a", "pdf"),
+                ] {
+                    let name = if tag == "a" { "href" } else { "src" };
+                    for address in [
+                        format!("/media/{ID}.{ext}{sep}{bad}.{ext}"),
+                        format!("/media/{ID}{sep}{bad}.{ext}"),
+                    ] {
+                        out.push(format!("<{tag} {name}='{address}'>"));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn only_the_exact_address_of_a_library_file_is_one() {
+        for ext in ["mp4", "mp3", "pdf", "png"] {
+            let src = format!("/media/{ID}.{ext}");
+            assert_eq!(media_file_id(&src), Some(ID));
+            for more in [
+                "?", "#", "?a=1", "#t=10", "?.webm", ".webm", " ", "\n", "/", "\"",
+            ] {
+                let other = format!("{src}{more}");
+                assert_eq!(media_file_id(&other), None, "{other}");
+                assert_eq!(player_of(&other), None, "{other}");
+            }
+            assert_eq!(linked_file(&format!("{src}?a#b")), Some((&*src, ID)));
+        }
+        assert_eq!(player_of(&format!("/media/{ID}.mp4")), Some("video"));
+        assert_eq!(player_of(&format!("/media/{ID}.mp3")), Some("audio"));
+        for tag in hostile_addresses() {
+            for html in [
+                tag.clone(),
+                format!("<figure>{tag}x"),
+                format!("<video>{tag}x"),
+            ] {
+                let out = clean(&html);
+                inspect(&out);
+                assert_eq!(clean(&out), out, "{html}");
+                let live = publish(&html, &BTreeMap::new());
+                let feed = for_feed(
+                    &html,
+                    &BTreeMap::new(),
+                    "https://a.test",
+                    "https://a.test/b/",
+                );
+                for out in [&out, &live, &feed] {
+                    assert!(
+                        !out.contains("src=x") && !out.contains(" on"),
+                        "{html}: {out}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Whatever a rule may accept one day, its value stays inside the quotes.
+    #[test]
+    fn every_kept_value_is_escaped() {
+        for rule in [
+            Check::Audio,
+            Check::Blank,
+            Check::Bool,
+            Check::Embed,
+            Check::Language,
+            Check::Link,
+            Check::Media,
+            Check::Number,
+            Check::Pixels,
+            Check::Rel,
+            Check::Size,
+            Check::Span,
+            Check::Text,
+            Check::Video,
+        ] {
+            for tag in hostile_addresses() {
+                let raw = tag.split_once('\'').unwrap().1.trim_end_matches("'>");
+                let kept = check(rule, raw).unwrap_or_default();
+                assert!(!kept.contains(['"', '\'', '<', '>']), "{rule:?}: {kept}");
+            }
+        }
+    }
+
     /// Small repeatable generator, so a failure can be run again.
     struct Dice(u64);
 
@@ -1882,6 +1991,7 @@ mod tests {
             format!("<a href=/media/{ID}.pdf>"),
             format!("<a href=/media/{ID}.csv>"),
         ]);
+        parts.extend(hostile_addresses());
         parts.push(format!("<img src=/media/{ID}.png alt='\"&gt;<b>' width=9>"));
         for tag in allowlist().elements.keys().chain(allowlist().rename.keys()) {
             // Twice as often as the rest: nesting is where parsers disagree.

@@ -91,7 +91,7 @@ pub use resolve::{
     MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
 };
 pub use richtext::{
-    media_file_id, player_of, rich_text_embeds, rich_text_lacks_alt, rich_text_media,
+    linked_file, player_of, rich_text_embeds, rich_text_lacks_alt, rich_text_media,
     rich_text_plain, TextMedia,
 };
 pub use sanitize::sanitize_rich_text;

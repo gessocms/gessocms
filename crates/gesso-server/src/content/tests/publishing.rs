@@ -235,3 +235,66 @@ async fn what_the_front_page_leads_to_is_offered_with_the_first_item() {
         );
     }
 }
+
+/// The address of a film cannot bring markup along: not on the page, in the
+/// feed or in either API, and not when it was stored before that was checked.
+#[tokio::test]
+async fn an_address_with_markup_behind_it_reaches_nobody() {
+    let desk = Desk::new().await;
+    let part = json!({ "key": "text", "name": "Text", "type": "richtext" });
+    let fields = json!([
+        { "name": "Body", "type": "richtext" },
+        { "name": "Steps", "type": "repeater", "options": { "fields": [part] } }
+    ]);
+    let posts = desk.collection("Posts", fields).await;
+    let route = json!({ "route": "blog", "settings": { "public_api": true, "feed": true, "feed_full": true } });
+    let path = format!("/collections/{posts}");
+    desk.owner.patch(&path, route).await.expect(200);
+    let file = format!("/media/{}", "ab".repeat(32));
+    let hostile = ["video|webm", "audio|mp3"].map(|of| {
+        let (tag, ext) = of.split_once('|').unwrap();
+        let src = format!(
+            "{file}.{ext}?&amp;quot;&amp;gt;&amp;lt;img src=x onerror=alert(1)&amp;gt;.{ext}"
+        );
+        format!("<p>Words</p><figure><{tag} src='{src}'></{tag}></figure>")
+    });
+    for (n, html) in hostile.iter().enumerate() {
+        let slug = format!("post-{n}");
+        let data = json!({ "title": slug, "body": html, "steps": [{ "text": html }] });
+        let item = id(&desk.live(&posts, data).await);
+        let saved = desk.item(&item).await.to_string();
+        assert!(!saved.contains("onerror"), "{saved}");
+        for stored in [false, true] {
+            if stored {
+                sqlx::query(
+                    "UPDATE items SET published_data_json = json_set(published_data_json,
+                         '$.body', ?1, '$.steps[0].text', ?1) WHERE id = ?2",
+                )
+                .bind(html)
+                .bind(&item)
+                .execute(&desk.app.pool)
+                .await
+                .unwrap();
+                crate::publish::export_and_deploy(&desk.app.state).await;
+            }
+            let dir = desk.app.state.public_dir.join("blog");
+            let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+            let one = format!("/collections/posts/items/{slug}");
+            let ask = format!("{{ postsItem(slug: \"{slug}\") {{ data {{ body steps }} }} }}");
+            let graph = desk.owner.post("/graphql", json!({ "query": ask })).await;
+            for seen in [
+                read(&format!("{slug}/index.html")),
+                read("feed.xml"),
+                desk.public(&one).await.expect(200).text,
+                desk.public("/collections/posts/items")
+                    .await
+                    .expect(200)
+                    .text,
+                graph.expect(200).text,
+            ] {
+                assert!(seen.contains("Words"), "{seen}");
+                assert!(!seen.contains("onerror"), "{slug} {stored}: {seen}");
+            }
+        }
+    }
+}
