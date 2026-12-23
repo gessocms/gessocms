@@ -20,6 +20,12 @@ test('submit a hosted form and see the response in the workspace', async ({ app,
   const formUrl = new URL(href ?? '', process.env.APP_URL ?? 'http://localhost:4898').pathname;
   await app.open(formUrl);
   await expect(browser.locator('h1')).toContainText('Studio enquiry');
+  // The hidden spam trap may not make the page wider, in either direction of reading.
+  const wider = await workspacePage().locator('html').evaluate((html) => ['ltr', 'rtl'].map((dir) => {
+    html.dir = dir;
+    return html.scrollWidth - html.clientWidth;
+  }));
+  expect(wider).toEqual([0, 0]);
   await browser.locator('textarea, input[name="field0"]').fill('Please send a quiet homepage.');
   await browser.locator('button[type="submit"]').click();
   await expect(browser.locator('body')).toContainText('Your answers have been sent.');
