@@ -5,6 +5,14 @@ import { listParams, listRows, type Counts, type ListQuery } from './api';
 import type { Choice, Names, Row } from './model';
 
 const BLOCK = 100;
+/** Blocks that stay. Scrolling back further than this asks again. */
+const KEEP = 20;
+
+/** The blocks to let go of, farthest from the row in view first. */
+export function farBlocks(blocks: Iterable<number>, row: number, keep = KEEP, size = BLOCK): number[] {
+  const away = (block: number) => Math.abs(block - Math.floor(row / size));
+  return [...blocks].sort((a, b) => away(a) - away(b)).slice(keep);
+}
 
 /** Move an entry of a list that is held in blocks. Does nothing if a block in between is missing. */
 export function shiftIn<T>(blocks: Map<number, T[]>, from: number, to: number, size = BLOCK): boolean {
@@ -50,6 +58,8 @@ export function useRows(collection: string, query: ListQuery, fields: string[]):
       collection,
       blocks: new Map<number, Row[]>(),
       asked: new Set<number>(),
+      /** What the rows of each block name. */
+      named: new Map<number, { refs: Choice[]; media: MediaItem[] }>(),
       refs: new Map<string, Choice>(),
       media: new Map<string, MediaItem>(),
       total: undefined as number | undefined,
@@ -78,8 +88,17 @@ export function useRows(collection: string, query: ListQuery, fields: string[]):
       );
       if (signal.aborted || round !== store.round) return;
       store.blocks.set(block, page.rows);
-      page.refs.forEach((ref) => store.refs.set(ref.id, ref));
-      page.media.forEach((file) => store.media.set(file.id, file));
+      store.named.set(block, { refs: page.refs, media: page.media });
+      const far = farBlocks(store.blocks.keys(), shown.current[0]);
+      for (const gone of far) for (const kept of [store.blocks, store.named, store.asked]) kept.delete(gone);
+      if (far.length) {
+        store.refs.clear();
+        store.media.clear();
+      }
+      for (const { refs, media } of far.length ? store.named.values() : [page]) {
+        refs.forEach((ref) => store.refs.set(ref.id, ref));
+        media.forEach((file) => store.media.set(file.id, file));
+      }
       store.total = page.total;
       if (page.counts) store.counts = page.counts;
       store.error = '';
@@ -99,7 +118,11 @@ export function useRows(collection: string, query: ListQuery, fields: string[]):
     // What is on screen stays until the answers are here.
     const [from, to] = shown.current;
     const first = Math.floor(from / BLOCK);
-    for (const block of store.blocks.keys()) if (block < first || block * BLOCK >= to) store.blocks.delete(block);
+    for (const block of store.blocks.keys()) {
+      if (block >= first && block * BLOCK < to) continue;
+      store.blocks.delete(block);
+      store.named.delete(block);
+    }
     store.asked.clear();
     store.counts = undefined;
     store.round++;
