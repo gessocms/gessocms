@@ -208,3 +208,24 @@ item pages. The load of the machine differed between the runs: in a run beside
 | one item | 1.61 s | 0.33 s | 0.36 s |
 | one author | 1.51 s | 0.74 s | 1.09 s |
 | no change | 0.19 s | 0.14 s | 0.17 s |
+
+## Moving a large site in
+
+A generated WordPress export with 2,000 posts, 20 pages, 60 tags, 20
+categories and 5 writers. Each post has two pictures of 1200 x 800, all
+different, from a server on the same machine. Release build, same laptop, busy
+with other work.
+
+| step | time |
+| --- | ---: |
+| read 14 MB and show the plan | 1.3 s |
+| work the plan out again after a choice | 0.02 s |
+| fetch, check and resize 4,000 pictures | 2 min |
+| write and publish 2,085 entries and 26 pages | under 10 s |
+| take everything back | 2.6 s |
+
+The process used at most 231 MB. The server
+was killed with 1,512 pictures done and went on from there. A second export
+with 3,000 posts and no pictures was killed while writing entries, while
+publishing, and while taking them back; nothing was missing or there twice.
+Pages of the single posts were not built in this run.

@@ -1,0 +1,396 @@
+//! Imports as jobs: read an export, show what it would make, make it, and take
+//! it back.
+//!
+//! The upload only stores the file. Two loops beside the server do the rest,
+//! one reading files and one writing to sites, each one job at a time. What a
+//! job will make is written down as entries before it begins, and every piece
+//! of work is stored together with the entries it settles. So a job that was
+//! cut off by a restart goes on where it was, and one that was carried out can
+//! be taken back.
+
+mod entries;
+mod feed;
+mod layout;
+mod plan_view;
+mod report;
+mod routes;
+mod run;
+mod site;
+#[cfg(test)]
+mod tests;
+mod undo;
+mod write;
+
+pub(crate) use routes::{router, upload_router};
+
+use super::migrate::{self, Choices, ImportBundle, ImportPlan, ParseOptions};
+use crate::http::AppState;
+use gesso_core::content::ValidationError;
+use gesso_core::roles::Permission;
+use gesso_db::imports::{self, Job, State};
+use gesso_db::DbError;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use tokio::sync::Notify;
+
+/// A folder for each job, below the data folder.
+const FOLDER: &str = "imports";
+/// The uploaded file, or the feed as it was fetched.
+const SOURCE: &str = "source";
+/// Fields of one collection, a few below what a site allows.
+const MAX_FIELDS: usize = 60;
+/// Starts without finishing anything. A file that takes the server down must
+/// not do it for ever.
+const MAX_TRIES: i64 = 3;
+/// How long the contents of a file stay in memory for the next question.
+const KEEP: Duration = Duration::from_secs(10 * 60);
+/// An upload that nobody started is thrown away after this long.
+const STALE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+
+pub(crate) struct Imports {
+    read: Notify,
+    write: Notify,
+    cache: Mutex<Option<Cached>>,
+}
+
+struct Cached {
+    job: String,
+    bundle: Arc<ImportBundle>,
+    used: Instant,
+}
+
+impl Imports {
+    pub(crate) fn new() -> Self {
+        Self {
+            read: Notify::new(),
+            write: Notify::new(),
+            cache: Mutex::new(None),
+        }
+    }
+
+    fn cache(&self) -> MutexGuard<'_, Option<Cached>> {
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn cached(&self, job: &str) -> Option<Arc<ImportBundle>> {
+        let mut cache = self.cache();
+        let hit = cache.as_mut().filter(|c| c.job == job)?;
+        hit.used = Instant::now();
+        Some(Arc::clone(&hit.bundle))
+    }
+
+    fn keep(&self, job: &str, bundle: &Arc<ImportBundle>) {
+        *self.cache() = Some(Cached {
+            job: job.to_owned(),
+            bundle: Arc::clone(bundle),
+            used: Instant::now(),
+        });
+    }
+
+    fn forget(&self, job: &str) {
+        self.cache().take_if(|c| c.job == job);
+    }
+}
+
+/// Why work on a job ended before its end.
+#[derive(Debug)]
+enum Stop {
+    /// Somebody cancelled it.
+    Cancelled,
+    /// A sentence for the person who started it.
+    Problem(String),
+}
+
+impl Stop {
+    fn problem(text: impl Into<String>) -> Self {
+        Self::Problem(text.into())
+    }
+}
+
+impl From<DbError> for Stop {
+    fn from(err: DbError) -> Self {
+        tracing::error!(error = ?err, "import could not be stored");
+        Self::problem(
+            "The server could not store the next part. Try to go on. If it happens again, its log says why.",
+        )
+    }
+}
+
+impl From<sqlx::Error> for Stop {
+    fn from(err: sqlx::Error) -> Self {
+        DbError::from(err).into()
+    }
+}
+
+/// Why one thing could not be stored, for the report. Trouble with the
+/// database itself ends the job instead.
+fn reason(err: DbError) -> Result<String, Stop> {
+    Ok(match err {
+        DbError::Validation(ValidationError::Item(problems)) => problems
+            .first()
+            .map_or_else(String::new, |p| format!("{}: {}", p.field, p.message)),
+        DbError::Validation(ValidationError::TooLong("page")) => {
+            "It is larger than a page can be. Split it at the old site, or paste it in parts."
+                .into()
+        }
+        DbError::Validation(ValidationError::TreeTooLarge) => {
+            "It has more blocks than a page can have.".into()
+        }
+        DbError::Validation(ValidationError::TreeTooDeep) => {
+            "Its blocks are nested more deeply than a page can have them.".into()
+        }
+        DbError::Validation(e) => format!("It cannot be stored: {e}."),
+        DbError::Address(found) => found.message(),
+        DbError::Refused { message, .. } => message,
+        DbError::ApprovalRequired => "It needs approval before it can go online.".into(),
+        DbError::Conflict => "Its address is in use.".into(),
+        other => return Err(other.into()),
+    })
+}
+
+fn folder(state: &AppState, job: &str) -> PathBuf {
+    state.config.data_dir.join(FOLDER).join(job)
+}
+
+async fn remove_folder(state: &AppState, job: &str) {
+    let path = folder(state, job);
+    if let Err(e) = tokio::fs::remove_dir_all(&path).await {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            tracing::warn!(error = %e, path = %path.display(), "import folder stays");
+        }
+    }
+}
+
+/// Work on imports for as long as the server runs.
+pub(crate) async fn run(state: AppState) {
+    if let Err(e) = tidy(&state).await {
+        tracing::error!(error = ?e, "old imports could not be removed");
+    }
+    tokio::join!(
+        work(&state, &state.imports.read, &[State::Reading]),
+        work(
+            &state,
+            &state.imports.write,
+            &[State::Running, State::Undoing]
+        ),
+        let_go(&state),
+    );
+}
+
+async fn work(state: &AppState, wake: &Notify, states: &[State]) {
+    loop {
+        match step(state, states).await {
+            Ok(true) => {}
+            Ok(false) => wake.notified().await,
+            Err(e) => {
+                tracing::error!(error = ?e, "imports cannot be read");
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
+        }
+    }
+}
+
+/// Work on the job that waits longest in one of these states until it ends or
+/// stops. False when there is none.
+async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
+    let Some(job) = imports::next(&state.pool, states).await? else {
+        return Ok(false);
+    };
+    let (id, from) = (job.id.clone(), job.state);
+    let tries = imports::add_try(&state.pool, &id).await?;
+    let result = if tries > MAX_TRIES {
+        Err(Stop::problem(format!(
+            "The server stopped {MAX_TRIES} times while it worked on this. It may not have enough memory for a file of this size."
+        )))
+    } else {
+        let state = state.clone();
+        // In a task of its own, so that a bug in it ends the job and not the
+        // server.
+        let task = tokio::spawn(async move {
+            match from {
+                State::Reading => read(&state, &job).await,
+                State::Undoing => undo::run(&state, &job).await,
+                _ => run::run(&state, job).await,
+            }
+        });
+        task.await.unwrap_or_else(|e| {
+            tracing::error!(error = %e, "import stopped");
+            Err(Stop::problem(
+                "Something in this file made the import stop.",
+            ))
+        })
+    };
+    if let Err(Stop::Problem(problem)) = result {
+        tracing::warn!(job = %id, problem, "import failed");
+        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        imports::go(&mut tx, &id, &[from], State::Failed, Some(&problem)).await?;
+        tx.commit().await?;
+        if from == State::Reading {
+            remove_folder(state, &id).await;
+        }
+        state.imports.forget(&id);
+    }
+    Ok(true)
+}
+
+/// Free the memory of a file nobody asks about any more.
+async fn let_go(state: &AppState) {
+    loop {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        state.imports.cache().take_if(|c| c.used.elapsed() > KEEP);
+    }
+}
+
+/// Remove uploads nobody started, and folders without a job.
+async fn tidy(state: &AppState) -> Result<(), DbError> {
+    let stale = imports::stale(&state.pool, gesso_db::now_ms() - STALE_MS).await?;
+    if !stale.is_empty() {
+        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        for id in &stale {
+            imports::delete_in(&mut tx, id).await?;
+        }
+        tx.commit().await?;
+    }
+    let known = imports::ids(&state.pool).await?;
+    let Ok(mut entries) = tokio::fs::read_dir(state.config.data_dir.join(FOLDER)).await else {
+        return Ok(());
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !known.iter().any(|id| *id == name) {
+            remove_folder(state, &name).await;
+        }
+    }
+    Ok(())
+}
+
+/// Read the file and work out who its writers are. The plan itself is made
+/// when somebody looks at it, from the site as it is then.
+async fn read(state: &AppState, job: &Job) -> Result<(), Stop> {
+    let path = folder(state, &job.id).join(SOURCE);
+    if job.is_feed && !path.exists() {
+        feed::fetch(state, job).await?;
+    }
+    let bundle = bundle(state, job).await?;
+    let members = imports::members(&state.pool).await?;
+    let mut conn = state.pool.acquire().await?;
+    let front = gesso_db::pages::front_in(&mut conn, &job.site_id).await?;
+    drop(conn);
+    let choices = Choices {
+        people: site::same_people(&bundle, &members),
+        // A start page nobody has published yet is most likely the first
+        // draft of a new site.
+        start_page: matches!(front, Some((_, false))),
+        ..Choices::default()
+    };
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    if !imports::go(&mut tx, &job.id, &[State::Reading], State::Review, None).await? {
+        return Err(Stop::Cancelled);
+    }
+    imports::set_format(&mut tx, &job.id, bundle.format.label()).await?;
+    imports::set_choices(&mut tx, &job.id, &to_json(&choices)?).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+fn to_json(value: &impl serde::Serialize) -> Result<String, DbError> {
+    Ok(serde_json::to_string(value)?)
+}
+
+/// What the file of a job holds. Read once and kept for a while.
+async fn bundle(state: &AppState, job: &Job) -> Result<Arc<ImportBundle>, Stop> {
+    if let Some(bundle) = state.imports.cached(&job.id) {
+        return Ok(bundle);
+    }
+    let (state, id) = (state.clone(), job.id.clone());
+    let path = folder(&state, &id).join(SOURCE);
+    let name = match job.is_feed {
+        true => "feed.xml".to_owned(),
+        false => job.source.clone(),
+    };
+    let mut options = ParseOptions {
+        site_url: job.site_url.clone(),
+        ..ParseOptions::default()
+    };
+    options.limits.max_fields = MAX_FIELDS;
+    // A task, so that the work is not lost when a request gives up waiting.
+    let task = tokio::spawn(async move {
+        let _slot = state.import_slots.acquire().await;
+        if let Some(bundle) = state.imports.cached(&id) {
+            return Ok(bundle);
+        }
+        let parsed = tokio::task::spawn_blocking(move || parse(&path, &name, &options)).await;
+        let bundle =
+            parsed.map_err(|_| Stop::problem("Something in this file made the import stop."))??;
+        let bundle = Arc::new(bundle);
+        state.imports.keep(&id, &bundle);
+        Ok(bundle)
+    });
+    task.await
+        .map_err(|_| Stop::problem("The file could not be read."))?
+}
+
+fn parse(path: &Path, name: &str, options: &ParseOptions) -> Result<ImportBundle, Stop> {
+    let file = std::fs::File::open(path).map_err(|e| {
+        tracing::warn!(error = %e, "import file cannot be opened");
+        Stop::problem(
+            "The file is not on the server any more. Uploads are not part of a backup. Delete this import and choose the file again.",
+        )
+    })?;
+    let input = std::io::BufReader::with_capacity(256 * 1024, file);
+    migrate::parse(name, input, options).map_err(|e| Stop::problem(e.to_string()))
+}
+
+/// The plan for a site as `snapshot` describes it. Takes a while for a large
+/// export, so it is made on a thread of its own.
+async fn plan(
+    bundle: &Arc<ImportBundle>,
+    snapshot: migrate::SiteSnapshot,
+    choices: Choices,
+) -> Result<ImportPlan, Stop> {
+    let bundle = Arc::clone(bundle);
+    tokio::task::spawn_blocking(move || migrate::plan_with(&bundle, &snapshot, &choices))
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "import plan stopped");
+            Stop::problem("Something in this file made the plan stop.")
+        })
+}
+
+/// What the person behind a job may do now, not when it began.
+struct Rights {
+    publish: bool,
+    /// Publishing needs somebody else's approval here.
+    approval: bool,
+}
+
+async fn rights(state: &AppState, job: &Job) -> Result<Rights, Stop> {
+    let user = match &job.user_id {
+        Some(id) => gesso_db::users::get(&state.pool, id).await?,
+        None => None,
+    };
+    let role = user
+        .map(|u| u.role)
+        .filter(|role| role.can(Permission::Edit) && role.can(Permission::ManageSchema));
+    let Some(role) = role else {
+        return Err(Stop::problem(
+            "The person who started this import may no longer change collections and content.",
+        ));
+    };
+    let mut conn = state.pool.acquire().await?;
+    Ok(Rights {
+        publish: role.can(Permission::Publish),
+        approval: gesso_db::approvals::required(&mut conn, &job.site_id).await?,
+    })
+}
+
+/// At most `max` bytes of a text, without cutting a character in half.
+fn clip(text: &str, max: usize) -> &str {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].trim_end()
+}

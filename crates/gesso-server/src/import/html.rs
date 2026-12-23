@@ -4,6 +4,7 @@ use super::css::{self, RuleIndex};
 use super::entities;
 use super::report::{Warning, Warnings};
 use gesso_core::changes::looks_like_href;
+use gesso_core::content::address::percent_decode;
 use gesso_core::content::{new_id, Node, MAX_TREE_DEPTH, MAX_TREE_NODES};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -116,6 +117,40 @@ pub fn map_parsed(
         tree,
         extras,
     }
+}
+
+/// What the page says about itself for search engines.
+pub fn description(el: &Element) -> Option<String> {
+    let is_named = |a: &str| {
+        el.attrs
+            .get(a)
+            .is_some_and(|v| v.eq_ignore_ascii_case("description"))
+    };
+    if el.tag == "meta" && is_named("name") {
+        return el.attrs.get("content").cloned();
+    }
+    el.children.iter().find_map(|child| match child {
+        Child::Element(e) => description(e),
+        Child::Text(_) => None,
+    })
+}
+
+/// The first feed a page names for readers.
+pub fn feed_link(el: &Element) -> Option<String> {
+    let attr = |name: &str| el.attrs.get(name).map(|v| v.trim().to_ascii_lowercase());
+    let is_feed = el.tag == "link"
+        && attr("rel").is_some_and(|rel| rel.split_whitespace().any(|r| r == "alternate"))
+        && matches!(
+            attr("type").as_deref(),
+            Some("application/rss+xml" | "application/atom+xml")
+        );
+    if is_feed {
+        return el.attrs.get("href").cloned();
+    }
+    el.children.iter().find_map(|child| match child {
+        Child::Element(e) => feed_link(e),
+        Child::Text(_) => None,
+    })
 }
 
 pub fn local_assets_from(root: &Element, html_path: &str) -> Vec<String> {
@@ -271,12 +306,7 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
     if matches!(kind.as_str(), "button" | "link") {
         extra.insert(
             "href".into(),
-            json!(imported_href(
-                ctx.html_path,
-                el.attrs.get("href"),
-                ctx.pages,
-                ctx.warnings
-            )),
+            json!(imported_href(el.attrs.get("href"), ctx)),
         );
         if el.children.iter().all(is_inline) {
             let label = text_of(el);
@@ -433,8 +463,7 @@ impl InlineHtml {
             }
             "wbr" => return,
             "a" => {
-                let href =
-                    imported_href(ctx.html_path, el.attrs.get("href"), ctx.pages, ctx.warnings);
+                let href = imported_href(el.attrs.get("href"), ctx);
                 self.html
                     .push_str(&format!("<a href=\"{}\">", escape(&href)));
                 "a"
@@ -742,7 +771,9 @@ pub fn resolve_local(html_path: &str, src: &str) -> Option<String> {
     if src.is_empty() || is_remote(src) || src.starts_with("data:") {
         return None;
     }
-    let src = src.replace('\\', "/");
+    let src = percent_decode(src)
+        .unwrap_or(std::borrow::Cow::Borrowed(src))
+        .replace('\\', "/");
     if src.starts_with('/') {
         return Some(src.trim_start_matches('/').to_ascii_lowercase());
     }
@@ -804,31 +835,36 @@ fn dangerous_href(raw: &str) -> bool {
         || lower.starts_with("vbscript:")
 }
 
-/// Map an imported `href` onto a GessoCMS page slug, or a still-safe URL.
-/// Relative links that do not match a page in the zip become `#` and a warning.
-fn imported_href(
-    html_path: &str,
-    raw: Option<&String>,
-    pages: &BTreeMap<String, String>,
-    warnings: &mut Warnings,
-) -> String {
+/// Map an imported `href` onto a GessoCMS page slug, a file of the import, or
+/// a still-safe URL. Relative links that match neither become `#` and a warning.
+fn imported_href(raw: Option<&String>, ctx: &mut MapCtx<'_>) -> String {
+    let MapCtx {
+        html_path,
+        media,
+        pages,
+        warnings,
+        ..
+    } = ctx;
     let Some(raw) = raw.map(|s| s.trim()).filter(|s| !s.is_empty()) else {
         return "#".into();
     };
     if dangerous_href(raw) {
-        warnings.push(Warning::link(html_path, raw));
+        warnings.push(Warning::link(*html_path, raw));
         return "#".into();
     }
     if let Some(mapped) = map_imported_page_href(html_path, raw, pages) {
         return mapped;
     }
+    if let Some(file) = resolve_local(html_path, raw).and_then(|local| media.get(&local)) {
+        return file.clone();
+    }
     if let Some(safe) = safe_href(raw) {
         return safe;
     }
     if is_remote(raw) {
-        warnings.push(Warning::remote(html_path, format!("{raw} (not fetched)")));
+        warnings.push(Warning::remote(*html_path, format!("{raw} (not fetched)")));
     } else {
-        warnings.push(Warning::link(html_path, raw));
+        warnings.push(Warning::link(*html_path, raw));
     }
     "#".into()
 }

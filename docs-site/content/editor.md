@@ -204,17 +204,30 @@ A text block on a page with formatting opens in the same editor, in its own plac
 
 ## Media
 
-**Menu → Media** opens the library. Upload JPEG, PNG, GIF, WebP, or SVG. The server sniffs the bytes (it does not trust the filename or `Content-Type`), re-encodes rasters so metadata is stripped, and stores 480 / 960 / 1600 px variants when the image is large enough.
+**Menu → Media** opens the library. It takes:
 
-Search the whole library by filename or alt text, and combine the search with a format filter. Select an asset to see its dimensions, file size, description, generated widths and full-size download. **Used in** lists every place that shows the original or a generated size: pages with their SEO images, collection items, the site header, footer, icon and saved components, forms, plugins, and changes that wait for review. For a page it says whether that is the draft, the published version, or both. Saved versions are counted below the list. External sites that link to the file are not known to Gesso. When choosing an image for a block, selecting a thumbnail inserts it directly.
+| Kind | Formats | Largest file |
+| --- | --- | --- |
+| Images | JPEG, PNG, GIF, WebP, SVG | 25 MB |
+| Documents | PDF, text, CSV, Word, Excel, PowerPoint, OpenDocument text and sheets, WebVTT captions | 50 MB |
+| Audio | MP3, M4A, Ogg, WAV | 200 MB |
+| Video | MP4, WebM | 200 MB |
 
-Select an image and choose **Replace in drafts**. Select another library image and confirm to update the image blocks and collection fields of saved drafts. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review the affected pages and items and schedule or publish them again. Social preview images and custom markup are unchanged.
+Choose one or more files, or drop them on the library, and select **Upload**. They are sent one after the other; each shows how far it is and can be stopped. The server goes by what is in a file, not by its name or type, and refuses web pages, scripts, documents with macros and anything it does not know. Images are encoded again so that hidden data such as the place of a photo is gone, and get smaller sizes for small screens. Other files are kept as they are, so remove private details from them first.
+
+Filter the library by kind and format, and search it by name or alt text. Select a file to see its preview, size, length, and a download. Audio and video play there, and a PDF shows its pages. Change the name there too: it is what a visitor gets when saving a document. **Copy the address** is for places that ask for a link. **Used in** lists every place that shows the original or a generated size: pages with their SEO images, collection items, the site header, footer, icon and saved components, forms, plugins, and changes that wait for review. For a page it says whether that is the draft, the published version, or both. Saved versions are counted below the list. External sites that link to the file are not known to Gesso. When choosing an image for a block, selecting a thumbnail inserts it directly.
+
+To link to a file, select a button or link on the page and choose **File** under its address, or choose **Choose a file from the library** where formatted text asks for a link. The file becomes part of the published site.
+
+To add captions to a video, select it and choose **Upload captions** with a WebVTT file (`.vtt`) for each language. The language is taken from a name such as `tour.en.vtt`. The player in the library shows them.
+
+Select a file and choose **Replace in drafts**. Select another file of the same kind and confirm to update every saved draft that uses it: image blocks, links, formatted text, collection fields and social preview images. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review the affected pages and items and schedule or publish them again.
 
 Deleting a file that is used somewhere asks first and names the places. If it was on the live site, the site is updated at once, so that no copy stays public.
 
 **Unused only** finds files that none of these places use, saved page versions included. External sites can still depend on them. The filter never removes anything.
 
-To describe an image or correct its description, select it, change **Alt text** and choose **Save alt text**. Leave it empty for a decoration. Pages that gave the image a text of their own keep it. Where the text comes from the library, for example in a collection list, the live site is updated.
+To describe an image or correct its description, select it, change **Alt text** and choose **Save name and alt text**. Leave it empty for a decoration. Pages that gave the image a text of their own keep it. Where the text comes from the library, for example in a collection list, the live site is updated.
 
 For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 
@@ -222,4 +235,4 @@ Files live under `{data_dir}/media/`. Public URLs look like `/media/<hash>.png`.
 
 Deleting a file that something still uses asks first and names the places. After **Delete anyway** visitors get those pages without the image, and the publish checklist says which pages still name a deleted one. Uploading the same file again brings it back everywhere.
 
-Default upload cap is 10 MiB (`--media-max-bytes`). Viewers can list media; they cannot upload or delete.
+The limits are settings of the server, see [Deploy](@/deploy.md#environment-variables). Viewers can list media; they cannot upload or delete.

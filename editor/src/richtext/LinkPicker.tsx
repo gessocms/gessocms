@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { loadMediaPicker } from '../media/load';
 import { createHttpContent, type PageRow } from '../panels/content/api';
 import { Button, Dialog, Input } from '../ui/controls';
 import { ItemLinks } from './ItemLinks';
+
+type Library = typeof import('../media/MediaPicker').MediaPicker;
 
 const LIMIT = 1000;
 
@@ -18,14 +21,16 @@ async function* sitePages(): AsyncGenerator<PageRow[]> {
   }
 }
 
-/** Choose a page or an item of this site to link to. */
+/** Choose a page or an item of this site, or a file of the library, to link to. */
 export function LinkPicker({ onPick, onClose }: { onPick: (link: { href: string; label: string }) => void; onClose: () => void }) {
   const [pages, setPages] = useState<PageRow[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, retry] = useState(0);
   const [query, setQuery] = useState('');
+  const [Files, setFiles] = useState<Library | null>(null);
+  const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => input.current?.focus(), [Files]);
   useEffect(() => {
     let live = true;
     setState('loading');
@@ -47,8 +52,9 @@ export function LinkPicker({ onPick, onClose }: { onPick: (link: { href: string;
   }, [attempt]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = pages.filter((p) => words.every((w) => `${p.title} /${p.slug}`.toLowerCase().includes(w)));
+  if (Files) return <Files onChoose={(file) => onPick({ href: file.src, label: file.name })} onClose={() => setFiles(null)} />;
   return (
-    <Dialog title="Link to a page or an item" class="rt-picker" onDismiss={onClose}>
+    <Dialog title="Link to a page, an item or a file" class="rt-picker" onDismiss={onClose}>
       <Input ref={input} type="search" aria-label="Search pages and items" placeholder="Search pages and items" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
       <ul>
         {hits.map((p) => (
@@ -68,6 +74,12 @@ export function LinkPicker({ onPick, onClose }: { onPick: (link: { href: string;
       )}
       {state === 'ready' && !hits.length && <p role="status">{pages.length ? `No page matches “${query.trim()}”.` : 'This site has no pages yet.'}</p>}
       <ItemLinks query={query.trim()} onPick={onPick} />
+      {error && <p role="alert">{error}</p>}
+      <p>
+        <Button onClick={() => loadMediaPicker().then((m) => setFiles(() => m.MediaPicker), () => setError('The library could not be opened. Try again.'))}>
+          Choose a file from the library
+        </Button>
+      </p>
     </Dialog>
   );
 }

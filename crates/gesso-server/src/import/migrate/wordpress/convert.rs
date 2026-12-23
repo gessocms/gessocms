@@ -739,6 +739,7 @@ impl Convert<'_> {
             }
         }
         self.parts.pages.push(BundlePage {
+            layout: None,
             id: post.id.to_string(),
             path: path.to_owned(),
             title: common.title,

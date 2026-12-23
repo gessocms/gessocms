@@ -141,7 +141,7 @@ function seed(db: string): { hash: string; png: Buffer } {
   );
   conn
     .prepare(
-      "INSERT INTO media (id, mime, ext, bytes, width, height, original_name, alt, created_at) VALUES (?, 'image/png', 'png', ?, 1, 1, 'logo.png', 'library alt', 1)",
+      "INSERT INTO media (id, kind, mime, ext, bytes, width, height, original_name, alt, created_at) VALUES (?, 'image', 'image/png', 'png', ?, 1, 1, 'logo.png', 'library alt', 1)",
     )
     .run(hash, png.length);
   conn.close();

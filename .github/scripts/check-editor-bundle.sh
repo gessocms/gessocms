@@ -85,13 +85,14 @@ declare -A ON_DEMAND=(
   # The content workspace, one entry a screen: the collections and the way to a new one,
   ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-17920}"
   # the list with its search, filters, columns, views and changes of many items,
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-43520}"
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-45056}"
   # writing an item, with every kind of field, saving, comments and who is here,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-49664}"
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-51712}"
   # its history, publishing, schedule and review when their button is pressed,
   ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-31232}"
-  # and the fields and settings of a collection.
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-40448}"
+  # and the fields and settings of a collection. The three with a form know every
+  # kind of file (1 KB, shared).
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-42496}"
   # Search and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-11776}"
   # Lists collections beside pages, with drafts of both.
@@ -106,8 +107,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
   # Includes editorial decisions with their history, scheduling in the site's
   # time zone, the question for the public address and the approval a change may
-  # need. Its approval part also serves items. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-13824}"
+  # need. Its approval part also serves items. Lists what is wrong with a page,
+  # what only the server knows included. Loaded only when reviewing a page.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-14848}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
@@ -122,6 +124,8 @@ declare -A ON_DEMAND=(
   # The sections of a page to save for reuse, with a preview.
   ["${DIST}/assets/components.js"]="${COMPONENTS_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
+  # Imports: choosing a file, the plan with its choices, progress, and the report.
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-19456}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
@@ -141,16 +145,19 @@ declare -A ON_DEMAND=(
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14336}"
+  # The first screen also leads to an import, for people who move a site.
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14848}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
   # Says at the field when an address cannot be embedded, and what each part of a
-  # block shows. Its text field can be typed in before the writing editor has loaded. The rules for connecting parts to fields (6.6 KB with their
-  # styles) are shared with bind.js and listFields.js; a browser loads them once.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-14848}"
+  # block shows, and links to files of the library. Its text field can be typed in
+  # before the writing editor has loaded. The rules for connecting parts to fields
+  # (6.6 KB with their styles) are shared with bind.js and listFields.js; a browser
+  # loads them once.
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-15872}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
@@ -164,17 +171,22 @@ declare -A ON_DEMAND=(
   # The queue also keeps items.
   ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-16896}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
-  # answers what the text that is written on the canvas needs from outside its sandbox.
+  # answers what the text that is written on the canvas needs from outside its sandbox: links to
+  # pages, items and files.
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-6656}"
-  # The writing editor: ProseMirror, its menus and the paste cleaner. Loads with the first rich text field.
+  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-7680}"
+  # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
+  # pages, items and files. Loads with the first rich text field.
   # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-119808}"
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-121856}"
   ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-116736}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
-  # Asks for approval of a change, and shares its uploads with the writing editor.
-  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-9216}"
+  # Every kind of file, a queue of uploads with their progress, and dropping
+  # files on it. Shares its uploads with the writing editor.
+  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-12288}"
+  # One file: players, names, captions and where it is used. Loads when a file is opened.
+  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-7168}"
   # Publishing asks for approval or a reason, and says when the draft changed.
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
@@ -183,7 +195,7 @@ declare -A ON_DEMAND=(
   # Pages in the trash: restore, delete forever, and the way there.
   ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-5120}"
   # What a page's draft changes, block by block, for the people who review it.
-  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-8192}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the

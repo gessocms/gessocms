@@ -123,7 +123,7 @@ function Control({ field, path, value, onChange, form, id, describedBy, invalid 
     case 'gallery': {
       const ids = field.type === 'gallery' ? (Array.isArray(value) ? value.map(String) : []) : text ? [text] : [];
       return (
-        <MediaField id={id} name={field.name} describedBy={describedBy} disabled={form.readOnly} several={field.type === 'gallery'}
+        <MediaField id={id} name={field.name} describedBy={describedBy} disabled={form.readOnly} several={field.type === 'gallery'} anyKind={field.type === 'file'}
           value={ids} files={names.media} learn={(item) => learn({ media: [item] })}
           onChange={(next) => onChange(field.type === 'gallery' ? (next.length ? next : undefined) : next[0])} />
       );

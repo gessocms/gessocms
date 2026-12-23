@@ -219,8 +219,8 @@ pub(crate) const COVER: &str = "cccccccccccccccccccccccccccccccccccccccccccccccc
 /// draft), tags, and staff, a collection that is not public.
 pub(crate) async fn seed_blog(pool: &SqlitePool, site_id: &str) {
     sqlx::query(
-        "INSERT INTO media (id, mime, ext, bytes, width, height, original_name, alt, created_at)
-         VALUES (?, 'image/jpeg', 'jpg', 9, 1600, 900, 'SECRET-name.jpg', 'A loaf', 1)",
+        "INSERT INTO media (id, kind, mime, ext, bytes, width, height, original_name, alt, created_at)
+         VALUES (?, 'image', 'image/jpeg', 'jpg', 9, 1600, 900, 'SECRET-name.jpg', 'A loaf', 1)",
     )
     .bind(COVER)
     .execute(pool)

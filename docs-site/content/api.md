@@ -361,13 +361,14 @@ A `richtext` value is HTML. The server cleans it when it is written and answers 
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
-| `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
-| `PATCH` | `/media/{id}` | `{ "alt" }`. Changes the alt text in the library and returns the item. With `requireApproval` on it needs an owner's bypass while the live site shows that image. |
+| `GET` | `/media` | Query `q` (≤300 chars), `kind` (`image`, `video`, `audio`, `document`), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next", "limits" }`; `limits` has the largest size of each kind in bytes. Items: `id`, `kind`, `mime`, `bytes`, `name`, `alt`, `width` and `height` (0 without a picture), `durationMs` (or `null`), `src`, `variants`, `captions`, `createdAt`. |
+| `GET` | `/media/{id}` | One item. |
+| `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. The kind comes from the content: **415** for a file the library does not take, **422** for a damaged one, **413** above the limit of its kind. An upload can take up to an hour and is cut off after 30 seconds of silence. |
+| `PATCH` | `/media/{id}` | `{ "alt"?, "name"?, "captions"? }`. Returns the item. `captions` is the whole list for a video: `[{ "mediaId", "language", "label", "default" }]`, each a WebVTT file of the library and one per language. With `requireApproval` on it needs an owner's bypass while the live site shows that image. |
 | `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `message`, `pages`, `items` and `places` while something uses the file; `?force=1` deletes it anyway and updates the live site: pages that name an image are published without it until the same file is uploaded again. |
-| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "places": [{ "kind", "id", "title", "name", "draft", "published", "trashed", "collection_id" }], "versions", "more" }`. `kind` is `item`, `field`, `header`, `footer`, `component`, `favicon`, `appearance`, `form`, `plugin`, `site` or `review`. `versions` counts the pages and items with a saved version that uses the file. |
-| `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "itemsUpdated", "referencesUpdated", "pageIds", "itemIds" }` |
-| `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. SVG served with a tight CSP, compressed once published. |
+| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "places": [{ "kind", "id", "title", "name", "draft", "published", "trashed", "collection_id" }], "versions", "more" }`. `kind` is `item`, `field`, `header`, `footer`, `component`, `favicon`, `appearance`, `form`, `plugin`, `site`, `review` or `captions` (of a video, whose id is in `id`). `versions` counts the pages and items with a saved version that uses the file. |
+| `POST` | `/media/{id}/replace` | `{ "replacementId" }`, a file of the same kind → `{ "pagesUpdated", "itemsUpdated", "referencesUpdated", "pageIds", "itemIds" }` |
+| `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. Everything but photos is sent with a sandboxing CSP. PDF, audio and video open in the browser; other documents are downloads under their name in the library. SVG is compressed once published. |
 
 ### Versions and changes
 
@@ -540,7 +541,25 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 
 ### Import
 
-`POST /import` (needs `manageSchema`) multipart: `file` (zip, PK header, ≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One import at a time; otherwise 503 `busy`.
+An import is a job. It is read, waits in `review` for a decision, runs, and can be taken back. Needs `manageSchema` and `edit`. Without `publish`, or with `requireApproval` on, everything comes in as drafts.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/sites/{site}/imports` | `{ "imports" }`, newest first, at most 50. |
+| `POST` | `/sites/{site}/imports` | `multipart/form-data`: `file` (≤ 512 MiB), optional `site_url`. **201** with the job. **413** above the limit, **409** with ten open imports. |
+| `POST` | `/sites/{site}/imports/feed` | `{ "url", "site_url"? }`. **201**. |
+| `GET` | `/imports/{id}` | `state` (`reading`, `review`, `running`, `cancelled`, `failed`, `done`, `undoing`, `undone`), `is_undo`, `problem`, `can` with what may be done now, and `progress`: for each step `total`, `pending`, `done`, `reused`, `skipped`, `failed`, `undone`, `to_publish`, `published`. |
+| `GET` | `/imports/{id}/plan` | What it would make, with `choices`, samples, conflicts, old addresses and `notes`. **409** unless in `review`. |
+| `PUT` | `/imports/{id}/choices` | All `choices`, as the plan has them. Returns the new plan. |
+| `POST` | `/imports/{id}/run` | Starts it. |
+| `POST` | `/imports/{id}/cancel` | Stops it. What is made stays. |
+| `POST` | `/imports/{id}/resume` | `{ "skip_missing"? }`. Goes on. `true` leaves out files the old site does not give. |
+| `POST` | `/imports/{id}/undo` | Also needs `delete`. Deletes what it made. **409** `undo_blocked` with `total` and `blockers: [{ "reason": "edited"\|"added"\|"value"\|"refers", "kind", "id", "title", "trashed" }]` when people have worked with it. With `requireApproval` on it needs an owner's bypass when something of it is live. |
+| `GET` | `/imports/{id}/entries` | Everything it makes, 100 at a time: `step`, `outcome`, `detail=1` for entries with a remark, `after`. |
+| `GET` | `/imports/{id}/report` | What did not come along, once it is done. |
+| `DELETE` | `/imports/{id}` | **204**. Forgets the import. What it made stays. |
+
+`POST /import` (needs `manageSchema`) is the older way for a zip of web pages, in one request: multipart `file` (≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One at a time; otherwise 503 `busy`. It cannot be taken back as a whole.
 
 ---
 

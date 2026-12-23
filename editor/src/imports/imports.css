@@ -1,0 +1,93 @@
+.settings-panel.import { max-width: 820px; }
+.import > header { display: grid; gap: var(--space-2); }
+.dashboard .workspace .import > header h1 { margin: 0; overflow-wrap: anywhere; }
+.import :is(h2, h3) { margin: 0; font-size: var(--text-lead); overflow-wrap: anywhere; }
+.import h3 { font-size: var(--text-body); font-weight: var(--medium); }
+.import small { display: block; color: var(--muted); font-size: var(--text-caption); line-height: var(--leading-body); font-weight: normal; overflow-wrap: anywhere; }
+.import-back { justify-self: start; color: var(--muted); font-size: var(--text-ui); text-decoration: none; }
+.import-back:hover { color: var(--ink); text-decoration: underline; }
+.dashboard .import .import-about { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.import-jobs a, .import-list a, .import-made a { color: var(--ink); font-weight: var(--medium); }
+.import-jobs td:first-child { overflow-wrap: anywhere; }
+
+.import-drop { border-style: dashed; }
+.import-drop.is-over { border-color: var(--focus); background: var(--wash); }
+.import-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.import-file span { flex: 1 1 220px; color: var(--muted); overflow-wrap: anywhere; }
+.import-file b { color: var(--ink); }
+.import-sending, .import-now { display: flex; align-items: center; gap: var(--space-3); }
+.import-sending progress { flex: 1; width: auto; }
+.import-sending span { min-width: 7em; }
+.import-now { justify-content: space-between; font-variant-numeric: tabular-nums; }
+
+.import-guides { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.import-guides details + details { border-top: 1px solid var(--line); }
+.import-guides summary, .import-fold > summary { padding: var(--space-3) var(--space-4); cursor: pointer; font-weight: var(--medium); overflow-wrap: anywhere; }
+.dashboard .import .import-guides p { padding: 0 var(--space-4) var(--space-4); }
+.import-fold { border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.import-fold > div { display: grid; gap: var(--space-3); padding: 0 var(--space-4) var(--space-4); }
+.import-fold > div:has(> .g-table-wrap) { padding: 0; }
+.import-fold > div > .g-table-wrap { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-control) var(--radius-control); }
+
+.import-list, .import-results, .import-made, .import-people { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.import-list > li, .import-made > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-4); min-width: 0; }
+.import-list > li > :first-child { overflow-wrap: anywhere; min-width: 0; }
+.import-list > li > small { text-align: right; margin-left: auto; min-width: 0; }
+.import-list code { font-family: var(--mono); font-size: var(--text-caption); }
+.import-notes { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.import-notes > li { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); }
+.import-notes > li + li { border-top: 1px solid var(--line); }
+.import-notes h3 > span { color: var(--muted); font-weight: normal; }
+.import-notes a { color: var(--ink); }
+.import-notes summary { cursor: pointer; color: var(--muted); font-size: var(--text-ui); }
+.import-notes details > ul { margin-top: var(--space-2); }
+.import-remarks > li { display: block; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.import-remarks > li > small { text-align: left; }
+.import-remarks i { margin-left: var(--space-2); color: var(--muted); font-size: var(--text-caption); font-style: normal; }
+.import-made { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
+.import-made > li { display: block; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+
+.import-collection .settings-row select { max-width: 100%; }
+.import .settings-card label.import-route { display: grid; gap: var(--space-2); justify-items: start; }
+.import-route > span { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); max-width: 100%; }
+.settings-card .import-route .g-input { width: 220px; color: var(--ink); }
+.import-fields :is(td, th) { overflow-wrap: anywhere; }
+.import-fields td:nth-child(2) { max-width: 260px; }
+.import-none { color: var(--muted); }
+
+.dashboard .import fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--space-2); }
+.import-checks legend { padding: 0 0 var(--space-2); }
+.import-radios label { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; }
+.import-radios label:has(:checked) { border-color: var(--ink); }
+.import-radios b { font-weight: var(--medium); }
+.workspace .import input:is([type=radio], [type=checkbox]) { flex: none; width: 16px; height: 16px; min-height: 0; margin: 2px 0 0; padding: 0; accent-color: var(--ink); }
+.settings-panel.import label.check { align-items: flex-start; }
+.import-people label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.import-people label > span { min-width: 0; overflow-wrap: anywhere; }
+.import-people .g-select { flex: 0 1 220px; }
+
+.import-start { position: sticky; bottom: 0; z-index: 2; padding: var(--space-4); }
+.import-start span { color: var(--muted); }
+.import-steps { margin: 0; display: grid; gap: var(--space-2); }
+.import-steps div { display: flex; justify-content: space-between; gap: var(--space-4); }
+.import-steps dd { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.import-end:not(:empty) { padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.import .settings-actions:empty { display: none; }
+
+.import-dialog { white-space: normal; }
+.import-dialog .g-dialog__body { display: grid; gap: var(--space-4); }
+.import-dialog p { margin: 0; }
+.import-dialog small { color: var(--muted); }
+
+@media (max-width: 700px) {
+  .import-fields thead { position: absolute; clip-path: inset(50%); }
+  .import-fields :is(tbody, tr, th, td) { display: block; width: auto; max-width: none; }
+  .import-fields tr { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+  .import-fields tbody :is(th, td) { padding: 0; border: 0; }
+  .import-fields td { margin-top: var(--space-2); }
+  .import-fields td::before { content: attr(data-label); display: block; color: var(--muted); font-size: var(--text-caption); }
+  .import-fields td:nth-child(2) { max-width: none; }
+  .import-list > li > small { flex-basis: 100%; text-align: left; margin: 0; }
+  .import-collection .settings-row select, .import-people .g-select { width: 100%; flex-basis: 100%; }
+  .import-start .settings-actions .g-button { flex: 1 1 100%; min-height: 44px; }
+}

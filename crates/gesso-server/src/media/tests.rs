@@ -1,9 +1,9 @@
 //! End-to-end tests through the real router: roles, CSRF, limits, storage,
 //! serving headers, dedupe and delete.
 
-use super::handlers;
 use super::raster::testkit::{encode_as, gradient, png_claiming};
 use super::sniff::Kind;
+use super::upload;
 use crate::config::{test_config, Config};
 use crate::http::encoding::{compress, Coding};
 use axum::body::Body;
@@ -13,29 +13,32 @@ use serde_json::Value;
 use tower::ServiceExt;
 
 /// 64 hex chars, as the CSRF check requires.
-const CSRF: &str = "abababababababababababababababababababababababababababababababab";
+pub(super) const CSRF: &str = "abababababababababababababababababababababababababababababababab";
 
-struct Env {
-    app: Router,
-    state: crate::http::AppState,
+pub(super) struct Env {
+    pub app: Router,
+    pub state: crate::http::AppState,
     media: std::sync::Arc<super::Media>,
-    pool: sqlx::SqlitePool,
-    dir: tempfile::TempDir,
-    owner: String,
-    editor: String,
-    viewer: String,
+    pub pool: sqlx::SqlitePool,
+    pub dir: tempfile::TempDir,
+    pub owner: String,
+    pub editor: String,
+    pub viewer: String,
 }
 
-async fn env() -> Env {
+pub(super) async fn env() -> Env {
     env_with(|_| {}).await
 }
 
-async fn env_with(tweak: impl FnOnce(&mut Config)) -> Env {
+pub(super) async fn env_with(tweak: impl FnOnce(&mut Config)) -> Env {
     env_custom(tweak, |_| {}).await
 }
 
 /// Like `env_with`, and `media` may also swap the semaphores.
-async fn env_custom(tweak: impl FnOnce(&mut Config), media: impl FnOnce(&mut super::Media)) -> Env {
+pub(super) async fn env_custom(
+    tweak: impl FnOnce(&mut Config),
+    media: impl FnOnce(&mut super::Media),
+) -> Env {
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = test_config();
     cfg.data_dir = dir.path().to_path_buf();
@@ -62,17 +65,17 @@ async fn env_custom(tweak: impl FnOnce(&mut Config), media: impl FnOnce(&mut sup
     }
 }
 
-struct Reply {
-    status: StatusCode,
-    headers: HeaderMap,
-    body: Vec<u8>,
+pub(super) struct Reply {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: Vec<u8>,
 }
 
 impl Reply {
-    fn json(&self) -> Value {
+    pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap_or(Value::Null)
     }
-    fn header(&self, name: &str) -> &str {
+    pub fn header(&self, name: &str) -> &str {
         self.headers
             .get(name)
             .unwrap_or_else(|| panic!("missing header {name}"))
@@ -81,7 +84,7 @@ impl Reply {
     }
 }
 
-async fn send(app: &Router, req: Request<Body>) -> Reply {
+pub(super) async fn send(app: &Router, req: Request<Body>) -> Reply {
     let res = app.clone().oneshot(req).await.unwrap();
     let (parts, body) = res.into_parts();
     let body = axum::body::to_bytes(body, 64 << 20).await.unwrap().to_vec();
@@ -113,7 +116,7 @@ fn multipart(parts: &[(&str, Option<&str>, &[u8])]) -> (String, Vec<u8>) {
     (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
-fn upload_req(
+pub(super) fn upload_req(
     cookie: Option<&str>,
     csrf: bool,
     filename: &str,
@@ -144,7 +147,7 @@ fn upload_req(
     req.body(Body::from(body)).unwrap()
 }
 
-async fn upload(env: &Env, cookie: &str, filename: &str, data: &[u8]) -> Reply {
+pub(super) async fn upload(env: &Env, cookie: &str, filename: &str, data: &[u8]) -> Reply {
     send(
         &env.app,
         upload_req(Some(cookie), true, filename, data, None),
@@ -152,7 +155,7 @@ async fn upload(env: &Env, cookie: &str, filename: &str, data: &[u8]) -> Reply {
     .await
 }
 
-fn get(path: &str, cookie: Option<&str>) -> Request<Body> {
+pub(super) fn get(path: &str, cookie: Option<&str>) -> Request<Body> {
     let mut req = Request::get(path);
     if let Some(c) = cookie {
         req = req.header(header::COOKIE, c);
@@ -160,7 +163,7 @@ fn get(path: &str, cookie: Option<&str>) -> Request<Body> {
     req.body(Body::empty()).unwrap()
 }
 
-fn delete(path: &str, cookie: &str) -> Request<Body> {
+pub(super) fn delete(path: &str, cookie: &str) -> Request<Body> {
     Request::builder()
         .method("DELETE")
         .uri(path)
@@ -170,11 +173,11 @@ fn delete(path: &str, cookie: &str) -> Request<Body> {
         .unwrap()
 }
 
-fn png(w: u32, h: u32) -> Vec<u8> {
+pub(super) fn png(w: u32, h: u32) -> Vec<u8> {
     encode_as(Kind::Png, &gradient(w, h))
 }
 
-async fn media_rows(env: &Env) -> i64 {
+pub(super) async fn media_rows(env: &Env) -> i64 {
     let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM media")
         .fetch_one(&env.pool)
         .await
@@ -182,7 +185,7 @@ async fn media_rows(env: &Env) -> i64 {
     n
 }
 
-fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+pub(super) fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
@@ -572,7 +575,7 @@ async fn viewers_can_list_but_not_delete_and_anonymous_cannot_list() {
 #[tokio::test]
 async fn disguised_files_are_rejected_whatever_their_name_says() {
     let env = env().await;
-    let cases: [(&str, &[u8]); 6] = [
+    let cases: [(&str, &[u8]); 4] = [
         (
             "evil.png",
             b"<!DOCTYPE html><html><script>alert(1)</script></html>",
@@ -580,12 +583,19 @@ async fn disguised_files_are_rejected_whatever_their_name_says() {
         ("evil.jpg", b"<html><body onload=alert(1)></body></html>"),
         ("evil.gif", b"<script>alert(1)</script>"),
         ("evil.svg", b"MZ\x90\x00\x03\x00\x00\x00"),
-        ("a.png", b"%PDF-1.7 not an image"),
-        ("b.png", b"plain text pretending to be a picture"),
     ];
     for (name, data) in cases {
         let r = upload(&env, &env.owner, name, data).await;
         assert_eq!(r.status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{name}");
+    }
+    // Judged as the document they start like, and refused with the reason.
+    let documents: [(&str, &[u8]); 2] = [
+        ("a.png", b"%PDF-1.7 not an image"),
+        ("b.png", b"plain text pretending to be a picture"),
+    ];
+    for (name, data) in documents {
+        let r = upload(&env, &env.owner, name, data).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{name}");
     }
     // Long enough to trigger the early (first 512 bytes) rejection path too.
     let mut long = b"<html>".to_vec();
@@ -657,7 +667,12 @@ async fn empty_file_and_missing_file_part_are_rejected() {
 
 #[tokio::test]
 async fn oversized_uploads_get_413_while_streaming() {
-    let env = env_with(|c| c.media_max_bytes = 4096).await;
+    let env = env_with(|c| {
+        c.media_max_bytes = 4096;
+        c.media_max_document_bytes = 4096;
+        c.media_max_av_bytes = 4096;
+    })
+    .await;
     // Build the incoming file independently of our lossless upload optimizer.
     // The optimized gradient is small enough to fit under this limit.
     let mut file = std::io::Cursor::new(Vec::new());
@@ -1468,7 +1483,9 @@ async fn limit_200_still_returns_a_next_cursor_when_there_are_more_rows() {
             &env.pool,
             &NewMedia {
                 id: &id,
+                kind: "image",
                 mime: "image/png",
+                duration_ms: None,
                 ext: "png",
                 bytes: 1,
                 width: 1,
@@ -1592,14 +1609,14 @@ async fn wait_for_audit(env: &Env, event: &str, n: i64) {
 }
 
 /// What an upload hands to `commit_upload` after decoding.
-fn decoded(data: &[u8]) -> (handlers::UploadMeta, handlers::Stored) {
-    let meta = handlers::UploadMeta {
+fn decoded(data: &[u8]) -> (upload::UploadMeta, upload::Stored) {
+    let meta = upload::UploadMeta {
         hash: sha_hex(data),
         name: "x.png".into(),
         alt: String::new(),
     };
-    let stored = handlers::transform(Kind::Png, data, &super::raster::testkit::limits()).unwrap();
-    (meta, stored)
+    let image = upload::transform(Kind::Png, data, &super::raster::testkit::limits()).unwrap();
+    (meta, upload::Stored::image(Kind::Png, image))
 }
 
 /// Every file the row points at is on disk and served.
@@ -1622,14 +1639,12 @@ async fn a_failed_upload_cannot_delete_the_files_of_the_same_bytes_uploaded_by_b
         // A writes its files, then its insert fails (no such user), then it
         // looks for a row and cleans up. B is a normal upload of the same bytes.
         let (meta, stored) = decoded(&data);
-        let a = tokio::spawn(super::handlers::commit_upload(
+        let a = tokio::spawn(super::upload::commit_upload(
             env.state.clone(),
             meta,
             stored,
             "no-such-user".into(),
-            Kind::Png,
             LOCAL,
-            String::new(),
         ));
         let b = spawn_upload(&env, "b.png", &data);
         let (a, b) = (a.await.unwrap(), b.await.unwrap());
@@ -1676,14 +1691,12 @@ async fn writes_and_deletes_of_one_hash_wait_for_its_lock() {
 
     let (meta, stored) = decoded(&data);
     let owner = user_id(&env, "olive").await;
-    let commit = tokio::spawn(super::handlers::commit_upload(
+    let commit = tokio::spawn(super::upload::commit_upload(
         env.state.clone(),
         meta,
         stored,
         owner,
-        Kind::Png,
         LOCAL,
-        String::new(),
     ));
     // A different hash is not held up.
     let other = upload(&env, &env.owner, "o.png", &png(40, 40)).await;
@@ -1832,16 +1845,7 @@ async fn an_unreadable_database_keeps_the_files_of_a_failed_commit() {
     let owner = user_id(&env, "olive").await;
     env.pool.close().await;
     let (meta, stored) = decoded(&data);
-    let r = super::handlers::commit_upload(
-        env.state.clone(),
-        meta,
-        stored,
-        owner,
-        Kind::Png,
-        LOCAL,
-        String::new(),
-    )
-    .await;
+    let r = super::upload::commit_upload(env.state.clone(), meta, stored, owner, LOCAL).await;
     assert!(r.is_err());
     assert_eq!(files_under(&env.dir.path().join("media")).len(), before);
 }

@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Job, Progress } from './api';
+import { JobView } from './JobView';
+
+const page: Progress = { step: 'page', total: 1, pending: 0, done: 1, reused: 0, skipped: 0, failed: 0, undone: 0, to_publish: 0, published: 0 };
+const nothing = { run: false, cancel: false, resume: false, skip_missing: false, undo: false, delete: false };
+const job = (part: Partial<Job>): Job => ({
+  id: 'j1', source: 'oak.xml', format: 'WordPress', state: 'done', is_undo: false, is_feed: false, problem: null,
+  created_at: 0, started_at: 1, by: 'Ada', progress: [page], can: nothing, ...part,
+} as Job);
+const report = { site: '', drafts_because: null, notes: [], lost: [], links: { updated: 0, broken: 0, list: [] }, comments: { total: 0, approved: 0 }, menus: [], unused_files: 0 };
+const entry = { seq: 1, step: 'page', title: 'About', source: 'about', outcome: 'done', live: false, detail: '/about/ was taken.', id: 'p1', collection_id: null };
+
+let box: HTMLElement;
+let calls: string[];
+const settle = () => act(async () => { await new Promise((done) => setTimeout(done)); });
+const button = (name: string, from: ParentNode = document) =>
+  [...from.querySelectorAll('button')].find((b) => b.textContent === name);
+
+async function show(now: Job, answers: Record<string, [number, unknown]> = {}) {
+  calls = [];
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    const call = `${init?.method ?? 'GET'} ${url.replace('/api/editor/imports/j1', '').replace(/\?.*/, '')}`;
+    calls.push(call);
+    const [status, body] = answers[call] ?? (call.endsWith('/report') ? [200, report]
+      : call.endsWith('/entries') ? [200, { total: 1, next: null, entries: [entry] }] : [200, now]);
+    return Promise.resolve(new Response(JSON.stringify(body), { status }));
+  }));
+  await act(() => render(<JobView id="j1" />, box));
+  await settle();
+}
+
+beforeEach(() => {
+  vi.stubGlobal('__gesso', { permissions: ['edit', 'manageSchema', 'delete'] });
+  box = document.body.appendChild(document.createElement('div'));
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+});
+afterEach(() => {
+  render(null, box);
+  box.remove();
+  vi.unstubAllGlobals();
+});
+
+it('names what stands in the way of taking an import back', async () => {
+  await show(job({ can: { ...nothing, undo: true } }), {
+    'POST /undo': [409, {
+      error: 'undo_blocked', message: 'People have worked with this import since.', total: 3,
+      blockers: [{ reason: 'edited', kind: 'page', id: 'p1', title: 'About', trashed: true }],
+    }],
+  });
+  await act(() => button('Take this import back…')!.click());
+  expect(calls).not.toContain('POST /undo');
+  await act(() => button('Take it back')!.click());
+  await settle();
+  const text = document.querySelector('dialog, [role=dialog]')!.textContent;
+  expect(text).toContain('People have worked with this import since.');
+  expect(text).toContain('changed since the import, in the trash');
+  expect(text).toContain('And 2 more.');
+  expect(document.querySelector('dialog a, [role=dialog] a')!.getAttribute('href')).toBe('?page=p1');
+});
+
+it('offers to go on, and links to nothing that is not made yet', async () => {
+  await show(job({ state: 'cancelled', can: { ...nothing, resume: true, skip_missing: true, undo: true } }));
+  expect(button('Go on')).toBeTruthy();
+  expect(button('Go on without the missing files')).toBeTruthy();
+  expect(box.textContent).toContain('You stopped this import.');
+  expect(box.textContent).not.toContain('Worth a look');
+  render(null, box);
+  await show(job({ state: 'done' }));
+  expect(box.textContent).toContain('Worth a look');
+  expect(button('Go on')).toBeUndefined();
+});

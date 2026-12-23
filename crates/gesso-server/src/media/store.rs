@@ -18,8 +18,8 @@ pub struct FileName {
     pub kind: Kind,
 }
 
-/// `<64 lowercase hex>[-480|-960|-1600].<jpg|png|webp|gif|svg>`, nothing else.
-/// SVG has no variants.
+/// `<64 lowercase hex>[-480|-960|-1600].<extension of a known kind>`, nothing
+/// else. Only photos have variants.
 pub fn parse_name(name: &str) -> Option<FileName> {
     if name.len() > 64 + 5 + 1 + 4 {
         return None;
@@ -82,24 +82,47 @@ fn shard(root: &Path, hash: &str) -> PathBuf {
 /// reader never sees a partial file and a crash leaves no half-written name.
 pub async fn write_atomic(root: &Path, file: &FileName, bytes: &[u8]) -> io::Result<()> {
     use tokio::io::AsyncWriteExt;
-    let dest = file.path(root);
-    let dir = shard(root, &file.hash);
-    tokio::fs::create_dir_all(&dir).await?;
-    let mut nonce = [0u8; 8];
-    getrandom::fill(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
-    let tmp = dir.join(format!(".tmp-{:016x}", u64::from_le_bytes(nonce)));
+    let tmp = temp_path(root, file).await?;
     let result = async {
         let mut f = tokio::fs::File::create(&tmp).await?;
         f.write_all(bytes).await?;
         f.sync_all().await?;
         drop(f);
-        tokio::fs::rename(&tmp, &dest).await
+        tokio::fs::rename(&tmp, file.path(root)).await
     }
     .await;
     if result.is_err() {
         let _ = tokio::fs::remove_file(&tmp).await;
     }
     result
+}
+
+/// Give a complete file on this machine a name in the library as well, without
+/// reading it. On another disk it is copied.
+pub async fn link_atomic(root: &Path, file: &FileName, from: &Path) -> io::Result<()> {
+    let tmp = temp_path(root, file).await?;
+    let result = async {
+        if tokio::fs::hard_link(from, &tmp).await.is_err() {
+            tokio::fs::copy(from, &tmp).await?;
+            tokio::fs::File::open(&tmp).await?.sync_all().await?;
+        }
+        tokio::fs::rename(&tmp, file.path(root)).await
+    }
+    .await;
+    // Also after success: renaming one link of a file onto another does nothing.
+    let _ = tokio::fs::remove_file(&tmp).await;
+    result
+}
+
+/// Files that are being written.
+pub(super) const TEMP_PREFIX: &str = ".tmp-";
+
+async fn temp_path(root: &Path, file: &FileName) -> io::Result<PathBuf> {
+    let dir = shard(root, &file.hash);
+    tokio::fs::create_dir_all(&dir).await?;
+    let mut nonce = [0u8; 8];
+    getrandom::fill(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
+    Ok(dir.join(format!("{TEMP_PREFIX}{:016x}", u64::from_le_bytes(nonce))))
 }
 
 /// Delete the original and every variant file, ignoring ones already gone.
@@ -142,7 +165,10 @@ mod tests {
         assert_eq!((f.width, f.kind), (None, Kind::Png));
         let f = parse_name(&format!("{H}-960.webp")).unwrap();
         assert_eq!((f.width, f.kind), (Some(960), Kind::Webp));
-        assert!(parse_name(&format!("{H}.svg")).is_some());
+        for kind in Kind::ALL {
+            let name = format!("{H}.{}", kind.ext());
+            assert_eq!(parse_name(&name).map(|f| f.kind), Some(kind));
+        }
     }
 
     #[test]
@@ -162,6 +188,8 @@ mod tests {
             format!("{H}-0480.png"),
             format!("{H}-+480.png"),
             format!("{H}-480.svg"),
+            format!("{H}-480.pdf"),
+            format!("{H}-480.mp4"),
             format!("{H}-.png"),
             format!("{}.png", H.to_uppercase()),
             format!("{}.png", &H[..63]),

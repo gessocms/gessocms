@@ -1,6 +1,6 @@
 //! `srcset` from media variants (#35) and copying media into the output.
 //!
-//! Resolved: page-tree `src` values of the exact form `/media/<sha256>[-<width>].<ext>`,
+//! Resolved: page-tree `src` and `href` values of the exact form `/media/<sha256>[-<width>].<ext>`,
 //! and image-field values of published, listed items (a media id: the bare
 //! SHA-256). Names go through the media store's strict parser, the row must
 //! exist, and every file (original and variants) must be a regular file on
@@ -11,7 +11,8 @@ use super::build::Staging;
 use super::out_dir::{self, Stamp};
 use super::PublishError;
 use crate::http::AppState;
-use crate::media::sniff::Kind;
+use crate::media::serve::disposition;
+use crate::media::sniff::{Group, Kind};
 use crate::media::store::{file_name, parse_name, FileName};
 use crate::render::MediaSource;
 use gesso_core::content::FieldType;
@@ -20,12 +21,13 @@ use gesso_db::DbError;
 use gesso_render::{FileAsset, ImageAsset, ImageVariant};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const PREFIX: &str = "/media/";
 
-/// Images found in the media library, and the files to copy.
+/// Images and linked files found in the media library, and the files to copy.
 #[derive(Default)]
 pub(crate) struct MediaFiles {
     assets: HashMap<String, ImageAsset>,
@@ -33,6 +35,9 @@ pub(crate) struct MediaFiles {
     names: HashMap<String, String>,
     /// Addresses of files that are neither in the library nor on disk.
     deleted: BTreeSet<String>,
+    /// Files visitors download: their name in the site and the one to save
+    /// them under.
+    downloads: BTreeMap<String, String>,
     files: Vec<Source>,
     variant_dimensions: HashMap<String, (u32, u32)>,
 }
@@ -194,8 +199,25 @@ impl MediaFiles {
                 self.files.push(Source::of(media_dir, &file));
             }
         }
+        if name.kind.group() == Group::Document {
+            let file = file_name(&name.hash, None, name.kind);
+            let called = disposition(name.kind, &row.original_name);
+            self.downloads.insert(file, called);
+        }
         self.files.push(Source::of(media_dir, &name));
         Some(asset)
+    }
+
+    /// Rules for `_headers` that give downloads their real name. Without them
+    /// a file is saved under the hash it is stored with.
+    pub(crate) fn download_rules(&self) -> String {
+        // Cloudflare Pages reads 100 rules at most and Gesso writes a few.
+        const MAX: usize = 90;
+        let mut out = String::new();
+        for (file, called) in self.downloads.iter().take(MAX) {
+            let _ = write!(out, "{PREFIX}{file}\n  Content-Disposition: {called}\n");
+        }
+        out
     }
 
     /// Everything a page shows of the image at `src`.
@@ -301,7 +323,7 @@ pub(super) async fn missing_images(state: &AppState, draft: &Doc) -> Result<usiz
     let shown = |ty| {
         matches!(
             ty,
-            FieldType::Image | FieldType::Gallery | FieldType::RichText
+            FieldType::Image | FieldType::Gallery | FieldType::File | FieldType::RichText
         )
     };
     let mut ids = Vec::new();

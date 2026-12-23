@@ -1,0 +1,30 @@
+// Moving a site in from WordPress and from a folder of web pages, and taking an import back.
+import { join, resolve } from 'node:path';
+import { surfaceOf, test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+import { engine } from '../support/engine.ts';
+import { moveIn } from '../support/imports.ts';
+
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const BIN =
+  process.env.GESSO_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'debug', 'gesso');
+
+test('an old site moves in, is seen by visitors, and is taken back', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  const { old, ...seen } = await moveIn(browser, BIN);
+  // To the page of the post, wherever posts are.
+  expect(old).toMatch(/\/choosing-oak\/$/);
+  expect(seen).toEqual({
+    found: '3 posts, 1 entry in categories, 1 entry in authors and 1 page. Nothing has changed on your site yet.',
+    before: '404 /posts/',
+    list: '200 /posts/',
+    titles: ['Cutting a joint', 'Choosing oak'],
+    about: '200 /workshop/',
+    remark: 'Shortcode: old-slider',
+    after: '404 /posts/',
+    front: '200 /',
+    inside: 'Three bakers',
+  });
+});

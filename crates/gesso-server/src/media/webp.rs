@@ -3,7 +3,7 @@
 //! how far it got.
 
 use super::store::{self, FileName};
-use super::{handlers, pixel_cost, raster, sniff::Kind};
+use super::{pixel_cost, raster, sniff::Kind, upload};
 use crate::http::AppState;
 
 /// Give every listed image its WebP versions. Returns how many got one.
@@ -59,7 +59,7 @@ async fn convert(state: &AppState, id: &str) -> Result<bool, Error> {
     let memory = media.memory.clone().acquire_many_owned(cost).await?;
     let files = tokio::task::spawn_blocking(move || {
         let _held = (cpu, memory);
-        handlers::transform(kind, &data, &limits).map(handlers::Stored::into_webp)
+        upload::transform(kind, &data, &limits).map(upload::Decoded::into_webp)
     })
     .await?
     .map_err(|e| format!("{e:?}"))?;

@@ -396,6 +396,21 @@ fn media_id(src: &str) -> Option<&str> {
     ok.then_some(id)
 }
 
+/// The library file an address names, whatever its type. `None` for any other
+/// address, and for a resized copy.
+#[must_use]
+pub fn media_file_id(href: &str) -> Option<&str> {
+    let path = href.split(['?', '#']).next()?;
+    let (id, ext) = path.strip_prefix("/media/")?.split_once('.')?;
+    let ok = id.len() == 64
+        && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        && (1..=4).contains(&ext.len())
+        && ext
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    ok.then_some(id)
+}
+
 /// The value to write for `raw`, escaped, or `None` to leave it out.
 fn check(check: Check, raw: &str) -> Option<String> {
     let value = decode(raw);
@@ -1286,6 +1301,24 @@ pub fn rich_text_images(input: &str) -> Vec<(String, String)> {
     out
 }
 
+/// Library files `input` links to: the address of each and its id.
+#[must_use]
+pub fn rich_text_files(input: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    if input.contains("/media/") {
+        walk(&parse(input), &mut |el| {
+            let href = el.attr("href").unwrap_or_default();
+            if let Some(id) = media_file_id(href) {
+                let path = href.split(['?', '#']).next().unwrap_or_default();
+                if !out.iter().any(|(s, _)| s == path) {
+                    out.push((path.to_owned(), id.to_owned()));
+                }
+            }
+        });
+    }
+    out
+}
+
 /// Providers `input` loads a frame from. A published site's content policy has
 /// to allow them.
 #[must_use]
@@ -1693,6 +1726,14 @@ mod tests {
         assert_eq!(
             rich_text_images(&format!("<p><img src=\"{src}\"><img src=\"{src}\"></p>")),
             [(src, ID.to_owned())]
+        );
+        let pdf = format!("/media/{ID}.pdf");
+        assert_eq!(
+            rich_text_files(&format!(
+                "<p><a href=\"{pdf}\">A</a> <a href=\"{pdf}#page=2\">B</a> <a href=\"/media/{ID}.pdf.exe\">C</a>\
+                 <a href=\"/media/x.pdf\">D</a> <a href=\"https://a.test{pdf}\">E</a></p>"
+            )),
+            [(pdf, ID.to_owned())]
         );
     }
 

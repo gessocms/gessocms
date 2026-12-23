@@ -7,6 +7,7 @@ mod markdown;
 mod plan;
 mod scale;
 mod tables;
+mod webpages;
 mod wordpress;
 
 use super::*;

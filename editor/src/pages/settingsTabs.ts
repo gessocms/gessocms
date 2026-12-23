@@ -8,7 +8,7 @@ export const SETTINGS_TABS = [
 ] as const;
 
 export const SITE_TABS = [
-  'Overview', 'Inbox', 'Analytics', 'Pages', 'Collections', 'Calendar', 'Forms', 'Themes', 'Components', 'Navigation',
+  'Overview', 'Inbox', 'Analytics', 'Pages', 'Collections', 'Calendar', 'Forms', 'Import', 'Themes', 'Components', 'Navigation',
   'Marketplace', 'Plugins', 'Integrations', 'AI settings', 'Team', 'Activity', 'Account',
 ];
 

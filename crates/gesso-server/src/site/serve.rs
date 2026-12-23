@@ -3,6 +3,7 @@
 use super::info::{self, Info};
 use crate::http::encoding::{negotiate, none_match, unpacks_to, Coding};
 use crate::http::{range, ApiError};
+use crate::media::sniff::Kind;
 use axum::body::Body;
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use axum::http::{Method, StatusCode};
@@ -318,10 +319,8 @@ pub(crate) fn content_type(path: &Path) -> &'static str {
         "xml" => "application/xml",
         "woff2" => "font/woff2",
         "woff" => "font/woff",
-        "mp4" => "video/mp4",
-        "webm" => "video/webm",
-        "pdf" => "application/pdf",
-        _ => "application/octet-stream",
+        // Everything else the media library takes.
+        ext => Kind::from_ext(ext).map_or("application/octet-stream", Kind::mime),
     }
 }
 

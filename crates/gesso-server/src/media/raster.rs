@@ -58,7 +58,7 @@ pub fn pixels(kind: Kind, data: &[u8], limits: &Limits) -> Result<u64, MediaErro
         Kind::Png => png_decoder(cur, limits)?.dimensions(),
         Kind::Webp => WebPDecoder::new(cur).map_err(bad)?.dimensions(),
         Kind::Gif => GifDecoder::new(cur).map_err(bad)?.dimensions(),
-        Kind::Svg => return Err(MediaError::Internal),
+        _ => return Err(MediaError::Internal),
     };
     check_dims(w, h, limits)?;
     let frames = if kind == Kind::Gif {
@@ -168,7 +168,7 @@ pub fn process(kind: Kind, data: &[u8], limits: &Limits) -> Result<Processed, Me
                 });
             }
         },
-        Kind::Svg => return Err(MediaError::Internal),
+        _ => return Err(MediaError::Internal),
     };
     let original = encode_with_webp(kind, &img)?;
     let variants = make_variants(kind, img)?;
@@ -306,7 +306,7 @@ fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
             let mut enc = GifEncoder::new_with_speed(&mut out, 10);
             enc.encode_frame(Frame::new(img.to_rgba8())).map_err(fail)?;
         }
-        Kind::Svg => return Err(MediaError::Internal),
+        _ => return Err(MediaError::Internal),
     }
     Ok(Encoded {
         bytes: out,
@@ -505,6 +505,8 @@ pub(crate) mod testkit {
     pub fn limits() -> Limits {
         Limits {
             max_bytes: 10 * 1024 * 1024,
+            max_document_bytes: 0,
+            max_av_bytes: 0,
             max_dimension: 8192,
             max_pixels: 24_000_000,
             max_gif_frames: 100,

@@ -42,6 +42,7 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site.
 - [Install](@/install.md) — installer, binary, Docker, flags.
 - [Deploy](@/deploy.md) — Compose, reverse proxies, static hosts, environment variables.
 - [First site](@/first-site.md) — dashboard, starters, teammates.
+- [Import](@/import.md) — move a site from WordPress, Ghost, Webflow, files or a feed.
 - [Editor](@/editor.md) — canvas, layers, review, calendar, comments.
 - [Collections](@/collections.md) — fields, items, lists, history.
 - [SEO, media & forms](@/seo.md) — metadata, library, hosted forms, traffic.

@@ -119,9 +119,18 @@ fn options() -> FetchOptions {
         hosts: ["old.example", "cdn.example", "inside.example"]
             .map(str::to_owned)
             .into(),
+        allow_loopback: true,
         backoff: Duration::from_millis(5),
         idle: Duration::from_millis(400),
         ..FetchOptions::default()
+    }
+}
+
+fn at_most(max: u64) -> MaxFile {
+    MaxFile {
+        image: max,
+        document: max,
+        av: max,
     }
 }
 
@@ -150,7 +159,7 @@ async fn run(
             url: u.clone(),
         })
         .collect();
-    let results = fetch_with(files, dir, options, Arc::new(|_| {}), resolver(), true)
+    let results = fetch_with(files, dir, options, Arc::new(|_| {}), resolver())
         .await
         .unwrap();
     let keys: Vec<&str> = results.iter().map(|r| r.key.as_str()).collect();
@@ -175,12 +184,12 @@ async fn files_arrive_once_and_over_few_connections() {
         .collect();
     let log = Arc::clone(&seen);
     let on_progress = Arc::new(move |p: Progress| log.lock().unwrap().push(p.done));
-    let results = fetch_with(files, dir.path(), options(), on_progress, resolver(), true)
+    let results = fetch_with(files, dir.path(), options(), on_progress, resolver())
         .await
         .unwrap();
     for result in &results {
         let stored = result.result.as_ref().unwrap();
-        assert_eq!((stored.size, stored.mime.as_str()), (3000, "image/png"));
+        assert_eq!((stored.size, stored.group.as_str()), (3000, "image"));
         assert_eq!(std::fs::read(&stored.path).unwrap(), png(3000));
     }
     let mut seen = seen.lock().unwrap().clone();
@@ -263,6 +272,7 @@ async fn private_addresses_are_refused_even_when_approved() {
     let hosts = ["127.0.0.1", "localhost", "[::1]", "10.0.0.1", "0x7f.1"];
     let options = FetchOptions {
         hosts: hosts.map(str::to_owned).into(),
+        allow_loopback: false,
         ..options()
     };
     let files = hosts
@@ -431,7 +441,7 @@ async fn size_and_type_are_checked_while_it_streams() {
     .await;
     let dir = tempfile::tempdir().unwrap();
     let options = FetchOptions {
-        max_file: 10_000,
+        max_file: at_most(10_000),
         ..options()
     };
     for (path, want) in [
@@ -448,6 +458,76 @@ async fn size_and_type_are_checked_while_it_streams() {
     }
     let left = std::fs::read_dir(dir.path()).unwrap().count();
     assert_eq!(left, 2, "refused files leave nothing behind");
+}
+
+/// The library takes more than pictures. What a file is decides how large it
+/// may be, and an answer in plain words is not a file.
+#[tokio::test]
+async fn documents_and_recordings_come_too() {
+    let old = Old::start(|request, _| {
+        let path = request.split(' ').nth(1).unwrap();
+        match path {
+            "/menu.pdf" => reply("200 OK", "", &[&b"%PDF-1.7\n"[..], &[0; 3000]].concat()),
+            "/talk.mp3" => reply("200 OK", "", &[&b"ID3\x04"[..], &[0; 9000]].concat()),
+            "/prices.csv?v=2" => reply("200 OK", "", b"Tea,4\n"),
+            "/photo.png" => reply("200 OK", "", &png(3000)),
+            _ => reply("200 OK", "", b"Sorry, this file is gone."),
+        }
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let options = FetchOptions {
+        max_file: MaxFile {
+            image: 2000,
+            document: 4000,
+            av: 10_000,
+        },
+        ..options()
+    };
+    let paths = [
+        "/menu.pdf",
+        "/talk.mp3",
+        "/prices.csv?v=2",
+        "/photo.png",
+        "/gone.pdf",
+    ];
+    let urls = paths.map(|p| old.url("old.example", p));
+    let got = run(&urls, dir.path(), options).await;
+    let groups: Vec<_> = got.iter().map(|r| r.as_ref().map(|s| &*s.group)).collect();
+    assert_eq!(
+        groups,
+        [
+            Ok("document"),
+            Ok("audio"),
+            Ok("document"),
+            Err(&FetchError::TooLarge),
+            Err(&FetchError::Type),
+        ]
+    );
+}
+
+/// A feed is fetched from where it is now, also when that is another host,
+/// but never from inside the network of the server.
+#[tokio::test]
+async fn a_document_is_followed_but_not_inside() {
+    let old = Old::start(|request, _| match request.split(' ').nth(1).unwrap() {
+        "/feed" => reply("301 Moved", "Location: /feed/\r\n", b""),
+        "/away" => reply("302 Found", "Location: http://10.0.0.7/feed\r\n", b""),
+        "/feed/" => reply("200 OK", "", b"<rss><channel></channel></rss>"),
+        _ => reply("200 OK", "", &[b' '; 5000]),
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let get = |path: &str, loopback| {
+        let url = old.url("127.0.0.1", path);
+        let dir = dir.path().to_owned();
+        async move { fetch_document(&url, &dir, 4000, loopback).await }
+    };
+    let path = get("/feed", true).await.unwrap();
+    assert!(std::fs::read(path).unwrap().starts_with(b"<rss>"));
+    assert_eq!(get("/feed/", false).await, Err(FetchError::Private));
+    assert_eq!(get("/away", true).await, Err(FetchError::Private));
+    assert_eq!(get("/large", true).await, Err(FetchError::TooLarge));
 }
 
 #[tokio::test]
@@ -483,20 +563,21 @@ fn archives_and_inline_pictures_need_no_network() {
     let bundle = bundle("x.zip", &archive);
     let plan = plan(&bundle, &SiteSnapshot::default());
     assert!(downloads(&bundle, &plan).is_empty());
+    let keys: Vec<&str> = plan.media.files.iter().map(|f| f.key.as_str()).collect();
     let dir = tempfile::tempdir().unwrap();
     let options = FetchOptions {
-        max_file: 10_000,
+        max_file: at_most(10_000),
         ..options()
     };
     let limits = Limits::default();
     let go = |archive: Option<&[u8]>| -> Vec<(String, Result<String, FetchError>)> {
         let input = archive.map(Cursor::new);
-        unpack(&bundle, &plan, input, dir.path(), &limits, &options)
+        unpack(&bundle, &keys, input, dir.path(), &limits, &options)
             .unwrap()
             .into_iter()
             .map(|r| {
                 let name = r.key.rsplit('/').next().unwrap().to_owned();
-                (name, r.result.map(|s| s.mime))
+                (name, r.result.map(|s| s.group))
             })
             .collect()
     };
@@ -508,16 +589,12 @@ fn archives_and_inline_pictures_need_no_network() {
             .1
             .clone()
     };
-    assert_eq!(of(&got, "a.png"), Ok("image/png".into()));
+    assert_eq!(of(&got, "a.png"), Ok("image".into()));
     assert_eq!(of(&got, "b.png"), Err(FetchError::Type));
     assert_eq!(of(&got, "d.png"), Err(FetchError::TooLarge));
-    assert_eq!(of(&got, "inline"), Ok("image/png".into()));
+    assert_eq!(of(&got, "inline"), Ok("image".into()));
     let again = go(None);
-    assert_eq!(
-        of(&again, "a.png"),
-        Ok("image/png".into()),
-        "kept from before"
-    );
+    assert_eq!(of(&again, "a.png"), Ok("image".into()), "kept from before");
     assert_eq!(of(&again, "d.png"), Err(FetchError::Archive));
 }
 

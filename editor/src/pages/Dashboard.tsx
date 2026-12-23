@@ -53,7 +53,7 @@ function FirstSite() {
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();
   const unsaved = useUnsaved(!!name.trim());
-  const create = async (e: Event) => {
+  const create = async (e: Event, moving = false) => {
     e.preventDefault();
     if (busy) return;
     const invalid = titleError(name);
@@ -61,9 +61,9 @@ function FirstSite() {
     setBusy(true);
     errors.clear();
     try {
-      const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, selected);
+      const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected);
       unsaved.done();
-      location.assign('?page=' + encodeURIComponent(page.id));
+      location.assign(moving ? tabUrl('Import') : '?page=' + encodeURIComponent(page.id));
     } catch (err) {
       errors.fail(err);
       setBusy(false);
@@ -74,7 +74,10 @@ function FirstSite() {
       <div class="first-site">
         <div>
           <h1>Create your first site</h1>
-          <p>Start with a draft. You decide when to publish.</p>
+          <p>
+            Start with a draft. You decide when to publish. Coming from WordPress or another system? Give your site a name and{' '}
+            <button type="button" class="link" disabled={busy} onClick={(e) => void create(e, true)}>import your content</button>.
+          </p>
           <label class="site-name">Site name
             <input required disabled={busy} value={name} placeholder="e.g. North Studio" onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
             {errors.note('title')}
@@ -114,8 +117,8 @@ export function Dashboard() {
   current.current = tab;
   // One function for good: panels reload their data when it changes.
   const select = useCallback((next: string) => {
-    // Collections has screens of its own behind the first one.
-    if (next === current.current && (next !== 'Collections' || location.search === tabUrl(next))) return true;
+    // Collections and Import have screens of their own behind the first one.
+    if (next === current.current && (!['Collections', 'Import'].includes(next) || location.search === tabUrl(next))) return true;
     return go(tabUrl(next));
   }, []);
   useEffect(() => onRoute(() => setTab(tabOf(location.search))), []);

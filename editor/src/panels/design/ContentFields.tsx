@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'preact/hooks';
 import { canPlug } from '../../canvas/bound';
 import type { PickedImage } from '../../media/api';
+import { loadMediaPicker } from '../../media/load';
 import { RichTextField } from '../../richtext/Lazy';
 import type { Node } from '../../state';
 import { SelectField } from './fields';
@@ -33,11 +34,6 @@ type ListSettings = typeof import('./ListFields').ListFields;
 
 const LEVELS = HEADING_LEVELS.map((n) => ({ value: String(n), label: `h${n}` }));
 
-function loadPicker(): Promise<{ MediaPicker: Picker }> {
-  const url = './media.js';
-  return import.meta.env.DEV ? import('../../media/MediaPicker') : import(/* @vite-ignore */ url);
-}
-
 function loadListFields(): Promise<{ ListFields: ListSettings }> {
   const url = './listFields.js';
   return import.meta.env.DEV ? import('./ListFields') : import(/* @vite-ignore */ url);
@@ -63,6 +59,18 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
   const problemId = useId();
   const [pages, setPages] = useState<PageChoice[]>([]);
   const [Picker, setPicker] = useState<Picker | null>(null);
+  const openPicker = () => void loadMediaPicker().then((m) => setPicker(() => m.MediaPicker));
+  const linked = /^\/media\/([0-9a-f]{64})\./.exec(href)?.[1];
+  const [fileName, setFileName] = useState('');
+  useEffect(() => {
+    setFileName('');
+    if (!linked) return;
+    const request = new AbortController();
+    fetch('/api/editor/media/' + linked, { signal: request.signal })
+      .then(async (res) => setFileName(res.ok ? String((await res.json()).name) : res.status === 404 ? 'This file is no longer in the library.' : ''))
+      .catch(() => {});
+    return () => request.abort();
+  }, [linked]);
 
   useEffect(() => {
     setHref(storedHref);
@@ -185,9 +193,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
                 class="d-link"
                 disabled={!canEdit}
                 aria-label={node.props.src ? 'Replace image' : 'Choose image'}
-                onClick={() => {
-                  void loadPicker().then((m) => setPicker(() => m.MediaPicker));
-                }}
+                onClick={openPicker}
               >
                 {node.props.src ? 'Replace' : 'Choose'}
               </button>
@@ -252,6 +258,15 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
               }}
             />
           )}
+          {node.kind !== 'embed' && (
+            <div class="d-row">
+              <span>File</span>
+              <button type="button" class="d-link" disabled={!canEdit} aria-label={linked ? 'Link to another file' : 'Link to a file'} onClick={openPicker}>
+                {linked ? 'Replace' : 'Choose'}
+              </button>
+            </div>
+          )}
+          {fileName && <p class="d-hint">{fileName}</p>}
           {problem && (
             <p class="d-hint" role="alert" id={problemId}>
               {problem}
@@ -268,7 +283,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           </label>
         </Plug>
       )}
-      {Picker && (
+      {Picker && (node.kind === 'image' ? (
         <Picker
           onPick={(image: PickedImage) => {
             applyImage(id, image.src, image.alt);
@@ -276,7 +291,16 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           }}
           onClose={() => setPicker(null)}
         />
-      )}
+      ) : (
+        <Picker
+          onChoose={(file) => {
+            setHref(file.src);
+            commitHref(file.src);
+            setPicker(null);
+          }}
+          onClose={() => setPicker(null)}
+        />
+      ))}
     </details>
   );
 }

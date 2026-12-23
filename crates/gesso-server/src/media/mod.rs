@@ -1,19 +1,24 @@
 //! Media library: validated uploads, metadata-free re-encoded images, resized
-//! variants and cacheable, content-addressed serving.
+//! variants, documents, audio and video, and cacheable, content-addressed
+//! serving.
 //!
-//! - `sniff`: decides the type from magic bytes alone (never the filename or
-//!   the client's `Content-Type`).
+//! - `sniff`: the accepted types, and a first verdict from the leading bytes
+//!   (never the client's `Content-Type`).
+//! - `inspect`: the final verdict on everything that is not an image, by its
+//!   structure, with the size and length of audio and video.
 //! - `raster`: size-checked decode, EXIF orientation, metadata-free re-encode
 //!   and the 480 / 960 / 1600 px variants.
 //! - `svg`: strict allow-list sanitizer built on a real XML parser.
 //! - `store`: strict file names, atomic writes under `<data>/media/<aa>/`.
-//! - `handlers`: `/api/editor/media` (guarded, CSRF-protected) and the public
-//!   `/media/{name}` file route.
+//! - `upload`: receives, checks and stores files; also for imports.
+//! - `handlers`: the rest of `/api/editor/media` (guarded, CSRF-protected).
+//! - `serve`: the public `/media/{name}` file route.
 //!
 //! Memory: an upload body is streamed to a temp file under `<data>/uploads`
 //! (hashed incrementally), never held in RAM whole while it is read. The
 //! in-flight upload count is capped by a semaphore taken before the body is
-//! touched; only the CPU-bounded decode step loads the file into memory.
+//! touched; only the CPU-bounded decode step of an image loads the file into
+//! memory. Other files are checked by seeking in the temp file.
 //!
 //! Decoding memory depends on the pixel count, not the file size (a 16 KB GIF
 //! can inflate to hundreds of MB). So a decode first reads the header
@@ -28,26 +33,36 @@
 //! `max_bytes`) that jobs hold while waiting for it, not by a job count.
 
 pub(crate) mod handlers;
+pub(crate) mod inspect;
 #[cfg(test)]
 #[allow(unsafe_code)]
 pub(crate) mod memtest;
 mod raster;
 mod replace;
+pub(crate) mod serve;
 pub(crate) mod sniff;
 pub(crate) mod store;
 mod svg;
+pub(crate) mod upload;
 pub(crate) mod webp;
 
 #[cfg(test)]
+mod file_tests;
+#[cfg(test)]
 mod tests;
 
-pub(crate) use handlers::{
-    back_on_the_site, content_hash, ingest_bytes, rollback_ingested, Ingested,
-};
+pub(crate) use handlers::Item;
 pub use handlers::{editor_router, public_router};
+pub use upload::upload_router;
+pub(crate) use upload::{
+    back_on_the_site, content_hash, ingest_bytes, ingest_file, rollback_ingested, Ingested,
+};
 
 use crate::config::Config;
+use crate::http::wire::Fail;
 use crate::http::ApiError;
+use axum::http::StatusCode;
+use sniff::Group;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -156,12 +171,51 @@ pub const VARIANT_WIDTHS: [u32; 3] = [480, 960, 1600];
 pub(crate) const BODY_OVERHEAD: usize = 64 * 1024;
 pub(crate) const MAX_ALT_CHARS: usize = 300;
 pub(crate) const MAX_NAME_CHARS: usize = 120;
+pub(crate) const ALT_TOO_LONG: &str = "alt text is too long";
+
+/// Display name only: last path component, no control characters, bounded.
+/// A name that is cut keeps its extension.
+pub(crate) fn clean_name(raw: &str) -> String {
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let hidden = |c: &char| {
+        c.is_control()
+            || matches!(c, '<' | '>' | '"' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    let mut name: String = base.chars().filter(|c| !hidden(c)).collect();
+    name = name.trim().to_owned();
+    if name.chars().count() > MAX_NAME_CHARS {
+        let ext = name
+            .rsplit_once('.')
+            .map(|(_, ext)| format!(".{ext}"))
+            .filter(|ext| ext.len() <= 6)
+            .unwrap_or_default();
+        let stem = name.chars().take(MAX_NAME_CHARS - ext.len());
+        name = stem.chain(ext.chars()).collect();
+    }
+    if name.is_empty() || name == "." || name == ".." {
+        "upload".to_owned()
+    } else {
+        name
+    }
+}
+
+pub(crate) fn clean_alt(raw: &str) -> Result<String, ApiError> {
+    let alt: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let alt = alt.trim().to_owned();
+    if alt.chars().count() > MAX_ALT_CHARS {
+        return Err(ApiError::unprocessable(ALT_TOO_LONG));
+    }
+    Ok(alt)
+}
 
 /// Hard limits applied to every upload.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
-    /// Bytes of the uploaded file, enforced while streaming.
+    /// Bytes of an uploaded image, enforced while streaming.
     pub max_bytes: usize,
+    pub max_document_bytes: usize,
+    /// Audio and video.
+    pub max_av_bytes: usize,
     /// Longest allowed side, in pixels.
     pub max_dimension: u32,
     /// Width x height ceiling (decompression-bomb guard). For animated GIFs
@@ -176,11 +230,52 @@ impl Limits {
     pub fn from_config(config: &Config) -> Self {
         Self {
             max_bytes: config.media_max_bytes,
+            max_document_bytes: config.media_max_document_bytes,
+            max_av_bytes: config.media_max_av_bytes,
             max_dimension: 8192,
             max_pixels: config.media_max_pixels,
             max_gif_frames: 100,
             max_alloc: 256 * 1024 * 1024,
         }
+    }
+
+    /// The most bytes a file of this group can have.
+    pub fn of(&self, group: Group) -> usize {
+        match group {
+            Group::Image => self.max_bytes,
+            Group::Document => self.max_document_bytes,
+            Group::Audio | Group::Video => self.max_av_bytes,
+        }
+    }
+
+    pub fn largest(&self) -> usize {
+        let all = Group::ALL.map(|group| self.of(group));
+        all.into_iter().max().unwrap_or_default()
+    }
+
+    /// The answer for a refused file, with the limits when it was too large.
+    pub(crate) fn refuse(&self, e: MediaError) -> Fail {
+        if e != MediaError::TooLarge {
+            return e.into();
+        }
+        let message = format!(
+            "The file is too large. An image can have {}, a document {}, audio and video {}.",
+            megabytes(self.max_bytes),
+            megabytes(self.max_document_bytes),
+            megabytes(self.max_av_bytes),
+        );
+        let body = serde_json::json!({ "error": "payload_too_large", "message": message });
+        Fail::Body(StatusCode::PAYLOAD_TOO_LARGE, Box::new(body))
+    }
+}
+
+/// "25 MB", counted the way people's file managers do closely enough.
+pub(crate) fn megabytes(bytes: usize) -> String {
+    const KB: usize = 1024;
+    if bytes >= KB * KB {
+        format!("{} MB", bytes / (KB * KB))
+    } else {
+        format!("{} KB", bytes.div_ceil(KB))
     }
 }
 
@@ -196,6 +291,8 @@ pub struct Media {
     /// slot is taken before the first body byte is read, and lives until the
     /// decode job ends.
     pub(crate) uploads: Arc<Semaphore>,
+    /// The same for bodies larger than any image, which take longer.
+    pub(crate) large_uploads: Arc<Semaphore>,
     /// Decode memory budget in MiB; see [`pixel_cost`].
     pub(crate) memory: Arc<Semaphore>,
     /// Size of `memory`, to refuse images that could never fit.
@@ -221,6 +318,7 @@ impl Media {
             limits: Limits::from_config(config),
             cpu: Arc::new(Semaphore::new(cores.clamp(1, 4))),
             uploads: Arc::new(Semaphore::new(config.media_max_uploads.max(1))),
+            large_uploads: Arc::new(Semaphore::new(config.media_max_uploads.max(1))),
             memory: Arc::new(Semaphore::new(memory_total as usize)),
             memory_total,
             locks: HashLocks::default(),
@@ -247,7 +345,7 @@ pub(crate) fn pixel_cost(pixels: u64) -> u32 {
 /// Why an upload was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MediaError {
-    /// Not one of the allowed image types.
+    /// Not one of the accepted types.
     Unsupported,
     /// Right type, but corrupt, empty or otherwise unusable.
     Invalid(&'static str),
@@ -255,19 +353,30 @@ pub(crate) enum MediaError {
     TooLarge,
     /// Over the pixel, dimension or frame limits.
     TooManyPixels,
+    /// Somebody else works with the same file.
+    Busy,
     Internal,
 }
 
 impl From<MediaError> for ApiError {
     fn from(e: MediaError) -> Self {
         match e {
-            MediaError::Unsupported => {
-                ApiError::unsupported_type("only JPEG, PNG, WebP, GIF and SVG images are accepted")
-            }
+            MediaError::Unsupported => ApiError::unsupported_type(
+                "This type of file is not accepted. Use JPEG, PNG, WebP, GIF or SVG images, \
+                 PDF, text, CSV, Word, Excel, PowerPoint or OpenDocument files, \
+                 MP3, M4A, Ogg or WAV audio, and MP4 or WebM video.",
+            ),
             MediaError::Invalid(m) => ApiError::unprocessable(m),
             MediaError::TooLarge => ApiError::payload_too_large(),
             MediaError::TooManyPixels => ApiError::unprocessable("image dimensions are too large"),
+            MediaError::Busy => ApiError::busy(),
             MediaError::Internal => ApiError::internal(),
         }
+    }
+}
+
+impl From<MediaError> for Fail {
+    fn from(e: MediaError) -> Self {
+        ApiError::from(e).into()
     }
 }

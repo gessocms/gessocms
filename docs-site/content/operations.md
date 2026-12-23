@@ -56,6 +56,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 | `secret.key` | The key that encrypts saved passwords and API keys, when `GESSO_SECRET` is not set. Mode `0600`. **Not in backups.** |
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |
+| `imports/` | Uploaded exports until their import is done. **Not in backups.** |
 | `backups/` | Archives created from **Settings → Backups**, and database copies from before upgrades. |
 | `public/` | The published site. Not in backups: Gesso builds it again from the database. Beside it `.public.gesso-cache` and, on large sites, `.public.gesso-spare` (as large as the site without its hard-linked images). |
 | `pre-restore-<date>/` | What a restore replaced. Delete it once you are happy with the result. |

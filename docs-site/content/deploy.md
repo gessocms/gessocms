@@ -181,7 +181,9 @@ server {
     ssl_certificate     /etc/ssl/certs/cms.example.com.pem;
     ssl_certificate_key /etc/ssl/private/cms.example.com.key;
 
-    client_max_body_size 12m;
+    client_max_body_size 210m;
+    # Uploads go straight to Gesso, which writes them to its own disk.
+    proxy_request_buffering off;
 
     location / {
         proxy_pass http://127.0.0.1:4848;
@@ -239,7 +241,7 @@ server {
 }
 ```
 
-`client_max_body_size` must exceed the media cap (`GESSO_MEDIA_MAX_BYTES`, default 10 MiB) plus multipart overhead. The AI prompt route can take up to 75 seconds; keep `proxy_read_timeout` at least that high if you use the AI tab.
+`client_max_body_size` must exceed the largest file the media library takes (`GESSO_MEDIA_MAX_AV_BYTES`, default 200 MiB) plus multipart overhead. The AI prompt route can take up to 75 seconds; keep `proxy_read_timeout` at least that high if you use the AI tab.
 
 ## Cloudflare Tunnel
 
@@ -252,6 +254,8 @@ Do not put the editor hostname on the same public origin as the static site unle
 ## Cloudflare Pages and Netlify
 
 Upload the `gesso publish` folder. `_redirects` and `_headers` in that folder are for hosts that implement the Netlify-style format (Cloudflare Pages included). Other CDNs need equivalent 301 rules and response headers.
+
+The files of the media library are named after their content. `_headers` also gives each linked document the name it has in the library, so a visitor saves `Price list.docx` and not a row of digits. It holds up to 90 of these rules, as hosts limit how many they read. A server that does not read the file, such as nginx, Caddy or an S3 bucket, offers the document under its long name. Cloudflare Pages takes no file above 25 MiB; put larger videos on another host.
 
 ## Environment variables
 
@@ -273,7 +277,9 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--metrics-token` | `GESSO_METRICS_TOKEN` | unset | Shared secret for `GET /metrics`. At least 16 characters when set. Never logged. Direct loopback scrapes (no forwarded-client headers) and owner sessions also work. |
 | `--rp-id` | `GESSO_RP_ID` | `localhost` | WebAuthn relying-party ID for optional passkeys. Never taken from request headers. |
 | `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` | Exact browser origin. `https` except localhost. No path. The editor answers only to this host name and to loopback names. When unset, the port follows a loopback `--addr`. |
-| `--media-max-bytes` | `GESSO_MEDIA_MAX_BYTES` | `10485760` | Upload cap in bytes, enforced while streaming. |
+| `--media-max-bytes` | `GESSO_MEDIA_MAX_BYTES` | `26214400` | Largest image, in bytes. All three limits hold while a file is still arriving. |
+| `--media-max-document-bytes` | `GESSO_MEDIA_MAX_DOCUMENT_BYTES` | `52428800` | Largest document. |
+| `--media-max-av-bytes` | `GESSO_MEDIA_MAX_AV_BYTES` | `209715200` | Largest audio or video file. Raise the body limit of a proxy with it. |
 | `--media-max-pixels` | `GESSO_MEDIA_MAX_PIXELS` | `24000000` | Width × height (GIF frames summed). |
 | `--media-max-uploads` | `GESSO_MEDIA_MAX_UPLOADS` | `4` | Concurrent uploads. Others get 503 + `Retry-After`. |
 | `--media-memory-mib` | `GESSO_MEDIA_MEMORY_MIB` | `512` | Shared decode memory budget. |

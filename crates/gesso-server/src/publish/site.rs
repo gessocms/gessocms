@@ -558,6 +558,13 @@ impl Site {
         }
         let host = crate::site::host_files(&self.render, pages, &self.extensions);
         let host = host.map_err(DbError::from)?;
+        let downloads = self.media.download_rules();
+        let host = host.into_iter().map(|(rel, mut body)| {
+            if rel == crate::site::HEADERS {
+                body.extend_from_slice(downloads.as_bytes());
+            }
+            (rel, body)
+        });
         let text = files.into_iter().map(|(rel, s)| (rel, s.into_bytes()));
         Ok(text.chain(host).collect())
     }

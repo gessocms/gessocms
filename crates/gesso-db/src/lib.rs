@@ -16,6 +16,7 @@ pub mod collections;
 pub mod dashboard;
 pub mod deploy;
 pub mod extensions;
+pub mod imports;
 pub mod items;
 pub mod listing;
 pub mod media;

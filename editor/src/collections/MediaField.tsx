@@ -1,15 +1,14 @@
 import { useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
-import { thumbnail, uploadMedia, type MediaItem } from '../media/api';
+import { uploadMedia, type MediaItem } from '../media/api';
+import { formatName, kindOfFile, lengthOf, sizeOf } from '../media/formats';
+import { loadMediaPicker } from '../media/load';
+import { Thumb } from '../media/Thumb';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
 import { Icon, LEFT, RIGHT, CROSS } from './Icon';
 
 type Picker = typeof import('../media/MediaPicker').MediaPicker;
-const loadPicker = (): Promise<{ MediaPicker: Picker }> => {
-  const url = './media.js';
-  return import.meta.env.DEV ? import('../media/MediaPicker') : import(/* @vite-ignore */ url);
-};
 
 export interface MediaFieldProps {
   id: string;
@@ -19,14 +18,16 @@ export interface MediaFieldProps {
   onChange: (ids: string[]) => void;
   /** Several in order, and not one. */
   several?: boolean;
+  /** Takes a document, a video or a recording as well. */
+  anyKind?: boolean;
   files: ReadonlyMap<string, MediaItem>;
   learn: (item: MediaItem) => void;
   disabled?: boolean;
   describedBy?: string;
 }
 
-/** Pictures from the media library. New ones can be dropped here. */
-export function MediaField({ id, name, value, onChange, several, files, learn, disabled, describedBy }: MediaFieldProps) {
+/** Pictures or a file from the media library. New ones can be dropped here. */
+export function MediaField({ id, name, value, onChange, several, anyKind, files, learn, disabled, describedBy }: MediaFieldProps) {
   const [Library, open] = useState<Picker>();
   const [error, fail] = useState('');
   const [sending, send] = useState(0);
@@ -41,8 +42,9 @@ export function MediaField({ id, name, value, onChange, several, files, learn, d
     onChange(latest.current);
   };
   async function upload(list: FileList | null | undefined) {
-    const images = [...(list ?? [])].filter((file) => file.type.startsWith('image/')).slice(0, several ? undefined : 1);
-    if (!images.length) return fail('Only images can be added here.');
+    const taken = (file: File) => (anyKind ? kindOfFile(file) !== null : kindOfFile(file) === 'image');
+    const images = [...(list ?? [])].filter(taken).slice(0, several ? undefined : 1);
+    if (!images.length) return fail(anyKind ? 'The library does not take files of this type.' : 'Only images can be added here.');
     fail('');
     send((n) => n + images.length);
     for (const file of images) {
@@ -55,7 +57,7 @@ export function MediaField({ id, name, value, onChange, several, files, learn, d
     }
   }
   const pick = () =>
-    void loadPicker().then(
+    void loadMediaPicker().then(
       (mod) => open(() => mod.MediaPicker),
       () => fail('Couldn’t open the media library. Try again.'),
     );
@@ -65,7 +67,8 @@ export function MediaField({ id, name, value, onChange, several, files, learn, d
     onChange(next);
   }
   const receives = !disabled && can('edit');
-  const action = several ? (value.length ? 'Add or remove images' : 'Choose images') : value.length ? 'Change image' : 'Choose an image';
+  const [one, a] = anyKind ? ['file', 'a file'] : ['image', 'an image'];
+  const action = several ? (value.length ? 'Add or remove images' : 'Choose images') : value.length ? `Change ${one}` : `Choose ${a}`;
   return (
     <div
       class={`media-field${over ? ' is-over' : ''}${several ? ' is-gallery' : ''}`}
@@ -89,8 +92,12 @@ export function MediaField({ id, name, value, onChange, several, files, learn, d
             const called = item?.name ?? 'Missing file';
             return (
               <li key={file}>
-                {item ? <img src={thumbnail(item)} alt={item.alt} width={item.width} height={item.height} loading="lazy" /> : <span class="is-missing">{called}</span>}
-                <small title={called}>{called}{item && !item.alt && <em> · no alt text</em>}</small>
+                {item ? <span class="media-thumb"><Thumb item={item} /></span> : <span class="is-missing">{called}</span>}
+                <small title={called}>
+                  {item && anyKind ? <a href={item.src} target="_blank" rel="noopener noreferrer">{called}</a> : called}
+                  {item && item.kind !== 'image' && ` · ${formatName(item.mime)} · ${item.durationMs === null ? '' : `${lengthOf(item.durationMs)} · `}${sizeOf(item.bytes)}`}
+                  {item?.kind === 'image' && !item.alt && <em> · no alt text</em>}
+                </small>
                 {!disabled && (
                   <span class="media-tools">
                     {several && value.length > 1 && (
@@ -112,13 +119,14 @@ export function MediaField({ id, name, value, onChange, several, files, learn, d
       )}
       {receives && !value.length && <small class="media-hint">or drop {several ? 'files' : 'a file'} here</small>}
       {disabled && !value.length && <p class="muted">None</p>}
-      {sending > 0 && <p role="status">Uploading {sending === 1 ? 'an image' : `${sending} images`}…</p>}
+      {sending > 0 && <p role="status">Uploading {sending === 1 ? a : `${sending} images`}…</p>}
       {error && <p class="field-error" role="alert">{error}</p>}
       {Library && (
         <Library
           chosen={several ? value : undefined}
           onClose={() => open(undefined)}
-          onPick={(_, item) => {
+          kind={anyKind ? undefined : 'image'}
+          onChoose={(item) => {
             if (several && value.includes(item.id)) return onChange(value.filter((other) => other !== item.id));
             add(item);
             if (!several) open(undefined);

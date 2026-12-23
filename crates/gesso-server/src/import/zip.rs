@@ -62,6 +62,36 @@ impl Archive {
     pub fn paths(&self) -> impl Iterator<Item = &str> {
         self.files.iter().map(|(p, _)| p.as_str())
     }
+
+    /// Name the files as if the folder they all sit in had been the archive.
+    pub fn leave_top_folder(&mut self) {
+        let top = top_folder(self.paths()).to_owned();
+        for (path, _) in &mut self.files {
+            if let Some(rest) = path.strip_prefix(&top) {
+                *path = rest.to_owned();
+            }
+        }
+    }
+}
+
+/// The folder everything in an archive sits in, as `site/dist/`, or nothing.
+/// A note next to it, such as a license, does not count.
+pub fn top_folder<'a>(paths: impl Iterator<Item = &'a str>) -> &'a str {
+    let is_note = |path: &str| {
+        let (_, ext) = path.rsplit_once('.').unwrap_or(("", ""));
+        !path.contains('/') && matches!(ext, "" | "txt" | "md" | "pdf")
+    };
+    let folder = |path: &'a str| path.rfind('/').map_or("", |at| &path[..=at]);
+    paths
+        .filter(|path| !is_note(path))
+        .fold(None, |common: Option<&str>, path| {
+            let mut common = common.unwrap_or_else(|| folder(path));
+            while !path.starts_with(common) {
+                common = folder(&common[..common.len() - 1]);
+            }
+            Some(common)
+        })
+        .unwrap_or("")
 }
 
 /// Open `bytes` as a zip. Every entry is checked before its body is read.

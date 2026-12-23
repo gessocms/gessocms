@@ -60,7 +60,8 @@ The editor, the static publish output, and the public content API are real today
 | Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passwords, optional passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
-| Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai`. Import does not fetch remote URLs. |
+| Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai` |
+| Outbound fetch (import) | The server, tricked by an export or a feed | SSRF, data exfil | Files only from the hosts the person confirmed, a feed only from the address they entered. Public addresses only, checked again for every redirect. Size and time limits; files are checked like uploads |
 | Hosted forms | Anyone with the public form URL | Hostile POST | Origin check, size limits, rate limits. Extra bot controls belong on the proxy |
 
 We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions. First-party extensions are compiled into the binary.
@@ -76,6 +77,10 @@ We do not currently have a notion of "untrusted plugin code". Native plugins are
 Visitors get HTML, CSS, and images from the managed public directory (`/` on the process, or a zip / `gesso publish --out` you deploy elsewhere). `/editor/` and `/api/` stay on the process. Deploy adapters POST only to allowlisted hosts or SSRF-checked URLs (no private, loopback, or metadata addresses). The `gesso` process is for editors, hosted forms, and the content API. That split is the difference between "CMS RCE is a site-wide incident" and "the public site is files".
 
 Do not expose `/editor/` as the public site without a proxy you control. The published files at `/` are static.
+
+## Uploaded files
+
+The media library decides by what is in a file. Web pages, scripts, XML, archives, programs and Office files with macros are refused whatever their name says. SVG images are rebuilt from a list of allowed elements, and photos are encoded again. Every other file is stored as it is and is never treated as part of a page: it is sent with its exact type, `nosniff`, and a policy that gives it an origin of its own without scripts or network access. PDF, audio and video open in the browser's own viewer. Text, CSV, captions and Office documents are only offered as downloads. Office documents and PDF files can still carry something that their own program would open, so take them from people you trust.
 
 ## Production hardening checklist
 

@@ -342,6 +342,13 @@ pub fn files<'a>(fields: &'a [Field], data: &'a Data) -> Vec<Link<'a>> {
     })
 }
 
+/// The part of [`files`] that has to be an image.
+pub fn images<'a>(fields: &'a [Field], data: &'a Data) -> Vec<Link<'a>> {
+    links(fields, data, |ty| {
+        matches!(ty, FieldType::Image | FieldType::Gallery)
+    })
+}
+
 fn links<'a>(fields: &'a [Field], data: &'a Data, wanted: fn(FieldType) -> bool) -> Vec<Link<'a>> {
     fn visit<'a>(
         f: &Spec<'a>,

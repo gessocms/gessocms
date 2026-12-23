@@ -102,6 +102,7 @@ async fn background(state: AppState) {
     tokio::join!(
         publish::schedule::run(state.clone()),
         forms::run_retention(state.clone()),
+        import::jobs::run(state.clone()),
         mail::run(state),
     );
 }

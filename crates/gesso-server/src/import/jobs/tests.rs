@@ -1,0 +1,1146 @@
+//! Whole imports, from the upload to the page a visitor gets.
+
+use super::*;
+use crate::testkit::{App, Person};
+use gesso_db::imports::{Outcome, Step};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+/// An old site on a loopback port that has a picture at every address.
+struct Old {
+    port: u16,
+    is_down: Arc<AtomicBool>,
+    asked: Arc<AtomicUsize>,
+}
+
+impl Old {
+    async fn start() -> Self {
+        Self::with("").await
+    }
+
+    /// `page` is what it says at addresses that are no pictures.
+    async fn with(page: &str) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let old = Self {
+            port: listener.local_addr().unwrap().port(),
+            is_down: Arc::default(),
+            asked: Arc::default(),
+        };
+        let (is_down, asked) = (Arc::clone(&old.is_down), Arc::clone(&old.asked));
+        let page = page.replace("PORT", &old.port.to_string());
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                if is_down.load(Ordering::SeqCst) {
+                    continue;
+                }
+                let (asked, page) = (Arc::clone(&asked), page.clone());
+                tokio::spawn(async move {
+                    let mut buf = vec![0; 8192];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    asked.fetch_add(1, Ordering::SeqCst);
+                    let head = String::from_utf8_lossy(&buf[..n]).into_owned();
+                    let path = head.split(' ').nth(1).unwrap_or("").to_owned();
+                    let is_picture = [".jpg", ".png"].iter().any(|ext| path.ends_with(ext));
+                    let (kind, body) = match is_picture {
+                        true => ("image/png", picture(&path)),
+                        false => ("text/html", page.into_bytes()),
+                    };
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(head.as_bytes()).await;
+                    let _ = stream.write_all(&body).await;
+                });
+            }
+        });
+        old
+    }
+
+    fn url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    /// The WordPress export from the fixtures, as if this site had made it.
+    fn export(&self) -> Vec<u8> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/import/wordpress.xml");
+        let text = std::fs::read_to_string(path).unwrap();
+        text.replace("https://www.harbour-oak.example", &self.url())
+            .replace("https://harbour-oak.example", &self.url())
+            .into_bytes()
+    }
+}
+
+/// Another picture for each address.
+fn picture(path: &str) -> Vec<u8> {
+    let sum = path
+        .bytes()
+        .fold(7u32, |a, b| a.wrapping_mul(31) + u32::from(b));
+    let [r, g, b, _] = sum.to_le_bytes();
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(24, 16, image::Rgb([r, g, b]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    png.into_inner()
+}
+
+async fn app() -> App {
+    App::with(|config| config.import_test_allow_loopback = true).await
+}
+
+/// Do all the work that waits, as the loops of the server would.
+async fn work(app: &App) {
+    let states = [State::Reading, State::Running, State::Undoing];
+    while super::step(&app.state, &states).await.unwrap() {}
+}
+
+/// Upload a file and wait until its plan can be looked at.
+async fn upload(app: &App, person: &Person, name: &str, bytes: &[u8]) -> String {
+    let sent = person.send_file("/sites/s/imports", name, bytes, &[]).await;
+    let job = sent.expect(201).json();
+    assert_eq!(job["state"], "reading");
+    work(app).await;
+    job["id"].as_str().unwrap().to_owned()
+}
+
+async fn show(person: &Person, id: &str) -> Value {
+    person
+        .get(&format!("/imports/{id}"))
+        .await
+        .expect(200)
+        .json()
+}
+
+async fn go(app: &App, person: &Person, id: &str) -> Value {
+    let started = person
+        .post(&format!("/imports/{id}/run"), Value::Null)
+        .await;
+    assert_eq!(started.expect(200).json()["state"], "running");
+    work(app).await;
+    show(person, id).await
+}
+
+async fn choose(person: &Person, id: &str, change: impl FnOnce(&mut Value)) -> Value {
+    let mut choices = plan_of(person, id).await["choices"].take();
+    change(&mut choices);
+    let sent = person.put(&format!("/imports/{id}/choices"), choices).await;
+    sent.expect(200).json()
+}
+
+async fn plan_of(person: &Person, id: &str) -> Value {
+    person
+        .get(&format!("/imports/{id}/plan"))
+        .await
+        .expect(200)
+        .json()
+}
+
+async fn count(app: &App, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(&app.pool).await.unwrap()
+}
+
+/// Everything the site has, to compare before and after.
+async fn inventory(app: &App) -> Vec<(String, i64)> {
+    let mut out = Vec::new();
+    for (name, sql) in [
+        ("collections", "SELECT count(*) FROM collections"),
+        ("fields", "SELECT count(*) FROM fields"),
+        ("items", "SELECT count(*) FROM items"),
+        ("pages", "SELECT count(*) FROM pages"),
+        ("redirects", "SELECT count(*) FROM redirects"),
+        ("media", "SELECT count(*) FROM media"),
+        (
+            "live items",
+            "SELECT count(*) FROM items WHERE published_at IS NOT NULL",
+        ),
+        (
+            "live pages",
+            "SELECT count(*) FROM pages WHERE published_at IS NOT NULL",
+        ),
+    ] {
+        out.push((name.to_owned(), count(app, sql).await));
+    }
+    out
+}
+
+fn progress(job: &Value, step: &str) -> Value {
+    let all = job["progress"].as_array().unwrap();
+    let own = all.iter().find(|p| p["step"] == step);
+    own.cloned().unwrap_or(Value::Null)
+}
+
+/// The tree of the page of one item, as the publisher fills it.
+async fn item_page(app: &App, collection: &str, slug: &str) -> String {
+    use crate::render;
+    use gesso_db::published;
+    use gesso_render::{At, FileAsset, ImageAsset, Resolver};
+    struct Named;
+    impl render::MediaSource for Named {
+        fn resolve(&self, src: &str) -> Option<ImageAsset> {
+            Some(ImageAsset::new(src, ""))
+        }
+        fn file(&self, _: &str) -> Option<FileAsset> {
+            None
+        }
+    }
+    let shapes = published::site_schema(&app.pool, crate::testkit::SITE)
+        .await
+        .unwrap();
+    let mut conn = app.pool.acquire().await.unwrap();
+    let (mut collections, mut own, mut template) = (Vec::new(), None, None);
+    for shape in &shapes {
+        let of = &shape.collection;
+        let items = published::all_items(&mut conn, &of.id).await.unwrap();
+        if of.slug == collection {
+            own = items.iter().find(|i| i.slug == slug).map(|i| i.id.clone());
+            let id = of.template_page_id.as_deref().unwrap();
+            template = published::page_in(&mut conn, id).await.unwrap();
+        }
+        collections.push(render::collection(shape, &items, &Named));
+    }
+    let resolver = Resolver::new(&collections, "en");
+    let page = render::page(&template.unwrap(), &Named);
+    let at = At {
+        item: Some(resolver.item(&own.unwrap()).unwrap()),
+        page: 1,
+    };
+    format!("{:?}", resolver.resolve(&page.tree, at).unwrap().tree)
+}
+
+/// A page of the published site.
+fn served(app: &App, path: &str) -> String {
+    let file = app.state.public_dir.join(path).join("index.html");
+    std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+}
+
+#[tokio::test]
+async fn a_wordpress_site_moves_in() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+
+    let job = show(&owner, &id).await;
+    assert_eq!(
+        (&job["state"], &job["format"]),
+        (&json!("review"), &json!("WordPress"))
+    );
+    assert_eq!(
+        job["can"],
+        json!({
+            "run": true, "cancel": false, "resume": false, "skip_missing": false, "undo": false,
+            "delete": true,
+        })
+    );
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(plan["publish"], json!({ "allowed": true, "reason": null }));
+    assert_eq!(plan["problems"], json!([]));
+    let posts = &plan["collections"][0];
+    assert_eq!(posts["target"], json!({ "new": "posts" }));
+    let image = posts["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["source"] == "$image");
+    assert!(image.is_none_or(|f| f["sample"] != ""), "{posts:#}");
+    assert_eq!(plan["menus"][0]["items"][2]["label"], "Our workshop");
+    assert_eq!(plan["menus"][0]["items"][2]["depth"], 1);
+    // Looking changes nothing.
+    assert_eq!(count(&app, "SELECT count(*) FROM items").await, 0);
+
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    let files = progress(&job, "file");
+    assert_eq!(
+        (&files["done"], &files["failed"]),
+        (&json!(3), &json!(0)),
+        "{files}"
+    );
+    assert_eq!(progress(&job, "item")["failed"], 0);
+    assert_eq!(progress(&job, "page")["done"], 3);
+
+    // Dates, writer, categories and picture of a post.
+    let (data, created, creator, published): (String, i64, String, Option<i64>) = sqlx::query_as(
+        "SELECT data_json, created_at, created_by, first_published_at FROM items
+         WHERE slug = 'cutting-a-dovetail-joint'",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    let post: Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(creator, owner.id);
+    assert_eq!(published, Some(1_709_371_800_000));
+    assert!(created <= 1_709_371_800_000);
+    let writer: String = sqlx::query_scalar("SELECT data_json FROM items WHERE id = ?")
+        .bind(post["author"].as_str().unwrap())
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert!(writer.contains("Mara"), "{writer}");
+    assert_eq!(post["categories"].as_array().unwrap().len(), 1);
+    let body = post["body"].as_str().unwrap();
+    assert!(
+        !body.contains("127.0.0.1") && !body.contains("wp-content"),
+        "{body}"
+    );
+    assert!(body.contains("<img src=\"/media/"), "{body}");
+    assert!(
+        body.contains("href=\"/posts/choosing-oak/#grain\""),
+        "{body}"
+    );
+    let image = post["image"].as_str().unwrap();
+    let alt: String = sqlx::query_scalar("SELECT alt FROM media WHERE id = ?")
+        .bind(image)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(alt, "A dovetail joint in oak");
+
+    // What visitors get.
+    let page = item_page(&app, "posts", "cutting-a-dovetail-joint").await;
+    for part in [
+        "sharp",
+        image,
+        "Mara",
+        "/authors/mara/",
+        "/categories/joinery/",
+        "/tags/oak/",
+    ] {
+        assert!(page.contains(part), "{part}: {page}");
+    }
+    assert!(!page.contains("binding: Some"), "{page}");
+    let page = item_page(&app, "categories", "joinery").await;
+    assert!(page.contains("/posts/cutting-a-dovetail-joint/"), "{page}");
+    assert!(!page.contains("/posts/choosing-oak/"), "{page}");
+    let page = item_page(&app, "authors", "mara").await;
+    assert!(page.contains("/posts/cutting-a-dovetail-joint/"), "{page}");
+    let list = served(&app, "posts");
+    assert!(list.contains("/posts/cutting-a-dovetail-joint/"), "{list}");
+    assert!(!list.contains("Prices"), "{list}");
+    assert!(served(&app, "about/workshop").contains("Our workshop"));
+    // Old addresses lead to the new ones.
+    let to = |from: &'static str| {
+        let pool = app.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT target_id FROM redirects WHERE source = ?")
+                .bind(from)
+                .fetch_optional(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert!(to("2024/03/dovetails").await.is_some());
+
+    let report = owner
+        .get(&format!("/imports/{id}/report"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(report["comments"]["total"], 2);
+    assert_eq!(report["unused_files"], 1);
+    let notes = report["notes"].as_array().unwrap();
+    let linked = notes.iter().flat_map(|n| n["items"].as_array().unwrap());
+    assert!(
+        linked
+            .clone()
+            .any(|i| i["kind"] == "item" && i["id"].is_string()),
+        "{notes:#?}"
+    );
+    let found = owner
+        .get(&format!("/imports/{id}/entries?step=item"))
+        .await
+        .expect(200)
+        .json();
+    assert!(found["entries"][0]["collection_id"].is_string());
+
+    let names = app.events("import.%").await;
+    assert_eq!(names, ["import.start", "import.finish"]);
+    assert!(!folder(&app.state, &id).exists());
+}
+
+#[tokio::test]
+async fn an_import_is_taken_back_as_a_whole() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    // The site has something already, a file the import brings too among it.
+    app.page("contact").await;
+    let known = picture("/wp-content/uploads/2024/03/workshop.jpg");
+    owner
+        .send_file("/media", "own.png", &known, &[])
+        .await
+        .expect(201);
+    let before = inventory(&app).await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(progress(&job, "file")["reused"], 1);
+    assert_ne!(inventory(&app).await, before);
+    assert!(app.state.public_dir.join("posts/index.html").exists());
+
+    owner
+        .post(&format!("/imports/{id}/undo"), Value::Null)
+        .await
+        .expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(job["state"], "undone");
+    assert_eq!(job["can"]["undo"], false);
+    assert_eq!(inventory(&app).await, before);
+    assert!(!app.state.public_dir.join("posts/index.html").exists());
+    for step in ["item", "page", "collection", "redirect"] {
+        assert_eq!(progress(&job, step)["done"], 0, "{step}");
+    }
+    assert_eq!(app.events("import.undo").await.len(), 1);
+}
+
+#[tokio::test]
+async fn work_that_people_did_is_not_taken_back() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    go(&app, &owner, &id).await;
+    let undo = format!("/imports/{id}/undo");
+
+    let of = |slug: &'static str| {
+        let pool = app.pool.clone();
+        async move {
+            sqlx::query_as::<_, (String, String)>(
+                "SELECT id, collection_id FROM items WHERE slug = ?",
+            )
+            .bind(slug)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let (post, posts) = of("choosing-oak").await;
+    sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.title', 'Mine') WHERE id = ?")
+        .bind(&post)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let mut conn = app.pool.acquire().await.unwrap();
+    let new = gesso_core::content::Item {
+        id: gesso_core::content::new_id(),
+        collection_id: posts,
+        slug: "my-own".into(),
+        data: json!({ "title": "My own" }).as_object().unwrap().clone(),
+        ..Default::default()
+    };
+    gesso_db::items::create_in(&mut conn, new).await.unwrap();
+    drop(conn);
+
+    let refused = owner.post(&undo, Value::Null).await.expect(409).json();
+    assert_eq!(
+        (&refused["error"], &refused["total"]),
+        (&json!("undo_blocked"), &json!(2))
+    );
+    let found: Vec<(&str, &str)> = refused["blockers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| (b["reason"].as_str().unwrap(), b["title"].as_str().unwrap()))
+        .collect();
+    assert_eq!(found, [("edited", "Mine"), ("added", "My own")]);
+    assert_eq!(show(&owner, &id).await["state"], "done");
+
+    // What is in the trash does not count.
+    sqlx::query("UPDATE items SET deleted_at = 1 WHERE slug = 'choosing-oak'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM items WHERE slug = 'my-own'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+    assert_eq!(count(&app, "SELECT count(*) FROM items").await, 0);
+}
+
+#[tokio::test]
+async fn an_import_that_is_cut_off_goes_on_where_it_was() {
+    let whole = {
+        let (app, old) = (app().await, Old::start().await);
+        let owner = app.person("ada", "owner").await;
+        let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+        go(&app, &owner, &id).await;
+        inventory(&app).await
+    };
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    owner
+        .post(&format!("/imports/{id}/run"), Value::Null)
+        .await
+        .expect(200);
+    // Each round is stopped a little later, as a crash would do it, and the
+    // next one starts with nothing but the database and the files.
+    let mut rounds = 0;
+    for wait in (0..400).map(|n| Duration::from_millis(3 * n)) {
+        let state = app.restart();
+        let job = imports::get(&app.pool, &id).await.unwrap().unwrap();
+        if job.state != State::Running {
+            break;
+        }
+        rounds += 1;
+        if let Ok(result) = tokio::time::timeout(wait, run::run(&state, job)).await {
+            result.unwrap();
+        }
+    }
+    assert!(rounds > 3, "{rounds}");
+    let job = show(&owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    for step in Step::ALL {
+        assert!([json!(0), Value::Null].contains(&progress(&job, step.as_str())["pending"]));
+    }
+    assert_eq!(inventory(&app).await, whole);
+    assert_eq!(app.events("import.finish").await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_cancelled_import_can_go_on_or_be_taken_back() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    owner
+        .post(&format!("/imports/{id}/run"), Value::Null)
+        .await
+        .expect(200);
+    let state = app.state.clone();
+    let job = imports::get(&app.pool, &id).await.unwrap().unwrap();
+    let work_on = tokio::spawn(async move { run::run(&state, job).await });
+    while count(&app, "SELECT count(*) FROM items").await == 0 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let job = owner
+        .post(&format!("/imports/{id}/cancel"), Value::Null)
+        .await;
+    assert_eq!(job.expect(200).json()["state"], "cancelled");
+    assert!(matches!(work_on.await.unwrap(), Err(Stop::Cancelled)));
+    let job = show(&owner, &id).await;
+    assert!(
+        job["can"]["resume"] == true && job["can"]["undo"] == true,
+        "{job:#}"
+    );
+    let items = count(&app, "SELECT count(*) FROM items").await;
+    assert!(items > 0);
+
+    owner
+        .post(&format!("/imports/{id}/resume"), json!({}))
+        .await
+        .expect(200);
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "done");
+    assert!(count(&app, "SELECT count(*) FROM items").await >= items);
+    assert_eq!(
+        app.events("import.%").await,
+        ["import.start", "import.cancel", "import.finish"]
+    );
+    owner
+        .post(&format!("/imports/{id}/cancel"), Value::Null)
+        .await
+        .expect(409);
+}
+
+#[tokio::test]
+async fn an_old_site_that_is_down_is_a_question_and_not_a_loss() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    old.is_down.store(true, Ordering::SeqCst);
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["state"], "failed");
+    let problem = job["problem"].as_str().unwrap();
+    assert!(problem.contains("127.0.0.1 does not answer"), "{problem}");
+    assert!(job["can"]["resume"] == true && job["can"]["skip_missing"] == true);
+    assert_eq!(progress(&job, "file")["failed"], 0);
+    assert_eq!(count(&app, "SELECT count(*) FROM items").await, 0);
+
+    let on = json!({ "skip_missing": true });
+    owner
+        .post(&format!("/imports/{id}/resume"), on)
+        .await
+        .expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    assert_eq!(progress(&job, "file")["failed"], 3);
+    let path = format!("/imports/{id}/entries?step=item&detail=1");
+    let with_detail = owner.get(&path).await.expect(200).json();
+    let details = with_detail["entries"].as_array().unwrap().iter();
+    let details: Vec<&str> = details.map(|e| e["detail"].as_str().unwrap()).collect();
+    assert!(
+        details.iter().any(|d| d.contains("Files missing here: ")),
+        "{details:?}"
+    );
+    let left = "SELECT count(*) FROM items WHERE data_json LIKE '%wp-content%'";
+    assert_eq!(count(&app, left).await, 0);
+}
+
+#[tokio::test]
+async fn the_same_export_twice_does_not_mix_things_up() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let first = upload(&app, &owner, "oak.xml", &old.export()).await;
+    go(&app, &owner, &first).await;
+    let once = inventory(&app).await;
+    let terms = "SELECT count(*) FROM items i JOIN collections c ON c.id = i.collection_id
+                 WHERE c.slug IN ('categories', 'tags', 'authors')";
+    let had = count(&app, terms).await;
+
+    let second = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &second).await;
+    assert_eq!(
+        plan["collections"][0]["target"],
+        json!({ "existing": "posts" })
+    );
+    assert!(plan["conflicts"]["total"].as_u64().unwrap() > 0);
+    let job = go(&app, &owner, &second).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    assert_eq!(progress(&job, "collection")["done"], 0);
+    assert_eq!(progress(&job, "file")["done"], 0);
+    assert_eq!(count(&app, terms).await, had);
+    assert_eq!(
+        count(
+            &app,
+            "SELECT count(*) FROM items WHERE slug LIKE 'choosing-oak%'"
+        )
+        .await,
+        2
+    );
+    // The first cannot go while the second one stands on it.
+    let refused = owner
+        .post(&format!("/imports/{first}/undo"), Value::Null)
+        .await;
+    assert_eq!(refused.expect(409).json()["blockers"][0]["reason"], "added");
+    owner
+        .post(&format!("/imports/{second}/undo"), Value::Null)
+        .await
+        .expect(200);
+    work(&app).await;
+    assert_eq!(inventory(&app).await, once);
+
+    // Skipping instead leaves the posts of the site alone.
+    let third = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = choose(&owner, &third, |c| c["on_conflict"] = json!("skip")).await;
+    let posts = &plan["collections"][0]["counts"];
+    assert_eq!(posts["skipped"], posts["total"], "{posts}");
+}
+
+#[tokio::test]
+async fn choices_decide_what_comes_in() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let writer = app.person("mara", "editor").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = choose(&owner, &id, |c| {
+        c["collections"] = json!({
+            "posts": { "new": { "route": "journal" } }, "events": "skip", "tags": "skip",
+            "event-types": "skip",
+        });
+        c["fields"] = json!({ "posts": { "reading_time": "skip" } });
+        c["publish"] = json!("drafts");
+        c["pages"] = json!(false);
+        c["people"] = json!({ "mara": writer.id });
+    })
+    .await;
+    assert_eq!(plan["collections"][0]["route"], "journal");
+    assert_eq!(plan["choices"]["people"]["mara"], writer.id);
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    assert_eq!(count(&app, "SELECT count(*) FROM collections").await, 3);
+    let fields: Vec<String> = sqlx::query_scalar(
+        "SELECT f.key FROM fields f JOIN collections c ON c.id = f.collection_id
+         WHERE c.slug = 'posts'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert!(!fields.contains(&"reading_time".to_owned()) && !fields.contains(&"tags".to_owned()));
+    let live = "SELECT count(*) FROM items WHERE published_at IS NOT NULL";
+    assert_eq!(count(&app, live).await, 0);
+    let creator: String =
+        sqlx::query_scalar("SELECT created_by FROM items WHERE slug = 'cutting-a-dovetail-joint'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(creator, writer.id);
+    // The list, a start page and templates; none of the old pages.
+    let pages: Vec<String> =
+        sqlx::query_scalar("SELECT slug FROM pages WHERE page_kind = 'page' ORDER BY slug")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(pages, ["", "journal"]);
+    let report = owner
+        .get(&format!("/imports/{id}/report"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(report["drafts_because"], "choice");
+
+    let nobody = json!({ "people": { "mara": "nobody" } });
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    owner
+        .put(&format!("/imports/{id}/choices"), nobody)
+        .await
+        .expect(422);
+    owner
+        .put(&format!("/imports/{id}/choices"), json!({ "unknown": 1 }))
+        .await
+        .expect(422);
+}
+
+#[tokio::test]
+async fn nothing_goes_live_without_the_approval_a_site_asks_for() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let policy = json!({ "requireApproval": true });
+    owner.put("/sites/s/policy", policy).await.expect(200);
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(
+        plan["publish"],
+        json!({ "allowed": false, "reason": "approval" })
+    );
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["state"], "done");
+    let live = "SELECT (SELECT count(*) FROM items WHERE published_at IS NOT NULL)
+                + (SELECT count(*) FROM pages WHERE published_at IS NOT NULL)";
+    assert_eq!(count(&app, live).await, 0);
+    let report = owner
+        .get(&format!("/imports/{id}/report"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(report["drafts_because"], "approval");
+}
+
+#[tokio::test]
+async fn the_rule_may_come_while_an_import_runs() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    owner
+        .post(&format!("/imports/{id}/run"), Value::Null)
+        .await
+        .expect(200);
+    let policy = json!({ "requireApproval": true });
+    owner.put("/sites/s/policy", policy).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(job["state"], "done");
+    assert_eq!(progress(&job, "item")["published"], 0);
+    let live = "SELECT count(*) FROM items WHERE published_at IS NOT NULL";
+    assert_eq!(count(&app, live).await, 0);
+}
+
+#[tokio::test]
+async fn only_people_who_may_change_collections_import() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let guest = app.person("cleo", "contributor").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let sent = guest
+        .send_file("/sites/s/imports", "a.xml", b"<rss/>", &[])
+        .await;
+    sent.expect(403);
+    guest.get("/sites/s/imports").await.expect(403);
+    guest.get(&format!("/imports/{id}")).await.expect(403);
+    guest.get(&format!("/imports/{id}/plan")).await.expect(403);
+    guest
+        .post(&format!("/imports/{id}/run"), Value::Null)
+        .await
+        .expect(403);
+    guest.delete(&format!("/imports/{id}")).await.expect(403);
+    guest
+        .post("/sites/s/imports/feed", json!({ "url": old.url() }))
+        .await
+        .expect(403);
+
+    // Somebody who lost the right in the middle does not go on either.
+    owner
+        .post(&format!("/imports/{id}/run"), Value::Null)
+        .await
+        .expect(200);
+    sqlx::query("UPDATE users SET role = 'contributor' WHERE name = 'ada'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    work(&app).await;
+    let job = imports::get(&app.pool, &id).await.unwrap().unwrap();
+    assert_eq!(job.state, State::Failed);
+    assert!(job.problem.unwrap().contains("may no longer"));
+    assert_eq!(count(&app, "SELECT count(*) FROM items").await, 0);
+}
+
+#[tokio::test]
+async fn a_feed_is_found_from_the_address_of_its_site() {
+    let page = "<!doctype html><head><title>Oak</title>
+        <link rel=\"alternate\" type=\"application/rss+xml\" href=\"/feed.png?rss\"></head>";
+    // Its feed has the address of another server: this one has only one page.
+    let feed = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/import/feed.rss"),
+    )
+    .unwrap();
+    let feeds = Old::with(&feed).await;
+    let old = Old::with(&page.replace("/feed.png?rss", &format!("{}/feed", feeds.url()))).await;
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let start = |url: String| owner.post("/sites/s/imports/feed", json!({ "url": url }));
+    let job = start(old.url()).await.expect(201).json();
+    work(&app).await;
+    let id = job["id"].as_str().unwrap();
+    let job = show(&owner, id).await;
+    assert_eq!(
+        (&job["state"], &job["format"]),
+        (&json!("review"), &json!("RSS")),
+        "{job:#}"
+    );
+    assert!(
+        plan_of(&owner, id).await["counts"]["items"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+
+    // A page without a feed says so, and can be tried again.
+    let bare = Old::with("<title>Nothing here</title>").await;
+    let job = start(bare.url()).await.expect(201).json();
+    work(&app).await;
+    let id = job["id"].as_str().unwrap();
+    let job = show(&owner, id).await;
+    assert_eq!(job["state"], "failed");
+    assert!(
+        job["problem"].as_str().unwrap().contains("no feed"),
+        "{job:#}"
+    );
+    assert_eq!(job["can"]["resume"], true);
+    owner
+        .post(&format!("/imports/{id}/resume"), json!({}))
+        .await
+        .expect(200);
+    work(&app).await;
+    assert_eq!(show(&owner, id).await["state"], "failed");
+    owner.delete(&format!("/imports/{id}")).await.expect(204);
+
+    start("ftp://example.com".into()).await.expect(422);
+    start("https://me:secret@example.com".into())
+        .await
+        .expect(422);
+    start(String::new()).await.expect(422);
+}
+
+/// Without the switch for tests, imports do not reach into the network of the
+/// server.
+#[tokio::test]
+async fn addresses_inside_the_network_are_refused() {
+    let (app, old) = (App::new().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let job = owner
+        .post("/sites/s/imports/feed", json!({ "url": old.url() }))
+        .await
+        .expect(201)
+        .json();
+    work(&app).await;
+    let job = show(&owner, job["id"].as_str().unwrap()).await;
+    assert_eq!(job["state"], "failed");
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    go(&app, &owner, &id).await;
+    assert_eq!(old.asked.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn pages_of_a_zip_keep_their_blocks_and_get_a_start_page() {
+    use std::io::Write;
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let mut zip = ::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let files: [(&str, Vec<u8>); 3] = [
+        (
+            "my-site/index.html",
+            b"<title>Home</title><h1>Welcome</h1><p>Read <a href=\"about.html\">about us</a>.</p>\
+              <img src=\"img/a.png\" alt=\"A wall\">"
+                .to_vec(),
+        ),
+        (
+            "my-site/about.html",
+            b"<title>About</title><h1>About</h1>".to_vec(),
+        ),
+        ("my-site/img/a.png", picture("a")),
+    ];
+    for (name, bytes) in files {
+        zip.start_file(name, ::zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(&bytes).unwrap();
+    }
+    let bytes = zip.finish().unwrap().into_inner();
+    let id = upload(&app, &owner, "site.zip", &bytes).await;
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(
+        (&job["state"], &job["format"]),
+        (&json!("done"), &json!("Web pages")),
+        "{job:#}"
+    );
+    let home = std::fs::read_to_string(app.state.public_dir.join("index.html")).unwrap();
+    assert!(
+        home.contains("Welcome") && home.contains("href=\"/about/\""),
+        "{home}"
+    );
+    assert!(
+        home.contains("/media/") && home.contains("A wall"),
+        "{home}"
+    );
+    assert!(served(&app, "about").contains("About"));
+}
+
+#[tokio::test]
+async fn files_that_are_no_exports_are_explained() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "photo.png", &picture("x")).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(job["state"], "failed");
+    assert!(job["problem"].as_str().unwrap().len() > 20, "{job:#}");
+    assert_eq!(job["can"]["resume"], false);
+    assert!(!folder(&app.state, &id).exists());
+    owner.get(&format!("/imports/{id}/plan")).await.expect(409);
+    owner
+        .post(&format!("/imports/{id}/run"), Value::Null)
+        .await
+        .expect(409);
+    owner
+        .post(&format!("/imports/{id}/undo"), Value::Null)
+        .await
+        .expect(409);
+
+    let send = |bytes: &'static [u8], fields: &'static [(&str, &str)]| {
+        owner.send_file("/sites/s/imports", "a.xml", bytes, fields)
+    };
+    send(b"", &[]).await.expect(422);
+    let refused = send(b"<rss/>", &[("site_url", "not an address")])
+        .await
+        .expect(422);
+    assert_eq!(refused.json()["field"], "site_url");
+    let left = std::fs::read_dir(app.state.config.data_dir.join(FOLDER)).unwrap();
+    assert_eq!(left.count(), 0);
+
+    owner.get("/imports/nothing").await.expect(404);
+    owner.get("/sites/unknown/imports").await.expect(404);
+    let list = owner.get("/sites/s/imports").await.expect(200).json();
+    assert_eq!(list["imports"].as_array().unwrap().len(), 1);
+    owner.delete(&format!("/imports/{id}")).await.expect(204);
+}
+
+/// A file that takes the server down again and again is given up.
+#[tokio::test]
+async fn an_import_that_never_gets_anywhere_is_given_up() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let sent = owner
+        .send_file("/sites/s/imports", "oak.xml", &old.export(), &[])
+        .await;
+    let job = sent.expect(201).json();
+    let id = job["id"].as_str().unwrap();
+    for _ in 0..MAX_TRIES {
+        imports::add_try(&app.pool, id).await.unwrap();
+    }
+    work(&app).await;
+    let job = show(&owner, id).await;
+    assert_eq!(job["state"], "failed");
+    assert!(job["problem"].as_str().unwrap().contains("stopped 3 times"));
+}
+
+#[tokio::test]
+async fn folders_nobody_needs_are_cleared_at_the_start() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let kept = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let stale = upload(&app, &owner, "oak.xml", &old.export()).await;
+    sqlx::query("UPDATE import_jobs SET updated_at = 1 WHERE id = ?")
+        .bind(&stale)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let orphan = folder(&app.state, "orphan");
+    std::fs::create_dir_all(&orphan).unwrap();
+    tidy(&app.restart()).await.unwrap();
+    assert!(folder(&app.state, &kept).join(SOURCE).exists());
+    assert!(!orphan.exists() && !folder(&app.state, &stale).exists());
+    assert!(imports::get(&app.pool, &stale).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn the_old_start_page_takes_the_front_and_gives_it_back() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let first = app.page("").await;
+    let slug_of = |id: String| {
+        let pool = app.pool.clone();
+        async move {
+            sqlx::query_as::<_, (String, Option<String>)>(
+                "SELECT slug, published_slug FROM pages WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    // Nobody has seen the page of the new site, so the old one is suggested.
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(plan["choices"]["start_page"], true);
+    assert_eq!(
+        (&plan["front"], &plan["site_front"]),
+        (&json!(true), &json!(""))
+    );
+    let of_start = |plan: &Value| {
+        let mut pages = plan["pages"]["list"].as_array().unwrap().iter();
+        let page = pages.find(|p| p["title"] == "Home").unwrap();
+        (page["address"].clone(), plan["conflicts"]["total"].clone())
+    };
+    assert_eq!(of_start(&plan), (json!("/"), json!(0)));
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(progress(&job, "front")["done"], 1, "{job:#}");
+    let remarks = owner
+        .get(&format!("/imports/{id}/entries?detail=1&step=page"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(remarks["total"], 0, "{remarks:#}");
+    let report = owner
+        .get(&format!("/imports/{id}/report"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(report["menus"][0]["items"][0]["href"], "/", "{report:#}");
+    assert_eq!(slug_of(first.clone()).await, ("home-2".to_owned(), None));
+    let home = std::fs::read_to_string(app.state.public_dir.join("index.html")).unwrap();
+    assert!(home.contains("Home"), "{home}");
+    owner
+        .post(&format!("/imports/{id}/undo"), Value::Null)
+        .await
+        .expect(200);
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "undone");
+    assert_eq!(slug_of(first.clone()).await, (String::new(), None));
+
+    // A page that is online stays, unless somebody says otherwise.
+    owner
+        .post(&format!("/pages/{first}/publish"), json!({}))
+        .await
+        .expect(200);
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(
+        (&plan["front"], &plan["choices"]["start_page"]),
+        (&json!(false), &json!(false))
+    );
+    choose(&owner, &id, |c| c["start_page"] = json!(true)).await;
+    go(&app, &owner, &id).await;
+    let moved = Some("home-2".to_owned());
+    assert_eq!(slug_of(first.clone()).await, ("home-2".to_owned(), moved));
+    owner
+        .post(&format!("/imports/{id}/undo"), Value::Null)
+        .await
+        .expect(200);
+    work(&app).await;
+    assert_eq!(slug_of(first).await, (String::new(), Some(String::new())));
+
+    // Drafts do not take the place of anything.
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| {
+        c["start_page"] = json!(true);
+        c["publish"] = json!("drafts");
+    })
+    .await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(of_start(&plan), (json!("/home/"), json!(1)));
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(progress(&job, "front")["skipped"], 1);
+}
+
+/// WordPress counts posts and categories separately.
+#[tokio::test]
+async fn things_with_the_same_number_are_told_apart() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let post = |id: u8, name: &str, kind: &str| {
+        format!(
+            "<item><title>{name}</title><wp:post_id>{id}</wp:post_id><wp:post_name>{name}</wp:post_name>
+             <wp:status>publish</wp:status><wp:post_type>{kind}</wp:post_type>
+             <category domain=\"category\" nicename=\"joinery\">Joinery</category></item>"
+        )
+    };
+    let export = format!(
+        "<rss xmlns:wp=\"http://wordpress.org/export/1.2/\"><channel><title>Oak</title>
+         <wp:wxr_version>1.2</wp:wxr_version>
+         <wp:author><wp:author_id>1</wp:author_id><wp:author_login>mara</wp:author_login></wp:author>
+         <wp:category><wp:term_id>1</wp:term_id><wp:category_nicename>joinery</wp:category_nicename>
+         <wp:cat_name>Joinery</wp:cat_name></wp:category>{}{}{}</channel></rss>",
+        post(1, "oak", "post"),
+        post(2, "larch", "post"),
+        post(1, "workshop", "page"),
+    );
+    let id = upload(&app, &owner, "oak.xml", export.as_bytes()).await;
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    let slugs: Vec<(String, String)> = sqlx::query_as(
+        "SELECT c.slug, i.slug FROM items i JOIN collections c ON c.id = i.collection_id
+         WHERE c.slug <> 'authors' ORDER BY 1, 2",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let slugs: Vec<_> = slugs
+        .iter()
+        .map(|(c, i)| (c.as_str(), i.as_str()))
+        .collect();
+    assert_eq!(
+        slugs,
+        [
+            ("categories", "joinery"),
+            ("posts", "larch"),
+            ("posts", "oak")
+        ]
+    );
+}
+
+/// Every id an entry names is really there, and the other way round.
+#[tokio::test]
+async fn entries_name_everything_that_was_made() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    go(&app, &owner, &id).await;
+    let entries = imports::entries(&app.pool, &id).await.unwrap();
+    let made = |steps: &[Step]| {
+        let done = entries.iter().filter(|e| e.outcome == Outcome::Done);
+        done.filter(|e| steps.contains(&e.step)).count() as i64
+    };
+    let pages = [Step::Page, Step::Template, Step::List, Step::Home];
+    let site = "SELECT count(*) FROM pages";
+    assert_eq!(made(&pages), count(&app, site).await);
+    assert_eq!(
+        made(&[Step::Item]),
+        count(&app, "SELECT count(*) FROM items").await
+    );
+    assert_eq!(
+        made(&[Step::Collection]),
+        count(&app, "SELECT count(*) FROM collections").await
+    );
+    assert_eq!(
+        made(&[Step::Field]),
+        count(&app, "SELECT count(*) FROM fields").await
+    );
+    assert_eq!(
+        made(&[Step::File]),
+        count(&app, "SELECT count(*) FROM media").await
+    );
+    let by_import = "SELECT count(*) FROM redirects";
+    assert_eq!(made(&[Step::Redirect]), count(&app, by_import).await);
+}

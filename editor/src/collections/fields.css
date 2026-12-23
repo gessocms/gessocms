@@ -58,11 +58,13 @@
 .media-field.is-over { outline: 2px dashed var(--focus); outline-offset: 3px; background: var(--bg); }
 .media-field ul { display: grid; gap: var(--space-2); width: 100%; margin: 0; padding: 0; list-style: none; }
 .media-field li { position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); }
-.media-field img { display: block; width: 100%; height: auto; max-height: 260px; object-fit: contain; background: var(--wash); }
+.media-field :is(img, video) { display: block; width: 100%; height: auto; max-height: 260px; object-fit: contain; background: var(--wash); }
 .media-field.is-gallery ul { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 .media-field.is-gallery img { aspect-ratio: 4/3; object-fit: cover; }
 .media-field li > small { display: block; overflow: hidden; padding: 6px 9px; color: var(--muted); font-size: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
 .media-field li em { color: #895100; font-style: normal; }
+.media-thumb .file-icon { display: grid; justify-items: center; gap: 4px; padding: 14px 10px; color: var(--muted); font-size: var(--text-caption); background: var(--wash); }
+.media-field li a { color: inherit; text-underline-offset: 3px; }
 .media-field .is-missing { display: block; padding: 20px 10px; color: #a12618; }
 .media-tools { position: absolute; top: 5px; right: 5px; display: flex; gap: 3px; }
 .collections .media-tools .g-button { width: 28px; min-height: 28px; padding: 0; border-color: var(--line); background: #fffffff0; }

@@ -241,19 +241,45 @@ impl Person {
         image::RgbImage::from_pixel(40, 40, image::Rgb([shade; 3]))
             .write_to(&mut png, image::ImageFormat::Png)
             .unwrap();
-        let mut body = b"--cut\r\nContent-Disposition: form-data; name=\"file\"; \
-            filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\n"
-            .to_vec();
-        body.extend(png.into_inner());
+        let png = png.into_inner();
+        let sent = self.send_file("/media", "a.png", &png, &[]).await;
+        sent.expect(201).json()
+    }
+
+    /// Send a form with a file and more fields to an upload route.
+    pub async fn send_file(
+        &self,
+        path: &str,
+        name: &str,
+        bytes: &[u8],
+        fields: &[(&str, &str)],
+    ) -> Reply {
+        let mut body = Vec::new();
+        for (key, value) in fields {
+            let part = format!(
+                "--cut\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n"
+            );
+            body.extend(part.into_bytes());
+        }
+        let head = format!(
+            "--cut\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\
+             Content-Type: application/octet-stream\r\n\r\n"
+        );
+        body.extend(head.into_bytes());
+        body.extend(bytes);
         body.extend(b"\r\n--cut--\r\n");
-        let request = Request::post("/api/editor/media")
+        let path = match path.strip_prefix("/sites/s/") {
+            Some(rest) => format!("/sites/{SITE}/{rest}"),
+            None => path.to_owned(),
+        };
+        let request = Request::post(format!("/api/editor{path}"))
             .header(header::HOST, "localhost:4848")
             .header(header::ORIGIN, "http://localhost:4848")
             .header(header::COOKIE, &self.cookie)
             .header("x-csrf-token", &self.csrf)
             .header(header::CONTENT_TYPE, "multipart/form-data; boundary=cut")
             .body(Body::from(body));
-        self.send(request.unwrap()).await.expect(201).json()
+        self.send(request.unwrap()).await
     }
 
     pub async fn get(&self, path: &str) -> Reply {

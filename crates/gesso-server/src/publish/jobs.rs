@@ -299,11 +299,13 @@ pub(super) async fn update_within(
     }
 }
 
-/// Make the WebP versions of images uploaded before Gesso made them, then show
-/// them on the site. Runs in the background once the server has started.
+/// Clear away uploads that a stop cut off. Make the WebP versions of images
+/// uploaded before Gesso made them, then show them on the site. Runs in the
+/// background once the server has started.
 pub(super) fn catch_up(state: &AppState) {
     let state = state.clone();
     tokio::spawn(async move {
+        crate::media::upload::sweep(&state.media.spool_dir, &state.media.dir).await;
         let images = crate::media::webp::catch_up(&state).await;
         if images > 0 {
             tracing::info!(images, "made WebP versions of images uploaded earlier");

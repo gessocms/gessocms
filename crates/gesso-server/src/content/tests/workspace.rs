@@ -242,8 +242,8 @@ async fn rows_from_the_middle_name_their_files() {
     let posts = desk.collection("Posts", field).await;
     let file = "a".repeat(64);
     sqlx::query(
-        "INSERT INTO media (id, mime, ext, bytes, width, height, original_name, created_at)
-         VALUES (?, 'image/png', 'png', 1, 2, 3, 'dot.png', 0)",
+        "INSERT INTO media (id, kind, mime, ext, bytes, width, height, original_name, created_at)
+         VALUES (?, 'image', 'image/png', 'png', 1, 2, 3, 'dot.png', 0)",
     )
     .bind(&file)
     .execute(&desk.app.pool)

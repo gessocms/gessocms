@@ -81,7 +81,8 @@ pub async fn run(
 }
 
 fn prepare(zip_bytes: Bytes) -> Result<Prepared, ImportError> {
-    let archive = zip::open(&zip_bytes, Limits::default()).map_err(ImportError::Zip)?;
+    let mut archive = zip::open(&zip_bytes, Limits::default()).map_err(ImportError::Zip)?;
+    archive.leave_top_folder();
     let html_paths: Vec<String> = archive
         .paths()
         .filter(|p| p.ends_with(".html") || p.ends_with(".htm"))
@@ -303,7 +304,8 @@ async fn apply_prepared(
     let new: Vec<String> = new.map(|f| f.row.id.clone()).collect();
     // Frees the locks of the files.
     drop(media_map.pending);
-    crate::media::back_on_the_site(state, new.iter().map(String::as_str)).await;
+    let new: Vec<&str> = new.iter().map(String::as_str).collect();
+    crate::media::back_on_the_site(state, &new).await;
 
     let warnings = warnings.finish();
     let report = Report {
