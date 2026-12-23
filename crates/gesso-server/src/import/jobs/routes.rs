@@ -432,7 +432,7 @@ async fn make_plan(state: &AppState, job: &Job, user: &AuthUser) -> Res<Made> {
     let bundle = bundle(state, job).await?;
     let choices: Choices = serde_json::from_str(&job.choices).map_err(DbError::from)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let current = site::load(&mut conn, &job.site_id).await?;
+    let current = site::load(&mut conn, &job.site_id, &bundle).await?;
     let approval = approvals::required(&mut conn, &job.site_id).await?;
     drop(conn);
     let plan = plan(&bundle, current.snapshot.clone(), choices.clone()).await?;
@@ -441,10 +441,7 @@ async fn make_plan(state: &AppState, job: &Job, user: &AuthUser) -> Res<Made> {
         current,
         choices,
         plan,
-        rights: Rights {
-            publish: user.can(Permission::Publish),
-            approval,
-        },
+        rights: Rights::of(user.0.role, approval),
     })
 }
 
@@ -549,10 +546,9 @@ async fn start(
     if let Some(problem) = run::problems(&made.plan, &made.current.snapshot).first() {
         return Err(Stop::problem(problem.as_str()).into());
     }
-    let publish = made.rights.publish && !made.rights.approval;
     let ip = ip.to_string();
     let parts = (&*made.bundle, &made.plan, &made.current, &made.choices);
-    if !run::begin(&state, &job, (&user.0.user_id, &ip), parts, publish).await? {
+    if !run::begin(&state, &job, (&user.0.user_id, &ip), parts, &made.rights).await? {
         return Err(ApiError::conflict("This import has started already.").into());
     }
     state.imports.write.notify_one();
@@ -802,7 +798,10 @@ async fn remove(
         )
         .await?;
     }
-    imports::delete_in(&mut tx, &id).await?;
+    match job.started_at.is_some() && job.state != State::Undone {
+        true => imports::hide_in(&mut tx, &id).await?,
+        false => imports::delete_in(&mut tx, &id).await?,
+    }
     tx.commit().await.map_err(DbError::from)?;
     state.imports.forget(&id);
     remove_folder(&state, &id).await;

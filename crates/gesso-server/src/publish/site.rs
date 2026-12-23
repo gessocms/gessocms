@@ -250,6 +250,10 @@ impl Site {
         let mut paths: HashSet<&str> = rows.iter().map(|r| r.row.slug.as_str()).collect();
         paths.extend(known.iter().filter(|(_, live)| *live).map(|(p, _)| &**p));
         paths.extend(draft.as_deref());
+        let base_url = origin::public_url(&found, ask.base_url, ask.default_url);
+        let feeds = feed_links(&schema, &found.name, &base_url);
+        let feed_files: Vec<String> = feeds.iter().map(FeedLink::file).collect();
+        paths.extend(feed_files.iter().map(String::as_str));
         let redirects = redirects::resolve(old_paths, &hops, &paths)?;
         let hidden = known.iter().filter(|(_, live)| !live).map(|(p, _)| &**p);
         let offline = offline(pool, &site_id, hidden, &paths, &redirects).await?;
@@ -271,11 +275,10 @@ impl Site {
             .into_iter()
             .map(|(id, key, page)| (id, (key, Template::of(&page, &media))))
             .collect();
-        let base_url = origin::public_url(&found, ask.base_url, ask.default_url);
         let mut site = Self {
             id: site_id,
             render: RenderSite {
-                feeds: feed_links(&schema, &found.name, &base_url),
+                feeds,
                 search: origin::searchable(&found),
                 base_url,
                 lang: origin::language(&found),

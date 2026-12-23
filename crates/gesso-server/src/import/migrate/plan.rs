@@ -26,6 +26,39 @@ pub struct SiteSnapshot {
     pub collections: Vec<SiteCollection>,
     /// Addresses that redirect somewhere, as [`Source::text`].
     pub redirects: BTreeSet<String>,
+    /// Addresses of drafts and of things in the trash. They make room for
+    /// what the old site showed there.
+    #[serde(default)]
+    pub yielding: BTreeSet<String>,
+    /// What earlier imports from the same site brought in and is still there,
+    /// by [`BundleCollection::key`], empty for pages, and by the slug or path
+    /// in the export.
+    #[serde(default)]
+    pub known: BTreeMap<String, BTreeMap<String, KnownEntry>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct KnownEntry {
+    /// Slug or path now. Somebody may have changed it.
+    pub slug: String,
+    /// Key of its collection now, `None` for a page.
+    pub now_in: Option<String>,
+    /// When it came in.
+    pub at: i64,
+}
+
+impl SiteSnapshot {
+    /// The site once the things at these addresses have others.
+    fn without(&self, paths: &BTreeSet<String>) -> Self {
+        let mut out = self.clone();
+        out.pages.retain(|p| !paths.contains(p));
+        for c in &mut out.collections {
+            if let Some(route) = &c.route {
+                c.slugs.retain(|s| !paths.contains(&format!("{route}/{s}")));
+            }
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -59,6 +92,8 @@ pub struct Choices {
     /// By collection and [`FieldSpec::key`].
     pub fields: BTreeMap<String, BTreeMap<String, FieldChoice>>,
     pub on_conflict: OnConflict,
+    /// For what an earlier import brought in already.
+    pub known: OnKnown,
     pub pages: bool,
     /// Lead the old addresses to the new ones.
     pub redirects: bool,
@@ -67,7 +102,12 @@ pub struct Choices {
     /// Let the start page of the import take the place of the site's own,
     /// which stays under another address.
     pub start_page: bool,
+    /// Show the menu of the old site, or one that leads to what was imported,
+    /// in a header with the name of the site, and a footer.
+    pub menu: bool,
     pub publish: Publish,
+    /// Give what was waiting for its day at the old site the same day here.
+    pub schedule: bool,
     /// Hosts nothing is downloaded from.
     pub skip_hosts: BTreeSet<String>,
     /// The team member behind a writer, by [`Author::slug`].
@@ -80,11 +120,14 @@ impl Default for Choices {
             collections: BTreeMap::new(),
             fields: BTreeMap::new(),
             on_conflict: OnConflict::default(),
+            known: OnKnown::default(),
             pages: true,
             redirects: true,
             layouts: true,
             start_page: false,
+            menu: false,
             publish: Publish::default(),
+            schedule: true,
             skip_hosts: BTreeSet::new(),
             people: BTreeMap::new(),
         }
@@ -132,6 +175,17 @@ pub enum OnConflict {
     Skip,
 }
 
+/// For something an earlier import brought in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnKnown {
+    /// Leave it as it is on the site by now.
+    #[default]
+    Skip,
+    /// Bring it in once more, under another address.
+    Copy,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ImportPlan {
     pub format: Format,
@@ -153,6 +207,12 @@ pub struct ImportPlan {
     pub layouts: bool,
     /// Addresses that were wanted by two.
     pub conflicts: Vec<Conflict>,
+    /// Addresses that drafts of the site leave to what was public at the old
+    /// one.
+    pub aside: Vec<String>,
+    /// What an earlier import brought in. Counted also when it comes in once
+    /// more.
+    pub known: Option<Known>,
     /// Old addresses that lead to the new ones.
     pub redirects: Vec<RedirectPlan>,
     /// Old addresses the site cannot answer. A server in front of it can.
@@ -162,12 +222,22 @@ pub struct ImportPlan {
     pub comments: Comments,
     /// What could not be taken over as it was.
     pub notes: Vec<Note>,
+    /// Old addresses of feeds that lead to the new one.
+    pub feeds: Vec<RedirectPlan>,
     /// Old address to new, for [`ImportPlan::resolve`].
     #[serde(skip)]
     moved: Moved,
     /// Keys of [`MediaPlan::files`].
     #[serde(skip)]
     files: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Known {
+    /// Entries and pages. Categories and writers do not count.
+    pub entries: usize,
+    /// When the latest of them came in.
+    pub at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -258,6 +328,8 @@ pub enum Action {
     Rename,
     /// The site has this category or writer already. Posts will use that one.
     Reuse,
+    /// An earlier import brought it in. It stays as it is now.
+    Known,
     Skip,
 }
 
@@ -442,6 +514,11 @@ impl ImportPlan {
         self.moved.resolve(href)
     }
 
+    /// Whether anything is at `path` once the plan is carried out.
+    pub fn is_answered(&self, path: &str) -> bool {
+        path.is_empty() || self.moved.known.contains(path)
+    }
+
     /// What becomes of a link in an imported text. `file` gives the new
     /// address of a file by its media key.
     pub fn link(&self, href: &str, file: &dyn Fn(&str) -> Change) -> Change {
@@ -495,6 +572,16 @@ pub fn plan(bundle: &ImportBundle, site: &SiteSnapshot) -> ImportPlan {
 }
 
 pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) -> ImportPlan {
+    let targets = targets(bundle, site, choices);
+    let aside = aside(bundle, site, choices, &targets);
+    let pared;
+    let site = match aside.is_empty() {
+        true => site,
+        false => {
+            pared = site.without(&aside);
+            &pared
+        }
+    };
     let input = Input {
         bundle,
         site,
@@ -507,9 +594,8 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
     let pages: Vec<PagePlan> = bundle
         .pages
         .iter()
-        .map(|p| page(p, &mut addresses, choices, &mut conflicts))
+        .map(|p| page(p, input, &mut addresses, &mut conflicts))
         .collect();
-    let targets = targets(bundle, site, choices);
     let lists = lists(bundle, &pages, &targets, choices, &mut addresses);
     let own = pages
         .iter()
@@ -539,8 +625,10 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
     if front {
         moved.by_address.insert(String::new(), String::new());
     }
+    let mut feeds = feeds(bundle, &collections, &addresses);
     if !choices.redirects {
         redirects.clear();
+        feeds.clear();
         lost.clear();
     }
     let (links, used) = texts(bundle, &pages, &collections, &moved);
@@ -557,8 +645,11 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
         front,
         layouts: choices.layouts,
         conflicts,
+        aside: aside.into_iter().collect(),
+        known: known(bundle, site, &targets),
         redirects,
         lost,
+        feeds,
         links,
         files: media.files.iter().map(|f| f.key.clone()).collect(),
         media,
@@ -573,6 +664,118 @@ struct Input<'a> {
     bundle: &'a ImportBundle,
     site: &'a SiteSnapshot,
     choices: &'a Choices,
+}
+
+impl SiteSnapshot {
+    /// Where an earlier import put this page.
+    fn known_page(&self, path: &str) -> Option<&KnownEntry> {
+        self.known.get("")?.get(path)
+    }
+
+    /// Where an earlier import put this item, if it is still where this one
+    /// would put it.
+    fn known_item(
+        &self,
+        collection: &str,
+        slug: &str,
+        to: &CollectionTarget,
+    ) -> Option<&KnownEntry> {
+        let entry = self.known.get(collection)?.get(slug)?;
+        (entry.now_in.as_deref() == to.key()).then_some(entry)
+    }
+}
+
+fn is_group(kind: CollectionKind) -> bool {
+    matches!(kind, CollectionKind::Terms | CollectionKind::Authors)
+}
+
+/// How much of the export an earlier import brought in.
+fn known(bundle: &ImportBundle, site: &SiteSnapshot, targets: &[Place]) -> Option<Known> {
+    let pages = bundle.pages.iter().filter_map(|p| site.known_page(&p.path));
+    let all = bundle.collections.iter().zip(targets);
+    let items = all
+        .filter(|(c, _)| !is_group(c.kind))
+        .flat_map(|(c, (to, _))| c.items.iter().map(move |i| (c, i, to)))
+        .filter_map(|(c, i, to)| site.known_item(&c.key, &i.slug, to));
+    let mut out = Known { entries: 0, at: 0 };
+    for entry in pages.chain(items) {
+        out.entries += 1;
+        out.at = out.at.max(entry.at);
+    }
+    (out.entries > 0).then_some(out)
+}
+
+/// Addresses of drafts on the site that something public at the old site needs.
+/// People and search engines know it there, and nobody has seen the draft.
+fn aside(
+    bundle: &ImportBundle,
+    site: &SiteSnapshot,
+    choices: &Choices,
+    targets: &[Place],
+) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    if choices.on_conflict == OnConflict::Skip || site.yielding.is_empty() {
+        return out;
+    }
+    let mut want = |path: String| {
+        if site.yielding.contains(&path) {
+            out.insert(path);
+        }
+    };
+    let again = choices.known == OnKnown::Copy;
+    for page in bundle.pages.iter().filter(|_| choices.pages) {
+        let is_new = again || site.known_page(&page.path).is_none();
+        if is_new && page.status == Status::Published && !page.path.is_empty() {
+            want(page.path.clone());
+        }
+    }
+    for (c, (target, route)) in bundle.collections.iter().zip(targets) {
+        let Some(route) = route else { continue };
+        let is_new = matches!(target, CollectionTarget::New(_));
+        let same = site
+            .collections
+            .iter()
+            .find(|s| Some(&*s.key) == target.key());
+        for item in c.items.iter().filter(|i| i.status == Status::Published) {
+            // The site has this category already, and posts will use it.
+            let is_reused = is_group(c.kind) && same.is_some_and(|s| s.slugs.contains(&item.slug));
+            let is_known = site.known_item(&c.key, &item.slug, target).is_some();
+            if !is_reused && (again || !is_known) {
+                want(format!("{route}/{}", item.slug));
+            }
+        }
+        if is_new && choices.layouts && !is_group(c.kind) {
+            want(route.clone());
+        }
+    }
+    out
+}
+
+/// Where readers of the old site have subscribed. The new feed is there once
+/// the site knows its public address.
+fn feeds(
+    bundle: &ImportBundle,
+    collections: &[CollectionPlan],
+    addresses: &Addresses,
+) -> Vec<RedirectPlan> {
+    let old: &[&str] = match bundle.format {
+        Format::WordPress => &["feed", "feed/atom", "feed/rss", "feed/rss2"],
+        Format::Ghost => &["rss"],
+        _ => return Vec::new(),
+    };
+    let is_new = |c: &&CollectionPlan| {
+        c.kind == CollectionKind::Posts && matches!(c.target, CollectionTarget::New(_))
+    };
+    let posts = collections.iter().find(is_new);
+    let Some(route) = posts.and_then(|c| c.route.as_ref()) else {
+        return Vec::new();
+    };
+    let free = old.iter().filter(|p| addresses.holder(p).is_none());
+    free.map(|from| RedirectPlan {
+        from: (*from).to_owned(),
+        to: format!("{route}/feed.xml"),
+    })
+    .collect()
 }
 
 /// Every address that is in use, as page paths.
@@ -669,10 +872,24 @@ fn outside_reserved(path: &str) -> String {
 
 fn page(
     page: &BundlePage,
+    input: Input<'_>,
     addresses: &mut Addresses,
-    choices: &Choices,
     conflicts: &mut Vec<Conflict>,
 ) -> PagePlan {
+    let Input { site, choices, .. } = input;
+    let known = site
+        .known_page(&page.path)
+        .filter(|_| choices.pages && choices.known == OnKnown::Skip);
+    if let Some(known) = known {
+        return PagePlan {
+            id: page.id.clone(),
+            title: page.title.clone(),
+            status: page.status,
+            action: Action::Known,
+            source: page.path.clone(),
+            path: known.slug.clone(),
+        };
+    }
     let holder = addresses.holder(&page.path);
     if !choices.pages {
         return PagePlan {
@@ -751,7 +968,7 @@ fn lists(
         let (CollectionTarget::New(_), Some(route)) = place else {
             continue;
         };
-        if matches!(c.kind, CollectionKind::Terms | CollectionKind::Authors) {
+        if is_group(c.kind) {
             continue;
         }
         let own = pages.iter().find(|p| p.action.writes() && p.path == *route);
@@ -795,7 +1012,11 @@ fn targets(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) -> Vec
                 },
                 Some(CollectionChoice::New { route }) => Some(route.trim_matches('/')),
                 None => {
-                    let same = existing(&c.key).or_else(|| {
+                    // Where an earlier import put them, under any name.
+                    let before = site.known.get(&c.key);
+                    let before = before.into_iter().flat_map(|all| all.values());
+                    let before = before.filter_map(|e| existing(e.now_in.as_deref()?)).next();
+                    let same = before.or_else(|| existing(&c.key)).or_else(|| {
                         let named = |s: &&SiteCollection| slugify(&s.name) == slugify(&c.name);
                         site.collections.iter().find(named)
                     });
@@ -872,13 +1093,26 @@ fn collection(
             continue;
         }
         let path = |slug: &str| route.as_ref().map(|r| format!("{r}/{slug}"));
+        // Two categories of the same name are one category.
+        let is_grouping = is_group(c.kind);
+        let known = site
+            .known_item(&c.key, &item.slug, &target)
+            .filter(|_| is_grouping || choices.known == OnKnown::Skip);
+        if let Some(known) = known {
+            plan.action = match is_grouping {
+                true => Action::Reuse,
+                false => Action::Known,
+            };
+            plan.slug.clone_from(&known.slug);
+            plan.address = path(&known.slug).map(|p| served(&p));
+            items.push(plan);
+            continue;
+        }
         let wanted = path(&item.slug);
         let holder = match slugs.contains(&item.slug) {
             true => Some(TakenBy::Item),
             false => wanted.as_deref().and_then(|w| addresses.holder(w)),
         };
-        // Two categories of the same name are one category.
-        let is_grouping = matches!(c.kind, CollectionKind::Terms | CollectionKind::Authors);
         if is_grouping && slugs.contains(&item.slug) {
             plan.action = Action::Reuse;
             plan.address = wanted.as_deref().map(served);
@@ -1126,15 +1360,23 @@ fn old_addresses(
         }
     }
     let mut olds: Vec<(&str, String)> = Vec::new();
+    // Led here by the import that brought them in.
+    let mut known: BTreeSet<&str> = BTreeSet::new();
     for (page, plan) in bundle.pages.iter().zip(pages) {
         if let Some(old) = &page.old_address {
             olds.push((old, plan.path.clone()));
+            if plan.action == Action::Known {
+                known.insert(old);
+            }
         }
     }
     for (c, plan) in bundle.collections.iter().zip(collections) {
         for (item, plan) in c.items.iter().zip(&plan.items) {
             if let (Some(old), Some(new)) = (&item.old_address, &plan.address) {
                 olds.push((old, new.trim_matches('/').to_owned()));
+                if matches!(plan.action, Action::Known | Action::Reuse) {
+                    known.insert(old);
+                }
             }
         }
     }
@@ -1174,8 +1416,12 @@ fn old_addresses(
             Ok(Some(source)) => {
                 let hidden = source.hides().and_then(|p| addresses.holder(p));
                 let text = source.text();
-                if hidden.is_none() && !addresses.taken.contains_key(&text) {
+                let taken = addresses.taken.get(&text);
+                if hidden.is_none() && taken.is_none() {
                     redirects.entry(text).or_insert(new);
+                    continue;
+                }
+                if taken == Some(&TakenBy::Redirect) && known.contains(old) {
                     continue;
                 }
                 LostReason::InUse

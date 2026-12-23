@@ -3,6 +3,7 @@
 //!
 //! What became of each single thing is in the entries.
 
+use super::look::{self, Menu};
 use crate::import::migrate::{
     Choices, Comments, ImportBundle, ImportPlan, LostAddress, MenuItem, NoteKind, Origin, Publish,
     Target,
@@ -23,6 +24,9 @@ pub(super) struct Report<'a> {
     lost: &'a [LostAddress],
     links: Links<'a>,
     comments: &'a Comments,
+    /// The menu the import set up.
+    menu: Option<Menu<'a>>,
+    /// Menus of the old site that are not in use here.
     menus: Vec<MenuView<'a>>,
     /// Files of the old library nothing imported shows.
     unused_files: usize,
@@ -82,6 +86,15 @@ pub(super) fn report<'a>(
     limit: Option<&'static str>,
 ) -> Report<'a> {
     let places = Places::new(bundle, entries);
+    let has_menu = entries
+        .iter()
+        .any(|e| e.step == Step::Look && e.outcome == Outcome::Done);
+    let menu = has_menu.then(|| look::menu(bundle, plan));
+    let mut others = menus(bundle, plan);
+    if let Some(taken) = menu.as_ref().and_then(|m| m.name) {
+        let at = others.iter().position(|m| m.name.trim() == taken);
+        at.map(|at| others.remove(at));
+    }
     let because = limit.or((choices.publish == Publish::Drafts).then_some("choice"));
     Report {
         site: &bundle.site.title,
@@ -103,7 +116,8 @@ pub(super) fn report<'a>(
                 .collect(),
         },
         comments: &plan.comments,
-        menus: menus(bundle, plan),
+        menu,
+        menus: others,
         unused_files: plan.media.unused,
     }
 }
@@ -173,7 +187,7 @@ pub(super) fn planned_notes(plan: &ImportPlan) -> Vec<NoteView<'_>> {
     notes(plan, None)
 }
 
-/// Menus are not taken over. Their links are listed, to build them again.
+/// The menus of the old site and where their links lead now.
 pub(super) fn menus<'a>(bundle: &'a ImportBundle, plan: &ImportPlan) -> Vec<MenuView<'a>> {
     fn walk<'a>(
         items: &'a [MenuItem],

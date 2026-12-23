@@ -1,6 +1,9 @@
 //! The site an import goes to, as the planner and the writer look at it.
 
-use crate::import::migrate::{FieldKind, ImportBundle, SiteCollection, SiteField, SiteSnapshot};
+use super::run::host_of;
+use crate::import::migrate::{
+    FieldKind, ImportBundle, KnownEntry, SiteCollection, SiteField, SiteSnapshot,
+};
 use gesso_core::content::{Collection, FieldType};
 use gesso_db::imports::{self, Member};
 use gesso_db::{collections, DbError};
@@ -14,9 +17,25 @@ pub(super) struct Current {
     pub snapshot: SiteSnapshot,
     pub collections: Vec<Collection>,
     pub items: Ids,
+    /// Whether its pages stand alone, without a menu, header and footer.
+    pub has_no_frame: bool,
+    /// What earlier imports brought in, by collection and slug in the export.
+    known: Ids,
 }
 
-pub(super) async fn load(conn: &mut SqliteConnection, site: &str) -> Result<Current, DbError> {
+impl Current {
+    pub(super) fn known_id(&self, collection: &str, source: &str) -> Option<String> {
+        let at = (collection.to_owned(), source.to_owned());
+        self.known.get(&at).cloned()
+    }
+}
+
+/// Look at a site for an import of `bundle`.
+pub(super) async fn load(
+    conn: &mut SqliteConnection,
+    site: &str,
+    bundle: &ImportBundle,
+) -> Result<Current, DbError> {
     let collections = collections::list_in(conn, site).await?;
     let mut fields: HashMap<String, Vec<SiteField>> = HashMap::new();
     for f in collections::list_site_fields_in(conn, site).await? {
@@ -42,7 +61,21 @@ pub(super) async fn load(conn: &mut SqliteConnection, site: &str) -> Result<Curr
         slugs.entry(of).or_default().insert(slug.clone());
         items.insert(((*name).to_owned(), slug), id);
     }
+    let mut known = Ids::new();
+    let mut entries: BTreeMap<String, BTreeMap<String, KnownEntry>> = BTreeMap::new();
+    for one in same_site(imports::known_in(conn, site).await?, bundle) {
+        let entry = KnownEntry {
+            slug: one.slug,
+            now_in: one.now_in,
+            at: one.at,
+        };
+        known.insert((one.collection.clone(), one.source.clone()), one.id);
+        let of = entries.entry(one.collection).or_default();
+        of.insert(one.source, entry);
+    }
     let snapshot = SiteSnapshot {
+        yielding: taken.yielding.into_iter().collect(),
+        known: entries,
         pages: taken.pages.into_iter().collect(),
         redirects: taken.sources.into_iter().collect(),
         collections: collections
@@ -60,7 +93,40 @@ pub(super) async fn load(conn: &mut SqliteConnection, site: &str) -> Result<Curr
         snapshot,
         collections,
         items,
+        has_no_frame: crate::appearance::load_in(conn, site).await?.has_no_frame(),
+        known,
     })
+}
+
+/// Of what earlier imports brought in, everything `bundle` has too. An address
+/// says that two exports are from the same site. Where one of them does not
+/// know it, the title has to be the same.
+fn same_site(known: Vec<imports::Known>, bundle: &ImportBundle) -> Vec<imports::Known> {
+    let mut titles: HashMap<(&str, &str), &str> = HashMap::new();
+    for c in &bundle.collections {
+        for i in &c.items {
+            titles.insert((&c.key, &i.slug), &i.title);
+        }
+    }
+    for p in &bundle.pages {
+        titles.insert(("", &p.path), &p.title);
+    }
+    let host = |url: Option<&str>| {
+        let host = host_of(url?);
+        let bare = host.strip_prefix("www.").unwrap_or(&host);
+        (!bare.is_empty()).then(|| bare.to_owned())
+    };
+    let ours = host(bundle.site.url.as_deref());
+    let is_same = |one: &imports::Known| {
+        let Some(title) = titles.get(&(one.collection.as_str(), one.source.as_str())) else {
+            return false;
+        };
+        match (&ours, host(one.site_url.as_deref())) {
+            (Some(ours), Some(theirs)) => *ours == theirs,
+            _ => title.trim() == one.title.trim(),
+        }
+    };
+    known.into_iter().filter(is_same).collect()
 }
 
 pub(super) fn kind_of(ty: FieldType) -> Option<FieldKind> {

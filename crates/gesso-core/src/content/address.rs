@@ -85,12 +85,13 @@ pub fn served_name(path: &str) -> Option<&str> {
     reserved_name(path).or_else(|| Some(first).filter(|p| SERVER.contains(p)))
 }
 
-/// `/a/b/`, or `/` for the home page.
+/// `/a/b/`, or `/` for the home page. Files, such as `/a/feed.xml`, have no
+/// slash at their end.
 pub fn url_path(path: &str) -> String {
-    if path.is_empty() {
-        "/".into()
-    } else {
-        format!("/{path}/")
+    match path.rsplit('/').next() {
+        _ if path.is_empty() => "/".into(),
+        Some(name) if name.ends_with(".xml") => format!("/{path}"),
+        _ => format!("/{path}/"),
     }
 }
 

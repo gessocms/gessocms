@@ -4,8 +4,9 @@
 //! and the entries it settles are stored in one transaction, so a job that was
 //! cut off goes on with the first entry that is still pending.
 
-use crate::{now_ms, DbError};
-use gesso_core::content::validate_id;
+use crate::revisions::Author;
+use crate::{addresses, items, now_ms, pages, DbError};
+use gesso_core::content::{validate_id, Target, TargetKind};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
@@ -64,6 +65,9 @@ pub enum Step {
     Collection,
     Field,
     File,
+    /// A draft of the site leaves its address to something the old site showed
+    /// there.
+    Aside,
     Item,
     /// References to items that did not exist yet when the item was made.
     Link,
@@ -72,16 +76,19 @@ pub enum Step {
     List,
     Home,
     Redirect,
+    /// Menu, header and footer around the pages.
+    Look,
     /// The start page of the import takes the place of the one of the site,
     /// which is the target.
     Front,
 }
 
 impl Step {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Collection,
         Self::Field,
         Self::File,
+        Self::Aside,
         Self::Item,
         Self::Link,
         Self::Page,
@@ -89,6 +96,7 @@ impl Step {
         Self::List,
         Self::Home,
         Self::Redirect,
+        Self::Look,
         Self::Front,
     ];
 
@@ -97,6 +105,7 @@ impl Step {
             Self::Collection => "collection",
             Self::Field => "field",
             Self::File => "file",
+            Self::Aside => "aside",
             Self::Item => "item",
             Self::Link => "link",
             Self::Page => "page",
@@ -104,6 +113,7 @@ impl Step {
             Self::List => "list",
             Self::Home => "home",
             Self::Redirect => "redirect",
+            Self::Look => "look",
             Self::Front => "front",
         }
     }
@@ -278,10 +288,11 @@ pub async fn create_in(conn: &mut SqliteConnection, new: &NewJob<'_>) -> Result<
 }
 
 pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Job>, DbError> {
-    let row: Option<JobRow> = sqlx::query_as("SELECT * FROM import_jobs WHERE id = ?")
-        .bind(id)
-        .fetch_optional(conn)
-        .await?;
+    let row: Option<JobRow> =
+        sqlx::query_as("SELECT * FROM import_jobs WHERE id = ? AND NOT is_hidden")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?;
     row.map(to_job).transpose()
 }
 
@@ -295,7 +306,8 @@ pub async fn list(pool: &SqlitePool, site_id: &str, limit: i64) -> Result<Vec<Jo
         "SELECT id, site_id, user_id, state, source, is_feed, site_url, format,
                 '{}' AS choices_json, NULL AS snapshot_json, NULL AS report_json, problem,
                 skip_missing, is_undo, tries, created_at, updated_at, started_at, finished_at
-         FROM import_jobs WHERE site_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+         FROM import_jobs WHERE site_id = ? AND NOT is_hidden
+         ORDER BY created_at DESC, id DESC LIMIT ?",
     )
     .bind(site_id)
     .bind(limit)
@@ -304,11 +316,13 @@ pub async fn list(pool: &SqlitePool, site_id: &str, limit: i64) -> Result<Vec<Jo
     rows.into_iter().map(to_job).collect()
 }
 
-/// Ids of all jobs, to find folders nobody needs any more.
+/// Ids of all jobs on a list, to find folders nobody needs any more.
 pub async fn ids(pool: &SqlitePool) -> Result<Vec<String>, DbError> {
-    Ok(sqlx::query_scalar("SELECT id FROM import_jobs")
-        .fetch_all(pool)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT id FROM import_jobs WHERE NOT is_hidden")
+            .fetch_all(pool)
+            .await?,
+    )
 }
 
 /// The job that waits longest in one of these states.
@@ -461,6 +475,80 @@ async fn set(
     }
 }
 
+/// The address of the old site, once the export says it. One that a person gave
+/// stays.
+pub async fn set_site_url(conn: &mut SqliteConnection, id: &str, url: &str) -> Result<(), DbError> {
+    let sql = "UPDATE import_jobs SET site_url = coalesce(site_url, ?) WHERE id = ?";
+    set(conn, sql, id, url).await
+}
+
+/// Take a job off the list. What it brought in stays known, see [`known_in`].
+pub async fn hide_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM import_entries
+         WHERE job_id = ? AND NOT (step IN ('item', 'page') AND state = 'done')",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE import_jobs SET is_hidden = 1, choices_json = '{}', snapshot_json = NULL,
+             report_json = NULL, problem = NULL WHERE id = ?",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Something an earlier import brought in and that is still on the site.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Known {
+    pub id: String,
+    /// Key of the collection in the export, empty for a page.
+    pub collection: String,
+    /// Slug or path in the export.
+    pub source: String,
+    /// Its title when it came in.
+    pub title: String,
+    /// Address of the old site, if that was known.
+    pub site_url: Option<String>,
+    pub at: i64,
+    /// Slug or path now.
+    pub slug: String,
+    /// Slug of its collection now.
+    pub now_in: Option<String>,
+}
+
+/// What earlier imports brought to a site, the latest last.
+pub async fn known_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<Known>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT e.target_id AS id, e.collection, e.source, e.title, j.site_url,
+                coalesce(j.finished_at, j.started_at, j.created_at) AS at,
+                coalesce(i.slug, p.slug) AS slug, c.slug AS now_in
+         FROM import_jobs j JOIN import_entries e ON e.job_id = j.id
+         LEFT JOIN items i ON e.step = 'item' AND i.id = e.target_id AND i.deleted_at IS NULL
+         LEFT JOIN collections c ON c.id = i.collection_id
+         LEFT JOIN pages p ON e.step = 'page' AND p.id = e.target_id AND p.deleted_at IS NULL
+         WHERE j.site_id = ? AND e.step IN ('item', 'page') AND e.state = 'done'
+           AND coalesce(i.id, p.id) IS NOT NULL
+         ORDER BY at, e.seq",
+    )
+    .bind(site_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Jobs that were done before `before`.
+pub async fn done_before(pool: &SqlitePool, before: i64) -> Result<Vec<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM import_jobs WHERE state = 'done' AND NOT is_hidden AND finished_at < ?",
+    )
+    .bind(before)
+    .fetch_all(pool)
+    .await?)
+}
+
 /// Forget a job. What it imported stays.
 pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
     sqlx::query("DELETE FROM import_jobs WHERE id = ?")
@@ -485,6 +573,8 @@ pub struct Entry {
     /// Revision of the draft as the import left it.
     pub revision: Option<i64>,
     pub detail: Option<String>,
+    /// What taking this step back needs to know.
+    pub memo: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -499,6 +589,7 @@ struct EntryRow {
     live: i64,
     revision: Option<i64>,
     detail: Option<String>,
+    memo: Option<String>,
 }
 
 fn to_entry(row: EntryRow) -> Result<Entry, DbError> {
@@ -517,6 +608,7 @@ fn to_entry(row: EntryRow) -> Result<Entry, DbError> {
         },
         revision: row.revision,
         detail: row.detail,
+        memo: row.memo,
     })
 }
 
@@ -534,7 +626,7 @@ pub async fn write_entries_in(
     for chunk in entries.chunks(1000) {
         let mut query = QueryBuilder::<Sqlite>::new(
             "INSERT INTO import_entries (job_id, seq, step, collection, source, title, target_id,
-                                         state, live, revision, detail) ",
+                                         state, live, revision, detail, memo) ",
         );
         query.push_values(chunk, |mut row, e| {
             row.push_bind(job)
@@ -547,29 +639,30 @@ pub async fn write_entries_in(
                 .push_bind(e.outcome.as_str())
                 .push_bind(e.live.number())
                 .push_bind(e.revision)
-                .push_bind(&e.detail);
+                .push_bind(&e.detail)
+                .push_bind(&e.memo);
         });
         query.build().execute(&mut *conn).await?;
     }
     Ok(())
 }
 
-/// Store what became of an entry: its target, outcome, publishing, revision
-/// and detail.
+/// Store what became of an entry: everything but what it was made from.
 pub async fn settle_in(
     conn: &mut SqliteConnection,
     job: &str,
     entry: &Entry,
 ) -> Result<(), DbError> {
     sqlx::query(
-        "UPDATE import_entries SET target_id = ?, state = ?, live = ?, revision = ?, detail = ?
-         WHERE job_id = ? AND seq = ?",
+        "UPDATE import_entries SET target_id = ?, state = ?, live = ?, revision = ?, detail = ?,
+             memo = ? WHERE job_id = ? AND seq = ?",
     )
     .bind(&entry.target_id)
     .bind(entry.outcome.as_str())
     .bind(entry.live.number())
     .bind(entry.revision)
     .bind(&entry.detail)
+    .bind(&entry.memo)
     .bind(job)
     .bind(entry.seq)
     .execute(conn)
@@ -663,6 +756,9 @@ pub struct Taken {
     /// Collection, id and slug of every item outside the trash. An item whose
     /// live version has another slug is here twice.
     pub items: Vec<(String, String, String)>,
+    /// Paths of drafts, and of things in the trash, that nobody but their
+    /// editors ever sees and that wait for no date.
+    pub yielding: Vec<String>,
 }
 
 pub async fn taken_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Taken, DbError> {
@@ -694,11 +790,130 @@ pub async fn taken_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Take
     .bind(site_id)
     .fetch_all(&mut *conn)
     .await?;
+    let yielding = sqlx::query_scalar(
+        "WITH hidden AS (
+             SELECT id, slug AS path FROM pages
+             WHERE site_id = ?1 AND page_kind = 'page' AND published_at IS NULL AND slug <> ''
+             UNION ALL
+             SELECT i.id, c.route || '/' || i.slug FROM items i
+             JOIN collections c ON c.id = i.collection_id
+             WHERE c.site_id = ?1 AND c.route IS NOT NULL AND i.published_at IS NULL)
+         SELECT path FROM hidden h
+         WHERE NOT EXISTS (SELECT 1 FROM schedules s
+                           WHERE s.target_id = h.id AND s.status = 'pending')
+           AND NOT EXISTS (SELECT 1 FROM pages p
+                           WHERE p.site_id = ?1 AND p.published_slug = h.path)",
+    )
+    .bind(site_id)
+    .fetch_all(&mut *conn)
+    .await?;
     Ok(Taken {
         pages,
         sources,
         items,
+        yielding,
     })
+}
+
+/// Make whatever has the address `path`, and is not public, leave it. Returns
+/// its id, its title and the address it has now, or `None` when nothing is
+/// there or visitors see it.
+pub async fn move_aside_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    path: &str,
+    by: &Author<'_>,
+) -> Result<Option<(Target, String, String)>, DbError> {
+    let Some(found) = addresses::in_the_way(conn, site_id, path, None).await? else {
+        return Ok(None);
+    };
+    let target = match (found.kind, &found.id) {
+        ("page", Some(id)) => Target::page(id),
+        ("item", Some(id)) => Target::item(id),
+        _ => return Ok(None),
+    };
+    let is_live: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pages WHERE id = ?1 AND published_at IS NOT NULL
+                        UNION ALL SELECT 1 FROM items WHERE id = ?1 AND published_at IS NOT NULL)",
+    )
+    .bind(&target.id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if is_live {
+        return Ok(None);
+    }
+    let free = addresses::free_path_in(conn, site_id, path).await?;
+    readdress_in(conn, &target, &free, by).await?;
+    Ok(Some((target, found.title, free)))
+}
+
+/// Give what [`move_aside_in`] moved its address back. False when it is not
+/// where it was put, or something else has the address.
+pub async fn move_back_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    id: &str,
+    (from, back): (&str, &str),
+    by: &Author<'_>,
+) -> Result<bool, DbError> {
+    let there: Option<String> = sqlx::query_scalar(
+        "SELECT 'page' FROM pages WHERE id = ?1 AND slug = ?2
+         UNION ALL SELECT 'item' FROM items i JOIN collections c ON c.id = i.collection_id
+                   WHERE i.id = ?1 AND c.route || '/' || i.slug = ?2",
+    )
+    .bind(id)
+    .bind(from)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let target = match there.as_deref() {
+        Some("page") => Target::page(id),
+        Some(_) => Target::item(id),
+        None => return Ok(false),
+    };
+    let taken = addresses::in_the_way(conn, site_id, back, Some(&target)).await?;
+    if taken.is_some() {
+        return Ok(false);
+    }
+    readdress_in(conn, &target, back, by).await?;
+    Ok(true)
+}
+
+/// Change the address of something that is not public. What is in the trash has
+/// no draft anybody works on, so nothing is signed there.
+async fn readdress_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    path: &str,
+    by: &Author<'_>,
+) -> Result<(), DbError> {
+    let slug = path.rsplit('/').next().unwrap_or(path);
+    if target.kind == TargetKind::Page {
+        if pages::get_in(conn, &target.id).await?.is_some() {
+            pages::rename_in(conn, &target.id, None, Some(path), by).await?;
+        } else {
+            sqlx::query("UPDATE pages SET slug = ? WHERE id = ?")
+                .bind(path)
+                .bind(&target.id)
+                .execute(conn)
+                .await?;
+        }
+        return Ok(());
+    }
+    match items::get_in(conn, &target.id).await? {
+        Some(mut item) => {
+            slug.clone_into(&mut item.slug);
+            // It is as old as it was.
+            items::complete_in(conn, &item, by).await?;
+        }
+        None => {
+            sqlx::query("UPDATE items SET slug = ? WHERE id = ?")
+                .bind(slug)
+                .bind(&target.id)
+                .execute(conn)
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 /// Somebody who can stand behind an imported writer.
@@ -836,10 +1051,10 @@ pub async fn count_open_in(conn: &mut SqliteConnection, site_id: &str) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::revisions::Author;
-    use crate::{collections, items, pages, published, redirects};
+    use crate::{collections, published, redirects};
     use gesso_core::content::{new_id, Collection, Item, ItemStatus, Page};
     use serde_json::{json, Map};
+    use std::collections::HashMap;
 
     async fn job(pool: &SqlitePool) -> String {
         let site = new_id();
@@ -883,6 +1098,7 @@ mod tests {
             live: Live::Wanted,
             revision: None,
             detail: None,
+            memo: None,
         }
     }
 
@@ -930,6 +1146,122 @@ mod tests {
         assert!(!hold_in(&mut conn, &id, State::Running).await.unwrap());
         assert!(hold_in(&mut conn, &id, State::Reading).await.unwrap());
         assert_eq!(get_in(&mut conn, &id).await.unwrap().unwrap().tries, 0);
+    }
+
+    #[tokio::test]
+    async fn what_nobody_sees_makes_room_and_comes_back() {
+        let pool = crate::connect("sqlite::memory:").await.unwrap();
+        let id = job(&pool).await;
+        let site = get(&pool, &id).await.unwrap().unwrap().site_id;
+        let mut conn = pool.acquire().await.unwrap();
+        let by = Author::default();
+        let mut made = HashMap::new();
+        for slug in ["about", "live", "gone", "waits"] {
+            let page = Page {
+                id: new_id(),
+                site_id: site.clone(),
+                slug: slug.into(),
+                title: slug.into(),
+                tree: crate::pages::sample_tree(),
+                seo: Map::new(),
+                updated_at: 0,
+            };
+            let page = pages::create_in(&mut conn, page).await.unwrap();
+            made.insert(slug, page.id);
+        }
+        published::publish_page_in(&mut conn, &made["live"], published::Approval::Required)
+            .await
+            .unwrap();
+        pages::trash_in(&mut conn, &made["gone"]).await.unwrap();
+        let at = "2099-01-01T00:00:00.000Z";
+        sqlx::query(
+            "INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, bypass)
+             SELECT 'page', ?, id, ?, 4070908800000, 0 FROM users",
+        )
+        .bind(&made["waits"])
+        .bind(at)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        let mut found = taken_in(&mut conn, &site).await.unwrap().yielding;
+        found.sort();
+        assert_eq!(found, ["about", "gone"]);
+
+        let aside = move_aside_in(&mut conn, &site, "live", &by).await.unwrap();
+        assert_eq!(aside, None);
+        for slug in ["about", "gone"] {
+            let (target, title, now) = move_aside_in(&mut conn, &site, slug, &by)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!((&target.id, title.as_str()), (&made[slug], slug));
+            assert_eq!(now, format!("{slug}-2"));
+            let way = addresses::in_the_way(&mut conn, &site, slug, None).await;
+            assert_eq!(way.unwrap(), None);
+            // Only from where it was put.
+            let id = target.id.as_str();
+            for (from, is_back) in [("elsewhere", false), (now.as_str(), true)] {
+                let back = move_back_in(&mut conn, &site, id, (from, slug), &by).await;
+                assert_eq!(back.unwrap(), is_back);
+            }
+            let way = addresses::in_the_way(&mut conn, &site, slug, None).await;
+            assert_eq!(way.unwrap().unwrap().id.as_deref(), Some(id));
+        }
+    }
+
+    #[tokio::test]
+    async fn what_came_in_is_known_as_long_as_it_is_there() {
+        let pool = crate::connect("sqlite::memory:").await.unwrap();
+        let id = job(&pool).await;
+        let site = get(&pool, &id).await.unwrap().unwrap().site_id;
+        let mut conn = pool.acquire().await.unwrap();
+        let mut entries = Vec::new();
+        for (seq, slug) in ["about", "team"].into_iter().enumerate() {
+            let page = Page {
+                id: new_id(),
+                site_id: site.clone(),
+                slug: slug.into(),
+                title: "Now".into(),
+                tree: crate::pages::sample_tree(),
+                seo: Map::new(),
+                updated_at: 0,
+            };
+            let mut e = entry(seq as i64 + 1, Step::Page);
+            e.collection = String::new();
+            e.target_id = Some(pages::create_in(&mut conn, page).await.unwrap().id);
+            e.outcome = Outcome::Done;
+            entries.push(e);
+        }
+        entries.push(entry(3, Step::File));
+        write_entries_in(&mut conn, &id, &entries).await.unwrap();
+        set_site_url(&mut conn, &id, "https://old.example")
+            .await
+            .unwrap();
+        set_site_url(&mut conn, &id, "https://other.example")
+            .await
+            .unwrap();
+        for state in [State::Running, State::Done] {
+            let now = get_in(&mut conn, &id).await.unwrap().unwrap().state;
+            assert!(go(&mut conn, &id, &[now], state, None).await.unwrap());
+        }
+
+        // Also after somebody has taken the import off the list.
+        hide_in(&mut conn, &id).await.unwrap();
+        assert_eq!(get_in(&mut conn, &id).await.unwrap(), None);
+        let known = known_in(&mut conn, &site).await.unwrap();
+        let first = &known[0];
+        assert_eq!(
+            (first.source.as_str(), first.slug.as_str()),
+            ("s1", "about")
+        );
+        assert_eq!(first.site_url.as_deref(), Some("https://old.example"));
+        assert_eq!(known.len(), 2);
+        let team = entries[1].target_id.as_deref().unwrap();
+        pages::trash_in(&mut conn, team).await.unwrap();
+        assert_eq!(known_in(&mut conn, &site).await.unwrap().len(), 1);
+        drop(conn);
+        assert!(list(&pool, &site, 9).await.unwrap().is_empty());
+        assert!(ids(&pool).await.unwrap().is_empty());
     }
 
     #[tokio::test]

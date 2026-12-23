@@ -768,7 +768,7 @@ impl Convert<'_> {
         };
         match post.status.as_str() {
             "publish" | "private" => dates.published = post.created,
-            "future" => dates.scheduled = post.created,
+            "future" if !post.has_password => dates.scheduled = post.created,
             _ => {}
         }
         let old_address = (status == Status::Published)
@@ -809,7 +809,7 @@ impl Convert<'_> {
 
     fn status(&mut self, post: &RawPost) -> Status {
         let (name, detail) = match post.status.as_str() {
-            "publish" if post.has_password => (
+            "publish" | "future" if post.has_password => (
                 "password",
                 "It was behind a password. It comes in as a draft, so nothing becomes public.",
             ),
@@ -818,10 +818,7 @@ impl Convert<'_> {
                 "private",
                 "It was private. It comes in as a draft, so nothing becomes public.",
             ),
-            "future" => (
-                "scheduled",
-                "It was scheduled. It comes in as a draft with its date.",
-            ),
+            "future" => ("scheduled", "It was waiting for its day at the old site."),
             _ => return Status::Draft,
         };
         self.assets.note(NoteKind::Visibility, name, detail);
