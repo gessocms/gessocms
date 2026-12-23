@@ -450,6 +450,61 @@ async fn compressed_copies_are_made_once_and_again_when_damaged() {
     assert_eq!(env.check("copies damaged").await.rendered, 0);
 }
 
+/// A site that moved here can have thousands of old addresses, each a file.
+#[cfg(unix)]
+#[tokio::test]
+async fn files_of_old_addresses_stay_in_place_until_they_change() {
+    use std::os::unix::fs::MetadataExt;
+    let mut env = Env::with(6).await;
+    let id = |n: usize| format!("page-{n}");
+    let rename = async |env: &Env, from: &str, to: &str| {
+        let page: String = sqlx::query_scalar("SELECT id FROM pages WHERE slug = ?")
+            .bind(from)
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE pages SET slug = ? WHERE id = ?")
+            .bind(to)
+            .bind(&page)
+            .execute(&env.pool)
+            .await
+            .unwrap();
+        published::publish_page(&env.pool, &page).await.unwrap();
+        page
+    };
+    env.check("first").await;
+    for n in 1..4 {
+        rename(&env, &id(n), &format!("moved/{n}")).await;
+    }
+    env.check("three have moved").await;
+    let files = ["page-1/index.html", "page-3/index.html", "robots.txt"];
+    let inodes = |env: &Env| {
+        let of = |file: &str| fs::metadata(env.live().join(file)).unwrap().ino();
+        files.map(of)
+    };
+    let before = inodes(&env);
+    for round in 0..3 {
+        rename(&env, &id(5), &id(5)).await;
+        env.sql(
+            "UPDATE pages SET published_title = published_title || '!' WHERE slug = ?",
+            &id(5),
+        )
+        .await;
+        assert_eq!(env.check("another page is edited").await.rendered, 1);
+        assert_eq!(inodes(&env), before, "round {round}");
+    }
+
+    // A page takes an old address, and another one is gone for good.
+    rename(&env, "moved/1", "page-1").await;
+    env.check("one is back").await;
+    let gone = rename(&env, "moved/2", "moved/2").await;
+    published::unpublish_page(&env.pool, &gone).await.unwrap();
+    env.check("one is taken off").await;
+    assert!(!env.live().join("page-2").exists());
+    rename(&env, "page-1", "moved/1").await;
+    env.check("and it moves again").await;
+}
+
 #[tokio::test]
 async fn a_changed_live_folder_or_lost_cache_is_repaired() {
     let mut env = Env::new().await;
