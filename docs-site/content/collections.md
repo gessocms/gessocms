@@ -65,7 +65,7 @@ The title and the text are in the middle. Everything else is at the side, or bel
 
 - **Address.** Made from the title until you set one or publish. Gesso says at once when it is taken, and by what.
 - **References.** Type to search. An author or a tag that does not exist yet can be made right there.
-- **Pictures.** Choose from the library, upload, or drop files on the field. Drag a gallery into order.
+- **Pictures.** Choose from the library, upload, or drop files on the field. The arrows on a picture move it within its gallery.
 - **Search and social.** Shows how the item looks in search results and when it is shared.
 - **Comments.** For the item or for one field.
 - **Preview.** The item in its design, wide or as on a phone, before it is published.

@@ -4,6 +4,7 @@
 .item-problems h3 { margin: 0 0 6px; font-size: var(--text-body); }
 .item-problems ul { margin: 0; padding-left: 18px; }
 .item-findings h3 { margin: 0 0 6px; font-size: var(--text-body); }
+.item-findings a { color: inherit; }
 .item-findings ul { display: grid; gap: 6px; margin: 0 0 8px; padding-left: 18px; }
 .item-review summary { padding-block: 6px; font-weight: var(--medium); cursor: pointer; }
 .collections .item-review .g-dialog__body > * + * { margin-top: var(--space-4); }
