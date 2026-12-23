@@ -505,7 +505,7 @@ function TitleField({ id, label, value, set, fresh, readOnly, problem, placehold
           event.preventDefault();
           // On to the text, like in a document.
           const next = box.current?.nextElementSibling;
-          (next?.querySelector<HTMLElement>('[contenteditable=true]') ?? next?.querySelector<HTMLElement>('input, textarea, select'))?.focus();
+          (next?.querySelector<HTMLElement>('[contenteditable=true]') ?? next?.querySelector<HTMLElement>('input, textarea, select, .rt-opening'))?.focus();
         }}
       />
       {problem && <span id="title-problem" class="field-error">{problem}</span>}

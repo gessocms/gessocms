@@ -142,3 +142,17 @@ export function showValue(view: EditorView, html: string) {
   }
   view.dispatch(tr.replace(start, a, next.slice(start, b)).setMeta('addToHistory', false).setMeta('fromOutside', true));
 }
+
+/** Type a text at the cursor key by key, so that the shortcuts for headings and lists work as if somebody did. */
+export function retype(view: EditorView, text: string) {
+  for (const char of text) {
+    if (char === '\n') {
+      const enter = new KeyboardEvent('keydown', { key: 'Enter' });
+      view.someProp('handleKeyDown', (f) => f(view, enter));
+      continue;
+    }
+    const { from, to } = view.state.selection;
+    const insert = () => view.state.tr.insertText(char, from, to);
+    if (!view.someProp('handleTextInput', (f) => f(view, from, to, char, insert))) view.dispatch(insert());
+  }
+}

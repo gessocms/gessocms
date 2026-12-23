@@ -2,7 +2,7 @@ import { TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import type { Block } from './slash';
 import type { Uploads } from './uploads';
-import { createView, type ViewOptions } from './view';
+import { createView, retype, type ViewOptions } from './view';
 
 /** An editor in a test document, with what a person does to it as functions. */
 export function editor(value = '', options: Partial<ViewOptions> & { uploads?: Uploads | null; blocks?: () => Block[] } = {}) {
@@ -14,11 +14,7 @@ export function editor(value = '', options: Partial<ViewOptions> & { uploads?: U
   return {
     view,
     type(text: string) {
-      for (const char of text) {
-        const { from, to } = view.state.selection;
-        const insert = () => view.state.tr.insertText(char, from, to);
-        if (!view.someProp('handleTextInput', (f) => (f as (...args: unknown[]) => boolean | void)(view, from, to, char, insert))) view.dispatch(insert());
-      }
+      retype(view, text);
     },
     press(key: string, mods: KeyboardEventInit = {}) {
       const event = new KeyboardEvent('keydown', { key, ...mods, bubbles: true, cancelable: true });

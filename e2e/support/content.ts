@@ -41,6 +41,11 @@ export function firstPost(browser: Browser, bin: string) {
     await editor.getByRole('heading', { name: 'No posts yet' }).waitFor();
     const made = (await collectionsOf(editor)).map((c) => c.slug);
 
+    // Somebody who types faster than the writing editor loads loses nothing either.
+    await editor.route('**/richtext.js*', async (route) => {
+      await new Promise((done) => setTimeout(done, 700));
+      await route.continue().catch(() => {});
+    });
     await editor.keyboard.press('ControlOrMeta+k');
     await editor.getByRole('dialog', { name: 'Search and commands' }).waitFor();
     await editor.keyboard.type('new post');
