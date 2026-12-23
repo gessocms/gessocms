@@ -12,29 +12,31 @@ type Props = {
   inert?: boolean;
   /** Draw `root` alone, without the header, menu, footer and plugin output. */
   part?: boolean;
+  /** The item that an item template is shown with. */
+  item?: string;
 };
 
 /** A read-only page or item template, drawn as it would publish. */
-export function PagePreview({ pageId, root, title, inert, part }: Props) {
+export function PagePreview({ pageId, root, title, inert, part, item }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const frame = ref.current!;
-    const request = new AbortController();
-    const site = loadSite(pageId, request.signal);
-    const bound = boundTree(root) && loadBound(pageId, root, {}, request.signal);
+    const abort = new AbortController();
+    const site = loadSite(pageId, abort.signal);
+    const bound = boundTree(root) && loadBound(pageId, root, item ? { item } : {}, abort.signal);
     const onMessage = async (e: MessageEvent) => {
       if (e.source !== frame.contentWindow || e.data?.type !== 'gesso:ready') return;
       const [around, values] = await Promise.all([site, bound]);
-      if (request.signal.aborted) return;
+      if (abort.signal.aborted) return;
       frame.contentWindow?.postMessage({ type: 'gesso:site', site: part ? onlyPart(around) : around }, '*');
       frame.contentWindow?.postMessage({ type: 'gesso:tree', tree: root, bound: values, preview: true }, '*');
     };
     addEventListener('message', onMessage);
     openFrame(frame);
     return () => {
-      request.abort();
+      abort.abort();
       removeEventListener('message', onMessage);
     };
-  }, [pageId, root]);
+  }, [pageId, root, item]);
   return <iframe ref={ref} title={title} sandbox="allow-scripts" referrerpolicy="no-referrer" tabIndex={inert ? -1 : 0} />;
 }

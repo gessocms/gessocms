@@ -5,6 +5,7 @@ import { PagePreview } from '../canvas/PagePreview';
 import type { Node } from '../state/types';
 import { activityLine } from './activity';
 import { SETTINGS_TABS } from './settingsTabs';
+import { follow, useSearch } from '../ui/route';
 
 const states = { draft: 'Draft', published: 'Published', changed: 'Unpublished changes' };
 type Card = { id: string; name: string; slug: string; status: keyof typeof states; updatedAt: number; live: string | null };
@@ -173,6 +174,44 @@ const icons: Record<string, string> = {
   Account: 'M4 21a8 7 0 0 1 16 0 M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
 };
 
+/** Every collection below Collections, while somebody works there. */
+function CollectionLinks({ siteId, done }: { siteId: string; done: () => void }) {
+  const [all, set] = useState<{ id: string; name: string }[]>([]);
+  const [changes, again] = useState(0);
+  const open = new URLSearchParams(useSearch()).get('collection');
+  useEffect(() => {
+    const change = () => again(n => n + 1);
+    addEventListener('gesso:collections', change);
+    return () => removeEventListener('gesso:collections', change);
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void read<{ collections: typeof all }>(`sites/${encodeURIComponent(siteId)}/collections`, controller.signal)
+      .then(result => set(result.collections), () => {});
+    return () => controller.abort();
+  }, [siteId, changes]);
+  return <>{all.map(c => <a key={c.id} class="nav-label" href={'?collection=' + encodeURIComponent(c.id)} title={c.name}
+    aria-current={open === c.id ? 'page' : undefined} onClick={e => { follow(e); done(); }}>{c.name}</a>)}</>;
+}
+
+/** Edits to items that an earlier tab left on this device are sent from any screen. Those that need a decision are named. */
+function LeftEdits() {
+  const search = useSearch();
+  const [desk, set] = useState<Pick<typeof import('../collections/ItemEditor'), 'stuck'>>();
+  useEffect(() => {
+    let left = false;
+    try { left = Object.keys(localStorage).some(key => key.startsWith('gesso:qi:')); } catch { /* No storage, no edits. */ }
+    if (!left) return;
+    const url = './item.js';
+    void (import.meta.env.DEV ? import('../collections/ItemEditor') : import(/* @vite-ignore */ url) as Promise<typeof import('../collections/ItemEditor')>)
+      .then(async mod => { await mod.sweepItems(); set(mod); }).catch(() => {});
+  }, []);
+  // The writing screen says it by itself.
+  const items = desk && !new URLSearchParams(search).has('item') ? desk.stuck('') : [];
+  return items.length ? <p role="alert" class="left-edits">Your changes are not saved yet, and are kept in this browser: {items.map(({ page, name }, i) =>
+    <>{i > 0 && ', '}<a key={page} href={'?item=' + encodeURIComponent(page)} onClick={follow}>{name || 'Untitled'}</a></>)}</p> : null;
+}
+
 export type SiteTools = {
   site: { name: string; id: string; domain?: string };
   rename: (name: string) => void;
@@ -288,14 +327,18 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
       {site.id && destination('Analytics')}
       {Object.entries(groups).map(([group, labels]) => <details open key={group}>
         <summary>{group}</summary>
-        {labels.map(label => label === 'Media' ? <div class="nav-media" key={label}>{media}</div> : destination(label))}
+        {labels.map(label => label === 'Media' ? <div class="nav-media" key={label}>{media}</div>
+          : label === 'Collections' && tab === label ? <div class="nav-collections" key={label}>
+            {destination(label)}<CollectionLinks siteId={site.id} done={() => expand(false)} />
+          </div> : destination(label))}
       </details>)}
       <div class="nav-bottom">
         {site.id && destination('Site settings', 'Settings')}
         {destination('Account', name || 'Account')}
       </div>
     </nav>
-    {tab === 'Overview' ? Overview ? <Overview name={name} select={select} /> :
+    {writer && site.id && <LeftEdits />}
+    {tab === 'Overview' ? Overview ? <Overview name={name} select={select} siteId={site.id} /> :
       <p role="status">{loadError ? 'Couldn’t load overview. Reload to try again.' : 'Opening overview…'}</p> :
     tab === 'Inbox' ? can('comment') ? inbox
       : <section class="inbox"><h1>Editorial inbox</h1><p class="inbox-intro">Only people who can comment have an inbox. Your role can read pages and their comments.</p></section> :

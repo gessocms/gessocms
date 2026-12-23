@@ -13,17 +13,17 @@ import { applyPatch } from '../state/patch';
 import type { Page, Patch } from '../state/types';
 import { clipUtf8 } from '../layers/blocks';
 import { textEditPatch } from '../layers/inlineEdit';
-import { JOURNAL, newId, OTHER_ACCOUNT, overlay, readJournals, SaveQueue, type Journal, type Problem } from './persist';
+import { copyText, sideOf } from './pageEdits';
+import { JOURNAL, overlay, readJournals, SaveQueue, type Journal } from './persist';
+import { newId, OTHER_ACCOUNT, type Problem } from './queue';
 import { SaveStatus, type Person } from './SaveStatus';
+import { abandoned, HIDDEN_POLL_MS, hold, storage } from './tabs';
 
 const POLL_MS = 5000;
-/** Keeps a background tab on the list of people. The server forgets it after 75 s. */
-const HIDDEN_POLL_MS = 60_000;
 /** Longest a page waits to open while edits left on this device are sent. */
 const RECOVER_MS = 6000;
 const NOTE_MS = 4000;
 const HISTORY_MS = 300;
-const LOCK = 'gesso:tab:';
 const SIGNED_OUT: Problem = { reason: 'signin', message: 'You’re signed out. Sign in again to keep editing.' };
 const OTHER: Problem = { reason: 'signin', message: OTHER_ACCOUNT };
 
@@ -36,25 +36,6 @@ interface Live {
 export interface Saves {
   /** Send edits to `page` that an earlier tab left on this device, before it is loaded. */
   recover(page: string): Promise<void>;
-}
-
-const storage = (): Storage | null => {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-};
-
-/** Lets other tabs see that this one is alive. The browser frees it when the tab closes or crashes. */
-function hold(client: string): void {
-  void navigator.locks?.request(LOCK + client, () => new Promise(() => {}));
-}
-
-async function abandoned(journal: Journal): Promise<boolean> {
-  if (journal.closed) return true;
-  if (!navigator.locks) return Date.now() - journal.at > HIDDEN_POLL_MS;
-  return navigator.locks.request(LOCK + journal.client, { ifAvailable: true }, (lock) => lock !== null);
 }
 
 let started: Saves | undefined;
@@ -86,7 +67,7 @@ function start(host: GessoHost): Saves {
       const q = queue;
       if (!slot || !q) return;
       const others = [...queues.values()].filter((o) => o !== q && o.problem);
-      const { status } = q;
+      const { status, problem } = q;
       render(
         <SaveStatus
           view={{
@@ -98,8 +79,11 @@ function start(host: GessoHost): Saves {
             editable: canEdit(),
             people: live?.people ?? [],
             note,
-            waiting: q.waiting,
-            elsewhere: others.map((o) => o.target),
+            noun: 'page',
+            waiting: q.waiting.length,
+            copy: () => copyText(q.waiting),
+            sides: problem?.clash?.overlaps.map((o) => sideOf(o, q.waiting, problem.clash!.theirs.root)) ?? [],
+            elsewhere: others.map(({ target }) => ({ href: '?page=' + encodeURIComponent(target.page), name: target.name })),
           }}
           act={{
             retry: () => {
@@ -112,7 +96,7 @@ function start(host: GessoHost): Saves {
               const clash = q.problem?.clash;
               q.useTheirs();
               // The answer brought their version. It is on screen before anything can be typed on the old one.
-              if (clash && q === queue && clash.revision > (q.base ?? 0)) show(clash.page);
+              if (clash && q === queue && clash.revision > (q.base ?? 0)) show(clash.theirs);
               void poll();
             },
             discard: () => q.discard(),

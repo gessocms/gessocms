@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createHttpContent, type PageRow } from '../panels/content/api';
 import { Button, Dialog, Input } from '../ui/controls';
+import { ItemLinks } from './ItemLinks';
 
 const LIMIT = 1000;
 
@@ -17,7 +18,7 @@ async function* sitePages(): AsyncGenerator<PageRow[]> {
   }
 }
 
-/** Choose a page of this site to link to. */
+/** Choose a page or an item of this site to link to. */
 export function LinkPicker({ onPick, onClose }: { onPick: (link: { href: string; label: string }) => void; onClose: () => void }) {
   const [pages, setPages] = useState<PageRow[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -47,8 +48,8 @@ export function LinkPicker({ onPick, onClose }: { onPick: (link: { href: string;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = pages.filter((p) => words.every((w) => `${p.title} /${p.slug}`.toLowerCase().includes(w)));
   return (
-    <Dialog title="Link to a page" class="rt-picker" onDismiss={onClose}>
-      <Input ref={input} type="search" aria-label="Search pages" placeholder="Search pages" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+    <Dialog title="Link to a page or an item" class="rt-picker" onDismiss={onClose}>
+      <Input ref={input} type="search" aria-label="Search pages and items" placeholder="Search pages and items" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
       <ul>
         {hits.map((p) => (
           <li key={p.id}>
@@ -66,6 +67,7 @@ export function LinkPicker({ onPick, onClose }: { onPick: (link: { href: string;
         </p>
       )}
       {state === 'ready' && !hits.length && <p role="status">{pages.length ? `No page matches “${query.trim()}”.` : 'This site has no pages yet.'}</p>}
+      <ItemLinks query={query.trim()} onPick={onPick} />
     </Dialog>
   );
 }

@@ -5,11 +5,14 @@ use crate::revisions::{self, Author, Base, Clash};
 use crate::targets::Doc;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
 use gesso_core::content::{new_id, Target, TargetKind, ValidationError, Version, VersionSummary};
+use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
 /// Named snapshots kept per page or item (unnamed #2 rows count too).
 pub const MAX_PER_TARGET: i64 = 50;
+/// How many states of an item are kept by themselves.
+const MAX_KEPT: i64 = 20;
 
 struct VersionRow {
     id: String,
@@ -247,7 +250,8 @@ pub async fn save_named_in(
     )
     .fetch_one(&mut *conn)
     .await?;
-    if count.n >= MAX_PER_TARGET {
+    // What was kept by itself makes room for what somebody asks to keep.
+    if count.n >= MAX_PER_TARGET && drop_kept(conn, new.target, None).await? == 0 {
         return Err(DbError::Validation(ValidationError::TooLong("versions")));
     }
     let version = Version {
@@ -272,6 +276,88 @@ pub async fn save_named_in(
     )
     .await?;
     Ok(version)
+}
+
+/// Name of the versions that are kept before many items change at once.
+pub const BEFORE_BULK: &str = "Before a bulk change";
+/// Name of the draft of an item that a restored version took the place of.
+const BEFORE_RESTORE: &str = "Before a restore";
+
+/// Remember a state by itself, so that it can be compared and brought back
+/// after later edits: what was just published, without a name, or what a bulk
+/// change or a restore is about to replace. Only the latest ones stay. Nothing is added when
+/// the last version holds the same.
+pub async fn keep_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+    author_id: Option<&str>,
+    name: &str,
+) -> Result<(), DbError> {
+    let doc = Doc::get_in_site(conn, site_id, target)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let snapshot = doc.snapshot();
+    let last: Option<String> = sqlx::query_scalar(
+        "SELECT snapshot_json FROM versions WHERE target_kind = ? AND target_id = ?
+         ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(target.kind.as_str())
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if last
+        .is_some_and(|last| serde_json::from_str(&last).is_ok_and(|last: Value| last == snapshot))
+    {
+        return Ok(());
+    }
+    drop_kept(conn, target, Some(MAX_KEPT - 1)).await?;
+    let count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM versions WHERE target_kind = ? AND target_id = ?")
+            .bind(target.kind.as_str())
+            .bind(&target.id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if count >= MAX_PER_TARGET {
+        return Ok(());
+    }
+    let version = Version {
+        id: new_id(),
+        site_id: site_id.to_owned(),
+        target_kind: target.kind,
+        target_id: target.id.clone(),
+        name: name.to_owned(),
+        snapshot,
+        author_id: author_id.map(str::to_owned),
+        created_at: now_ms(),
+    };
+    version.validate()?;
+    insert(conn, &version).await
+}
+
+/// Delete all but the latest `keep` versions that were kept by themselves, or
+/// only the oldest one. Returns how many went.
+async fn drop_kept(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    keep: Option<i64>,
+) -> Result<u64, DbError> {
+    let gone = sqlx::query(
+        "WITH kept AS (
+            SELECT id, created_at FROM versions
+            WHERE target_kind = 'item' AND ?1 = 'item' AND target_id = ?2 AND name IN ('', ?4, ?5))
+         DELETE FROM versions WHERE id IN (
+            SELECT id FROM kept ORDER BY created_at DESC, id DESC
+            LIMIT -1 OFFSET COALESCE(?3, MAX(0, (SELECT COUNT(*) FROM kept) - 1)))",
+    )
+    .bind(target.kind.as_str())
+    .bind(&target.id)
+    .bind(keep)
+    .bind(BEFORE_BULK)
+    .bind(BEFORE_RESTORE)
+    .execute(&mut *conn)
+    .await?;
+    Ok(gone.rows_affected())
 }
 
 /// A saved version as a draft, with the checks that restoring it would make.
@@ -315,6 +401,10 @@ pub async fn restore(
     let mut doc = Doc::get_in_site(&mut tx, site_id, target)
         .await?
         .ok_or(DbError::NotFound)?;
+    if matches!(doc, Doc::Item { .. }) {
+        // Edits that were never published are nowhere else.
+        keep_in(&mut tx, site_id, target, actor, BEFORE_RESTORE).await?;
+    }
     doc.load_in(&mut tx, version.snapshot).await?;
     let by = Author {
         user: actor,

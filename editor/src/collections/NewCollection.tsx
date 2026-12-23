@@ -1,0 +1,128 @@
+import { useEffect, useState } from 'preact/hooks';
+import { Button, Dialog, Input } from '../ui/controls';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { LoadError, useLoaded } from '../ui/loaded';
+import { go } from '../ui/route';
+import { useUnsaved } from '../ui/unsaved';
+import { collectionsChanged, createCollection, listKits } from './api';
+import { collectionUrl, typeOf, type Collection, type Kit } from './model';
+import { announce } from './notice';
+import { Icon } from './Icon';
+
+/** Templates to start a collection from. */
+export function Kits({ choose, chosen }: { choose: (id: string) => void; chosen?: string }) {
+  const { value: kits, error, reload } = useLoaded(listKits, []);
+  if (error) return <LoadError retry={reload}>Couldn’t load the templates.</LoadError>;
+  if (!kits) return <p role="status">Loading templates…</p>;
+  const all: Pick<Kit, 'id' | 'name' | 'description' | 'fields'>[] = [
+    ...kits,
+    { id: 'blank', name: 'Your own', description: 'Start with a title and add the fields you need.', fields: [] },
+  ];
+  return (
+    <ul class="kits">
+      {all.map((kit) => (
+        <li key={kit.id}>
+          <button type="button" aria-pressed={chosen === undefined ? undefined : chosen === kit.id} onClick={() => choose(kit.id)}>
+            <span class="kit-fields" aria-hidden="true">
+              {kit.fields.slice(0, 5).map((f) => <Icon key={f.key} path={typeOf(f.type).icon} size={15} />)}
+              {!kit.fields.length && <Icon path="M12 5v14 M5 12h14" size={15} />}
+            </span>
+            <strong>{kit.name}</strong>
+            <span>{kit.description}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const names = (list: string[]) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+
+export function NewCollection({ siteId, kit: first, known, close }: {
+  siteId: string;
+  /** The template that was chosen already, if any. */
+  kit: string;
+  known: Collection[];
+  close: () => void;
+}) {
+  const { value: kits } = useLoaded(listKits, []);
+  const [id, choose] = useState(first);
+  const kit = kits?.find((k) => k.id === id);
+  const [name, setName] = useState('');
+  const [one, setOne] = useState('');
+  const [related, setRelated] = useState(true);
+  const [busy, wait] = useState(false);
+  const errors = useFieldErrors({ slug: 'name' });
+  const { mayClose, done } = useUnsaved(!!(name.trim() || one.trim()) && name !== kit?.name);
+  useEffect(() => {
+    if (!kit) return;
+    setName(kit.name);
+    setOne(kit.singular_name);
+  }, [kit]);
+  // Collections that fields of the template point into, and that are not there yet.
+  const missing = (kit?.fields ?? [])
+    .map((f) => f.options?.collection)
+    .filter((slug, i, all): slug is string => !!slug && all.indexOf(slug) === i && !known.some((c) => c.slug === slug))
+    .map((slug) => kits?.find((k) => k.id === slug)?.name ?? slug);
+
+  async function create(event: Event) {
+    event.preventDefault();
+    if (busy) return;
+    wait(true);
+    errors.clear();
+    try {
+      const made = await createCollection(siteId, {
+        name: name.trim(),
+        singular_name: one.trim() || undefined,
+        ...(kit && { kit: kit.id, related: missing.length > 0 && related }),
+      });
+      collectionsChanged();
+      done();
+      announce(kit ? `${made.name} is ready. Write the first one.` : `${made.name} is ready. Add the fields it needs.`);
+      go(collectionUrl(made.id, kit ? undefined : 'fields'));
+    } catch (cause) {
+      errors.fail(cause);
+      wait(false);
+    }
+  }
+
+  return (
+    <Dialog title={id ? 'Name the collection' : 'New collection'} class={id ? '' : 'wide-dialog'} onDismiss={() => !busy && mayClose() && close()}>
+      {!id ? (
+        <Kits choose={choose} />
+      ) : (
+        <form class="stack" onSubmit={create}>
+          {kit && <p class="muted">With {names(kit.fields.map((f) => f.name))}. You can change all of it later.</p>}
+          <label>
+            Name
+            <Input required autofocus maxLength={64} value={name} placeholder="Recipes" disabled={busy}
+              onInput={(e) => setName(e.currentTarget.value)} {...errors.at('name')} />
+            {errors.note('name')}
+          </label>
+          <label>
+            What one of them is called
+            <Input maxLength={64} value={one} placeholder="Recipe" disabled={busy}
+              onInput={(e) => setOne(e.currentTarget.value)} {...errors.at('singular_name')} />
+            {errors.note('singular_name')}
+          </label>
+          {missing.length > 0 && (
+            <label class="check">
+              <input type="checkbox" checked={related} disabled={busy} onChange={(e) => setRelated(e.currentTarget.checked)} />
+              <span>
+                Also add {names(missing)}
+                <small>{kit!.name} point to them. Without them, those fields are left out.</small>
+              </span>
+            </label>
+          )}
+          {errors.rest()}
+          <div class="confirm-actions">
+            {!first && <Button disabled={busy} onClick={() => mayClose() && choose('')}>Back</Button>}
+            <Button variant="primary" type="submit" disabled={busy || !name.trim()}>
+              {busy ? 'Creating…' : 'Create collection'}
+            </Button>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}

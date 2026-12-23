@@ -1,0 +1,477 @@
+/**
+ * The items that are open, and the edits of those that no longer are. Everything
+ * typed goes into the save queue of its item at once; what is on screen is
+ * always the server's item with the waiting edits on top. Leaving an item, or
+ * losing the connection, stops nothing: the queue goes on, and its journal on
+ * this device outlives the tab.
+ */
+import { useEffect, useReducer } from 'preact/hooks';
+import { newId, OTHER_ACCOUNT, type Problem } from '../api/queue';
+import type { Person, Side } from '../api/SaveStatus';
+import { abandoned, HIDDEN_POLL_MS, hold, storage } from '../api/tabs';
+import { isRecord } from '../state/guards';
+import { collectionsChanged, getCollection, getItem } from './api';
+import type { MediaItem } from '../media/api';
+import { same, startValues, type Choice, type Collection, type Content, type ItemDoc, type Value } from './model';
+import { propName, propText } from './words';
+import { itemJournals, ItemQueue, JOURNAL, valueOf, withEdits, type ItemJournal, type ItemTarget } from './wire';
+
+const POLL_MS = 5000;
+/** Longest an item waits to open while edits left on this device are sent. */
+const RECOVER_MS = 6000;
+const NOTE_MS = 4000;
+const SIGNED_OUT: Problem = { reason: 'signin', message: 'You’re signed out. Sign in again to keep editing.' };
+const OTHER: Problem = { reason: 'signin', message: OTHER_ACCOUNT };
+const TITLE_BYTES = 120;
+
+/** Names this tab in the list of people. */
+const tab = newId();
+const open = new Map<string, OpenItem>();
+const me = () => globalThis.__gesso?.user ?? '';
+
+export class OpenItem {
+  /** What the server has. For an item it does not know yet, an empty one. */
+  doc: ItemDoc;
+  /** What is on screen. */
+  content: Content;
+  readonly queue: ItemQueue;
+  people: Person[] = [];
+  offline = false;
+  note = '';
+  /** Somebody moved it to the trash or deleted it. */
+  gone = false;
+  signedOut: Problem | undefined;
+  /** Names of the items and files that its fields point at. */
+  refs = new Map<string, Choice>();
+  media = new Map<string, MediaItem>();
+  /** The field the cursor is in. What others write there does not replace it under the cursor. */
+  private focused = '';
+  private noteTimer?: ReturnType<typeof setTimeout>;
+  private editor: Person | null = null;
+  private pulling = false;
+  private watchers = new Set<() => void>();
+
+  constructor(
+    public collection: Collection,
+    doc: ItemDoc,
+    target: Pick<ItemTarget, 'fresh'>,
+    left?: ConstructorParameters<typeof ItemQueue>[2],
+  ) {
+    this.doc = doc;
+    this.queue = new ItemQueue(
+      { site: collection.site_id, page: doc.id, name: doc.title, user: me(), collection: collection.id, ...target },
+      {
+        storage: storage(),
+        changed: () => this.tell(),
+        behind: () => void this.pull(),
+        saved: (reply) => {
+          if (reply.id === doc.id) this.show(reply as unknown as ItemDoc);
+        },
+      },
+      left,
+    );
+    hold(this.queue.client);
+    this.content = withEdits(doc, this.patches());
+    this.named();
+    this.learn(doc);
+    if (!target.fresh) this.queue.synced(doc.revision);
+    open.set(doc.id, this);
+  }
+
+  get id(): string {
+    return this.doc.id;
+  }
+
+  /** The server does not know of this item yet. */
+  get fresh(): boolean {
+    return !!this.queue.target.fresh;
+  }
+
+  /** Nothing was typed into this new item. */
+  get untouched(): boolean {
+    return this.fresh && this.queue.idle;
+  }
+
+  watch(watcher: () => void): () => void {
+    this.watchers.add(watcher);
+    return () => this.watchers.delete(watcher);
+  }
+
+  get watched(): boolean {
+    return this.watchers.size > 0;
+  }
+
+  tell(): void {
+    this.watchers.forEach((watcher) => watcher());
+  }
+
+  /** Unsaved edits are known by the title they have here. */
+  private named(): void {
+    const title = this.content.data[this.collection.title_field ?? ''];
+    if (typeof title === 'string') this.queue.target.name = clip(title);
+  }
+
+  private patches() {
+    return this.queue.waiting.map((batch) => batch.patch);
+  }
+
+  /** Remember names of things that a field may point at from now on. */
+  learn({ refs = [], media = [] }: { refs?: Choice[]; media?: MediaItem[] }): void {
+    refs.forEach((ref) => this.refs.set(ref.id, ref));
+    media.forEach((file) => this.media.set(file.id, file));
+  }
+
+  say(note: string): void {
+    this.note = note;
+    clearTimeout(this.noteTimer);
+    this.noteTimer = setTimeout(() => {
+      this.note = '';
+      this.tell();
+    }, NOTE_MS);
+    this.tell();
+  }
+
+  set(prop: string, value: Value | undefined): void {
+    if (same(valueOf(this.content, prop) ?? null, value ?? null)) return;
+    const { problem } = this.queue;
+    const op = { id: this.id, prop, value };
+    this.content = withEdits(this.content, [[op]]);
+    this.named();
+    // A better value takes the place of the one that was refused.
+    if (problem?.reason === 'rejected' && this.queue.waiting[0]?.patch.every((o) => o.prop === prop)) this.queue.discard();
+    this.queue.push([op]);
+  }
+
+  focus(prop: string): void {
+    if (prop === this.focused) return;
+    this.focused = prop;
+    if (this.queue.behind) return void this.pull();
+    // The server may spell a value differently, for example without a space at its end.
+    this.content = withEdits(this.doc, this.patches());
+    this.tell();
+  }
+
+  /** Take over what the server has, under the edits that are not saved yet. */
+  show(doc: ItemDoc): void {
+    const { queue, focused } = this;
+    const others = queue.behind;
+    this.learn(doc);
+    let next = withEdits(doc, this.patches());
+    if (focused) {
+      const value = valueOf(this.content, focused);
+      if (!same(value, valueOf(next, focused))) {
+        // Words under the cursor stay until they are saved. The server then compares the two.
+        if (others) return this.tell();
+        next = withEdits(next, [[{ id: this.id, prop: focused, value }]]);
+      }
+    }
+    const changed = others && !same(sorted(this.content), sorted(next));
+    this.doc = doc;
+    this.content = next;
+    if (others || queue.base !== doc.revision) queue.synced(doc.revision);
+    if (changed) this.say(this.editor && !this.editor.you ? `${this.editor.name}’s changes loaded` : 'Latest changes loaded');
+    else this.tell();
+  }
+
+  /** Load what others wrote. Edits that wait to be saved go first. */
+  async pull(): Promise<void> {
+    const { queue } = this;
+    if (this.fresh) return;
+    queue.behind = true;
+    if (this.pulling || !queue.idle) return;
+    this.pulling = true;
+    let again = false;
+    const { ticks } = queue;
+    try {
+      const doc = await getItem(this.id, AbortSignal.timeout(20_000));
+      // An edit made meanwhile is based on what is on screen.
+      again = queue.ticks !== ticks;
+      if (!again) this.show(doc);
+    } catch {
+      /* The next poll tries again. */
+    } finally {
+      this.pulling = false;
+      if (again && queue.behind && queue.idle) void this.pull();
+    }
+  }
+
+  async poll(): Promise<void> {
+    if (this.fresh) return;
+    const { queue } = this;
+    const { ticks } = queue;
+    try {
+      const res = await fetch(`/api/editor/items/${encodeURIComponent(this.id)}/presence?client=${tab}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      this.offline = false;
+      this.gone = res.status === 404;
+      const body: unknown = res.ok ? await res.json() : null;
+      const known = isRecord(body) && typeof body.revision === 'number';
+      // Tabs share one sign-in. Edits made by one person must not be saved in the name of another.
+      const other = known && !!me() && body.user !== me();
+      this.signedOut = other ? OTHER : res.status === 401 ? SIGNED_OUT : undefined;
+      if (other) open.forEach((each) => each.queue.stop(OTHER));
+      else if (known) {
+        this.people = Array.isArray(body.people) ? (body.people as Person[]) : [];
+        this.editor = (body.editedBy as Person | null) ?? null;
+        open.forEach((each) => each.queue.wake());
+        if (queue.ticks === ticks) queue.notice(body.revision as number);
+      }
+    } catch {
+      this.offline = true;
+    }
+    this.tell();
+  }
+
+  leave(): void {
+    if (this.fresh) return;
+    void fetch(`/api/editor/items/${encodeURIComponent(this.id)}/presence?client=${tab}&leaving=true`, { keepalive: true }).catch(
+      () => {},
+    );
+  }
+
+  /** Wait until the server has everything. Rejects with a message to show. */
+  flush(): Promise<void> {
+    return this.queue.flush();
+  }
+
+  /** Run a call that changes the draft on the server, after every waiting edit and before later ones. */
+  async write(work: (seen: Record<string, unknown>) => Promise<unknown>): Promise<void> {
+    await this.queue.run(async (seen) => {
+      const reply = await work({ base: seen.base, client: seen.client, user: seen.user });
+      if (!isRecord(reply) || reply.id !== this.id) return reply;
+      this.learn(reply as Partial<ItemDoc>);
+      return reply;
+    });
+    await this.reload();
+  }
+
+  /** Read the item again, for example because it was published. */
+  async reload(): Promise<void> {
+    const doc = await getItem(this.id);
+    this.show(doc);
+  }
+
+  /** What a conflict is about, in the words of the form. */
+  sides(): Side[] {
+    const clash = this.queue.problem?.clash;
+    if (!clash) return [];
+    const { fields } = this.collection;
+    const names = { refs: this.refs, media: this.media };
+    this.learn(clash.theirs);
+    const text = (content: Content, prop: string) => propText(fields, prop, valueOf(content, prop), names) || 'Empty';
+    return clash.overlaps.map(({ field }) => ({
+      what: propName(fields, field),
+      mine: text(this.content, field),
+      theirs: text(clash.theirs, field),
+    }));
+  }
+
+  /** Everything that is not saved, for pasting somewhere safe. */
+  copy(): string {
+    const { fields } = this.collection;
+    const names = { refs: this.refs, media: this.media };
+    const props = new Set(this.patches().flatMap((patch) => patch.map((op) => op.prop)));
+    return [...props]
+      .map((prop) => `${propName(fields, prop)}: ${propText(fields, prop, valueOf(this.content, prop), names)}`)
+      .join('\n\n');
+  }
+
+  useTheirs(): void {
+    const { queue } = this;
+    const clash = queue.problem?.clash;
+    queue.useTheirs();
+    if (clash && clash.revision > (queue.base ?? 0)) {
+      this.focused = '';
+      this.show(clash.theirs);
+    }
+    void this.poll();
+  }
+
+  discard(): void {
+    this.focused = '';
+    this.queue.discard();
+    this.content = withEdits(this.doc, this.patches());
+    this.tell();
+  }
+
+  retry(): void {
+    // First find out who is signed in. The answer wakes the queue.
+    if (this.queue.problem?.reason !== 'signin') this.queue.retry();
+    void this.poll();
+  }
+}
+
+const sorted = ({ slug, data, seo }: Content) => [slug, ...[data, seo].map((part) => Object.entries(part).sort())];
+
+function clip(text: string): string {
+  let out = text.trim();
+  while (new TextEncoder().encode(out).length > TITLE_BYTES) out = out.slice(0, -1);
+  return out;
+}
+
+/** An item as it looks before the first edit reaches the server. */
+export function blank(collection: Collection, id: string): ItemDoc {
+  return {
+    id,
+    collection_id: collection.id,
+    site_id: collection.site_id,
+    slug: '',
+    title: '',
+    data: startValues(collection.fields),
+    seo: {},
+    state: 'draft',
+    status: 'draft',
+    revision: 0,
+    created_at: Date.now(),
+    created_by: me(),
+    updated_at: Date.now(),
+    live: null,
+    path: null,
+    problems: [],
+    refs: [],
+    media: [],
+  };
+}
+
+/** Take over what tabs that are gone left behind for `item`. */
+async function adopt(item: string): Promise<ItemJournal | undefined> {
+  const mine = new Set([...open.values()].map((o) => o.queue.client));
+  const left: ItemJournal[] = [];
+  for (const journal of itemJournals(storage(), me())) {
+    if (journal.page === item && !mine.has(journal.client) && (await abandoned(journal))) left.push(journal);
+  }
+  const last = left.at(-1);
+  if (!last) return undefined;
+  for (const { client } of left) if (client !== last.client) storage()?.removeItem(`${JOURNAL}${item}:${client}`);
+  return { ...last, fresh: left.every((journal) => journal.fresh), items: left.flatMap((journal) => journal.items) };
+}
+
+function resume(collection: Collection, journal: ItemJournal, doc: ItemDoc): OpenItem {
+  const { client, items, fresh } = journal;
+  return new OpenItem(collection, doc, { fresh }, { client, items });
+}
+
+const settled = (item: OpenItem) =>
+  Promise.race([item.flush().catch(() => {}), new Promise<void>((done) => setTimeout(done, RECOVER_MS))]);
+
+/** A new item, or one with edits from an earlier tab, that the server may not have yet. */
+export async function openFresh(collection: Collection, id: string): Promise<OpenItem> {
+  const known = open.get(id);
+  if (known) return known;
+  const journal = await adopt(id);
+  if (!journal) return new OpenItem(collection, blank(collection, id), { fresh: true });
+  const item = resume(collection, journal, blank(collection, id));
+  await settled(item);
+  return item;
+}
+
+/** Load an item for editing, after sending what an earlier tab left on this device. */
+export async function openItem(id: string): Promise<OpenItem> {
+  const known = open.get(id);
+  if (known) {
+    // Its queue may still be busy, or stopped. Then what is on screen is right already.
+    if (known.queue.idle) await known.reload();
+    return known;
+  }
+  const journal = await adopt(id);
+  if (journal?.fresh) {
+    // The address of an item can come before the item: the tab went away while it was being made.
+    const item = resume(await getCollection(journal.collection), journal, blank(await getCollection(journal.collection), id));
+    await settled(item);
+    if (!item.fresh) await item.reload();
+    return item;
+  }
+  const doc = await getItem(id);
+  const collection = await getCollection(doc.collection_id);
+  if (!journal) return open.get(id) ?? new OpenItem(collection, doc, {});
+  const item = resume(collection, journal, doc);
+  await settled(item);
+  return item;
+}
+
+let sweeping = false;
+/** Edits to items that are not open are sent as well, not kept until somebody opens them. */
+export async function sweepItems(): Promise<void> {
+  if (sweeping) return;
+  sweeping = true;
+  for (const id of new Set(itemJournals(storage(), me()).map((journal) => journal.page))) {
+    if (open.has(id)) continue;
+    const journal = await adopt(id);
+    if (!journal) continue;
+    try {
+      const collection = await getCollection(journal.collection);
+      const item = resume(collection, journal, journal.fresh ? blank(collection, id) : await getItem(id));
+      await settled(item);
+      if (item.queue.idle && !item.watched) open.delete(id);
+    } catch {
+      // It stays on this device. Its queue tries again, or asks when the item is opened.
+    }
+  }
+  sweeping = false;
+  open.forEach((item) => item.tell());
+  collectionsChanged();
+}
+
+/** Other items whose edits need a decision. */
+export const stuck = (except: string) =>
+  [...open.values()].filter((item) => item.id !== except && item.queue.problem).map(({ queue }) => queue.target);
+
+/** Forget an item that is gone, with whatever was still to be saved. */
+export function forget(id: string): void {
+  const item = open.get(id);
+  item?.queue.forget();
+  open.delete(id);
+}
+
+const unsaved = () => [...open.values()].some((item) => item.queue.waiting.length);
+addEventListener('beforeunload', (event) => {
+  open.forEach((item) => void item.flush().catch(() => {}));
+  if (unsaved() && !globalThis.__gesso?.leaving) event.preventDefault();
+});
+addEventListener('pagehide', () => open.forEach((item) => item.queue.close()));
+addEventListener('pageshow', (event) => {
+  if (event.persisted) open.forEach((item) => item.queue.reopen());
+});
+
+/** Follow an open item, and tell the others that this person has it open. */
+export function useItem(item: OpenItem | undefined): void {
+  const [, draw] = useReducer((n: number, _: void) => n + 1, 0);
+  useEffect(() => {
+    if (!item) return;
+    const stop = item.watch(() => draw());
+    let timer: ReturnType<typeof setTimeout>;
+    let gone = false;
+    const poll = async () => {
+      clearTimeout(timer);
+      await item.poll();
+      if (!gone) timer = setTimeout(poll, document.hidden ? HIDDEN_POLL_MS : POLL_MS);
+    };
+    void poll();
+    const seen = () => void (document.hidden || poll());
+    const online = () => {
+      item.queue.wake();
+      void poll();
+    };
+    const offline = () => {
+      item.offline = true;
+      draw();
+    };
+    const hide = () => item.leave();
+    document.addEventListener('visibilitychange', seen);
+    addEventListener('online', online);
+    addEventListener('offline', offline);
+    addEventListener('pagehide', hide);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+      stop();
+      item.leave();
+      document.removeEventListener('visibilitychange', seen);
+      removeEventListener('online', online);
+      removeEventListener('offline', offline);
+      removeEventListener('pagehide', hide);
+      if (item.queue.idle) open.delete(item.id);
+    };
+  }, [item]);
+}

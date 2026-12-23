@@ -6,6 +6,9 @@ import { useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 import { bypassHeader } from './approvals';
 
+/** What has a draft that can be reviewed and scheduled. */
+export type Kind = 'page' | 'item';
+
 const labels = {
   unenrolled: 'Request editorial review',
   draft: 'Draft changed · Review required',
@@ -39,7 +42,7 @@ export type ApprovalState = {
   note: string;
   submitted_by: string | null;
   reviewed_by: string | null;
-  /** The site asks for approval on every page. */
+  /** The site asks for approval of everything. */
   required: boolean;
   can_submit: boolean;
   can_approve: boolean;
@@ -65,17 +68,18 @@ export function reviewFirst(
 }
 
 /** What stands between this person and an approval, in their own words. */
-export function approvalHint(value: Pick<ApprovalState, 'status' | 'conflict' | 'can_approve'>): string {
+export function approvalHint(value: Pick<ApprovalState, 'status' | 'conflict' | 'can_approve'>, kind: Kind = 'page'): string {
   if (value.status !== 'in_review' || value.can_approve) return '';
   if (value.conflict === 'submitted') return 'You sent this draft for review, so somebody else has to approve it.';
   if (value.conflict === 'edited') {
     return 'You changed this draft since it was last approved, so somebody else has to approve it.';
   }
-  return 'Somebody who can approve will find this page in the inbox and the publishing calendar.';
+  return `Somebody who can approve will find this ${kind} in the inbox and the publishing calendar.`;
 }
 
 export function Approval({
   id,
+  kind = 'page',
   value,
   update,
   busy,
@@ -83,6 +87,7 @@ export function Approval({
   publish,
 }: {
   id: string;
+  kind?: Kind;
   value: ApprovalState;
   update: (next: ApprovalState) => void;
   busy: boolean;
@@ -96,7 +101,7 @@ export function Approval({
   const { done } = useUnsaved(!!note.trim() || !!reason.trim());
   const [confirming, confirmRemoval] = useState(false);
   const optional = value.status === 'unenrolled' && !value.required;
-  const hint = approvalHint(value);
+  const hint = approvalHint(value, kind);
   const [said, say] = useState('');
   const answer = useRef<HTMLParagraphElement>(null);
   // The button that was pressed is gone and the dialog is shorter, so neither shows what happened.
@@ -111,7 +116,7 @@ export function Approval({
     wait(true);
     errors.clear();
     try {
-      const r = await fetch('/api/editor/pages/' + encodeURIComponent(id) + '/approval', {
+      const r = await fetch(`/api/editor/${kind}s/${encodeURIComponent(id)}/approval`, {
         method: 'POST',
         headers: headers(document.cookie),
         body: JSON.stringify({ action, revision: value.revision, note: note.trim() }),
@@ -149,7 +154,7 @@ export function Approval({
           </p>
         )}
         {value.status === 'unenrolled' && value.required && (
-          <p>This site publishes a page only after somebody else has approved it.</p>
+          <p>This site publishes {kind === 'page' ? 'a page' : 'an item'} only after somebody else has approved it.</p>
         )}
         {value.submitted_by && (
           <p>
@@ -204,8 +209,8 @@ export function Approval({
           <section>
             <p>
               {value.required
-                ? 'The review starts over. The page still needs an approval before it can be published.'
-                : 'Editors will be able to publish this page without approval.'}
+                ? `The review starts over. The ${kind} still needs an approval before it can be published.`
+                : `Editors will be able to publish this ${kind} without approval.`}
             </p>
             <Button disabled={busy} onClick={() => confirmRemoval(false)}>
               Keep review

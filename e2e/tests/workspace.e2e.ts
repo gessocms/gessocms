@@ -20,7 +20,7 @@ test('open dashboard, editor, and every primary workspace tool', async ({ app, s
   await screen.getByRole('button', 'Dashboard').tap();
 
   await screen.getByRole('button', 'Collections').tap();
-  await expect(browser.locator('.content-panel h2:text-is("Your collections")')).toBeVisible();
+  await expect(browser.locator('.collections h1:text-is("Collections")')).toBeVisible();
 
   await screen.getByRole('button', 'Calendar').tap();
   await expect(browser.locator('h1:text-is("Publishing calendar")')).toBeVisible();

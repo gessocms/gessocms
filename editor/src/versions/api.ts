@@ -1,5 +1,5 @@
 import { csrfFromCookie } from '../api/csrf';
-import type { Seen } from '../api/persist';
+import type { Seen } from '../api/queue';
 import { isRecord } from '../state/guards';
 
 export interface VersionSummary {

@@ -60,6 +60,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "template.*",
             "collection.*",
             "field.*",
+            "view.*",
             "media.*",
             "site.import",
         ],
@@ -110,6 +111,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
         &[
             "site.export",
             "form.export",
+            "item.export",
             "form.submissions.*",
             "backup.*",
             "audit.export",

@@ -50,3 +50,9 @@
   .overview-event time { font-size: 11px; }
   .studio main .overview-subtitle { font-size: 18px; margin: 16px 0 24px; }
 }
+.overview-content { grid-column: 1 / -1; }
+.overview-content > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-4); min-height: 56px; padding-block: 8px; border-top: 1px solid var(--line); }
+.overview-content > header { margin-bottom: var(--space-4); }
+.overview-content div > a:first-child { flex: 1 1 140px; color: inherit; font-weight: var(--medium); text-decoration: none; overflow-wrap: anywhere; }
+.overview-content div > a:first-child:hover { text-decoration: underline; }
+.overview-content span { color: var(--muted); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }

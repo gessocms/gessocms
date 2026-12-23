@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
-import type { Seen } from '../api/persist';
+import type { Seen } from '../api/queue';
 import type { GessoHost } from '../state';
 import { restoreInto } from './VersionsDialog';
 

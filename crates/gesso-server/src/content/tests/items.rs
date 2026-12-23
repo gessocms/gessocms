@@ -468,6 +468,43 @@ async fn a_bulk_action_says_what_happened_to_each_item() {
 }
 
 #[tokio::test]
+async fn a_bulk_change_can_be_taken_back_item_by_item() {
+    let desk = Desk::new().await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([{ "name": "Topic", "key": "topic", "type": "text" }]),
+        )
+        .await;
+    let one = id(&desk
+        .draft(&posts, json!({ "title": "One", "topic": "Boats" }))
+        .await);
+    let same = id(&desk
+        .draft(&posts, json!({ "title": "Two", "topic": "Tides" }))
+        .await);
+    let bulk = json!({ "action": "set", "ids": [one, same], "set": { "topic": "Tides" } });
+    let path = format!("/collections/{posts}/items/bulk");
+    desk.owner.post(&path, bulk).await.expect(200);
+    assert_eq!(desk.item(&one).await["data"]["topic"], "Tides");
+
+    let versions = async |item: &str| {
+        let path = format!("/sites/s/items/{item}/versions");
+        desk.owner.get(&path).await.json()["versions"].clone()
+    };
+    let kept = versions(&one).await;
+    assert_eq!(kept.as_array().unwrap().len(), 1, "{kept}");
+    assert_eq!(kept[0]["name"], "Before a bulk change");
+    assert_eq!(versions(&same).await, json!([]), "nothing changed in it");
+
+    let version = kept[0]["id"].as_str().unwrap();
+    let base = desk.item(&one).await["revision"].clone();
+    let back = json!({ "base": base, "client": "a-tab-of-a-test" });
+    let restore = format!("/sites/s/items/{one}/versions/{version}/restore");
+    desk.owner.post(&restore, back).await.expect(200);
+    assert_eq!(desk.item(&one).await["data"]["topic"], "Boats");
+}
+
+#[tokio::test]
 async fn an_item_others_point_at_is_not_deleted_by_accident() {
     let desk = Desk::new().await;
     let people = desk.collection("People", json!([])).await;

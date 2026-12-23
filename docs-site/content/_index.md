@@ -43,6 +43,7 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site.
 - [Deploy](@/deploy.md) — Compose, reverse proxies, static hosts, environment variables.
 - [First site](@/first-site.md) — dashboard, starters, teammates.
 - [Editor](@/editor.md) — canvas, layers, review, calendar, comments.
+- [Collections](@/collections.md) — fields, items, lists, history.
 - [SEO, media & forms](@/seo.md) — metadata, library, hosted forms, traffic.
 - [Auth & team](@/auth.md) — email and password, optional passkeys, recovery, RBAC.
 - [Roles & review](@/governance.md) — permissions, approval, notifications, audit log.

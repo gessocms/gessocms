@@ -324,6 +324,13 @@ pub async fn free_slug_in(
     unreachable!("there are more numbers than items")
 }
 
+/// Whether a page or an item has this id, in the trash or not.
+pub async fn id_taken_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, DbError> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?1 UNION ALL
+                              SELECT 1 FROM pages WHERE id = ?1)";
+    Ok(sqlx::query_scalar(sql).bind(id).fetch_one(conn).await?)
+}
+
 pub async fn create(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
     let mut tx = begin_immediate(pool).await?;
     let out = create_in(&mut tx, item).await?;

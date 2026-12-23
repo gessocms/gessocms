@@ -1,11 +1,16 @@
 import { Button, Dialog } from '../ui/controls';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { newItemId } from '../collections/ids';
+import { follow } from '../ui/route';
 import { forgetUnsaved, useUnsaved } from '../ui/unsaved';
 import { activityLine } from './activity';
 import './overview.css';
 
 type Page = { id: string; name: string; status: string; updatedAt: number };
+type Draft = Page & { kind?: 'item'; note: string };
+type Collection = { id: string; name: string; singular_name: string; items: number; live: number };
+type Found = { id: string; collectionId: string; title: string; state: string; updatedAt: number };
 type Batch = { pages: Page[]; more: boolean };
 type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
 type Summary = { total: number; draft: number; published: number; changed: number };
@@ -19,8 +24,8 @@ function ago(at: number) {
   return Math.floor(minutes / 1440) === 1 ? '1 day ago' : Math.floor(minutes / 1440) + ' days ago';
 }
 
-async function read<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch('/api/editor/dashboard/' + path, { signal });
+async function read<T>(path: string, signal: AbortSignal, base = 'dashboard/'): Promise<T> {
+  const response = await fetch('/api/editor/' + base + path, { signal });
   if (!response.ok) throw Error();
   return response.json();
 }
@@ -82,22 +87,48 @@ function Composer() {
   </>;
 }
 
-export function Overview({ select, name }: { select: (tab: string) => void; name: string }) {
-  const [data, setData] = useState<{ events: Change[]; drafts: Page[]; summary: Summary }>();
+/** What is not on the site yet, pages and items together, last edited first. */
+function draftsOf(pages: Page[], items: Found[], collections: Collection[]): Draft[] {
+  const names = new Map(collections.map(c => [c.id, c.name]));
+  return [
+    ...pages.map(p => ({ ...p, note: 'Page' })),
+    ...items.filter(i => i.state === 'draft').map(i => ({
+      id: i.id, name: i.title, status: i.state, updatedAt: i.updatedAt, kind: 'item' as const, note: names.get(i.collectionId) ?? 'Item',
+    })),
+  ].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
+}
+
+function Content({ collections, select }: { collections: Collection[]; select: (tab: string) => void }) {
+  return <section class="overview-card overview-content">
+    <header><h2>Content</h2><button onClick={() => select('Collections')}>Collections ↗</button></header>
+    {collections.slice(0, 8).map(c => <div key={c.id}>
+      <a href={'?collection=' + encodeURIComponent(c.id)} onClick={follow}>{c.name}</a>
+      <span>{c.items.toLocaleString()} {c.items === 1 ? 'item' : 'items'}, {c.live.toLocaleString()} live</span>
+      {can('edit') && <a class="g-button g-button--secondary" href={`?collection=${encodeURIComponent(c.id)}&new=${newItemId()}`} onClick={follow}>
+        New {(c.singular_name || 'item').toLowerCase()}</a>}
+    </div>)}
+  </section>;
+}
+
+export function Overview({ select, name, siteId }: { select: (tab: string) => void; name: string; siteId: string }) {
+  const [data, setData] = useState<{ events: Change[]; drafts: Draft[]; summary: Summary; collections: Collection[] }>();
   const [recent, showRecent] = useState(true);
   const [error, fail] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    const site = `sites/${encodeURIComponent(siteId)}/`;
     void Promise.all([
       read<{events: Change[]}>('activity', signal),
       read<Batch>('pages?status=draft', signal),
       read<Summary>('summary', signal),
-    ]).then(([activity, drafts, summary]) => {
-      setData({ events: activity.events.slice(0, 6), drafts: drafts.pages.slice(0, 6), summary });
+      siteId ? read<{ collections: Collection[] }>('collections', signal, site) : { collections: [] },
+      siteId ? read<{ items: Found[] }>('find?q=&limit=50', signal, site) : { items: [] },
+    ]).then(([activity, drafts, summary, { collections }, { items }]) => {
+      setData({ events: activity.events.slice(0, 6), drafts: draftsOf(drafts.pages, items, collections), summary, collections });
     }).catch(() => { if (!signal.aborted) fail(true); });
     return () => controller.abort();
-  }, []);
+  }, [siteId]);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good Morning' : hour < 18 ? 'Good Afternoon' : 'Good Evening';
@@ -124,11 +155,11 @@ export function Overview({ select, name }: { select: (tab: string) => void; name
               <span>{who} {what} <b>{ev.title}</b></span>
               <time>{ago(ev.at)}</time>
             </a>;
-          }) : data.drafts.map(p => <a key={p.id} class="overview-event" href={href(p.id)}>
-            <span class="draft-icon">▤</span><span><b>{p.name}</b><small>Draft · edited {ago(p.updatedAt)}</small></span>→
+          }) : data.drafts.map(p => <a key={p.id} class="overview-event" href={href(p.id, p.kind)}>
+            <span class="draft-icon">▤</span><span><b>{p.name}</b><small>{p.note} · edited {ago(p.updatedAt)}</small></span>→
           </a>)}
           {recent && !data.events.length && <p>No recent activity.</p>}
-          {!recent && !counts.draft && <p>No drafts yet.</p>}
+          {!recent && !data.drafts.length && <p>No drafts yet.</p>}
         </section>
         <section class="overview-card site-overview">
           <header><h2>Site overview</h2><button onClick={() => select('Pages')}>Pages ↗</button></header>
@@ -140,6 +171,7 @@ export function Overview({ select, name }: { select: (tab: string) => void; name
           {([['Published', counts.published], ['Unpublished changes', counts.changed], ['Drafts', counts.draft]] as const).map(([label, count]) =>
             <div key={label} class="status-total"><span>{label}</span><b>{count}</b></div>)}
         </section>
+        {data.collections.length > 0 && <Content collections={data.collections} select={select} />}
       </div>}
   </section>;
 }

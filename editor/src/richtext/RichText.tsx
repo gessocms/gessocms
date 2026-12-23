@@ -11,7 +11,7 @@ import { Float } from './Float';
 import { slash } from './slash';
 import { Tool, Toolbar } from './Toolbar';
 import { Uploads, type Picture } from './uploads';
-import { createView, hold, showValue } from './view';
+import { createView, hold, retype, showValue } from './view';
 import { selectedFigure } from './views';
 import { minutesToRead, wordsIn } from './words';
 
@@ -27,6 +27,8 @@ export type RichTextProps = {
    */
   mode?: 'field' | 'page' | 'full';
   onDone?: () => void;
+  /** Typed before this was here, to be typed again. Even without a letter, the cursor goes into the text. */
+  typed?: string;
   /** Put a file in the library. Without it, no pictures can be added from the device. */
   onUploadImage?: (file: File) => Promise<Picture>;
   /** Let the person choose from the library. */
@@ -227,6 +229,14 @@ export function RichText(props: RichTextProps) {
     if (full) dialog.current?.showModal();
     if (full || near) v.focus();
   }, [full]);
+
+  useLayoutEffect(() => {
+    const { typed } = latest.current;
+    const v = view.current;
+    if (!v || typed === undefined) return;
+    v.focus();
+    retype(v, typed);
+  }, []);
 
   const first = useRef(true);
   // Before anything else can be typed, so an older value never replaces a newer text.

@@ -13,6 +13,7 @@ use super::trash;
 use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::media::handlers;
 use crate::policy::Bypass;
 use crate::publish::{approval_for, export_and_deploy, go_live, take_down};
 use crate::subject::Subject;
@@ -24,8 +25,8 @@ use axum::{Extension, Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS};
 use gesso_core::content::value::{self, Problem};
 use gesso_core::content::{
-    address, new_id, validate_id, validate_slug, Dir, FieldType, Filter, Item, ItemStatus, SortKey,
-    Target, MAX_SLUG_LEN, SEO_KEYS,
+    address, new_id, validate_id, validate_slug, Collection, Dir, FieldType, Filter, Item,
+    ItemStatus, SortKey, Target, MAX_SLUG_LEN, SEO_KEYS,
 };
 use gesso_core::roles::Permission;
 use gesso_db::changes::SaveError;
@@ -36,6 +37,7 @@ use gesso_db::{approvals, audit, collections, items, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
 /// An item can hold more than one long article.
@@ -81,6 +83,14 @@ pub(crate) struct ItemOut {
     problems: Vec<Problem>,
     /// The items its references point at.
     refs: Vec<Choice>,
+    /// The files its fields hold, as the media library shows them.
+    media: Vec<handlers::Item>,
+}
+
+/// Ids named in some fields, each once.
+fn ids_of<'a>(links: impl Iterator<Item = value::Link<'a>>) -> Vec<String> {
+    let ids: BTreeSet<&str> = links.map(|link| link.id).collect();
+    ids.into_iter().map(str::to_owned).collect()
 }
 
 pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<ItemOut, DbError> {
@@ -91,12 +101,8 @@ pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<Ite
         .await?
         .ok_or(DbError::NotFound)?;
     let fields = collections::list_fields_on(conn, &collection.id).await?;
-    let mut ids: Vec<String> = value::references(&fields, &item.data)
-        .into_iter()
-        .map(|link| link.id.to_owned())
-        .collect();
-    ids.sort();
-    ids.dedup();
+    let ids = ids_of(value::references(&fields, &item.data).into_iter());
+    let files = ids_of(value::files(&fields, &item.data).into_iter());
     Ok(ItemOut {
         title: item.title(&collection),
         state: listing::State::of(&item).as_str(),
@@ -108,6 +114,7 @@ pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<Ite
             true => Vec::new(),
             false => listing::choices_in(conn, &collection.site_id, &ids).await?,
         },
+        media: handlers::named_in(conn, &files).await?,
         site_id: collection.site_id,
         item,
     })
@@ -172,18 +179,51 @@ async fn list_items(
 }
 
 #[derive(Deserialize)]
-struct RowsQuery {
+pub(super) struct RowsQuery {
     #[serde(default)]
-    q: String,
+    pub q: String,
     state: Option<String>,
     /// A field, or `$title`, `$slug`, … with `-` in front for the other way.
     sort: Option<String>,
     /// JSON: `[{ "field", "op", "value" }]`, as in a list on a page.
     filter: Option<String>,
     after: Option<String>,
+    /// Rows to skip instead of `after`, for a table scrolled to its middle.
+    offset: Option<i64>,
     limit: Option<i64>,
     /// Keys of the fields to return, separated by commas.
     fields: Option<String>,
+    /// `false` leaves out the counts, which a table needs only once.
+    counts: Option<bool>,
+    /// For the place of one item in this list.
+    pub item: Option<String>,
+}
+
+impl RowsQuery {
+    pub(super) fn state(&self) -> Res<Option<listing::State>> {
+        match self.state.as_deref() {
+            None | Some("" | "all") => Ok(None),
+            Some(name) => listing::State::parse(name)
+                .map(Some)
+                .ok_or_else(|| Fail::field("state", "There is no such state.")),
+        }
+    }
+
+    pub(super) fn filters(&self) -> Res<Vec<Filter>> {
+        match self.filter.as_deref() {
+            None | Some("") => Ok(Vec::new()),
+            Some(raw) => serde_json::from_str(raw)
+                .map_err(|_| Fail::field("filter", "This filter is not valid.")),
+        }
+    }
+
+    pub(super) fn sort(&self) -> Option<SortKey> {
+        let raw = self.sort.as_deref().filter(|s| !s.is_empty())?;
+        Some(match raw.strip_prefix('-') {
+            Some(field) => SortKey::desc(field),
+            None => SortKey::asc(raw),
+        })
+    }
 }
 
 /// One line of the table.
@@ -216,16 +256,12 @@ struct RowsBody {
     total: i64,
     /// `after` of the next page.
     next: Option<String>,
-    counts: Counts,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    counts: Option<Counts>,
     /// The items that references in these rows point at.
     refs: Vec<Choice>,
-}
-
-fn sort_key(raw: &str) -> SortKey {
-    match raw.strip_prefix('-') {
-        Some(field) => SortKey::desc(field),
-        None => SortKey::asc(raw),
-    }
+    /// The files in these rows.
+    media: Vec<handlers::Item>,
 }
 
 async fn rows(
@@ -234,27 +270,18 @@ async fn rows(
     Query(q): Query<RowsQuery>,
 ) -> Res<Json<RowsBody>> {
     let collection = require_collection(&state.pool, &id).await?;
-    let wanted = match q.state.as_deref() {
-        None | Some("" | "all") => None,
-        Some(name) => Some(
-            listing::State::parse(name)
-                .ok_or_else(|| Fail::field("state", "There is no such state."))?,
-        ),
-    };
-    let filters: Vec<Filter> = match q.filter.as_deref() {
-        None | Some("") => Vec::new(),
-        Some(raw) => serde_json::from_str(raw)
-            .map_err(|_| Fail::field("filter", "This filter is not valid."))?,
-    };
+    let filters = q.filters()?;
+    let state_of = q.state()?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let fields = collections::list_fields_on(&mut tx, &id).await?;
     let query = listing::Query {
         collection_id: &id,
-        state: wanted,
+        state: state_of,
         text: &q.q,
         filters: &filters,
-        sort: q.sort.as_deref().filter(|s| !s.is_empty()).map(sort_key),
+        sort: q.sort(),
         after: q.after.as_deref(),
+        offset: q.offset.unwrap_or_default().max(0),
         limit: page_limit(q.limit),
     };
     let page = listing::list_in(&mut tx, &query, &fields).await?;
@@ -288,21 +315,27 @@ async fn rows(
             row
         })
         .collect();
-    let mut ids: Vec<String> = rows
-        .iter()
-        .flat_map(|row| value::references(&shown, &row.data))
-        .map(|link| link.id.to_owned())
-        .collect();
-    ids.sort();
-    ids.dedup();
+    let data = || rows.iter().map(|row| &row.data);
+    let ids = ids_of(data().flat_map(|data| value::references(&shown, data)));
     let refs = listing::choices_in(&mut tx, &collection.site_id, &ids).await?;
-    let counts = listing::counts_in(&mut tx, &id).await?;
+    // The first of a gallery stands for all of them in a table.
+    let files = ids_of(data().flat_map(|data| {
+        let mut files = value::files(&shown, data);
+        files.dedup_by(|a, b| a.field.split('[').next() == b.field.split('[').next());
+        files
+    }));
+    let media = handlers::named_in(&mut tx, &files).await?;
+    let counts = match q.counts {
+        Some(false) => None,
+        _ => Some(listing::counts_in(&mut tx, &id).await?),
+    };
     Ok(Json(RowsBody {
         rows,
         total: page.total,
         next: page.next,
         counts,
         refs,
+        media,
     }))
 }
 
@@ -418,6 +451,11 @@ async fn references(State(state): State<AppState>, Subject(target): Subject) -> 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CreateItem {
+    /// Made up by an editor that lets people write before the server knows of
+    /// the item. It can then send the item twice without making two.
+    id: Option<String>,
+    /// Account that wrote it, as in [`PatchItem`].
+    user: Option<String>,
     /// Made from the title when left out.
     slug: Option<String>,
     status: Option<String>,
@@ -455,7 +493,7 @@ impl CreateItem {
             }
         };
         Ok(Item {
-            id: new_id(),
+            id: self.id.unwrap_or_else(new_id),
             collection_id: collection_id.to_owned(),
             slug,
             data,
@@ -472,6 +510,13 @@ impl CreateItem {
 impl WireBody for CreateItem {
     const MAX_BYTES: usize = ITEM_LIMIT;
     fn validate(&self) -> Res<()> {
+        if self
+            .id
+            .as_deref()
+            .is_some_and(|id| validate_id(id).is_err())
+        {
+            return Err(Fail::field("id", "invalid id"));
+        }
         if let Some(slug) = self.slug.as_deref().filter(|slug| !slug.is_empty()) {
             check_slug(slug)?;
         }
@@ -489,10 +534,16 @@ async fn create_item(
     bypass: Bypass,
     Path(id): Path<String>,
     Wire(body): Wire<CreateItem>,
-) -> Res<(StatusCode, Json<ItemOut>)> {
+) -> Res<(StatusCode, Json<Patched>)> {
+    check_user(body.user.as_deref(), &user.0)?;
     let collection = require_collection(&state.pool, &id).await?;
     let ip = ip.to_string();
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    if let Some(chosen) = &body.id {
+        if items::id_taken_in(&mut tx, chosen).await? {
+            return made_before(&mut tx, chosen, &id, &user).await;
+        }
+    }
     let item = body.into_item(&mut tx, &id).await?;
     let live = item.status == ItemStatus::Published;
     if live {
@@ -509,7 +560,32 @@ async fn create_item(
     if live {
         export_and_deploy(&state).await;
     }
-    Ok((StatusCode::CREATED, Json(body)))
+    Ok((StatusCode::CREATED, Json(Patched::unseen(body, false))))
+}
+
+/// The answer to a request whose first answer got lost: the item it made. An
+/// id that belongs to anything else is refused.
+async fn made_before(
+    conn: &mut SqliteConnection,
+    id: &str,
+    collection_id: &str,
+    user: &AuthUser,
+) -> Res<(StatusCode, Json<Patched>)> {
+    let made = items::get_in(conn, id).await?.filter(|item| {
+        item.collection_id == collection_id
+            && item.created_by.as_deref() == Some(user.0.user_id.as_str())
+    });
+    if made.is_none() {
+        return Err(Fail::Body(
+            StatusCode::CONFLICT,
+            Box::new(json!({
+                "error": "exists",
+                "message": "There is already something with this id.",
+            })),
+        ));
+    }
+    let body = body_of(conn, id).await?;
+    Ok((StatusCode::OK, Json(Patched::unseen(body, true))))
 }
 
 /// Single fields to set and clear in the draft, or the whole item as older
@@ -687,6 +763,18 @@ struct Patched {
     behind: bool,
     /// This batch was already saved by an earlier request.
     repeated: bool,
+}
+
+impl Patched {
+    /// An item that was just made, or `repeated` when that was some time ago.
+    fn unseen(item: ItemOut, repeated: bool) -> Self {
+        Self {
+            behind: repeated,
+            repeated,
+            change_id: None,
+            item,
+        }
+    }
 }
 
 async fn patch_item(
@@ -962,7 +1050,7 @@ async fn bulk(
     Wire(body): Wire<Bulk>,
 ) -> Res<Json<Value>> {
     user.require(body.action.permission())?;
-    require_collection(&state.pool, &id).await?;
+    let collection = require_collection(&state.pool, &id).await?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
@@ -970,7 +1058,18 @@ async fn bulk(
     let mut done = 0;
     for item in &body.ids {
         let mut step = tx.begin().await.map_err(DbError::from)?;
-        match one(&mut step, &state, &user, &bypass, actor, &id, item, &body).await {
+        match one(
+            &mut step,
+            &state,
+            &user,
+            &bypass,
+            actor,
+            &collection,
+            item,
+            &body,
+        )
+        .await
+        {
             Ok(()) => {
                 step.commit().await.map_err(DbError::from)?;
                 done += 1;
@@ -1001,14 +1100,14 @@ async fn one(
     user: &AuthUser,
     bypass: &Bypass,
     actor: Actor<'_>,
-    collection: &str,
+    collection: &Collection,
     id: &str,
     body: &Bulk,
 ) -> Res<()> {
     check_id(id)?;
     let item = items::get_any_in(conn, id)
         .await?
-        .filter(|item| item.collection_id == collection)
+        .filter(|item| item.collection_id == collection.id)
         .ok_or_else(ApiError::not_found)?;
     let target = Target::item(id);
     match body.action {
@@ -1021,6 +1120,8 @@ async fn one(
             if patch.is_empty() {
                 return Ok(());
             }
+            let (site, before) = (&collection.site_id, gesso_db::versions::BEFORE_BULK);
+            gesso_db::versions::keep_in(conn, site, &target, Some(actor.user), before).await?;
             match live::save_item(conn, actor, &item, patch, Base::default()).await {
                 Ok(_) => {}
                 Err(SaveError::Db(err)) => return Err(err.into()),

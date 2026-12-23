@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'preact/hooks';
+import { messageOf } from '../api/request';
+import { Button } from './controls';
+
+/** What was asked for, or why it did not come. */
+export interface Loaded<T> {
+  value?: T;
+  error: string;
+  /** Ask again. What is there stays until the answer comes. */
+  reload: () => void;
+  set: (value: T) => void;
+}
+
+/** Read something from the server when a screen opens, and again when `deps` change. */
+export function useLoaded<T>(read: (signal: AbortSignal) => Promise<T>, deps: unknown[]): Loaded<T> {
+  const [state, setState] = useState<{ key: string; value?: T; error: string }>({ key: '', error: '' });
+  const [attempt, retry] = useState(0);
+  const key = JSON.stringify(deps);
+  useEffect(() => {
+    const request = new AbortController();
+    read(request.signal).then(
+      (value) => request.signal.aborted || setState({ key, value, error: '' }),
+      (cause) => request.signal.aborted || setState((old) => ({ key, value: old.key === key ? old.value : undefined, error: messageOf(cause) })),
+    );
+    return () => request.abort();
+  }, [key, attempt]);
+  const current = state.key === key;
+  return {
+    value: current ? state.value : undefined,
+    error: current ? state.error : '',
+    reload: () => retry((n) => n + 1),
+    set: (value) => setState({ key, value, error: '' }),
+  };
+}
+
+export function LoadError({ children, retry }: { children: string; retry: () => void }) {
+  return (
+    <p class="load-problem" role="alert">
+      {children} <Button onClick={retry}>Try again</Button>
+    </p>
+  );
+}
+
+/** A screen of its own file, fetched the first time it is needed. */
+export function useScreen<T>(load: () => Promise<T>): { screen?: T; failed: boolean } {
+  const [screen, setScreen] = useState<{ value: T }>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    let live = true;
+    load().then(
+      (value) => live && setScreen({ value }),
+      () => live && fail(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return { screen: screen?.value, failed };
+}

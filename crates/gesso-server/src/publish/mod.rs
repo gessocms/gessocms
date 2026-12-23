@@ -437,6 +437,9 @@ pub(crate) async fn go_live(
     };
     published::publish_in(conn, target, approval).await?;
     let about = Facts::of(conn, target).await?;
+    if target.kind == TargetKind::Item {
+        gesso_db::versions::keep_in(conn, &about.site, target, Some(actor.user), "").await?;
+    }
     gesso_db::audit::record(
         &mut *conn,
         &target.event("publish"),

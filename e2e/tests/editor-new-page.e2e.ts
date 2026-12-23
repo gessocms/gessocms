@@ -99,16 +99,18 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Close new page').tap();
   await expect(layoutDialog).toBeHidden();
   await screen.getByRole('button', 'Collection kits').tap();
-  await browser.locator('.catalog article:has-text("Journal") button:text-is("Set up kit")').click();
+  await browser.locator('.catalog article:has(h2:text-is("Posts")) button:text-is("Set up kit")').click();
   await screen.getByLabel('Collection name').fill(collectionName);
   await screen.getByRole('button', 'Install kit').tap();
   await browser.locator('.name-form [role=status]:has-text("installed")').waitFor();
-  await browser.locator('.name-form [role=status] button').click();
-  await browser.locator(`.content-panel:has-text("${collectionName}")`).waitFor();
-  await screen.getByRole('button', 'New item').tap();
-  await browser.locator('.content-panel[role=dialog] .field input').first().fill('Review notes');
-  await screen.getByRole('button', 'Create').tap();
-  await expect(screen.getByRole('table', 'Items')).toBeVisible();
+  await browser.locator('.name-form [role=status] a').click();
+  await browser.locator(`.collections h1:text-is("${collectionName}")`).waitFor();
+  await browser.locator('.list-empty .g-button--primary').click();
+  await browser.locator('.item-title textarea').fill('Review notes');
+  await browser.locator('.save-state:has-text("Saved")').waitFor();
+  await screen.getByRole('button', 'Collections').tap();
+  await browser.locator(`.collections a:has-text("${collectionName}")`).first().click();
+  await browser.locator('.grid-row a:text-is("Review notes")').waitFor();
 
   await screen.getByRole('button', 'Navigation').tap();
   await screen.getByRole('button', 'Add link').tap();

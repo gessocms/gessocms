@@ -34,6 +34,7 @@ pub mod two_factor;
 pub mod usage;
 pub mod users;
 pub mod versions;
+pub mod views;
 pub mod webhooks;
 
 pub use open::Database;

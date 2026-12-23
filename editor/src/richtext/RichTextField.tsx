@@ -7,7 +7,7 @@ import { RichText, type RichTextProps } from './RichText';
 type Picker = typeof import('../media/MediaPicker')['MediaPicker'];
 type Ask<T> = (answer: T | null) => void;
 
-export type RichTextFieldProps = Pick<RichTextProps, 'label' | 'value' | 'onChange' | 'onUploading' | 'placeholder' | 'required' | 'mode' | 'onDone' | 'onUndo'> & {
+export type RichTextFieldProps = Pick<RichTextProps, 'label' | 'value' | 'onChange' | 'onUploading' | 'placeholder' | 'required' | 'mode' | 'onDone' | 'onUndo' | 'typed'> & {
   disabled?: boolean;
   error?: string | null;
   /**

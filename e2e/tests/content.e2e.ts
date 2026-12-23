@@ -1,0 +1,53 @@
+// The content workspace: collections, their fields, a long list, and writing an item.
+import { join, resolve } from 'node:path';
+import { surfaceOf, test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+import { checkContent, firstPost, keepWriting, longList, shapeFields } from '../support/content.ts';
+import { engine } from '../support/engine.ts';
+
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const BIN =
+  process.env.GESSO_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'debug', 'gesso');
+
+function browser() {
+  const live = surfaceOf(engine)?.context().browser();
+  if (!live) throw new Error('no live browser');
+  return live;
+}
+
+test('a first post goes from an empty site to published', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await firstPost(browser(), BIN)).toEqual({
+    made: ['authors', 'posts', 'projects', 'tags'],
+    slug: 'creme-brulee-at-home',
+    body: '<h2>You need</h2><ul><li>cream</li><li>eggs</li></ul><p>Stir <strong>slowly</strong>.</p>',
+    state: ['draft', 'published'],
+    author: 'string',
+    again: 'Crème brûlée at home',
+  });
+});
+
+test('writing survives no network, a closed tab and another writer', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await keepWriting(browser(), BIN)).toEqual({
+    offline: 'Typed offline',
+    both: ['Tides of March', 'By Edda'],
+    before: 'Hers',
+    after: 'Mine',
+  });
+});
+
+test('a long list is searched, kept as a view, opened with the keyboard and published together', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await longList(browser(), BIN)).toEqual({ drawn: true, opened: 'Note 297', place: '2 of 100', kept: 'third' });
+});
+
+test('a field is added, moved with the keyboard, and converted knowing what is lost', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await shapeFields(browser(), BIN)).toEqual({ warned: true, order: 6, type: 'number', values: [12, null] });
+});
+
+test('every content screen is readable and named at 390, 768 and 1440 px', { timeout: 240_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await checkContent(browser(), BIN)).toEqual([]);
+});

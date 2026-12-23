@@ -26,7 +26,9 @@
 # assets/preferences.js from there for email choices;
 # assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
-# tab; assets/design.js, loaded by the Design tab; assets/contentFields.js,
+# tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
+# by the screens of the content workspace; assets/palette.js, loaded for Search;
+# assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls, with
 # assets/bind.js for the menu that connects a block to a field and
 # assets/listFields.js for the settings of a collection list; assets/edit.js, loaded by
@@ -77,10 +79,25 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
-  ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
-  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-6144}"
-  # Links its own styles (1.3 KB), which used to be in the initial CSS.
-  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6656}"
+  ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-7680}"
+  # Each of these counts what the content screens share (rows, fields, pickers and
+  # saving, about 30 KB), which a browser loads once.
+  # The content workspace, one entry a screen: the collections and the way to a new one,
+  ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-17920}"
+  # the list with its search, filters, columns, views and changes of many items,
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-43520}"
+  # writing an item, with every kind of field, saving, comments and who is here,
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-49664}"
+  # its history, publishing, schedule and review when their button is pressed,
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-31232}"
+  # and the fields and settings of a collection.
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-40448}"
+  # Search and commands over every screen. Loads when it is first opened.
+  ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-11776}"
+  # Lists collections beside pages, with drafts of both.
+  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-7168}"
+  # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
+  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
   # One review request with everything it would change, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6144}"
@@ -89,8 +106,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
   # Includes editorial decisions with their history, scheduling in the site's
   # time zone, the question for the public address and the approval a change may
-  # need. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-12800}"
+  # need. Its approval part also serves items. Loaded only when reviewing a page.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-13824}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
@@ -110,26 +127,28 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4608}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6144}"
+  # The Marketplace lists its kits from the server and opens what it made.
+  ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6656}"
   # The navigation of every screen, the page list with previews and live state,
   # item templates, page history, and the ways to rename a page and to the trash.
-  # Previews show bound content (0.9 KB, also in changes.js and canvas.js).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-8704}"
+  # Previews show bound content (0.9 KB, also in changes.js and canvas.js). Lists the
+  # collections and answers to the address of every content screen.
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-10240}"
   # Item templates in the library, and the dialog that starts one.
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-7168}"
   # The item an item template is shown with. Shares the menu styles of bind.js.
   ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
-  # Includes the pages chunk (see pages.js).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-13824}"
+  # Includes the pages chunk (see pages.js) and the way between screens by address.
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14336}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
   # Says at the field when an address cannot be embedded, and what each part of a
-  # block shows. The rules for connecting parts to fields (6.6 KB with their
+  # block shows. Its text field can be typed in before the writing editor has loaded. The rules for connecting parts to fields (6.6 KB with their
   # styles) are shared with bind.js and listFields.js; a browser loads them once.
   ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-14848}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
@@ -142,7 +161,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-15360}"
+  # The queue also keeps items.
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-16896}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox.
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-4096}"

@@ -9,7 +9,7 @@ use crate::{map_db_err, DbError};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use gesso_core::content::value;
-use gesso_core::content::{Dir, Field, Filter, FilterOp, Item, SortKey};
+use gesso_core::content::{Dir, Field, FieldType, Filter, FilterOp, Item, SortKey};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{FromRow, QueryBuilder, Row, Sqlite, SqliteConnection};
@@ -80,6 +80,9 @@ pub struct Query<'a> {
     pub sort: Option<SortKey>,
     /// [`Page::next`] of the page before.
     pub after: Option<&'a str>,
+    /// Rows to skip, for a table that is scrolled to its middle. Not used
+    /// together with `after`.
+    pub offset: i64,
     pub limit: i64,
 }
 
@@ -165,6 +168,15 @@ fn bind(qb: &mut QueryBuilder<Sqlite>, value: &Value) -> Result<(), DbError> {
     Ok(())
 }
 
+/// The text that another one has to contain.
+fn part(value: &Value) -> Result<&str, DbError> {
+    match value.as_str() {
+        Some(text) if text.len() > MAX_TEXT => Err(refused("This value is too long.".into())),
+        Some(text) => Ok(text),
+        None => Err(refused("Look for a text.".into())),
+    }
+}
+
 /// Milliseconds of a date or time, for the columns that hold them.
 fn millis(value: &Value) -> Result<Value, DbError> {
     if value.is_i64() {
@@ -208,11 +220,7 @@ fn push_filter(
                 FilterOp::NotEmpty => {
                     qb.push(sql).push(" IS NOT NULL");
                 }
-                FilterOp::Contains => {
-                    qb.push("instr(lower(").push(sql).push("), lower(");
-                    bind(qb, &value)?;
-                    qb.push(")) > 0");
-                }
+                FilterOp::Contains => push_found(qb, &Text::Sql(sql), part(&value)?),
                 FilterOp::Ne => {
                     qb.push(sql).push(" IS NOT ");
                     bind(qb, &value)?;
@@ -235,11 +243,7 @@ fn push_filter(
                 FilterOp::Empty | FilterOp::NotEmpty => {
                     qb.push("e.value IS NOT NULL AND e.value <> ''");
                 }
-                FilterOp::Contains => {
-                    qb.push("instr(lower(e.value), lower(");
-                    bind(qb, &filter.value)?;
-                    qb.push(")) > 0");
-                }
+                FilterOp::Contains => push_found(qb, &Text::Sql("e.value"), part(&filter.value)?),
                 _ => {
                     qb.push("e.value").push(compare);
                     bind(qb, &filter.value)?;
@@ -274,16 +278,85 @@ fn push_where(
         if text.len() > MAX_TEXT {
             return Err(refused("This search is too long.".into()));
         }
-        qb.push(" AND (instr(i.slug, lower(")
-            .push_bind(text.to_owned())
-            .push(")) > 0 OR EXISTS (SELECT 1 FROM json_tree(i.data_json) j WHERE j.type = 'text' AND instr(lower(j.atom), lower(")
-            .push_bind(text.to_owned())
-            .push(")) > 0))");
+        for word in words(text) {
+            qb.push(" AND (");
+            push_found(qb, &Text::Sql("i.slug"), word);
+            for field in fields.iter().filter(|field| has_words(field.field_type)) {
+                qb.push(" OR ");
+                if matches!(field.field_type, FieldType::Repeater | FieldType::Json) {
+                    qb.push("EXISTS (SELECT 1 FROM json_tree(i.data_json, ")
+                        .push_bind(path(field))
+                        .push(") j WHERE j.type = 'text' AND ");
+                    push_found(qb, &Text::Sql("j.atom"), word);
+                    qb.push(")");
+                } else {
+                    push_found(qb, &Text::Field(path(field)), word);
+                }
+            }
+            qb.push(")");
+        }
     }
     for filter in query.filters {
         push_filter(qb, filter, fields)?;
     }
     Ok(())
+}
+
+/// People search for words, not for ids of other items and names of files.
+fn has_words(kind: FieldType) -> bool {
+    use FieldType::*;
+    matches!(
+        kind,
+        Text | LongText | RichText | Url | Email | Select | Repeater | Json
+    )
+}
+
+/// Most words of a search that are looked for.
+const MAX_WORDS: usize = 8;
+
+/// The words of a search. An item has to have all of them, in any order.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split_whitespace().take(MAX_WORDS)
+}
+
+/// Where a word is looked for.
+enum Text<'a> {
+    Sql(&'a str),
+    /// The JSON path of a field.
+    Field(String),
+}
+
+/// That a text has this word, in capitals or not. `lower()` of SQLite knows
+/// only the letters of ASCII, so a word with others is looked for as it stands
+/// in a sentence, at its start and in capitals.
+fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &Text<'_>, word: &str) {
+    let small = word.to_lowercase();
+    let mut spellings = vec![small.clone()];
+    if !small.is_ascii() {
+        let mut letters = small.chars();
+        let first = letters.next().map(|c| c.to_uppercase().collect::<String>());
+        let start = first.unwrap_or_default() + letters.as_str();
+        for other in [start, small.to_uppercase()] {
+            let other = other.to_ascii_lowercase();
+            if !spellings.contains(&other) {
+                spellings.push(other);
+            }
+        }
+    }
+    qb.push("(");
+    for (i, spelling) in spellings.into_iter().enumerate() {
+        qb.push(if i == 0 { "" } else { " OR " })
+            .push("instr(lower(");
+        match text {
+            Text::Sql(sql) => qb.push(*sql),
+            Text::Field(path) => qb
+                .push("json_extract(i.data_json, ")
+                .push_bind(path.clone())
+                .push(")"),
+        };
+        qb.push("), ").push_bind(spelling).push(") > 0");
+    }
+    qb.push(")");
 }
 
 /// The value a page is sorted by, never NULL and never long, so that a cursor
@@ -306,6 +379,29 @@ fn push_order_key(qb: &mut QueryBuilder<Sqlite>, key: &Key<'_>) {
     }
 }
 
+/// What a list is sorted by.
+fn order<'a>(query: &Query<'_>, fields: &'a [Field]) -> Result<(SortKey, Key<'a>), DbError> {
+    let sort = query
+        .sort
+        .clone()
+        .unwrap_or_else(|| SortKey::desc("$updated_at"));
+    let refused = |message| DbError::Refused {
+        field: "sort",
+        message,
+    };
+    let by = key(&sort.field, fields).map_err(|err| match err {
+        DbError::Refused { message, .. } => refused(message),
+        other => other,
+    })?;
+    if matches!(&by, Key::Field(f) if !f.field_type.sorts()) {
+        return Err(refused(format!(
+            "Items cannot be sorted by \"{}\".",
+            sort.field
+        )));
+    }
+    Ok((sort, by))
+}
+
 pub async fn list_in(
     conn: &mut SqliteConnection,
     query: &Query<'_>,
@@ -322,37 +418,11 @@ pub async fn list_in(
         .await
         .map_err(map_db_err)?;
 
-    let sort = query
-        .sort
-        .clone()
-        .unwrap_or_else(|| SortKey::desc("$updated_at"));
-    let by = key(&sort.field, fields).map_err(|err| match err {
-        DbError::Refused { message, .. } => DbError::Refused {
-            field: "sort",
-            message,
-        },
-        other => other,
-    })?;
-    if matches!(&by, Key::Field(f) if !f.field_type.sorts()) {
-        return Err(refused(format!(
-            "Items cannot be sorted by \"{}\".",
-            sort.field
-        )));
-    }
-    let mut qb = QueryBuilder::<Sqlite>::new(concat!(
-        items::columns!("SELECT", ","),
-        item_title!(),
-        " AS title, s.publish_at, a.status AS review,
-          coalesce(u.display_name, u.name) AS author, "
-    ));
-    qb.push(STATE).push(" AS state, ");
+    let (sort, by) = order(query, fields)?;
+    // First the ids in order, then the rows: sorting whole articles is slow.
+    let mut qb = QueryBuilder::<Sqlite>::new("WITH picked AS (SELECT i.id, ");
     push_order_key(&mut qb, &by);
-    qb.push(
-        " AS order_key FROM items i JOIN collections c ON c.id = i.collection_id
-          LEFT JOIN schedules s ON s.target_id = i.id AND s.status = 'pending'
-          LEFT JOIN approvals a ON a.target_id = i.id AND a.status <> 'draft'
-          LEFT JOIN users u ON u.id = i.created_by",
-    );
+    qb.push(" AS order_key FROM items i JOIN collections c ON c.id = i.collection_id");
     push_where(&mut qb, query, fields)?;
     let down = sort.dir == Dir::Desc;
     if let Some(after) = query.after {
@@ -378,6 +448,29 @@ pub async fn list_in(
         " ORDER BY order_key ASC, i.id ASC LIMIT "
     });
     qb.push_bind(limit + 1);
+    if query.after.is_none() && query.offset > 0 {
+        qb.push(" OFFSET ").push_bind(query.offset);
+    }
+    qb.push(concat!(
+        ") ",
+        items::columns!("SELECT", ","),
+        item_title!(),
+        " AS title, s.publish_at, a.status AS review,
+          coalesce(u.display_name, u.name) AS author, p.order_key, "
+    ));
+    qb.push(STATE).push(
+        " AS state FROM picked p JOIN items i ON i.id = p.id
+          JOIN collections c ON c.id = i.collection_id
+          LEFT JOIN schedules s ON s.target_id = i.id AND s.status = 'pending'
+          LEFT JOIN approvals a ON a.target_id = i.id AND a.status <> 'draft'
+          LEFT JOIN users u ON u.id = i.created_by ORDER BY ",
+    );
+    push_order_key(&mut qb, &by);
+    qb.push(if down {
+        " DESC, i.id DESC"
+    } else {
+        " ASC, i.id ASC"
+    });
     let mut rows = qb.build().fetch_all(conn).await.map_err(map_db_err)?;
     let more = rows.len() as i64 > limit;
     rows.truncate(usize::try_from(limit).unwrap_or(0));
@@ -401,6 +494,43 @@ pub async fn list_in(
         total,
         next,
     })
+}
+
+/// Where an item stands in a list.
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+pub struct Place {
+    pub previous: Option<String>,
+    pub next: Option<String>,
+    /// Counted from 1.
+    pub number: i64,
+    pub total: i64,
+}
+
+/// The place of an item in the list that `query` gives, whatever its `limit`.
+/// `None` when the item is not in it.
+pub async fn place_in(
+    conn: &mut SqliteConnection,
+    query: &Query<'_>,
+    fields: &[Field],
+    id: &str,
+) -> Result<Option<Place>, DbError> {
+    let (sort, by) = order(query, fields)?;
+    let mut qb = QueryBuilder::<Sqlite>::new(
+        "SELECT previous, next, number, total FROM (
+           SELECT i.id, lag(i.id) OVER w AS previous, lead(i.id) OVER w AS next,
+                  row_number() OVER w AS number, count(*) OVER () AS total
+           FROM items i JOIN collections c ON c.id = i.collection_id",
+    );
+    push_where(&mut qb, query, fields)?;
+    qb.push(" WINDOW w AS (ORDER BY ");
+    push_order_key(&mut qb, &by);
+    qb.push(match sort.dir {
+        Dir::Desc => " DESC, i.id DESC)",
+        Dir::Asc => " ASC, i.id ASC)",
+    });
+    qb.push(") WHERE id = ").push_bind(id.to_owned());
+    let place = qb.build_query_as().fetch_optional(conn).await;
+    place.map_err(map_db_err)
 }
 
 fn order_value(row: &sqlx::sqlite::SqliteRow) -> Result<Value, DbError> {
@@ -466,6 +596,61 @@ pub struct Choice {
     pub state: String,
 }
 
+/// An item of any collection of a site, for a search across all of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    pub id: String,
+    pub collection_id: String,
+    pub title: String,
+    pub slug: String,
+    /// Where visitors find it, or will: `/blog/hello/`. `None` without pages.
+    pub path: Option<String>,
+    pub state: String,
+    pub updated_at: i64,
+}
+
+/// Items outside the trash whose title or slug has the words of `text`, the
+/// ones that start with it first. Without a text, the last edited.
+pub async fn find_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    text: &str,
+    limit: i64,
+) -> Result<Vec<Found>, DbError> {
+    let text = text.trim();
+    if text.len() > MAX_TEXT {
+        return Err(refused("This search is too long.".into()));
+    }
+    let mut qb = QueryBuilder::<Sqlite>::new(
+        "SELECT id, collection_id, title, slug, path, state, updated_at FROM (
+           SELECT i.id, i.collection_id, i.slug, i.updated_at,
+             '/' || c.route || '/' || COALESCE(i.published_slug, i.slug) || '/' AS path, ",
+    );
+    qb.push(item_title!()).push(" AS title, ");
+    qb.push(STATE).push(
+        " AS state FROM items i JOIN collections c ON c.id = i.collection_id
+          WHERE i.deleted_at IS NULL AND c.site_id = ",
+    );
+    qb.push_bind(site_id).push(") f");
+    for (i, word) in words(text).enumerate() {
+        qb.push(if i == 0 { " WHERE (" } else { " AND (" });
+        push_found(&mut qb, &Text::Sql("title"), word);
+        qb.push(" OR ");
+        push_found(&mut qb, &Text::Sql("slug"), word);
+        qb.push(")");
+    }
+    qb.push(" ORDER BY ");
+    if !text.is_empty() {
+        qb.push("instr(lower(title), lower(")
+            .push_bind(text)
+            .push(")) <> 1, ");
+    }
+    qb.push("updated_at DESC, id DESC");
+    qb.push(" LIMIT ").push_bind(limit.clamp(1, MAX_LIMIT));
+    Ok(qb.build_query_as().fetch_all(conn).await?)
+}
+
 /// Name these items, whatever state they are in. Ids of other sites and of
 /// nothing are left out.
 pub async fn choices_in(
@@ -492,7 +677,7 @@ mod tests {
     use super::*;
     use crate::items::tests::{field, posts, Posts};
     use crate::published;
-    use gesso_core::content::{FieldType, ItemStatus};
+    use gesso_core::content::ItemStatus;
     use serde_json::json;
 
     async fn world() -> Posts {
@@ -591,6 +776,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_search_finds_all_its_words_in_any_order_and_spelling() {
+        let posts = world().await;
+        posts
+            .add(
+                "menu",
+                ItemStatus::Draft,
+                json!({ "title": "Über den Fluß, ÄPFEL und Brot" }),
+            )
+            .await;
+        let site = posts.collection.site_id.clone();
+        for (text, hits) in [
+            ("brot über", 1),
+            ("ÜBER brot", 1),
+            ("äpfel", 1),
+            ("fluß menu", 1),
+            ("brot birnen", 0),
+        ] {
+            let query = Query {
+                text,
+                ..Query::default()
+            };
+            assert_eq!(slugs(&posts, query).await.len(), hits, "{text}");
+            let mut conn = posts.pool.acquire().await.unwrap();
+            let found = find_in(&mut conn, &site, text, 10).await.unwrap();
+            assert_eq!(found.len(), hits, "{text}");
+        }
+    }
+
+    #[tokio::test]
     async fn every_sort_pages_through_all_items_once() {
         let posts = world().await;
         for (key, wanted) in [
@@ -630,6 +844,15 @@ mod tests {
                 assert_eq!(seen, wanted, "{key} {dir:?}");
             }
         }
+        // A table that is scrolled to its middle.
+        let page = |offset| Query {
+            sort: Some(SortKey::asc("$title")),
+            offset,
+            limit: 2,
+            ..Query::default()
+        };
+        assert_eq!(slugs(&posts, page(1)).await, ["four", "two"]);
+        assert_eq!(slugs(&posts, page(3)).await, ["three"]);
         // A cursor of another order is refused, not misread.
         let mut conn = posts.pool.acquire().await.unwrap();
         let cursor = encode(&json!("x"), "y", &SortKey::asc("title"));
@@ -640,6 +863,66 @@ mod tests {
             ..Query::default()
         };
         assert!(list_in(&mut conn, &query, &posts.fields).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_item_knows_its_neighbours_in_the_list_it_was_opened_from() {
+        let posts = world().await;
+        let id = |slug: &'static str| {
+            let posts = &posts;
+            async move { posts.get(slug).await.id }
+        };
+        let (one, two, three, four) = (
+            id("one").await,
+            id("two").await,
+            id("three").await,
+            id("four").await,
+        );
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let mut query = Query {
+            collection_id: &posts.collection.id,
+            sort: Some(SortKey::asc("title")),
+            limit: 1,
+            ..Query::default()
+        };
+        let place = place_in(&mut conn, &query, &posts.fields, &two).await;
+        let wanted = Place {
+            previous: Some(four.clone()),
+            next: Some(three.clone()),
+            number: 3,
+            total: 4,
+        };
+        assert_eq!(place.unwrap(), Some(wanted));
+        query.sort = Some(SortKey::desc("title"));
+        let place = place_in(&mut conn, &query, &posts.fields, &three).await;
+        assert_eq!(place.unwrap().unwrap().previous, None);
+        query.text = "apple";
+        let place = place_in(&mut conn, &query, &posts.fields, &one).await;
+        let place = place.unwrap().unwrap();
+        assert_eq!((place.previous, place.next), (Some(four), None));
+        let place = place_in(&mut conn, &query, &posts.fields, &two).await;
+        assert_eq!(place.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_search_of_the_site_puts_titles_that_start_with_it_first() {
+        let posts = world().await;
+        let site = posts.collection.site_id.clone();
+        posts
+            .add("five", ItemStatus::Draft, json!({ "title": "Pineapple" }))
+            .await;
+        let gone = posts.get("three").await.id;
+        let mut tx = crate::begin_immediate(&posts.pool).await.unwrap();
+        items::trash_in(&mut tx, &gone).await.unwrap();
+        let mut found = Vec::new();
+        for (site, text) in [(&*site, "APPLE"), (&site, "cherry"), ("other", "apple")] {
+            let items = find_in(&mut tx, site, text, 10).await.unwrap();
+            found.push(items.into_iter().map(|i| i.title).collect::<Vec<_>>());
+        }
+        found[0][..2].sort();
+        assert_eq!(found[0], ["Apple", "apple pie", "Pineapple"]);
+        assert!(found[1].is_empty() && found[2].is_empty());
+        assert_eq!(find_in(&mut tx, &site, "", 2).await.unwrap().len(), 2);
     }
 
     #[tokio::test]
