@@ -51,6 +51,7 @@ impl Code<'_> {
 pub fn expand(html: &str, library: &dyn Library, assets: &mut Assets) -> String {
     let mut out = String::with_capacity(html.len());
     let last_close = closings(html);
+    let mut next_close: BTreeMap<&str, usize> = BTreeMap::new();
     let mut opened = BTreeSet::new();
     let mut tags = Tags::default();
     let mut at = 0;
@@ -97,9 +98,16 @@ pub fn expand(html: &str, library: &dyn Library, assets: &mut Assets) -> String 
             .then(|| {
                 let from = at + code.len;
                 let close = format!("[/{}]", code.name);
-                html[from..]
-                    .find(&close)
-                    .map(|n| (&html[from..from + n], close.len()))
+                // The same end counts for every start before it.
+                let end = match next_close.get(code.name) {
+                    Some(end) if *end >= from => *end,
+                    _ => from + html[from..].find(&close)?,
+                };
+                next_close.insert(code.name, end);
+                let body = &html[from..end];
+                // It belongs to the last of them.
+                let is_last = !body.contains(&format!("[{}", code.name));
+                is_last.then_some((body, close.len()))
             })
             .flatten();
         if let Some(new) = known(&code, body.map(|b| b.0), library) {
@@ -607,5 +615,8 @@ mod tests {
             let mut assets = Assets::new(None, &Limits::default());
             super::super::super::tests::in_time(unit, || expand(&source, &Uploads, &mut assets));
         }
+        let nested = "[caption]".repeat(60_000) + &"[/caption]".repeat(60_000);
+        let mut assets = Assets::new(None, &Limits::default());
+        super::super::super::tests::in_time("nested", || expand(&nested, &Uploads, &mut assets));
     }
 }
