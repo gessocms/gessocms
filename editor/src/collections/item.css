@@ -72,3 +72,6 @@
   .item-main .rt--field .rt-top { position: static; }
   .item-main .rt--field .rt-text { min-height: 220px; padding: 14px 12px; }
 }
+.published-on > span:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); font-size: var(--text-ui); }
+.published-on .field-name { font-size: var(--text-ui); font-weight: var(--medium); }
+.collections .published-on .g-button { min-height: 28px; padding: 2px 6px; font-size: var(--text-caption); text-decoration: underline; text-underline-offset: 3px; }

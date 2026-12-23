@@ -20,6 +20,8 @@ export interface ItemTarget extends Target {
 export const JOURNAL = 'gesso:qi:';
 export const SLUG = '$slug';
 export const SEO = '$seo.';
+/** The date somebody chose for lists, feeds and search engines. */
+export const PUBLISHED_AT = SEO + 'published_at';
 
 /** One text of an item, as `MAX_TEXT` in gesso-core has it. */
 const MAX_TEXT_BYTES = 512 * 1024;

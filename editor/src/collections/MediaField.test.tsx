@@ -31,7 +31,7 @@ it('names the chosen file, opens it and takes it away again', async () => {
   const onChange = vi.fn();
   await show({ anyKind: true, value: [H], files: new Map([[H, file]]), onChange });
   expect(box.textContent).toContain('Menu.pdf · PDF · 2\u00a0KB');
-  expect(box.textContent).not.toContain('no alt text');
+  expect(box.textContent).not.toContain('alt text');
   expect(box.querySelector('img')).toBeNull();
   expect(box.querySelector('a')?.getAttribute('href')).toBe(file.src);
   expect(button('Change file for Brochure')).not.toBeNull();
@@ -48,7 +48,7 @@ it('asks for a file or for an image, and says when it is gone', async () => {
   expect(box.textContent).toContain('Missing file');
   await show({ value: [H], files: new Map([[H, picture]]) });
   expect(box.querySelector('img')?.getAttribute('src')).toBe(picture.src);
-  expect(box.textContent).toContain('no alt text');
+  expect(box.textContent).toContain('Add alt text');
 });
 
 it('refuses what the field cannot hold', async () => {
@@ -58,4 +58,54 @@ it('refuses what the field cannot hold', async () => {
   await show({ anyKind: true });
   await drop(new File(['x'], 'tool.exe', { type: 'application/x-msdownload' }));
   expect(box.querySelector('[role="alert"]')?.textContent).toMatch(/does not take/);
+});
+
+const pictures = ['a', 'b', 'c'].map((name, i): MediaItem => ({ ...picture, id: String(i).repeat(64), name: name + '.png', alt: name }));
+const gallery = (onChange: (ids: string[]) => void) =>
+  show({ several: true, value: pictures.map((p) => p.id), files: new Map(pictures.map((p) => [p.id, p])), onChange });
+
+it('puts the pictures of a gallery in order with the arrow keys', async () => {
+  const onChange = vi.fn();
+  await gallery(onChange);
+  const handle = button('Move b.png, 2 of 3')!;
+  const press = (key: string) => act(() => void handle.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  await press('ArrowRight');
+  expect(onChange).toHaveBeenLastCalledWith([pictures[0].id, pictures[2].id, pictures[1].id]);
+  expect(box.querySelector('[role=status]')?.textContent).toBe('b.png is now 3 of 3.');
+  await press('Home');
+  expect(onChange).toHaveBeenLastCalledWith([pictures[1].id, pictures[0].id, pictures[2].id]);
+  await act(() => button('Move a.png back')!.click());
+  expect(onChange).toHaveBeenLastCalledWith([pictures[1].id, pictures[0].id, pictures[2].id]);
+});
+
+it('puts a picture where it is dropped', async () => {
+  const onChange = vi.fn();
+  await gallery(onChange);
+  const tiles = [...box.querySelectorAll('li')];
+  // Two in the first line, one below.
+  tiles.forEach((tile, i) => { tile.getBoundingClientRect = () => new DOMRect((i % 2) * 100, i < 2 ? 0 : 100, 100, 100); });
+  const handle = button('Move a.png, 1 of 3')!;
+  handle.setPointerCapture = () => {};
+  const send = (type: string, clientX = 0, clientY = 0) =>
+    act(() => void handle.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }), { pointerId: 1 })));
+  await send('pointerdown', 50, 50);
+  await send('pointermove', 60, 140);
+  expect(tiles[2].className).toBe('drop-below');
+  await send('pointerup');
+  expect(onChange).toHaveBeenCalledWith([pictures[1].id, pictures[2].id, pictures[0].id]);
+});
+
+it('takes the alt text of a picture where it is missing', async () => {
+  const learn = vi.fn();
+  const saved = { ...picture, alt: 'An oak' };
+  const fetched = vi.fn(async (_url: string, _init: RequestInit) => Response.json(saved));
+  vi.stubGlobal('fetch', fetched);
+  await show({ value: [H], files: new Map([[H, picture]]), learn });
+  await act(() => button('Describe oak.png')!.click());
+  const input = box.querySelector('input')!;
+  await act(() => { input.value = ' An oak '; input.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => { input.dispatchEvent(new FocusEvent('blur')); await new Promise((done) => setTimeout(done)); });
+  expect(JSON.parse(String(fetched.mock.calls[0][1].body))).toEqual({ alt: 'An oak' });
+  expect(learn).toHaveBeenCalledWith(saved);
+  vi.unstubAllGlobals();
 });

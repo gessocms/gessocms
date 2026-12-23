@@ -62,7 +62,23 @@
 .media-field.is-gallery ul { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 .media-field.is-gallery img { aspect-ratio: 4/3; object-fit: cover; }
 .media-field li > small { display: block; overflow: hidden; padding: 6px 9px; color: var(--muted); font-size: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
-.media-field li em { color: #895100; font-style: normal; }
+.media-steps { display: flex; align-items: center; justify-content: space-between; }
+.media-steps small { overflow: hidden; color: var(--muted); font-size: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
+.media-steps button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); color: var(--muted); background: none; cursor: pointer; }
+.media-steps button:hover { color: var(--ink); background: var(--line); }
+.media-steps button:disabled { visibility: hidden; }
+.media-alt { display: block; padding: 0 9px 7px; color: #895100; font-size: var(--text-caption); font-style: normal; }
+.collections button.media-alt { width: 100%; min-height: 30px; padding: 0 9px 6px; color: #895100; font-size: var(--text-caption); text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.is-gallery .media-alt { text-align: center; }
+.collections span.media-alt { padding: 0 6px 6px; }
+.collections .media-alt .g-input { min-height: 32px; font-size: var(--text-caption); }
+.media-thumb[data-sorts] { cursor: grab; }
+.media-thumb[data-sorts] img { pointer-events: none; }
+.media-thumb { display: block; }
+.media-tools .sort-handle { display: grid; place-items: center; width: 28px; min-height: 28px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); background: #fffffff0; cursor: grab; touch-action: none; }
+.media-field li.is-moving { opacity: .4; }
+.media-field li.drop-above { box-shadow: -4px 0 var(--signal); }
+.media-field li.drop-below { box-shadow: 4px 0 var(--signal); }
 .media-thumb .file-icon { display: grid; justify-items: center; gap: 4px; padding: 14px 10px; color: var(--muted); font-size: var(--text-caption); background: var(--wash); }
 .media-field li a { color: inherit; text-underline-offset: 3px; }
 .media-field .is-missing { display: block; padding: 20px 10px; color: #a12618; }
@@ -86,6 +102,7 @@
 .collections .row-tools .g-button { width: 30px; min-height: 30px; padding: 0; }
 
 @media (max-width: 700px) {
+  .media-tools :is(.sort-handle, .g-button), .media-steps button { width: 36px; min-height: 36px; }
   .chosen button { width: 32px; height: 32px; }
   .chosen { min-height: 38px; border-radius: 19px; }
   .many-choices label { min-height: 40px; border-radius: 20px; }

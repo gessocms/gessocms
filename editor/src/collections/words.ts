@@ -1,7 +1,7 @@
 /** Two states of an item in words: for conflicts, versions and reviews. */
 import type { Detail } from '../versions/describe';
-import { isEmpty, NO_NAMES, same, valueText, type Content, type Field, type Names, type Value } from './model';
-import { SEO, SLUG, valueOf } from './wire';
+import { isEmpty, momentText, NO_NAMES, same, valueText, type Content, type Field, type Names, type Value } from './model';
+import { PUBLISHED_AT, SEO, SLUG, valueOf } from './wire';
 
 const SEARCH: Record<string, string> = {
   title: 'Search title',
@@ -11,6 +11,7 @@ const SEARCH: Record<string, string> = {
   social_title: 'Social title',
   social_description: 'Social description',
   social_image: 'Social image',
+  published_at: 'Publication date',
 };
 
 export function propName(fields: readonly Field[], prop: string): string {
@@ -23,6 +24,7 @@ export function propText(fields: readonly Field[], prop: string, value: Value | 
   const field = fields.find((f) => f.key === prop);
   if (field) return valueText(field, value, names);
   if (isEmpty(value)) return '';
+  if (prop === PUBLISHED_AT) return momentText(String(value));
   return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
 }
 

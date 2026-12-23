@@ -163,7 +163,9 @@ export function pickItems(site: string, slug: string, q: string, after: string |
 export const getItem = (id: string, signal?: AbortSignal) => request<ItemDoc>(`/items/${at(id)}`, { signal });
 export const createItem = (collection: string, data: Data) => post<ItemDoc>(`/collections/${at(collection)}/items`, { data });
 export const duplicateItem = (id: string) => post<ItemDoc>(`/items/${at(id)}/duplicate`);
-export const publishItem = (id: string, revision: number, extra?: Extra) => post<unknown>(`/items/${at(id)}/publish`, { revision }, extra);
+/** Publish a draft, and the drafts in `also` in the same step. Without a revision, whatever the draft is now. */
+export const publishItem = (id: string, revision: number | undefined, extra?: Extra, also: string[] = []) =>
+  post<unknown>(`/items/${at(id)}/publish`, { revision, with: also }, extra);
 export const unpublishItem = (id: string, extra?: Extra) => post<unknown>(`/items/${at(id)}/unpublish`, {}, extra);
 export const trashItem = (id: string, detach: boolean, extra?: Extra) =>
   remove(`/items/${at(id)}${detach ? '?detach=true' : ''}`, extra);
