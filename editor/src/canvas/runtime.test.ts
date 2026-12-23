@@ -272,11 +272,11 @@ describe('formatted text on the canvas', () => {
 
   it('gets its pictures and pages from the editor around the canvas', async () => {
     await write();
-    const link = place!.ask('link');
+    const link = place!.ask('link', 'about');
     const file = new File(['x'], 'x.png');
     const up = place!.upload(file);
     const [first, second] = said('gesso:ask');
-    expect(first).toMatchObject({ what: 'link' });
+    expect(first).toMatchObject({ what: 'link', words: 'about' });
     expect(second).toMatchObject({ what: 'upload', file });
     tell({ type: 'gesso:answer', n: second.n, error: 'Too large.' });
     await expect(up).rejects.toThrow('Too large.');

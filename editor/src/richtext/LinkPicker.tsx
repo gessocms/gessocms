@@ -35,7 +35,9 @@ function step(event: KeyboardEvent, box: HTMLElement): void {
 }
 
 /** Choose a page or an item of this site, or a file of the library, to link to. */
-export function LinkPicker({ onPick, onClose, onType }: {
+export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
+  /** What to look for at first. */
+  words?: string;
   onPick: (link: { href: string; label: string }) => void;
   onClose: () => void;
   /** For somewhere else, when there is an input for addresses. */
@@ -44,7 +46,7 @@ export function LinkPicker({ onPick, onClose, onType }: {
   const [pages, setPages] = useState<PageRow[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, retry] = useState(0);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(start);
   const [Files, setFiles] = useState<Library | null>(null);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);

@@ -708,7 +708,7 @@ export function bootCanvas(
       change: report,
       undo,
       leave: () => stopEdit(true),
-      ask: async (what) => (await ask(what)).value ?? null,
+      ask: async (what, words) => (await ask(what, { words })).value ?? null,
       upload: async (file) => {
         const { value, error } = await ask('upload', { file });
         if (!value) throw new Error(str(error));

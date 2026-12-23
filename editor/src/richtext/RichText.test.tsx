@@ -5,7 +5,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NodeSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { completeLink } from './Panels';
+import { completeLink } from './allow';
 import { RichText, type RichTextProps } from './RichText';
 
 const host = document.createElement('div');
@@ -198,4 +198,32 @@ it('completes the address of a link', () => {
   expect(completeLink('javascript:x()')).toBeNull();
   expect(completeLink('two words')).toBeNull();
   expect(completeLink('')).toBeNull();
+  expect(completeLink('docs/setup')).toBe('/docs/setup');
+  expect(completeLink('../about/')).toBe('/about/');
+  for (const words of ['hello', 'price-list.pdf', 'about.html', 'v1', '?page=2']) expect(completeLink(words), words).toBeNull();
+});
+
+it('looks for a page when words are typed instead of an address', async () => {
+  const pickLink = vi.fn(async () => null as { href: string; label: string } | null);
+  const onChange = show({ value: '<p>Read</p>', pickLink });
+  const type = (value: string) => act(() => {
+    const input = host.querySelector<HTMLInputElement>('.rt-form input')!;
+    input.value = value;
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  const send = () => act(async () => void host.querySelector('.rt-form form')!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true })));
+  await click('Link');
+  type(' hello ');
+  expect(button('Search this site')).toBeTruthy();
+  await send();
+  expect(pickLink).toHaveBeenCalledWith('hello');
+  expect(onChange, 'nothing was chosen').not.toHaveBeenCalled();
+  type('javascript:x()');
+  await send();
+  expect(host.querySelector('.rt-form [role=alert]')!.textContent).toContain('Use a web address');
+  expect(pickLink).toHaveBeenCalledTimes(1);
+  pickLink.mockResolvedValueOnce({ href: '/hello', label: 'Hello' });
+  type('hello');
+  await send();
+  expect(onChange.mock.lastCall![0]).toContain('<a href="/hello">Hello</a>');
 });

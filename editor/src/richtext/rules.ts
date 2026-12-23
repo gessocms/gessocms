@@ -3,7 +3,7 @@ import { redo, undo } from 'prosemirror-history';
 import { InputRule, inputRules, textblockTypeInputRule, undoInputRule, wrappingInputRule } from 'prosemirror-inputrules';
 import type { MarkType } from 'prosemirror-model';
 import { TextSelection, type Command, type Plugin } from 'prosemirror-state';
-import { linkOf } from './allow';
+import { completeLink, linkOf } from './allow';
 import { enter, insertBlock, lineBreak, moveBlock, setBlock, shiftTab, softenLine, tab, toggleList, toggleQuote } from './commands';
 import { fullLanguage } from './languages';
 import { schema } from './schema';
@@ -32,7 +32,7 @@ const linkRule = new InputRule(
   /(^|[^!])\[([^\]]+)\]\(([^()\s]+)\)$/,
   (state, match, start, end) => {
     const [, before, label, url] = match;
-    const href = linkOf(url);
+    const href = completeLink(url);
     if (!href) return null;
     const from = start + before.length;
     return state.tr.replaceWith(from, end, schema.text(label, [m.link.create({ href })])).removeStoredMark(m.link);
