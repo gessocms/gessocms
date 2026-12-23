@@ -49,17 +49,23 @@ fn card_element(e: &Element) -> Option<Option<Node>> {
     if e.has_class("kg-audio-card") {
         let src = tag("audio")?.attr("src")?;
         let title = text("kg-audio-title").filter(|t| !t.is_empty());
-        return Some(Some(link(src, title.as_deref().unwrap_or("Audio"))));
+        return Some(Some(boxed(playing("audio", src, title), caption())));
     }
     if e.has_class("kg-video-card") {
-        let mut video = tag("video")?.clone();
-        video.children.clear();
-        return Some(Some(boxed(Node::Element(video), caption())));
+        let src = tag("video")?.attr("src")?;
+        return Some(Some(boxed(playing("video", src, None), caption())));
     }
     if e.has_class("kg-file-card") {
         let href = tag("a")?.attr("href")?;
         let title = text("kg-file-card-title").filter(|t| !t.is_empty());
-        return Some(Some(link(href, title.as_deref().unwrap_or(href))));
+        let caption = text("kg-file-card-caption").filter(|t| !t.is_empty());
+        let caption = caption.map(|text| Element {
+            tag: "figcaption".into(),
+            attrs: Vec::new(),
+            children: vec![Node::Text(text)],
+        });
+        let link = anchor(href, title.as_deref().unwrap_or(href));
+        return Some(Some(boxed(link, caption)));
     }
     if e.has_class("kg-callout-card") {
         let mut children = vec![Node::Text(
@@ -101,11 +107,25 @@ fn link(href: &str, text: &str) -> Node {
     Node::Element(Element {
         tag: "p".into(),
         attrs: Vec::new(),
-        children: vec![Node::Element(Element {
-            tag: "a".into(),
-            attrs: vec![("href".into(), href.into())],
-            children: vec![Node::Text(text.into())],
-        })],
+        children: vec![anchor(href, text)],
+    })
+}
+
+fn anchor(href: &str, text: &str) -> Node {
+    Node::Element(Element {
+        tag: "a".into(),
+        attrs: vec![("href".into(), href.into())],
+        children: vec![Node::Text(text.into())],
+    })
+}
+
+fn playing(tag: &str, src: &str, title: Option<String>) -> Node {
+    let mut attrs = vec![("src".into(), src.into())];
+    attrs.extend(title.map(|title| ("aria-label".into(), title)));
+    Node::Element(Element {
+        tag: tag.into(),
+        attrs,
+        children: Vec::new(),
     })
 }
 
@@ -412,11 +432,21 @@ fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
             "<figure><video src=\"{}\"></video>{caption}</figure>",
             escape_attr(get("src"))
         )),
-        "audio" => out.push_str(&format!("<p>{}</p>", link(get("src"), get("title")))),
-        "file" => out.push_str(&format!(
-            "<p>{}</p>",
-            link(get("src"), &first(["fileTitle", "fileName"]))
+        "audio" => out.push_str(&format!(
+            "<figure><audio src=\"{}\" aria-label=\"{}\"></audio>{caption}</figure>",
+            escape_attr(get("src")),
+            escape_attr(get("title"))
         )),
+        "file" => {
+            let about = match get("fileCaption") {
+                "" => caption,
+                text => format!("<figcaption>{}</figcaption>", escape_text(text)),
+            };
+            out.push_str(&format!(
+                "<figure>{}{about}</figure>",
+                link(get("src"), &first(["fileTitle", "fileName"]))
+            ));
+        }
         "header" => {
             let heading = first(["heading", "header"]);
             let text = first(["subheading", "subheader"]);
@@ -454,5 +484,37 @@ fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
             if name.is_empty() { "card" } else { name },
             "This card has no equivalent and was left out.",
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::import::migrate::Limits;
+    use url::Url;
+
+    #[test]
+    fn players_and_files_are_kept_in_both_formats() {
+        let mut assets = Assets::new(
+            Some(Url::parse("https://oak.example").unwrap()),
+            &Limits::default(),
+        );
+        let at = "https://oak.example/content";
+        let want = format!(
+            "<figure><video src=\"{at}/media/oven.mp4\" aria-label=\"oven\"></video><figcaption>Hot</figcaption></figure>\
+             <figure><audio src=\"{at}/media/talk.mp3\" aria-label=\"Our talk\"></audio></figure>\
+             <figure><a href=\"{at}/files/prices.pdf\">Price list</a><figcaption>For 2026</figcaption></figure>"
+        );
+        let rendered = r#"<figure class="kg-card kg-video-card"><div class="kg-video-container"><video src="/content/media/oven.mp4" poster="/x.jpg" preload="metadata"></video><button class="kg-video-play-icon">Play</button><span>0:00</span></div><figcaption>Hot</figcaption></figure>
+            <div class="kg-card kg-audio-card"><div class="kg-audio-player-container"><audio src="/content/media/talk.mp3"></audio><div class="kg-audio-title">Our talk</div><button class="kg-audio-play-icon">Play</button></div></div>
+            <div class="kg-card kg-file-card"><a class="kg-file-card-container" href="/content/files/prices.pdf" download><div class="kg-file-card-title">Price list</div><div class="kg-file-card-caption">For 2026</div><div class="kg-file-card-filesize">1 MB</div></a></div>"#;
+        assert_eq!(clean(rendered, &mut assets), want);
+        let lexical = r#"{"root":{"children":[
+            {"type":"video","src":"/content/media/oven.mp4","caption":"Hot"},
+            {"type":"audio","src":"/content/media/talk.mp3","title":"Our talk"},
+            {"type":"file","src":"/content/files/prices.pdf","fileTitle":"Price list","fileName":"prices.pdf","fileCaption":"For 2026"}
+        ]}}"#;
+        let html = from_lexical(lexical, &mut assets);
+        assert_eq!(clean(&html, &mut assets), want);
     }
 }

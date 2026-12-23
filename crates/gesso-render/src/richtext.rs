@@ -432,6 +432,17 @@ fn is_file_of(src: &str, types: &[&str]) -> bool {
         && matches!(src.rsplit_once('.'), Some((_, ext)) if types.contains(&ext))
 }
 
+/// The element that plays the library file at `src`, if one does.
+#[must_use]
+pub fn player_of(src: &str) -> Option<&'static str> {
+    let list = allowlist();
+    if is_file_of(src, &list.video) {
+        Some("video")
+    } else {
+        is_file_of(src, &list.audio).then_some("audio")
+    }
+}
+
 /// The value to write for `raw`, escaped, or `None` to leave it out.
 fn check(check: Check, raw: &str) -> Option<String> {
     let value = decode(raw);

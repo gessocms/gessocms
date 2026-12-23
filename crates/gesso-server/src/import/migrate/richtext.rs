@@ -3,7 +3,9 @@
 //!
 //! Blocks: `p h2 h3 h4 ul ol blockquote pre hr table figure`. Text inside them:
 //! `strong em u s code mark sub sup a br`. A picture is always
-//! `<figure><img …></figure>`, an embed always `<figure data-embed="…">`.
+//! `<figure><img …></figure>`, an embed always `<figure data-embed="…">`. Films,
+//! recordings and files of the old site are a `video`, an `audio` or a link in a
+//! figure of their own.
 
 use super::assets::Assets;
 use super::infer;
@@ -53,7 +55,8 @@ enum Block {
         tag: &'static str,
         html: String,
     },
-    Image {
+    /// A picture, a player or the link to a file.
+    Figure {
         html: String,
         caption: Option<String>,
     },
@@ -387,6 +390,12 @@ impl Cleaner<'_> {
             "img" => self.image(e, f),
             "figure" => self.figure(e, f),
             "div" if e.has_class("wp-caption") => self.figure(e, f),
+            "div" if e.has_class("wp-block-file") && download(&e.children).is_some() => {
+                self.flush(f);
+                if let Some(link) = download(&e.children) {
+                    f.blocks.extend(self.download(link, None));
+                }
+            }
             "ul" | "ol" => {
                 self.flush(f);
                 if e.has_class("blocks-gallery-grid") {
@@ -549,7 +558,7 @@ impl Cleaner<'_> {
             html = format!("<a{}>{html}</a>", link.attrs);
         }
         self.flush(f);
-        f.blocks.push(Block::Image {
+        f.blocks.push(Block::Figure {
             html,
             caption: None,
         });
@@ -570,7 +579,7 @@ impl Cleaner<'_> {
             .collect();
         let caption = (!captions.is_empty()).then(|| captions.join(" "));
         if let Some(url) = e.attr("data-embed") {
-            f.blocks.extend(self.embed(url, caption));
+            f.blocks.extend(self.embed(url, "", caption));
             return;
         }
         let content = || e.children.iter().filter(|n| !is_caption(n));
@@ -579,7 +588,15 @@ impl Cleaner<'_> {
                 .map(|n| markup::text_of(std::slice::from_ref(n)))
                 .collect();
             if text.trim().starts_with("http") {
-                f.blocks.extend(self.embed(text.trim(), caption));
+                f.blocks.extend(self.embed(text.trim(), "", caption));
+                return;
+            }
+        }
+        let mut shown = content().filter(|n| !is_blank(n));
+        if let (Some(Node::Element(a)), None) = (shown.next(), shown.next()) {
+            let is_file = a.tag == "a" && !a.attr("href").is_none_or(infer::is_image);
+            if is_file && a.children.iter().all(|n| matches!(n, Node::Text(_))) {
+                f.blocks.extend(self.download(a, caption));
                 return;
             }
         }
@@ -591,7 +608,7 @@ impl Cleaner<'_> {
         let mut blocks = inner.blocks;
         if let Some(caption) = caption {
             match blocks.as_mut_slice() {
-                [Block::Image { caption: slot, .. } | Block::Embed { caption: slot, .. }]
+                [Block::Figure { caption: slot, .. } | Block::Embed { caption: slot, .. }]
                     if slot.is_none() =>
                 {
                     *slot = Some(caption);
@@ -800,7 +817,10 @@ impl Cleaner<'_> {
             })
         });
         match src {
-            Some(src) => self.embed(&src, None),
+            Some(src) => {
+                let name = e.attr("aria-label").or_else(|| e.attr("title"));
+                self.embed(&src, name.unwrap_or(""), None)
+            }
             None => {
                 self.assets
                     .note(NoteKind::Embed, &e.tag, "It names no address.");
@@ -809,7 +829,47 @@ impl Cleaner<'_> {
         }
     }
 
-    fn embed(&mut self, url: &str, caption: Option<String>) -> Option<Block> {
+    /// A film, a recording or a file of the old site, which moves with the
+    /// pictures. `None` when `key` is no such file.
+    fn file(&self, key: &str, name: &str, caption: Option<String>) -> Option<Block> {
+        let file = &self.assets.get(key)?.file_name;
+        let (stem, ext) = file.rsplit_once('.')?;
+        if infer::is_image(file) {
+            return None;
+        }
+        let name = one_line(if name.trim().is_empty() { stem } else { name });
+        let src = escape_attr(key);
+        // The library may find that it is something else: see `rewrite`.
+        let html = match ext.to_ascii_lowercase().as_str() {
+            "mp4" | "m4v" | "webm" | "mov" => player("video", &src, &escape_attr(&name)),
+            "mp3" | "m4a" | "ogg" | "wav" => player("audio", &src, &escape_attr(&name)),
+            _ => format!("<a href=\"{src}\">{}</a>", markup::escape_text(&name)),
+        };
+        Some(Block::Figure { html, caption })
+    }
+
+    /// The link to a file, in a block of its own.
+    fn download(&mut self, link: &Element, caption: Option<String>) -> Option<Block> {
+        let name = markup::text_of(&link.children);
+        let href = self.assets.link(link.attr("href")?);
+        if let Some(block) = href
+            .as_deref()
+            .and_then(|key| self.file(key, &name, caption.clone()))
+        {
+            return Some(block);
+        }
+        let name = markup::escape_text(&one_line(&name));
+        let mut html = match href {
+            Some(href) => format!("<a href=\"{}\">{name}</a>", escape_attr(&href)),
+            None => name,
+        };
+        if let Some(caption) = caption {
+            html = format!("{html} {caption}");
+        }
+        (!html.trim().is_empty()).then_some(Block::Text { tag: "p", html })
+    }
+
+    fn embed(&mut self, url: &str, name: &str, caption: Option<String>) -> Option<Block> {
         let url = url.trim();
         let full = match url.strip_prefix("//") {
             Some(rest) => format!("https://{rest}"),
@@ -819,6 +879,9 @@ impl Cleaner<'_> {
             return Some(Block::Embed { url: full, caption });
         }
         let href = self.assets.link(url)?;
+        if let Some(file) = self.file(&href, name, caption.clone()) {
+            return Some(file);
+        }
         let host = url::Url::parse(&full)
             .ok()
             .and_then(|u| u.host_str().map(str::to_owned))
@@ -849,7 +912,7 @@ fn render(blocks: &[Block]) -> String {
         match block {
             Block::Text { tag, html } => out.push_str(&format!("<{tag}>{html}</{tag}>")),
             Block::List(html) | Block::Other(html) => out.push_str(html),
-            Block::Image { html, caption } => {
+            Block::Figure { html, caption } => {
                 out.push_str("<figure>");
                 out.push_str(html);
                 push_caption(&mut out, caption.as_deref());
@@ -870,6 +933,28 @@ fn push_caption(out: &mut String, caption: Option<&str>) {
         out.push_str("</figcaption>");
     }
     out.push_str("</figure>");
+}
+
+fn is_blank(node: &Node) -> bool {
+    match node {
+        Node::Text(text) => text.trim().is_empty(),
+        Node::Comment(_) => true,
+        Node::Element(_) => false,
+    }
+}
+
+/// The first link in the file block of WordPress: the name of the file.
+fn download(nodes: &[Node]) -> Option<&Element> {
+    nodes.iter().find_map(|n| match n {
+        Node::Element(e) if e.tag == "a" && e.attr("href").is_some() => Some(e),
+        Node::Element(e) => download(&e.children),
+        _ => None,
+    })
+}
+
+/// `src` and `name` are escaped.
+fn player(tag: &str, src: &str, name: &str) -> String {
+    format!("<{tag} src=\"{src}\" aria-label=\"{name}\"></{tag}>")
 }
 
 fn one_line(s: &str) -> String {
@@ -955,8 +1040,11 @@ pub fn rewrite(
         let end = rest.find("</figure>").map_or(rest.len(), |e| e + 9);
         let (figure, after) = rest.split_at(end);
         rest = after;
-        const SRC: &str = "<img src=\"";
-        let Some(from) = figure.find(SRC).map(|i| i + SRC.len()) else {
+        const SRC: [&str; 3] = ["<img src=\"", "<video src=\"", "<audio src=\""];
+        let found = SRC
+            .iter()
+            .find_map(|s| Some((figure.find(s)? + s.len(), *s)));
+        let Some((from, tag)) = found else {
             rewrite_links(figure, link, &mut out);
             continue;
         };
@@ -964,6 +1052,22 @@ pub fn rewrite(
         match image(&entities::decode(&figure[from..to])) {
             Change::Remove => {}
             Change::Keep => rewrite_links(figure, link, &mut out),
+            Change::To(src) if tag != SRC[0] => {
+                let after = &figure[to..];
+                let name = after.split_once("aria-label=\"").map_or("", |(_, name)| {
+                    name.split_once('"').map_or("", |(name, _)| name)
+                });
+                let rest = after.find("</").map_or("", |i| &after[i..]);
+                let rest = rest.split_once('>').map_or("", |(_, rest)| rest);
+                let address = escape_attr(&src);
+                out.push_str("<figure>");
+                // Only now it is known what the file is.
+                match gesso_render::player_of(&src) {
+                    Some(tag) => out.push_str(&player(tag, &address, name)),
+                    None => out.push_str(&format!("<a href=\"{address}\">{name}</a>")),
+                }
+                rewrite_links(rest, link, &mut out);
+            }
             Change::To(src) => {
                 let figure = format!("{}{}{}", &figure[..from], escape_attr(&src), &figure[to..]);
                 rewrite_links(&figure, link, &mut out);
@@ -1069,7 +1173,7 @@ pub(super) fn check(html: &str) -> Result<(), String> {
                     .split(' ')
                     .all(|r| matches!(r, "noopener" | "nofollow" | "sponsored" | "ugc")),
                 "target" => value == "_blank",
-                "alt" => true,
+                "alt" | "aria-label" => true,
                 _ => false,
             };
             if !ok || value.chars().any(char::is_control) {
@@ -1079,6 +1183,7 @@ pub(super) fn check(html: &str) -> Result<(), String> {
         let allowed: &[&[&str]] = match name {
             "a" => &[&["href"], &["href", "rel"], &["href", "rel", "target"]],
             "img" => &[&["src", "alt"], &["src", "alt", "width", "height"]],
+            "video" | "audio" => &[&["src", "aria-label"]],
             "figure" => &[&[], &["data-embed"]],
             "li" => &[&[], &["data-checked"]],
             "code" => &[&[], &["class"]],
@@ -1097,7 +1202,7 @@ pub(super) fn check(html: &str) -> Result<(), String> {
             "p" | "h2" | "h3" | "h4" | "ul" | "ol" | "blockquote" | "pre" | "table" | "hr" => box_,
             "figure" => box_,
             "img" => matches!(parent, "figure" | "a"),
-            "figcaption" => parent == "figure",
+            "figcaption" | "video" | "audio" => parent == "figure",
             "li" => matches!(parent, "ul" | "ol"),
             "thead" | "tbody" => parent == "table",
             "tr" => matches!(parent, "thead" | "tbody"),
@@ -1244,15 +1349,50 @@ mod tests {
             r#"<figure data-embed="https://youtu.be/dQw4w9WgXcQ"><figcaption>Watch</figcaption></figure>"#
         );
         let (out, notes) = run(
-            r#"<iframe src="https://player.example/v/1?a=1&amp;b=2"></iframe><video controls><source src="/clip.mp4"></video>"#,
+            r#"<iframe src="https://player.example/v/1?a=1&amp;b=2"></iframe><video controls><source src="https://cdn.example/clip.mp4"></video>"#,
             false,
         );
         assert_eq!(
             out,
-            r#"<p><a href="https://player.example/v/1?a=1&amp;b=2">https://player.example/v/1?a=1&amp;b=2</a></p><p><a href="https://old.example/clip.mp4">/clip.mp4</a></p>"#
+            r#"<p><a href="https://player.example/v/1?a=1&amp;b=2">https://player.example/v/1?a=1&amp;b=2</a></p><p><a href="https://cdn.example/clip.mp4">https://cdn.example/clip.mp4</a></p>"#
         );
         assert_eq!(notes.len(), 2, "{notes:?}");
         assert!(notes.iter().all(|n| n.kind == NoteKind::Embed));
+    }
+
+    #[test]
+    fn films_recordings_and_files_of_the_old_site_come_along() {
+        let (out, notes) = run(
+            r#"<figure class="wp-block-video"><video controls src="/up/Our%20tour.mp4" poster="/p.jpg"></video><figcaption>In <em>May</em></figcaption></figure>
+            <p>Listen: <audio controls title="Talk &quot;one&quot;"><source src="http://www.old.example/up/talk.mp3" type="audio/mpeg"></audio></p>
+            <div class="wp-block-file"><object data="/up/list.pdf"></object><a id="x" href="/up/list.pdf">Price <b>list</b></a><a href="/up/list.pdf" class="wp-block-file__button" download>Download</a></div>
+            <p>See <a href="/up/list.pdf">the list</a>.</p>"#,
+            false,
+        );
+        assert_eq!(
+            out,
+            r#"<figure><video src="https://old.example/up/Our%20tour.mp4" aria-label="Our tour"></video><figcaption>In <em>May</em></figcaption></figure><p>Listen:</p><figure><audio src="https://old.example/up/talk.mp3" aria-label="Talk &quot;one&quot;"></audio></figure><figure><a href="https://old.example/up/list.pdf">Price list</a></figure><p>See <a href="https://old.example/up/list.pdf">the list</a>.</p>"#
+        );
+        assert!(notes.is_empty(), "{notes:?}");
+        // Imported, each is what the library found it to be.
+        let at = |n: char, ext: &str| format!("/media/{}.{ext}", n.to_string().repeat(64));
+        let place = |found: &str| {
+            let to = match found.rsplit('/').next() {
+                Some("Our%20tour.mp4") => at('a', "mp4"),
+                Some("talk.mp3") => at('b', "zip"),
+                _ => at('c', "pdf"),
+            };
+            Change::To(to)
+        };
+        let stored = rewrite(&out, &mut |href| place(href), &mut |key| place(key));
+        let (film, talk, list) = (at('a', "mp4"), at('b', "zip"), at('c', "pdf"));
+        assert_eq!(
+            stored,
+            format!(
+                r#"<figure><video src="{film}" aria-label="Our tour"></video><figcaption>In <em>May</em></figcaption></figure><p>Listen:</p><figure><a href="{talk}">Talk &quot;one&quot;</a></figure><figure><a href="{list}">Price list</a></figure><p>See <a href="{list}">the list</a>.</p>"#
+            )
+        );
+        assert_eq!(gesso_render::sanitize_rich_text(&stored), stored);
     }
 
     #[test]
