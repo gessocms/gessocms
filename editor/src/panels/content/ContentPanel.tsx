@@ -1,10 +1,11 @@
 import { Table } from '../../ui/controls';
 import { Component } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import '../../nav';
 import { withApproval, type ChangeKind } from '../../pages/approvals';
 import type { GessoHost } from '../../state';
 import { can, type Permission } from '../../state/role';
+import { differs, useUnsaved } from '../../ui/unsaved';
 import {
   appendById,
   createHttpContent,
@@ -40,6 +41,8 @@ type FieldDraft = { name: string; key: string; type: FieldType; required: boolea
 type Sheet =
   | { mode: 'create'; collection: Collection; slug: string; data: ItemData; status: ItemStatus }
   | { mode: 'edit'; collection: Collection; item: Item };
+
+const itemId = (sheet: Sheet) => (sheet.mode === 'edit' ? sheet.item.id : '');
 
 function emptyData(fields: Field[]): ItemData {
   const data: ItemData = {};
@@ -328,6 +331,10 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
   const [itemsAfter, setItemsAfter] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  // The item as its form was opened. Another item in the same form starts again.
+  const opened = useRef<Sheet | null>(null);
+  if (!sheet || !opened.current || itemId(sheet) !== itemId(opened.current)) opened.current = sheet;
+  const unsaved = useUnsaved(differs(sheet, opened.current));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -739,7 +746,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
       <div class="content-panel" role="dialog" aria-labelledby="content-sheet-title">
         <div class="content-head">
           <h2 id="content-sheet-title">{sheet.mode === 'create' ? 'New item' : 'Edit item'}</h2>
-          <button type="button" class="content-link" onClick={() => setSheet(null)}>
+          <button type="button" class="content-link" onClick={() => { if (unsaved.mayClose()) setSheet(null); }}>
             Back
           </button>
         </div>
@@ -790,7 +797,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    if (busy) return;
+                    if (busy || !unsaved.mayClose()) return;
                     setBusy(true);
                     api
                       .duplicateItem(sheet.item.id)

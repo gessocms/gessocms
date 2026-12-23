@@ -137,6 +137,49 @@ export function leaveScreens(browser: Browser, bin: string): Promise<Record<stri
   });
 }
 
+/** Leave a new and a saved collection item with typed input by each way out, and see what stays. */
+export function leaveItem(browser: Browser, bin: string): Promise<Record<string, unknown>> {
+  return withSite(browser, bin, 'journal', async ({ base, editor }) => {
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const { answers, asked } = questions(editor);
+    await editor.goto(`${base}/editor/?tab=Collections`);
+    const steps: Record<string, unknown> = {};
+    const field = editor.getByRole('textbox', { name: 'Title', exact: true });
+    const open = async (name: string) => {
+      await button(editor, name).first().click();
+      await field.waitFor();
+    };
+    await open('New item');
+    await button(editor, 'Back').click();
+    await field.waitFor({ state: 'detached' });
+    steps.nothingTyped = asked();
+
+    await open('New item');
+    await field.fill('Half an item');
+    await button(editor, 'Back').click();
+    steps.byButton = [asked(), await field.inputValue()];
+    await button(editor, 'Pages').click();
+    steps.byMenu = [asked(), await field.inputValue()];
+    steps.warns = await editor.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    await button(editor, 'Create').click();
+    await field.waitFor({ state: 'detached' });
+    steps.saved = asked();
+
+    await open('Open Half an item');
+    await field.fill('Half a change');
+    await button(editor, 'Duplicate').click();
+    steps.byDuplicate = [asked(), await field.inputValue()];
+    answers.push(true);
+    await button(editor, 'Back').click();
+    await field.waitFor({ state: 'detached' });
+    steps.agreed = asked();
+    await button(editor, 'Pages').click();
+    await title(editor, 'Pages');
+    steps.after = asked();
+    return steps;
+  });
+}
+
 /** Send values the server refuses, and read what each field says about it. */
 export function refusedFields(browser: Browser, bin: string): Promise<Record<string, { message: string; focused: boolean }>> {
   return withSite(browser, bin, 'north-studio', async ({ base, editor }) => {

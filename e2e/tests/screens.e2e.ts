@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { checkScreens, choosePages, describeImage, giveUpApproval, leaveScreens, refusedFields, reviewDraft } from '../support/screens.ts';
+import { checkScreens, choosePages, describeImage, giveUpApproval, leaveItem, leaveScreens, refusedFields, reviewDraft } from '../support/screens.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -30,6 +30,20 @@ test('Back and Forward go through the screens and ask before typed input is lost
     byBack: [['confirm'], 'Half a name'],
     agreed: ['confirm'],
     nothingTyped: [],
+  });
+});
+
+test('what is typed in a collection item is not lost without a question', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await leaveItem(browser(), BIN)).toEqual({
+    nothingTyped: [],
+    byButton: [['confirm'], 'Half an item'],
+    byMenu: [['confirm'], 'Half an item'],
+    warns: true,
+    saved: [],
+    byDuplicate: [['confirm'], 'Half a change'],
+    agreed: ['confirm'],
+    after: [],
   });
 });
 
