@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { Node } from '../state/types';
 import { openFrame } from './document';
-import { listFields, loadSite } from './site';
+import { listFields, loadSite, onlyPart } from './site';
 
 type Props = {
   pageId: string;
@@ -9,7 +9,7 @@ type Props = {
   title: string;
   /** Keep it out of the tab order. */
   inert?: boolean;
-  /** Draw `root` alone, without the header, menu and footer of the site. */
+  /** Draw `root` alone, without the header, menu, footer and plugin output. */
   part?: boolean;
 };
 
@@ -24,7 +24,7 @@ export function PagePreview({ pageId, root, title, inert, part }: Props) {
       if (e.source !== frame.contentWindow || e.data?.type !== 'gesso:ready') return;
       const around = await site;
       if (request.signal.aborted) return;
-      frame.contentWindow?.postMessage({ type: 'gesso:site', site: around && part ? { ...around, before: [], after: [] } : around }, '*');
+      frame.contentWindow?.postMessage({ type: 'gesso:site', site: part ? onlyPart(around) : around }, '*');
       frame.contentWindow?.postMessage({ type: 'gesso:tree', tree: root, preview: true }, '*');
     };
     addEventListener('message', onMessage);

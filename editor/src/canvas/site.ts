@@ -17,6 +17,11 @@ export function listFields(root: Node): string {
   return [...found].sort().join(',');
 }
 
+/** The same without what stands around a part of a page: header, menu, footer and plugin output. */
+export function onlyPart(site: Record<string, unknown> | null): Record<string, unknown> | null {
+  return site && { ...site, before: [], after: [], extras: null };
+}
+
 /**
  * What the published page shows besides this tree: theme, header, menu, footer, plugin output and
  * collection items. Null when it cannot be read, so the page itself still shows.
