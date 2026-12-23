@@ -2,9 +2,10 @@
 //! items, and how each page of the new site is put together from them.
 
 use super::media::MediaFiles;
+use super::texts::Texts;
 use super::{origin, parallel, redirects, PublishError};
 use crate::forms::page::{Frame, FILE as FORM_PAGE};
-use crate::render::{self, Subject, Template};
+use crate::render::{self, LongText, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_template_slug, OnSite, Shape};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 use tokio_stream::{Stream, StreamExt};
 
 /// Items that are in memory in two shapes at once while they are read.
@@ -102,7 +104,12 @@ pub(super) struct Ask<'a> {
     /// Show the drafts of a collection while nothing of it is online, like the
     /// canvas. Never for visitors.
     pub stand_ins: bool,
+    /// Next to this folder, long texts can wait on the disk.
+    pub out: Option<&'a Path>,
 }
+
+/// An item as it is read, and its rich text.
+type Stored = (PublishedItem, Vec<LongText>);
 
 /// Items of one collection, next to `RenderSite::collections`.
 struct Loaded {
@@ -124,6 +131,7 @@ pub(super) struct Site {
     redirects: redirects::Map,
     pub schema: Vec<Shape>,
     loaded: Vec<Loaded>,
+    pub texts: Texts,
     /// Slugs of the collections whose drafts stand in for live items.
     pub drafts_of: Vec<String>,
     /// Slugs of drafts that the menu leaves out.
@@ -213,13 +221,21 @@ impl Site {
         let reached = render::reached(&schema, wanted.iter().copied());
         let mut listed = Vec::new();
         let mut drafts_of = Vec::new();
+        // Published items put the images of their fields on the page too.
+        let mut read = Reading {
+            texts: Texts::new(ask.out),
+            media_ids: BTreeSet::new(),
+        };
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
             if reached.contains(shape.collection.slug.as_str()) {
                 let id = &shape.collection.id;
-                let mut items = items_of(published::all_rows(&mut conn, id)).await?;
+                let shape = Arc::new(shape.clone());
+                let mut items;
+                (items, read) = items_of(published::all_rows(&mut conn, id), &shape, read).await?;
                 if items.is_empty() && ask.stand_ins {
-                    items = items_of(published::stand_ins(&mut conn, id)).await?;
+                    let drafts = published::stand_ins(&mut conn, id);
+                    (items, read) = items_of(drafts, &shape, read).await?;
                     if !items.is_empty() {
                         drafts_of.push(shape.collection.slug.clone());
                     }
@@ -231,16 +247,16 @@ impl Site {
         let draft = ask.draft.take().and_then(|(collection, item)| {
             let (at, items) =
                 (listed.iter_mut()).find(|(at, _)| schema[*at].collection.id == collection)?;
-            let path = schema[*at].collection.path_of(&item.slug);
-            items.retain(|old| old.id != item.id);
-            items.insert(items.partition_point(|i| i.slug < item.slug), item);
+            let shape = &schema[*at];
+            read.media_ids.extend(media_of(shape, &item, &[]));
+            let path = shape.collection.path_of(&item.slug);
+            items.retain(|(old, _)| old.id != item.id);
+            let at = items.partition_point(|(i, _)| i.slug < item.slug);
+            items.insert(at, (item, Vec::new()));
             path
         });
-        // Published items put the images of their fields on the page too.
-        let mut media_ids = Vec::new();
-        for (at, items) in &listed {
-            render::image_field_values(&schema[*at].fields, items, &mut media_ids);
-        }
+        let Reading { texts, media_ids } = read;
+        let media_ids: Vec<String> = media_ids.into_iter().collect();
         let srcs: BTreeSet<&String> = all.iter().flat_map(|u| &u.images).collect();
         let mut media = match ask.media_dir {
             Some(dir) => MediaFiles::load(pool, dir, srcs, &media_ids).await?,
@@ -317,6 +333,7 @@ impl Site {
             redirects,
             schema,
             loaded: Vec::new(),
+            texts,
             drafts_of,
             menu_drafts,
             templates,
@@ -329,12 +346,9 @@ impl Site {
                 let shape = &site.schema[at];
                 let mut made = Vec::with_capacity(items.len());
                 let mut seo = Vec::with_capacity(items.len());
-                let mut items = items.into_iter();
-                while !items.as_slice().is_empty() {
-                    let part: Vec<_> = items.by_ref().take(PART).collect();
-                    let part_made = parallel(&part, |item| render::item(shape, item, &site.media));
-                    made.extend(part_made);
-                    seo.extend(part.into_iter().map(|item| item.seo));
+                for (mut item, texts) in items {
+                    seo.push(std::mem::take(&mut item.seo));
+                    made.push(render::item_with(shape, &item, texts, &site.media));
                 }
                 site.render.collections.push(gesso_render::Collection {
                     slug: shape.collection.slug.clone(),
@@ -770,10 +784,18 @@ fn binary_stamp() -> String {
         )
 }
 
-/// The items in some rows. They are read a part at a time.
+/// What is gathered while the items of all collections are read.
+struct Reading {
+    texts: Texts,
+    media_ids: BTreeSet<String>,
+}
+
+/// The items in some rows, read a part at a time.
 async fn items_of(
     mut rows: impl Stream<Item = Result<LiveRow, sqlx::Error>> + Unpin,
-) -> Result<Vec<PublishedItem>, PublishError> {
+    shape: &Arc<Shape>,
+    mut so_far: Reading,
+) -> Result<(Vec<Stored>, Reading), PublishError> {
     let mut items = Vec::new();
     loop {
         let mut part = Vec::new();
@@ -782,13 +804,36 @@ async fn items_of(
             part.push(row.map_err(DbError::from)?);
         }
         if part.is_empty() {
-            return Ok(items);
+            return Ok((items, so_far));
         }
-        let read = super::blocking(move || Ok(parallel(&part, LiveRow::parse)));
-        for item in read.await? {
-            items.push(item?);
-        }
+        let shape = shape.clone();
+        (items, so_far) = super::blocking(move || {
+            let read = parallel(&part, |row| {
+                let mut item = row.parse()?;
+                let texts = render::take_texts(&shape, &mut item);
+                Ok::<_, DbError>((media_of(&shape, &item, &texts), item, texts))
+            });
+            for read in read {
+                let (media, item, mut texts) = read?;
+                so_far.media_ids.extend(media);
+                for text in &mut texts {
+                    text.html = so_far.texts.keep(std::mem::take(&mut text.html))?;
+                }
+                items.push((item, texts));
+            }
+            Ok((items, so_far))
+        })
+        .await?;
     }
+}
+
+/// Ids of the library files that an item brings along.
+fn media_of(shape: &Shape, item: &PublishedItem, texts: &[LongText]) -> Vec<String> {
+    let mut out = Vec::new();
+    render::image_field_values(&shape.fields, std::slice::from_ref(item), &mut out);
+    let in_text = texts.iter().flat_map(LongText::media_ids);
+    out.extend(in_text.map(str::to_owned));
+    out
 }
 
 /// Paths that visitors cannot open: drafts, and pages in the trash. `/` always

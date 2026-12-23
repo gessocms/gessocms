@@ -674,3 +674,88 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
         blog.env.check(&format!("step {step}: {what}")).await;
     }
 }
+
+#[tokio::test]
+async fn the_long_texts_of_many_items_do_not_stay_in_memory() {
+    use crate::publish::site::{Ask, Site};
+    use crate::publish::texts::ROOM;
+    use gesso_render::{FieldValue, Html};
+
+    let mut blog = Blog::new(12).await;
+    blog.template(&blog.posts, post_template()).await;
+    let picture = format!(
+        "<p><img src=\"/media/{}.jpg\" alt=\"Oven\"></p>",
+        "b".repeat(64)
+    );
+    let long = |n: usize| format!("<p>Text {n}, and more of it.</p>{picture}").repeat(100);
+    for n in 0..12 {
+        let id = blog.id(&blog.posts, &format!("post-{n}")).await;
+        let write = |item: &mut Item| {
+            item.data.insert("body".into(), json!(long(n)));
+        };
+        blog.edit(&id, write, true).await;
+    }
+    assert!(12 * long(0).len() > 2 * ROOM);
+
+    let live = blog.env.live();
+    let ask = Ask {
+        base_url: None,
+        default_url: None,
+        pretty: false,
+        media_dir: Some(&blog.env.media_dir),
+        only: None,
+        draft: None,
+        stand_ins: false,
+        out: Some(&live),
+    };
+    let found = crate::publish::resolve_site(&blog.env.pool, None)
+        .await
+        .unwrap();
+    let site = Site::load(&blog.env.pool, found, &[], &[], ask)
+        .await
+        .unwrap();
+    let items = site.render.collections.iter().flat_map(|c| &c.items);
+    let texts = items.filter_map(|item| match item.data.get("body") {
+        Some(FieldValue::RichText(text)) => Some(text),
+        _ => None,
+    });
+    let (mut here, mut away) = (0, 0);
+    for text in texts {
+        assert_eq!(text.images.len(), 1);
+        match &text.html {
+            Html::Here(html) => here += html.len(),
+            Html::Away { bytes, .. } => away += bytes,
+        }
+    }
+    assert!(here <= ROOM && away > ROOM, "{here} in memory, {away} away");
+    drop(site);
+
+    // Every page has all of its own text, and nothing stays next to the site.
+    blog.env.check("long texts").await;
+    for n in 0..12 {
+        let page = blog.read(&format!("blog/post-{n}/index.html"));
+        let mine = format!("<p>Text {n}, and more of it.</p>");
+        assert_eq!(page.matches(&mine).count(), 100, "post {n}");
+        assert_eq!(page.matches("<p>Text ").count(), 100, "post {n}");
+        assert!(page.contains("width=\""), "post {n}");
+    }
+    assert_eq!(
+        blog.read("blog/feed.xml")
+            .matches(", and more of it.")
+            .count(),
+        1200
+    );
+    let texts = leftovers(blog.env.tmp.path());
+    assert!(
+        texts.iter().all(|name| !name.contains("-text-")),
+        "{texts:?}"
+    );
+
+    // One changed text is one page, and the part of the blog that lists it.
+    let id = blog.id(&blog.posts, "post-3").await;
+    let write = |item: &mut Item| {
+        item.data.insert("body".into(), json!(long(30)));
+    };
+    blog.edit(&id, write, true).await;
+    assert_eq!(blog.env.check("one long text").await.rendered, 2);
+}

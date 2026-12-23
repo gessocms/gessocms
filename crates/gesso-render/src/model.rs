@@ -4,6 +4,7 @@
 //! Node kinds match the alpha set from the canvas issue: section, container,
 //! heading, text, image, button, link, collection list.
 
+use crate::shelf::Html;
 use gesso_core::content::{Binding, ListConfig, SortKey};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -647,23 +648,15 @@ impl CollectionItem {
 /// that is listed here. It is cleaned when it is written, whatever it holds.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RichText {
-    pub html: String,
+    pub html: Html,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub images: BTreeMap<String, ImageAsset>,
-}
-
-impl std::ops::Deref for RichText {
-    type Target = str;
-
-    fn deref(&self) -> &str {
-        &self.html
-    }
 }
 
 impl From<String> for RichText {
     fn from(html: String) -> Self {
         Self {
-            html,
+            html: html.into(),
             images: BTreeMap::new(),
         }
     }

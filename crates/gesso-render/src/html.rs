@@ -977,7 +977,7 @@ impl FieldValue {
             Self::Text(s) | Self::LongText(s) | Self::Email(s) | Self::Date(s) | Self::Ref(s) => {
                 s.clone()
             }
-            Self::RichText(s) => s.html.clone(),
+            Self::RichText(s) => s.html.get().into_owned(),
             // To the minute, without the letters between date and time.
             Self::Time(s) => s.get(..16).unwrap_or(s).replace('T', " "),
             Self::File(file) => file.name.clone(),

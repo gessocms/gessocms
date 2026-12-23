@@ -26,6 +26,7 @@ pub(crate) mod schedule;
 mod site;
 #[cfg(test)]
 mod tests;
+mod texts;
 
 use crate::auth::AuthUser;
 use crate::config::Config;

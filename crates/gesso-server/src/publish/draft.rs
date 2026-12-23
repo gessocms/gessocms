@@ -153,6 +153,7 @@ impl Draft {
             draft: facts.collection.as_deref().zip(item.clone()),
             // An item is shown with what visitors get around it.
             stand_ins: matches!(doc, Doc::Page(_)),
+            out: None,
         };
         let site = Site::load(pool, site, &rows, &templates, ask)
             .await
@@ -815,7 +816,7 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
     let bare = |value: &FieldValue| match value {
         FieldValue::Image(image) => image.alt.trim().is_empty(),
         FieldValue::Images(images) => images.iter().any(|i| i.alt.trim().is_empty()),
-        FieldValue::RichText(text) => gesso_render::rich_text_lacks_alt(&text.html),
+        FieldValue::RichText(text) => gesso_render::rich_text_lacks_alt(&text.html.get()),
         _ => false,
     };
     let bare = fields
@@ -1031,7 +1032,7 @@ fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) -> Hi
 /// Paths of this site that somebody wrote into a field.
 fn written_paths(value: &FieldValue, base_url: &str, out: &mut BTreeSet<String>) {
     match value {
-        FieldValue::RichText(text) => out.extend(linked_paths(&text.html, base_url)),
+        FieldValue::RichText(text) => out.extend(linked_paths(&text.html.get(), base_url)),
         FieldValue::Text(text) | FieldValue::LongText(text) => {
             out.extend(site_path(text.trim(), base_url));
         }

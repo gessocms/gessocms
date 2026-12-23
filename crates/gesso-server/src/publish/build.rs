@@ -138,6 +138,7 @@ pub async fn publish_site(
         only: None,
         draft: None,
         stand_ins: false,
+        out: Some(&root),
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     super::blocking(move || {
@@ -383,6 +384,7 @@ impl<'a> Build<'a> {
             .map(String::as_str)
             .collect();
         listed.sort_unstable();
+        self.site.texts.check()?;
         out_dir::write_manifest(dir, &build, &listed)?;
         written.push(dir.join(out_dir::MANIFEST));
 

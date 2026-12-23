@@ -117,6 +117,11 @@ pub(crate) fn stage(root: &Path) -> Result<PathBuf, PublishError> {
     Ok(staging)
 }
 
+/// Name for the long texts of one build. See [`super::texts`].
+pub(super) fn text_file(root: &Path) -> Result<PathBuf, PublishError> {
+    sibling(root, "text")
+}
+
 /// Create the folder for a frozen copy of the site.
 pub(crate) fn stage_snapshot(root: &Path) -> Result<PathBuf, PublishError> {
     let dir = sibling(root, "snap")?;
@@ -463,17 +468,20 @@ pub(crate) fn clean_stale(root: &Path) -> std::io::Result<usize> {
         return Ok(0);
     };
     let name = name.to_string_lossy();
-    let [new, old, snap] = ["new", "old", "snap"].map(|tag| format!(".{name}.gesso-{tag}-"));
+    let [new, old, snap, text] =
+        ["new", "old", "snap", "text"].map(|tag| format!(".{name}.gesso-{tag}-"));
     let mut stale = Vec::new();
     for entry in fs::read_dir(parent)? {
         let entry = entry?;
         let file = entry.file_name().to_string_lossy().into_owned();
-        let ours = [&new, &old, &snap].into_iter().any(|tag| {
+        let ours = [&new, &old, &snap, &text].into_iter().any(|tag| {
             file.strip_prefix(tag.as_str())
                 .is_some_and(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit()))
         });
         if ours && entry.file_type()?.is_dir() {
             stale.push((file.starts_with(&old), entry.path()));
+        } else if ours && file.starts_with(&text) {
+            fs::remove_file(entry.path())?;
         }
     }
     if fs::symlink_metadata(root).is_err() {
