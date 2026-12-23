@@ -398,6 +398,12 @@ async fn what_was_published_can_be_brought_back() {
         .expect(200)
         .json();
     assert_eq!(back["data"]["title"], "First");
+    // The draft was never published, and is not lost either.
+    let list = kept().await;
+    assert_eq!(list[0]["name"], "Before a restore");
+    let undo = format!("{versions}/{}/restore", id(&list[0]));
+    let back = desk.owner.post(&undo, json!({})).await.expect(200).json();
+    assert_eq!(back["data"]["title"], "Third");
 
     // Only the latest stay, and they never use up what people may keep.
     for n in 0..25 {

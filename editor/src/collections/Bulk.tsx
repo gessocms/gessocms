@@ -72,7 +72,7 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
     let ids: string[] = [];
     let at = 0;
     try {
-      ids = selection.all ? (await source.everyId(stop.signal)).filter((id) => !selection.ids.has(id)) : [...selection.ids];
+      ids = selection.all ? (await source.idsOf(0, Infinity, stop.signal)).filter((id) => !selection.ids.has(id)) : [...selection.ids];
       const body = action === 'set' ? (isEmpty(value) ? { unset: [key] } : { set: { [key]: value! } }) : action === 'trash' ? { detach } : {};
       for (; at < ids.length && !stop.signal.aborted; at += CHUNK) {
         const part = await bulk(collection.id, { action, ids: ids.slice(at, at + CHUNK), ...body });

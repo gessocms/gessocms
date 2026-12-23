@@ -138,8 +138,11 @@ export function longList(browser: Browser, bin: string) {
     const drawn = await grid.getByRole('row').count();
     await grid.focus();
     await editor.keyboard.press('End');
-    const oldest = grid.getByRole('link', { name: 'Note 001' });
-    await oldest.waitFor();
+    await grid.getByRole('link', { name: 'Note 001' }).waitFor();
+    // Rows that were never on screen are part of a range.
+    await editor.keyboard.press('Shift+Home');
+    await editor.locator('.bulk-bar').getByText('300 posts chosen').waitFor();
+    await editor.keyboard.press('Escape');
 
     await editor.keyboard.press('/');
     await editor.keyboard.type('third');

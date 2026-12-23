@@ -117,15 +117,7 @@ For columns that should stack on a phone, set **Direction** to column in **Mobil
 
 ## Content
 
-The Content tab is pages and collections as rows, not the visual tree. You can add a collection, add fields, and add and edit items. Viewers can read this tab; only owners and editors change collections and fields.
-
-### Edit an item
-
-An item has a draft and a live version, like a page. **Save** keeps the draft, and visitors see it when the status is **Published**. A draft may be unfinished: required fields and limits count when you publish, and Gesso then marks everything that is missing at once.
-
-Two people can edit different fields of the same item. If somebody else changed the same field since you opened it, Gesso shows both versions and asks which one to keep. An item that a colleague took offline stays offline when you save.
-
-Deleting an item moves it to the trash and takes it off the site. If other items point at it, Gesso names them first.
+The Content tab lists the pages of the site, where you can rename them, change their address and move them to the trash, and its collections. A collection that the open page shows is marked. Writing items, fields and settings have screens of their own: see [Collections](@/collections.md).
 
 ### Show a collection on a page
 
@@ -136,12 +128,6 @@ Deleting an item moves it to the trash and takes it off the site. If other items
 
 You design the first item; the others repeat it. To add another field, select a block in the item and add a heading, paragraph, image, link or button beside it. Draft items are not shown. Once the page is published, publishing or changing an item updates the list on the live site.
 
-A new collection starts with one required Title field (`title`, text). **New field** adds another. You can edit a field's name, key, type, required flag, and position, or remove it. Keys are `[a-z][a-z0-9_]*`, at most 64 bytes. The types are listed under [API](@/api.md#field-types).
-
-A collection that something still lists cannot be deleted. The message names the pages, the header, the footer or the saved component.
-
-Removing a field deletes its values from every item in the collection. Changing the key of a field keeps the values, and the blocks that show the field follow. Changing the type converts the values where that is safe, for example from text to long text. When some values would be lost, Gesso says how many and changes nothing. Making a field required counts the next time an item is published.
-
 ### Writing
 
 A `richtext` field opens in a writing editor. What you see is what is saved: clean HTML, with the look of your published pages.
@@ -149,8 +135,8 @@ A `richtext` field opens in a writing editor. What you see is what is saved: cle
 - **Type `/`** at the start of a word to add a heading, list, task list, quote, code block, table, image, embed or divider. Keep typing to search, use the arrow keys, press Enter.
 - **Markdown works as you type:** `## ` for a heading, `- `, `1. ` or `[] ` for lists, `> ` for a quote, three backticks and a language for code, `**bold**`, `*italic*`, `~~struck~~`, `==highlighted==`, `` `code` `` and `[text](address)`. Backspace right after takes the change back.
 - **Paste** from Word, Google Docs, Notion, a spreadsheet, a web page or a Markdown file. Headings, lists, tables, links and code keep their structure; fonts, colors and hidden markup are left out. Ctrl/Cmd+Shift+V pastes plain text. Paste an address over selected words to link them, or a video address in an empty line to embed it.
-- **Pictures** can be pasted, dropped, uploaded or chosen from the library. They are stored in your media library, and **Save** waits until they are there. Select a picture to set its size, alt text, caption or link. A red dot on **Alt text** means it is still missing. A picture that a pasted page loads from another address is not copied: the text keeps a card where you can choose one from your library.
-- **Links** go to an address or to a page of the site (**Choose a page**). Ctrl/Cmd+K opens the form.
+- **Pictures** can be pasted, dropped, uploaded or chosen from the library. They are stored in your media library first, and the text is saved once they are there. Select a picture to set its size, alt text, caption or link. A red dot on **Alt text** means it is still missing. A picture that a pasted page loads from another address is not copied: the text keeps a card where you can choose one from your library.
+- **Links** go to an address, or to a page or an item of the site (**Choose from this site**). Ctrl/Cmd+K opens the form.
 - **Tables** show their tools when the cursor is in one: rows, columns, a heading row, merge and split. Tab goes to the next cell, and adds a row at the end.
 - **Embeds** play on the published page. The editor shows a card, because it loads nothing from other sites.
 
@@ -166,7 +152,7 @@ The line below the text counts words and estimates reading time at 228 words a m
 | Alt+F10 | Go to the tools. Arrow keys move along them, Escape returns to the text. |
 | Escape, then Tab | Leave the text |
 
-Undo in the text is separate from undo on the page. An item is saved with **Save**, not while you type.
+Undo in the text is separate from undo on the page.
 
 ## Media
 

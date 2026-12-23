@@ -1,0 +1,120 @@
++++
+title = "Collections"
+description = "Posts, products, people: make a collection, choose its fields, write items, and look after a long list."
++++
+
+A collection holds content that has the same shape and shows up in many places: posts, products, events, a team. Each entry is an item. Design how items look on a page in the [editor](@/editor.md#show-a-collection-on-a-page). This page is about the content itself.
+
+Open **Collections** in the sidebar. It lists every collection with the number of its items and how many are live. **New** beside a collection starts an item. Press Ctrl/Cmd+K anywhere in the dashboard and type `new post` to do the same, or type part of a title to open an item or a page.
+
+## Make a collection
+
+Choose **New collection** and start from a template or from your own idea:
+
+| Template | Holds |
+| --- | --- |
+| Posts | Articles with a picture, an author and tags |
+| Authors, Tags | What posts point to |
+| Projects | Work to show, with pictures and a client |
+| Products | A price, pictures and what is in stock |
+| Events | A start, an end and a place |
+| Team | People with a role and a picture |
+| FAQ | Questions and answers |
+
+Posts offers to add Authors and Tags at the same time. Give the collection a name, and say what one item is called: buttons then read **New post** instead of **New item**. Everything a template brings can be changed later.
+
+The same templates are under **Marketplace → Collection kits**.
+
+## Fields
+
+Open **Fields** in the **⋯** menu of a collection. A field has a kind, a name, and rules such as the longest text or the lowest number.
+
+| Kind | For |
+| --- | --- |
+| Short text, Long text | A line, or a few sentences |
+| Article text | The [writing editor](@/editor.md#writing), with headings, pictures and tables |
+| Image, Gallery, File | Files from the media library |
+| Date, Date and time | A day, or a moment with its time zone |
+| Number, Yes or no, Choice | Amounts, switches, one or more from a list |
+| Reference, References | One or several items of a collection, such as an author or tags |
+| Link, Email address, Color | Checked while you type |
+| Repeating rows | A list whose rows have fields of their own, such as ingredients |
+| Data | JSON, for developers |
+
+- **Order.** Drag a field by its handle, or focus the handle and press an arrow key. The writing screen shows fields in this order.
+- **Needed to publish.** A draft can be saved without it. Publishing asks for it.
+- **Another name or key.** Values stay, and pages that show the field follow.
+- **Another kind.** Values are converted. When some cannot be, Gesso shows how many and which before anything happens.
+- **Delete.** Says how many items lose a value. It cannot be undone.
+
+Only people who may change the schema see these buttons. See [Roles & review](@/governance.md#roles-and-permissions).
+
+## Settings of a collection
+
+- **Names**, a description, and the field that names an item.
+- **Pages.** Whether every item has a page of its own, and at which address: posts under `blog` are at `/blog/its-name/`. When you change the address of live items, the old one leads to the new one. The **Design** is the page that lays out one item. Without a design the pages are not made.
+- **Usual order** for lists, feeds and programs.
+- **Search and social.** The fields that give the search title, the description and the shared picture when an item does not set its own.
+- **Feed and API.** Whether there is an RSS feed, and whether published items can be read with the [public API](@/api.md).
+
+## Write an item
+
+The title and the text are in the middle. Everything else is at the side, or below on a phone.
+
+**Nothing has to be saved by hand.** A new item is stored a moment after you type its first letter, and every pause saves again. The status at the top is the same as for a page: see [Saving](@/editor.md#saving). Without a connection your text stays in the browser and is sent later, even after you close the tab. Ctrl/Cmd+S sends it at once.
+
+- **Address.** Made from the title until you set one or publish. Gesso says at once when it is taken, and by what.
+- **References.** Type to search. An author or a tag that does not exist yet can be made right there.
+- **Pictures.** Choose from the library, upload, or drop files on the field. Drag a gallery into order.
+- **Search and social.** Shows how the item looks in search results and when it is shared.
+- **Comments.** For the item or for one field.
+- **Preview.** The item in its design, wide or as on a phone, before it is published.
+
+The arrows at the top go to the previous and the next item of the list you came from.
+
+Two people can work on one item. Different fields are combined. When both changed the same field, Gesso shows both versions and asks which to keep.
+
+### Publish
+
+An item has a draft and a live version, like a page. **Publish** puts the draft on the site and into every list that shows it. What is missing is marked at its field. After that, edits wait in the draft until you choose **Publish changes**.
+
+**⋯ → What changed, and scheduling** compares the draft with the site, field by field. There you can also schedule a time, ask for a review, or approve one, by the [same rules](@/editor.md#editorial-review) as for a page. Contributors see **Send for review** instead of **Publish**.
+
+### History
+
+**⋯ → History** lists the versions that were kept: one for each time the item was published, and those you keep under a name yourself. Choose one to see what has changed since, and **Restore** to bring it back as the draft. The site does not change until you publish. Before a restore, the draft is kept as a version called *Before a restore*. An item has room for 50 versions. The ones Gesso keeps are the latest 20, and they make room for yours.
+
+### Trash
+
+**Move to trash** takes an item off the site. When other items point to it, Gesso names them first and takes the reference out. **Undo** in the notice brings it back, and so does the **Trash** tab of the list. Only an owner can delete an item for good.
+
+## The list
+
+A list stays quick with ten thousand items. Rows load as you scroll.
+
+- **Tabs** show drafts, live items with changes that wait, published items and the trash.
+- **Search** looks through all the text of an item.
+- **Filter** combines up to five conditions, such as *Author is Ada* and *Published after 1 May*.
+- **Columns** chooses what is beside the title and in which order. Choose a heading to sort by it.
+- **Views** keep a search with its filters, order and columns under a name. A view is yours alone unless you share it with the team, which needs the right to change the schema. A collection has room for 50.
+
+Search, filters and order are part of the address of the list, so you can send it to a colleague or keep a bookmark.
+
+**Change many at once.** Tick rows, or the box at the top for all that match. Then publish, unpublish, change one field, or move them to the trash. Items that cannot be changed are named with the reason, and the others go ahead. Before a field is changed, each item keeps a version called *Before a bulk change*.
+
+**Order by hand.** Choose **Show the order by hand** in the **⋯** menu, then drag rows. Lists on your pages can use this order.
+
+**Export.** The **⋯** menu saves the list as a CSV file with every field. References are written by title, files by name.
+
+| Keys in the list | |
+| --- | --- |
+| / | Search |
+| Up, Down, Page Up, Page Down, Home, End | Move |
+| Enter | Open the item |
+| Space, Shift+Space | Choose a row, or all up to it |
+| Ctrl/Cmd+A, Escape | Choose all, choose none |
+| Alt+Up, Alt+Down | Move the row, in the order by hand |
+
+## Delete a collection
+
+**Delete** in the **⋯** menu of a collection deletes all its items for good. Gesso says how many there are, and how many of them are live, before it does. A collection that a page, the header, a component or another collection still uses cannot be deleted. The message names the places.

@@ -74,7 +74,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
 - `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token.
-- `content`: editor REST for sites (`editor_routes`), collections, fields and templates (`schema`), items (`items`) and the trash (`trash`). `content::presence`: who has a page or an item open and the 409 for edits that collide. `subject`: the extractor that reads a page or an item from the address of a route, so both share one handler.
+- `content`: editor REST for sites (`editor_routes`), collections, fields and templates (`schema`), items (`items`) and the trash (`trash`). `workspace` is what the list and the writing screen ask besides: saved views, the neighbours of an item, a free address, search over all collections and the CSV file, which is sent while it is read. `kits.json` holds the templates for collections. `content::presence`: who has a page or an item open and the 409 for edits that collide. `subject`: the extractor that reads a page or an item from the address of a route, so both share one handler.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, mentions, inbox. `notify` stores notifications and queues mail; `mail` owns site mail settings, preferences and the outbox worker.
 - `policy`: the site approval rule and `Bypass`, the extractor for an owner's audited exception. Every handler that changes live content calls `Bypass::live` or `Bypass::admit`.
@@ -110,6 +110,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
+- `src/collections`: the content workspace, one entry for each screen. `desk.ts` holds an open item: what is typed goes into a save queue of its own before the server knows the item, by an id the editor makes up. `rows.ts` loads a list in blocks around what is on screen. `src/ui/route.ts` keeps screens, searches and filters in the address.
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
 - `src/richtext`: the writing editor (ProseMirror), loaded as `assets/richtext.js` with the first rich text field. `html.ts` reads and writes the same HTML as the server, and `agree.test.ts` runs both against `crates/gesso-render/tests/richtext_cases.json`. `Lazy.tsx` is what other panels import.

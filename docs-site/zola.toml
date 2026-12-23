@@ -48,6 +48,7 @@ links = [
 title = "Workspace"
 links = [
   { title = "Editor", path = "/editor/" },
+  { title = "Collections", path = "/collections/" },
   { title = "SEO, media & forms", path = "/seo/" },
   { title = "AI", path = "/ai/" },
   { title = "Integrations", path = "/integrations/" },

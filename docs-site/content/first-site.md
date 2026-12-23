@@ -30,13 +30,13 @@ Use **Menu → Sign out** in the top right to end your session. To return, sign 
 
 Choose **New page**, give it a title and path, then pick **Blank**, **Article**, or **Landing**. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
 
-**Overview** shows recent page activity, the latest drafts across the workspace and page counts by publishing status. Select an activity or draft to open its page. Use **Search pages** or press Command+K or Control+K to search the page library.
+**Overview** shows recent page activity, the latest drafts across the workspace and page counts by publishing status. Select an activity or draft to open its page. Use **Search pages** or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
 
 Owners and editors can enter a prompt in **Ask Gesso** and select a page. Review the prompt in the AI panel, configure a provider if needed, then choose **Send**. Selecting a page alone never sends the prompt to a provider.
 
 Use the left sidebar to switch tools. On smaller screens, open **Workspace**. Choose **Settings** to see the public address, the language and the state of the live site. Owners can change these and rename the site here without changing page titles or URLs.
 
-**Marketplace** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, review the fields, name the collection, then select **Install kit**. Open **Collections** to add records. Installation creates an empty collection and does not publish anything. The catalog does not download third-party code or support purchases.
+**Marketplace** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, name the collection, then select **Install kit** and open it to add items. Installation creates an empty collection and does not publish anything. The catalog does not download third-party code or support purchases.
 
 Under **Pages**, search by title or path and filter by publication status. **Unpublished changes** means the draft has changed since the last publish. **Preview** shows the latest draft, including those changes. On larger screens, switch to **Phone** to check narrow layouts.
 
@@ -44,7 +44,7 @@ Choose **History** on a page to see who edited or published it. **Activity** sho
 
 ## Reuse content and style your site
 
-Use **Collections** for structured records such as articles or products. Use **Components** for reusable blocks such as a call to action. Select a source page and block, give the component a name, and save your changes. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
+Use **Collections** for content that repeats, such as articles or products: see [Collections](@/collections.md). Use **Components** for reusable blocks such as a call to action. Select a source page and block, give the component a name, and save your changes. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
 
 To share a component across pages, assign it to the global header or footer. Check the contents before saving, since a block taken from a draft can appear on every exported page. Under **Navigation**, add labels and links, drag or use the arrows to reorder them, and choose **Nest** for a child link.
 

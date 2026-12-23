@@ -34,8 +34,8 @@ export interface RowSource {
   reload: () => void;
   /** Show a row at another place, before the server has put it there. */
   shift: (from: number, to: number) => void;
-  /** Ids of all that match, from the first on, in the order of the list. */
-  everyId: (signal?: AbortSignal) => Promise<string[]>;
+  /** Ids of the rows from one place up to another, asked for in the order of the list. */
+  idsOf: (from: number, to: number, signal?: AbortSignal) => Promise<string[]>;
 }
 
 /**
@@ -129,13 +129,15 @@ export function useRows(collection: string, query: ListQuery, fields: string[]):
     shift(from, to) {
       if (shiftIn(store.blocks, from, to)) draw();
     },
-    async everyId(signal) {
+    async idsOf(from, to, signal) {
       const ids: string[] = [];
-      for (;;) {
-        const page = await listRows(collection, query, { offset: ids.length, limit: 200, counts: false, fields: [] }, signal);
+      while (from + ids.length < to) {
+        const limit = Math.min(200, to - from - ids.length);
+        const page = await listRows(collection, query, { offset: from + ids.length, limit, counts: false, fields: [] }, signal);
         ids.push(...page.rows.map((row) => row.id));
-        if (!page.rows.length || ids.length >= page.total) return ids;
+        if (!page.rows.length || from + ids.length >= page.total) break;
       }
+      return ids;
     },
   };
 }

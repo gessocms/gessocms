@@ -349,15 +349,27 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
     if (at < frame.scrollTop) frame.scrollTop = at;
     else if (at + height + head > frame.scrollTop + frame.clientHeight) frame.scrollTop = at + height + head - frame.clientHeight;
   }
-  /** Choose every row from the anchor to `row`. Those that are not loaded yet cannot be. */
+  const chosen = useRef(selection);
+  chosen.current = selection;
+  const reach = useRef<AbortController | null>(null);
+  useEffect(() => () => reach.current?.abort(), [list]);
+  /** Choose every row from the anchor to `row`. Those in between may never have been on screen. */
   function extend(row: number) {
     const [a, b] = [Math.min(anchor.current, row), Math.max(anchor.current, row)];
+    reach.current?.abort();
     const ids: string[] = [];
     for (let i = a; i <= b; i++) {
       const found = source.row(i);
       if (found) ids.push(found.id);
     }
     select(choose(selection, ids, true));
+    if (ids.length > b - a) return;
+    const { signal } = (reach.current = new AbortController());
+    source.idsOf(a, b + 1, signal).then(
+      // Whoever cleared the choice meanwhile meant this part too.
+      (all) => signal.aborted || chosen.current === NONE || select(choose(chosen.current, all, true)),
+      (cause) => signal.aborted || announce(messageOf(cause)),
+    );
   }
   function toggle(row: number, wide = false) {
     const found = source.row(row);

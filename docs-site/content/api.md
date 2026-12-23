@@ -235,7 +235,8 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 
 | Method | Path | Body / query |
 | --- | --- | --- |
-| `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"?, … }` → **201** with a required `title` text field. Takes the settings of PATCH too. |
+| `GET` | `/kits` | Templates for collections: `{ "kits": [{ "id", "name", "singular_name", "description", "route", "title_field", "fields" }] }` |
+| `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"?, "singular_name"?, "description"?, "route"?, "kit"?, "related"? }` → **201** with a required `title` text field, or with the fields of the `kit`. `related: true` also makes the collections those fields point into. Without `route` the kit decides, if its address is free; `null` is no pages. |
 | `PUT` | `/sites/{site}/collections/order` | `{ "ids" }`. **204** |
 | `GET`/`PATCH` | `/collections/{id}` | `{ "id", "site_id", "name", "slug", "singular_name", "description", "route", "template_page_id", "title_field", "settings", "items", "live", "fields" }`. PATCH any of `name`, `singular_name`, `description`, `route`, `template_page_id`, `title_field`, `settings`. `slug` stays, because pages and the public API use it. |
 | `DELETE` | `/collections/{id}` | **204**. **409** `in_use` with `message`, `pages`, `fields` and `places` while a page, the header, the footer, a component, or a field or template of another collection uses it. |
@@ -245,9 +246,15 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 | `PATCH`/`DELETE` | `/fields/{id}` | PATCH any of those keys. A new `key` moves the values and every connection along. A new `type` converts the values: when some would be lost it answers **409** `would_lose` with `conversion`, and does it with `"accept_loss": true`. |
 | `GET`/`POST` | `/collections/{id}/templates` | Pages that lay out one item. POST `{ "title"?, "copy_of"? }` → **201**, an editor page. The first one is assigned to the collection. |
 | `GET` | `/collections/{id}/rows` | The table: `{ "rows", "total", "next", "counts", "refs" }`. Query `q`, `state` (`draft`\|`published`\|`changed`\|`trashed`), `sort` (a field, `$title`, `$updated_at`, `$published_at`, `$created_at`, `$slug`, `$position`, `$author`; `-` in front for descending), `filter` (a JSON list as in a [connection](#connecting-a-node-to-a-collection)), `fields`, `after`, `limit`. |
-| `GET`/`POST` | `/collections/{id}/items` | GET whole items, query `status`, `after`, `limit` (default 50, max 200). POST `{ "slug"?, "status"?, "data", "seo"? }`, default status `draft`. Without `slug` the address is made from the title. |
+| `GET` | `/collections/{id}/items.csv` | The same list with every field, as a file. Query `q`, `state`, `sort`, `filter`. |
+| `GET` | `/collections/{id}/place` | `?item=` and the query of the list → `{ "number", "total", "previous", "next" }`. `number` is 0 when the item is not in it. |
+| `GET` | `/collections/{id}/address` | `?text=` (a title or an address) and `item` → `{ "wanted", "problem", "slug", "path" }`. `slug` is free. |
+| `GET`/`POST` | `/collections/{id}/views` | Saved lists: `{ "views": [{ "id", "name", "shared", "mine", "query" }] }`. POST `{ "name", "shared"?, "query" }` with `q`, `state`, `sort`, `filter` and `columns`. `shared` needs `manageSchema`. |
+| `PATCH`/`DELETE` | `/views/{id}` | Your own views, or shared ones with `manageSchema`. |
+| `GET`/`POST` | `/collections/{id}/items` | GET whole items, query `status`, `after`, `limit` (default 50, max 200). POST `{ "slug"?, "status"?, "data", "seo"? }`, default status `draft`. Without `slug` the address is made from the title. An `id` (a ULID) of your own makes it safe to send twice: the second answer is **200** with `"repeated": true`. |
 | `PUT` | `/collections/{id}/items/order` | `{ "ids", "after"? }`. The order by hand. **204** |
 | `POST` | `/collections/{id}/items/bulk` | `{ "action", "ids", "set"?, "unset"?, "detach"? }`, up to 200 ids. `action`: `set`, `publish`, `unpublish`, `trash`, `restore`, `delete`. `{ "done", "failed", "results": [{ "id", "ok", "error"? }] }` |
+| `GET` | `/sites/{site}/find` | Items of every collection by title, `?q=`, `limit`. Each has `path`, the address on the site, or `null`. Without `q` the last edited ones. |
 | `GET` | `/sites/{site}/items` | To choose a reference: `{ "items": [{ "id", "collectionId", "title", "slug", "state" }], "next" }`. Query `collection`, `q`, `after`, `limit`, or `ids`. |
 | `GET`/`PATCH` | `/items/{id}` | See below. |
 | `DELETE` | `/items/{id}` | To the trash, and off the site. Needs `delete`. **204**. **409** `referenced` with `referrers` when other items point at it; `?detach=true` empties those fields. |

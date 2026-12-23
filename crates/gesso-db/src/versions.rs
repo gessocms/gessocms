@@ -280,10 +280,12 @@ pub async fn save_named_in(
 
 /// Name of the versions that are kept before many items change at once.
 pub const BEFORE_BULK: &str = "Before a bulk change";
+/// Name of the draft of an item that a restored version took the place of.
+const BEFORE_RESTORE: &str = "Before a restore";
 
 /// Remember a state by itself, so that it can be compared and brought back
 /// after later edits: what was just published, without a name, or what a bulk
-/// change is about to replace. Only the latest ones stay. Nothing is added when
+/// change or a restore is about to replace. Only the latest ones stay. Nothing is added when
 /// the last version holds the same.
 pub async fn keep_in(
     conn: &mut SqliteConnection,
@@ -343,7 +345,7 @@ async fn drop_kept(
     let gone = sqlx::query(
         "WITH kept AS (
             SELECT id, created_at FROM versions
-            WHERE target_kind = 'item' AND ?1 = 'item' AND target_id = ?2 AND name IN ('', ?4))
+            WHERE target_kind = 'item' AND ?1 = 'item' AND target_id = ?2 AND name IN ('', ?4, ?5))
          DELETE FROM versions WHERE id IN (
             SELECT id FROM kept ORDER BY created_at DESC, id DESC
             LIMIT -1 OFFSET COALESCE(?3, MAX(0, (SELECT COUNT(*) FROM kept) - 1)))",
@@ -352,6 +354,7 @@ async fn drop_kept(
     .bind(&target.id)
     .bind(keep)
     .bind(BEFORE_BULK)
+    .bind(BEFORE_RESTORE)
     .execute(&mut *conn)
     .await?;
     Ok(gone.rows_affected())
@@ -398,6 +401,10 @@ pub async fn restore(
     let mut doc = Doc::get_in_site(&mut tx, site_id, target)
         .await?
         .ok_or(DbError::NotFound)?;
+    if matches!(doc, Doc::Item { .. }) {
+        // Edits that were never published are nowhere else.
+        keep_in(&mut tx, site_id, target, actor, BEFORE_RESTORE).await?;
+    }
     doc.load_in(&mut tx, version.snapshot).await?;
     let by = Author {
         user: actor,
