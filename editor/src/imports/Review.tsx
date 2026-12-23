@@ -220,7 +220,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
         Publish {count(plan.scheduled, 'entry', 'entries')} later, on the day that was planned at the old site.
       </Check>}
       {plan.can_start && plan.site_front !== null && <Check on={choices.start_page} change={(start_page) => void change({ ...choices, start_page })}>
-        {plan.home !== null || choices.start_page ? 'Use the start page of the import as the home page.' : 'Make the import the home page.'} {plan.site_front ? `“${plan.site_front}”` : 'The one you have'} stays, under another address.
+        {plan.home !== null || choices.start_page ? 'Use the start page of the import as the home page.' : 'Make the import the home page.'} {plan.site_front ? `“${plan.site_front}”` : 'The one you have'} moves to another address, or to the trash when nothing is on it.
       </Check>}
       <MenuChoice menu={plan.menu} on={choices.menu} change={(menu) => void change({ ...choices, menu })} />
     </section>
@@ -228,7 +228,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       <h2>Collections</h2>
       {plan.collections.map((c) => <Collection key={c.source} of={c} plan={plan} choices={choices} change={change} />)}
       {(listed.length > 0 || !layouts) && <Check on={layouts} change={(on) => void change({ ...choices, layouts: on })}>
-        Make a layout for the page of each entry{lists ? `, and lists of ${lists}` : layouts ? '' : ', and pages that list them'}. You can design them afterwards.
+        Make a layout for the page of each entry{lists ? `, and a list of ${lists}` : layouts ? '' : ', and pages that list them'}. You can design them afterwards.
       </Check>}
     </section>}
     {pages.counts.total > 0 && <section class="settings-section">
@@ -251,7 +251,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
         <More total={conflicts.total} shown={conflicts.list.length} />
       </Fold>}
     </section>}
-    {(files.total > 0 || files.unused > 0) && <section class="settings-section">
+    {(files.total > 0 || (files.unused > 0 && !known)) && <section class="settings-section">
       <h2>Pictures and files</h2>
       <p>{count(files.total, 'file')} {files.total === 1 ? 'goes' : 'go'} into your media library{files.download > 0 && `, ${files.download.toLocaleString()} of them from the web`}.
         {files.unused > 0 && ` ${count(files.unused, 'more file is', 'more files are')} in the old library, but nothing you import shows ${files.unused === 1 ? 'it' : 'them'}.`}</p>

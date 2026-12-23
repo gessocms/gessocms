@@ -49,11 +49,23 @@ export function moveIn(browser: Browser, bin: string) {
 
     // The list, a page, and an old address.
     const list = await seen('/posts/');
-    const titles = await visitor.getByRole('link').allInnerTexts();
+    const titles = await visitor.getByRole('heading', { level: 2 }).allInnerTexts();
+    const menu = await visitor.getByRole('banner').getByRole('link').allInnerTexts();
     const about = await seen('/workshop/');
     await seen('/2024/03/choosing-oak/');
     const old = new URL(visitor.url()).pathname;
     const remark = await editor.getByRole('heading', { name: /old-slider/ }).innerText();
+
+    // The address of the old site is suggested. With it there is a sitemap.
+    await editor.getByRole('button', { name: 'Save address' }).click();
+    await editor.getByRole('heading', { name: 'The public address is set' }).waitFor();
+    const sitemap = await seen('/sitemap.xml');
+
+    // The same export again: all of it is here.
+    await choose(editor, base, 'oak.xml', 'text/xml', Buffer.from(WORDPRESS));
+    const again = await editor.getByRole('alert').innerText();
+    await editor.goto(`${base}/editor/?tab=Import`);
+    await editor.getByRole('row', { name: /Imported/ }).getByRole('link').click();
 
     await editor.locator('main').getByRole('button', { name: 'Take this import back' }).click();
     await editor.getByRole('dialog').getByRole('button', { name: 'Take it back' }).click();
@@ -70,6 +82,6 @@ export function moveIn(browser: Browser, bin: string) {
     const front = await seen('/');
     await visitor.getByRole('link', { name: 'Who we are' }).click();
     const inside = await visitor.getByRole('heading', { level: 1 }).innerText();
-    return { found, before, list, titles, about, old, remark, after, front, inside };
+    return { found, before, list, titles, menu, sitemap, again, about, old, remark, after, front, inside };
   });
 }

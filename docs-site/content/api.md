@@ -548,12 +548,14 @@ An import is a job. It is read, waits in `review` for a decision, runs, and can 
 | `GET` | `/sites/{site}/imports` | `{ "imports" }`, newest first, at most 50. |
 | `POST` | `/sites/{site}/imports` | `multipart/form-data`: `file` (≤ 512 MiB), optional `site_url`. **201** with the job. **413** above the limit, **409** with ten open imports. |
 | `POST` | `/sites/{site}/imports/feed` | `{ "url", "site_url"? }`. **201**. |
-| `GET` | `/imports/{id}` | `state` (`reading`, `review`, `running`, `cancelled`, `failed`, `done`, `undoing`, `undone`), `is_undo`, `problem`, `can` with what may be done now, and `progress`: for each step `total`, `pending`, `done`, `reused`, `skipped`, `failed`, `undone`, `to_publish`, `published`. |
+| `GET` | `/imports/{id}` | `state` (`reading`, `review`, `running`, `cancelled`, `failed`, `done`, `undoing`, `undone`), `is_undo`, `problem`, `can` with what may be done now, `next` with what is left to do once it is done (`needs_address`, `drafts`, `needs_approval`, `planned`, `has_menu`), and `progress`: for each step `total`, `pending`, `done`, `reused`, `skipped`, `failed`, `undone`, `to_publish`, `published`. |
 | `GET` | `/imports/{id}/plan` | What it would make, with `choices`, samples, conflicts, old addresses and `notes`. **409** unless in `review`. |
 | `PUT` | `/imports/{id}/choices` | All `choices`, as the plan has them. Returns the new plan. |
 | `POST` | `/imports/{id}/run` | Starts it. |
 | `POST` | `/imports/{id}/cancel` | Stops it. What is made stays. |
 | `POST` | `/imports/{id}/resume` | `{ "skip_missing"? }`. Goes on. `true` leaves out files the old site does not give. |
+| `POST` | `/imports/{id}/files` | For an import that is done: asks once more for the files that failed. **409** when none did, or when the export is gone (30 days). |
+| `POST` | `/imports/{id}/publish` | Also needs `publish`. Puts online what was public at the old site and came in as drafts, with its dates. **409** with `requireApproval` on. |
 | `POST` | `/imports/{id}/undo` | Also needs `delete`. Deletes what it made. **409** `undo_blocked` with `total` and `blockers: [{ "reason": "edited"\|"added"\|"value"\|"refers", "kind", "id", "title", "trashed" }]` when people have worked with it. With `requireApproval` on it needs an owner's bypass when something of it is live. |
 | `GET` | `/imports/{id}/entries` | Everything it makes, 100 at a time: `step`, `outcome`, `detail=1` for entries with a remark, `after`. |
 | `GET` | `/imports/{id}/report` | What did not come along, once it is done. |

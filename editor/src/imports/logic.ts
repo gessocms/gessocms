@@ -117,7 +117,8 @@ export function staysBehind(plan: Plan, format: string | null): string[] {
     const lost = c.target === 'skip' ? [] : c.fields.filter((f) => f.target === 'skip' && f.filled);
     if (lost.length) out.push(`Fields of ${c.name} that go nowhere here: ${listOf(lost.map((f) => f.name))}.`);
   }
-  if (plan.files.unused) out.push(`${count(plan.files.unused, 'file')} of the old library that nothing shows.`);
+  // What is here already shows its files.
+  if (plan.files.unused && !plan.known) out.push(`${count(plan.files.unused, 'file')} of the old library that nothing shows.`);
   if (format === 'WordPress') out.push('The theme, plugins and their settings, and the accounts of writers and readers.');
   if (format === 'Ghost') out.push('The theme and its settings, members, newsletters and the accounts of writers.');
   return out;

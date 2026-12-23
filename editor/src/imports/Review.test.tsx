@@ -114,7 +114,7 @@ it('asks about what is here already, the menu and planned entries', async () => 
   await show();
   expect(box.textContent).toContain('21 entries and pages of this export came in with the import of');
   expect(box.textContent).toContain('3 comments by visitors');
-  expect(box.textContent).toContain('and lists of Posts at /blog/');
+  expect(box.textContent).toContain('and a list of Posts at /blog/');
   expect(box.textContent).toContain('makes room for what was public at the same address: /about/');
   expect(box.querySelector('.import-menu ul')!.textContent).toBe('About');
   expect(box.textContent).toContain('Shop leads nowhere on this site');

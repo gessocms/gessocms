@@ -42,7 +42,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
   if (files) {
     steps.push(<Row key="files" title={`${count(files, 'file is', 'files are')} missing`}
       action={job.can.fetch_again && <Button disabled={busy} onClick={() => void act(fetchAgain)}>Try again</Button>}>
-      {job.can.fetch_again ? 'The old site did not hand them out. Once it does, they go where they belong, and what you have changed since stays.'
+      {job.can.fetch_again ? `The old site did not hand ${files === 1 ? 'it' : 'them'} out. Once it does, ${files === 1 ? 'it goes where it belongs' : 'they go where they belong'}, and what you have changed since stays.`
         : 'The export is not on the server any more. Upload it again to bring in what is missing, or add the files in Media.'}
     </Row>);
   }
