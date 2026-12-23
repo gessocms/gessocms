@@ -51,7 +51,7 @@ The report starts with what is left to do, each with its button:
 
 - **The public address.** Without it there are no feeds, no sitemap and no previews of shared links. If the site takes the place of the old one, keep the address that is suggested.
 - **Missing files.** **Try again** asks the old site once more and puts the files where they belong. Text you have changed since stays as it is, and so does what is with somebody for review.
-- **Pages that nobody sees yet.** When entries are online but the page that lists them, or your start page, is still a draft, the report names that page. Look at it, then **Publish it**.
+- **Pages that nobody sees yet.** When entries are online but the page that lists them, or your start page, is still a draft, the report names that page. Look at it, then **Publish it**. If it leads on to other drafts, Gesso asks whether they go out with it.
 - **Drafts.** If you brought everything in as drafts, **Publish** puts online what was public at the old site, with its old dates. What was planned there goes online on its day. You can also publish entries one by one or many at a time from their list: they keep the date of the old site either way.
 - **Planned entries** are in the calendar.
 - **The menu** opens in **Navigation**.

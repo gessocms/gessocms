@@ -73,7 +73,7 @@
 .import-fields td:nth-child(2) { max-width: 260px; }
 .import-none { color: var(--muted); }
 
-.dashboard .import fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--space-2); }
+.dashboard .import fieldset:not(.named-drafts) { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--space-2); }
 .import-checks legend { padding: 0 0 var(--space-2); }
 .import-radios label { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; }
 .import-radios label:has(:checked) { border-color: var(--ink); }

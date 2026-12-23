@@ -559,7 +559,7 @@ An import is a job. It is read, waits in `review` for a decision, runs, and can 
 | `GET` | `/sites/{site}/imports` | `{ "imports" }`, newest first, at most 50. |
 | `POST` | `/sites/{site}/imports` | `multipart/form-data`: `file` (≤ 512 MiB), optional `site_url`. **201** with the job. **413** above the limit, **409** with ten open imports. |
 | `POST` | `/sites/{site}/imports/feed` | `{ "url", "site_url"? }`. **201**. |
-| `GET` | `/imports/{id}` | `state` (`reading`, `review`, `running`, `cancelled`, `failed`, `done`, `undoing`, `undone`), `is_undo`, `problem`, `can` with what may be done now, `next` with what is left to do once it is done (`needs_address`, `drafts`, `needs_approval`, `planned`, `has_menu`), and `progress`: for each step `total`, `pending`, `done`, `reused`, `skipped`, `failed`, `undone`, `to_publish`, `published`. |
+| `GET` | `/imports/{id}` | `state` (`reading`, `review`, `running`, `cancelled`, `failed`, `done`, `undoing`, `undone`), `is_undo`, `problem`, `can` with what may be done now, `next` with what is left to do once it is done (`needs_address`, `drafts`, `needs_approval`, `planned`, `has_menu`, and `hidden`: `[{ "id", "title", "path" }]`, drafts of pages without which visitors do not find what is online now), and `progress`: for each step `total`, `pending`, `done`, `reused`, `skipped`, `failed`, `undone`, `to_publish`, `published`. |
 | `GET` | `/imports/{id}/plan` | What it would make, with `choices`, samples, conflicts, old addresses and `notes`. **409** unless in `review`. |
 | `PUT` | `/imports/{id}/choices` | All `choices`, as the plan has them. Returns the new plan. |
 | `POST` | `/imports/{id}/run` | Starts it. |

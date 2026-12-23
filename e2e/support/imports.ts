@@ -122,7 +122,7 @@ export function moveSheet(browser: Browser, bin: string) {
     await run(editor);
     const own = await status('/furniture/oak-stool/');
 
-    // The list of the posts is a draft of the starter: the report says so, and publishes it.
+    // The list of the posts is a draft of the starter: the report says so, and publishes it with the front page.
     await choose(editor, base, 'stools.csv', 'text/csv', csv);
     await editor.getByLabel('Where Stools go').selectOption({ label: 'Add to Posts' });
     await editor.getByLabel(/entries of Stools were public/).check();
@@ -132,9 +132,12 @@ export function moveSheet(browser: Browser, bin: string) {
     const before = await status('/blog/');
     const step = editor.getByRole('listitem').filter({ hasText: 'Publish the page /blog/' });
     await step.getByRole('button', { name: 'Publish it' }).click();
+    const ask = editor.getByRole('dialog', { name: 'Publish the page /blog/?' });
+    const together = await ask.getByRole('group', { name: 'Publish these too' }).locator('label').allInnerTexts();
+    await ask.getByRole('button', { name: /^Publish all/ }).click();
     await step.waitFor({ state: 'detached' });
     const after = await status('/blog/');
     const shown = await visitor.getByText('Oak stool').count();
-    return { date, own, before, after, shown };
+    return { date, own, before, together, after, shown };
   });
 }

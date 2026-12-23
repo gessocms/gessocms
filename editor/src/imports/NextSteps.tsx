@@ -20,7 +20,7 @@ const named = ({ path }: Hidden) => (path ? `the page /${path}/` : 'the start pa
 /** The page leads on to other drafts, so they can go out in the same step. */
 function Together({ page, drafts, publish, close }: { page: Hidden; drafts: NamedDraft[]; publish: (also: string[]) => void; close: () => void }) {
   const [also, choose] = useState<ReadonlySet<string>>(() => chosenAtFirst(drafts));
-  return <Dialog title={`Publish ${named(page)}?`} onDismiss={close}>
+  return <Dialog title={`Publish ${named(page)}?`} class="import-dialog" onDismiss={close}>
     <AlsoDrafts drafts={drafts} chosen={also} choose={choose} />
     <div class="confirm-actions">
       <Button onClick={close}>Cancel</Button>
