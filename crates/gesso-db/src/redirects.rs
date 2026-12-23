@@ -168,6 +168,63 @@ pub async fn claim_in(
     Ok(())
 }
 
+/// [`claim_in`] for every live item of a collection, with their addresses
+/// below `route`.
+pub(crate) async fn claim_items_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    collection_id: &str,
+    route: &str,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM redirects WHERE site_id = ? AND source IN
+             (SELECT ? || '/' || published_slug FROM items
+              WHERE collection_id = ? AND published_at IS NOT NULL)",
+    )
+    .bind(site_id)
+    .bind(route)
+    .bind(collection_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// [`add_in`] for every live item of a collection, from its address below
+/// `route`.
+pub(crate) async fn add_items_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    collection_id: &str,
+    route: &str,
+) -> Result<(), DbError> {
+    let live: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, published_slug FROM items WHERE collection_id = ? AND published_at IS NOT NULL",
+    )
+    .bind(collection_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let now = now_ms();
+    for part in live.chunks(500) {
+        let rows = part
+            .iter()
+            .map(|(id, slug)| [new_id(), format!("{route}/{slug}"), id.clone()]);
+        let rows: Vec<[String; 3]> = rows.collect();
+        sqlx::query(
+            "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
+             SELECT value ->> 0, ?1, value ->> 1, 'item', value ->> 2, ?2 FROM json_each(?3) WHERE 1
+             ON CONFLICT(site_id, source) DO UPDATE SET target_kind = excluded.target_kind,
+                 target_id = excluded.target_id, to_path = NULL, created_at = excluded.created_at",
+        )
+        .bind(site_id)
+        .bind(now)
+        .bind(serde_json::to_string(&rows)?)
+        .execute(&mut *conn)
+        .await
+        .map_err(map_db_err)?;
+    }
+    Ok(())
+}
+
 /// Take away the redirect from `source`, if it still leads to `target_id`.
 pub async fn delete_in(
     conn: &mut SqliteConnection,

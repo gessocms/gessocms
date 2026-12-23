@@ -824,16 +824,17 @@ pub async fn order_in(
         None => 0,
     };
     order.splice(at..at, ids.iter().map(String::as_str));
-    for (i, id) in order.iter().enumerate() {
-        let position = i as i64 + 1;
-        if positions[id] != position {
-            sqlx::query("UPDATE items SET position = ? WHERE id = ?")
-                .bind(position)
-                .bind(id)
-                .execute(&mut *conn)
-                .await?;
-        }
-    }
+    let moved = (1i64..)
+        .zip(&order)
+        .filter(|(at, id)| positions[**id] != *at);
+    let moved: Vec<(&str, i64)> = moved.map(|(at, id)| (*id, at)).collect();
+    sqlx::query(
+        "UPDATE items SET position = v.value ->> 1 FROM json_each(?) v
+         WHERE items.id = v.value ->> 0",
+    )
+    .bind(serde_json::to_string(&moved)?)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 

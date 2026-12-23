@@ -973,6 +973,7 @@ async fn a_change_to_many_items_lets_others_write_in_between() {
     let bulk = format!("{path}/bulk");
     let all = json!({ "action": "publish", "ids": ids });
     let (done, most) = tokio::join!(owner.post(&bulk, all), others);
-    eprintln!("MOST {most}"); assert_eq!(done.expect(200).json()["done"], 200);
+    eprintln!("MOST {most}");
+    assert_eq!(done.expect(200).json()["done"], 200);
     assert!(most < 150, "{most} items went ahead of one person");
 }
