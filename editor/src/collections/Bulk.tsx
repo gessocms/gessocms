@@ -72,8 +72,10 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
   const field = collection.fields.find((f) => f.key === key);
   const danger = action === 'trash' || action === 'delete';
 
+  // The same ones that the question was about.
+  const known = useRef<string[] | null>(null);
   const idsOf = async (signal: AbortSignal) =>
-    selection.all ? (await source.idsOf(0, Infinity, signal)).filter((id) => !selection.ids.has(id)) : [...selection.ids];
+    (known.current ??= selection.all ? (await source.idsOf(0, Infinity, signal)).filter((id) => !selection.ids.has(id)) : [...selection.ids]);
   // Whoever publishes many posts hears of their drafts like whoever publishes one.
   useEffect(() => {
     if (action !== 'publish') return;

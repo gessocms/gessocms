@@ -65,6 +65,16 @@ describe('publish button', () => {
     });
   });
 
+  it('sends the drafts that go out in the same step', async () => {
+    const post = vi.fn(async () => json({ id: 'p', publishedAt: 42 }));
+    const also = ['blog', 'ada'];
+    await runPublish({
+      allowed: true, action: 'publish', page: { id: 'p' }, flush: async () => {}, sticky: () => null, cookie: '', post, also,
+      setPublished: () => {}, revision: () => 3,
+    });
+    expect(JSON.parse((post.mock.calls as unknown as [string, RequestInit][])[0][1].body as string)).toEqual({ revision: 3, with: also });
+  });
+
   const stale = (you: boolean) =>
     json(
       { error: 'conflict', message: 'Ana changed this page.', by: { name: 'Ana', you }, revision: 9, page: { id: 'p' } },

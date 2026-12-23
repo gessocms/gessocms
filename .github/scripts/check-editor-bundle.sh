@@ -84,20 +84,21 @@ declare -A ON_DEMAND=(
   # saving, about 30 KB), which a browser loads once.
   # The content workspace, one entry a screen: the collections and the way to a new one,
   ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-17920}"
-  # the list with its search, filters, columns, views and changes of many items,
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-46080}"
+  # the list with its search, filters, columns, views and changes of many items, and the
+  # drafts that many posts need when they go out together (also in itemPanels and review),
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-48640}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
-  # date, saving, comments and who is here,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-54272}"
+  # date, saving, comments and who is here, with the schedule beside Publish,
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-54784}"
   # its history, what to look at before publishing, schedule and review when their button is pressed,
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-33280}"
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-35840}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-43520}"
   # Search and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-11776}"
-  # Lists collections beside pages, with drafts of both.
-  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-7168}"
+  # Lists collections beside pages, with drafts of both and where everything stands.
+  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-7680}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
@@ -110,8 +111,9 @@ declare -A ON_DEMAND=(
   # time zone, the question for the public address and the approval a change may
   # need. Its approval part also serves items. Lists what is wrong with a page,
   # what only the server knows included, brings back a time that an edit stopped, and
-  # says which dead links are in the menu. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-15360}"
+  # says which dead links are in the menu. Offers the drafts that the page shows or
+  # links to. Loaded only when reviewing a page.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-17920}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
