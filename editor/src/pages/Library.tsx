@@ -153,6 +153,7 @@ const icons: Record<string, string> = {
   Themes: 'M12 3a9 9 0 1 0 0 18c4 0-2-6 4-6h1c7 0 4-12-5-12z M7 11h1 M10 7h1 M15 8h1',
   Navigation: 'M9 3h6v5H9z M2 16h6v5H2z M16 16h6v5h-6z M12 8v4 M5 16v-4h14v4',
   Forms: 'M5 4h14v17H5z M8 8h8 M8 12h8 M8 16h4',
+  Import: 'M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4',
   Overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   Pages: 'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h6',
   Calendar: 'M4 6h16v15H4z M4 10h16 M8 3v5 M16 3v5 M8 14h2 M13 14h3 M8 17h2',
@@ -182,7 +183,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const team = can('manageTeam');
   const writer = can('edit');
   const groups = {
-    Content: ['Pages', ...(site.id ? ['Collections', 'Calendar'] : []), 'Media', ...(site.id ? ['Forms'] : [])],
+    Content: ['Pages', ...(site.id ? ['Collections', 'Calendar'] : []), 'Media', ...(site.id ? ['Forms'] : []),
+      ...(site.id && writer && can('manageSchema') ? ['Import'] : [])],
     ...(site.id ? { Appearance: ['Themes', 'Components', 'Navigation'] } : {}),
     Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations'] : []), ...(writer ? ['AI settings'] : [])],
     Workspace: [...(team ? ['Team'] : []), 'Activity'],

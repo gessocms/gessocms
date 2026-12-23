@@ -3,6 +3,7 @@
 // `assets/media.js` entry, never the initial bundle.
 
 import { RequestError } from '../api/request';
+import { sendForm, type Upload } from '../api/upload';
 import { isMediaKind, KINDS, type MediaKind } from './formats';
 
 export type { MediaKind } from './formats';
@@ -213,30 +214,9 @@ export async function getMedia(id: string, signal?: AbortSignal, get: Fetch = fe
   return data;
 }
 
-export interface Upload {
-  signal?: AbortSignal;
-  /** How much has left this computer, from 0 to 1. */
-  onProgress?: (part: number) => void;
-}
-
 type Send = (body: FormData, headers: Record<string, string>, upload: Upload) => Promise<Response>;
 
-/** fetch() does not say how far an upload is. */
-const send: Send = (body, headers, { signal, onProgress }) =>
-  new Promise((resolve, reject) => {
-    const aborted = () => reject(new DOMException('Cancelled', 'AbortError'));
-    if (signal?.aborted) return aborted();
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/editor/media');
-    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
-    xhr.upload.onprogress = (event) => event.lengthComputable && onProgress?.(event.loaded / event.total);
-    // A status outside this range is no answer that a Response can hold.
-    xhr.onload = () => resolve(new Response(xhr.status === 204 ? null : xhr.responseText, { status: Math.max(200, xhr.status) }));
-    xhr.onerror = () => reject(new Error('The connection was lost. Check it and try again.'));
-    xhr.onabort = aborted;
-    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
-    xhr.send(body);
-  });
+const send: Send = (body, headers, upload) => sendForm('/media', body, headers, upload);
 
 export async function uploadMedia(
   file: File,

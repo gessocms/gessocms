@@ -5,9 +5,9 @@ import { postCreate } from './api';
 import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
 import { tabOf, tabUrl } from './settingsTabs';
-import { onBack } from '../ui/back';
+import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
-import { mayLeave, useUnsaved } from '../ui/unsaved';
+import { useUnsaved } from '../ui/unsaved';
 
 /** The files in `templates/`, in the order people choose from. */
 export const starters = [
@@ -46,7 +46,7 @@ function FirstSite() {
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();
   const unsaved = useUnsaved(!!name.trim());
-  const create = async (e: Event) => {
+  const create = async (e: Event, moving = false) => {
     e.preventDefault();
     if (busy) return;
     const invalid = titleError(name);
@@ -54,9 +54,9 @@ function FirstSite() {
     setBusy(true);
     errors.clear();
     try {
-      const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, selected);
+      const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected);
       unsaved.done();
-      location.assign('?page=' + encodeURIComponent(page.id));
+      location.assign(moving ? tabUrl('Import') : '?page=' + encodeURIComponent(page.id));
     } catch (err) {
       errors.fail(err);
       setBusy(false);
@@ -65,7 +65,10 @@ function FirstSite() {
   return (
     <form onSubmit={create}>
       <h1>Create your first site</h1>
-      <p>Start with a draft. You decide when to publish.</p>
+      <p>
+        Start with a draft. You decide when to publish. Coming from WordPress or another system? Give your site a name and{' '}
+        <button type="button" class="link" disabled={busy} onClick={(e) => void create(e, true)}>import your content</button>.
+      </p>
       <label class="site-name">Site name
         <input required disabled={busy} value={name} placeholder="e.g. North Studio" onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
         {errors.note('title')}
@@ -102,13 +105,11 @@ export function Dashboard() {
   current.current = tab;
   // One function for good: panels reload their data when it changes.
   const select = useCallback((next: string) => {
-    if (next === current.current) return true;
-    if (!mayLeave()) return false;
-    history.pushState(null, '', tabUrl(next));
-    setTab(next);
-    return true;
+    // Collections and Import have screens of their own behind the first one.
+    if (next === current.current && (!['Collections', 'Import'].includes(next) || location.search === tabUrl(next))) return true;
+    return go(tabUrl(next));
   }, []);
-  useEffect(() => onBack(() => setTab(tabOf(location.search))), []);
+  useEffect(() => onRoute(() => setTab(tabOf(location.search))), []);
   useEffect(() => { document.title = tab + ' · gesso.'; }, [tab]);
   const [name, setName] = useState('');
   const [collapsed, collapse] = useState(false);

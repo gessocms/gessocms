@@ -43,6 +43,7 @@ pub(super) fn view(
         "pages": pages(&plan.pages),
         "lists": plan.lists,
         "home": plan.home,
+        "can_start": plan.can_start,
         "front": plan.front,
         // Title of the start page the site has.
         "site_front": front,

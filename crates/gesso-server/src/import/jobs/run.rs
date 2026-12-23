@@ -14,7 +14,7 @@ use crate::http::AppState;
 use crate::import::migrate::{
     self, Action, BundleItem, BundlePage, Choices, CollectionKind, CollectionTarget, Download,
     FetchError, FetchOptions, FieldKind, FieldSpec, FieldTarget, ImportBundle, ImportPlan, Limits,
-    ListPlace, MediaSource, Publish, SiteSnapshot, Stored, EXCERPT, IMAGE, TITLE,
+    ListPlace, MaxFile, MediaSource, Publish, SiteSnapshot, Stored, EXCERPT, IMAGE, TITLE,
 };
 use crate::media::{self, MediaError};
 use crate::webhooks::{self, Event};
@@ -491,9 +491,15 @@ impl<'a> Run<'a> {
             });
             hosts.insert(host);
         }
+        let config = &self.state.config;
         FetchOptions {
             hosts,
-            allow_loopback: self.state.config.import_test_allow_loopback,
+            allow_loopback: config.import_test_allow_loopback,
+            max_file: MaxFile {
+                image: config.media_max_bytes as u64,
+                document: config.media_max_document_bytes as u64,
+                av: config.media_max_av_bytes as u64,
+            },
             max_total: MAX_FILES.saturating_sub(self.bytes),
             ..FetchOptions::default()
         }

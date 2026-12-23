@@ -10,8 +10,8 @@ import {
   toPicked,
   uploadMedia,
   type MediaItem,
-  type Upload,
 } from './api';
+import type { Upload } from '../api/upload';
 import { accepts, formatsOf, kindOfFile, lengthOf, sizeOf } from './formats';
 
 const H = 'a'.repeat(64);

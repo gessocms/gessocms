@@ -30,6 +30,7 @@ const ENTRIES = {
   extensions: 'src/pages/Extensions.tsx',
   appearance: 'src/pages/Appearance.tsx',
   forms: 'src/pages/Forms.tsx',
+  imports: 'src/imports/Imports.tsx',
   webhooks: 'src/pages/Webhooks.tsx',
   mail: 'src/pages/Mail.tsx',
   audit: 'src/pages/Audit.tsx',

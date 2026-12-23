@@ -108,11 +108,11 @@ export function toggled(list: string[], value: string, on: boolean): string[] {
 
 const KINDS: Record<string, string> = {
   text: 'Short text',
-  long_text: 'Long text',
-  rich_text: 'Formatted text',
+  longtext: 'Long text',
+  richtext: 'Formatted text',
   number: 'Number',
   date: 'Date',
-  date_time: 'Date and time',
+  datetime: 'Date and time',
   bool: 'Yes or no',
   select: 'Choice',
   image: 'Picture',
@@ -122,7 +122,7 @@ const KINDS: Record<string, string> = {
   email: 'E-mail address',
   color: 'Color',
   ref: 'Another entry',
-  multi_ref: 'Other entries',
+  multiref: 'Other entries',
   json: 'Data',
 };
 export const kindOf = (kind: string) => KINDS[kind] ?? kind;
@@ -152,7 +152,7 @@ export function results(job: Pick<Job, 'progress'>): string[] {
     if (!p?.total) return;
     const extra = [
       p.published && `${p.published.toLocaleString()} online`,
-      p.reused && `${p.reused.toLocaleString()} were here already`,
+      p.reused && `${p.reused.toLocaleString()} here already`,
       p.skipped && `${p.skipped.toLocaleString()} left out`,
       p.failed && `${p.failed.toLocaleString()} failed`,
     ].filter((part): part is string => !!part);

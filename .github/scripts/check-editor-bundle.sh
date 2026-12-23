@@ -91,6 +91,8 @@ declare -A ON_DEMAND=(
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer.
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-11264}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
+  # Imports: choosing a file, the plan with its choices, progress, and the report.
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-19456}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
@@ -103,7 +105,8 @@ declare -A ON_DEMAND=(
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
   # Includes the pages chunk (see pages.js).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-13824}"
+  # The first screen also leads to an import, for people who move a site.
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14336}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"

@@ -318,3 +318,4 @@
 @media (max-width: 560px) {
   .inbox-list li { flex-wrap: wrap; gap: 8px; }
 }
+.dashboard main .link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }

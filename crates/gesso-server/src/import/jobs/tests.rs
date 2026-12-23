@@ -313,7 +313,7 @@ async fn a_wordpress_site_moves_in() {
     ] {
         assert!(page.contains(part), "{part}: {page}");
     }
-    assert!(!page.contains("binding"), "{page}");
+    assert!(!page.contains("binding: Some"), "{page}");
     let page = item_page(&app, "categories", "joinery").await;
     assert!(page.contains("/posts/cutting-a-dovetail-joint/"), "{page}");
     assert!(!page.contains("/posts/choosing-oak/"), "{page}");

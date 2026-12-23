@@ -1,4 +1,5 @@
 import { request, RequestError } from '../api/request';
+import { csrfFromCookie } from '../api/csrf';
 import { sendForm, type Upload } from '../api/upload';
 import { isRecord } from '../state/guards';
 
@@ -91,6 +92,8 @@ export interface Plan {
   pages: { counts: Totals; list: Sample[] };
   /** Path of a new start page with the newest posts. */
   home: string | null;
+  /** Whether it has a start page for this site, or could make one. */
+  can_start: boolean;
   front: boolean;
   /** Title of the start page the site has. */
   site_front: string | null;
@@ -128,6 +131,8 @@ export interface Entry {
   live: boolean;
   detail: string | null;
   id: string | null;
+  /** Collection on this site, for an entry of one. */
+  collection_id: string | null;
 }
 
 export interface Blocker { reason: 'edited' | 'added' | 'value' | 'refers'; kind: string; id: string; title: string; trashed: boolean }
@@ -147,7 +152,7 @@ export async function startFile(site: string, file: File, address: string, uploa
   const body = new FormData();
   if (address.trim()) body.set('site_url', address.trim());
   body.set('file', file, file.name);
-  const res = await sendForm(ofSite(site), body, upload);
+  const res = await sendForm(ofSite(site), body, { 'x-csrf-token': csrfFromCookie(document.cookie) }, upload);
   const answer: unknown = await res.json().catch(() => null);
   if (res.ok && isRecord(answer) && typeof answer.id === 'string') return answer as unknown as Job;
   const text = (key: string) => (isRecord(answer) && typeof answer[key] === 'string' ? answer[key] : '');
@@ -163,8 +168,27 @@ export const runJob = (id: string) => request<Job>(of(id) + '/run', { method: 'P
 export const cancelJob = (id: string) => request<Job>(of(id) + '/cancel', { method: 'POST' });
 export const resumeJob = (id: string, skip_missing = false) =>
   request<Job>(of(id) + '/resume', { method: 'POST', body: { skip_missing } });
-export const undoJob = (id: string, headers?: Record<string, string>) =>
-  request<Job>(of(id) + '/undo', { method: 'POST', headers });
+
+/** People have worked with what the import made, so it stays. */
+export class UndoBlocked extends Error {
+  constructor(message: string, readonly total: number, readonly blockers: Blocker[]) {
+    super(message);
+  }
+}
+
+export async function undoJob(id: string, headers?: Record<string, string>): Promise<Job> {
+  const res = await fetch('/api/editor' + of(id) + '/undo', {
+    method: 'POST',
+    headers: { 'x-csrf-token': csrfFromCookie(document.cookie), ...headers },
+  });
+  const answer: unknown = await res.json().catch(() => null);
+  if (res.ok) return answer as Job;
+  const text = (key: string) => (isRecord(answer) && typeof answer[key] === 'string' ? answer[key] : '');
+  if (isRecord(answer) && answer.error === 'undo_blocked') {
+    throw new UndoBlocked(text('message'), Number(answer.total), answer.blockers as Blocker[]);
+  }
+  throw new RequestError(text('message') || 'This did not work. Please try again.', res.status, text('error'));
+}
 export const deleteJob = (id: string) => request<void>(of(id), { method: 'DELETE' });
 
 export const getReport = (id: string, signal?: AbortSignal) => request<Report>(of(id) + '/report', { signal });

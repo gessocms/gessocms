@@ -144,6 +144,8 @@ pub struct ImportPlan {
     /// Path of a new start page with the newest posts, when the export has
     /// none of its own.
     pub home: Option<String>,
+    /// Whether the import has a start page, or could make one.
+    pub can_start: bool,
     /// Whether that page, or the start page of the export, takes the place of
     /// the one the site has.
     pub front: bool,
@@ -520,6 +522,7 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
     let home = (can_have_home && has_room).then(|| addresses.claim("", None, &BTreeSet::new()).0);
     let start = own.map(|p| &p.path).or(home.as_ref());
     let front = choices.start_page && start.is_some_and(|path| !path.is_empty());
+    let can_start = own.is_some() || can_have_home;
     let collections: Vec<CollectionPlan> = bundle
         .collections
         .iter()
@@ -550,6 +553,7 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
         pages,
         lists,
         home,
+        can_start,
         front,
         layouts: choices.layouts,
         conflicts,
