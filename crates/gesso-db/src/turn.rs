@@ -62,7 +62,13 @@ fn line_of(pool: &SqlitePool) -> Arc<Line> {
 /// Turns that followed each other without a pause.
 struct Stretch {
     since: Instant,
+    /// How much of that time somebody was writing.
+    busy: Duration,
+    /// When the last turn began, and when it was over.
+    began: Instant,
     last: Instant,
+    /// When we last looked whether somebody else is there.
+    looked: Instant,
 }
 
 impl Stretch {
@@ -70,25 +76,40 @@ impl Stretch {
         let now = Instant::now();
         Self {
             since: now,
+            busy: Duration::ZERO,
+            began: now,
             last: now,
+            looked: now,
         }
+    }
+
+    fn restart(&mut self) {
+        self.since = Instant::now();
+        self.busy = Duration::ZERO;
     }
 
     /// Whoever asks SQLite for the lock without a turn needs a moment in which
     /// nobody has it.
     async fn pause(&mut self, pool: &SqlitePool) {
         let now = Instant::now();
-        if now.duration_since(self.last) >= PAUSE {
-            self.since = now;
-            return;
-        }
         let long = now.duration_since(self.since);
+        if now.duration_since(self.last) >= PAUSE {
+            return self.restart();
+        }
         if long < STRETCH {
             return;
         }
-        if long >= LONG_STRETCH || is_shared(pool).await {
+        // With gaps in between, one of the times they ask is a good one.
+        if self.busy < long * 3 / 4 {
+            return self.restart();
+        }
+        let look = now.duration_since(self.looked) >= PAUSE;
+        if look {
+            self.looked = now;
+        }
+        if long >= LONG_STRETCH || (look && is_shared(pool).await) {
             tokio::time::sleep(PAUSE).await;
-            self.since = Instant::now();
+            self.restart();
         }
     }
 }
@@ -110,7 +131,10 @@ struct Place(OwnedMutexGuard<Stretch>);
 
 impl Drop for Place {
     fn drop(&mut self) {
-        self.0.last = Instant::now();
+        let now = Instant::now();
+        let long = now.duration_since(self.0.began);
+        self.0.busy += long;
+        self.0.last = now;
     }
 }
 
@@ -154,6 +178,7 @@ async fn take_within(pool: &SqlitePool, patience: Duration) -> Result<Turn, DbEr
     if has_more {
         place.0.pause(pool).await;
     }
+    place.0.began = Instant::now();
     let conn = match tokio::time::timeout(ROOM, pool.acquire()).await {
         Ok(conn) => conn?,
         Err(_) if has_more => spare(pool).await?,
@@ -360,6 +385,24 @@ mod tests {
         }
         // Three pieces of 20 ms are ahead at most, and one pause.
         assert!(longest < Duration::from_secs(1), "waited {longest:?}");
+    }
+
+    /// One client that saves again and again leaves gaps, so it need not stop
+    /// for somebody who only reads.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn nobody_waits_while_the_others_only_write_now_and_then() {
+        let db = Db::new().await;
+        let _reader = db.pool.acquire().await.unwrap();
+        let (start, mut saves) = (Instant::now(), 0);
+        let mut slow = 0;
+        while start.elapsed() < Duration::from_millis(4500) {
+            let asked = Instant::now();
+            drop(begin_immediate(&db.pool).await.unwrap());
+            slow += u32::from(asked.elapsed() >= Duration::from_millis(50));
+            saves += 1;
+            tokio::time::sleep(Duration::from_millis(3)).await;
+        }
+        assert!(saves > 100 && slow < 2, "{slow} of {saves} were slow");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
