@@ -15,6 +15,7 @@ test('a blog goes from its starter to readers', { timeout: 120_000 }, async ({ a
   if (!browser) throw new Error('no live browser');
   const blog = await readBlog(browser, BIN);
   expect(blog.before).toBe(404);
+  expect(blog.samples).toBe(3);
   expect(blog.previewed.slice(0, 3)).toEqual([
     'How to stop a chair from wobbling',
     'The list on the fridge',
