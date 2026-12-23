@@ -84,10 +84,10 @@ export function firstPost(browser: Browser, bin: string) {
     await saved(editor);
 
     await button(editor, 'Publish').click();
-    // The writer, the page that lists the posts and the front page are drafts. They go out with it.
-    // The other pages of the menu are offered.
+    // The writer, the page that lists the posts, the front page and what that links to are drafts.
+    // They go out with it.
     const ask = editor.getByRole('dialog', { name: 'Publish this post?' });
-    const all = button(editor, 'Publish all 4');
+    const all = button(editor, 'Publish all 6');
     await all.waitFor();
     const offered = await ask.getByRole('group', { name: 'Publish these too' }).locator('label').all();
     const together = await Promise.all(
@@ -298,9 +298,9 @@ export function picturesAndDate(browser: Browser, bin: string) {
     sent = save();
     await date.fill('2019-05-04T09:30');
     await sent;
-    // The list and the front page go out with the first of them. Later ones ask nothing.
+    // The list, the front page and what that links to go out with the first of them. Later ones ask nothing.
     await button(editor, 'Publish').click();
-    await button(editor, 'Publish all 3').click();
+    await button(editor, 'Publish all 5').click();
     await notice(editor, '“Oak chair” is published');
     const next = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data: { name: 'Ash stool', price: 90 } });
     await open(editor, base, next.id);

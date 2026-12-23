@@ -27,9 +27,13 @@ A collection with an **address** gives every published item a page: a post of a 
 
 A list on a page or template can be split over several pages. The first keeps the address of the page, the next are `/blog/page/2/` and so on, with links between them that work with a keyboard and a screen reader. On a template, a filter with the current item makes pages such as "all posts by this author".
 
-When you publish an item, Gesso renders its page and everything that shows it: lists, pages of items that refer to it, feeds and the sitemap. Unpublishing takes all of that away again. The sample items of a new site stay offline until you publish something.
+When you publish an item, Gesso renders its page and everything that shows it: lists, pages of items that refer to it, feeds and the sitemap. Unpublishing takes all of that away again. The sample items of a new site are drafts: they stay offline until you publish them, or a page that lists them.
+
+A site can have thousands of long articles. Beyond 16 MB, their text waits in a temporary file next to the public directory while the site is updated, so memory use does not grow with what you have written.
 
 ## Check before you publish
+
+Visitors only see what is published. When a list on the page would be empty, a link would lead nowhere, or the site has no front page yet, the drafts that are missing are named under **Publish these too**. Those with a tick go out in the same step, and nothing goes out that is not named there.
 
 The checklist looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **Preview the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
 

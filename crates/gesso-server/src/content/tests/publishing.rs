@@ -1,6 +1,7 @@
 //! What goes live together, when, and what stays findable.
 
 use super::{each, id, Desk};
+use crate::testkit::SITE;
 use serde_json::{json, Value};
 
 /// "Posts" at `/blog/` that name "Tags", with a design and a page for the list.
@@ -162,4 +163,49 @@ async fn an_item_that_was_public_keeps_its_address_and_its_day() {
         gesso_db::redirects::resolve(&desk.app.pool, crate::testkit::SITE, "blog/fish-stock").await;
     assert_eq!(to.unwrap().as_deref(), Some("blog/quick-stock"));
     assert_eq!(desk.item(&id(&post)).await["first_published_at"], first);
+}
+
+#[tokio::test]
+async fn what_the_front_page_leads_to_is_offered_with_the_first_item() {
+    let desk = Desk::new().await;
+    let (posts, _) = blog(&desk).await;
+    let page = async |slug: &str, children: Value| {
+        let tree = json!({ "id": "root", "kind": "page", "children": children });
+        let new = json!({ "title": format!("At {slug}"), "slug": slug, "site_id": SITE });
+        let made = desk.owner.post("/pages", new).await.expect(201).json();
+        sqlx::query("UPDATE pages SET tree_json = ? WHERE id = ?")
+            .bind(tree.to_string())
+            .bind(id(&made))
+            .execute(&desk.app.state.pool)
+            .await
+            .unwrap();
+        id(&made)
+    };
+    let text = "<p>Read <a href=\"/more/\">more</a>.</p>";
+    let button =
+        json!({ "id": "b", "kind": "button", "style": { "label": "Guide", "href": "/docs" } });
+    let link = json!({ "id": "t", "kind": "rich-text", "text": text });
+    let home = page("", json!([button])).await;
+    let docs = page("docs", json!([link])).await;
+    let more = page("more", json!([])).await;
+    page("alone", json!([])).await;
+
+    let post = id(&desk.draft(&posts, json!({ "title": "Bread" })).await);
+    let checks = desk.owner.get(&format!("/items/{post}/checks")).await;
+    let single = checks.expect(200).json()["drafts"].clone();
+    let path = format!("/collections/{posts}/items/drafts");
+    let many = desk.owner.post(&path, json!({ "ids": [post] })).await;
+    let many = many.expect(200).json()["drafts"].clone();
+    for drafts in [single, many] {
+        let mut found: Vec<String> = Vec::new();
+        for draft in drafts.as_array().unwrap() {
+            assert_eq!(draft["suggested"], true, "{draft}");
+            found.push(id(draft));
+        }
+        assert_eq!(
+            found[1..],
+            [home.clone(), docs.clone(), more.clone()],
+            "{drafts}"
+        );
+    }
 }

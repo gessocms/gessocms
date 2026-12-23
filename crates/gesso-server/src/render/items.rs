@@ -330,6 +330,16 @@ fn media_in(
     }
 }
 
+/// The addresses that `tree` links to, and the rich text in it.
+pub(crate) fn hrefs(tree: &Value) -> (Vec<String>, Vec<String>) {
+    let (mut hrefs, mut texts) = (Vec::new(), Vec::new());
+    walk(tree, 0, &mut |n| {
+        hrefs.extend(super::attr_str(n, "href").map(str::to_owned));
+        texts.extend(super::text_of(n).filter(|_| is_rich(n)).map(str::to_owned));
+    });
+    (hrefs, texts)
+}
+
 /// The address of every library file `tree` shows or links to, those in rich
 /// text included.
 pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {

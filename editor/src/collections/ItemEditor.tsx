@@ -306,7 +306,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const clean = doc.state === 'published' && queue.idle;
   const schedules = !item.gone && publisher && ready && !clean;
   const main = item.gone ? null
-    : publisher && ready ? { label: busy ? (panel?.what === 'confirm' ? 'Publishing…' : 'Checking…') : clean ? 'Published' : doc.live ? 'Publish changes' : 'Publish', run: () => void publish(), off: busy || clean }
+    : publisher && ready ? { label: busy ? (panel?.what === 'confirm' ? 'Publishing…' : 'Checking…') : clean ? 'Published' : doc.live ? 'Publish changes' : 'Publish', run: () => void publish(), off: clean }
     : deciding ? { label: 'Review', run: () => show({ what: 'publish' }), off: false }
     : approval?.can_submit && !clean ? { label: 'Send for review', run: () => void send(), off: busy }
     : approval && approval.status !== 'unenrolled' && !clean ? { label: REVIEWS[approval.status as keyof typeof REVIEWS] ?? 'Review', run: () => show({ what: 'publish' }), off: false }
@@ -386,9 +386,10 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             </Menu>
           )}
           <span class="publish-split">
-            {main && <Button variant="primary" disabled={main.off} onClick={main.run}>{main.label}</Button>}
+            {/* Not disabled while it works, or the focus would have no way back from the dialog. */}
+            {main && <Button variant="primary" disabled={main.off} aria-disabled={busy || undefined} onClick={main.run}>{main.label}</Button>}
             {schedules && (
-              <Menu variant="primary" aria-label="More ways to publish" title="More ways to publish" disabled={busy} label={<Icon path={EXPAND} />}>
+              <Menu variant="primary" aria-label="More ways to publish" title="More ways to publish" label={<Icon path={EXPAND} />}>
                 <button type="button" onClick={() => void publish(undefined, true)}><Icon path={CALENDAR} /> {plan?.status === 'pending' ? 'Change the time…' : 'Schedule…'}</button>
               </Menu>
             )}
@@ -406,13 +407,13 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       {plan?.status === 'pending' && (
         <p class="item-note"><Icon path={CALENDAR} /> <span>Goes live {momentText(plan.publish_at)}{publisher && approval?.status === 'unenrolled' && !approval.required
           ? ', with what you change until then.' : '. An edit stops this.'}</span>{' '}
-          {schedules && <Button variant="ghost" disabled={busy} onClick={() => void publish(undefined, true)}>Change</Button>}</p>
+          {schedules && <Button variant="ghost" onClick={() => void publish(undefined, true)}>Change</Button>}</p>
       )}
       {plan?.status === 'stale' && doc.state !== 'published' && (
         <p class="item-note is-warning" role="status">
           {plan.reason ? `It was not approved in time, so it did not go live ${momentText(plan.publish_at)}` : `It was edited, so it will not go live ${momentText(plan.publish_at)}`} as planned.{' '}
           {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>Keep the time</Button>}{' '}
-          {schedules && <Button variant="ghost" disabled={busy} onClick={() => void publish(undefined, true)}>Choose another time</Button>}
+          {schedules && <Button variant="ghost" onClick={() => void publish(undefined, true)}>Choose another time</Button>}
         </p>
       )}
       {plan?.status === 'failed' && (

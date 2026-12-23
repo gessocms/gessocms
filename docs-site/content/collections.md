@@ -65,11 +65,11 @@ The title and the text are in the middle. Everything else is at the side, or bel
 
 **Nothing has to be saved by hand.** A new item is stored a moment after you type its first letter, and every pause saves again. The status at the top is the same as for a page: see [Saving](@/editor.md#saving). Without a connection your text stays in the browser and is sent later, even after you close the tab. Ctrl/Cmd+S sends it at once.
 
-- **Address.** Made from the title until you set one or publish. Gesso says at once when it is taken, and by what.
+- **Address.** Made from the title until you set one or publish. Gesso says at once when it is taken, and by what. An item that was public once keeps its address when you change the title, also while it is off the site. If you change the address, the old one leads to the new one.
 - **References.** Type to search. An author or a tag that does not exist yet can be made right there.
 - **Pictures.** Choose from the library, upload, or drop files on the field. Drag a picture to another place in its gallery, or focus its handle and press the arrow keys. **Add alt text** describes it for people who cannot see it.
 - **Files.** A file field takes everything the library does: documents, audio, video and pictures.
-- **Publication date.** The moment the item first goes live, unless you choose another, for an article that appeared elsewhere before. Lists, feeds, search engines and the public API use it. To publish later, [schedule](@/editor.md#editorial-review) the item instead. A date in the future is refused.
+- **Publication date.** The moment the item first goes live, unless you choose another, for an article that appeared elsewhere before. Lists, feeds, search engines and the public API use it. To publish later, [schedule](#publish-later) the item instead. A date in the future is refused. An item that you take off the site and publish again keeps its first date.
 - **Search and social.** Shows how the item looks in search results and when it is shared.
 - **Comments.** For the item or for one field.
 - **Preview.** The draft as visitors will see it, wide or as on a phone, in the design of the collection or, without one, in the built-in layout.
@@ -82,11 +82,17 @@ Two people can work on one item. Different fields are combined. When both change
 
 An item has a draft and a live version, like a page. **Publish** puts the draft on the site and into every list that shows it. What is missing is marked at its field.
 
-When a visitor would notice something, such as a picture without alt text or a broken link, Gesso says so first. **Go there** opens the field. Drafts that the item names, such as its author, its design or the page that lists it, are ticked under **Publish these too** and go online in the same step. When there is nothing to say, **Publish** publishes at once.
+When a visitor would notice something, such as a picture without alt text or a broken link, Gesso says so first. **Go there** opens the field. Drafts that visitors would miss are ticked under **Publish these too** and go online in the same step: what the item names, such as its author, its design, the page that lists it, the front page, and what those pages link to. Other pages of the menu are offered without a tick. A draft that you leave out stays on the list without a tick from then on. When there is nothing to say, **Publish** publishes at once.
 
 After that, edits wait in the draft until you choose **Publish changes**.
 
-**⋯ → What changed, and scheduling** compares the draft with the site, field by field. There you can also schedule a time, ask for a review, or approve one, by the [same rules](@/editor.md#editorial-review) as for a page. Contributors see **Send for review** instead of **Publish**.
+**⋯ → What changed** compares the draft with the site, field by field. There you can also ask for a review, or approve one, by the [same rules](@/editor.md#editorial-review) as for a page. Contributors see **Send for review** instead of **Publish**.
+
+The sample items of a starter are drafts. They go online when you publish them or a page that lists them, and Gesso names them first. A site whose first post is your own starts without them.
+
+### Publish later
+
+Open the arrow beside **Publish** and choose **Schedule…**. Pick a time, and the drafts that have to go out with the item. The item is then **Scheduled**: a line above its text says when it goes live, and **Change** moves or cancels the time. Drafts that were planned together move together, and are called off together if you want. The [rules for edits](@/editor.md#publishing-calendar) are those of a page.
 
 ### History
 
@@ -100,9 +106,10 @@ After that, edits wait in the draft until you choose **Publish changes**.
 
 A list stays quick with ten thousand items. Rows load as you scroll.
 
-- **Tabs** show drafts, live items with changes that wait, published items and the trash.
+- **Tabs** show drafts, scheduled items with their time, live items with changes that wait, published items and the trash.
 - **Search** looks through all the text of an item.
 - **Filter** combines up to five conditions, such as *Author is Ada* and *Published after 1 May*.
+- **Tick** items to publish, unpublish or change them together. Drafts that they need are offered, as for a single one.
 - **Columns** chooses what is beside the title and in which order. Choose a heading to sort by it.
 - **Views** keep a search with its filters, order and columns under a name. A view is yours alone unless you share it with the team, which needs the right to change the schema. A collection has room for 50.
 

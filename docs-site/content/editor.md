@@ -83,7 +83,7 @@ Open **Request editorial review** in the checklist, add context and select **Sub
 
 Open **Calendar** in the dashboard to see scheduled releases in your local time zone. Select a day to see its pages. The **Awaiting review** queue covers the site across all dates. Select a title there to open the review checklist. You can close the checklist to inspect the page and reopen it with **Publish** or **Publish changes**.
 
-For a future release, open **Schedule publishing** in the checklist, choose a date and time in the displayed time zone, and select **Schedule**. You can close the checklist. Reopen it and choose **Manage schedule** to change the time or cancel. Publishing immediately clears the schedule.
+For a future release, choose **Schedule…** in the checklist, pick a date and time in the displayed time zone, and the drafts that go out with the page, and select **Schedule**. You can close the checklist. Reopen it and choose **Manage schedule** to change the time or cancel. **Pages** and the overview have a **Scheduled** status, and collections have a **Scheduled** tab. Publishing immediately clears the schedule.
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. The draft goes live as it is then, so a person who can publish may go on editing it. Two kinds of change stop the schedule: any edit while the page needs approval, and an edit by a person who cannot publish. The person who scheduled the page is told why. Read the new draft and choose **Keep the time**, or another time. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 

@@ -6,7 +6,7 @@ use super::site::{Ask, Filled, Row, Site, Uses, What};
 use super::{blocking, parallel, PublishError};
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState, Turn};
-use crate::render::bound;
+use crate::render::{self, bound};
 use crate::subject::{Facts, Subject};
 use axum::extract::{Query, State};
 use axum::http::{header, HeaderName, HeaderValue};
@@ -587,27 +587,76 @@ impl Offers {
             return Ok(());
         }
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-        let own = hidden.own.iter().map(|path| (path, true));
-        let around = hidden.around.iter().map(|path| (path, false));
-        for (path, suggested) in own.chain(around) {
-            let path = path.trim_matches('/');
-            let found = addresses::in_the_way(&mut conn, &facts.site, path, Some(&facts.target));
-            let Some(found) = found.await?.filter(|found| !found.trashed) else {
+        let but = Some(&facts.target);
+        for path in &hidden.own {
+            self.leads_to(&mut conn, &facts.site, path, but, true)
+                .await?;
+        }
+        self.onward(&mut conn, &facts.site, but).await?;
+        for path in &hidden.around {
+            self.leads_to(&mut conn, &facts.site, path, but, false)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Add what is at an address that a page, or the menu around it, links to.
+    async fn leads_to(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site: &str,
+        path: &str,
+        but: Option<&Target>,
+        suggested: bool,
+    ) -> Res<()> {
+        let found = addresses::in_the_way(conn, site, path.trim_matches('/'), but).await?;
+        let Some(found) = found.filter(|found| !found.trashed) else {
+            return Ok(());
+        };
+        let (kind, Some(id)) = (found.kind, found.id) else {
+            return Ok(());
+        };
+        if kind == "page" {
+            self.page(conn, &id, suggested).await?;
+            for offer in self.0.iter_mut().filter(|offer| offer.id == id) {
+                offer.in_menu |= !suggested;
+            }
+        } else if kind == "item" && suggested {
+            for choice in listing::choices_in(conn, site, &[id]).await? {
+                self.item(conn, &choice).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What the pages that go out too link to in turn. The button on a front
+    /// page that nobody has opened yet must not lead nowhere.
+    async fn onward(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site: &str,
+        but: Option<&Target>,
+    ) -> Res<()> {
+        let mut at = 0;
+        while at < self.0.len() && self.0.len() < super::MAX_WITH {
+            let offer = &self.0[at];
+            at += 1;
+            if offer.kind != "page" || !offer.suggested {
+                continue;
+            }
+            let Some(page) = gesso_db::pages::get_in(conn, &offer.id.clone()).await? else {
                 continue;
             };
-            let (kind, Some(id)) = (found.kind, found.id) else {
-                continue;
-            };
-            if kind == "page" {
-                self.page(&mut conn, &id, suggested).await?;
-                for offer in self.0.iter_mut().filter(|offer| offer.id == id) {
-                    offer.in_menu |= !suggested;
-                }
-            } else if kind == "item" && suggested {
-                let ids = [id];
-                for choice in listing::choices_in(&mut conn, &facts.site, &ids).await? {
-                    self.item(&mut conn, &choice).await?;
-                }
+            let tree = serde_json::to_value(&page.tree).map_err(DbError::from)?;
+            let tree = gesso_core::changes::merge_extras_into_tree(&tree, &page.seo);
+            let (hrefs, texts) = render::hrefs(&tree);
+            let mut paths: BTreeSet<String> = texts
+                .iter()
+                .flat_map(|html| linked_paths(html, ""))
+                .collect();
+            paths.extend(hrefs.iter().filter_map(|href| site_path(href.trim(), "")));
+            for path in paths {
+                self.leads_to(conn, site, &path, but, true).await?;
             }
         }
         Ok(())
@@ -636,6 +685,7 @@ pub(crate) async fn offers(
     let named = listing::choices_in(conn, &collection.site_id, &named).await?;
     let mut offers = Offers::default();
     offers.around(conn, collection, &named).await?;
+    offers.onward(conn, &collection.site_id, None).await?;
     Ok(json!({ "drafts": offers.0 }))
 }
 
