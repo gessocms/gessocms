@@ -446,6 +446,17 @@ mod tests {
     }
 
     #[test]
+    fn files_have_no_slash_at_their_end() {
+        for (path, url) in [
+            ("", "/"),
+            ("about/team", "/about/team/"),
+            ("posts/feed.xml", "/posts/feed.xml"),
+        ] {
+            assert_eq!(url_path(path), url);
+        }
+    }
+
+    #[test]
     fn page_paths_have_up_to_six_slugs() {
         for ok in [
             "about",

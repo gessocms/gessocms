@@ -501,6 +501,69 @@ pub async fn hide_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbErro
     Ok(())
 }
 
+/// Memo of an entry that was public at the old site.
+pub const PUBLIC: &str = "public";
+/// Memo of a file that is asked for again after the import was done.
+pub const LATE: &str = "late";
+
+/// Entries that were public at the old site and are drafts here that wait for
+/// nothing.
+macro_rules! unpublished {
+    () => {
+        "job_id = ?1 AND state = 'done' AND live = 0 AND memo = 'public'
+         AND EXISTS (SELECT 1 FROM items WHERE id = target_id AND deleted_at IS NULL
+                         AND published_at IS NULL
+                     UNION ALL SELECT 1 FROM pages WHERE id = target_id AND deleted_at IS NULL
+                         AND published_at IS NULL)
+         AND NOT EXISTS (SELECT 1 FROM schedules s
+                         WHERE s.target_id = import_entries.target_id AND s.status = 'pending')"
+    };
+}
+
+/// How many entries and pages could still go online.
+pub async fn unpublished(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT count(*) FROM import_entries WHERE step IN ('item', 'page') AND ",
+        unpublished!()
+    ))
+    .bind(id)
+    .fetch_one(pool)
+    .await?)
+}
+
+/// Ask for everything of [`unpublished`] to go online, with the pages around
+/// it. Returns how many there are.
+pub async fn publish_again_in(conn: &mut SqliteConnection, id: &str) -> Result<u64, DbError> {
+    let done = sqlx::query(concat!(
+        "UPDATE import_entries SET live = 1 WHERE ",
+        unpublished!()
+    ))
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    // The start page can take its place now.
+    sqlx::query(
+        "UPDATE import_entries SET state = 'pending', detail = NULL
+         WHERE job_id = ? AND step = 'front' AND state = 'skipped'",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected())
+}
+
+/// Ask for the files that failed once more. Returns how many there are.
+pub async fn fetch_again_in(conn: &mut SqliteConnection, id: &str) -> Result<u64, DbError> {
+    let done = sqlx::query(
+        "UPDATE import_entries SET state = 'pending', detail = NULL, memo = 'late'
+         WHERE job_id = ? AND step = 'file' AND state = 'failed'",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected())
+}
+
 /// Something an earlier import brought in and that is still on the site.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Known {

@@ -7,7 +7,7 @@ use crate::import::migrate::{
     FieldValue, ImportBundle, ImportPlan, ItemPlan, ListPlace, Status,
 };
 use gesso_core::content::new_id;
-use gesso_db::imports::{Entry, Live, Outcome, Step};
+use gesso_db::imports::{Entry, Live, Outcome, Step, PUBLIC};
 use std::collections::{BTreeSet, HashMap};
 
 struct List {
@@ -97,6 +97,9 @@ pub(super) fn entries(
     }
     let now = gesso_db::now_ms();
     let wanted = |entry: &mut Entry, status: Status, planned: Option<i64>| {
+        if status == Status::Published {
+            entry.memo = Some(PUBLIC.to_owned());
+        }
         let on_its_day = allowed.schedule && planned.is_some();
         if allowed.publish && (status == Status::Published || on_its_day) {
             entry.live = Live::Wanted;
@@ -130,26 +133,27 @@ pub(super) fn entries(
             wanted(entry, page.status, source.dates.scheduled);
         }
     }
-    let has_public = |source: &str| {
-        let items = out.entries.iter().filter(|e| e.step == Step::Item);
-        let wanted = |e: &&Entry| e.live == Live::Wanted && e.collection == source;
-        items.filter(wanted).count() > 0
-    };
-    let public: BTreeSet<&str> = plan
-        .collections
-        .iter()
-        .map(|c| c.source.as_str())
-        .filter(|source| has_public(source))
+    // What shows the entries of a collection is as public as they are.
+    let is_shown = |e: &&Entry| e.live == Live::Wanted || e.memo.is_some();
+    let items = out.entries.iter().filter(|e| e.step == Step::Item);
+    let shown: BTreeSet<String> = items
+        .filter(is_shown)
+        .map(|e| e.collection.clone())
         .collect();
-    let live = |source: &str| match public.contains(source) {
-        true => Live::Wanted,
-        false => Live::No,
+    let show = |entry: &mut Entry, is_shown: bool| {
+        if is_shown {
+            entry.memo = Some(PUBLIC.to_owned());
+        }
+        if is_shown && allowed.publish {
+            entry.live = Live::Wanted;
+        }
     };
     // A plan has lists only when it was asked for layouts.
     for c in &plan.collections {
         if let (CollectionTarget::New(key), Some(_), true) = (&c.target, &c.route, plan.layouts) {
             let title = format!("{} template", c.name);
-            out.make(Step::Template, &c.source, key, &title).live = live(&c.source);
+            let entry = out.make(Step::Template, &c.source, key, &title);
+            show(entry, shown.contains(&c.source));
         }
     }
     for list in &plan.lists {
@@ -161,7 +165,7 @@ pub(super) fn entries(
         match &list.place {
             ListPlace::New => {
                 let entry = out.make(Step::List, &list.collection, &list.path, name);
-                entry.live = live(&list.collection);
+                show(entry, shown.contains(&list.collection));
             }
             // Part of that page.
             ListPlace::Page(_) => {}
@@ -178,10 +182,7 @@ pub(super) fn entries(
     if let Some(path) = &plan.home {
         let title = Some(bundle.site.title.trim()).filter(|t| !t.is_empty());
         let entry = out.make(Step::Home, "", path, title.unwrap_or("Home"));
-        entry.live = match public.is_empty() {
-            true => Live::No,
-            false => Live::Wanted,
-        };
+        show(entry, !shown.is_empty());
     }
     for redirect in &plan.redirects {
         out.add(Step::Redirect, "", &redirect.from, &redirect.to);

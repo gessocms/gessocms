@@ -275,8 +275,8 @@ async fn a_wordpress_site_moves_in() {
     assert_eq!(
         job["can"],
         json!({
-            "run": true, "cancel": false, "resume": false, "skip_missing": false, "undo": false,
-            "delete": true,
+            "run": true, "cancel": false, "resume": false, "skip_missing": false,
+            "fetch_again": false, "publish": false, "undo": false, "delete": true,
         })
     );
     let plan = plan_of(&owner, &id).await;
@@ -944,6 +944,202 @@ async fn what_was_scheduled_keeps_its_day() {
     assert!(said.contains("was to go online on 1 June 2030"), "{said}");
 }
 
+/// Pictures that did not come at first are put in later, and what somebody has
+/// changed since stays.
+#[tokio::test]
+async fn files_that_failed_can_be_fetched_again() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let whole = {
+        let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+        go(&app, &owner, &id).await;
+        let whole = contents(&app).await;
+        let undo = format!("/imports/{id}/undo");
+        owner.post(&undo, Value::Null).await.expect(200);
+        work(&app).await;
+        whole
+    };
+    let empty = inventory(&app).await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    old.is_down.store(true, Ordering::SeqCst);
+    go(&app, &owner, &id).await;
+    let on = json!({ "skip_missing": true });
+    let resume = format!("/imports/{id}/resume");
+    owner.post(&resume, on).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(job["can"]["fetch_again"], true, "{job:#}");
+    assert!(folder(&app.state, &id).join(SOURCE).exists());
+    assert_ne!(contents(&app).await, whole);
+
+    // It is still down: nothing is lost, and nothing is asked.
+    let again = format!("/imports/{id}/files");
+    let running = owner.post(&again, Value::Null).await.expect(200).json();
+    assert_eq!(running["state"], "running");
+    owner.post(&again, Value::Null).await.expect(409);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(
+        (&job["state"], progress(&job, "file")["failed"].as_i64()),
+        (&json!("done"), Some(3))
+    );
+
+    old.is_down.store(false, Ordering::SeqCst);
+    owner.post(&again, Value::Null).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(progress(&job, "file")["failed"], 0, "{job:#}");
+    assert_eq!(job["can"]["fetch_again"], false);
+    assert!(!folder(&app.state, &id).exists());
+    assert_eq!(contents(&app).await, whole);
+    let missing = "SELECT count(*) FROM import_entries WHERE detail LIKE '%missing%'";
+    assert_eq!(count(&app, missing).await, 0);
+    same_as_a_full_build(&app).await;
+    owner.post(&again, Value::Null).await.expect(409);
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+    assert_eq!(inventory(&app).await, empty);
+}
+
+#[tokio::test]
+async fn files_that_come_later_leave_the_work_of_people_alone() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    old.is_down.store(true, Ordering::SeqCst);
+    go(&app, &owner, &id).await;
+    let on = json!({ "skip_missing": true });
+    let resume = format!("/imports/{id}/resume");
+    owner.post(&resume, on).await.expect(200);
+    work(&app).await;
+    sqlx::query(
+        "UPDATE items SET data_json = json_set(data_json, '$.body', '<p>Mine</p>')
+         WHERE slug = 'cutting-a-dovetail-joint'",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    old.is_down.store(false, Ordering::SeqCst);
+    let again = format!("/imports/{id}/files");
+    owner.post(&again, Value::Null).await.expect(200);
+    work(&app).await;
+    let (data, live): (String, String) = sqlx::query_as(
+        "SELECT data_json, published_data_json FROM items WHERE slug = 'cutting-a-dovetail-joint'",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    let data: Value = serde_json::from_str(&data).unwrap();
+    // The picture of the article is put where nothing was, the text stays.
+    assert_eq!(data["body"], "<p>Mine</p>");
+    assert!(data["image"].is_string(), "{data}");
+    // Their change is not published by the way.
+    assert!(!live.contains("Mine"));
+    let found = owner
+        .get(&format!("/imports/{id}/entries?step=item&detail=1"))
+        .await
+        .expect(200)
+        .json();
+    let told = found["entries"].to_string();
+    assert!(told.contains("somebody has changed this since"), "{told}");
+}
+
+/// Texts and pictures of everything there is, without ids.
+async fn contents(app: &App) -> Vec<String> {
+    let mut out: Vec<String> = sqlx::query_scalar(
+        "SELECT slug || json_remove(data_json, '$.author', '$.categories', '$.tags',
+                                    '$.event_types', '$.parent', '$.host')
+                || ' ' || CASE WHEN published_at < 1750000000000 THEN published_at
+                                ELSE published_at IS NOT NULL END FROM items",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let pages: Vec<(String, String, bool)> = sqlx::query_as(
+        "SELECT slug, tree_json, published_tree_json IS tree_json FROM pages
+         WHERE page_kind = 'page'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    for (slug, tree, is_live) in pages {
+        let mut texts = Vec::new();
+        let mut waiting = vec![serde_json::from_str::<Value>(&tree).unwrap()];
+        while let Some(mut node) = waiting.pop() {
+            texts.extend(node["text"].as_str().map(str::to_owned));
+            if let Value::Array(children) = node["children"].take() {
+                waiting.extend(children);
+            }
+        }
+        out.push(format!("{slug} {is_live} {texts:?}"));
+    }
+    out.sort();
+    out
+}
+
+/// Somebody who looked at the drafts first puts them online in one step.
+#[tokio::test]
+async fn drafts_go_online_later_with_their_dates() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let live = async || {
+        // Topics have no date at the old site, and layouts no address.
+        let sql = "SELECT slug || CASE WHEN published_at < 1750000000000
+                                      THEN ' ' || published_at || ' ' || first_published_at
+                                      ELSE '' END FROM items
+                   WHERE published_at IS NOT NULL
+                   UNION ALL SELECT iif(page_kind = 'page', slug, '') || ' ' || page_kind
+                   FROM pages WHERE published_at IS NOT NULL ORDER BY 1";
+        let all: Vec<String> = sqlx::query_scalar(sql).fetch_all(&app.pool).await.unwrap();
+        all
+    };
+    let first = app.page("").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    go(&app, &owner, &id).await;
+    let whole = live().await;
+    let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(200);
+    work(&app).await;
+
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| c["publish"] = json!("drafts")).await;
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(live().await, [""; 0]);
+    let drafts = job["next"]["drafts"].as_i64().unwrap();
+    assert!(drafts > 5 && job["can"]["publish"] == true, "{job:#}");
+    // One that somebody threw away in the meantime is not among them.
+    owner
+        .put("/sites/s/policy", json!({ "requireApproval": true }))
+        .await
+        .expect(200);
+    let put_online = format!("/imports/{id}/publish");
+    owner.post(&put_online, Value::Null).await.expect(409);
+    assert_eq!(show(&owner, &id).await["can"]["publish"], false);
+    owner
+        .put("/sites/s/policy", json!({ "requireApproval": false }))
+        .await
+        .expect(200);
+    owner.post(&put_online, Value::Null).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(job["state"], "done");
+    assert_eq!(live().await, whole);
+    assert_eq!(
+        (&job["next"]["drafts"], &job["can"]["publish"]),
+        (&json!(0), &json!(false))
+    );
+    let slug: String = sqlx::query_scalar("SELECT slug FROM pages WHERE id = ?")
+        .bind(&first)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(slug, "home-2");
+    let report = owner.get(&format!("/imports/{id}/report")).await;
+    assert_eq!(report.expect(200).json()["drafts_because"], Value::Null);
+    same_as_a_full_build(&app).await;
+}
+
 /// People who read the old site in a feed reader go on reading.
 #[tokio::test]
 async fn the_old_feed_leads_to_the_new_one() {
@@ -1365,9 +1561,24 @@ async fn folders_nobody_needs_are_cleared_at_the_start() {
         .execute(&app.pool)
         .await
         .unwrap();
+    // Two that were done without their files. One of them long ago.
+    let done = [(kept.clone(), gesso_db::now_ms()), {
+        let old_one = upload(&app, &owner, "oak.xml", &old.export()).await;
+        (old_one, 1)
+    }];
+    for (id, at) in &done {
+        sqlx::query("UPDATE import_jobs SET state = 'done', finished_at = ? WHERE id = ?")
+            .bind(at)
+            .bind(id)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
     let orphan = folder(&app.state, "orphan");
     std::fs::create_dir_all(&orphan).unwrap();
     tidy(&app.restart()).await.unwrap();
+    assert!(!folder(&app.state, &done[1].0).exists());
+    assert!(imports::get(&app.pool, &done[1].0).await.unwrap().is_some());
     assert!(folder(&app.state, &kept).join(SOURCE).exists());
     assert!(!orphan.exists() && !folder(&app.state, &stale).exists());
     assert!(imports::get(&app.pool, &stale).await.unwrap().is_none());

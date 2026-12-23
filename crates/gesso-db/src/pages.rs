@@ -377,6 +377,22 @@ pub async fn update_by(
     Ok(saved)
 }
 
+/// [`update_by`] for a page that is still being brought in from somewhere else:
+/// the time of its last change there stays.
+pub async fn complete_in(
+    conn: &mut SqliteConnection,
+    page: &Page,
+    by: &Author<'_>,
+) -> Result<(), DbError> {
+    update_by(conn, page, by).await?;
+    sqlx::query("UPDATE pages SET updated_at = ? WHERE id = ?")
+        .bind(page.updated_at)
+        .bind(&page.id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 async fn sign(
     conn: &mut SqliteConnection,
     from: i64,

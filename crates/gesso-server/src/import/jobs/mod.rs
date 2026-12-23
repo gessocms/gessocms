@@ -236,17 +236,31 @@ async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
     Ok(true)
 }
 
-/// Free the memory of a file nobody asks about any more.
+/// Free the memory of a file nobody asks about any more, and the disk of
+/// exports that waited too long.
 async fn let_go(state: &AppState) {
+    const TIDY: Duration = Duration::from_secs(24 * 60 * 60);
+    let mut tidied = Instant::now();
     loop {
         tokio::time::sleep(Duration::from_secs(60)).await;
         state.imports.cache().take_if(|c| c.used.elapsed() > KEEP);
+        if tidied.elapsed() > TIDY {
+            tidied = Instant::now();
+            if let Err(e) = tidy(state).await {
+                tracing::error!(error = ?e, "old imports could not be removed");
+            }
+        }
     }
 }
 
-/// Remove uploads nobody started, and folders without a job.
+/// Remove uploads nobody started, folders without a job, and exports that were
+/// kept in case something can still come out of them.
 async fn tidy(state: &AppState) -> Result<(), DbError> {
-    let stale = imports::stale(&state.pool, gesso_db::now_ms() - STALE_MS).await?;
+    let before = gesso_db::now_ms() - STALE_MS;
+    for id in imports::done_before(&state.pool, before).await? {
+        remove_folder(state, &id).await;
+    }
+    let stale = imports::stale(&state.pool, before).await?;
     if !stale.is_empty() {
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;
         for id in &stale {

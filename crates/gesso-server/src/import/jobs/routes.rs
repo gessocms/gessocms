@@ -8,7 +8,7 @@ use super::{
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
-use crate::import::migrate::{Choices, ImportBundle, ImportPlan, Limits};
+use crate::import::migrate::{Choices, ImportBundle, ImportPlan, Limits, Publish};
 use crate::media::clean_name;
 use crate::policy::Bypass;
 use axum::extract::multipart::{Field, Multipart, MultipartError, MultipartRejection};
@@ -46,6 +46,8 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/imports/{id}/run", post(start))
         .route("/imports/{id}/cancel", post(cancel))
         .route("/imports/{id}/resume", post(resume))
+        .route("/imports/{id}/files", post(fetch_again))
+        .route("/imports/{id}/publish", post(publish_rest))
         .route("/imports/{id}/undo", post(take_back))
         .route("/imports/{id}/entries", get(entries))
         .route("/imports/{id}/report", get(report))
@@ -390,6 +392,15 @@ async fn view(state: &AppState, job: &Job) -> Res<Value> {
     let source = folder(state, &job.id).join(SOURCE);
     let has_source = tokio::fs::try_exists(source).await.unwrap_or(false);
     let mut out = summary(job, by.as_deref());
+    let failed = |c: &&imports::Count| c.step == "file" && c.state == "failed";
+    let has_failed = counts.iter().any(|c| failed(&c));
+    let (mut can_fetch, mut can_publish) = (false, false);
+    if job.state == State::Done {
+        let next = next_steps(state, job).await?;
+        can_fetch = has_source && has_failed;
+        can_publish = has_source && next.drafts > 0 && !next.needs_approval;
+        out.insert("next".into(), json!(next));
+    }
     out.insert("progress".into(), json!(progress));
     out.insert("skip_missing".into(), json!(job.skip_missing));
     out.insert(
@@ -399,11 +410,42 @@ async fn view(state: &AppState, job: &Job) -> Res<Value> {
             "cancel": matches!(job.state, State::Running | State::Undoing),
             "resume": stopped && (job.is_undo || job.is_feed || has_source),
             "skip_missing": stopped && !job.is_undo && !job.skip_missing && files_left && has_source,
+            "fetch_again": can_fetch,
+            "publish": can_publish,
             "undo": (stopped || job.state == State::Done) && job.started_at.is_some() && !job.is_undo,
             "delete": !matches!(job.state, State::Running | State::Undoing),
         }),
     );
     Ok(Value::Object(out))
+}
+
+/// What the owner of a site may still want to do after an import.
+#[derive(serde::Serialize)]
+struct Next {
+    /// Without an address there are no feeds, no sitemap and no previews when
+    /// somebody shares a page.
+    needs_address: bool,
+    /// Were public at the old site, and are drafts here.
+    drafts: i64,
+    needs_approval: bool,
+    /// The site has a menu, from the import or from somebody.
+    has_menu: bool,
+}
+
+async fn next_steps(state: &AppState, job: &Job) -> Res<Next> {
+    let drafts = imports::unpublished(&state.pool, &job.id).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let site = gesso_db::sites::get_in(&mut conn, &job.site_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let default = state.config.site_url.as_deref();
+    let look = crate::appearance::load_in(&mut conn, &job.site_id).await?;
+    Ok(Next {
+        needs_address: crate::publish::public_url(&site, None, default).is_empty(),
+        drafts,
+        needs_approval: approvals::required(&mut conn, &job.site_id).await?,
+        has_menu: !look.links().is_empty(),
+    })
 }
 
 async fn show(
@@ -644,6 +686,95 @@ async fn resume(
     let from = [State::Cancelled, State::Failed];
     let ip = ip.to_string();
     change(&state, &job, (&user, &ip), (&from, to), None).await
+}
+
+/// Ask the old site once more for the files that failed, and put them in.
+async fn fetch_again(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let job = find(&state, &user, &id).await?;
+    again(&state, &job, (&user, ip.to_string()), Again::Files).await
+}
+
+/// Put online what was public at the old site and came in as drafts.
+async fn publish_rest(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let job = find(&state, &user, &id).await?;
+    user.require(Permission::Publish)?;
+    again(&state, &job, (&user, ip.to_string()), Again::Publish).await
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Again {
+    Files,
+    Publish,
+}
+
+/// Go on with an import that was done.
+async fn again(
+    state: &AppState,
+    job: &Job,
+    (user, ip): (&AuthUser, String),
+    what: Again,
+) -> Res<Json<Value>> {
+    alone(state, job).await?;
+    let source = folder(state, &job.id).join(SOURCE);
+    if !tokio::fs::try_exists(source).await.unwrap_or(false) {
+        return Err(ApiError::conflict(
+            "The export is not on the server any more. Upload it again to import what is missing.",
+        )
+        .into());
+    }
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let n = match what {
+        Again::Files => imports::fetch_again_in(&mut tx, &job.id).await?,
+        Again::Publish => {
+            if approvals::required(&mut tx, &job.site_id).await? {
+                return Err(ApiError::conflict(
+                    "This site asks for approval before something goes online. Send the drafts for review.",
+                )
+                .into());
+            }
+            let mut choices: Choices = serde_json::from_str(&job.choices).map_err(DbError::from)?;
+            choices.publish = Publish::AsBefore;
+            imports::set_choices(&mut tx, &job.id, &to_json(&choices)?).await?;
+            imports::publish_again_in(&mut tx, &job.id).await?
+        }
+    };
+    if n == 0 {
+        return Err(ApiError::conflict("There is nothing left to do here.").into());
+    }
+    imports::set_user(&mut tx, &job.id, &user.0.user_id).await?;
+    if !imports::go(&mut tx, &job.id, &[State::Done], State::Running, None).await? {
+        return Err(ApiError::conflict("This import has changed. Load it again.").into());
+    }
+    let event = match what {
+        Again::Files => "import.files",
+        Again::Publish => "import.publish",
+    };
+    let who = Some(user.0.user_id.as_str());
+    audit::record(
+        &mut *tx,
+        event,
+        who,
+        Some(&job.id),
+        Some(&ip),
+        Some(&job.source),
+    )
+    .await?;
+    tx.commit().await.map_err(DbError::from)?;
+    state.imports.write.notify_one();
+    let job = imports::get(&state.pool, &job.id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(Json(view(state, &job).await?))
 }
 
 async fn take_back(

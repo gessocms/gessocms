@@ -47,6 +47,8 @@ const BATCH: usize = 25;
 const FILES: usize = 24;
 /// Files that are read, checked and made smaller at the same time.
 const WORKERS: usize = 4;
+/// Begins the reason why something did not go online.
+const IS_DRAFT: &str = "It is a draft. ";
 /// Memo of a start page that went to the trash.
 pub(super) const TRASHED: &str = "trashed";
 /// End of the address of a feed.
@@ -172,10 +174,13 @@ struct Run<'a> {
 
 type Tx = Transaction<'static, Sqlite>;
 
+mod fill;
+
 pub(super) async fn run(state: &AppState, job: Job) -> Result<(), Stop> {
     let mut run = Run::load(state, job).await?;
     run.schema().await?;
     run.fetch_files().await?;
+    run.fill().await?;
     run.make_room().await?;
     run.make_items().await?;
     run.link_items().await?;
@@ -347,6 +352,9 @@ impl<'a> Run<'a> {
         for e in self.of(Step::Collection) {
             let Some(id) = &e.target_id else { continue };
             let Some(collection) = collections::get_in(&mut tx, id).await? else {
+                if self.job.finished_at.is_some() {
+                    continue;
+                }
                 return Err(self.blocked(
                     &format!("The entries of \"{}\"", e.title),
                     "The collection is not there any more.",
@@ -609,7 +617,8 @@ impl<'a> Run<'a> {
             if all != failed {
                 continue;
             }
-            if !self.job.skip_missing {
+            // The question was answered when the import was done without them.
+            if !self.job.skip_missing && self.job.finished_at.is_none() {
                 return Err(Stop::problem(format!(
                     "{host} does not answer, and {all} or more files have to come from there. Go on when it is back, or go on without the files that are missing."
                 )));
@@ -708,11 +717,11 @@ impl<'a> Run<'a> {
         }
     }
 
-    fn writer(&self) -> Writer<'_> {
+    fn writer<'b>(&'b self, files: &'b HashMap<String, File>) -> Writer<'b> {
         Writer {
             bundle: &self.bundle,
             plan: &self.plan,
-            files: &self.files,
+            files,
             items: &self.items,
             public_url: &self.public_url,
         }
@@ -722,7 +731,7 @@ impl<'a> Run<'a> {
         self.bundle.pages.iter().find(|p| p.path == e.source)
     }
 
-    fn draft(&self, e: &Entry, item: &BundleItem) -> Option<Draft> {
+    fn draft(&self, e: &Entry, item: &BundleItem, files: &HashMap<String, File>) -> Option<Draft> {
         let at = self
             .plan
             .collections
@@ -730,7 +739,7 @@ impl<'a> Run<'a> {
             .position(|c| c.source == e.collection)?;
         let (_, fields) = self.collections.get(&e.collection)?;
         let (plan, source) = (&self.plan.collections[at], &self.bundle.collections[at]);
-        Some(self.writer().item(plan, source, item, fields))
+        Some(self.writer(files).item(plan, source, item, fields))
     }
 
     /// Move drafts of the site away from what people know at the old one.
@@ -770,16 +779,8 @@ impl<'a> Run<'a> {
             .map(|m| m.id)
             .collect();
         // Finding each item by its slug would read the export again and again.
-        let index = Arc::clone(&self.bundle);
-        let index: HashMap<(&str, &str), &BundleItem> = index
-            .collections
-            .iter()
-            .flat_map(|c| {
-                c.items
-                    .iter()
-                    .map(|i| ((c.key.as_str(), i.slug.as_str()), i))
-            })
-            .collect();
+        let bundle = Arc::clone(&self.bundle);
+        let index = index(&bundle);
         // By their old address: another collection may use the same ids.
         let slugs: HashMap<(String, String), String> = self
             .plan
@@ -832,9 +833,10 @@ impl<'a> Run<'a> {
         slug: &str,
         person: Option<&String>,
     ) -> Result<Result<(i64, Option<String>), String>, Stop> {
-        let (Some(mut draft), Some((collection, fields))) =
-            (self.draft(e, source), self.collections.get(&e.collection))
-        else {
+        let (Some(mut draft), Some((collection, fields))) = (
+            self.draft(e, source, &self.files),
+            self.collections.get(&e.collection),
+        ) else {
             return Ok(Err("Its collection is missing.".into()));
         };
         let (dates, mut slug) = (&source.dates, slug.to_owned());
@@ -916,7 +918,7 @@ impl<'a> Run<'a> {
                 };
                 if let (Some(own), Some(source), Some(mut item)) = (made, source, stored) {
                     let (_, fields) = &self.collections[&e.collection];
-                    let draft = self.draft(&e, source);
+                    let draft = self.draft(&e, source, &self.files);
                     let mut changed = false;
                     // Only what is still empty: somebody may have edited it.
                     for (key, value) in draft.into_iter().flat_map(|d| d.data) {
@@ -960,6 +962,21 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    /// A page of the export, with these files in it.
+    fn tree(&self, source: &BundlePage, files: &HashMap<String, File>) -> write::Tree {
+        let here = ListPlace::Page(source.path.clone());
+        let here = self.plan.lists.iter().find(|l| l.place == here);
+        let shapes = Shape::all(&self.bundle, &self.plan);
+        let list = here.and_then(|l| shapes.iter().find(|s| s.key() == l.collection));
+        let writer = self.writer(files);
+        let mut tree = writer.page(source, list.map(Shape::list), self.style);
+        if let Some(shape) = list {
+            let text = format!("The list of \"{}\" is at its end.", shape.name);
+            tree.lost.part(text);
+        }
+        tree
+    }
+
     async fn make_pages(&mut self) -> Result<(), Stop> {
         let paths: HashMap<&str, &str> = self
             .plan
@@ -981,19 +998,7 @@ impl<'a> Run<'a> {
                     self.settle(&mut tx, at).await?;
                     continue;
                 };
-                let lists = self.plan.lists.iter();
-                let here = lists
-                    .clone()
-                    .find(|l| l.place == ListPlace::Page(e.source.clone()));
-                let shapes = Shape::all(&self.bundle, &self.plan);
-                let list = here.and_then(|l| shapes.iter().find(|s| s.key() == l.collection));
-                let mut tree = self
-                    .writer()
-                    .page(source, list.map(Shape::list), self.style);
-                if let Some(shape) = list {
-                    tree.lost
-                        .part(format!("The list of \"{}\" is at its end.", shape.name));
-                }
+                let tree = self.tree(source, &self.files);
                 let page = Page {
                     id: e.target_id.clone().unwrap_or_else(new_id),
                     site_id: self.site.id.clone(),
@@ -1274,6 +1279,11 @@ impl<'a> Run<'a> {
             let mut tx = self.begin().await?;
             for &at in chunk {
                 let mut e = self.entries[at].clone();
+                // What an earlier round said about it.
+                if let Some(at) = e.detail.as_ref().and_then(|d| d.find(IS_DRAFT)) {
+                    let before = e.detail.take().map(|d| d[..at].trim().to_owned());
+                    e.detail = before.filter(|d| !d.is_empty());
+                }
                 let id = e.target_id.clone().unwrap_or_default();
                 let now = gesso_db::now_ms();
                 let known = match e.step {
@@ -1314,11 +1324,11 @@ impl<'a> Run<'a> {
                         e.live = Live::Yes;
                         if let Some(day) = day {
                             e.live = Live::No;
-                            let before = e.detail.take().map(|d| d + " ").unwrap_or_default();
                             let day = day_and_time(day);
-                            e.detail = Some(format!(
-                                "{before}It goes online on {day}, as planned at the old site."
-                            ));
+                            add_detail(
+                                &mut e,
+                                &format!("It goes online on {day}, as planned at the old site."),
+                            );
                         }
                     }
                     Err(err) => {
@@ -1329,8 +1339,7 @@ impl<'a> Run<'a> {
                             other => reason(other)?,
                         };
                         e.live = Live::No;
-                        let before = e.detail.take().map(|d| d + " ").unwrap_or_default();
-                        e.detail = Some(format!("{before}It is a draft. {why}"));
+                        add_detail(&mut e, &format!("{IS_DRAFT}{why}"));
                     }
                 }
                 self.entries[at] = e;
@@ -1505,7 +1514,16 @@ impl<'a> Run<'a> {
         .await?;
         announce(&mut tx, &self.site.id).await?;
         tx.commit().await?;
-        close(self.state, &self.job.id).await;
+        // The export stays for a while when something can still come out of it.
+        let failed = |e: &Entry| e.step == Step::File && e.outcome == Outcome::Failed;
+        let is_open = self.entries.iter().any(failed)
+            || imports::unpublished(&self.state.pool, &self.job.id).await? > 0;
+        if is_open {
+            self.state.imports.forget(&self.job.id);
+            webhooks::wake(self.state);
+        } else {
+            close(self.state, &self.job.id).await;
+        }
         if self.entries.iter().any(|e| e.live == Live::Yes) {
             crate::publish::export_and_deploy(self.state).await;
         } else {
@@ -1579,6 +1597,23 @@ pub(super) async fn close(state: &AppState, job: &str) {
 /// A date of the old site, which cannot be later than now. 0 stands for now.
 fn past(ms: Option<i64>) -> i64 {
     ms.unwrap_or(0).clamp(0, gesso_db::now_ms())
+}
+
+/// The items of an export by their collection and slug.
+fn index(bundle: &ImportBundle) -> HashMap<(&str, &str), &BundleItem> {
+    let mut out = HashMap::new();
+    for c in &bundle.collections {
+        for item in &c.items {
+            out.insert((c.key.as_str(), item.slug.as_str()), item);
+        }
+    }
+    out
+}
+
+/// Say one more thing about an entry.
+fn add_detail(e: &mut Entry, text: &str) {
+    let before = e.detail.take().map(|d| d + " ").unwrap_or_default();
+    e.detail = Some(before + text);
 }
 
 fn fail(e: &mut Entry, why: String) {

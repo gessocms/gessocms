@@ -301,6 +301,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_old_feed_leads_to_a_file() {
+        let pool = test_pool().await;
+        let site = site(&pool).await;
+        let to = || resolve(&pool, &site.id, "feed");
+        let forget = async |file: &str| {
+            let mut conn = pool.acquire().await.unwrap();
+            let done = delete_file_in(&mut conn, &site.id, "feed", file).await;
+            done.unwrap();
+        };
+        for file in ["feed.xml", "posts/feed.xml"] {
+            let mut conn = pool.acquire().await.unwrap();
+            let done = add_file_in(&mut conn, &site.id, "feed", file).await;
+            done.unwrap();
+        }
+        // One that somebody has changed since is not taken away.
+        forget("feed.xml").await;
+        assert_eq!(to().await.unwrap().as_deref(), Some("posts/feed.xml"));
+        forget("posts/feed.xml").await;
+        assert_eq!(to().await.unwrap(), None);
+    }
+
+    #[tokio::test]
     async fn a_new_page_takes_over_an_old_address() {
         let pool = test_pool().await;
         let site = site(&pool).await;
