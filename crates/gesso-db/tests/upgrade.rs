@@ -235,7 +235,8 @@ async fn samples_wait_as_drafts_unless_the_site_is_public() {
         let pool = gesso_db::connect(&db.url).await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
         sqlx::raw_sql(
-            "ALTER TABLE items DROP COLUMN sample;
+            "DROP INDEX items_standing_idx;
+             ALTER TABLE items DROP COLUMN sample;
              DELETE FROM items WHERE id NOT IN (SELECT id FROM items ORDER BY id LIMIT 1);
              UPDATE items SET created_at = 1700000000001, created_by = NULL, seo_json = '{}',
                  published_slug = slug, published_data_json = data_json, published_seo_json = '{}',
