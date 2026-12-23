@@ -22,8 +22,9 @@ export function readBlog(browser: Browser, bin: string) {
     ]);
     const previewed = await preview.getByRole('heading', { level: 3 }).allInnerTexts();
     await preview.close();
-    // The other pages it links to are still drafts.
-    await review.getByRole('button', { name: 'Publish anyway' }).click();
+    // The sample posts that it lists go out with it, and nobody is left to guess that.
+    const samples = await review.getByRole('group', { name: 'Publish these too' }).getByText('Posts, sample text').count();
+    await review.getByRole('button', { name: 'Publish all 10' }).click();
     await editor.locator('.live-card', { hasText: 'is live' }).waitFor();
     for (const page of pages) if (page.slug) await call(editor, 'POST', `/api/editor/pages/${page.id}/publish`);
 
@@ -70,6 +71,6 @@ export function readBlog(browser: Browser, bin: string) {
     await editor.getByRole('button', { name: 'Save changes' }).click();
     await editor.getByRole('status').filter({ hasText: 'Settings saved.' }).waitFor();
     const search = await (await fetch(`${base}/search.json`)).json() as { pages: string[][] };
-    return { before, previewed, title, author, item, second, without, found: search.pages.map(([url]) => url).filter((url) => url === '/blog/mending-a-cup/') };
+    return { before, samples, previewed, title, author, item, second, without, found: search.pages.map(([url]) => url).filter((url) => url === '/blog/mending-a-cup/') };
   });
 }

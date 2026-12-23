@@ -419,7 +419,11 @@ export function compareSite(browser: Browser, bin: string, name: (typeof SITES)[
   return withSite(browser, bin, name, async (site) => {
     const { base, editor, visitor, pages } = site;
     const found: Found = { compared: 0, problems: [] };
-    // Visitors get no links to drafts, so publish them all before the first one is compared.
+    // Visitors get no samples and no links to drafts, so publish them all before the first one is compared.
+    for (const page of pages) {
+      const { drafts } = await call<{ drafts?: { id: string }[] }>(editor, 'GET', `/api/editor/pages/${page.id}/checks`);
+      await call(editor, 'POST', `/api/editor/pages/${page.id}/publish`, { with: (drafts ?? []).map((draft) => draft.id) });
+    }
     for (const page of pages) await publishAndVisit(site, page);
     for (const page of pages) {
       await visitor.goto(base + (page.slug ? `/${page.slug}/` : '/'));

@@ -8,8 +8,8 @@ import { SETTINGS_TABS } from './settingsTabs';
 import { follow, useSearch } from '../ui/route';
 import { readable, shortDay } from '../ui/time';
 
-const states = { draft: 'Draft', published: 'Published', changed: 'Unpublished changes' };
-type Card = { id: string; name: string; slug: string; status: keyof typeof states; updatedAt: number; live: string | null };
+const states = { draft: 'Draft', scheduled: 'Scheduled', published: 'Published', changed: 'Unpublished changes' };
+type Card = { id: string; name: string; slug: string; status: keyof typeof states; scheduledFor?: string | null; updatedAt: number; live: string | null };
 type PageActions = typeof import('./PageAddress');
 type Batch = { pages: Card[]; more: boolean };
 type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
@@ -383,7 +383,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
               <a href={href(p.id)}>
                 {!compact && <Thumbnail page={p} />}
                 <div class="card-meta">
-                  <span class={'state ' + p.status}>{states[p.status]}</span>
+                  <span class={'state ' + (p.scheduledFor ? 'scheduled' : p.status)} title={p.scheduledFor ? 'Goes live ' + readable(Date.parse(p.scheduledFor)) : undefined}>
+                    {p.scheduledFor ? 'Scheduled ' + shortDay(p.scheduledFor) : states[p.status]}</span>
                   <strong>{p.name}</strong><small>/{p.slug}</small>
                 </div>
               </a>

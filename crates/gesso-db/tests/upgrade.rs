@@ -224,3 +224,38 @@ async fn work_goes_on_after_the_upgrade() {
     assert_eq!(item.live.unwrap().data["title"], "Live one, edited");
     let _ = collections::get(&pool, POSTS).await.unwrap().unwrap();
 }
+
+/// Samples used to be marked as published. Where nobody has published anything
+/// they become drafts; a public site keeps everything.
+#[tokio::test]
+async fn samples_wait_as_drafts_unless_the_site_is_public() {
+    const SAMPLES: &str = include_str!("../migrations/0044_samples.sql");
+    for public in [false, true] {
+        let db = old().await;
+        let pool = gesso_db::connect(&db.url).await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        sqlx::raw_sql(
+            "DROP INDEX items_standing_idx;
+             ALTER TABLE items DROP COLUMN sample;
+             DELETE FROM items WHERE id NOT IN (SELECT id FROM items ORDER BY id LIMIT 1);
+             UPDATE items SET created_at = 1700000000001, created_by = NULL, seo_json = '{}',
+                 published_slug = slug, published_data_json = data_json, published_seo_json = '{}',
+                 published_at = 1690000000000, first_published_at = 1690000000000;",
+        )
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        if !public {
+            let nothing = "UPDATE pages SET published_at = NULL; DELETE FROM audit_log;";
+            sqlx::raw_sql(nothing).execute(&mut *conn).await.unwrap();
+        }
+        sqlx::raw_sql(SAMPLES).execute(&mut *conn).await.unwrap();
+        let (id, sample): (String, bool) = sqlx::query_as("SELECT id, sample FROM items")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+        let item = items::get_in(&mut conn, &id).await.unwrap().unwrap();
+        assert_eq!((sample, item.live.is_some()), (!public, public));
+        assert_eq!(item.chosen_date(), (!public).then_some(1_690_000_000_000));
+    }
+}

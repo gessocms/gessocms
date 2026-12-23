@@ -1,0 +1,74 @@
+// What a new owner does first: publish an own post on a starter, plan the next one on a phone, and take one off the site again.
+import type { Browser } from 'playwright-core';
+import { call, withSite } from './parity.ts';
+
+type Item = { id: string; state: string; path: string };
+type Collection = { id: string; slug: string };
+
+/** The first post of a person on the blog starter, whose pages and samples are all drafts. */
+export function publishFirst(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'blog', async ({ base, editor, visitor }) => {
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const { collections } = await call<{ collections: Collection[] }>(editor, 'GET', `/api/editor/sites/${sites[0].id}/collections`);
+    const posts = collections.find((c) => c.slug === 'posts')!.id;
+    const write = (title: string) => call<Item>(editor, 'POST', `/api/editor/collections/${posts}/items`, { data: { title } });
+    const open = async (id: string) => {
+      await editor.goto(`${base}/editor/?item=${id}`);
+      await editor.locator('.item-title textarea').waitFor();
+    };
+    const publish = editor.locator('.publish-split').getByRole('button', { name: 'Publish', exact: true });
+
+    // The pages that show the post go out with it. The sample texts are neither online nor hidden.
+    const first = await write('Our first own post');
+    await open(first.id);
+    await publish.click();
+    const ask = editor.getByRole('dialog', { name: 'Publish this post?' });
+    const too = ask.getByRole('group', { name: 'Publish these too' }).locator('label');
+    await too.first().waitFor();
+    const offered = await too.allInnerTexts();
+    await ask.getByRole('button', { name: 'Publish all 3', exact: true }).click();
+    await editor.locator('.notice').getByText('is published').waitFor();
+    await visitor.goto(base);
+    const home = await visitor.getByRole('link', { name: 'Our first own post' }).count();
+    const sample = await visitor.getByText('The list on the fridge').count();
+    const list = (await visitor.goto(`${base}/blog/`))!.status();
+    const listed = await visitor.getByRole('link', { name: 'Our first own post' }).count();
+
+    // Planning the next one on a phone, with the keyboard, right where Publish is.
+    await editor.setViewportSize({ width: 390, height: 844 });
+    const next = await write('A post for next spring');
+    await open(next.id);
+    await editor.getByRole('button', { name: 'More ways to publish' }).focus();
+    await editor.keyboard.press('Enter');
+    await editor.getByRole('button', { name: 'Schedule…', exact: true }).focus();
+    await editor.keyboard.press('Enter');
+    const plan = editor.getByRole('dialog').filter({ has: editor.locator('input[type="datetime-local"]') });
+    await plan.locator('input[type="datetime-local"]').fill('2099-03-20T09:00');
+    await plan.getByRole('button', { name: /^Schedule/ }).click();
+    await editor.locator('.item-note').getByText('2099').waitFor();
+    await editor.goto(`${base}/editor/?collection=${posts}`);
+    await editor.getByRole('button', { name: /^Scheduled/ }).click();
+    const row = editor.getByRole('grid', { name: /^Posts, 1 row/ });
+    await row.getByRole('link', { name: 'A post for next spring' }).waitFor();
+    const planned = (await row.innerText()).includes('2099');
+    const fits = await editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+    // Off the site, with another title and address, and back: the first address still leads there.
+    await editor.setViewportSize({ width: 1280, height: 900 });
+    const { path: was } = await call<Item>(editor, 'GET', `/api/editor/items/${first.id}`);
+    await call(editor, 'POST', `/api/editor/items/${first.id}/unpublish`, {});
+    const off = (await fetch(base + was)).status;
+    await open(first.id);
+    const saved = editor.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(first.id));
+    await editor.locator('.item-title textarea').fill('Another title');
+    await saved;
+    const kept = await editor.locator('#field-address').inputValue();
+    const moved = editor.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(first.id));
+    await editor.locator('#field-address').fill('another-title');
+    await moved;
+    await publish.click();
+    await editor.locator('.notice').getByText('is published').waitFor();
+    await visitor.goto(base + was);
+    return { offered, home, sample, list, listed, planned, fits, off, kept, leads: new URL(visitor.url()).pathname };
+  });
+}

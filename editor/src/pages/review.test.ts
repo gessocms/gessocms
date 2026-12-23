@@ -108,6 +108,13 @@ it('checks page destinations while ignoring other URLs', () => {
     ],
   ]);
   expect(inspectPage(root, doc).filter(([, warning]) => warning)).toEqual([]);
+  // A draft that can go out in the same step needs no warning.
+  const offer = { id: 'd', title: 'Draft', kind: 'page' as const, path: '/draft/', suggested: true };
+  const list = { code: 'list_drafts', level: 'warn', title: 'Posts', message: 'Nothing of “Posts” is on the site yet.' };
+  expect(inspectPage(root, doc, targets, [list], false, [offer]).filter(([, warning]) => warning)).toEqual([
+    ['Links and buttons', 'Fix links to missing pages (/lost, /docs/lost).'],
+  ]);
+  expect(inspectPage(root, doc, targets, [list]).some(([label]) => label === 'Posts')).toBe(true);
 });
 
 it('names the old addresses that a host does not forward', () => {

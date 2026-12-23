@@ -40,13 +40,15 @@ export function useAddress({ collection, item, title, slug, follow, set }: {
 }
 
 /** The last part of the address. It is saved when nothing stands in its way. */
-export function AddressField({ collection, item, route, slug, live, set, disabled, problem, follow, onFollow }: {
+export function AddressField({ collection, item, route, slug, live, before, set, disabled, problem, follow, onFollow }: {
   collection: string;
   item: string;
   route: string | null;
   slug: string;
   /** The address that visitors use now. */
   live?: string;
+  /** It was on the site, and is not now. */
+  before: boolean;
   set: (slug: string) => void;
   disabled: boolean;
   problem?: string;
@@ -117,6 +119,7 @@ export function AddressField({ collection, item, route, slug, live, set, disable
           )
           : problem ? problem
           : live !== undefined && live !== slug ? `Visitors find it at ${live} until you publish. Then the old address leads here.`
+          : before ? 'The address it had on the site leads here, also when you change this.'
           : follow && slug ? 'Follows the title until you change it.'
           : route === null ? 'This collection has no pages of its own, so nobody visits it yet.'
           : found ? 'Free. Saved.' : ''}

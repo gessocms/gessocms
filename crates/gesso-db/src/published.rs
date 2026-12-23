@@ -374,12 +374,37 @@ pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbEr
     Ok(())
 }
 
+/// Remember where visitors find a page or an item, before it leaves the site.
+/// It has no effect until it is back: at another address, the old one leads there.
+pub(crate) async fn keep_address_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<(), DbError> {
+    let path = items::live_path_in(conn, target).await?;
+    let Some(path) = path.filter(|path| !path.is_empty()) else {
+        return Ok(());
+    };
+    let site: Option<String> = sqlx::query_scalar(
+        "SELECT site_id FROM pages WHERE id = ?1 UNION ALL
+         SELECT c.site_id FROM items i JOIN collections c ON c.id = i.collection_id
+         WHERE i.id = ?1",
+    )
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match site {
+        Some(site) => redirects::add_in(conn, &site, &path, target).await,
+        None => Ok(()),
+    }
+}
+
 /// Take a page or an item off the site. Returns the schedule this cancelled,
 /// so that the person who set it can be told.
 pub async fn unpublish_in(
     conn: &mut SqliteConnection,
     target: &Target,
 ) -> Result<Option<schedules::Cancelled>, DbError> {
+    keep_address_in(conn, target).await?;
     let done = sqlx::query(match target.kind {
         TargetKind::Page => {
             "UPDATE pages
@@ -428,9 +453,9 @@ pub async fn page_published_slug(
     Ok(row.and_then(|r| r.published_slug))
 }
 
-/// Whether anybody has published a page or an item on any site. The sample
-/// items of a starter do not count: they carry a date from before they were
-/// made.
+/// Whether anybody has published a page or an item on any site. The samples of
+/// starters from before 0044 do not count: they are marked as published with a
+/// date from before they were made.
 pub async fn any(pool: &SqlitePool) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM pages WHERE published_at IS NOT NULL
@@ -721,7 +746,22 @@ pub async fn all_items_with(
     collection_id: &str,
     keep: &(dyn Fn(&str) -> bool + Sync),
 ) -> Result<Vec<PublishedItem>, DbError> {
-    let mut rows = all_rows(conn, collection_id);
+    some_of(all_rows(conn, collection_id), keep).await
+}
+
+/// [`stand_ins`] with only the fields that `keep` wants.
+pub async fn stand_ins_with(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    keep: &(dyn Fn(&str) -> bool + Sync),
+) -> Result<Vec<PublishedItem>, DbError> {
+    some_of(stand_ins(conn, collection_id), keep).await
+}
+
+async fn some_of(
+    mut rows: BoxStream<'_, Result<LiveRow, sqlx::Error>>,
+    keep: &(dyn Fn(&str) -> bool + Sync),
+) -> Result<Vec<PublishedItem>, DbError> {
     let mut out = Vec::new();
     while let Some(mut row) = rows.try_next().await? {
         let data = parse_some(&row.published_data_json, "published_data_json", &|key| {
@@ -745,6 +785,28 @@ pub fn all_rows<'c>(
     sqlx::query_as(live_items!("? ORDER BY i.published_slug"))
         .bind(collection_id)
         .fetch(conn)
+}
+
+/// Drafts in the place of live items, by slug: the newest ones, with the date
+/// they would have. For the editor, so that the design of a list can be seen
+/// while nothing of its collection is online. Visitors never get them.
+pub fn stand_ins<'c>(
+    conn: &'c mut SqliteConnection,
+    collection_id: &'c str,
+) -> BoxStream<'c, Result<LiveRow, sqlx::Error>> {
+    sqlx::query_as(
+        "SELECT i.id, i.slug AS published_slug, i.data_json AS published_data_json,
+                i.seo_json AS published_seo_json, i.updated_at AS published_at,
+                coalesce(unixepoch(json_extract(i.seo_json, '$.published_at')) * 1000,
+                         i.first_published_at, i.updated_at) AS first_published_at,
+                i.position, coalesce(u.display_name, u.name) AS author
+         FROM items i LEFT JOIN users u ON u.id = i.created_by
+         WHERE i.id IN (SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL
+                        ORDER BY updated_at DESC LIMIT 500)
+         ORDER BY i.slug",
+    )
+    .bind(collection_id)
+    .fetch(conn)
 }
 
 /// One published item by slug.

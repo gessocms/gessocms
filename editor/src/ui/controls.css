@@ -5,7 +5,7 @@
 .g-button--primary:enabled:hover { background:  #313135; }
 .g-button--ghost { border-color: transparent; background: transparent; box-shadow: none; }
 .g-button--danger { color: #a12618; border-color: #e6b8b1; background: #fff8f7; }
-.g-button:disabled { opacity: .55; cursor: not-allowed; }
+.g-button:disabled, .g-button[aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
 .g-input, .g-select { min-width: 0; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); }
 .g-input::placeholder { color: var(--muted); }
 .g-select { padding-right: 18px; }

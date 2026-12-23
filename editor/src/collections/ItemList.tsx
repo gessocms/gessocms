@@ -179,7 +179,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
               {can('manageSchema') && <a class="g-button g-button--ghost" href={collectionUrl(collection.id, 'fields')} onClick={follow}>Change the fields first</a>}
             </>
           ) : nothing ? (
-            <p>{query.state === 'trashed' ? 'The trash is empty.' : `Nothing here: no ${one} is ${query.state === 'changed' ? 'published with unpublished changes' : STATES[query.state as Row['state']]?.toLowerCase()}.`}</p>
+            <p>{query.state === 'trashed' ? 'The trash is empty.' : `Nothing here: no ${one} is ${query.state === 'changed' ? 'published with unpublished changes' : (STATES[query.state as Row['state']] ?? query.state).toLowerCase()}.`}</p>
           ) : (
             <>
               <p>No {one} matches.</p>
@@ -551,7 +551,7 @@ function Cells({ row, columns, names, narrow, pick, chosen, toggle, leave }: {
         <span class="card">
           {title}
           <span role="gridcell"><Status row={row} /></span>
-          <span role="gridcell" class="card-more">{[first && cellText(first, row, names), cellText({ key: '$updated_at' } as Column, row)].filter(Boolean).join(' · ')}</span>
+          <span role="gridcell" class="card-more">{[row.scheduled_for && `Goes live ${shortDay(row.scheduled_for)}`, first && cellText(first, row, names), cellText({ key: '$updated_at' } as Column, row)].filter(Boolean).join(' · ')}</span>
         </span>
       </>
     );
@@ -569,7 +569,7 @@ function Status({ row }: { row: Row }) {
   const [state, more] = statusOf(row);
   return (
     <span class="row-status" title={[state, more].filter(Boolean).join(', ')}>
-      <span class={`state ${row.state}`}>{row.state === 'changed' ? 'Changed' : state}</span>
+      <span class={`state ${row.scheduled_for ? 'scheduled' : row.state}`}>{state === STATES.changed ? 'Changed' : state}</span>
       {more && <small>{row.scheduled_for ? shortDay(row.scheduled_for) : more}</small>}
     </span>
   );

@@ -181,7 +181,7 @@ impl FeedEntry {
     fn html(&self, base: &str, url: &str) -> Option<String> {
         let text = self.text.as_ref()?;
         Some(crate::richtext::for_feed(
-            &text.html,
+            &text.html.get(),
             &text.images,
             base,
             url,

@@ -6,21 +6,22 @@ use super::site::{Ask, Filled, Row, Site, Uses, What};
 use super::{blocking, parallel, PublishError};
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState, Turn};
-use crate::render::bound;
+use crate::render::{self, bound};
 use crate::subject::{Facts, Subject};
 use axum::extract::{Query, State};
 use axum::http::{header, HeaderName, HeaderValue};
 use axum::response::Html;
 use axum::Json;
 use gesso_core::content::value::references;
-use gesso_core::content::{address, Shape, Target, TargetKind};
+use gesso_core::content::{address, Collection, Shape, Target, TargetKind};
 use gesso_db::listing::{self, Choice};
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::targets::Doc;
-use gesso_db::{addresses, DbError};
+use gesso_db::{addresses, items, DbError};
 use gesso_render::{FieldValue, Resolver};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[derive(Default, Deserialize)]
@@ -150,6 +151,9 @@ impl Draft {
             media_dir: Some(&state.media_dir),
             only: Some(&only),
             draft: facts.collection.as_deref().zip(item.clone()),
+            // An item is shown with what visitors get around it.
+            stand_ins: matches!(doc, Doc::Page(_)),
+            out: None,
         };
         let site = Site::load(pool, site, &rows, &templates, ask)
             .await
@@ -314,30 +318,29 @@ pub(super) async fn checks(
     }
     let paths = Paths::load(&state, &draft).await?;
     let drafts = named_drafts(&state, &draft).await?;
-    let mut with: Vec<Value> = (drafts.iter())
-        .map(|d| json!({ "id": d.id, "title": d.title, "kind": "item" }))
-        .collect();
-    with.extend(design(&draft).map(|(id, name)| {
-        json!({ "id": id, "title": format!("The design of “{name}”"), "kind": "template" })
-    }));
-    with.extend(list_page(&state, &draft).await?);
-    let (path, facts, found) = blocking(move || {
+    let mut with = Offers::default();
+    with.first(&state, &draft, &drafts).await?;
+    let (path, facts, found, hidden) = blocking(move || {
         let mut found = Vec::new();
+        let mut hidden = Hidden::default();
         template(&draft, &mut found);
         bindings(&draft, &mut found);
         content(&draft, &drafts, &mut found);
+        empty_lists(&draft, &mut found);
         if let Some(filled) = draft.fill(look.page.unwrap_or(1).max(1))? {
             lists(&draft, &filled, &mut found);
             let html = draft.site.html(&filled.page)?;
-            links(&draft, &paths, &html, &mut found);
+            hidden = links(&draft, &paths, &html, &mut found);
         }
+        hidden.around.extend(draft.site.menu_drafts.iter().cloned());
         // A sample item says nothing about where a template would be.
         let own = matches!(draft.doc, Doc::Item { .. }) || draft.shape.is_none();
         let path = draft.path.filter(|_| own);
-        Ok((path, draft.facts, found))
+        Ok((path, draft.facts, found, hidden))
     })
     .await
     .map_err(broken)?;
+    with.linked(&state, &facts, &hidden).await?;
     findings.extend(found);
     findings.sort_by_key(|f| f.level);
     let (live, _) = super::address_of(&state, &facts).await?;
@@ -345,7 +348,7 @@ pub(super) async fn checks(
         "path": path.as_deref().map(address::url_path),
         "live": live,
         "findings": findings,
-        "drafts": with,
+        "drafts": with.0,
     })))
 }
 
@@ -368,40 +371,352 @@ async fn named_drafts(state: &AppState, draft: &Draft) -> Res<Vec<Choice>> {
     Ok(found)
 }
 
-/// The design that lays out this item, when it is not published yet, with the
-/// name of its collection.
-fn design(draft: &Draft) -> Option<(&str, &str)> {
-    let collection = &draft.shape()?.collection;
-    let unused = matches!(draft.doc, Doc::Page(_))
-        || collection.route.is_none()
-        || draft.site.has_template(&collection.id);
-    let id = collection.template_page_id.as_deref()?;
-    (!unused).then_some((id, &collection.name))
+/// A draft that can go out in the same step.
+#[derive(Serialize)]
+struct Offer {
+    id: String,
+    title: String,
+    /// `item`, `template` or `page`.
+    kind: &'static str,
+    /// Where visitors would find it, if it gets a page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
+    /// Name of the collection of an item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    collection: Option<String>,
+    /// Without it, visitors would miss something. Not set for what somebody took
+    /// off the site.
+    suggested: bool,
+    /// Came with the starter, and nobody has changed it.
+    sample: bool,
+    /// The menu, the header or the footer leads there.
+    in_menu: bool,
+    /// When it goes live by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scheduled_for: Option<String>,
 }
 
-/// The page at the address of the collection, for the first item to go live: no
-/// visitor finds the item without it. Later on, whoever left it out knows.
-async fn list_page(state: &AppState, draft: &Draft) -> Res<Option<Value>> {
-    let (Doc::Item { .. }, Some(shape)) = (&draft.doc, draft.shape()) else {
-        return Ok(None);
+/// Most drafts of one list that are offered with a page.
+const MAX_LISTED: i64 = 20;
+
+/// Everything a visitor would miss after this publish, the nearest first.
+#[derive(Default)]
+struct Offers(Vec<Offer>);
+
+impl Offers {
+    fn has(&self, id: &str) -> bool {
+        self.0.iter().any(|offer| offer.id == id)
+    }
+
+    /// Add a page of the site, or a design.
+    async fn page(&mut self, conn: &mut SqliteConnection, id: &str, suggested: bool) -> Res<()> {
+        let page: Option<(String, String, String, bool, Option<String>)> = sqlx::query_as(
+            "SELECT title, slug, page_kind,
+                    EXISTS (SELECT 1 FROM redirects WHERE target_id = ?1 AND source = slug),
+                    (SELECT publish_at FROM schedules WHERE target_id = ?1 AND status = 'pending')
+             FROM pages WHERE id = ?1 AND published_at IS NULL AND deleted_at IS NULL",
+        )
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+        .map_err(DbError::from)?;
+        let Some((title, slug, kind, was_public, scheduled_for)) = page.filter(|_| !self.has(id))
+        else {
+            return Ok(());
+        };
+        let page = kind == "page";
+        self.0.push(Offer {
+            id: id.to_owned(),
+            title,
+            kind: if page { "page" } else { "template" },
+            path: page.then(|| address::url_path(&slug)),
+            collection: None,
+            suggested: suggested && !was_public,
+            sample: false,
+            in_menu: false,
+            scheduled_for,
+        });
+        Ok(())
+    }
+
+    async fn item(&mut self, conn: &mut SqliteConnection, choice: &Choice) -> Res<()> {
+        type Found = (Option<String>, String, String, bool, bool, Option<String>);
+        let item: Option<Found> = sqlx::query_as(
+            "SELECT c.route, c.name, i.slug, i.first_published_at IS NOT NULL, i.sample,
+                    (SELECT publish_at FROM schedules WHERE target_id = i.id AND status = 'pending')
+             FROM items i JOIN collections c ON c.id = i.collection_id
+             WHERE i.id = ? AND i.published_at IS NULL AND i.deleted_at IS NULL",
+        )
+        .bind(&choice.id)
+        .fetch_optional(conn)
+        .await
+        .map_err(DbError::from)?;
+        let Some((route, name, slug, was_public, sample, scheduled_for)) =
+            item.filter(|_| self.0.len() < super::MAX_WITH && !self.has(&choice.id))
+        else {
+            return Ok(());
+        };
+        self.0.push(Offer {
+            id: choice.id.clone(),
+            title: choice.title.clone(),
+            kind: "item",
+            path: route.map(|route| address::url_path(&format!("{route}/{slug}"))),
+            collection: Some(name),
+            suggested: !was_public,
+            sample,
+            in_menu: false,
+            scheduled_for,
+        });
+        Ok(())
+    }
+
+    /// What the draft itself needs, and the pages that lead to it.
+    async fn first(&mut self, state: &AppState, draft: &Draft, named: &[Choice]) -> Res<()> {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        if matches!(draft.doc, Doc::Item { .. }) {
+            if let Some(shape) = draft.shape() {
+                return self.around(&mut conn, &shape.collection, named).await;
+            }
+        }
+        if draft.shape.is_some() {
+            return Ok(());
+        }
+        for slug in &draft.site.drafts_of {
+            self.listed(&mut conn, draft, slug).await?;
+        }
+        let (site, own) = (&draft.facts.site, &draft.facts.target.id);
+        self.at(&mut conn, site, "", own).await
+    }
+
+    /// What items of a collection need: what they name, their design, the page at
+    /// the address of the collection, and the front page. No visitor finds them
+    /// without the last two.
+    async fn around(
+        &mut self,
+        conn: &mut SqliteConnection,
+        collection: &Collection,
+        named: &[Choice],
+    ) -> Res<()> {
+        for choice in named {
+            self.item(conn, choice).await?;
+        }
+        if let Some(route) = &collection.route {
+            if let Some(id) = &collection.template_page_id {
+                self.page(conn, id, true).await?;
+            }
+            self.at(conn, &collection.site_id, route, "").await?;
+        }
+        self.at(conn, &collection.site_id, "", "").await
+    }
+
+    /// The page at this address, unless it is `but`.
+    async fn at(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site: &str,
+        slug: &str,
+        but: &str,
+    ) -> Res<()> {
+        let page: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM pages WHERE site_id = ? AND slug = ? AND page_kind = 'page' AND id <> ?",
+        )
+        .bind(site)
+        .bind(slug)
+        .bind(but)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+        match page {
+            Some(id) => self.page(conn, &id, true).await,
+            None => Ok(()),
+        }
+    }
+
+    /// The drafts that a list of the page would show, and what they name.
+    async fn listed(&mut self, conn: &mut SqliteConnection, draft: &Draft, slug: &str) -> Res<()> {
+        let listed = |row: &Row| row.uses.collections.iter().any(|c| c == slug);
+        let shape = draft.site.schema.iter().find(|s| s.collection.slug == slug);
+        let Some(shape) = shape.filter(|_| draft.rows.last().is_some_and(listed)) else {
+            return Ok(());
+        };
+        let mut ids: Vec<(String, bool)> = sqlx::query_as(
+            "SELECT id, sample FROM items WHERE collection_id = ? AND deleted_at IS NULL
+             ORDER BY updated_at DESC LIMIT ?",
+        )
+        .bind(&shape.collection.id)
+        .bind(MAX_LISTED + 1)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+        if ids.len() as i64 > MAX_LISTED {
+            return Ok(());
+        }
+        // Somebody who writes for this list decides about each text. Samples are
+        // there to be seen until then.
+        let samples = ids.iter().all(|(_, sample)| *sample);
+        let from = self.0.len();
+        let mut seen = 0;
+        while seen < ids.len() {
+            let part: Vec<String> = ids[seen..].iter().map(|(id, _)| id.clone()).collect();
+            seen = ids.len();
+            for choice in listing::choices_in(conn, &draft.facts.site, &part).await? {
+                self.item(conn, &choice).await?;
+            }
+            for id in part {
+                let Some(item) = items::get_in(conn, &id).await? else {
+                    continue;
+                };
+                let of = |s: &&Shape| s.collection.id == item.collection_id;
+                let fields = draft.site.schema.iter().find(of).map(|s| &s.fields);
+                for link in references(fields.map_or(&[], |f| f), &item.data) {
+                    if ids.len() < super::MAX_WITH && !ids.iter().any(|(id, _)| id == link.id) {
+                        ids.push((link.id.to_owned(), false));
+                    }
+                }
+            }
+        }
+        for offer in &mut self.0[from..] {
+            offer.suggested &= samples;
+        }
+        Ok(())
+    }
+
+    /// Drafts that the page links to, and those in the menu around it.
+    async fn linked(&mut self, state: &AppState, facts: &Facts, hidden: &Hidden) -> Res<()> {
+        if facts.collection.is_some() && facts.target.kind == TargetKind::Page {
+            return Ok(());
+        }
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        let but = Some(&facts.target);
+        for path in &hidden.own {
+            self.leads_to(&mut conn, &facts.site, path, but, true)
+                .await?;
+        }
+        self.onward(&mut conn, &facts.site, but).await?;
+        for path in &hidden.around {
+            self.leads_to(&mut conn, &facts.site, path, but, false)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Add what is at an address that a page, or the menu around it, links to.
+    async fn leads_to(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site: &str,
+        path: &str,
+        but: Option<&Target>,
+        suggested: bool,
+    ) -> Res<()> {
+        let found = addresses::in_the_way(conn, site, path.trim_matches('/'), but).await?;
+        let Some(found) = found.filter(|found| !found.trashed) else {
+            return Ok(());
+        };
+        let (kind, Some(id)) = (found.kind, found.id) else {
+            return Ok(());
+        };
+        if kind == "page" {
+            self.page(conn, &id, suggested).await?;
+            for offer in self.0.iter_mut().filter(|offer| offer.id == id) {
+                offer.in_menu |= !suggested;
+            }
+        } else if kind == "item" && suggested {
+            for choice in listing::choices_in(conn, site, &[id]).await? {
+                self.item(conn, &choice).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What the pages that go out too link to in turn. The button on a front
+    /// page that nobody has opened yet must not lead nowhere.
+    async fn onward(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site: &str,
+        but: Option<&Target>,
+    ) -> Res<()> {
+        let mut at = 0;
+        while at < self.0.len() && self.0.len() < super::MAX_WITH {
+            let offer = &self.0[at];
+            at += 1;
+            if offer.kind != "page" || !offer.suggested {
+                continue;
+            }
+            let Some(page) = gesso_db::pages::get_in(conn, &offer.id.clone()).await? else {
+                continue;
+            };
+            let tree = serde_json::to_value(&page.tree).map_err(DbError::from)?;
+            let tree = gesso_core::changes::merge_extras_into_tree(&tree, &page.seo);
+            let (hrefs, texts) = render::hrefs(&tree);
+            let mut paths: BTreeSet<String> = texts
+                .iter()
+                .flat_map(|html| linked_paths(html, ""))
+                .collect();
+            paths.extend(hrefs.iter().filter_map(|href| site_path(href.trim(), "")));
+            for path in paths {
+                self.leads_to(conn, site, &path, but, true).await?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The drafts to offer when these items of a collection are published together.
+pub(crate) async fn offers(
+    conn: &mut SqliteConnection,
+    collection: &Collection,
+    ids: &[String],
+) -> Res<Value> {
+    let fields = gesso_db::collections::list_fields_on(conn, &collection.id).await?;
+    let mut named: Vec<String> = Vec::new();
+    for id in ids {
+        let Some(item) = items::get_in(conn, id).await? else {
+            continue;
+        };
+        for link in references(&fields, &item.data) {
+            let known = |id: &String| id == link.id;
+            if named.len() < super::MAX_WITH && !ids.iter().chain(&named).any(known) {
+                named.push(link.id.to_owned());
+            }
+        }
+    }
+    let named = listing::choices_in(conn, &collection.site_id, &named).await?;
+    let mut offers = Offers::default();
+    offers.around(conn, collection, &named).await?;
+    offers.onward(conn, &collection.site_id, None).await?;
+    Ok(json!({ "drafts": offers.0 }))
+}
+
+/// Lists of this page that visitors would find empty.
+fn empty_lists(draft: &Draft, out: &mut Vec<Finding>) {
+    let (Doc::Page(_), None) = (&draft.doc, draft.shape) else {
+        return;
     };
-    let Some(route) = &shape.collection.route else {
-        return Ok(None);
+    let Some(uses) = draft.rows.last().map(|row| &row.uses) else {
+        return;
     };
-    let page: Option<(String, String)> = sqlx::query_as(
-        "SELECT id, title FROM pages WHERE site_id = ?1 AND slug = ?2 AND page_kind = 'page'
-           AND published_at IS NULL AND deleted_at IS NULL
-           AND NOT EXISTS (SELECT 1 FROM items WHERE collection_id = ?3 AND published_at IS NOT NULL)",
-    )
-    .bind(&draft.facts.site)
-    .bind(route)
-    .bind(&shape.collection.id)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(DbError::from)?;
-    Ok(page.map(|(id, title)| {
-        json!({ "id": id, "title": format!("The page “{title}” at /{route}/"), "kind": "page" })
-    }))
+    let of = |slug: &String| {
+        draft
+            .site
+            .schema
+            .iter()
+            .find(|s| s.collection.slug == *slug)
+    };
+    let empty = draft.site.drafts_of.iter();
+    let empty = empty.filter(|slug| uses.collections.contains(slug));
+    let names: Vec<&str> = empty
+        .filter_map(of)
+        .map(|s| s.collection.name.as_str())
+        .collect();
+    if !names.is_empty() {
+        let message = format!(
+            "Nothing of {} is on the site yet. Visitors find the list empty until you publish some of it.",
+            quoted(names.into_iter())
+        );
+        out.push(Finding::new(Level::Warn, "list_drafts", "Lists", message));
+    }
 }
 
 /// What publishing would refuse, in the words it would use.
@@ -551,7 +866,7 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
     let bare = |value: &FieldValue| match value {
         FieldValue::Image(image) => image.alt.trim().is_empty(),
         FieldValue::Images(images) => images.iter().any(|i| i.alt.trim().is_empty()),
-        FieldValue::RichText(text) => gesso_render::rich_text_lacks_alt(&text.html),
+        FieldValue::RichText(text) => gesso_render::rich_text_lacks_alt(&text.html.get()),
         _ => false,
     };
     let bare = fields
@@ -708,9 +1023,18 @@ impl Dead {
     }
 }
 
+/// Drafts that a finished page links to, by address.
+#[derive(Default)]
+struct Hidden {
+    /// From the page itself.
+    own: Vec<String>,
+    /// From the menu, the header and the footer, also where they are left out.
+    around: Vec<String>,
+}
+
 /// Links that lead nowhere on the finished page. Those of the site around it
 /// and of a template are named as such: nothing in the draft can mend them.
-fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) {
+fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) -> Hidden {
     let base = &draft.site.render.base_url;
     let (before, main, after) = gesso_render::own_part(html);
     let mut around = linked_paths(before, base);
@@ -738,18 +1062,27 @@ fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) {
             "Publish these draft destinations or update their links ({}).",
             some(&hidden)
         );
-        out.push(Finding::new(Level::Warn, "link_draft", title, message).links(hidden));
+        out.push(Finding::new(Level::Warn, "link_draft", title, message).links(hidden.clone()));
     }
     let place = "The template links";
-    out.extend(dead(layout).shared("template_links", "Template", place));
+    let layout = dead(layout);
+    let mut own = hidden;
+    own.extend(layout.hidden.iter().cloned());
+    out.extend(layout.shared("template_links", "Template", place));
     let place = "The menu, header or footer of the site links";
-    out.extend(dead(around).shared("site_links", "Site menu", place));
+    let around = dead(around);
+    let hidden = Hidden {
+        own,
+        around: around.hidden.clone(),
+    };
+    out.extend(around.shared("site_links", "Site menu", place));
+    hidden
 }
 
 /// Paths of this site that somebody wrote into a field.
 fn written_paths(value: &FieldValue, base_url: &str, out: &mut BTreeSet<String>) {
     match value {
-        FieldValue::RichText(text) => out.extend(linked_paths(&text.html, base_url)),
+        FieldValue::RichText(text) => out.extend(linked_paths(&text.html.get(), base_url)),
         FieldValue::Text(text) | FieldValue::LongText(text) => {
             out.extend(site_path(text.trim(), base_url));
         }

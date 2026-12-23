@@ -40,6 +40,7 @@
 .state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-caption); font-weight: var(--medium); background: #efeff4; color: #565764; border-radius: 16px; padding: 4px 10px; white-space: nowrap; }
 .state::before { content: ''; border-radius: 50%; width: 6px; height: 6px; background: currentColor; }
 .state.published, .state.accepted { background: #e4f7ee; color: #10714f; }
+.state.scheduled { background: #ecebfb; color: #3d3a8c; }
 .state.changed, .state.pending { background: #fff1d9; color: #895100; }
 .card-actions { justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--line); }
 .card-actions time, .event-row time, .member small, .invite-box small { color: #646575; font-size: var(--text-caption); }

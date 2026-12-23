@@ -20,10 +20,12 @@ pub fn router() -> Router<AppState> {
 }
 
 async fn summary(State(state): State<AppState>) -> Res<Json<Value>> {
-    let (draft, published, changed) = dashboard::summary(&state.pool).await?;
-    Ok(Json(json!({
-        "draft":draft, "published":published, "changed":changed, "total":draft+published+changed
-    })))
+    let (pages, items) = dashboard::summary(&state.pool).await?;
+    let mut out = json!(pages);
+    out["total"] = pages.total().into();
+    out["items"] = json!(items);
+    out["items"]["total"] = items.total().into();
+    Ok(Json(out))
 }
 
 #[derive(Deserialize, Default)]
@@ -39,7 +41,8 @@ async fn pages(
     _turn: Turn,
     Query(f): Query<Filter>,
 ) -> Res<Json<Value>> {
-    if f.q.len() > 512 || !matches!(f.status.as_str(), "" | "draft" | "published" | "changed") {
+    let states = ["", "draft", "published", "changed", "scheduled"];
+    if f.q.len() > 512 || !states.contains(&f.status.as_str()) {
         return Err(ApiError::bad_request("invalid page filter").into());
     }
     let rows = dashboard::pages(&state.pool, f.q.trim(), &f.status, i64::from(f.offset)).await?;
@@ -48,7 +51,8 @@ async fn pages(
     for p in rows.into_iter().take(12) {
         let live = crate::publish::live_link(&state, &Target::page(&p.id)).await?;
         pages.push(json!({
-            "id":p.id,"name":p.name,"slug":p.slug,"updatedAt":p.updated,"status":p.state,"live":live
+            "id":p.id,"name":p.name,"slug":p.slug,"updatedAt":p.updated,"status":p.state,
+            "scheduledFor":p.scheduled_for,"live":live
         }));
     }
     Ok(Json(json!({"pages":pages,"more":more})))

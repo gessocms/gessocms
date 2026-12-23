@@ -10,6 +10,7 @@ use gesso_render::{
     RenderNodeKind, RenderPage, Resolver, RichText, Seo,
 };
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 
 /// Characters of a description taken from a longer text.
 const DESCRIPTION: usize = 200;
@@ -128,7 +129,7 @@ impl<'a> Subject<'a> {
     /// A field in plain words, on one line.
     fn text(&self, key: &str, max: usize) -> Option<String> {
         let text = match self.item.data.get(key)? {
-            FieldValue::RichText(text) => excerpt(&rich_text_plain(&text.html), max),
+            FieldValue::RichText(text) => excerpt(&rich_text_plain(&text.html.get()), max),
             value => excerpt(&value.display(), max),
         };
         Some(text).filter(|text| !text.is_empty())
@@ -182,15 +183,19 @@ impl<'a> Subject<'a> {
 
     /// Everything there is to read, for a feed with whole articles.
     pub(crate) fn full_text(&self) -> Option<RichText> {
-        let mut out = RichText::default();
+        let mut html = String::new();
+        let mut all = BTreeMap::new();
         for field in &self.shape.fields {
             if let Some(FieldValue::RichText(text)) = self.item.data.get(&field.key) {
-                out.html.push_str(&text.html);
+                html.push_str(&text.html.get());
                 let images = text.images.iter().map(|(k, v)| (k.clone(), v.clone()));
-                out.images.extend(images);
+                all.extend(images);
             }
         }
-        (!out.html.is_empty()).then_some(out)
+        (!html.is_empty()).then(|| RichText {
+            html: html.into(),
+            images: all,
+        })
     }
 
     /// Address of the picture for a feed.

@@ -84,11 +84,16 @@ export function firstPost(browser: Browser, bin: string) {
     await saved(editor);
 
     await button(editor, 'Publish').click();
-    // The writer and the page that lists the posts are drafts. They go out with it.
+    // The writer, the page that lists the posts, the front page and what that links to are drafts.
+    // They go out with it.
     const ask = editor.getByRole('dialog', { name: 'Publish this post?' });
-    await button(editor, 'Publish all 3').waitFor();
-    const together = await ask.getByRole('group', { name: 'Publish these too' }).locator('label').allInnerTexts();
-    await button(editor, 'Publish all 3').click();
+    const all = button(editor, 'Publish all 6');
+    await all.waitFor();
+    const offered = await ask.getByRole('group', { name: 'Publish these too' }).locator('label').all();
+    const together = await Promise.all(
+      offered.map(async (each) => `${(await each.innerText()).replace('\n', ', ')}${(await each.locator('input').isChecked()) ? '' : ' (left out)'}`),
+    );
+    await all.click();
     await notice(editor, 'is published.');
     const live = await read(editor, id);
     await visitor.goto(`${base}/blog/`);
@@ -293,9 +298,9 @@ export function picturesAndDate(browser: Browser, bin: string) {
     sent = save();
     await date.fill('2019-05-04T09:30');
     await sent;
-    // The list goes out with the first of them. Later ones ask nothing.
+    // The list, the front page and what that links to go out with the first of them. Later ones ask nothing.
     await button(editor, 'Publish').click();
-    await button(editor, 'Publish all 2').click();
+    await button(editor, 'Publish all 5').click();
     await notice(editor, '“Oak chair” is published');
     const next = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data: { name: 'Ash stool', price: 90 } });
     await open(editor, base, next.id);

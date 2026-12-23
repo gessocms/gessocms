@@ -53,6 +53,7 @@ mod resolve;
 mod richtext;
 mod sanitize;
 mod search;
+mod shelf;
 mod shell;
 mod sitemap;
 mod theme;
@@ -95,6 +96,7 @@ pub use richtext::{
 };
 pub use sanitize::sanitize_rich_text;
 pub use search::excerpt;
+pub use shelf::{Html, Shelf};
 pub use shell::{
     draw_shell, fill_slot, not_found, not_found_site, own_page, own_part, DrawnShell, MenuLink,
     SiteFooter, SiteHeader, SiteShell,

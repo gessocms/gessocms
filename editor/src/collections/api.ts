@@ -4,6 +4,7 @@ import { request } from '../api/request';
 import type { Choice, Collection, Data, Field, FieldOptions, FieldType, ItemDoc, Kit, Row, Settings, Value } from './model';
 import type { MediaItem } from '../media/api';
 import type { ApprovalState } from '../pages/Approval';
+import type { NamedDraft } from './checks';
 
 type Extra = Record<string, string> | undefined;
 const at = encodeURIComponent;
@@ -93,7 +94,8 @@ export function listParams({ q, state, sort, filter }: ListQuery): URLSearchPara
   return out;
 }
 
-export type Counts = Record<Row['state'], number>;
+/** What is scheduled counts there, and not as a draft or a change. */
+export type Counts = Record<Row['state'] | 'scheduled', number>;
 export interface Rows {
   rows: Row[];
   total: number;
@@ -198,10 +200,15 @@ export interface BulkResult {
   done: number;
   failed: number;
   results: { id: string; ok: boolean; error?: { message?: string } }[];
+  /** What went out with them. */
+  with?: BulkResult['results'];
 }
+/** The drafts that visitors would miss when these items go live. */
+export const draftsFor = (collection: string, ids: string[]) =>
+  post<{ drafts: NamedDraft[] }>(`/collections/${at(collection)}/items/drafts`, { ids });
 export const bulk = (
   collection: string,
-  body: { action: BulkAction; ids: string[]; set?: Data; unset?: string[]; add?: Data; remove?: Data; detach?: boolean },
+  body: { action: BulkAction; ids: string[]; set?: Data; unset?: string[]; add?: Data; remove?: Data; detach?: boolean; with?: string[] },
   extra?: Extra,
 ) => post<BulkResult>(`/collections/${at(collection)}/items/bulk`, body, extra);
 export const orderItems = (collection: string, ids: string[], after?: string, extra?: Extra) =>

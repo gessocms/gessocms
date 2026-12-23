@@ -7,7 +7,7 @@ use gesso_core::content::value::{item_title, utc_from_ms};
 use gesso_core::content::{validate_media_id, Field, FieldOptions, FieldType, Shape};
 use gesso_db::published::PublishedItem;
 use gesso_render::{
-    Collection, CollectionItem, FieldValue, ImageAsset, Picked, RichText, TextMedia,
+    Collection, CollectionItem, FieldValue, Html, ImageAsset, Picked, RichText, TextMedia,
 };
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,6 +37,53 @@ pub(crate) fn item(shape: &Shape, item: &PublishedItem, media: &dyn MediaSource)
         position: item.position,
         data: values(shape.fields.iter().map(parts), &item.data, media),
     }
+}
+
+/// A rich text that was taken out of the data of its item.
+pub(crate) struct LongText {
+    key: String,
+    pub html: Html,
+    media: Vec<TextMedia>,
+}
+
+impl LongText {
+    pub(crate) fn media_ids(&self) -> impl Iterator<Item = &str> {
+        let ids = self.media.iter().map(|file| &*file.id);
+        ids.filter(|id| validate_media_id(id).is_ok())
+    }
+}
+
+/// Take the rich text out of `item`, so that it can wait where it does not
+/// take memory. [`item_with`] puts it back.
+pub(crate) fn take_texts(shape: &Shape, item: &mut PublishedItem) -> Vec<LongText> {
+    let title = shape.collection.title_field.as_deref();
+    let rich = |f: &&Field| f.field_type == FieldType::RichText && title != Some(&f.key);
+    let mut out = Vec::new();
+    for field in shape.fields.iter().filter(rich) {
+        if let Some(Value::String(html)) = item.data.get_mut(&field.key).map(Value::take) {
+            out.push(LongText {
+                key: field.key.clone(),
+                media: gesso_render::rich_text_media(&html),
+                html: html.into(),
+            });
+        }
+    }
+    out
+}
+
+pub(crate) fn item_with(
+    shape: &Shape,
+    stored: &PublishedItem,
+    texts: Vec<LongText>,
+    media: &dyn MediaSource,
+) -> CollectionItem {
+    let mut out = item(shape, stored, media);
+    out.data.extend(texts.into_iter().map(|text| {
+        let images = known(text.media, media);
+        let html = text.html;
+        (text.key, FieldValue::RichText(RichText { html, images }))
+    }));
+    out
 }
 
 /// Key, type and options of a field or a part of a repeater.
@@ -90,7 +137,7 @@ fn field_value(
             let html = text()?;
             FieldValue::RichText(RichText {
                 images: rich_images(&html, media),
-                html,
+                html: html.into(),
             })
         }
         FieldType::Number => FieldValue::Number(value.as_f64()?),
@@ -132,7 +179,12 @@ fn field_value(
 /// What the media library knows about the images in rich text, by address, and
 /// which images and linked files were deleted.
 pub(super) fn rich_images(html: &str, media: &dyn MediaSource) -> BTreeMap<String, ImageAsset> {
-    gesso_render::rich_text_media(html)
+    known(gesso_render::rich_text_media(html), media)
+}
+
+/// What the library knows about these files.
+fn known(files: Vec<TextMedia>, media: &dyn MediaSource) -> BTreeMap<String, ImageAsset> {
+    files
         .into_iter()
         .filter_map(|TextMedia { src, id, shown }| {
             let found = media.resolve(&id).or_else(|| media.resolve(&src));
@@ -276,6 +328,16 @@ fn media_in(
         }
         _ => {}
     }
+}
+
+/// The addresses that `tree` links to, and the rich text in it.
+pub(crate) fn hrefs(tree: &Value) -> (Vec<String>, Vec<String>) {
+    let (mut hrefs, mut texts) = (Vec::new(), Vec::new());
+    walk(tree, 0, &mut |n| {
+        hrefs.extend(super::attr_str(n, "href").map(str::to_owned));
+        texts.extend(super::text_of(n).filter(|_| is_rich(n)).map(str::to_owned));
+    });
+    (hrefs, texts)
 }
 
 /// The address of every library file `tree` shows or links to, those in rich

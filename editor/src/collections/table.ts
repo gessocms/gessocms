@@ -65,7 +65,7 @@ const FIXED: Partial<Record<FieldType, number>> = { bool: 110, number: 110, date
 
 const own = (key: string, name: string, least: number, sorts = true): Column => ({ key, name, width: `${least}px`, least, sorts });
 const OWN: Column[] = [
-  own('$status', 'Status', 188, false),
+  own('$status', 'Status', 200, false),
   own('$updated_at', 'Edited', 120),
   own('$published_at', 'Publication date', 150),
   own('$created_at', 'Created', 120),
@@ -194,7 +194,7 @@ const atLine = (text: string) => text[0].toUpperCase() + text.slice(1);
 export function cellText(column: Column, row: Row, names: Names = NO_NAMES, now = Date.now()): string {
   if (column.field) return valueText(column.field, row.data[column.key], names).replace(/\n/g, ' · ');
   switch (column.key) {
-    case '$status': return statusOf(row, now).join(', ');
+    case '$status': return statusOf(row).join(', ');
     case '$slug': return row.slug;
     case '$author': return row.author ?? 'Deleted account';
     case '$updated_at': return atLine(sinceText(row.updated_at, now));
@@ -205,9 +205,9 @@ export function cellText(column: Column, row: Row, names: Names = NO_NAMES, now 
 }
 
 /** The state of an item, and what it waits for. */
-export function statusOf(row: Pick<Row, 'state' | 'review' | 'scheduled_for'>, now = Date.now()): string[] {
-  const out = [STATES[row.state]];
-  if (row.scheduled_for && Date.parse(row.scheduled_for) > now) out.push(`goes live ${momentText(row.scheduled_for)}`);
+export function statusOf(row: Pick<Row, 'state' | 'review' | 'scheduled_for'>): string[] {
+  const out = [row.scheduled_for ? 'Scheduled' : STATES[row.state]];
+  if (row.scheduled_for) out.push(`goes live ${momentText(row.scheduled_for)}`);
   else if (row.review && row.state !== 'published') out.push(REVIEWS[row.review].toLowerCase());
   return out;
 }
@@ -215,12 +215,13 @@ export function statusOf(row: Pick<Row, 'state' | 'review' | 'scheduled_for'>, n
 export const TABS: { state: string; name: string }[] = [
   { state: '', name: 'All' },
   { state: 'draft', name: 'Drafts' },
+  { state: 'scheduled', name: 'Scheduled' },
   { state: 'changed', name: 'Changed' },
   { state: 'published', name: 'Published' },
   { state: 'trashed', name: 'Trash' },
 ];
 export const countOf = (counts: Counts | undefined, state: string): number | undefined =>
-  counts && (state ? counts[state as Row['state']] : counts.draft + counts.published + counts.changed);
+  counts && (state ? counts[state as keyof Counts] : counts.draft + counts.published + counts.changed + counts.scheduled);
 
 /** Rows that are chosen: some of them, or all that match except some. */
 export interface Selection {

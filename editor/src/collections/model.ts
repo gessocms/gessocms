@@ -131,6 +131,8 @@ export interface ItemDoc extends Content {
   created_by: string | null;
   updated_at: number;
   live: (Content & { published_at: number; first_published_at: number }) | null;
+  /** Also while it is off the site. */
+  first_published_at?: number;
   path: string | null;
   problems: Problem[];
   refs: Choice[];

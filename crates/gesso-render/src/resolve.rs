@@ -961,7 +961,7 @@ impl<'a> Pass<'_, 'a> {
             Val::Image(_) => false,
             Val::Field(value) => match value {
                 FieldValue::Text(s) | FieldValue::LongText(s) | FieldValue::Email(s) => plain(s),
-                FieldValue::RichText(s) => plain(&crate::rich_text_plain(&s.html)),
+                FieldValue::RichText(s) => plain(&crate::rich_text_plain(&s.html.get())),
                 FieldValue::Number(n) => number(*n),
                 FieldValue::Boolean(b) => f.value.as_bool() == Some(*b),
                 FieldValue::Date(s) | FieldValue::Time(s) => moment(s),
@@ -1122,7 +1122,7 @@ impl<'a> Pass<'_, 'a> {
         });
         if let Some(text) = rich {
             out.rich = true;
-            out.text = Some(text.html.clone());
+            out.text = Some(text.html.get().into_owned());
             out.text_images.clone_from(&text.images);
             return;
         }
@@ -1370,7 +1370,10 @@ impl FieldValue {
             | Self::Ref(s) => s.trim().is_empty(),
             Self::RichText(s) => {
                 let text = |s: &str| Value::String(s.to_owned());
-                value::is_empty(gesso_core::content::FieldType::RichText, &text(&s.html))
+                value::is_empty(
+                    gesso_core::content::FieldType::RichText,
+                    &text(&s.html.get()),
+                )
             }
             Self::Number(_) | Self::Boolean(_) => false,
             Self::Image(image) => image.src.is_empty(),
@@ -1935,7 +1938,7 @@ mod tests {
     fn long_texts_do_not_multiply_without_end() {
         let html = format!("<p>{}<strong>end</strong></p>", "word ".repeat(40_000));
         let body = FieldValue::RichText(crate::RichText {
-            html: html.clone(),
+            html: html.clone().into(),
             ..crate::RichText::default()
         });
         let items = (0..200).map(|i| item(&i.to_string(), &[("body", body.clone())]));
