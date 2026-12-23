@@ -72,7 +72,7 @@ The title and the text are in the middle. Everything else is at the side, or bel
 - **Publication date.** The moment the item first goes live, unless you choose another, for an article that appeared elsewhere before. Lists, feeds, search engines and the public API use it. To publish later, [schedule](@/editor.md#editorial-review) the item instead. A date in the future is refused.
 - **Search and social.** Shows how the item looks in search results and when it is shared.
 - **Comments.** For the item or for one field.
-- **Preview.** The item in its design, wide or as on a phone, before it is published.
+- **Preview.** The draft as visitors will see it, wide or as on a phone, in the design of the collection or, without one, in the built-in layout.
 
 The arrows at the top go to the previous and the next item of the list you came from.
 

@@ -2,7 +2,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { expect, it, vi } from 'vitest';
-import { Findings } from './ItemPanels';
+import { Findings, ItemPanel } from './ItemPanels';
 
 const show = async (status: number, body: unknown) => {
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -27,4 +27,20 @@ it('says what a visitor would notice, and leaves what stops it to the fields', a
 
 it('says so when the page could not be checked', async () => {
   expect((await show(500, { error: 'internal', message: 'no' })).textContent).toBe('Couldn’t check the finished page.');
+});
+
+it('previews an item in the built-in layout, or says that the collection has no pages', async () => {
+  Object.assign(HTMLDialogElement.prototype, { showModal() {}, close() {} });
+  const preview = async (route: string | null) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const item = { id: 'i', flush: async () => {}, doc: { title: 'Soup' }, collection: { id: 'c', name: 'Posts', singular_name: 'Post', route, fields: [] } };
+    await act(() => render(<ItemPanel {...({ what: 'preview', item, close() {} } as unknown as Parameters<typeof ItemPanel>[0])} />, host));
+    await act(async () => {});
+    return host;
+  };
+  const frame = (await preview('blog')).querySelector('iframe')!;
+  expect([frame.getAttribute('src'), frame.getAttribute('sandbox')]).toEqual(['/api/editor/items/i/preview', '']);
+  const none = await preview(null);
+  expect(none.querySelector('iframe')).toBeNull();
+  expect(none.textContent).toContain('Posts have no pages of their own.');
 });
