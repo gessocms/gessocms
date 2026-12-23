@@ -161,7 +161,7 @@ pub(super) fn entries(
     out.entries
 }
 
-fn renamed(from: &str, to: &str) -> String {
+pub(super) fn renamed(from: &str, to: &str) -> String {
     match from {
         "" => format!("The start page was taken. It is at /{to}/ now."),
         from => format!("/{from}/ was taken. It is at /{to}/ now."),

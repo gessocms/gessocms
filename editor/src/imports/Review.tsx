@@ -80,8 +80,8 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
           <thead><tr><th scope="col">In the export</th><th scope="col">Example</th><th scope="col">Goes to</th></tr></thead>
           <tbody>{c.fields.map((f) => <tr key={f.source}>
             <th scope="row">{f.name}<small>{kindOf(f.kind)}, in {f.filled.toLocaleString()} of {counts.total.toLocaleString()}</small></th>
-            <td>{f.sample || <span class="import-none">empty</span>}</td>
-            <td><Select aria-label={`Where ${f.name} goes`} value={fieldTargetOf(f)}
+            <td data-label="Example">{f.sample || <span class="import-none">empty</span>}</td>
+            <td data-label="Goes to"><Select aria-label={`Where ${f.name} goes`} value={fieldTargetOf(f)}
               onChange={(event) => change(withField(choices, c.source, f.source, event.currentTarget.value))}>
               <option value="new">New field</option>
               {f.options.map((key) => <option key={key} value={`to:${key}`}>{into?.fields.find((o) => o.key === key)?.name ?? key}</option>)}
@@ -184,8 +184,8 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
     <section class="settings-section">
       <h2>What visitors see</h2>
       <WhatGoesLive plan={plan} choices={choices} change={change} />
-      {plan.can_start && plan.site_front && <Check on={choices.start_page} change={(start_page) => void change({ ...choices, start_page })}>
-        {plan.home !== null || choices.start_page ? 'Use the start page of the import as the home page.' : 'Make the import the home page.'} “{plan.site_front}” stays, under another address.
+      {plan.can_start && plan.site_front !== null && <Check on={choices.start_page} change={(start_page) => void change({ ...choices, start_page })}>
+        {plan.home !== null || choices.start_page ? 'Use the start page of the import as the home page.' : 'Make the import the home page.'} {plan.site_front ? `“${plan.site_front}”` : 'The one you have'} stays, under another address.
       </Check>}
     </section>
     {plan.collections.length > 0 && <section class="settings-section">

@@ -6,7 +6,7 @@ use super::site::Current;
 use super::{clip, run, Rights};
 use crate::import::migrate::{
     can_hold, Action, BundleCollection, Choices, CollectionPlan, CollectionTarget, FieldValue,
-    ImportBundle, ImportPlan, ItemPlan, PagePlan, Status,
+    ImportBundle, ImportPlan, ItemPlan, PagePlan, Publish, Status,
 };
 use gesso_core::content::value::{plain_text, utc_from_ms};
 use gesso_db::imports::Member;
@@ -34,20 +34,28 @@ pub(super) fn view(
             .collect();
         json!({ "key": c.key, "name": c.name, "route": c.route, "fields": fields })
     });
+    // The start page answers at / in the end, so nothing is in its way.
+    let goes_live = rights.publish && !rights.approval && choices.publish == Publish::AsBefore;
+    let is_front = |p: &PagePlan| {
+        plan.front && goes_live && p.source.is_empty() && p.status == Status::Published
+    };
+    let start = plan.pages.iter().find(|p| is_front(p)).map(|p| &p.id);
+    let mut conflicts = plan.conflicts.clone();
+    conflicts.retain(|c| !(c.origin.collection.is_empty() && Some(&c.origin.id) == start));
     json!({
         "site": bundle.site,
         "counts": plan.counts,
         "choices": choices,
         "collections": pairs.map(|(c, source)| collection(c, source, current)).collect::<Vec<_>>(),
         "site_collections": site.collect::<Vec<_>>(),
-        "pages": pages(&plan.pages),
+        "pages": pages(&plan.pages, is_front),
         "lists": plan.lists,
         "home": plan.home,
         "can_start": plan.can_start,
         "front": plan.front,
         // Title of the start page the site has.
         "site_front": front,
-        "conflicts": cut(&plan.conflicts),
+        "conflicts": cut(&conflicts),
         "redirects": cut(&plan.redirects),
         "lost": cut(&plan.lost),
         "links": {
@@ -102,16 +110,17 @@ fn totals<'a>(entries: impl Iterator<Item = (Action, Status)> + 'a) -> Value {
     })
 }
 
-fn pages(pages: &[PagePlan]) -> Value {
+fn pages(pages: &[PagePlan], is_front: impl Fn(&PagePlan) -> bool) -> Value {
     let list = pages.iter().take(LISTED).map(|p| {
-        let path = match p.path.as_str() {
-            "" => "/".to_owned(),
-            path => format!("/{path}/"),
+        let (path, action) = match p.path.as_str() {
+            _ if is_front(p) => ("/".to_owned(), Action::Create),
+            "" => ("/".to_owned(), p.action),
+            path => (format!("/{path}/"), p.action),
         };
-        json!({ "title": p.title, "address": path, "status": p.status, "action": p.action })
+        json!({ "title": p.title, "address": path, "status": p.status, "action": action })
     });
     json!({
-        "counts": totals(pages.iter().map(|p| (p.action, p.status))),
+        "counts": totals(pages.iter().map(|p| (if is_front(p) { Action::Create } else { p.action }, p.status))),
         "list": list.collect::<Vec<_>>(),
     })
 }

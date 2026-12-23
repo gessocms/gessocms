@@ -124,11 +124,11 @@ export function JobView({ id }: { id: string }) {
     </section>}
     {state === 'review' && <Review job={job} started={setJob} />}
     {(state === 'done' || state === 'undone' || (stopped && job.started_at !== null)) && <Outcome key={state} job={job} />}
-    <footer class="settings-actions import-end">
+    <div class="settings-actions import-end">
       {may.cancel && <Button disabled={busy} onClick={() => ask('cancel')}>Stop</Button>}
       {may.undo && can('delete') && <Button disabled={busy} onClick={() => ask('undo')}>Take this import back…</Button>}
       {may.delete && <Button variant="ghost" disabled={busy} onClick={() => ask('delete')}>{job.started_at === null ? 'Throw this file away' : 'Remove from this list'}</Button>}
-    </footer>
+    </div>
     {asking === 'cancel' && <Ask title={state === 'undoing' ? 'Stop taking it back?' : 'Stop the import?'} yes="Stop" busy={busy}
       act={() => void act(() => cancelJob(id))} close={() => ask('')}>
       <p>What is done until now stays. You can go on later{state === 'undoing' ? '' : ', or take it back'}.</p>

@@ -191,6 +191,8 @@ pub(super) fn menus<'a>(bundle: &'a ImportBundle, plan: &ImportPlan) -> Vec<Menu
         }
     }
     let href = |target: &Target| match target {
+        // The start page takes the front of the site at the end.
+        Target::Page(path) if path.is_empty() && plan.front => "/".to_owned(),
         Target::Page(path) => {
             let page = plan.pages.iter().find(|p| p.source == *path);
             match page.map_or(path.as_str(), |p| p.path.as_str()) {

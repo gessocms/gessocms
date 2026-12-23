@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { Button, Dialog } from '../ui/controls';
 import type { Comments, JobRow, Lost, Menu, Note, Place } from './api';
-import { count, linkTo, lostBecause, stateOf, toneOf } from './logic';
+import { count, linkTo, lostBecause, nameOf, stateOf, toneOf } from './logic';
 
 export const State = ({ job }: { job: Pick<JobRow, 'state' | 'is_undo'> }) =>
   <span class={'state ' + toneOf(job)}>{stateOf(job)}</span>;
@@ -33,10 +33,16 @@ export function Fold({ title, children, open }: { title: string; children: Compo
   return <details class="import-fold" open={open}><summary>{title}</summary><div>{children}</div></details>;
 }
 
-/**
- * What does not come over as it was. Each kind of it is folded, so that a long
- * list can be read from the top.
- */
+/** Some places are named at once, more of them are folded. */
+function Places({ of }: { of: Place[] }) {
+  if (of.length > 3) {
+    return <details><summary>In {of.length.toLocaleString()} places</summary>
+      <ul class="import-list">{of.map((place, i) => <li key={i}><PlaceLink place={place} /></li>)}</ul></details>;
+  }
+  return of.length ? <p>In {of.map((place, i) => <>{i > 0 && ', '}<PlaceLink place={place} /></>)}</p> : null;
+}
+
+/** What does not come over as it was, the long lists of it folded. */
 export function Differences({ notes, lost, links, comments, menus }: {
   notes: Note[];
   lost: { total: number; list: Lost[] };
@@ -44,11 +50,14 @@ export function Differences({ notes, lost, links, comments, menus }: {
   comments: Comments;
   menus: Menu[];
 }) {
+  // Comments have a line of their own.
+  const shown = notes.filter((note) => note.kind !== 'comments');
   return <>
-    {notes.map((note) => <Fold key={note.kind + note.name + note.detail} title={note.count > 1 ? `${note.name || note.detail} (${note.count.toLocaleString()} times)` : note.name || note.detail}>
-      {note.name && <p>{note.detail}</p>}
-      {note.items.length > 0 && <ul class="import-list">{note.items.map((place, i) => <li key={i}><PlaceLink place={place} /></li>)}</ul>}
-    </Fold>)}
+    {shown.length > 0 && <ul class="import-notes">{shown.map((note) => <li key={note.kind + note.name + note.detail}>
+      <h3>{nameOf(note)}{note.count > 1 && <span> {note.count.toLocaleString()} times</span>}</h3>
+      <p>{note.detail}</p>
+      <Places of={note.items} />
+    </li>)}</ul>}
     {links.broken > 0 && <Fold title={count(links.broken, 'link leads', 'links lead') + ' to nothing on this site'}>
       <p>They point at pages of the old site that are not part of the import. They stay as they are.</p>
       <ul class="import-list">{links.list.map((link, i) => <li key={i}><PlaceLink place={link.place} /><small>{link.href}</small></li>)}</ul>

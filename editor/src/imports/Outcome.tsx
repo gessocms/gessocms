@@ -3,7 +3,7 @@ import { messageOf } from '../api/request';
 import { Button } from '../ui/controls';
 import { follow } from '../ui/route';
 import { getEntries, getReport, type Entry, type Job, type Report } from './api';
-import { count, linkTo, results, STEPS } from './logic';
+import { count, linkTo, ONE, results } from './logic';
 import { Differences } from './parts';
 
 const DRAFTS = {
@@ -46,7 +46,7 @@ function Remarks({ job, failed }: { job: Job; failed: boolean }) {
       const href = linkTo(entry.step, entry.id);
       const name = entry.title || entry.source;
       return <li key={entry.seq}>
-        <span>{href ? <a href={href}>{name}</a> : name} <i>{STEPS[entry.step]}</i></span>
+        <span>{href ? <a href={href}>{name}</a> : name} <i>{ONE[entry.step]}</i></span>
         {entry.detail && <small>{entry.detail}</small>}
       </li>;
     })}</ul>

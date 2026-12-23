@@ -1000,8 +1000,26 @@ async fn the_old_start_page_takes_the_front_and_gives_it_back() {
         (&plan["front"], &plan["site_front"]),
         (&json!(true), &json!(""))
     );
+    let of_start = |plan: &Value| {
+        let mut pages = plan["pages"]["list"].as_array().unwrap().iter();
+        let page = pages.find(|p| p["title"] == "Home").unwrap();
+        (page["address"].clone(), plan["conflicts"]["total"].clone())
+    };
+    assert_eq!(of_start(&plan), (json!("/"), json!(0)));
     let job = go(&app, &owner, &id).await;
     assert_eq!(progress(&job, "front")["done"], 1, "{job:#}");
+    let remarks = owner
+        .get(&format!("/imports/{id}/entries?detail=true&step=page"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(remarks["total"], 0, "{remarks:#}");
+    let report = owner
+        .get(&format!("/imports/{id}/report"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(report["menus"][0]["items"][0]["href"], "/", "{report:#}");
     assert_eq!(slug_of(first.clone()).await, ("home-2".to_owned(), None));
     let home = std::fs::read_to_string(app.state.public_dir.join("index.html")).unwrap();
     assert!(home.contains("Home"), "{home}");
@@ -1042,6 +1060,8 @@ async fn the_old_start_page_takes_the_front_and_gives_it_back() {
         c["publish"] = json!("drafts");
     })
     .await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(of_start(&plan), (json!("/home/"), json!(1)));
     let job = go(&app, &owner, &id).await;
     assert_eq!(progress(&job, "front")["skipped"], 1);
 }

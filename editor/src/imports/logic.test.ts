@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Choices, Job, Outcome, Progress, Step } from './api';
-import { fieldTargetOf, linkTo, listOf, overall, results, stateOf, targetOf, toggled, withCollection, withField } from './logic';
+import { fieldTargetOf, linkTo, listOf, nameOf, overall, results, stateOf, targetOf, toggled, withCollection, withField } from './logic';
 
 const step = (name: Step, part: Partial<Record<Outcome, number>>, live: { to_publish?: number; published?: number } = {}): Progress => {
   const counts = { pending: 0, done: 0, reused: 0, skipped: 0, failed: 0, undone: 0, ...part };
@@ -46,6 +46,14 @@ it('says what an import came to', () => {
   expect(lines).toEqual([
     '1 new collection (1 here already)', `${(1200).toLocaleString()} entries (${(1000).toLocaleString()} online, 2 failed)`, '1 page',
   ]);
+  expect(results({ progress: [step('collection', { reused: 6 }), step('file', { reused: 1 })] }))
+    .toEqual(['6 collections, here already', '1 file, here already']);
+});
+
+it('names remarks in words', () => {
+  expect(nameOf({ kind: 'shortcode', name: 'gallery-pro' })).toBe('Shortcode: gallery-pro');
+  expect(nameOf({ kind: 'visibility', name: 'password' })).toBe('Behind a password');
+  expect(nameOf({ kind: 'media', name: '' })).toBe('File');
 });
 
 describe('choices', () => {

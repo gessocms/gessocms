@@ -1255,6 +1255,13 @@ impl<'a> Run<'a> {
                 crate::publish::set_home(&mut tx, actor, &id).await?;
                 let now = imports::present_in(&mut tx, &id).await?;
                 self.entries[new].revision = now.map(|p| p.revision);
+                // It is not at the address it had until now.
+                if let Some(own) = self.plan.pages.iter().find(|p| p.source.is_empty()) {
+                    let moved = entries::renamed("", &own.path);
+                    let detail = self.entries[new].detail.take();
+                    let rest = detail.map(|d| d.replace(&moved, "").trim().to_owned());
+                    self.entries[new].detail = rest.filter(|d| !d.is_empty());
+                }
                 self.settle(&mut tx, new).await?;
                 e.outcome = Outcome::Done;
                 e.target_id = old.map(|(id, _)| id);

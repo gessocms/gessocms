@@ -78,7 +78,9 @@ export interface PlannedCollection {
 export interface SiteCollection { key: string; name: string; route: string | null; fields: { key: string; name: string }[] }
 
 export interface Place { title: string; kind: Step | null; id: string | null }
-export interface Note { kind: string; name: string; detail: string; count: number; items: Place[] }
+export type NoteKind = 'shortcode' | 'block' | 'element' | 'style' | 'embed' | 'content_type' | 'field' | 'visibility'
+  | 'address' | 'media' | 'comments' | 'reference' | 'file';
+export interface Note { kind: NoteKind; name: string; detail: string; count: number; items: Place[] }
 export interface Menu { name: string; items: { label: string; href: string; depth: number }[] }
 export interface Lost { address: string; reason: string; to: string }
 export interface Comments { total: number; approved: number }
