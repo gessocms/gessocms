@@ -58,6 +58,16 @@ pub async fn first_id_in(conn: &mut SqliteConnection) -> Result<Option<String>, 
     Ok(id)
 }
 
+/// Name of the site that was made first, the one the editor opens.
+pub async fn first_name(pool: &SqlitePool) -> Result<Option<String>, DbError> {
+    let name = sqlx::query_scalar!(
+        r#"SELECT name AS "name!" FROM sites ORDER BY created_at ASC, id ASC LIMIT 1"#
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(name)
+}
+
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Site>, DbError> {
     let mut conn = pool.acquire().await?;
     get_in(&mut conn, id).await
@@ -182,6 +192,14 @@ mod tests {
         assert_eq!(get(&pool, &created.id).await.unwrap().unwrap(), next);
 
         assert_eq!(list(&pool).await.unwrap().len(), 1);
+        let later = Site {
+            name: "Second".into(),
+            created_at: created.created_at + 1,
+            ..sample()
+        };
+        create(&pool, later.clone()).await.unwrap();
+        assert_eq!(first_name(&pool).await.unwrap().unwrap(), "Acme Inc");
+        delete(&pool, &later.id).await.unwrap();
         delete(&pool, &created.id).await.unwrap();
         assert!(get(&pool, &created.id).await.unwrap().is_none());
         assert!(matches!(

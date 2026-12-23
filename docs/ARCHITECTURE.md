@@ -107,7 +107,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
-- `src/auth`: sign-in gate, account, password, optional passkeys.
+- `src/auth`: sign-in gate, account, password, optional passkeys. `ringShape.ts` (shape and still picture), `ringMotion.ts` (what moves, without a browser) and `ring.ts` (canvas, loaded on demand) draw the ring beside the form. `ringCode` and `gesso_core::ring::code` turn a site name into the same 12 bits; both are tested with `ring_cases.json`. See [the rules](../editor/DESIGN.md#the-ring).
 - `src/ui`: controls, `unsaved.ts`, `fieldErrors.tsx`.
 
 A form that holds typed input calls `useUnsaved(dirty)`. The person is then asked before the screen changes, the browser goes back or the tab closes; a dialog also asks `mayClose()` before it closes. Whoever changes the screen asks `mayLeave()` first. `useFieldErrors()` shows a refusal at the field the server names in `"field"` and moves the focus there, and shows the rest with `rest()`. So a server rule that is about one value answers with its field. `src/ui/forms.test.ts` finds a form that does not warn or that drops an error. `e2e/tests/screens.e2e.ts` opens every screen in `settingsTabs.ts` at three widths.

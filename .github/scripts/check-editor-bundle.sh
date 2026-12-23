@@ -17,6 +17,8 @@
 # assets/devices.js, loaded for profile, passkey and device settings;
 # assets/password.js, loaded on demand for password access;
 # assets/twofactor.js, loaded for two-step sign-in settings and enrolment;
+# assets/ringPanel.js, the ring next to the name of the first site, and
+# assets/ring.js, which brings the ring to life once the form works;
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
 # assets/versions.js, loaded by the Versions button on first click;
@@ -132,8 +134,13 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-6656}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
-  # Includes the code step, reset links and required two-step enrolment.
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-8192}"
+  # Includes the code step, reset links, required two-step enrolment, and the
+  # ring beside the form with its still picture (1.4 KB, see ringPanel.js).
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9728}"
+  # The still picture of a site's ring, for the sign-in page and the first site.
+  ["${DIST}/assets/ringPanel.js"]="${RING_PANEL_BUDGET_BYTES:-1792}"
+  # The ring in motion. Decoration: it never gets a bigger budget than this.
+  ["${DIST}/assets/ring.js"]="${RING_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
 )

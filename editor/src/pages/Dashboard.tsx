@@ -36,6 +36,12 @@ function Sample({ id, name }: { id: string; name: string }) {
 
 function FirstSite() {
   const [name, setName] = useState('');
+  // The ring of the sign-in page takes the shape this name gives it.
+  const [ring, setRing] = useState<typeof import('../auth/RingPanel')>();
+  useEffect(() => {
+    const url = './ringPanel.js';
+    void (import.meta.env.DEV ? import('../auth/RingPanel') : import(/* @vite-ignore */ url)).then(setRing, () => {});
+  }, []);
   const [shown, show] = useState('');
   // Six pictures are drawn again, so wait for a pause in typing.
   useEffect(() => {
@@ -64,12 +70,17 @@ function FirstSite() {
   };
   return (
     <form onSubmit={create}>
-      <h1>Create your first site</h1>
-      <p>Start with a draft. You decide when to publish.</p>
-      <label class="site-name">Site name
-        <input required disabled={busy} value={name} placeholder="e.g. North Studio" onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
-        {errors.note('title')}
-      </label>
+      <div class="first-site">
+        <div>
+          <h1>Create your first site</h1>
+          <p>Start with a draft. You decide when to publish.</p>
+          <label class="site-name">Site name
+            <input required disabled={busy} value={name} placeholder="e.g. North Studio" onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
+            {errors.note('title')}
+          </label>
+        </div>
+        <div aria-hidden="true">{ring && <ring.RingPanel code={name.trim() ? ring.ringCode(name.trim()) : undefined} />}</div>
+      </div>
       <fieldset disabled={busy}>
         <legend>Choose a starting point</legend>
         <div class="starters">

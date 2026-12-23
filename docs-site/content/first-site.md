@@ -20,11 +20,15 @@ Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but
 
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
 2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the single-use recovery key Gesso shows once.
-3. On the dashboard, enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page.
+3. On the dashboard, enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The ring beside the form [takes its shape](#the-ring) from this name.
 4. Choose a starter (**North Studio**, **Product launch**, **Journal**, **Portfolio**, **Changelog**, or **Blank**) and select **Create site**. Each one sets a theme and a menu. North Studio, Journal and Changelog also bring a collection with sample items to replace. Addresses such as `hello@example.com` are samples too; the checklist before publishing points out any that are left.
 5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
 
 Use **Menu → Sign out** in the top right to end your session. To return, sign in with your email and password. Add a passkey later under **Account → Security** if you want device sign-in.
+
+### The ring
+
+Gesso is the white primer that painters lay on a canvas in many thin coats before the first stroke. The ring beside the sign-in form is that: 112 fine lines are the coats, and the orange dot is the first stroke, which is also the full stop in the Gesso wordmark. Every site name bends the ring in its own way, so you learn to recognize your own sign-in page. Move the pointer over the ring or drag it to play with it. It closes while you type a password, and it is only told that something was typed, never what. If your device asks for reduced motion, you see a still picture.
 
 ## Work with pages
 

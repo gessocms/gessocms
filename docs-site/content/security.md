@@ -46,6 +46,8 @@ Owners can make a one-time reset link for a member, and `gesso reset-owner` make
 
 WebAuthn passkeys are optional under **Account → Security**. The first passkey on a password account requires the current password (or a fresh assertion); a session cookie alone is not enough. Adding or removing extra keys requires a fresh passkey assertion bound to the current session. You cannot disable the password with zero passkeys remaining. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
 
+Before you sign in, the server says whether it is set up and gives a number from 0 to 4095 for [the ring](@/first-site.md#the-ring) on the sign-in page. The number is worked out from the site name, and one name in about 4,096 gives the same number. Nobody can read the name from it, but somebody who guesses a name can see whether it might be right. The code that draws the ring never gets what you type.
+
 **Account → Devices** lists sessions by a separate random identifier. Browser and platform labels come from the user agent at sign-in and can be inaccurate. They are never used for authentication.
 
 ## Threat model

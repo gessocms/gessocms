@@ -449,6 +449,37 @@ async fn setup_login_logout_and_protected_route() {
 }
 
 #[tokio::test]
+async fn status_gives_the_shape_of_the_ring_and_not_the_name_of_the_site() {
+    let env = env().await;
+    let mut c = Client::new(&env);
+    assert_eq!(c.setup(&Authenticator::new(1)).await.status, StatusCode::OK);
+    let mut visitor = Client::new(&env);
+    assert_eq!(
+        visitor.get("/api/auth/status").await.body.get("ring"),
+        None,
+        "without a site it is the ring of Gesso itself"
+    );
+
+    let site = gesso_core::content::Site {
+        id: gesso_core::content::new_id(),
+        name: "Secret Launch".into(),
+        domain: "launch.example".into(),
+        settings: serde_json::Map::new(),
+        created_at: 0,
+    };
+    gesso_db::sites::create(&env.state.pool, site)
+        .await
+        .unwrap();
+    let body = visitor.get("/api/auth/status").await.body;
+    assert_eq!(body["ring"], gesso_core::ring::code("Secret Launch"));
+    let text = body.to_string().to_lowercase();
+    assert!(
+        !text.contains("secret") && !text.contains("launch"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
 async fn setup_closes_after_first_owner() {
     let env = env().await;
     let mut c = Client::new(&env);

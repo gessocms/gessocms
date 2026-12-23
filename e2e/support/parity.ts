@@ -167,7 +167,7 @@ const POSTS = ['Alpha', 'Beta', 'Gamma'].map((title) => ({
   data: { title, body: `<p>About <b>${title}</b></p>`, published: '2026-12-01' },
 }));
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const probe = createServer();
   await new Promise<void>((done) => probe.listen(0, '127.0.0.1', done));
   const { port } = probe.address() as { port: number };

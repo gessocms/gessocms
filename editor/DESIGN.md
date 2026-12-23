@@ -35,3 +35,27 @@ Import from `src/ui/controls.tsx`. The editor loads `controls.css` once. Add lay
 - `Table` takes a required accessible caption and native table children. Supply column headings with scope. The focusable container scrolls horizontally on narrow screens.
 
 See Team for role changes, Overview for the page picker, Workspace for form submission and ContentPanel for editable table rows.
+
+## The ring
+
+Gesso is the white primer that painters lay in many thin coats before the first stroke. The ring beside the sign-in form is made of 112 lines, the coats. The orange dot is the first stroke, and the full stop of the wordmark. Everything the ring does follows from that.
+
+| When | What happens |
+| --- | --- |
+| The page opens | The lines are laid one by one, then the dot lands. Under two seconds, once for each time the page opens, and the form is usable all along. |
+| The pointer is over the panel | The dot follows it and the lines bend towards it. A drag twists the ring, which finds its shape again. |
+| A name or an email is typed | An orange pulse runs through the lines, one for each key. |
+| A field with a secret has the focus | The ring closes over the dot. This is every field but the name and the email. |
+| A sign-in is refused | The ring shakes and turns orange for a moment. The message at the field says why. |
+| The sign-in worked | The lines run into the dot, which lands behind the wordmark, on top of a workspace that is loading already. |
+| A first site gets its name | The ring takes the shape of that name, letter by letter. |
+
+Rules for changes:
+
+- It is decoration. It stays hidden from screen readers and out of the tab order, never takes the focus, and never says something that the form does not say in words.
+- `ring.ts` is told that something happened, never what was typed. A test looks for ways around this.
+- The still picture is what people see before the ring is loaded, if it does not load, and when they ask for reduced motion. A ring at rest looks exactly like it.
+- What moves by itself rests within five seconds, and a hard drag within ten. After that nothing is drawn. The same goes for a hidden tab or a panel out of view.
+- Nobody waits for it. It loads after the form, and after a sign-in it is gone within 600 ms, or sooner if the workspace is ready. Until then a click does nothing, because the workspace below it cannot be seen yet.
+- The shape comes from `shapeOf`. Four values with eight steps each are kept in a range where every combination looks good. If you change a range, look at many names on one sheet.
+- Do not draw it anywhere else. It belongs to the way in.
