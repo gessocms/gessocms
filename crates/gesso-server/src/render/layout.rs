@@ -86,6 +86,8 @@ impl Layout<'_> {
                 ("display", "flex"),
                 ("flex-wrap", "wrap"),
                 ("gap", "4px 20px"),
+                // A text has a margin and a link has none.
+                ("align-items", "baseline"),
                 ("font-size", "15px"),
                 ("color", "var(--site-muted)"),
             ];
@@ -313,6 +315,7 @@ impl Layout<'_> {
                 ("display", "flex"),
                 ("flex-wrap", "wrap"),
                 ("gap", "2px 24px"),
+                ("align-items", "baseline"),
                 ("padding", "12px 0"),
                 ("border-bottom", "1px solid var(--site-line)"),
             ],

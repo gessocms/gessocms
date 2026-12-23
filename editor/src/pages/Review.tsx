@@ -32,6 +32,8 @@ export function inspectPage(
   { title, metadata }: Snapshot,
   targets?: LinkTargets | null,
   found: Finding[] = [],
+  /** An item template: every item brings its own title, summary and address. */
+  template = false,
 ) {
   const live = new Set<string | null>(targets && [targets.current, ...targets.published, ...targets.redirects]);
   const drafts = new Set(targets?.drafts);
@@ -47,14 +49,16 @@ export function inspectPage(
     if (n.kind === 'heading' && n.props.level === 1 && (n.binding?.field || n.props.text.trim())) headings++;
     if (n.kind === 'image') {
       // An image from a collection gets its source and description from each item.
-      if (!n.binding?.field && !n.props.src?.trim()) missing++;
-      else if (!n.binding?.field && !n.props.alt?.trim()) alt++;
+      if (n.binding?.field || n.binding?.props?.src) {
+        // Nothing to say about it here.
+      } else if (!n.props.src?.trim()) missing++;
+      else if (!n.binding?.props?.alt && !n.props.alt?.trim()) alt++;
     }
     if (n.kind === 'embed') {
       if (!n.props.href?.trim()) embeds++;
       else if (!embedOf(n.props.href)) refused++;
     }
-    if ((n.kind === 'link' || n.kind === 'button') && !n.binding?.href) {
+    if ((n.kind === 'link' || n.kind === 'button') && !n.binding?.props?.href && !n.binding?.href) {
       const href = n.props.href?.trim();
       if (!href || href === '#') links++;
       else if (targets) {
@@ -75,9 +79,11 @@ export function inspectPage(
   }
   const name = metadata.title.trim() || title.trim();
   return [
-    ['Search title', !name ? 'Add a title.' : name.length > 60 ? 'Consider a shorter title.' : ''],
-    ['Meta description', metadata.description.trim() ? '' : 'Add a search summary.'],
-    ['Search visibility', metadata.noindex ? 'This page asks search engines to exclude it.' : ''],
+    ...(template ? [] : [
+      ['Search title', !name ? 'Add a title.' : name.length > 60 ? 'Consider a shorter title.' : ''],
+      ['Meta description', metadata.description.trim() ? '' : 'Add a search summary.'],
+      ['Search visibility', metadata.noindex ? 'This page asks search engines to exclude it.' : ''],
+    ]),
     [
       'Main heading',
       headings === 1 ? '' : headings ? 'Review multiple H1 headings.' : 'Add one descriptive H1.',
@@ -239,11 +245,12 @@ export function Review({ page, review, close, publish, saved }: Props) {
     else close();
   }
   const publisher = can('publish');
+  const template = page.kind === 'item_template';
   const ready = publisher && !!approval && isReady(approval);
   const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
   const checks = data
     ? openFirst([
-        ...inspectPage(page.root, data, targets, found ?? []),
+        ...inspectPage(page.root, data, targets, found ?? [], template),
         ...only('Readable text', [reading]),
         ...leftovers(page.root, lists),
         ...(found === null ? [['Finished page', 'Could not check the page as visitors will see it.']] : []),
@@ -319,7 +326,9 @@ export function Review({ page, review, close, publish, saved }: Props) {
               ? 'Fix what cannot be published first.'
               : warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
             {publisher
-              ? 'Publishing replaces what visitors see on this page. Other pages stay as they are.'
+              ? template
+                ? 'Publishing changes the page of every item that uses this template.'
+                : 'Publishing replaces what visitors see on this page. Other pages stay as they are.'
               : 'Visitors see the live page until an editor or owner publishes this draft.'}
           </p>
           {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} />}
@@ -331,7 +340,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
         </Button>
         {!settings && data && (
           <>
-            {writer && (
+            {writer && !template && (
               <Button disabled={saving} onClick={() => mayClose() && showSettings(true)}>
                 Edit SEO
               </Button>

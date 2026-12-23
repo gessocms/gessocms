@@ -118,6 +118,7 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
             What it is for
             <Input maxLength={500} value={draft.description} disabled={off} onInput={(e) => change({ description: e.currentTarget.value })} {...errors.at('description')} />
             {errors.note('description')}
+            <small>Readers of the feed see it too.</small>
           </label>
           <label>
             Field that names an item

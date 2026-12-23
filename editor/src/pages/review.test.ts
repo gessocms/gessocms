@@ -35,6 +35,17 @@ it('says how many files visitors will not get', () => {
   expect(deleted(2)[0][1]).toMatch(/^2 files were deleted/);
 });
 
+it('asks an item template only for what its items do not bring', () => {
+  const bound = (kind: 'image' | 'link', props: object) =>
+    ({ kind, id: kind, props: {}, binding: { collection: 'posts', props }, children: [] }) as unknown as Node;
+  const root: Node = { ...page, children: [heading, bound('image', { src: 'cover' }), bound('link', { href: '$url' })] };
+  const empty = { ...doc, metadata: { ...doc.metadata, title: '', description: '' }, title: '' };
+  const rows = inspectPage(root, empty, undefined, [], true);
+  expect(rows.map(([label]) => label)).toEqual(['Main heading', 'Images', 'Links and buttons']);
+  expect(rows.filter(([label, warning]) => warning && label !== 'Links and buttons')).toEqual([]);
+  expect(rows[2]![1]).not.toContain('missing or set to #');
+});
+
 it('finds indexing, content, image and link issues in nested sections', () => {
   const root: Node = {
     ...page,

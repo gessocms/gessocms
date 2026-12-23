@@ -160,7 +160,7 @@ export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: Co
         {designer && rows.filter((r) => !r.designs.length).map(({ collection }) => (
           <div class="page-card no-design" key={collection.id}>
             <div>
-              <p>Items of “{collection.name}” have no page of their own yet.</p>
+              <p>Items of “{collection.name}” {collection.route ? 'use the built-in layout.' : 'have no page of their own yet.'}</p>
               <DesignButton collection={{ ...collection, template_page_id: null }} class="g-button g-button--secondary" />
             </div>
           </div>

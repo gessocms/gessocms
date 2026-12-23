@@ -233,8 +233,13 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   function live(before: boolean) {
     const { path } = item.doc;
     const href = path && (site?.url ? site.url.replace(/\/$/, '') + path : path);
+    // Nothing stops this, but nobody would find out why the page does not name its author.
+    const unseen = fields.flatMap((f) => (f.type === 'ref' || f.type === 'multiref' ? [item.doc.data[f.key] ?? []].flat() : []))
+      .map((id) => item.refs.get(id as string)).filter((ref) => ref?.state === 'draft').map((ref) => `“${ref!.title}”`);
+    const hint = !unseen.length ? '' : unseen.length > 2 ? ` ${unseen.length} things it names are drafts, so visitors do not see them yet.`
+      : ` Visitors do not see ${unseen.join(' and ')} until you publish ${unseen.length > 1 ? 'them' : 'it'} too.`;
     announce({
-      text: before ? `The changes to “${called}” are live.` : `“${called}” is published.`,
+      text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`) + hint,
       link: href ? { label: 'View it', href } : undefined,
     });
   }

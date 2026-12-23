@@ -189,7 +189,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         if (!done) return setNote('');
         mark('');
         setNote(live || !done.value.error ? '' : done.value.error);
-        setResult({ ...done.value, name: page.name, id: page.id });
+        setResult({ ...done.value, name: page.name, id: page.id, template: template ? action : undefined });
       },
       (e: unknown) => setNote(message(e)),
     );

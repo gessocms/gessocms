@@ -6,7 +6,7 @@ import { withApproval } from './approvals';
 import { deployLine, frontLine, livePage, makeHome, readStatus, rebuild, type LivePage, type Status } from './liveApi';
 
 /** What the last publish or unpublish did. Without a path the page is offline. */
-export type Result = Outcome & { name: string; id: string };
+export type Result = Outcome & { name: string; id: string; /** What happened to an item template, which never has a path. */ template?: 'publish' | 'unpublish' };
 
 const SEEN = 'gesso:seen-failure';
 const HIDE_AFTER = 15_000;
@@ -26,7 +26,7 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
 
   useEffect(() => {
     setFront('');
-    if (!result || result.path) return;
+    if (!result || result.path || result.template) return;
     let gone = false;
     void livePage(result.id).then(page => { if (!gone) setFront(frontLine(page)); }, () => {});
     return () => { gone = true; };
@@ -98,6 +98,7 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
       : !result
         ? deployFailed ? 'The site was not sent to your host'
           : deploy ? 'Sending the site to your host…' : 'The live site is up to date'
+        : result.template ? `“${result.name}” is ${result.template === 'publish' ? 'published' : 'offline'}`
         : result.path ? `${result.name} is ${deploy ? 'published' : 'live'}` : `The page “${result.name}” is offline`;
   const tone = failed || (!result && deployFailed) ? 'failed' : state === 'building' || (!result && deploy) ? 'building' : 'ok';
   return <div class="live-card" ref={card} data-state={tone}
@@ -112,7 +113,7 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
         ? <p>{error} Your changes are saved. Visitors still see the previous version.</p>
         : state === 'building'
           ? <p>You can keep working. This takes longer on a large site.</p>
-          : link ? <p><a href={link} target="_blank" rel="noopener">{link}</a></p> : front && <p>{front}</p>}
+          : link ? <p><a href={link} target="_blank" rel="noopener">{link}</a></p> : (front || templateLine(result)) && <p>{front || templateLine(result)}</p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
       <div class="live-actions">
         {failed && <Button variant="primary" disabled={busy} onClick={retry}>{busy ? 'Trying…' : 'Try again'}</Button>}
@@ -127,6 +128,11 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
     <Button variant="ghost" aria-label="Dismiss" onClick={dismiss}>×</Button>
   </div>;
 }
+
+const templateLine = (result?: Result) =>
+  !result?.template ? '' : result.template === 'publish'
+    ? 'Every item that uses this template shows it now.'
+    : 'Its items use the built-in layout until you publish a template again.';
 
 /** Opens the published page, at the address visitors use now. */
 export function ViewLive({ id }: { id: string }) {

@@ -70,13 +70,10 @@ impl Kit {
     pub fn fill(&self, collection: &mut Collection) {
         collection.title_field = Some(self.title_field.clone());
         collection.settings = self.settings.clone();
-        for (own, kit) in [
-            (&mut collection.singular_name, &self.singular_name),
-            (&mut collection.description, &self.description),
-        ] {
-            if own.is_empty() {
-                own.clone_from(kit);
-            }
+        // Its description is for whoever chooses a kit. Readers of a feed see
+        // the one of the collection.
+        if collection.singular_name.is_empty() {
+            collection.singular_name.clone_from(&self.singular_name);
         }
     }
 
