@@ -210,7 +210,7 @@ const SITE_CHROME = {
     { name: 'Colophon', placement: 'footer', node: { id: 'chrome-foot', kind: 'text', props: { text: 'Made in Lisbon' }, style: { 'text-align': 'center' }, children: [] } },
   ],
   links: [{ label: 'Home', href: '/', depth: 0 }, { label: 'About', href: '/about', depth: 0 }],
-  theme: { font: 'serif', ink: '#20304a', paper: '#fdfaf3', spacing: 24 },
+  theme: { font: 'serif', ink: '#20304a', paper: '#fdfaf3', accent: '#7a2e5d', spacing: 24 },
 };
 
 const POSTS = ['Alpha', 'Beta', 'Gamma'].map((title) => ({

@@ -118,9 +118,11 @@ export function bootCanvas(
     'site-footer': ['Site footer', 'Edit in Navigation'],
     extension: ['Added by a plugin', 'Edit in Plugins'],
   };
-  /** Styles that plugins add to the site. */
+  /** Styles of the theme, the header and the plugins. A published page has them before those of text and lists. */
   const extras = new CSSStyleSheet();
-  document.adoptedStyleSheets = [extras];
+  const after = new CSSStyleSheet();
+  after.replaceSync((document.querySelector('style')?.textContent ?? '').replace(/^.*?(?=:where\(\.gesso)/s, ''));
+  document.adoptedStyleSheets = [extras, after];
   const narrow = matchMedia('(max-width:768px)');
   const phone = matchMedia('(max-width:480px)');
 

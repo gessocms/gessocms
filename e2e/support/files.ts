@@ -197,3 +197,51 @@ export function filesInText(browser: Browser, bin: string) {
     }
   });
 }
+
+/** The small steps of a writer who uses the keyboard: a tag for several posts, a link to a file, a question to a colleague. */
+export function everyday(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'north-studio', async ({ base, editor }) => {
+    await send(editor, payload('Price list.pdf', 'application/pdf', pdf('Prices')));
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const posts = await call<{ id: string }>(editor, 'POST', `/api/editor/sites/${sites[0].id}/collections`, { name: 'Posts', kit: 'posts', related: true });
+    const { collections } = await call<{ collections: { id: string; slug: string }[] }>(editor, 'GET', `/api/editor/sites/${sites[0].id}/collections`);
+    const add = async (to: string, data: object) => (await call<{ id: string }>(editor, 'POST', `/api/editor/collections/${to}/items`, { data })).id;
+    const tags = collections.find((c) => c.slug === 'tags')!.id;
+    const [red, blue, slow] = [await add(tags, { name: 'Red' }), await add(tags, { name: 'Blue' }), await add(tags, { name: 'Slow' })];
+    const ids = [await add(posts.id, { title: 'One', tags: [red] }), await add(posts.id, { title: 'Two', tags: [blue] })];
+    const read = <T>(id: string) => call<{ data: T }>(editor, 'GET', `/api/editor/items/${id}`);
+
+    await editor.goto(`${base}/editor/?collection=${posts.id}`);
+    await editor.getByLabel('Choose all').check();
+    await editor.locator('.bulk-bar').getByRole('button', { name: 'Change a field' }).click();
+    const ask = editor.getByRole('dialog', { name: 'Change a field of 2 posts' });
+    await ask.locator('select').first().selectOption({ label: 'Tags' });
+    await ask.getByRole('combobox', { name: 'Tags' }).fill('Slow');
+    await editor.getByRole('option', { name: /^Slow/ }).click();
+    await ask.getByRole('button', { name: 'Change it' }).click();
+    await editor.getByRole('dialog', { name: 'Done' }).getByRole('button', { name: 'Back to the list' }).click();
+    const names = new Map([[red, 'Red'], [blue, 'Blue'], [slow, 'Slow']]);
+    const tagged = await Promise.all(ids.map(async (id) => (await read<{ tags: string[] }>(id)).data.tags.map((tag) => names.get(tag))));
+
+    await editor.goto(`${base}/editor/?item=${ids[0]}`);
+    await editor.locator('.rt-text').click();
+    await editor.keyboard.type('See the prices');
+    for (let i = 0; i < 'prices'.length; i++) await editor.keyboard.press('Shift+ArrowLeft');
+    await editor.keyboard.press('ControlOrMeta+k');
+    await editor.getByRole('button', { name: 'Choose from this site' }).click();
+    await editor.getByLabel('Search pages, items and files').fill('price');
+    await editor.getByText('Price list.pdf').first().waitFor();
+    await editor.keyboard.press('Enter');
+    await editor.locator('.rt-text a').waitFor();
+    await editor.locator('.save-state').getByText('Saved', { exact: true }).waitFor();
+    const { body } = (await read<{ body: string }>(ids[0])).data;
+
+    await editor.getByRole('button', { name: 'Comments', exact: true }).click();
+    await editor.getByRole('dialog', { name: 'Comments' }).getByRole('button', { name: 'Comment on post' }).click();
+    const comment = editor.locator('.comment-compose textarea');
+    await comment.pressSequentially('Look, @par');
+    await editor.getByRole('option', { name: /Parity/ }).waitFor();
+    await editor.keyboard.press('Enter');
+    return { tagged, body: body.replace(/[0-9a-f]{64}/g, '…'), comment: await comment.inputValue() };
+  });
+}
