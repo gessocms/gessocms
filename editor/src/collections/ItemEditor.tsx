@@ -233,6 +233,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       const kept = await keepTime('item', item.id, stopped);
       setPlan(kept);
       announce(`“${called}” goes live ${momentText(kept.publish_at)} after all.`);
+      // The button is gone with its notice. The new notice has one in its place.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.item-note button')?.focus());
     } catch (cause) {
       refuse(cause);
     } finally {

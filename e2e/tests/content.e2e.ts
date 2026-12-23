@@ -2,7 +2,7 @@
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { checkContent, designFromList, firstPost, keepWriting, longList, shapeFields } from '../support/content.ts';
+import { checkContent, designFromList, firstPost, keepPlan, keepWriting, longList, shapeFields } from '../support/content.ts';
 import { engine } from '../support/engine.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -30,8 +30,8 @@ test('a first post goes from an empty site to published', { timeout: 120_000 }, 
 test('the page of a post is designed from the list and published', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   expect(await designFromList(browser(), BIN)).toEqual({
-    // The header still leads to a home page that is a draft.
-    asked: ['Links and buttons'],
+    // The header leads to a home page that is a draft: visitors get a list of the pages there.
+    asked: [],
     said: ['“Post page” is published', 'Every item that uses this template shows it now.'],
     size: '61px',
   });
@@ -45,6 +45,11 @@ test('writing survives no network, a closed tab and another writer', { timeout: 
     before: 'Hers',
     after: 'Mine',
   });
+});
+
+test('a planned post keeps its time through an edit, or gets it back with one press', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await keepPlan(browser(), BIN)).toEqual({ mine: 'pending', hers: 'stale', kept: 'pending', same: true });
 });
 
 test('a long list is searched, kept as a view, opened with the keyboard and published together', { timeout: 120_000 }, async ({ app }) => {
