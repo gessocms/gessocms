@@ -257,7 +257,7 @@ export function FigureBar({ view, state, editLink, replace }: Common & { editLin
           <label for={id}>{file ? 'Name' : 'Alt text'}</label>
           <Input ref={field} id={id} defaultValue={attrs[words]} maxLength={500} aria-describedby={`${id}-note`} />
           <p id={`${id}-note`} class="rt-note">
-            {file ? (player ? `Read out to people who cannot see the ${noun}.` : 'Visitors read this on the link, and save the file under this name.')
+            {file ? (player ? `Read out to people who cannot see the ${noun}.` : 'What visitors read on the link.')
               : 'Say what the picture shows, for people who cannot see it. Leave it empty if it is only decoration.'}
           </p>
           <div class="rt-actions">

@@ -263,8 +263,8 @@ export function RichText(props: RichTextProps) {
   useEffect(() => {
     if (view.current) hold(view.current, !!panel || finding);
   }, [panel, finding]);
+  // Always, not only while pressing: a quick tap is over before an effect of it would run.
   useEffect(() => {
-    if (!pressing) return;
     const up = () => setPressing(false);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
@@ -272,7 +272,7 @@ export function RichText(props: RichTextProps) {
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
     };
-  }, [pressing]);
+  }, []);
   useEffect(() => {
     try {
       if (full) localStorage.setItem(THEME, theme);
