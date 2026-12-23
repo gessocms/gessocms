@@ -298,7 +298,7 @@ pub(super) async fn update_within(
 pub(super) fn catch_up(state: &AppState) {
     let state = state.clone();
     tokio::spawn(async move {
-        crate::media::upload::sweep(&state.media.spool_dir).await;
+        crate::media::upload::sweep(&state.media.spool_dir, &state.media.dir).await;
         let images = crate::media::webp::catch_up(&state).await;
         if images > 0 {
             tracing::info!(images, "made WebP versions of images uploaded earlier");

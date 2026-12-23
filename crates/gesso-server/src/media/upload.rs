@@ -65,8 +65,19 @@ async fn create_spool(dir: &Path) -> std::io::Result<(Spool, tokio::fs::File)> {
     Ok((Spool(path), file))
 }
 
-/// Delete what uploads left behind when the server was stopped half way.
-pub(crate) async fn sweep(dir: &Path) {
+/// Delete what uploads left behind when the server was stopped half way: in
+/// the folder they arrive in, and in the folders of the library.
+pub(crate) async fn sweep(spool: &Path, library: &Path) {
+    sweep_dir(spool, SPOOL_PREFIX).await;
+    let Ok(mut shards) = tokio::fs::read_dir(library).await else {
+        return;
+    };
+    while let Ok(Some(shard)) = shards.next_entry().await {
+        sweep_dir(&shard.path(), store::TEMP_PREFIX).await;
+    }
+}
+
+async fn sweep_dir(dir: &Path, prefix: &str) {
     const STALE: Duration = Duration::from_secs(24 * 60 * 60);
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
         return;
@@ -75,7 +86,7 @@ pub(crate) async fn sweep(dir: &Path) {
         let ours = entry
             .file_name()
             .to_str()
-            .is_some_and(|name| name.starts_with(SPOOL_PREFIX));
+            .is_some_and(|name| name.starts_with(prefix));
         let old = match entry.metadata().await.and_then(|meta| meta.modified()) {
             Ok(at) => at.elapsed().is_ok_and(|age| age > STALE),
             Err(_) => false,

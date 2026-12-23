@@ -49,7 +49,7 @@ async function show(started = vi.fn()) {
   await act(() => render(<Review job={job} started={started} />, box));
   await settle();
 }
-const start = () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Import')!;
+const start = () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Start the import')!;
 const pick = (name: string) => act(() => [...box.querySelectorAll('label')].find((l) => l.textContent!.includes(name))!.querySelector('input')!.click());
 
 beforeEach(() => { box = document.body.appendChild(document.createElement('div')); });

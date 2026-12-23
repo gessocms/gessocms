@@ -1,0 +1,75 @@
+// Moving a site in: an export is chosen, looked at, imported, seen by visitors and taken back.
+import type { Browser, Page } from 'playwright-core';
+import { withSite } from './parity.ts';
+import { zipStore } from './zip.ts';
+
+const post = (id: number, title: string, slug: string, day: number, body: string, status = 'publish', type = 'post') => `<item>
+<title>${title}</title><link>https://old.example/${type === 'post' ? '2024/03/' : ''}${slug}/</link><dc:creator><![CDATA[mara]]></dc:creator>
+<content:encoded><![CDATA[${body}]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded>
+<wp:post_id>${id}</wp:post_id><wp:post_date>2024-03-0${day} 09:00:00</wp:post_date><wp:post_date_gmt>2024-03-0${day} 09:00:00</wp:post_date_gmt>
+<wp:post_name>${slug}</wp:post_name><wp:status>${status}</wp:status><wp:post_parent>0</wp:post_parent><wp:post_type>${type}</wp:post_type>
+${type === 'post' ? '<category domain="category" nicename="joinery"><![CDATA[Joinery]]></category>' : ''}</item>`;
+
+const WORDPRESS = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Oak and Tide</title><link>https://old.example</link><wp:wxr_version>1.2</wp:wxr_version>
+<wp:base_site_url>https://old.example</wp:base_site_url><wp:base_blog_url>https://old.example</wp:base_blog_url>
+<wp:author><wp:author_id>1</wp:author_id><wp:author_login>mara</wp:author_login><wp:author_display_name>Mara Lind</wp:author_display_name></wp:author>
+<wp:category><wp:term_id>1</wp:term_id><wp:category_nicename>joinery</wp:category_nicename><wp:cat_name>Joinery</wp:cat_name></wp:category>
+${post(1, 'Choosing oak', 'choosing-oak', 1, '<p>Look at the grain.</p>')}
+${post(2, 'Cutting a joint', 'cutting-a-joint', 2, '<p>First <a href="https://old.example/2024/03/choosing-oak/">choose oak</a>.</p>[old-slider id="3"]')}
+${post(3, 'Half an idea', 'half-an-idea', 3, '<p>Not yet.</p>', 'draft')}
+${post(4, 'Our workshop', 'workshop', 4, '<p>By the harbour.</p>', 'publish', 'page')}
+</channel></rss>`;
+
+const page = (title: string, body: string) => Buffer.from(`<!doctype html><html><head><title>${title}</title></head><body><section><h1>${title}</h1>${body}</section></body></html>`);
+
+async function choose(editor: Page, base: string, name: string, mimeType: string, buffer: Buffer): Promise<void> {
+  await editor.goto(`${base}/editor/?tab=Import`);
+  await editor.locator('main input[type=file]').setInputFiles({ name, mimeType, buffer });
+  await editor.getByRole('button', { name: 'Upload and look inside' }).click();
+  await editor.getByRole('heading', { name: 'What visitors see' }).waitFor();
+}
+
+async function run(editor: Page): Promise<void> {
+  await editor.getByRole('button', { name: 'Start the import' }).click();
+  await editor.getByRole('heading', { name: 'Everything is here' }).waitFor();
+}
+
+export function moveIn(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'blank', async ({ base, editor, visitor }) => {
+    const seen = async (path: string) => {
+      const response = await visitor.goto(base + path);
+      return `${response?.status()} ${new URL(visitor.url()).pathname}`;
+    };
+    await choose(editor, base, 'oak.xml', 'text/xml', Buffer.from(WORDPRESS));
+    const found = await editor.getByText('Nothing has changed on your site yet.').innerText();
+    const before = await seen('/posts/');
+    await run(editor);
+
+    // The list, a page, and an old address.
+    const list = await seen('/posts/');
+    const titles = await visitor.getByRole('link').allInnerTexts();
+    const about = await seen('/workshop/');
+    await seen('/2024/03/choosing-oak/');
+    const old = new URL(visitor.url()).pathname;
+    const remark = await editor.getByRole('heading', { name: /old-slider/ }).innerText();
+
+    await editor.locator('main').getByRole('button', { name: 'Take this import back' }).click();
+    await editor.getByRole('dialog').getByRole('button', { name: 'Take it back' }).click();
+    await editor.getByRole('heading', { name: 'This import was taken back' }).waitFor();
+    const after = await seen('/posts/');
+
+    // Files of a site that all sit in one folder.
+    const zip = zipStore([
+      { name: 'my-site/index.html', data: page('Harbour Bakery', '<p>Bread since 1974. <a href="about.html">Who we are</a></p>') },
+      { name: 'my-site/about.html', data: page('Three bakers', '<p>And an oven.</p>') },
+    ]);
+    await choose(editor, base, 'site.zip', 'application/zip', zip);
+    await run(editor);
+    const front = await seen('/');
+    await visitor.getByRole('link', { name: 'Who we are' }).click();
+    const inside = await visitor.getByRole('heading', { level: 1 }).innerText();
+    return { found, before, list, titles, about, old, remark, after, front, inside };
+  });
+}

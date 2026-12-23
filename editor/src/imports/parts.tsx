@@ -63,8 +63,8 @@ export function Differences({ notes, lost, links, comments, menus }: {
       <ul class="import-list">{links.list.map((link, i) => <li key={i}><PlaceLink place={link.place} /><small>{link.href}</small></li>)}</ul>
       <More total={links.broken} shown={links.list.length} />
     </Fold>}
-    {lost.total > 0 && <Fold title={count(lost.total, 'old address does', 'old addresses do') + ' not lead anywhere'}>
-      <p>Whoever follows such a link gets the page that says nothing was found. A server in front of the site can redirect them.</p>
+    {lost.total > 0 && <Fold title={count(lost.total, 'old address does', 'old addresses do') + ' not lead to the new page'}>
+      <p>A server in front of the site can redirect the ones this site cannot.</p>
       <ul class="import-list">{lost.list.map((one) => <li key={one.address}><code>{one.address}</code><small>{lostBecause(one.reason)}</small></li>)}</ul>
       <More total={lost.total} shown={lost.list.length} />
     </Fold>}

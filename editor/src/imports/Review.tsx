@@ -202,7 +202,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
     </section>}
     {(conflicts.total > 0 || choices.on_conflict === 'skip') && <section class="settings-section">
       <h2>Addresses in use</h2>
-      <p>{count(conflicts.total, 'address')} of the import {conflicts.total === 1 ? 'is' : 'are'} taken already.</p>
+      <p>{count(conflicts.total, 'address', 'addresses')} of the import {conflicts.total === 1 ? 'is' : 'are'} taken already.</p>
       <Radios name="import-conflict" legend="Addresses in use" value={choices.on_conflict} change={(on_conflict) => void change({ ...choices, on_conflict })} options={[
         ['rename', 'Import them under a free address', 'Their old addresses lead there.'],
         ['skip', 'Leave them out', 'What is on your site stays, and answers at the old address.'],
@@ -257,7 +257,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       {plan.problems.map((problem) => <p key={problem} role="alert">{problem}</p>)}
       {error && <p role="alert">{error}</p>}
       <div class="settings-actions">
-        <Button variant="primary" disabled={busy || starting || plan.problems.length > 0} onClick={() => void run()}>{starting ? 'Starting…' : 'Import'}</Button>
+        <Button variant="primary" disabled={busy || starting || plan.problems.length > 0} onClick={() => void run()}>{starting ? 'Starting…' : 'Start the import'}</Button>
         <span role="status">{busy ? 'Working it out again…'
           : `${count(plan.counts.items, 'entry', 'entries')} and ${count(plan.counts.pages, 'page')}. You can take it back afterwards.`}</span>
       </div>

@@ -334,7 +334,7 @@ async fn a_wordpress_site_moves_in() {
                 .unwrap()
         }
     };
-    assert!(to("dovetail").await.is_some());
+    assert!(to("2024/03/dovetails").await.is_some());
 
     let report = owner
         .get(&format!("/imports/{id}/report"))
@@ -1009,7 +1009,7 @@ async fn the_old_start_page_takes_the_front_and_gives_it_back() {
     let job = go(&app, &owner, &id).await;
     assert_eq!(progress(&job, "front")["done"], 1, "{job:#}");
     let remarks = owner
-        .get(&format!("/imports/{id}/entries?detail=true&step=page"))
+        .get(&format!("/imports/{id}/entries?detail=1&step=page"))
         .await
         .expect(200)
         .json();

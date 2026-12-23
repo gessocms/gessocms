@@ -55,21 +55,22 @@ function Remarks({ job, failed }: { job: Job; failed: boolean }) {
   </section>;
 }
 
-/** Where to go from here: collections, lists, layouts and the start page. */
+/** Where to go from here: collections, lists, layouts and the start page, or some pages when there is nothing else. */
 function Made({ job }: { job: Job }) {
   const [made, setMade] = useState<Entry[]>([]);
   useEffect(() => {
     const controller = new AbortController();
-    const steps = (['home', 'list', 'collection', 'template'] as const).filter((step) => job.progress.some((p) => p.step === step && p.done + p.reused > 0));
+    const has = (step: Entry['step']) => job.progress.some((p) => p.step === step && p.done + p.reused > 0);
+    const steps: Entry['step'][] = has('collection') ? (['home', 'list', 'collection', 'template'] as const).filter(has) : ['page'];
     void Promise.all(steps.map((step) => getEntries(job.id, { step }, controller.signal))).then(
-      (found) => setMade(found.flatMap((page) => page.entries).filter((entry) => entry.id)),
+      (found) => setMade(found.flatMap((page) => page.entries.filter((entry) => entry.id).slice(0, page.entries[0]?.step === 'page' ? 6 : undefined))),
       // The results above stand without these links.
       () => {},
     );
     return () => controller.abort();
   }, [job.id]);
   if (!made.length) return null;
-  const about: Partial<Record<Entry['step'], string>> = { home: 'Start page', list: 'Page with the list', collection: 'Entries', template: 'Layout of each page' };
+  const about: Partial<Record<Entry['step'], string>> = { page: 'Page', home: 'Start page', list: 'Page with the list', collection: 'Entries', template: 'Layout of each page' };
   return <section class="settings-section">
     <h2>Go on from here</h2>
     <ul class="import-made">{made.map((entry) => <li key={entry.seq}>

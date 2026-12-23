@@ -171,6 +171,8 @@ const VISIBILITY: Record<string, string> = { password: 'Behind a password', priv
 /** The heading of a remark about the export. */
 export function nameOf({ kind, name }: Pick<Note, 'kind' | 'name'>): string {
   if (kind === 'visibility') return VISIBILITY[name] ?? NOTES.visibility;
+  // Remarks about the export itself, or the path of a file in it.
+  if (kind === 'file' && name) return /[./]/.test(name) ? name : name[0]!.toUpperCase() + name.slice(1);
   return name ? `${NOTES[kind]}: ${name}` : NOTES[kind];
 }
 

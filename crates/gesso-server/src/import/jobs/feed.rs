@@ -3,7 +3,7 @@
 use super::{folder, Stop, SOURCE};
 use crate::http::AppState;
 use crate::import::html;
-use crate::import::migrate::fetch_document;
+use crate::import::migrate::{fetch_document, FetchError};
 use gesso_db::imports::Job;
 use std::io::Read;
 use std::path::PathBuf;
@@ -51,7 +51,12 @@ async fn get(state: &AppState, dir: &std::path::Path, address: &str) -> Result<P
         state.config.import_test_allow_loopback,
     )
     .await
-    .map_err(|e| Stop::problem(format!("The feed could not be fetched. {e}")))
+    .map_err(|e| match e {
+        FetchError::Status(404 | 410) => {
+            Stop::problem("There is nothing at this address. Check it, and try again.")
+        }
+        e => Stop::problem(format!("The feed could not be fetched. {e}")),
+    })
 }
 
 enum Found {

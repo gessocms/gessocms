@@ -72,7 +72,7 @@
 .import-steps div { display: flex; justify-content: space-between; gap: var(--space-4); }
 .import-steps dd { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .import-end:not(:empty) { padding-top: var(--space-4); border-top: 1px solid var(--line); }
-.import-end:empty { display: none; }
+.import .settings-actions:empty { display: none; }
 
 .import-dialog { white-space: normal; }
 .import-dialog .g-dialog__body { display: grid; gap: var(--space-4); }

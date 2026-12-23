@@ -54,6 +54,8 @@ it('names remarks in words', () => {
   expect(nameOf({ kind: 'shortcode', name: 'gallery-pro' })).toBe('Shortcode: gallery-pro');
   expect(nameOf({ kind: 'visibility', name: 'password' })).toBe('Behind a password');
   expect(nameOf({ kind: 'media', name: '' })).toBe('File');
+  expect(nameOf({ kind: 'file', name: 'encoding' })).toBe('Encoding');
+  expect(nameOf({ kind: 'file', name: 'posts/a.md' })).toBe('posts/a.md');
 });
 
 describe('choices', () => {

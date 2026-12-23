@@ -334,16 +334,21 @@ async fn an_upload_that_was_cut_off_is_cleared_away_later() {
     let old = dir.join("upload-0000000000000001.part");
     let new = dir.join("upload-0000000000000002.part");
     let other = dir.join("something else");
-    for path in [&old, &new, &other] {
+    let library = env.dir.path().join("media");
+    std::fs::create_dir_all(library.join("ab")).unwrap();
+    let cut = library.join("ab/.tmp-0000000000000001");
+    let file = library.join("ab/a file");
+    for path in [&old, &new, &other, &cut, &file] {
         std::fs::write(path, b"x").unwrap();
     }
     let past = std::time::SystemTime::now() - std::time::Duration::from_secs(48 * 3600);
-    for path in [&old, &other] {
+    for path in [&old, &other, &cut, &file] {
         let file = std::fs::File::options().write(true).open(path).unwrap();
         file.set_modified(past).unwrap();
     }
-    super::upload::sweep(&dir).await;
+    super::upload::sweep(&dir, &library).await;
     assert!(!old.exists() && new.exists() && other.exists());
+    assert!(!cut.exists() && file.exists());
 }
 
 #[tokio::test]

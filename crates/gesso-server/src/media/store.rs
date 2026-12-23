@@ -114,12 +114,15 @@ pub async fn link_atomic(root: &Path, file: &FileName, from: &Path) -> io::Resul
     result
 }
 
+/// Files that are being written.
+pub(super) const TEMP_PREFIX: &str = ".tmp-";
+
 async fn temp_path(root: &Path, file: &FileName) -> io::Result<PathBuf> {
     let dir = shard(root, &file.hash);
     tokio::fs::create_dir_all(&dir).await?;
     let mut nonce = [0u8; 8];
     getrandom::fill(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
-    Ok(dir.join(format!(".tmp-{:016x}", u64::from_le_bytes(nonce))))
+    Ok(dir.join(format!("{TEMP_PREFIX}{:016x}", u64::from_le_bytes(nonce))))
 }
 
 /// Delete the original and every variant file, ignoring ones already gone.
