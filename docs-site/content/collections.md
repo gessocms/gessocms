@@ -57,7 +57,7 @@ Only people who may change the schema see these buttons. See [Roles & review](@/
 - **Pages.** Whether every item has a page of its own, and at which address: posts under `blog` are at `/blog/its-name/`. When you change the address of live items, the old one leads to the new one. The **Design** is the page that lays out one item. Without one, the pages use a built-in layout.
 - **Usual order** for lists, feeds and programs.
 - **Search and social.** The fields that give the search title, the description and the shared picture when an item does not set its own.
-- **Feed and API.** Whether there is an RSS feed, which is there before the first item is, and whether published items can be read with the [public API](@/api.md).
+- **Feed and API.** Whether there is an RSS feed, which is there before the first item is unless the site [asks for approval](@/governance.md#require-approval-before-publishing), and whether published items can be read with the [public API](@/api.md).
 
 ## Write an item
 

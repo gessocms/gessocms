@@ -13,7 +13,7 @@ use gesso_db::imports::{self, Blocker, Entry, Job, Live, Outcome, State, Step};
 use gesso_db::revisions::Author;
 use gesso_db::usage::{self, Target};
 use gesso_db::{addresses, collections, items, pages, redirects, DbError};
-use sqlx::{Sqlite, SqliteConnection, Transaction};
+use sqlx::SqliteConnection;
 use std::collections::HashSet;
 
 const BATCH: usize = 50;
@@ -78,7 +78,7 @@ struct Undo<'a> {
     job: &'a Job,
 }
 
-type Tx = Transaction<'static, Sqlite>;
+type Tx = gesso_db::Tx;
 
 pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
     let entries = imports::entries(&state.pool, &job.id).await?;
@@ -107,11 +107,11 @@ pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
 
 impl Undo<'_> {
     async fn begin(&self) -> Result<Tx, Stop> {
-        let mut tx = gesso_db::begin_immediate(&self.state.pool).await?;
-        match imports::hold_in(&mut tx, &self.job.id, State::Undoing).await? {
-            true => Ok(tx),
-            false => Err(Stop::Cancelled),
-        }
+        super::begin(self.state, &self.job.id, State::Undoing).await
+    }
+
+    async fn pass(&self, tx: Tx) -> Result<Tx, Stop> {
+        super::pass(self.state, &self.job.id, State::Undoing, tx).await
     }
 
     async fn settle(&self, tx: &mut Tx, mut e: Entry, kept: Option<String>) -> Result<(), Stop> {
@@ -133,12 +133,13 @@ impl Undo<'_> {
         for chunk in entries.chunks(BATCH) {
             let mut tx = self.begin().await?;
             for e in chunk {
+                tx = self.pass(tx).await?;
                 let id = e.target_id.clone().unwrap_or_default();
                 let mut kept = None;
                 match e.step {
                     Step::Redirect if e.title.ends_with(FEED) => {
                         let site = &self.job.site_id;
-                        redirects::delete_file_in(&mut tx, site, &e.source, &e.title).await?;
+                        redirects::delete_feed_in(&mut tx, site, &e.source, &self.job.id).await?;
                     }
                     Step::Redirect => {
                         redirects::delete_in(&mut tx, &self.job.site_id, &e.source, &id).await?;

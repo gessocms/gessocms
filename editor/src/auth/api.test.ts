@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, OtherAccount, passwordLogin, recoverAccount, endSession } from './api';
+import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, Explained, passwordLogin, recoverAccount, endSession } from './api';
 
 const user = { id: 'u1', name: 'Ann', role: 'editor' };
 
@@ -190,7 +190,10 @@ describe('password access', () => {
     vi.stubGlobal('document', { cookie: '' });
     const message = 'Sign in as yourself again.';
     vi.stubGlobal('fetch', async () => Response.json({ error: 'other_account', message }, { status: 409 }));
-    await expect(createInvite('editor')).rejects.toEqual(new OtherAccount(message));
+    await expect(createInvite('editor')).rejects.toEqual(new Explained(message));
+    // Not a wrong password: the same one works in a moment.
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'busy', message: 'Try again in a moment.' }, { status: 503 }));
+    await expect(passwordLogin('a@b.test', 'right')).rejects.toEqual(new Explained('Try again in a moment.'));
     vi.stubGlobal('fetch', async () => Response.json({ error: 'conflict', message: 'already set up' }, { status: 409 }));
     await expect(createInvite('editor')).rejects.toThrow(/^409$/);
   });

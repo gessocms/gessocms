@@ -145,6 +145,7 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | 403 `not allowed` | The role lacks the permission. See [Roles & review](@/governance.md). |
 | 409 `approval_required` | The site requires approval before publishing. Send the change for review. |
 | 429 with `Retry-After` | Token bucket empty, or login lockout. `/healthz` should still work. |
+| 503 `busy` | Others kept the database busy for ten seconds. Nothing was changed: send it again. The editor does that by itself for edits, and a visitor gets the form back as it was filled in. |
 | Log says saved secrets cannot be opened | The process runs with another `GESSO_SECRET`, or `secret.key` is missing. Start with the previous key or enter the secrets again. |
 | A webhook does not arrive | Open **Settings → Webhooks → Deliveries** for the response or error of each attempt, then **Send again**. |
 | No email arrives | **Settings → Mail** lists failed messages with the error. Private and loopback mail servers are refused. |

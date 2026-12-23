@@ -118,10 +118,7 @@ pub struct NewAccount<'a> {
     pub now: i64,
 }
 
-async fn insert_account(
-    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
-    a: &NewAccount<'_>,
-) -> Result<(), DbError> {
+async fn insert_account(tx: &mut crate::Tx, a: &NewAccount<'_>) -> Result<(), DbError> {
     let role = role_str(a.role);
     sqlx::query!(
         "INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, ?)",
@@ -189,7 +186,7 @@ pub struct NewPasswordAccount<'a> {
 }
 
 async fn insert_password_account(
-    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
+    tx: &mut crate::Tx,
     a: &NewPasswordAccount<'_>,
 ) -> Result<(), DbError> {
     let role = role_str(a.role);
@@ -376,7 +373,7 @@ pub async fn invite_is_valid(
     Ok(row.n > 0)
 }
 
-async fn owner_count(tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>) -> Result<i64, DbError> {
+async fn owner_count(tx: &mut crate::Tx) -> Result<i64, DbError> {
     let row = sqlx::query!(r#"SELECT COUNT(*) AS "n!: i64" FROM users WHERE role = 'owner'"#)
         .fetch_one(&mut **tx)
         .await?;
@@ -385,10 +382,7 @@ async fn owner_count(tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>) -> Resul
 
 /// Drop a user's pending invites. Called when they stop being an owner, so a
 /// demoted or removed owner cannot come back through an invite they minted.
-async fn revoke_pending_invites(
-    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
-    user_id: &str,
-) -> Result<(), DbError> {
+async fn revoke_pending_invites(tx: &mut crate::Tx, user_id: &str) -> Result<(), DbError> {
     sqlx::query!(
         "DELETE FROM invites WHERE created_by = ? AND used_at IS NULL",
         user_id
@@ -491,7 +485,7 @@ pub async fn advance_sign_count(
         credential_id,
         old
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?;
     Ok(res.rows_affected() == 1)
 }

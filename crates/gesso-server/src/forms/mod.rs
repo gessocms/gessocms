@@ -394,9 +394,7 @@ async fn log(
 }
 
 /// Erase on disk as well: a freed page otherwise keeps its old text.
-async fn begin_erase(
-    state: &AppState,
-) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, DbError> {
+async fn begin_erase(state: &AppState) -> Result<gesso_db::Tx, DbError> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     sqlx::query("PRAGMA secure_delete = ON")
         .execute(&mut *tx)
@@ -784,10 +782,10 @@ async fn export(
     user.require(Permission::ManageSettings)?;
     let (fields, id) = form_for_export(state, form, site).await?;
     let csv = write_csv(state, &id, &fields).await?;
-    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let mut turn = gesso_db::turn(&state.pool).await?;
     let ip = ip.to_string();
     let actor = Actor::of(user, &ip);
-    log(&mut conn, "form.export", actor, &id, None).await?;
+    log(&mut turn, "form.export", actor, &id, None).await?;
     Ok(csv)
 }
 
@@ -881,9 +879,19 @@ async fn submit(
         Ok(Form(values)) => values,
         Err(unreadable) => return frame.failed(unreadable.status()),
     };
-    match receive(&state, id, ip, &headers, &frame, form, &values).await {
+    match receive(&state, id, ip, &headers, &frame, &form, &values).await {
         Ok(response) => response,
-        Err(refused) => frame.failed(refused.into_response().status()),
+        Err(refused) => match refused.into_response().status() {
+            // The visitor only has to send it again, so nothing typed is lost.
+            busy @ StatusCode::SERVICE_UNAVAILABLE => {
+                let said = Some(frame.words().failed.as_str());
+                let mut page = frame.form(busy, &form, &values, said, &Problems::new());
+                let soon = HeaderValue::from_static("1");
+                page.headers_mut().insert(header::RETRY_AFTER, soon);
+                page
+            }
+            status => frame.failed(status),
+        },
     }
 }
 
@@ -893,7 +901,7 @@ async fn receive(
     ip: IpAddr,
     headers: &HeaderMap,
     frame: &Frame,
-    form: ActiveForm,
+    form: &ActiveForm,
     values: &BTreeMap<String, String>,
 ) -> Res<Response> {
     let origin = request_origin(headers).map_err(ApiError::forbidden)?;
@@ -914,7 +922,7 @@ async fn receive(
     }
     let words = frame.words();
     let again = |status, alert: &str, problems: &Problems| {
-        Ok(frame.form(status, &form, values, Some(alert), problems))
+        Ok(frame.form(status, form, values, Some(alert), problems))
     };
     if !state.form_limiter.allow(ip, &id) {
         let status = StatusCode::TOO_MANY_REQUESTS;
@@ -1016,11 +1024,7 @@ async fn receive(
     Ok(frame.thanks())
 }
 
-async fn mark_cap_alert(
-    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
-    form_id: &str,
-    ip: IpAddr,
-) -> Res<bool> {
+async fn mark_cap_alert(tx: &mut gesso_db::Tx, form_id: &str, ip: IpAddr) -> Res<bool> {
     let already: bool = sqlx::query_scalar(
         "SELECT EXISTS (
             SELECT 1 FROM audit_log

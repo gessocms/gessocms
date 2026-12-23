@@ -44,7 +44,7 @@ Some changes are open to owners only, so there is nobody to ask. While the setti
 - the analytics services, and page view counting
 - the alt text of an image in the media library, while the live site shows that image
 
-These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, collections that have nothing published, help texts and rules for writers, the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
+These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, collections that have nothing published (their feed appears with the first item that is approved), help texts and rules for writers, the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
 
 The server enforces the rule, so it also covers templates, AI proposals, imports, restored versions, scheduled releases and direct API calls.
 

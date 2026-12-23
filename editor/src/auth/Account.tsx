@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PasswordAccess } from './PasswordAccess';
-import { call, createInvite, OtherAccount } from './api';
+import { call, createInvite, Explained } from './api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from './roles';
 import type { AccountInfo } from './Devices';
 import { can } from '../state/role';
@@ -64,7 +64,7 @@ export function Account({ close }: { close: () => void }) {
     try {
       await action();
     } catch (e) {
-      setError(e instanceof OtherAccount ? e.message : message);
+      setError(e instanceof Explained ? e.message : message);
     } finally {
       setBusy(false);
     }

@@ -279,7 +279,8 @@ impl Shown {
 
     /// Whether the site has to be published because of what the transaction
     /// did. What is live only changes with approval, if the site asks for it;
-    /// a collection without live items can be set up without.
+    /// a collection without live items can be set up without, because the
+    /// publisher leaves its feed out until it has one.
     pub(crate) async fn changed(
         self,
         conn: &mut SqliteConnection,

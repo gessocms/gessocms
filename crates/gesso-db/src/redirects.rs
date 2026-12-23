@@ -1,7 +1,8 @@
 //! Old addresses of pages and items.
 //!
 //! A row names what it leads to, not where: it follows the page or item to
-//! every later address, and has no effect while that is not published.
+//! every later address, and has no effect while that is not published. One that
+//! leads to a feed follows its collection in the same way.
 
 use crate::{map_db_err, now_ms, DbError};
 use gesso_core::content::{new_id, validate_id, Target, TargetKind};
@@ -13,10 +14,10 @@ pub struct Redirect {
     pub site_id: String,
     /// A `gesso_core::content::address::Source` as text.
     pub source: String,
-    /// `None` when it leads to a fixed path.
+    /// `None` when it leads to a file, such as a feed.
     pub target: Option<Target>,
-    /// Path of the live page or item without the outer slashes. `None` while
-    /// it is not published, or its collection has no pages.
+    /// Path of the live page, item or feed without the outer slashes. `None`
+    /// while it is not published, or its collection has no pages.
     pub to: Option<String>,
     pub created_at: i64,
 }
@@ -54,7 +55,7 @@ macro_rules! select {
     ($rest:literal) => {
         concat!(
             "SELECT r.id, r.site_id, r.source, r.target_kind, r.target_id, r.created_at,
-                coalesce(r.to_path,
+                coalesce(iif(r.collection_id IS NULL, r.to_path, f.route || '/' || r.to_path),
                     CASE WHEN p.page_kind = 'page' THEN p.published_slug END,
                     c.route || '/' || i.published_slug) AS \"to\"
              FROM redirects r
@@ -63,6 +64,7 @@ macro_rules! select {
              LEFT JOIN items i ON r.target_kind = 'item' AND i.id = r.target_id
                 AND i.deleted_at IS NULL
              LEFT JOIN collections c ON c.id = i.collection_id
+             LEFT JOIN collections f ON f.id = r.collection_id
              WHERE r.site_id = ? ",
             $rest
         )
@@ -76,7 +78,7 @@ pub async fn add(
     source: &str,
     target: &Target,
 ) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     add_in(&mut conn, site_id, source, target).await
 }
 
@@ -92,7 +94,8 @@ pub async fn add_in(
         "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(site_id, source) DO UPDATE SET target_kind = excluded.target_kind,
-             target_id = excluded.target_id, to_path = NULL, created_at = excluded.created_at",
+             target_id = excluded.target_id, to_path = NULL, collection_id = NULL,
+             created_at = excluded.created_at",
     )
     .bind(new_id())
     .bind(site_id)
@@ -106,52 +109,81 @@ pub async fn add_in(
     Ok(())
 }
 
-/// `source` leads to the file at `path` from now on, such as the feed of a
-/// collection. No page or item moves it.
-pub async fn add_file_in(
+/// Files that a collection publishes below its route.
+const FEEDS: [&str; 2] = ["feed.xml", "feed.json"];
+
+/// `source` leads to the feed at `path` from now on, wherever its collection
+/// moves. Returns `false` when no collection of the site is there.
+pub async fn add_feed_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     source: &str,
     path: &str,
-) -> Result<(), DbError> {
-    validate_id(site_id)?;
-    sqlx::query(
-        "INSERT INTO redirects (id, site_id, source, to_path, created_at)
-         VALUES (?, ?, ?, ?, ?)
+) -> Result<bool, DbError> {
+    let Some((route, file)) = path.rsplit_once('/').filter(|(_, f)| FEEDS.contains(f)) else {
+        return Ok(false);
+    };
+    let done = sqlx::query(
+        "INSERT INTO redirects (id, site_id, source, collection_id, to_path, created_at)
+         SELECT ?, site_id, ?, id, ?, ? FROM collections WHERE site_id = ? AND route = ?
          ON CONFLICT(site_id, source) DO UPDATE SET target_kind = NULL, target_id = NULL,
-             to_path = excluded.to_path, created_at = excluded.created_at",
+             collection_id = excluded.collection_id, to_path = excluded.to_path,
+             created_at = excluded.created_at",
     )
     .bind(new_id())
-    .bind(site_id)
     .bind(source)
-    .bind(path)
+    .bind(file)
     .bind(now_ms())
+    .bind(site_id)
+    .bind(route)
     .execute(conn)
     .await
     .map_err(map_db_err)?;
-    Ok(())
+    Ok(done.rows_affected() == 1)
 }
 
-/// Take away the redirect from `source`, if it still leads to the file at
-/// `path`.
-pub async fn delete_file_in(
+/// Take away the redirect from `source`, if it still leads to a feed that the
+/// import `job` brought.
+pub async fn delete_feed_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     source: &str,
-    path: &str,
+    job: &str,
 ) -> Result<(), DbError> {
-    sqlx::query("DELETE FROM redirects WHERE site_id = ? AND source = ? AND to_path = ?")
-        .bind(site_id)
-        .bind(source)
-        .bind(path)
-        .execute(conn)
-        .await?;
+    sqlx::query(
+        "DELETE FROM redirects WHERE site_id = ? AND source = ? AND collection_id IN
+             (SELECT target_id FROM import_entries WHERE job_id = ? AND step = 'collection')",
+    )
+    .bind(site_id)
+    .bind(source)
+    .bind(job)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The feed of a collection was at `from` and is at `to` now.
+pub(crate) async fn move_feed_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+) -> Result<(), DbError> {
+    for file in FEEDS {
+        if let Some(route) = from {
+            let old = format!("{route}/{file}");
+            add_feed_in(conn, site_id, &old, &old).await?;
+        }
+        if let Some(route) = to {
+            claim_in(conn, site_id, &format!("{route}/{file}")).await?;
+        }
+    }
     Ok(())
 }
 
 /// Something lives at `path` now, so a redirect from there is over.
 pub async fn claim(pool: &SqlitePool, site_id: &str, path: &str) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     claim_in(&mut conn, site_id, path).await
 }
 
@@ -165,6 +197,64 @@ pub async fn claim_in(
         .bind(path)
         .execute(conn)
         .await?;
+    Ok(())
+}
+
+/// [`claim_in`] for every live item of a collection, with their addresses
+/// below `route`.
+pub(crate) async fn claim_items_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    collection_id: &str,
+    route: &str,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM redirects WHERE site_id = ? AND source IN
+             (SELECT ? || '/' || published_slug FROM items
+              WHERE collection_id = ? AND published_at IS NOT NULL)",
+    )
+    .bind(site_id)
+    .bind(route)
+    .bind(collection_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// [`add_in`] for every live item of a collection, from its address below
+/// `route`.
+pub(crate) async fn add_items_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    collection_id: &str,
+    route: &str,
+) -> Result<(), DbError> {
+    let live: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, published_slug FROM items WHERE collection_id = ? AND published_at IS NOT NULL",
+    )
+    .bind(collection_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let now = now_ms();
+    for part in live.chunks(500) {
+        let rows = part
+            .iter()
+            .map(|(id, slug)| [new_id(), format!("{route}/{slug}"), id.clone()]);
+        let rows: Vec<[String; 3]> = rows.collect();
+        sqlx::query(
+            "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
+             SELECT value ->> 0, ?1, value ->> 1, 'item', value ->> 2, ?2 FROM json_each(?3) WHERE 1
+             ON CONFLICT(site_id, source) DO UPDATE SET target_kind = excluded.target_kind,
+                 target_id = excluded.target_id, to_path = NULL, collection_id = NULL,
+             created_at = excluded.created_at",
+        )
+        .bind(site_id)
+        .bind(now)
+        .bind(serde_json::to_string(&rows)?)
+        .execute(&mut *conn)
+        .await
+        .map_err(map_db_err)?;
+    }
     Ok(())
 }
 
@@ -322,28 +412,6 @@ mod tests {
         published::unpublish_page(&pool, &about.id).await.unwrap();
         published::publish_page(&pool, &about.id).await.unwrap();
         assert!(get(&pool, &site.id, "crew").await.unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn an_old_feed_leads_to_a_file() {
-        let pool = test_pool().await;
-        let site = site(&pool).await;
-        let to = || resolve(&pool, &site.id, "feed");
-        let forget = async |file: &str| {
-            let mut conn = pool.acquire().await.unwrap();
-            let done = delete_file_in(&mut conn, &site.id, "feed", file).await;
-            done.unwrap();
-        };
-        for file in ["feed.xml", "posts/feed.xml"] {
-            let mut conn = pool.acquire().await.unwrap();
-            let done = add_file_in(&mut conn, &site.id, "feed", file).await;
-            done.unwrap();
-        }
-        // One that somebody has changed since is not taken away.
-        forget("feed.xml").await;
-        assert_eq!(to().await.unwrap().as_deref(), Some("posts/feed.xml"));
-        forget("posts/feed.xml").await;
-        assert_eq!(to().await.unwrap(), None);
     }
 
     #[tokio::test]

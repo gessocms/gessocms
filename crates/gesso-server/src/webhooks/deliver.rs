@@ -34,6 +34,8 @@ pub enum DeliverError {
     Ssrf(SsrfError),
     Crypto,
     Db,
+    /// Others wrote for too long.
+    Busy,
     Io,
     Tls,
     Timeout,
@@ -46,6 +48,7 @@ impl std::fmt::Display for DeliverError {
             Self::Ssrf(e) => return write!(f, "{e}"),
             Self::Crypto => "webhook secret could not be opened",
             Self::Db => "database error",
+            Self::Busy => "the database is busy",
             Self::Io => "webhook request failed",
             Self::Tls => "webhook TLS handshake failed",
             Self::Timeout => "webhook request timed out",
@@ -72,8 +75,11 @@ impl From<SsrfError> for DeliverError {
 }
 
 impl From<gesso_db::DbError> for DeliverError {
-    fn from(_: gesso_db::DbError) -> Self {
-        Self::Db
+    fn from(err: gesso_db::DbError) -> Self {
+        match err {
+            gesso_db::DbError::Busy => Self::Busy,
+            _ => Self::Db,
+        }
     }
 }
 
@@ -155,13 +161,9 @@ pub async fn deliver_test(state: &AppState, hook: &Webhook) -> Result<Delivery, 
     let payload = Event::Test.payload(&id, Event::Test.name());
     // Due only after a lease, so the worker leaves this one alone.
     let due = gesso_db::now_ms() + LEASE_MS;
-    let mut conn = state
-        .pool
-        .acquire()
-        .await
-        .map_err(gesso_db::DbError::from)?;
+    let mut turn = gesso_db::turn(&state.pool).await?;
     webhooks::enqueue(
-        &mut conn,
+        &mut turn,
         NewDelivery {
             id: &id,
             webhook_id: &hook.id,
@@ -172,7 +174,7 @@ pub async fn deliver_test(state: &AppState, hook: &Webhook) -> Result<Delivery, 
         },
     )
     .await?;
-    drop(conn);
+    drop(turn);
     if let Some(delivery) = webhooks::claim_one(&state.pool, &id, due, LEASE_MS).await? {
         Sender::new(state).attempt(&delivery, true).await?;
     }

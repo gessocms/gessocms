@@ -54,7 +54,7 @@ pub async fn run_cli(
     )
     .await?;
     gesso_db::audit::record(
-        &pool,
+        &mut *gesso_db::turn(&pool).await?,
         "reset_link_created",
         None,
         Some(&user.id),

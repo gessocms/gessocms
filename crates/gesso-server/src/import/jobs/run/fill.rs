@@ -29,6 +29,7 @@ impl Run<'_> {
         let mut tx = self.begin().await?;
         for at in 0..self.entries.len() {
             if asked(&&self.entries[at]) {
+                tx = self.pass(tx).await?;
                 self.entries[at].memo = None;
                 self.settle(&mut tx, at).await?;
             }
@@ -65,6 +66,7 @@ impl Run<'_> {
             }
             let mut tx = self.begin().await?;
             for (at, new, old) in waiting {
+                tx = self.pass(tx).await?;
                 let id = self.entries[at].target_id.clone().unwrap_or_default();
                 if approvals::is_open(&mut tx, &Target::item(&id)).await? {
                     leave(&mut self.entries[at], IN_REVIEW);

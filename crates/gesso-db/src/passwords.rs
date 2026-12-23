@@ -79,7 +79,7 @@ pub async fn issue(
         hash,
         session.strong
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?;
     Ok(result.rows_affected() == 1)
 }
@@ -157,7 +157,7 @@ pub async fn create_reset(
         now,
         expires
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?;
     Ok(())
 }

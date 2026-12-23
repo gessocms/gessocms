@@ -80,10 +80,10 @@ pub struct FeedLink {
 }
 
 impl FeedLink {
-    /// Path of the RSS file, as a redirect leads to it.
+    /// Paths of the files, as redirects lead to them.
     #[must_use]
-    pub fn file(&self) -> String {
-        format!("{}/feed.xml", self.route)
+    pub fn files(&self) -> [String; 2] {
+        crate::feeds::FILES.map(|(_, name)| format!("{}/{name}", self.route))
     }
 }
 

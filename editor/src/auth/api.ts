@@ -28,14 +28,14 @@ export function isStatus(v: unknown): v is Status {
   );
 }
 
-/** Somebody else signed in on this browser. The message says what to do. */
-export class OtherAccount extends Error {}
+/** Somebody else signed in on this browser, or the server is busy. The message says what to do. */
+export class Explained extends Error {}
 
-/** The status alone, except for `OtherAccount`. */
+/** The status alone, except for `Explained`. */
 export async function refusal(res: Response): Promise<Error> {
-  const body: unknown = res.status === 409 ? await res.json().catch(() => null) : null;
-  return isRecord(body) && body.error === 'other_account' && typeof body.message === 'string'
-    ? new OtherAccount(body.message)
+  const body: unknown = res.status === 409 || res.status === 503 ? await res.json().catch(() => null) : null;
+  return isRecord(body) && (body.error === 'other_account' || body.error === 'busy') && typeof body.message === 'string'
+    ? new Explained(body.message)
     : new Error(String(res.status));
 }
 

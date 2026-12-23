@@ -293,15 +293,19 @@ async fn rewrite_file(pool: &sqlx::SqlitePool) -> Result<(), gesso_db::DbError> 
         return Ok(());
     }
     let done = async {
-        sqlx::query("VACUUM").execute(pool).await?;
+        let mut turn = gesso_db::turn(pool).await?;
+        sqlx::query("VACUUM").execute(&mut *turn).await?;
         // The write-ahead log still holds the old pages.
         let (busy, ..): (i64, i64, i64) = sqlx::query_as("PRAGMA wal_checkpoint(TRUNCATE)")
-            .fetch_one(pool)
+            .fetch_one(&mut *turn)
             .await?;
-        Ok::<_, sqlx::Error>(busy == 0)
+        Ok::<_, gesso_db::DbError>(busy == 0)
     };
     match done.await {
-        Ok(true) => gesso_db::meta::set(pool, REWRITE, None).await,
+        Ok(true) => {
+            let mut turn = gesso_db::turn(pool).await?;
+            gesso_db::meta::set(&mut *turn, REWRITE, None).await
+        }
         Ok(false) => {
             tracing::warn!("another program is using the database file, so unencrypted copies of saved secrets may still be in it. The next start removes them");
             Ok(())

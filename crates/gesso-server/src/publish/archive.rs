@@ -167,7 +167,15 @@ async fn download(
         }
     })?;
     let actor = Some(user.0.user_id.as_str());
-    gesso_db::audit::record(&state.pool, "site.export", actor, None, None, None).await?;
+    gesso_db::audit::record(
+        &mut *gesso_db::turn(&state.pool).await?,
+        "site.export",
+        actor,
+        None,
+        None,
+        None,
+    )
+    .await?;
     let mut res = Response::new(zip_body(site, held));
     let h = res.headers_mut();
     h.insert(

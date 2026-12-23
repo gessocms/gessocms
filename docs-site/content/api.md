@@ -26,6 +26,8 @@ The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_se
 
 **Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Published pages, media and hosted forms: `--site-rate-limit-*` (4000 / 1000), answered with an HTML page. Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` and `GET /metrics` are unlimited. 429 includes `Retry-After`.
 
+**Busy.** 503 `busy` with `Retry-After` means that others kept the server busy for ten seconds. Nothing was changed, so send the same request again.
+
 **Timeouts.** 30 s except AI prompts (75 s). Default body cap 1 MiB; media and import raise it on those routes.
 
 ## Which public site

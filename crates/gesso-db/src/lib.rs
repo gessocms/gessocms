@@ -13,6 +13,8 @@ pub mod audit;
 pub mod bindings;
 pub mod changes;
 pub mod collections;
+#[cfg(test)]
+mod cost_tests;
 pub mod dashboard;
 pub mod deploy;
 pub mod extensions;
@@ -32,6 +34,7 @@ pub mod sessions;
 pub mod sites;
 mod stop;
 pub mod targets;
+pub mod turn;
 pub mod two_factor;
 pub mod usage;
 pub mod users;
@@ -42,6 +45,7 @@ pub mod webhooks;
 pub use open::Database;
 use sqlx::SqlitePool;
 use std::time::{SystemTime, UNIX_EPOCH};
+pub use turn::{take as turn, Tx};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -55,6 +59,10 @@ pub enum DbError {
     Json(#[from] serde_json::Error),
     #[error("column {0} is not a json object")]
     NotAnObject(&'static str),
+    /// Somebody else kept the database for too long. Nothing was changed, and
+    /// the same again a moment later should work.
+    #[error("the database is busy")]
+    Busy,
     #[error("not found")]
     NotFound,
     #[error("unique constraint violated")]
@@ -94,7 +102,13 @@ impl From<sqlx::Error> for DbError {
 }
 
 pub(crate) fn map_db_err(err: sqlx::Error) -> DbError {
+    if matches!(err, sqlx::Error::PoolTimedOut) {
+        return DbError::Busy;
+    }
     if let sqlx::Error::Database(e) = &err {
+        if open::is_busy(e.code().as_deref()) {
+            return DbError::Busy;
+        }
         if e.is_unique_violation() {
             return DbError::Conflict;
         }
@@ -177,10 +191,9 @@ pub(crate) fn parse_some(
 /// a megabyte, and a page has up to 200 of them.
 pub(crate) const MAX_PAGE_BYTES: usize = 4 * 1024 * 1024;
 
-pub async fn begin_immediate(
-    pool: &SqlitePool,
-) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, DbError> {
-    Ok(pool.begin_with("BEGIN IMMEDIATE").await?)
+/// A transaction that writes, once it is this one's turn. See [`turn`].
+pub async fn begin_immediate(pool: &SqlitePool) -> Result<Tx, DbError> {
+    Tx::begin(pool).await
 }
 
 /// Open the database, creating the file if it is missing, and run migrations.

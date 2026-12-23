@@ -439,7 +439,7 @@ pub(super) async fn issue_reset(
     .await?;
     let ip = ip.to_string();
     audit::record(
-        &state.pool,
+        &mut *gesso_db::turn(&state.pool).await?,
         "reset_link_created",
         Some(&me.user_id),
         Some(&user.id),

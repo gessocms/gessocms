@@ -24,6 +24,8 @@ pub enum ImportError {
     Duplicate(String),
     Invalid,
     NotFound,
+    /// Others wrote for too long.
+    Busy,
 }
 
 impl From<collections::CollectionError> for ImportError {
@@ -44,6 +46,7 @@ impl From<ImportError> for ApiError {
             ImportError::Duplicate(_) => ApiError::conflict("duplicate slug"),
             ImportError::Invalid => ApiError::unprocessable("import could not be applied"),
             ImportError::NotFound => ApiError::not_found(),
+            ImportError::Busy => ApiError::database_busy(),
         }
     }
 }
@@ -232,17 +235,13 @@ async fn apply_prepared(
     let planned_page_slugs: HashSet<String> =
         parsed.html.iter().map(|(p, _)| page_slug(p)).collect();
     if !create_site {
-        let mut conn = state
-            .pool
-            .acquire()
-            .await
-            .map_err(|_| ImportError::Invalid)?;
+        let mut conn = state.pool.acquire().await.map_err(map_db)?;
         let page_slugs = gesso_db::pages::slugs_in(&mut conn, &site_id)
             .await
-            .map_err(|_| ImportError::Invalid)?;
+            .map_err(map_db)?;
         let collection_slugs = gesso_db::collections::slugs_in(&mut conn, &site_id)
             .await
-            .map_err(|_| ImportError::Invalid)?;
+            .map_err(map_db)?;
         if planned_page_slugs
             .iter()
             .any(|s| page_slugs.iter().any(|e| e == s))
@@ -342,16 +341,18 @@ async fn audit_import(state: &AppState, user_id: &str, ip: IpAddr, report: &Repo
         audit::counted(report.warnings.len(), "warning"),
     ]
     .join(", ");
-    if let Err(e) = audit::record(
-        &state.pool,
-        "site.import",
-        Some(user_id),
-        Some(&report.site_id),
-        Some(&ip.to_string()),
-        Some(&detail),
-    )
-    .await
-    {
+    let done = async {
+        audit::record(
+            &mut *gesso_db::turn(&state.pool).await?,
+            "site.import",
+            Some(user_id),
+            Some(&report.site_id),
+            Some(&ip.to_string()),
+            Some(&detail),
+        )
+        .await
+    };
+    if let Err(e) = done.await {
         tracing::error!(error = %e, "audit write failed");
     }
 }
@@ -439,18 +440,15 @@ async fn resolve_site_plan(
 ) -> Result<(String, bool), ImportError> {
     if let Some(id) = site_id {
         validate_id(id).map_err(|_| ImportError::Invalid)?;
-        match gesso_db::sites::get(pool, id)
-            .await
-            .map_err(|_| ImportError::Invalid)?
-        {
+        match gesso_db::sites::get(pool, id).await.map_err(map_db)? {
             Some(_) => Ok((id.to_owned(), false)),
             None => Err(ImportError::NotFound),
         }
     } else {
-        let mut conn = pool.acquire().await.map_err(|_| ImportError::Invalid)?;
+        let mut conn = pool.acquire().await.map_err(map_db)?;
         if let Some(id) = gesso_db::sites::first_id_in(&mut conn)
             .await
-            .map_err(|_| ImportError::Invalid)?
+            .map_err(map_db)?
         {
             Ok((id, false))
         } else {
@@ -470,9 +468,7 @@ async fn persist(
     pending_media: &[crate::media::Ingested<'_>],
     warnings: &mut Warnings,
 ) -> Result<(), ImportError> {
-    let mut tx = gesso_db::begin_immediate(pool)
-        .await
-        .map_err(|_| ImportError::Invalid)?;
+    let mut tx = gesso_db::begin_immediate(pool).await.map_err(map_db)?;
     if create_site {
         gesso_db::sites::create_in(
             &mut tx,
@@ -485,20 +481,20 @@ async fn persist(
             },
         )
         .await
-        .map_err(|_| ImportError::Invalid)?;
+        .map_err(map_db)?;
     } else if gesso_db::sites::get_in(&mut tx, site_id)
         .await
-        .map_err(|_| ImportError::Invalid)?
+        .map_err(map_db)?
         .is_none()
     {
         return Err(ImportError::NotFound);
     }
     let page_slugs = gesso_db::pages::slugs_in(&mut tx, site_id)
         .await
-        .map_err(|_| ImportError::Invalid)?;
+        .map_err(map_db)?;
     let collection_slugs = gesso_db::collections::slugs_in(&mut tx, site_id)
         .await
-        .map_err(|_| ImportError::Invalid)?;
+        .map_err(map_db)?;
     if pages
         .iter()
         .any(|p| page_slugs.iter().any(|s| s == &p.slug))
@@ -510,7 +506,7 @@ async fn persist(
     }
     let existing = gesso_db::collections::count_in(&mut tx, site_id)
         .await
-        .map_err(|_| ImportError::Invalid)?;
+        .map_err(map_db)?;
     let room = (MAX_PER_SITE - existing).max(0) as usize;
     if collections.len() > room {
         warnings.push(Warning::collection(
@@ -576,14 +572,15 @@ async fn persist(
         .await
         .map_err(map_db)?;
     }
-    tx.commit().await.map_err(|_| ImportError::Invalid)?;
+    tx.commit().await.map_err(map_db)?;
     Ok(())
 }
 
-fn map_db(err: gesso_db::DbError) -> ImportError {
-    match err {
+fn map_db(err: impl Into<gesso_db::DbError>) -> ImportError {
+    match err.into() {
         gesso_db::DbError::Conflict | gesso_db::DbError::Address(_) => ImportError::Conflict,
         gesso_db::DbError::NotFound => ImportError::NotFound,
+        gesso_db::DbError::Busy => ImportError::Busy,
         _ => ImportError::Invalid,
     }
 }

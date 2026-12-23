@@ -243,7 +243,7 @@ async fn export(
         }
     }
     audit::record(
-        &state.pool,
+        &mut *gesso_db::turn(&state.pool).await?,
         "audit.export",
         Some(&user.0.user_id),
         None,

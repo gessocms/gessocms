@@ -54,11 +54,13 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 ### `gesso-db`
 
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
+- `turn`: SQLite lets one connection write at a time, so whoever writes stands in one line per database file and is served in order. `begin_immediate` gives a transaction (`Tx`), `turn` a connection for single statements. Every write goes through one of them; a test looks for those that do not. Nobody takes a second turn while holding one. Work on many things calls `Tx::pass` between two of them: after 50 ms it stores what is done and lets the others write. What has to stay whole is written to be short, such as a change of the schema, which goes through the items of a collection in parts of 200 with a few statements each. After ten seconds without a turn, the answer is 503 `busy`, and nothing was changed.
+- `cost_tests` counts the steps SQLite needs for what runs for every item, page or request, on a small and on a large site. It fails when a query no longer finds an index.
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, `revisions`, `redirects`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`, `approvals`, `webhooks`.
 - `usage` answers where a media file or a collection is used: pages, live copies, saved versions, items, appearance, forms, plugins and waiting reviews. Deletion checks, the "used in" list and the "unused" filter all ask it. A new column that can hold such a reference belongs in its `DOCUMENTS`.
 - `targets` reads and writes a draft whatever it is (`Doc::Page` or `Doc::Item`), and names it for lists and messages. `addresses` answers whether an address is free, and if not, what is there. `bindings` checks connections against the collections of the site. `listing` is the table of items: search, filter, sort, pages of results.
 - sqlx macros with checked-in `.sqlx/` offline data.
-- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0034` redirects.
+- Rule: **one migration file per issue**, numbered so files never collide.
 
 ### `gesso-render`
 
@@ -147,7 +149,7 @@ Each draft has a `revision` that a trigger raises on every write, whatever code 
 
 An item is edited, published, scheduled, reviewed and versioned like a page. To the change format it is a tree of one node whose properties are its fields, plus `$slug` and `$seo.…`. `items` holds the draft beside a copy of the live version; `status` is worked out from that copy. A page with `page_kind = 'item_template'` lays out the items of one collection. It is edited and published like a page but has no address, and lists of pages leave it out.
 
-All addresses of a site go through `gesso_db::addresses`: pages, items (`{route}/{slug}`), old addresses and reserved names. `redirects` maps an old address to a page or an item, so it follows later renames.
+All addresses of a site go through `gesso_db::addresses`: pages, items (`{route}/{slug}`), old addresses and reserved names. `redirects` maps an old address to a page, an item or the feed of a collection, so it follows later renames.
 
 Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. Saved credentials (mail, Turnstile, webhooks, deploy, AI) and the addresses of webhooks and build hooks are sealed by `secretbox`.
 

@@ -14,7 +14,9 @@ use gesso_core::content::value::{self, Data};
 use gesso_core::content::{
     Collection, Field, FieldOptions, FieldType, Item, Target, ValidationError,
 };
+use gesso_core::merge;
 use serde::Serialize;
+use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
@@ -25,6 +27,8 @@ pub const MAX_PER_SITE: i64 = 100;
 pub const MAX_PER_COLLECTION: i64 = 64;
 /// Most values named when a conversion would lose some.
 const MAX_LOST: usize = 20;
+/// Items in memory at once while all of a collection change.
+const PART: i64 = 200;
 
 macro_rules! collection {
     ($rest:literal) => {
@@ -118,6 +122,7 @@ pub async fn create_in(
     if let Some(route) = &collection.route {
         check_route(conn, &collection, route).await?;
     }
+    redirects::move_feed_in(conn, &collection.site_id, None, collection.feed_route()).await?;
     sqlx::query(
         "INSERT INTO collections (id, site_id, name, slug, route, template_page_id, title_field,
                                   singular_name, description, settings_json, position)
@@ -351,6 +356,11 @@ pub async fn update_in(
         }
         move_items(conn, &stored, &next).await?;
     }
+    if next.feed_route() != stored.feed_route() {
+        // Runs while the collection still has its old route.
+        let left = stored.feed_route().filter(|_| next.route != stored.route);
+        redirects::move_feed_in(conn, &next.site_id, left, next.feed_route()).await?;
+    }
     sqlx::query(
         "UPDATE collections SET name = ?, route = ?, template_page_id = ?, title_field = ?,
              singular_name = ?, description = ?, settings_json = ? WHERE id = ?",
@@ -455,19 +465,11 @@ async fn move_items(
     from: &Collection,
     to: &Collection,
 ) -> Result<(), DbError> {
-    let live: Vec<(String, String)> = sqlx::query_as(
-        "SELECT id, published_slug FROM items WHERE collection_id = ? AND published_at IS NOT NULL",
-    )
-    .bind(&from.id)
-    .fetch_all(&mut *conn)
-    .await?;
-    for (id, slug) in live {
-        if let Some(path) = to.path_of(&slug) {
-            redirects::claim_in(conn, &from.site_id, &path).await?;
-        }
-        if let Some(path) = from.path_of(&slug) {
-            redirects::add_in(conn, &from.site_id, &path, &Target::item(&id)).await?;
-        }
+    if let Some(route) = &to.route {
+        redirects::claim_items_in(conn, &from.site_id, &from.id, route).await?;
+    }
+    if let Some(route) = &from.route {
+        redirects::add_items_in(conn, &from.site_id, &from.id, route).await?;
     }
     Ok(())
 }
@@ -483,7 +485,7 @@ pub async fn rename(pool: &SqlitePool, id: &str, name: &str) -> Result<Collectio
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
+    let mut conn = crate::turn(pool).await?;
     delete_in(&mut conn, id).await
 }
 
@@ -709,15 +711,45 @@ pub async fn conversion_in(
     convert_items(conn, &stored, next, false).await
 }
 
-async fn all_items(conn: &mut SqliteConnection, collection_id: &str) -> Result<Vec<Item>, DbError> {
+/// The next items of a collection by slug, after the last one of the part
+/// before. A large collection does not fit into memory.
+async fn items_after(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    after: &str,
+) -> Result<Vec<Item>, DbError> {
     let rows: Vec<items::ItemRow> = sqlx::query_as(items::columns!(
         "SELECT",
-        "FROM items i WHERE i.collection_id = ? ORDER BY i.slug"
+        "FROM items i WHERE i.collection_id = ? AND i.slug > ? ORDER BY i.slug LIMIT ?"
     ))
     .bind(collection_id)
+    .bind(after)
+    .bind(PART)
     .fetch_all(conn)
     .await?;
     rows.into_iter().map(items::to_item).collect()
+}
+
+/// Give every item of a collection other values, in its draft and live.
+async fn rewrite_all(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    change: impl Fn(&Data) -> Data,
+) -> Result<(), DbError> {
+    let mut after = String::new();
+    loop {
+        let part = items_after(conn, collection_id, &after).await?;
+        let Some(last) = part.last() else {
+            return Ok(());
+        };
+        after.clone_from(&last.slug);
+        let next = part.into_iter().map(|item| Rewrite {
+            draft: change(&item.data),
+            live: item.live.as_ref().map(|l| change(&l.data)),
+            item,
+        });
+        rewrite_items(conn, next.collect()).await?;
+    }
 }
 
 async fn convert_items(
@@ -735,53 +767,62 @@ async fn convert_items(
     let collection = get_in(conn, &from.collection_id)
         .await?
         .ok_or(DbError::NotFound)?;
-    for item in all_items(conn, &from.collection_id).await? {
-        let mut hits = 0;
-        let mut convert = |data: &Data| {
-            let mut next = data.clone();
-            let Some(old) = next.remove(&from.key) else {
-                return next;
-            };
-            let done = value::convert(from, to, &old);
-            hits += 1;
-            out.converted += 1;
-            if done.lost {
-                out.lost += 1;
-                if out.examples.len() < MAX_LOST {
-                    out.examples.push(Lost {
-                        item_id: item.id.clone(),
-                        title: item.title(&collection),
-                        value: shorten(&old),
-                    });
-                }
-            }
-            if let Some(value) = done.value {
-                next.insert(from.key.clone(), value);
-            }
-            next
+    let mut after = String::new();
+    loop {
+        let part = items_after(conn, &from.collection_id, &after).await?;
+        let Some(last) = part.last() else {
+            return Ok(out);
         };
-        let draft = convert(&item.data);
-        // What is live is mostly what the draft says. Count it once.
-        let live = match &item.live {
-            Some(live) if live.data.get(&from.key) == item.data.get(&from.key) => {
-                let mut data = live.data.clone();
-                match draft.get(&from.key) {
-                    Some(value) => data.insert(from.key.clone(), value.clone()),
-                    None => data.remove(&from.key),
+        after.clone_from(&last.slug);
+        let mut changed = Vec::new();
+        for item in part {
+            let mut hits = 0;
+            let mut convert = |data: &Data| {
+                let mut next = data.clone();
+                let Some(old) = next.remove(&from.key) else {
+                    return next;
                 };
-                Some(data)
+                let done = value::convert(from, to, &old);
+                hits += 1;
+                out.converted += 1;
+                if done.lost {
+                    out.lost += 1;
+                    if out.examples.len() < MAX_LOST {
+                        out.examples.push(Lost {
+                            item_id: item.id.clone(),
+                            title: item.title(&collection),
+                            value: shorten(&old),
+                        });
+                    }
+                }
+                if let Some(value) = done.value {
+                    next.insert(from.key.clone(), value);
+                }
+                next
+            };
+            let draft = convert(&item.data);
+            // What is live is mostly what the draft says. Count it once.
+            let live = match &item.live {
+                Some(live) if live.data.get(&from.key) == item.data.get(&from.key) => {
+                    let mut data = live.data.clone();
+                    match draft.get(&from.key) {
+                        Some(value) => data.insert(from.key.clone(), value.clone()),
+                        None => data.remove(&from.key),
+                    };
+                    Some(data)
+                }
+                Some(live) => Some(convert(&live.data)),
+                None => None,
+            };
+            if hits > 0 && !allowed {
+                return Err(DbError::SchemaInUse);
             }
-            Some(live) => Some(convert(&live.data)),
-            None => None,
-        };
-        if hits > 0 && !allowed {
-            return Err(DbError::SchemaInUse);
+            if write && hits > 0 {
+                changed.push(Rewrite { item, draft, live });
+            }
         }
-        if write && hits > 0 {
-            rewrite_item(conn, &item, draft, live).await?;
-        }
+        rewrite_items(conn, changed).await?;
     }
-    Ok(out)
 }
 
 fn shorten(value: &serde_json::Value) -> String {
@@ -794,40 +835,78 @@ fn shorten(value: &serde_json::Value) -> String {
     }
 }
 
-/// Store the values of an item after a change of the schema. Nobody edited
-/// the content, so its review and schedule stay.
-async fn rewrite_item(
-    conn: &mut SqliteConnection,
-    item: &Item,
+/// An item and the values it gets by a change of the schema.
+struct Rewrite {
+    item: Item,
     draft: Data,
     live: Option<Data>,
-) -> Result<(), DbError> {
-    if let Some(live) = live {
-        sqlx::query("UPDATE items SET published_data_json = ? WHERE id = ?")
-            .bind(serde_json::to_string(&live)?)
-            .bind(&item.id)
-            .execute(&mut *conn)
-            .await?;
-    }
-    if draft == item.data {
+}
+
+/// Store the values of items after a change of the schema. Nobody edited the
+/// content, so their reviews and schedules stay. Everybody else waits for the
+/// whole collection, so an item takes as few statements as it can.
+async fn rewrite_items(conn: &mut SqliteConnection, all: Vec<Rewrite>) -> Result<(), DbError> {
+    if all.is_empty() {
         return Ok(());
     }
-    if item.deleted_at.is_some() {
-        sqlx::query("UPDATE items SET data_json = ? WHERE id = ?")
-            .bind(serde_json::to_string(&draft)?)
-            .bind(&item.id)
-            .execute(conn)
-            .await?;
-        return Ok(());
+    let ids: Vec<&str> = all.iter().map(|r| r.item.id.as_str()).collect();
+    let attached: Vec<String> = sqlx::query_scalar(
+        "WITH ids AS (SELECT value AS id FROM json_each(?))
+         SELECT target_id FROM approvals WHERE target_id IN (SELECT id FROM ids)
+         UNION SELECT target_id FROM schedules
+         WHERE status = 'pending' AND target_id IN (SELECT id FROM ids)",
+    )
+    .bind(serde_json::to_string(&ids)?)
+    .fetch_all(&mut *conn)
+    .await?;
+    let (mut rows, mut notes, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+    for Rewrite { item, draft, live } in all {
+        let edited = draft != item.data && item.deleted_at.is_none();
+        let live = live.map(|l| serde_json::to_string(&l)).transpose()?;
+        rows.push(json!([
+            item.id,
+            serde_json::to_string(&draft)?,
+            live,
+            edited
+        ]));
+        if !edited {
+            continue;
+        }
+        if attached.contains(&item.id) {
+            let target = Target::item(&item.id);
+            let held = approvals::hold_in(conn, &target).await?;
+            kept.push((target, held));
+        }
+        let before = item.node();
+        let next = Item {
+            data: draft,
+            ..item
+        };
+        let touched = serde_json::to_string(&merge::diff(&before, &next.node()))?;
+        // A trigger counts the write.
+        notes.push(json!([next.id, next.revision + 1, touched]));
     }
-    let target = Target::item(&item.id);
-    let held = approvals::hold_in(conn, &target).await?;
-    let next = Item {
-        data: draft,
-        ..item.clone()
-    };
-    items::write_in(conn, item, next, &Author::default()).await?;
-    approvals::keep_in(conn, &target, held).await
+    sqlx::query(
+        "UPDATE items SET data_json = v.value ->> 1,
+             published_data_json = coalesce(v.value ->> 2, published_data_json),
+             updated_at = iif(v.value ->> 3, ?, updated_at)
+         FROM json_each(?) v WHERE items.id = v.value ->> 0",
+    )
+    .bind(crate::now_ms())
+    .bind(serde_json::to_string(&rows)?)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE edits SET touched = v.value ->> 2 FROM json_each(?) v
+         WHERE target_id = v.value ->> 0 AND revision = v.value ->> 1",
+    )
+    .bind(serde_json::to_string(&notes)?)
+    .execute(&mut *conn)
+    .await?;
+    for (target, held) in kept {
+        approvals::keep_in(conn, &target, held).await?;
+    }
+    Ok(())
 }
 
 /// Store a changed field and bring every item in line with it. A new key
@@ -898,10 +977,7 @@ async fn rename_key(
         }
         data
     };
-    for item in all_items(conn, &id).await? {
-        let live = item.live.as_ref().map(|l| moved(&l.data));
-        rewrite_item(conn, &item, moved(&item.data), live).await?;
-    }
+    rewrite_all(conn, &id, moved).await?;
     let (old, new) = (format!("$.data.{from}"), format!("$.data.{to}"));
     sqlx::query(
         "UPDATE versions SET snapshot_json = json_remove(
@@ -1013,11 +1089,7 @@ pub async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<()
         data.remove(&stored.key);
         data
     };
-    for item in all_items(conn, &stored.collection_id).await? {
-        let live = item.live.as_ref().map(|l| without(&l.data));
-        rewrite_item(conn, &item, without(&item.data), live).await?;
-    }
-    Ok(())
+    rewrite_all(conn, &stored.collection_id, without).await
 }
 
 /// The template of a collection, if it has one that can still be edited.
@@ -1037,7 +1109,7 @@ mod tests {
     use crate::sites;
     use crate::test_pool;
     use gesso_core::content::{new_id, ItemStatus, Site};
-    use serde_json::{json, Map};
+    use serde_json::Map;
 
     async fn seed_site(pool: &SqlitePool) -> Site {
         sites::create(
@@ -1422,6 +1494,71 @@ mod tests {
         assert_eq!(live.unwrap().as_deref(), Some("articles/hello"));
     }
 
+    /// Readers subscribed to the feed once, wherever the collection goes.
+    #[tokio::test]
+    async fn an_old_feed_follows_its_collection() {
+        let pool = test_pool().await;
+        let (mut blog, _, _) = posts(&pool).await;
+        let site = blog.site_id.clone();
+        let to = async |source: &str| redirects::resolve(&pool, &site, source).await.unwrap();
+        blog.route = Some("blog".into());
+        update(&pool, &blog).await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        for (source, there) in [("feed", "blog/feed.xml"), ("none", "gone/feed.xml")] {
+            let done = redirects::add_feed_in(&mut conn, &site, source, there).await;
+            assert_eq!(done.unwrap(), source == "feed");
+        }
+        drop(conn);
+        blog.settings.feed = true;
+        let moved = |route: Option<&str>| Collection {
+            route: route.map(str::to_owned),
+            ..blog.clone()
+        };
+        update(&pool, &moved(Some("blog"))).await.unwrap();
+        for route in ["news", "articles"] {
+            update(&pool, &moved(Some(route))).await.unwrap();
+        }
+        for (old, new) in [
+            ("feed", "articles/feed.xml"),
+            ("blog/feed.xml", "articles/feed.xml"),
+            ("blog/feed.json", "articles/feed.json"),
+            ("news/feed.xml", "articles/feed.xml"),
+        ] {
+            assert_eq!(to(old).await.as_deref(), Some(new), "{old}");
+        }
+        // Back again, what is at the address counts.
+        update(&pool, &moved(Some("blog"))).await.unwrap();
+        assert_eq!(to("blog/feed.xml").await, None);
+        assert_eq!(
+            to("articles/feed.json").await.as_deref(),
+            Some("blog/feed.json")
+        );
+        // Without pages there is no feed. It is found again later.
+        update(&pool, &moved(None)).await.unwrap();
+        assert_eq!(to("feed").await, None);
+        update(&pool, &moved(Some("press"))).await.unwrap();
+        assert_eq!(to("blog/feed.xml").await.as_deref(), Some("press/feed.xml"));
+
+        // Another collection takes the old address, with a feed of its own.
+        let mut other = Collection {
+            id: new_id(),
+            site_id: site.clone(),
+            name: "Other".into(),
+            slug: "other".into(),
+            route: Some("blog".into()),
+            ..Collection::default()
+        };
+        create(&pool, other.clone()).await.unwrap();
+        assert_eq!(to("blog/feed.xml").await.as_deref(), Some("press/feed.xml"));
+        other.settings.feed = true;
+        update(&pool, &other).await.unwrap();
+        assert_eq!(to("blog/feed.xml").await, None);
+
+        delete(&pool, &blog.id).await.unwrap();
+        let left = redirects::list_for_site(&pool, &site).await.unwrap();
+        assert!(left.is_empty(), "{left:?}");
+    }
+
     #[tokio::test]
     async fn old_links_work_after_a_new_route_whatever_lays_the_items_out() {
         use gesso_core::content::Page;
@@ -1642,5 +1779,69 @@ mod tests {
             (&*problems[0].field, problems[0].code),
             ("subtitle", "required")
         );
+    }
+
+    /// A change of the schema goes through a large collection in parts, and
+    /// leaves no item out.
+    #[tokio::test]
+    async fn every_item_of_a_large_collection_follows_the_schema() {
+        use crate::items::tests::{field, posts};
+        let text = |key| field(key, FieldType::Text, json!({}));
+        let posts = posts(vec![text("title"), text("body")]).await;
+        let id = &posts.collection.id;
+        let n = PART * 2 + 50;
+        sqlx::query(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+             INSERT INTO items (id, collection_id, slug, data_json, created_at, updated_at,
+                 deleted_at, published_slug, published_data_json, published_seo_json, published_at,
+                 first_published_at)
+             SELECT 'i' || i, ?2, 'p' || i, '{\"body\":\"B\",\"title\":\"T\"}', 1, 1,
+                 iif(i % 3 = 0, 1, NULL), iif(i % 3 = 1, 'p' || i, NULL),
+                 iif(i % 3 = 1, '{\"body\":\"L\",\"title\":\"T\"}', NULL),
+                 iif(i % 3 = 1, '{}', NULL), iif(i % 3 = 1, 1, NULL), iif(i % 3 = 1, 1, NULL)
+             FROM n",
+        )
+        .bind(n)
+        .bind(id)
+        .execute(&posts.pool)
+        .await
+        .unwrap();
+        let count = async |sql: &'static str| -> i64 {
+            sqlx::query_scalar(sql)
+                .fetch_one(&posts.pool)
+                .await
+                .unwrap()
+        };
+        let mut body = posts.fields[1].clone();
+        body.key = "text".into();
+        update_field(&posts.pool, &body).await.unwrap();
+        let drafts = "SELECT count(*) FROM items
+             WHERE data_json = '{\"text\":\"B\",\"title\":\"T\"}' AND revision = 2";
+        assert_eq!(count(drafts).await, n);
+        let live = "SELECT count(*) FROM items
+             WHERE published_data_json = '{\"text\":\"L\",\"title\":\"T\"}'";
+        assert_eq!(count(live).await, (n + 2) / 3);
+        // Whoever has one of them open learns which values moved.
+        let touched = "SELECT count(*) FROM edits WHERE revision = 2 AND touched =
+             '{\"fields\":[[\"' || target_id || '\",\"body\"],[\"' || target_id || '\",\"text\"]]}'";
+        assert_eq!(count(touched).await, n - n / 3);
+
+        body.field_type = FieldType::Number;
+        let changed = update_field(&posts.pool, &body).await;
+        assert!(matches!(changed, Err(DbError::Loss(lost)) if lost.lost as i64 == n + (n + 2) / 3));
+        delete_field(&posts.pool, &body.id).await.unwrap();
+        let left = "SELECT count(*) FROM items WHERE instr(data_json, 'text') > 0
+             OR instr(ifnull(published_data_json, ''), 'text') > 0";
+        assert_eq!(count(left).await, 0);
+
+        let mut moved = posts.collection.clone();
+        for route in ["blog", "news", "blog"] {
+            moved.route = Some(route.into());
+            moved = update(&posts.pool, &moved).await.unwrap();
+        }
+        let old = "SELECT count(*) FROM redirects WHERE source = 'news/' ||
+             (SELECT published_slug FROM items WHERE id = target_id)";
+        assert_eq!(count(old).await, (n + 2) / 3);
+        assert_eq!(count("SELECT count(*) FROM redirects").await, (n + 2) / 3);
     }
 }

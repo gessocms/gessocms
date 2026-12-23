@@ -9,7 +9,7 @@ use crate::render::{self, LongText, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_template_slug, OnSite, Shape};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
-use gesso_db::DbError;
+use gesso_db::{approvals, DbError};
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, At,
     CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, PageLinks,
@@ -243,6 +243,15 @@ impl Site {
                 listed.push((at, items));
             }
         }
+        // Where changes need approval, a collection can be set up without. So
+        // its name and its feed wait for the first item that is approved.
+        let mut filled = match approvals::required(&mut conn, &site_id).await? {
+            true => Some(published::filled_in(&mut conn, &site_id).await?),
+            false => None,
+        };
+        if let (Some(filled), Some((collection, _))) = (&mut filled, &ask.draft) {
+            filled.insert((*collection).to_owned());
+        }
         drop(conn);
         let draft = ask.draft.take().and_then(|(collection, item)| {
             let (at, items) =
@@ -279,8 +288,18 @@ impl Site {
         paths.extend(known.iter().filter(|(_, live)| *live).map(|(p, _)| &**p));
         paths.extend(draft.as_deref());
         let base_url = origin::public_url(&found, ask.base_url, ask.default_url);
-        let feeds = feed_links(&schema, &found.name, &base_url);
-        let feed_files: Vec<String> = feeds.iter().map(FeedLink::file).collect();
+        let feeds: Vec<FeedLink> = match base_url.is_empty() {
+            true => Vec::new(),
+            false => {
+                let is_shown = |s: &&Shape| {
+                    let filled = filled.as_ref();
+                    filled.is_none_or(|filled| filled.contains(&s.collection.id))
+                };
+                let shown = schema.iter().filter(is_shown);
+                shown.filter_map(|s| feed_link(s, &found.name)).collect()
+            }
+        };
+        let feed_files: Vec<String> = feeds.iter().flat_map(FeedLink::files).collect();
         paths.extend(feed_files.iter().map(String::as_str));
         let redirects = redirects::resolve(old_paths, &hops, &paths)?;
         let hidden = known.iter().filter(|(_, live)| !live).map(|(p, _)| &**p);
@@ -614,6 +633,10 @@ impl Site {
         let fed = loaded.filter_map(|(loaded, items)| {
             let shape = &self.schema[loaded.shape];
             let link = feed_link(shape, &self.render.name)?;
+            let is_shown = self.render.feeds.iter().any(|f| f.route == link.route);
+            if !is_shown {
+                return None;
+            }
             let mut entries: Vec<_> = items.items.iter().zip(&loaded.seo).collect();
             entries.sort_by(|(a, _), (b, _)| b.newer(a));
             let entries = entries.into_iter().filter_map(|(item, seo)| {
@@ -628,10 +651,7 @@ impl Site {
                 entries: entries.take(FEED_ENTRIES).collect(),
             })
         });
-        match self.render.base_url.is_empty() {
-            true => Vec::new(),
-            false => fed.collect(),
-        }
+        fed.collect()
     }
 
     /// `None` for an item that asks not to be found.
@@ -662,13 +682,6 @@ fn feed_link(shape: &Shape, site: &str) -> Option<FeedLink> {
         title: format!("{site} - {}", c.name),
         route: route.to_owned(),
     })
-}
-
-fn feed_links(schema: &[Shape], site: &str, base_url: &str) -> Vec<FeedLink> {
-    match base_url.is_empty() {
-        true => Vec::new(),
-        false => schema.iter().filter_map(|s| feed_link(s, site)).collect(),
-    }
 }
 
 /// Fill in the bindings of a page.

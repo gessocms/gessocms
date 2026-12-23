@@ -34,7 +34,7 @@ pub async fn create(
         now,
         expires_at
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?;
     Ok(())
 }
@@ -74,21 +74,21 @@ pub async fn revoke_others(pool: &SqlitePool, id: &str, current: &[u8]) -> Resul
         id,
         current
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?;
     Ok(())
 }
 
 pub async fn revoke(pool: &SqlitePool, token_hash: &[u8]) -> Result<(), DbError> {
     sqlx::query!("DELETE FROM sessions WHERE token_hash = ?", token_hash)
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     Ok(())
 }
 
 pub async fn revoke_all_for_user(pool: &SqlitePool, user_id: &str) -> Result<(), DbError> {
     sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     Ok(())
 }
@@ -105,21 +105,23 @@ pub async fn count_unexpired(pool: &SqlitePool, now: i64) -> Result<i64, DbError
 
 /// Drop expired sessions, challenges and resets, and used or expired invites.
 pub async fn purge_expired(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
     sqlx::query!("DELETE FROM sessions WHERE expires_at <= ?", now)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
     sqlx::query!("DELETE FROM challenges WHERE expires_at <= ?", now)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
     sqlx::query!("DELETE FROM password_resets WHERE expires_at <= ?", now)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
     sqlx::query!(
         "DELETE FROM invites WHERE expires_at <= ? OR used_at IS NOT NULL",
         now
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -148,9 +150,7 @@ pub async fn put_challenge(
     expires_at: i64,
     caps: ChallengeCaps,
 ) -> Result<bool, DbError> {
-    // The first statement writes, so the transaction holds the write lock
-    // from the start and the count-then-insert below cannot race.
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::begin_immediate(pool).await?;
     sqlx::query!("DELETE FROM challenges WHERE expires_at <= ?", now)
         .execute(&mut *tx)
         .await?;
@@ -197,7 +197,7 @@ pub async fn take_challenge(
         challenge_hash,
         now
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *crate::turn(pool).await?)
     .await?;
     Ok(row.map(|r| (r.kind, r.payload)))
 }

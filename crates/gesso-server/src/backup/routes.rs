@@ -46,7 +46,15 @@ fn require_owner(user: &AuthUser) -> Res<()> {
 
 async fn record(state: &AppState, event: &str, user: &AuthUser, backup: &str) -> Res<()> {
     let actor = Some(user.0.user_id.as_str());
-    gesso_db::audit::record(&state.pool, event, actor, None, None, Some(backup)).await?;
+    gesso_db::audit::record(
+        &mut *gesso_db::turn(&state.pool).await?,
+        event,
+        actor,
+        None,
+        None,
+        Some(backup),
+    )
+    .await?;
     Ok(())
 }
 

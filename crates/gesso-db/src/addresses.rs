@@ -171,7 +171,10 @@ async fn alias(
 ) -> Result<Option<Holder>, DbError> {
     Ok(sqlx::query_as(
         "SELECT id, title, deleted_at IS NOT NULL AS trashed FROM pages
-         WHERE site_id = ?1 AND id <> ?3 AND (
+         WHERE site_id = ?1 AND id <> ?3
+           AND (instr(seo_json, '\"gesso_redirects\"') > 0
+                OR instr(published_seo_json, '\"gesso_redirects\"') > 0)
+           AND (
              (?4 AND EXISTS (SELECT 1 FROM json_each(seo_json, '$.gesso_redirects')
                              WHERE value = ?2))
              OR EXISTS (SELECT 1 FROM json_each(published_seo_json, '$.gesso_redirects')
@@ -242,11 +245,12 @@ pub(crate) async fn look_source(
             sqlx::query_as(concat!(
                 "SELECT coalesce(r.target_id, '') AS id, coalesce(p.title, ",
                 item_title!(),
-                ", r.to_path) AS title, 0 AS trashed
+                ", f.name, r.to_path) AS title, 0 AS trashed
                  FROM redirects r
                  LEFT JOIN pages p ON p.id = r.target_id
                  LEFT JOIN items i ON i.id = r.target_id
                  LEFT JOIN collections c ON c.id = i.collection_id
+                 LEFT JOIN collections f ON f.id = r.collection_id
                  WHERE r.site_id = ? AND r.source = ? AND coalesce(r.target_id, '') <> ?"
             ))
             .bind(site_id)

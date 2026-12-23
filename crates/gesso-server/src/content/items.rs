@@ -840,7 +840,7 @@ async fn patch_item(
 /// or becomes, published.
 async fn put_whole(
     state: &AppState,
-    mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+    mut tx: gesso_db::Tx,
     user: &AuthUser,
     bypass: &Bypass,
     actor: Actor<'_>,
@@ -1159,7 +1159,7 @@ impl Bulk {
 }
 
 /// Do one thing to many items. Each stands or falls alone: the answer lists
-/// what happened to every one of them.
+/// what happened to every one of them. Others get their turn in between.
 async fn bulk(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -1180,11 +1180,10 @@ async fn bulk(
     let mut results = Vec::with_capacity(body.ids.len());
     let mut done = 0;
     let mut with = Vec::with_capacity(body.with.len());
+    let site = &collection.site_id;
     for other in &body.with {
-        let (mut step, site) = (
-            tx.begin().await.map_err(DbError::from)?,
-            &collection.site_id,
-        );
+        tx = tx.pass(&state.pool).await?;
+        let mut step = tx.begin().await.map_err(DbError::from)?;
         match publish_with(&mut step, &state, &user, &bypass, actor, site, other).await {
             Ok(()) => {
                 step.commit().await.map_err(DbError::from)?;
@@ -1198,6 +1197,7 @@ async fn bulk(
         }
     }
     for item in &body.ids {
+        tx = tx.pass(&state.pool).await?;
         let mut step = tx.begin().await.map_err(DbError::from)?;
         match one(
             &mut step,

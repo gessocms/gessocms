@@ -56,7 +56,7 @@ The report starts with what is left to do, each with its button:
 - **Planned entries** are in the calendar.
 - **The menu** opens in **Navigation**.
 
-Readers of the old feed at `/feed/` are led to the new one, also when the posts went into a collection you had already, as long as that has a feed.
+Readers of the old feed at `/feed/` are led to the new one, also when the posts went into a collection you had already, as long as that has a feed. That stays so after you give the collection another address.
 
 ## Take it back
 

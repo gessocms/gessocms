@@ -90,7 +90,7 @@ pub fn served_name(path: &str) -> Option<&str> {
 pub fn url_path(path: &str) -> String {
     match path.rsplit('/').next() {
         _ if path.is_empty() => "/".into(),
-        Some(name) if name.ends_with(".xml") => format!("/{path}"),
+        Some(name) if name.ends_with(".xml") || name.ends_with(".json") => format!("/{path}"),
         _ => format!("/{path}/"),
     }
 }
@@ -498,6 +498,7 @@ mod tests {
             ("", "/"),
             ("about/team", "/about/team/"),
             ("posts/feed.xml", "/posts/feed.xml"),
+            ("posts/feed.json", "/posts/feed.json"),
         ] {
             assert_eq!(url_path(path), url);
         }

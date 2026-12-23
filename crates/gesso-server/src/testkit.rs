@@ -53,7 +53,19 @@ impl App {
     }
 
     pub async fn with(change: impl FnOnce(&mut crate::config::Config)) -> Self {
-        let pool = crate::http::test_pool().await;
+        Self::over(crate::http::test_pool().await, change).await
+    }
+
+    /// Over a database in a file, with as many connections as a server has.
+    pub async fn on_disk(
+        dir: &std::path::Path,
+        change: impl FnOnce(&mut crate::config::Config),
+    ) -> Self {
+        let url = format!("sqlite://{}?mode=rwc", dir.join("gesso.db").display());
+        Self::over(gesso_db::connect(&url).await.unwrap(), change).await
+    }
+
+    async fn over(pool: sqlx::SqlitePool, change: impl FnOnce(&mut crate::config::Config)) -> Self {
         sqlx::query(
             "INSERT INTO sites (id, name, domain, created_at) VALUES (?, 'Studio', 'studio.test', 0)",
         )

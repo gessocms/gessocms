@@ -28,7 +28,7 @@ pub async fn display_name(pool: &SqlitePool, user: &str) -> Result<String, DbErr
 
 pub async fn update_profile(pool: &SqlitePool, user: &str, name: &str) -> Result<(), DbError> {
     sqlx::query!("UPDATE users SET display_name=? WHERE id=?", name, user)
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     Ok(())
 }
@@ -58,7 +58,7 @@ pub async fn revoke(
         id,
         current
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?
     .rows_affected()
         == 1)
@@ -71,7 +71,7 @@ pub async fn rename(pool: &SqlitePool, user: &str, id: &str, label: &str) -> Res
         user,
         id
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?
     .rows_affected()
         == 1)
@@ -98,7 +98,7 @@ pub async fn issue(
         user,
         key
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?
     .rows_affected()
         == 1)
@@ -137,7 +137,7 @@ pub async fn add(
         proof,
         user
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?
     .rows_affected()
         == 1)
@@ -169,7 +169,7 @@ pub async fn add_first(
         user,
         user
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?
     .rows_affected()
         == 1)

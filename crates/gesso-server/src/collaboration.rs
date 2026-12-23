@@ -615,7 +615,7 @@ async fn read_one(
         "UPDATE editorial_notifications SET read_at = coalesce(read_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          WHERE recipient_id = ? AND id = ?",
     )
-    .bind(&user.0.user_id).bind(id).execute(&state.pool).await.map_err(DbError::from)?;
+    .bind(&user.0.user_id).bind(id).execute(&mut *gesso_db::turn(&state.pool).await?).await.map_err(DbError::from)?;
     if result.rows_affected() == 0 {
         return Err(ApiError::not_found().into());
     }
@@ -631,7 +631,7 @@ async fn read_all(
          WHERE recipient_id = ? AND read_at IS NULL",
     )
     .bind(&user.0.user_id)
-    .execute(&state.pool)
+    .execute(&mut *gesso_db::turn(&state.pool).await?)
     .await
     .map_err(DbError::from)?;
     Ok(StatusCode::NO_CONTENT)

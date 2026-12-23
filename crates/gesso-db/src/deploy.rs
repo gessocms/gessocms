@@ -151,7 +151,7 @@ pub async fn upsert(pool: &SqlitePool, row: Upsert<'_>) -> Result<(), DbError> {
 
 pub async fn delete(pool: &SqlitePool, kind: &str) -> Result<bool, DbError> {
     let res = sqlx::query!("DELETE FROM deploy_targets WHERE kind = ?", kind)
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     Ok(res.rows_affected() == 1)
 }
@@ -191,7 +191,7 @@ pub async fn record_file(
     .bind(key)
     .bind(hash)
     .bind(etag)
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?;
     Ok(())
 }
@@ -209,7 +209,7 @@ pub async fn keep_files(
     )
     .bind(target)
     .bind(keys)
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?;
     Ok(())
 }
@@ -221,7 +221,7 @@ pub async fn fail_interrupted(pool: &SqlitePool) -> Result<(), DbError> {
          last_error = 'The server stopped during this deploy.'
          WHERE last_status = 'running'",
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?;
     Ok(())
 }
@@ -229,7 +229,7 @@ pub async fn fail_interrupted(pool: &SqlitePool) -> Result<(), DbError> {
 /// The live site changed: every host that ever got a copy is now behind.
 pub async fn mark_outdated(pool: &SqlitePool) -> Result<(), DbError> {
     sqlx::query("UPDATE deploy_targets SET outdated = 1 WHERE last_status IS NOT NULL")
-        .execute(pool)
+        .execute(&mut *crate::turn(pool).await?)
         .await?;
     Ok(())
 }
@@ -261,7 +261,7 @@ pub async fn record_result(
         now,
         kind
     )
-    .execute(pool)
+    .execute(&mut *crate::turn(pool).await?)
     .await?;
     Ok(())
 }

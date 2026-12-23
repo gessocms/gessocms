@@ -259,3 +259,35 @@ async fn samples_wait_as_drafts_unless_the_site_is_public() {
         assert_eq!(item.chosen_date(), (!public).then_some(1_690_000_000_000));
     }
 }
+
+/// An import made before feeds followed their collection.
+#[tokio::test]
+async fn an_old_feed_follows_its_collection_after_the_upgrade() {
+    let db = old().await;
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    let mut posts = collections::get(&pool, POSTS).await.unwrap().unwrap();
+    posts.route = Some("posts".into());
+    posts = collections::update(&pool, &posts).await.unwrap();
+    // Back to the state before that step, with a redirect of its time.
+    let file = include_str!("../migrations/0042_positions_and_old_addresses.sql");
+    let (_, step) = file.split_once("ALTER TABLE redirects").unwrap();
+    let before = "DROP TRIGGER pages_deleted_redirects; DROP TRIGGER items_deleted_redirects;
+        ALTER TABLE redirects DROP COLUMN collection_id";
+    sqlx::raw_sql(before).execute(&pool).await.unwrap();
+    for (source, path) in [("feed", "posts/feed.xml"), ("map", "x.xml")] {
+        sqlx::query("INSERT INTO redirects (id, site_id, source, to_path, created_at) VALUES (?1, ?2, ?1, ?3, 1)")
+            .bind(source)
+            .bind(SITE)
+            .bind(path)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let step = sqlx::AssertSqlSafe(format!("ALTER TABLE redirects{step}"));
+    sqlx::raw_sql(step).execute(&pool).await.unwrap();
+    posts.route = Some("news".into());
+    collections::update(&pool, &posts).await.unwrap();
+    let to = async |source| redirects::resolve(&pool, SITE, source).await.unwrap();
+    assert_eq!(to("feed").await.as_deref(), Some("news/feed.xml"));
+    assert_eq!(to("map").await.as_deref(), Some("x.xml"));
+}

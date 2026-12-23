@@ -763,7 +763,10 @@ async fn ingest<'a>(
     let existing = gesso_db::media::get(&state.pool, &hash).await;
     if let Some(row) = existing.map_err(|e| {
         tracing::error!(error = %e, "media lookup failed");
-        MediaError::Internal
+        match e {
+            gesso_db::DbError::Busy => MediaError::Busy,
+            _ => MediaError::Internal,
+        }
     })? {
         return Ok(Ingested { row, commit: None });
     }
@@ -832,16 +835,18 @@ async fn audit(
     detail: &str,
 ) {
     let ip = ip.to_string();
-    if let Err(e) = gesso_db::audit::record(
-        &state.pool,
-        event,
-        Some(actor),
-        Some(subject),
-        Some(&ip),
-        Some(detail),
-    )
-    .await
-    {
+    let done = async {
+        gesso_db::audit::record(
+            &mut *gesso_db::turn(&state.pool).await?,
+            event,
+            Some(actor),
+            Some(subject),
+            Some(&ip),
+            Some(detail),
+        )
+        .await
+    };
+    if let Err(e) = done.await {
         tracing::error!(error = %e, "audit write failed");
     }
 }

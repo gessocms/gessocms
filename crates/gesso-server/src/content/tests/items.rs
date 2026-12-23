@@ -1,5 +1,6 @@
 use super::*;
 use axum::http::Method;
+use gesso_core::content::{new_id, Item};
 use std::collections::BTreeMap;
 
 fn words() -> Value {
@@ -984,4 +985,79 @@ async fn a_publication_date_can_be_chosen_and_corrected() {
     author.post(&create, made.clone()).await.expect(422);
     made["seo"] = json!({ "title": "For search" });
     author.post(&create, made).await.expect(201);
+}
+
+/// Hundreds of items change at once. Somebody who saves meanwhile does not
+/// wait for all of them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_to_many_items_lets_others_write_in_between() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::on_disk(dir.path(), |_| {}).await;
+    let owner = app.person("ada", "owner").await;
+    let page = format!("/pages/{}", app.page("mine").await);
+    let made = json!({ "name": "Posts" });
+    let made = owner.post("/sites/s/collections", made).await.expect(201);
+    let path = format!("/collections/{}", id(&made.json()));
+    let cover = json!({ "name": "Cover", "key": "cover", "type": "image" });
+    let made_field = owner.post(&format!("{path}/fields"), cover).await;
+    made_field.expect(201);
+    let (old, new) = (id(&owner.upload(1).await), id(&owner.upload(2).await));
+    let mut tx = gesso_db::begin_immediate(&app.pool).await.unwrap();
+    let mut ids = Vec::new();
+    for n in 0..800 {
+        let data = json!({ "title": "One", "cover": old });
+        let item = Item {
+            id: new_id(),
+            collection_id: id(&made.json()),
+            slug: format!("p{n}"),
+            data: data.as_object().unwrap().clone(),
+            ..Item::default()
+        };
+        ids.push(item.id.clone());
+        gesso_db::items::create_in(&mut tx, item).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let publish = json!({ "action": "publish", "ids": ids[..200] });
+    let replace = json!({ "replacementId": new });
+    for (path, body, (key, value), changed) in [
+        (
+            format!("{path}/items/bulk"),
+            publish,
+            ("done", 200),
+            "published_at IS NOT NULL".to_owned(),
+        ),
+        (
+            format!("/media/{old}/replace"),
+            replace,
+            ("itemsUpdated", 800),
+            format!("instr(data_json, '{new}') > 0"),
+        ),
+    ] {
+        let sql = format!("SELECT count(*) FROM items WHERE {changed}");
+        let count = async || -> i64 {
+            let count = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.clone()));
+            count.fetch_one(&app.pool).await.unwrap()
+        };
+        let others = async {
+            let mut most = 0;
+            for n in 0.. {
+                let before = count().await;
+                let title = json!({ "title": format!("Mine {n}") });
+                owner.patch(&page, title).await.expect(200);
+                let after = count().await;
+                most = most.max(after - before);
+                if after == value {
+                    break;
+                }
+            }
+            most
+        };
+        let (done, most) = tokio::join!(owner.post(&path, body), others);
+        assert_eq!(done.expect(200).json()[key], value);
+        assert!(
+            most < value * 3 / 4,
+            "{path}: {most} items went ahead of one person"
+        );
+    }
 }

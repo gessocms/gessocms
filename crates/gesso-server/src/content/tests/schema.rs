@@ -355,3 +355,55 @@ async fn what_visitors_see_of_a_collection_needs_approval() {
     }
     eddie.delete(&empty).await.expect(204);
 }
+
+#[tokio::test]
+async fn a_feed_and_its_name_wait_for_the_first_item_that_is_approved() {
+    let desk = Desk::new().await;
+    sqlx::query("UPDATE sites SET domain = 'acme.example'")
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+    let eddie = desk.app.person("eddie", "editor").await;
+    let body = json!([{ "name": "Body", "key": "body", "type": "text" }]);
+    let posts = desk.collection("Posts", body.clone()).await;
+    let route = json!({ "route": "posts" });
+    let path = format!("/collections/{posts}");
+    desk.owner.patch(&path, route).await.expect(200);
+    let first = json!({ "title": "First", "body": "Text" });
+    let first = desk.live(&posts, first).await;
+    let first = format!("posts/{}/index.html", first["slug"].as_str().unwrap());
+    let on = json!({ "requireApproval": true });
+    desk.owner.put("/sites/s/policy", on).await.expect(200);
+    let events = desk.collection("Events", body).await;
+    let path = format!("/collections/{events}");
+    let feed = json!({ "name": "Not for you", "route": "events", "settings": { "feed": true } });
+    eddie.patch(&path, feed.clone()).await.expect(200);
+    let made = json!({ "name": "Nor this", "route": "more", "slug": "more" });
+    let made = eddie.post("/sites/s/collections", made).await;
+    let nor = format!("/collections/{}", id(&made.expect(201).json()));
+
+    let dir = &desk.app.state.public_dir;
+    let rebuild = async || crate::publish::export_and_deploy(&desk.app.state).await;
+    rebuild().await;
+    let read = |file: &str| std::fs::read_to_string(dir.join(file)).unwrap_or_default();
+    assert!(!read(&first).contains("Not for you") && !read(&first).is_empty());
+    assert!(!dir.join("events/feed.xml").exists());
+
+    let item = json!({ "slug": "one", "data": { "title": "One", "body": "Text" } });
+    let item = desk.owner.post(&format!("{path}/items"), item).await;
+    let publish = format!("/items/{}/publish", id(&item.expect(201).json()));
+    let reason = [("x-gesso-approval-bypass", "First%20one")];
+    let post = axum::http::Method::POST;
+    let done = desk.owner.call_with(post, &publish, json!({}), &reason);
+    done.await.expect(200);
+    assert!(read(&first).contains("Not for you"));
+    assert!(read("events/feed.xml").contains("/events/one/"));
+
+    // Without the rule a feed is there before its first item.
+    let more = json!({ "settings": { "feed": true } });
+    let off = json!({ "requireApproval": false });
+    desk.owner.put("/sites/s/policy", off).await.expect(200);
+    eddie.patch(&nor, more).await.expect(200);
+    rebuild().await;
+    assert!(dir.join("more/feed.xml").exists());
+}

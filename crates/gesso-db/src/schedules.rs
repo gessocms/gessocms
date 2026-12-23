@@ -300,7 +300,7 @@ async fn run_one(pool: &SqlitePool, now: i64, target: &Target) -> Result<(), DbE
                 attempt.commit().await?;
                 ("published", None)
             }
-            Err(DbError::Sqlx(err)) => return Err(DbError::Sqlx(err)),
+            Err(err @ (DbError::Sqlx(_) | DbError::Busy)) => return Err(err),
             Err(err) => {
                 attempt.rollback().await?;
                 match err {

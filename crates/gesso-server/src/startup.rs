@@ -104,7 +104,11 @@ const ORIGIN: &str = "origin";
 pub async fn remember_origin(config: &Config, pool: &SqlitePool) {
     let known = gesso_db::meta::get(pool, ORIGIN).await.ok().flatten();
     if known.as_deref() != Some(&config.origin) {
-        if let Err(e) = gesso_db::meta::set(pool, ORIGIN, Some(&config.origin)).await {
+        let done = async {
+            let mut turn = gesso_db::turn(pool).await?;
+            gesso_db::meta::set(&mut *turn, ORIGIN, Some(&config.origin)).await
+        };
+        if let Err(e) = done.await {
             tracing::warn!("could not store the site address: {e}");
         }
     }
