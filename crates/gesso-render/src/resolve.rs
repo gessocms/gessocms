@@ -488,6 +488,10 @@ impl<'a> Resolver<'a> {
                 sort.iter().map(|k| pass.rank(scope, &k.field)).collect()
             })
             .collect();
+        // From the oldest to the newest, equal ones go that way as well.
+        let turned = sort.last().is_some_and(|key| {
+            key.dir == Dir::Asc && matches!(key.field.as_str(), "$published_at" | "$updated_at")
+        });
         let mut order: Vec<u32> = (0..items.len() as u32).collect();
         order.sort_by(|a, b| {
             let (a, b) = (*a as usize, *b as usize);
@@ -497,10 +501,12 @@ impl<'a> Resolver<'a> {
                     return by;
                 }
             }
-            let newest = items[b].published_at.cmp(&items[a].published_at);
-            newest
-                .then_with(|| items[a].slug.cmp(&items[b].slug))
-                .then_with(|| items[a].id.cmp(&items[b].id))
+            let newest = items[b].newer(&items[a]);
+            if turned {
+                newest.reverse()
+            } else {
+                newest
+            }
         });
         order.into()
     }
@@ -1577,7 +1583,7 @@ mod tests {
             RenderNodeKind::Heading,
             json!({ "field": "title", "props": { "href": "url" } }),
         );
-        let mut tree = list(json!({ "limit": 2 }), link);
+        let mut tree = list(json!({ "limit": 2, "sort": [{ "field": "$slug" }] }), link);
         tree.children.extend([
             heading,
             titled,
@@ -1663,6 +1669,40 @@ mod tests {
         }
         all[0].sort = vec![SortKey::desc("$slug")];
         assert_eq!(slugs(&all, json!({}), At::default()), "d c b a");
+    }
+
+    #[test]
+    fn items_of_one_second_come_newest_first_as_well() {
+        let mut items = vec![
+            item("a", &[]),
+            item("b", &[]),
+            item("c", &[]),
+            item("d", &[]),
+        ];
+        for (item, (ms, id)) in items
+            .iter_mut()
+            .zip([(5, "02"), (9, "01"), (5, "03"), (1, "04")])
+        {
+            item.published_at = "2026-01-01T00:00:00Z".into();
+            item.published_ms = ms;
+            item.id = id.into();
+        }
+        let all = [posts(items)];
+        for (sort, wanted) in [
+            (json!([]), "b c a d"),
+            (
+                json!([{ "field": "$published_at", "dir": "desc" }]),
+                "b c a d",
+            ),
+            (json!([{ "field": "$published_at" }]), "d a c b"),
+        ] {
+            let config = json!({ "sort": sort });
+            assert_eq!(
+                slugs(&all, config.clone(), At::default()),
+                wanted,
+                "{config}"
+            );
+        }
     }
 
     #[test]

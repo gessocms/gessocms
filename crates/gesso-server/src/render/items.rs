@@ -31,6 +31,7 @@ pub(crate) fn item(shape: &Shape, item: &PublishedItem, media: &dyn MediaSource)
         title: item_title(collection.title_field.as_deref(), &item.data, &item.slug),
         url: path.map(|path| url_path(&path)),
         published_at: utc_from_ms(item.published_at),
+        published_ms: item.published_at,
         updated_at: utc_from_ms(item.updated_at),
         author: item.author.clone().unwrap_or_default(),
         position: item.position,

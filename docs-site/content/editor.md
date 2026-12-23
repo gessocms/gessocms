@@ -164,7 +164,7 @@ When a field or a collection is gone, the layer has a red mark. Point at it, or 
 
 | Setting | |
 | --- | --- |
-| **Order** | Up to three fields. Without one, the order set for the collection, or the newest first. |
+| **Order** | Up to three fields. Without one, the order set for the collection, or the newest first. Of items that went live together, the one made last comes first. |
 | **Only items where** | Up to five filters. An item has to match all of them. |
 | **Show**, **Skip first** | How many items, up to 1,000, and how many to leave out first. |
 | **Split over several pages** | Twelve on each page, or another number. One list on a page can do this. |

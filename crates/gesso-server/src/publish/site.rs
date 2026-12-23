@@ -578,10 +578,7 @@ impl Site {
             let shape = &self.schema[loaded.shape];
             let link = feed_link(shape, &self.render.name)?;
             let mut entries: Vec<_> = items.items.iter().zip(&loaded.seo).collect();
-            entries.sort_by(|(a, _), (b, _)| {
-                let newest = b.published_at.cmp(&a.published_at);
-                newest.then_with(|| a.slug.cmp(&b.slug))
-            });
+            entries.sort_by(|(a, _), (b, _)| b.newer(a));
             let entries = entries.into_iter().filter_map(|(item, seo)| {
                 self.feed_entry(self.subject(shape, item, seo), resolver)
             });

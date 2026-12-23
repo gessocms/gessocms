@@ -814,6 +814,14 @@ impl ItemKey<'_> {
         !matches!(self, Self::Field(_))
     }
 
+    /// What tells items with an equal value apart.
+    pub fn unique(self, item: &PublishedItem) -> &str {
+        match self {
+            Self::Slug => &item.slug,
+            _ => &item.id,
+        }
+    }
+
     /// The value of a live item, or `None` when the field is not filled in. The
     /// same as [`push_key`] reads in SQL.
     pub fn of(self, item: &PublishedItem) -> Option<FilterValue> {
@@ -843,8 +851,8 @@ pub struct ItemFilter<'a> {
     pub value: Option<FilterValue>,
 }
 
-/// Order of a list. Items without a value come last both ways, and equal ones
-/// follow their slug.
+/// Order of a list. Items without a value come last both ways. Of equal ones
+/// the one that was made last counts as the greatest.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ItemSort<'a> {
     pub key: ItemKey<'a>,
@@ -856,7 +864,8 @@ pub struct ItemSort<'a> {
 pub struct ItemCursor {
     /// What [`ItemKey::of`] says of that row.
     pub value: Option<FilterValue>,
-    pub slug: String,
+    /// What [`ItemKey::unique`] says of it.
+    pub last: String,
 }
 
 /// One page of published items.
@@ -1072,10 +1081,13 @@ fn build_list_query(
     } else {
         (" > ", " ASC")
     };
+    let unique = match key {
+        ItemKey::Slug => "i.published_slug",
+        _ => "i.id",
+    };
     if let Some(after) = &query.after {
-        validate_slug(&after.slug, false)?;
         match &after.value {
-            _ if key == ItemKey::Slug => {}
+            _ if key == ItemKey::Slug => validate_slug(&after.last, false)?,
             Some(value) => {
                 qb.push(" AND (");
                 if !key.is_column() {
@@ -1096,8 +1108,8 @@ fn build_list_query(
                 qb.push(" IS NULL");
             }
         }
-        qb.push(" AND i.published_slug").push(beyond);
-        qb.push_bind(after.slug.clone());
+        qb.push(" AND ").push(unique).push(beyond);
+        qb.push_bind(after.last.clone());
         qb.push(if key == ItemKey::Slug { "" } else { "))" });
     }
     qb.push(" ORDER BY ");
@@ -1109,7 +1121,7 @@ fn build_list_query(
         push_sort_key(&mut qb, key)?;
         qb.push(dir).push(", ");
     }
-    qb.push("i.published_slug").push(dir).push(" LIMIT ");
+    qb.push(unique).push(dir).push(" LIMIT ");
     // One more tells whether there is a next page.
     qb.push_bind(query.limit.clamp(1, MAX_PAGE_SIZE) + 1);
     Ok(qb)
@@ -1227,7 +1239,7 @@ mod tests {
     fn after(slug: &str) -> ItemCursor {
         ItemCursor {
             value: Some(text(slug)),
-            slug: slug.into(),
+            last: slug.into(),
         }
     }
 
@@ -1469,7 +1481,7 @@ mod tests {
             for value in [None, Some(5.0)] {
                 let after = value.map(|value| ItemCursor {
                     value: Some(FilterValue::Number(value)),
-                    slug: "b".into(),
+                    last: "b".into(),
                 });
                 let q = ItemQuery {
                     sort: ItemSort { key, desc },
@@ -1605,7 +1617,7 @@ mod tests {
                     seen.push_str(&slugs(&page).concat());
                     q.after = Some(ItemCursor {
                         value: sort.key.of(last),
-                        slug: last.slug.clone(),
+                        last: sort.key.unique(last).to_owned(),
                     });
                 }
                 assert_eq!(seen, wanted, "{} {limit}", field.key);

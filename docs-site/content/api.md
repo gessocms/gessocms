@@ -50,7 +50,7 @@ Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, 
 
 `url` is the public address, or `null` for an item without a page of its own. While the site has no public address it is a path. `publishedAt` is the day an item first went live, in Unix ms, and stays the same when the item is changed. `total` counts everything that matches, on all pages. A collection whose `public_api` setting is off answers 404 and is left out everywhere: in the list of collections, and behind a reference or a filter.
 
-`sort` is `slug`, `updatedAt`, `publishedAt`, `position` (the order by hand) or the key of a field with `"sort": true`. Put `-` in front to turn it round. A field called like one of the first four is `data.slug` and so on.
+`sort` is `slug`, `updatedAt`, `publishedAt`, `position` (the order by hand) or the key of a field with `"sort": true`. Put `-` in front to turn it round. Of items with the same value, such as two that were published together, the one that was made last counts as the greater. A field called like one of the first four is `data.slug` and so on.
 
 `filter[field]` compares for equality, `filter[field][op]` with another operator. `publishedAt` and `updatedAt` take `lt`, `lte`, `gt` and `gte` with a date or a time.
 
