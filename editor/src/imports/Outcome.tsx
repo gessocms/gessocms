@@ -111,7 +111,8 @@ export function Outcome({ job }: { job: Job }) {
     </section>}
     {done && <Made job={job} />}
     {failed > 0 && <Remarks job={job} failed />}
-    <Remarks job={job} failed={false} />
+    {/* Until then they tell what is planned, with links to what is not there yet. */}
+    {done && <Remarks job={job} failed={false} />}
     {error && <p role="alert">{error} <Button onClick={() => again((n) => n + 1)}>Try again</Button></p>}
     {report && report.notes.length + report.links.broken + report.lost.length + report.comments.total + report.menus.length > 0 && <section class="settings-section">
       <h2>What did not come along as it was</h2>
