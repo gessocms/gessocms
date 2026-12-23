@@ -550,31 +550,32 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     await add('Collection list');
     await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
     // It starts with a layout made from the fields.
-    await canvas.getByRole('heading', { name: 'Beta' }).waitFor();
+    await canvas.getByRole('heading', { name: 'Alpha' }).waitFor();
     await editor.getByLabel('Number of items').fill('1');
     await editor.getByLabel('Number of items').press('Tab');
-    await canvas.getByRole('heading', { name: 'Beta' }).waitFor({ state: 'detached' });
+    // The note made last stays.
+    await canvas.getByRole('heading', { name: 'Alpha' }).waitFor({ state: 'detached' });
     // A script is faster than the message from the canvas and the redraw, so wait for the panel each time.
     const selected = (kind: RegExp) => editor.locator('.d-kind', { hasText: kind }).waitFor();
-    await canvas.getByRole('heading', { name: 'Alpha' }).click();
+    await canvas.getByRole('heading', { name: 'Beta' }).click();
     await selected(/^heading$/i);
     await add('Link');
     await selected(/^link$/i);
     await canvas.getByRole('button', { name: 'Connect' }).click();
     const menu = editor.getByRole('dialog', { name: 'Show a field' });
     await menu.getByRole('button', { name: /^Title/ }).first().click();
-    await canvas.locator('a', { hasText: 'Alpha' }).first().waitFor();
-    const own = ':is(h1, h2, h3, a):not(.site-header *, .site-footer *)';
+    await canvas.locator('a', { hasText: 'Beta' }).first().waitFor();
+    const own = ':is(h1, h2, h3, a):not(.site-skip, .site-header *, .site-footer *)';
     const words = () => canvas.locator(own).allTextContents();
     const shown = await words();
     const undo = editor.getByRole('button', { name: 'Undo', exact: true });
     const redo = editor.getByRole('button', { name: 'Redo', exact: true });
     let steps = 0;
     for (; await undo.isEnabled(); steps++) await undo.click();
-    await canvas.getByRole('heading', { name: 'Alpha' }).waitFor({ state: 'detached' });
+    await canvas.getByRole('heading', { name: 'Beta' }).waitFor({ state: 'detached' });
     const undone = await words();
     for (; steps > 0; steps--) await redo.click();
-    await canvas.locator('a', { hasText: 'Alpha' }).first().waitFor();
+    await canvas.locator('a', { hasText: 'Beta' }).first().waitFor();
     await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<void> } }).__gesso.flushPersist());
     // Visitors get nothing until the site has a home page.
     await publishAndVisit(site, pages.find((page) => !page.slug)!);

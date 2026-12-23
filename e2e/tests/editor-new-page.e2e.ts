@@ -137,7 +137,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'SEO').tap();
   await browser.locator('.seo-page option:has-text("About")').first().waitFor({ state: 'attached' });
   const about = await browser.locator('.seo-toolbar option:has-text("About")').first().getAttribute('value');
-  await browser.locator('.seo-toolbar select').selectOption(about!);
+  await browser.locator('.seo-toolbar select').selectOption({ value: about! });
   await screen.getByLabel('SEO title').fill('Studio search title');
   await screen.getByLabel('Social title').fill('Studio social title');
   await screen.getByLabel('Old addresses').fill('studio-archive');

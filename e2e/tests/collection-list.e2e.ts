@@ -15,7 +15,7 @@ test('a list built in the editor survives undo and shows its items to visitors',
   if (!browser) throw new Error('no live browser');
   const { canvas, undone, published } = await buildList(browser, BIN);
   const before = ['Written slowly.', 'Write back', 'hello@example.com'];
-  expect(canvas).toEqual([...before, 'Alpha', 'Alpha']);
+  expect(canvas).toEqual([...before, 'Beta', 'Beta']);
   expect(undone).toEqual(before);
   expect(published).toEqual(canvas);
 });

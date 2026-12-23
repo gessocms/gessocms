@@ -228,7 +228,7 @@ test('gesso publish writes a static site with published content only', async ({ 
 
     await app.open('/__published/');
     await expect(browser.locator('h1')).toHaveText('Make something quiet.');
-    await expect(browser.locator('h2')).toHaveText(['Alpha post', 'Beta post']);
+    await expect(browser.locator('h2')).toHaveText(['Beta post', 'Alpha post']);
     await expect(browser.locator('a[href="/start"]')).toHaveText('Get started');
     await expect(browser.locator('body')).not.toContainText('SECRET');
     expect(await browser.evaluate(() => document.scripts.length)).toBe(0);
