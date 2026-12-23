@@ -985,6 +985,10 @@ impl<'a> Run<'a> {
         mut page: Page,
         collection: Option<&str>,
     ) -> Result<Result<(i64, Option<String>), String>, Stop> {
+        // The editor knows the root of a page by the id of the page.
+        if page.tree.kind == "page" {
+            page.tree.id.clone_from(&page.id);
+        }
         let mut moved = None;
         for _ in 0..3 {
             let mut part = tx.begin().await?;

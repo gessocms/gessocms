@@ -136,6 +136,8 @@ fn json_lists_become_collections() {
         [
             "title: Text",
             "body: RichText",
+            // Made from the first words of the text.
+            "excerpt: LongText",
             "image: Image",
             "author: Ref authors",
             "tags: MultiRef tags",

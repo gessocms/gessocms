@@ -365,6 +365,27 @@ async fn a_wordpress_site_moves_in() {
     assert!(list.contains("/posts/cutting-a-dovetail-joint/"), "{list}");
     assert!(!list.contains("Prices"), "{list}");
     assert!(served(&app, "about/workshop").contains("Our workshop"));
+    let shown = served(&app, "posts/cutting-a-dovetail-joint");
+    assert!(shown.contains("datetime=\"2024-03-02"), "{shown}");
+
+    // Pages of the import are pages like others: their root is the page, and
+    // no list of theirs ends in silence.
+    let trees: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, tree_json FROM pages ORDER BY page_kind")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+    let mut paged = 0;
+    for (id, tree) in &trees {
+        let tree: Value = serde_json::from_str(tree).unwrap();
+        assert_eq!((&tree["kind"], &tree["id"]), (&json!("page"), &json!(id)));
+        let text = tree.to_string();
+        assert!(!text.contains("\"limit\":100"), "{text}");
+        paged += usize::from(text.contains("\"per_page\":10"));
+    }
+    // The posts, and the ones of each category, tag and writer.
+    assert!(paged >= 4, "{paged}");
+
     // Old addresses lead to the new ones.
     let to = |from: &'static str| {
         let pool = app.pool.clone();

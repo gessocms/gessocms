@@ -84,6 +84,55 @@ pub fn drop_unused_fields(collection: &mut BundleCollection) {
     fields.retain(|f| f.key == TITLE || items.iter().any(|i| i.has(&f.key)));
 }
 
+/// Characters of an excerpt made from the text.
+const EXCERPT_CHARS: usize = 180;
+
+/// Posts without an excerpt get the first words of their text, as WordPress
+/// and Ghost show them. Lists of posts would look half empty otherwise.
+fn fill_excerpts(collection: &mut BundleCollection) {
+    let has_words = |f: &FieldSpec| matches!(f.key.as_str(), "description" | "summary");
+    if collection.kind != CollectionKind::Posts || collection.fields.iter().any(has_words) {
+        return;
+    }
+    let mut filled = false;
+    for item in &mut collection.items {
+        if item.excerpt.is_none() {
+            item.excerpt = item.body.as_deref().and_then(first_words);
+            filled |= item.excerpt.is_some();
+        }
+    }
+    if filled && !collection.fields.iter().any(|f| f.key == EXCERPT) {
+        let body = collection.fields.iter().position(|f| f.key == BODY);
+        let at = body.map_or(collection.fields.len(), |at| at + 1);
+        let spec = FieldSpec::new(EXCERPT, "Excerpt", FieldKind::LongText);
+        collection.fields.insert(at, spec);
+    }
+}
+
+fn first_words(html: &str) -> Option<String> {
+    // Tags take room as well, and pictures often come first.
+    let mut end = html.len().min(8 * 1024);
+    while !html.is_char_boundary(end) {
+        end -= 1;
+    }
+    let text = gesso_core::content::value::plain_text(&html[..end]);
+    let mut out = String::new();
+    let mut chars = 0;
+    for word in text.split_whitespace() {
+        chars += word.chars().count() + 1;
+        if chars > EXCERPT_CHARS && !out.is_empty() {
+            let end = out.trim_end_matches([',', ';', ':', '.', '-', '\u{2013}', '\u{2014}']);
+            return Some(format!("{end}\u{2026}"));
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        // Without spaces, as in Japanese, the text is one word.
+        out.extend(word.chars().take(EXCERPT_CHARS));
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// The authors as a collection. Email addresses stay out of it: visitors can
 /// read collections.
 pub fn authors_collection(
@@ -189,6 +238,7 @@ impl Parts {
         }
         self.drop_missing_refs(&mut assets);
         for collection in &mut self.collections {
+            fill_excerpts(collection);
             drop_unused_fields(collection);
         }
         let rank = |k: CollectionKind| match k {
@@ -294,6 +344,54 @@ mod tests {
         assert!(key(&"x".repeat(300)).len() <= 64);
         assert_eq!(label("event_type"), "Event type");
         assert_eq!(label("élan-vital"), "Élan vital");
+    }
+
+    #[test]
+    fn posts_without_an_excerpt_get_their_first_words() {
+        let body = |html: &str| BundleItem {
+            body: Some(html.into()),
+            ..BundleItem::default()
+        };
+        let long = "<p>Rye &amp; oats, </p>".repeat(30);
+        let own = BundleItem {
+            excerpt: Some("Mine".into()),
+            ..body("<p>Text</p>")
+        };
+        let picture = "<figure><img src=\"a.jpg\" alt=\"\"></figure>";
+        let mut posts = BundleCollection {
+            key: "posts".into(),
+            kind: CollectionKind::Posts,
+            name: "Posts".into(),
+            singular: "Post".into(),
+            route: None,
+            fields: vec![
+                FieldSpec::new(TITLE, "Title", FieldKind::Text),
+                FieldSpec::new(BODY, "Body", FieldKind::RichText),
+                FieldSpec::new(IMAGE, "Image", FieldKind::Image),
+            ],
+            items: vec![
+                own,
+                body("<h2>One</h2><p>two</p>"),
+                body(&long),
+                body(picture),
+            ],
+        };
+        let mut other = posts.clone();
+        fill_excerpts(&mut posts);
+        let of = |i: usize| posts.items[i].excerpt.as_deref();
+        assert_eq!((of(0), of(1), of(3)), (Some("Mine"), Some("One two"), None));
+        let cut = of(2).unwrap();
+        assert!(cut.starts_with("Rye & oats, Rye") && cut.chars().count() <= 180);
+        assert!(
+            cut.ends_with("\u{2026}") && !cut.contains(",\u{2026}"),
+            "{cut}"
+        );
+        let keys: Vec<&str> = posts.fields.iter().map(|f| f.key.as_str()).collect();
+        assert_eq!(keys, [TITLE, BODY, EXCERPT, IMAGE]);
+
+        other.kind = CollectionKind::Other;
+        fill_excerpts(&mut other);
+        assert!(other.items[1].excerpt.is_none());
     }
 
     #[test]
