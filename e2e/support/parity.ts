@@ -480,11 +480,12 @@ export function designItems(browser: Browser, bin: string) {
     await editor.getByRole('button', { name: 'Add a filter…' }).click();
     await editor.getByLabel('Comparison, filter 1').selectOption({ label: 'is not' });
     await editor.getByLabel('Value, filter 1').selectOption({ label: 'The post on this page' });
-    await names.nth(1).waitFor({ state: 'detached' });
+    await names.filter({ hasText: /^Alpha$/ }).waitFor({ state: 'detached' });
     await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<void> } }).__gesso.flushPersist());
     await editor.reload();
     await names.first().waitFor();
-    return { date, kept, all, others: await names.allTextContents() };
+    const others = (await names.allTextContents()).sort();
+    return { date, kept, left: all.filter((name) => !others.includes(name)), others: others.length === all.length - 1 && others.includes('Beta') };
   });
 }
 

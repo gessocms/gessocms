@@ -114,6 +114,13 @@ describe('a list without items', () => {
   it('keeps its blocks in view where it says nothing', () => {
     show(undefined, null);
     expect(at('p').textContent).toBe('{title}');
+    expect(at('l').dataset.note).toBe('No published item fits this list yet, so it is empty on your site');
+  });
+
+  it('names the field when it goes through the values of one', () => {
+    const tree = node('page', 'section', {}, [{ ...node('l', 'collection-list', {}, [node('p', 'image', {})]), binding: { collection: 'posts', field: 'photos' } }]);
+    draw(null, { tree, bound: { nodes: { l: { rows: [], total: 0 } }, problems: {} } });
+    expect(at('l').dataset.note).toBe('This item has nothing in “photos”, so it is empty on your site');
   });
 });
 

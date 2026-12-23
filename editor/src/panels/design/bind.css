@@ -55,7 +55,10 @@ button.bind-option {
 .list-rules legend, .list-looks-name { margin: 8px 0 4px; padding: 0; color: var(--muted); font-size: 12px; }
 .list-rule { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; padding: 6px; border-radius: 6px; background: var(--wash); }
 .list-rule > * { flex: 1 1 88px; }
-.list-rule > button.d-unplug { flex: 0 0 26px; order: 1; margin-left: auto; }
+.list-rule > button.d-unplug { flex: 0 0 auto; }
+/* The field of a filter has a line of its own, with what it is compared to below it. */
+.list-rule > select:has(+ button) { flex-basis: calc(100% - 44px); }
+.list-rule > select:nth-child(2) { flex-basis: 88px; }
 .list-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--muted); }
 .list-check input { flex: none; }
 

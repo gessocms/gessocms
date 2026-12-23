@@ -16,7 +16,7 @@ test('the page of a post is designed with real posts', { timeout: 120_000 }, asy
   expect(await designItems(browser, BIN)).toEqual({
     date: 'December 1, 2026',
     kept: 'December 1, 2026',
-    all: ['Alpha', 'Beta'],
-    others: ['Beta'],
+    left: ['Alpha'],
+    others: true,
   });
 });

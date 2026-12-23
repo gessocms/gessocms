@@ -275,7 +275,7 @@ export function bootCanvas(
       else if (problem) v.attrs['data-note'] = problem;
       else if (list) {
         v.attrs['data-note'] =
-          'No published item fits this list yet, so ' + (empty.trim() ? `visitors read “${empty.trim()}”` : 'it is empty on your site');
+          (field ? `This item has nothing in “${sourceName(field)}”, so ` : 'No published item fits this list yet, so ') + (empty.trim() ? `visitors read “${empty.trim()}”` : 'it is empty on your site');
       }
     }
 
