@@ -3,7 +3,8 @@ import { sizeOf } from '../media/formats';
 import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
-import { startFeed, startFile, type Job } from './api';
+import { startFeed, type Job } from './api';
+import { startFile } from './send';
 
 const TYPES = '.xml,.wxr,.json,.zip,.csv,.tsv,.md,.markdown,.rss,.atom,.gz';
 

@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { FunctionComponent } from 'preact';
 import { messageOf } from '../api/request';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { follow, go } from '../ui/route';
-import { cancelJob, deleteJob, getJob, resumeJob, undoJob, UndoBlocked, type Job } from './api';
+import { cancelJob, getJob, resumeJob, undoJob, UndoBlocked, type Job } from './api';
 import { count, isActive, linkTo, overall, settled, STEPS } from './logic';
 import { Outcome } from './Outcome';
-import { Ask, State } from './parts';
-import { Review } from './Review';
+import { Ask, Discard, State } from './parts';
+import type { Review } from './Review';
 
 const START = '?tab=Import';
 const WHY: Record<string, string> = {
@@ -17,6 +18,25 @@ const WHY: Record<string, string> = {
   value: 'has a value in an imported field',
   refers: 'refers to imported content',
 };
+
+type Props<T> = T extends FunctionComponent<infer P> ? P : never;
+
+/** Everything a person decides before an import has a file of its own, which most visits to this screen do not need. */
+function Decide(props: Props<typeof Review>) {
+  const [View, show] = useState<typeof Review>();
+  const [failed, fail] = useState(false);
+  const [round, again] = useState(0);
+  useEffect(() => {
+    const url = './importReview.js';
+    fail(false);
+    (import.meta.env.DEV ? import('./Review') : import(/* @vite-ignore */ url) as Promise<typeof import('./Review')>).then(
+      (module) => show(() => module.Review),
+      () => fail(true),
+    );
+  }, [round]);
+  if (failed) return <p role="alert">The plan could not be opened. <Button onClick={() => again((n) => n + 1)}>Try again</Button></p>;
+  return View ? <View {...props} /> : <p role="status">Working out what will be made…</p>;
+}
 
 function Blocked({ found, close }: { found: UndoBlocked; close: () => void }) {
   return <Dialog title="This import stays for now" class="import-dialog" onDismiss={close}>
@@ -92,7 +112,6 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
     wait(false);
   }
   const undo = () => act(async () => (await withApproval('delete', null, (headers) => undoJob(id, headers)))?.value);
-  const remove = () => act(async () => { await deleteJob(id); go(START); return undefined; });
 
   const back = <a class="import-back" href={START} onClick={follow}>← All imports</a>;
   if (!job) {
@@ -121,8 +140,9 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
         {may.resume && <Button variant="primary" disabled={busy} onClick={() => void act(() => resumeJob(id))}>{job.started_at === null ? 'Try again' : 'Go on'}</Button>}
         {may.skip_missing && <Button disabled={busy} onClick={() => void act(() => resumeJob(id, true))}>Go on without the missing files</Button>}
       </div>
+      {may.skip_missing && <p>What is missing then is listed in the report, and you can ask for it again later.</p>}
     </section>}
-    {state === 'review' && <Review job={job} started={setJob} />}
+    {state === 'review' && <Decide job={job} started={setJob} />}
     {(state === 'done' || state === 'undone' || (stopped && job.started_at !== null)) && <Outcome key={state} job={job} siteId={siteId} changed={setJob} />}
     <div class="settings-actions import-end">
       {may.cancel && <Button disabled={busy} onClick={() => ask('cancel')}>Stop</Button>}
@@ -137,11 +157,8 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
       <p>Everything this import made is deleted: collections, entries, pages, the menu, old addresses, and files nothing else uses. It is not moved to the trash. What was on the site before is as it was.</p>
       <p>When somebody has worked with imported content since, nothing is deleted and you see what it is about.</p>
     </Ask>}
-    {asking === 'delete' && <Ask title={job.started_at === null ? 'Throw this file away?' : 'Remove from this list?'} yes={job.started_at === null ? 'Throw away' : 'Remove'} danger busy={busy}
-      act={() => void remove()} close={() => ask('')}>
-      <p>{job.started_at === null ? 'Nothing was imported from it yet. To import it later, upload it again.'
-        : `What it made stays on the site (${count(job.progress.reduce((n, p) => n + (p.step === 'item' || p.step === 'page' ? p.done : 0), 0), 'entry or page', 'entries and pages')}). You can no longer take it back as a whole, and its report is gone.`}</p>
-    </Ask>}
+    {asking === 'delete' && <Discard job={job} gone={() => go(START)} close={() => ask('')}
+      made={count(job.progress.reduce((n, p) => n + (p.step === 'item' || p.step === 'page' ? p.done : 0), 0), 'entry or page', 'entries and pages')} />}
     {blocked && <Blocked found={blocked} close={() => block(undefined)} />}
   </section>;
 }

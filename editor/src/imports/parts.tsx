@@ -1,6 +1,8 @@
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
+import { messageOf } from '../api/request';
 import { Button, Dialog } from '../ui/controls';
-import type { Comments, JobRow, Lost, Menu, Note, Place } from './api';
+import { deleteJob, type Comments, type JobRow, type Lost, type Menu, type Note, type Place } from './api';
 import { count, linkTo, lostBecause, nameOf, stateOf, toneOf } from './logic';
 
 export const State = ({ job }: { job: Pick<JobRow, 'state' | 'is_undo'> }) =>
@@ -17,6 +19,31 @@ export function Ask({ title, yes, danger, busy, act, close, children }: {
       <Button variant="ghost" disabled={busy} onClick={close}>Go back</Button>
     </div>
   </Dialog>;
+}
+
+/** Ask before a job leaves the list, and delete it. */
+export function Discard({ job, made, gone, close }: { job: JobRow; made?: string; gone: () => void; close: () => void }) {
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const isNew = job.started_at === null;
+  async function remove() {
+    wait(true);
+    try {
+      await deleteJob(job.id);
+      gone();
+    } catch (cause) {
+      fail(messageOf(cause));
+      wait(false);
+    }
+  }
+  return <Ask title={isNew ? 'Throw this file away?' : 'Remove from this list?'} yes={isNew ? 'Throw away' : 'Remove'} danger busy={busy}
+    act={() => void remove()} close={close}>
+    <p><b>{job.source}</b></p>
+    <p>{isNew ? 'Nothing was imported from it yet. To import it later, upload it again.'
+      : job.state === 'undone' ? 'What it made is gone already. Its report goes too.'
+        : `What it made stays on the site${made ? ` (${made})` : ''}. You can no longer take it back as a whole, and its report is gone.`}</p>
+    {error && <p role="alert">{error}</p>}
+  </Ask>;
 }
 
 /** Something in the export, with a link once it is on the site. */

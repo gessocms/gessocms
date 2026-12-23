@@ -128,9 +128,12 @@ declare -A ON_DEMAND=(
   # The sections of a page to save for reuse, with a preview.
   ["${DIST}/assets/components.js"]="${COMPONENTS_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
-  # Imports: choosing a file, the plan with its choices and what stays behind, progress,
-  # the report, and what is left to do after it, with the question for the public address.
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-23552}"
+  # Imports: choosing a file, progress, the report, and what is left to do after it, with
+  # the question for the public address. Its plan loads when there is one to decide on.
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-22528}"
+  # The plan with its choices and what stays behind. Counts the styles and lists it
+  # shares with the entry above (8 KB), which a browser loads once.
+  ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-12288}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"

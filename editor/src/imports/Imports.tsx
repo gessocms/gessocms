@@ -6,7 +6,7 @@ import { follow, go, useSearch } from '../ui/route';
 import { listJobs, type JobRow } from './api';
 import { JobView } from './JobView';
 import { isActive } from './logic';
-import { State } from './parts';
+import { Discard, State } from './parts';
 import { Start } from './Start';
 import './imports.css';
 
@@ -17,6 +17,7 @@ function Earlier({ siteId }: { siteId: string }) {
   const [jobs, setJobs] = useState<JobRow[]>();
   const [error, fail] = useState('');
   const [round, again] = useState(0);
+  const [leaving, leave] = useState<JobRow>();
   useEffect(() => {
     const controller = new AbortController();
     listJobs(siteId, controller.signal).then(
@@ -37,13 +38,18 @@ function Earlier({ siteId }: { siteId: string }) {
   return <section class="settings-section">
     <h2>Your imports</h2>
     <Table caption="Your imports" class="import-jobs">
-      <thead><tr><th scope="col">From</th><th scope="col">State</th><th scope="col">Added</th></tr></thead>
+      <thead><tr><th scope="col">From</th><th scope="col">State</th><th scope="col">Added</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>{jobs.map((job) => <tr key={job.id}>
         <td><a href={urlOf(job.id)} onClick={follow}>{job.source}</a>{job.format && <small>{job.format}</small>}</td>
         <td><State job={job} /></td>
         <td><time dateTime={new Date(job.created_at).toISOString()}>{when(job.created_at)}</time>{job.by && <small>{job.by}</small>}</td>
+        <td>{!isActive(job) && <Button variant="ghost" aria-label={`Delete ${job.source}`} onClick={() => leave(job)}>Delete…</Button>}</td>
       </tr>)}</tbody>
     </Table>
+    {leaving && <Discard job={leaving} close={() => leave(undefined)} gone={() => {
+      setJobs(jobs.filter((job) => job !== leaving));
+      leave(undefined);
+    }} />}
   </section>;
 }
 

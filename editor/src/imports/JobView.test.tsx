@@ -70,7 +70,7 @@ it('lists what is left to do, each with its button', async () => {
   const file: Progress = { ...page, step: 'file', done: 0, failed: 2, total: 2 };
   const now = job({
     progress: [page, file], can: { ...nothing, fetch_again: true, publish: true },
-    next: { needs_address: true, drafts: 4, needs_approval: false, planned: 1, has_menu: false },
+    next: { needs_address: true, drafts: 4, needs_approval: false, planned: 1, has_menu: false, hidden: [] },
   });
   const running = job({ state: 'running', progress: [page, { ...file, failed: 0, pending: 2 }] });
   await show(now, { 'GET /report': [200, { ...report, site_url: 'http://marsh.example/' }], 'POST /files': [200, running] });
@@ -87,8 +87,29 @@ it('lists what is left to do, each with its button', async () => {
   expect(box.querySelector('.import-now')!.textContent).toContain('Pictures and files');
 });
 
+it('says what visitors do not find yet, and publishes it', async () => {
+  vi.stubGlobal('__gesso', { permissions: ['edit', 'publish', 'manageSchema'] });
+  const items: Progress = { ...page, step: 'item', total: 9, done: 9, published: 9 };
+  const file: Progress = { ...page, step: 'file', done: 0, failed: 22, total: 22 };
+  const next = { needs_address: false, drafts: 0, needs_approval: false, planned: 0, has_menu: true, hidden: [{ id: 'b1', title: 'Blog', path: 'blog' }] };
+  const publish = 'POST /api/editor/pages/b1/publish';
+  await show(job({ progress: [file, items], next }), { [publish]: [200, { publishedAt: 1, changed: true }] });
+  expect(box.textContent).toContain('Visitors do not find everything yet');
+  // Many missing files are one line until somebody opens it.
+  expect([...box.querySelectorAll('.import-fold')].map((fold) => [fold.querySelector('summary')!.textContent, (fold as HTMLDetailsElement).open]))
+    .toEqual([['Pictures and files: 22', false]]);
+  const step = box.querySelector('.import-next')!;
+  expect(step.textContent).toContain('Publish the page /blog/');
+  expect(step.querySelector('a')!.getAttribute('href')).toBe('?page=b1');
+  const asked = calls.filter((call) => call === 'GET ').length;
+  await act(() => button('Publish it', step)!.click());
+  await settle();
+  expect(calls).toContain(publish);
+  expect(calls.filter((call) => call === 'GET ').length).toBe(asked + 1);
+});
+
 it('says who can do the rest', async () => {
-  await show(job({ next: { needs_address: true, drafts: 1, needs_approval: true, planned: 0, has_menu: true } }));
+  await show(job({ next: { needs_address: true, drafts: 1, needs_approval: true, planned: 0, has_menu: true, hidden: [] } }));
   const next = box.querySelector('.import-next')!;
   expect(next.querySelector('input, button')).toBeNull();
   expect(next.textContent).toContain('Ask an owner to add it');

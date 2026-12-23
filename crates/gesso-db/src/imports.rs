@@ -827,7 +827,8 @@ pub async fn entries(pool: &SqlitePool, job: &str) -> Result<Vec<Entry>, DbError
 pub struct Filter {
     pub step: Option<Step>,
     pub outcome: Option<Outcome>,
-    /// Only entries that say something went differently.
+    /// Only entries that say something went differently. Those that failed have
+    /// to be asked for.
     pub with_detail: bool,
     /// The entries after this one.
     pub after: i64,
@@ -842,7 +843,7 @@ pub async fn find(
 ) -> Result<(Vec<Entry>, i64), DbError> {
     const WHERE: &str = "FROM import_entries WHERE job_id = ?1
          AND (?2 IS NULL OR step = ?2) AND (?3 IS NULL OR state = ?3)
-         AND (NOT ?4 OR detail IS NOT NULL)";
+         AND (NOT ?4 OR (detail IS NOT NULL AND (state <> 'failed' OR ?3 IS NOT NULL)))";
     let step = filter.step.map(Step::as_str);
     let outcome = filter.outcome.map(Outcome::as_str);
     let count = sqlx::AssertSqlSafe(format!("SELECT count(*) {WHERE}"));
@@ -1554,6 +1555,11 @@ mod tests {
             find(&pool, &id, &filter, 10).await.unwrap(),
             (vec![first], 1)
         );
+        let filter = Filter {
+            with_detail: true,
+            ..Filter::default()
+        };
+        assert_eq!(find(&pool, &id, &filter, 10).await.unwrap(), (vec![], 0));
         let mut counts = counts(&pool, &id).await.unwrap();
         counts.sort_by_key(|c| c.entries);
         assert_eq!(counts[2].entries, 2499);

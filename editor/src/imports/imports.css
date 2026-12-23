@@ -61,6 +61,10 @@
 .import-menu > small { padding-left: calc(16px + var(--space-3)); }
 
 .import-collection .settings-row select { max-width: 100%; }
+.import-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--space-4); }
+.import .settings-card .import-names label { display: grid; gap: var(--space-2); }
+.import-fields td:last-child > .g-select + .g-select { margin-top: var(--space-2); }
+.import-jobs td:last-child { text-align: right; }
 .import .settings-card label.import-route { display: grid; gap: var(--space-2); justify-items: start; }
 .import-route > span { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); max-width: 100%; }
 .settings-card .import-route .g-input { width: 220px; color: var(--ink); }

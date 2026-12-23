@@ -157,15 +157,26 @@ export function withCollection(choices: Choices, source: string, value: string, 
 }
 
 export function fieldTargetOf(f: PlannedField): string {
-  return f.target === 'skip' ? 'skip' : 'existing' in f.target ? `to:${f.target.existing.key}` : 'new';
+  return typeof f.target === 'string' ? f.target : 'existing' in f.target ? `to:${f.target.existing.key}` : 'new';
 }
 
 export function withField(choices: Choices, collection: string, field: string, value: string): Choices {
-  const choice: FieldChoice = value === 'skip' || value === 'new' ? value : { existing: value.slice(3) };
-  return {
-    ...choices,
-    fields: { ...choices.fields, [collection]: { ...choices.fields[collection], [field]: choice } },
-  };
+  const fields = { ...choices.fields[collection] };
+  if (value === 'published') {
+    // An entry has one day of publication.
+    for (const other in fields) if (fields[other] === value) delete fields[other];
+  }
+  fields[field] = value === 'skip' || value === 'new' || value === 'published' ? value : { existing: value.slice(3) } satisfies FieldChoice;
+  return { ...choices, fields: { ...choices.fields, [collection]: fields } };
+}
+
+export function withKind(choices: Choices, collection: string, field: string, kind: string): Choices {
+  return { ...choices, kinds: { ...choices.kinds, [collection]: { ...choices.kinds[collection], [field]: kind } } };
+}
+
+/** Entries and pages visitors get. Categories, tags and writers come along with them. */
+export function goesOnline(plan: Plan): number {
+  return plan.collections.reduce((sum, c) => sum + (c.kind === 'terms' || c.kind === 'authors' ? 0 : c.counts.public), plan.pages.counts.public);
 }
 
 export function toggled(list: string[], value: string, on: boolean): string[] {
