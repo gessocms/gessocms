@@ -6,6 +6,7 @@ pub mod address;
 pub mod binding;
 mod collection;
 mod extreme;
+mod face;
 mod field;
 mod id;
 mod item;
@@ -20,6 +21,7 @@ pub use binding::{
 };
 pub use collection::{Collection, SeoFields, Settings};
 pub use extreme::{extreme, Extreme};
+pub use face::OnSite;
 pub use field::{Choice, Field, FieldOptions, FieldType, SubField, MAX_SUB_FIELDS};
 pub use id::{
     new_id, validate_domain, validate_field_key, validate_id, validate_media_id, validate_slug,

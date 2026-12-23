@@ -466,7 +466,7 @@ With `requireApproval` on, these answer **409** `approval_required` without an a
 
 - publishing, scheduling and unpublishing a page or an item, making a page the home page, and moving a published page or item to the trash
 - creating or changing a published item in the older form that writes it as a whole
-- changing the address, template, title field or settings of a collection, or the key, type or options of a field, while the collection has published items, and deleting either of them
+- changing something of a collection or its fields that visitors see, while the collection has published items, and deleting either of them. `singular_name`, `help`, `required` and the rules in `options` are free, and so is `description` without a feed. The `name` and the order of fields count while the items have pages with the built-in layout
 - `PUT` of the appearance, the analytics services and `/sites/{site}/metrics`
 - creating a form, changing its `active` state, changing its Turnstile, `maxSubmissions` or `allowedOrigins` settings while it is open, and deleting an open form
 - `PATCH /sites/{site}`

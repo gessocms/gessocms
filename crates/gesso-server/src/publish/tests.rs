@@ -13,6 +13,7 @@ use sqlx::SqlitePool;
 use std::fs;
 use tower::ServiceExt;
 
+mod actions;
 mod incremental;
 mod items;
 mod linked_files;

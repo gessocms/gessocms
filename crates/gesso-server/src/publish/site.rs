@@ -6,7 +6,7 @@ use super::{origin, parallel, redirects, PublishError};
 use crate::forms::page::{Frame, FILE as FORM_PAGE};
 use crate::render::{self, Subject, Template};
 use gesso_core::content::address::Source as Address;
-use gesso_core::content::{is_template_slug, Shape};
+use gesso_core::content::{is_template_slug, OnSite, Shape};
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::DbError;
 use gesso_render::{
@@ -435,10 +435,11 @@ impl Site {
     /// What an item page takes from its collection and its template.
     fn shape_key(&self, shape: &Shape) -> String {
         if let Some((key, _)) = self.templates.get(&shape.collection.id) {
-            return hash([key.as_bytes(), describe(shape).as_bytes()]);
+            let face = shape.face(OnSite::Items).unwrap_or_default();
+            return hash([key.as_bytes(), face.as_bytes()]);
         }
         // The built-in layout also asks whether what a field refers to has pages.
-        let mut parts = vec![describe(shape)];
+        let mut parts = vec![shape.face(OnSite::BuiltIn).unwrap_or_default()];
         for slug in shape.fields.iter().filter_map(|f| f.refers_to()) {
             let target = self.schema.iter().find(|s| s.collection.slug == slug);
             let pages = target.is_some_and(|s| s.collection.route.is_some());
@@ -620,22 +621,12 @@ impl Site {
     }
 }
 
-/// The part of a collection that shows on the pages of its items.
-fn describe(shape: &Shape) -> String {
-    let c = &shape.collection;
-    let own = (&c.slug, &c.name, &c.title_field, &c.settings.seo);
-    let rest = (c.settings.feed, c.settings.public_api, &shape.fields);
-    serde_json::json!([own, rest]).to_string()
-}
-
-/// The feed of a collection whose settings ask for one. A collection that is
-/// kept out of the public API has none.
+/// The feed of a collection whose settings ask for one.
 fn feed_link(shape: &Shape, site: &str) -> Option<FeedLink> {
     let c = &shape.collection;
-    let route = c.route.clone()?;
-    (c.settings.feed && c.settings.public_api).then(|| FeedLink {
+    c.feed_route().map(|route| FeedLink {
         title: format!("{site} - {}", c.name),
-        route,
+        route: route.to_owned(),
     })
 }
 

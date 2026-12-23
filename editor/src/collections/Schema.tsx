@@ -94,8 +94,12 @@ function Fields({ siteId, collection, set, reload }: {
     set({ ...collection, fields: next });
     try {
       // One after the other, so that the last order is the one that stays.
-      await (sending.current = sending.current.catch(() => {}).then(() => orderFields(collection.id, next.map((f) => f.id))));
-      collectionsChanged();
+      const ids = next.map((f) => f.id);
+      const send = () => withApproval('manageSchema', null, (extra) => orderFields(collection.id, ids, extra));
+      const last = sending.current.catch(() => {}).then(send);
+      sending.current = last;
+      if (await last) collectionsChanged();
+      else reload();
     } catch (cause) {
       announce(messageOf(cause));
       reload();

@@ -1318,7 +1318,7 @@ impl<'a> Run<'a> {
         announce(&mut tx, &self.site.id).await?;
         tx.commit().await?;
         close(self.state, &self.job.id).await;
-        if self.entries.iter().any(|e| e.live == Live::Yes) {
+        if shows(&self.entries) {
             crate::publish::export_and_deploy(self.state).await;
         } else {
             let new = self
@@ -1329,6 +1329,13 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
+}
+
+/// Whether visitors notice what an import brought: something is live, or a new
+/// collection came with a feed.
+pub(super) fn shows(entries: &[Entry]) -> bool {
+    let new = |e: &Entry| e.step == Step::Collection && e.outcome == Outcome::Done;
+    entries.iter().any(|e| e.live == Live::Yes || new(e))
 }
 
 /// Tell the webhooks once that much of a site is new or gone.

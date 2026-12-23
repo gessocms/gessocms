@@ -54,8 +54,8 @@ export const createField = (collection: string, body: FieldInput, extra?: Extra)
 export const patchField = (id: string, body: Partial<FieldInput> & { accept_loss?: boolean }, extra?: Extra) =>
   patch<Field>(`/fields/${at(id)}`, body, extra);
 export const deleteField = (id: string, extra?: Extra) => remove(`/fields/${at(id)}`, extra);
-export const orderFields = (collection: string, ids: string[]) =>
-  request<Collection>(`/collections/${at(collection)}/fields/order`, { method: 'PUT', body: { ids } });
+export const orderFields = (collection: string, ids: string[], extra?: Extra) =>
+  request<Collection>(`/collections/${at(collection)}/fields/order`, { method: 'PUT', body: { ids }, headers: extra });
 
 /** A page that draws one item of a collection. */
 export interface Template {
