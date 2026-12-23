@@ -18,6 +18,7 @@ use crate::{
     approvals, begin_immediate, collections, items, map_db_err, now_ms, parse_object, parse_some,
     redirects, schedules, DbError, MAX_PAGE_BYTES,
 };
+use futures_util::stream::BoxStream;
 use futures_util::TryStreamExt;
 use gesso_core::content::address::Source;
 use gesso_core::content::{
@@ -702,8 +703,12 @@ pub async fn all_items(
     conn: &mut SqliteConnection,
     collection_id: &str,
 ) -> Result<Vec<PublishedItem>, DbError> {
-    let rows = all_rows(conn, collection_id).await?;
-    rows.iter().map(LiveRow::parse).collect()
+    let mut rows = all_rows(conn, collection_id);
+    let mut out = Vec::new();
+    while let Some(row) = rows.try_next().await? {
+        out.push(row.parse()?);
+    }
+    Ok(out)
 }
 
 /// [`all_items`] with only the fields that `keep` wants. The rest of a row is
@@ -714,9 +719,7 @@ pub async fn all_items_with(
     collection_id: &str,
     keep: &(dyn Fn(&str) -> bool + Sync),
 ) -> Result<Vec<PublishedItem>, DbError> {
-    let mut rows = sqlx::query_as::<_, LiveRow>(live_items!("? ORDER BY i.published_slug"))
-        .bind(collection_id)
-        .fetch(conn);
+    let mut rows = all_rows(conn, collection_id);
     let mut out = Vec::new();
     while let Some(mut row) = rows.try_next().await? {
         let data = parse_some(&row.published_data_json, "published_data_json", &|key| {
@@ -732,15 +735,14 @@ pub async fn all_items_with(
     Ok(out)
 }
 
-/// [`all_items`] before they are parsed.
-pub async fn all_rows(
-    conn: &mut SqliteConnection,
-    collection_id: &str,
-) -> Result<Vec<LiveRow>, DbError> {
-    Ok(sqlx::query_as(live_items!("? ORDER BY i.published_slug"))
+/// [`all_items`] one after the other, before they are parsed.
+pub fn all_rows<'c>(
+    conn: &'c mut SqliteConnection,
+    collection_id: &'c str,
+) -> BoxStream<'c, Result<LiveRow, sqlx::Error>> {
+    sqlx::query_as(live_items!("? ORDER BY i.published_slug"))
         .bind(collection_id)
-        .fetch_all(conn)
-        .await?)
+        .fetch(conn)
 }
 
 /// One published item by slug.

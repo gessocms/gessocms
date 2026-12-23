@@ -19,6 +19,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use tokio_stream::StreamExt;
+
+/// Items that are in memory in two shapes at once while they are read.
+const PART: usize = 256;
 
 /// What a page refers to, read from its tree and SEO settings.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -204,20 +208,10 @@ impl Site {
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
             if reached.contains(shape.collection.slug.as_str()) {
-                let rows = published::all_rows(&mut conn, &shape.collection.id).await?;
-                listed.push((at, rows));
+                listed.push((at, items_of(&mut conn, &shape.collection.id).await?));
             }
         }
         drop(conn);
-        let mut listed = super::blocking(move || {
-            let read = listed.into_iter().map(|(at, rows)| {
-                let items = parallel(&rows, published::LiveRow::parse);
-                let items: Result<Vec<_>, DbError> = items.into_iter().collect();
-                Ok((at, items?))
-            });
-            read.collect::<Result<Vec<_>, PublishError>>()
-        })
-        .await?;
         let draft = ask.draft.take().and_then(|(collection, item)| {
             let (at, items) =
                 (listed.iter_mut()).find(|(at, _)| schema[*at].collection.id == collection)?;
@@ -311,13 +305,20 @@ impl Site {
         super::blocking(move || {
             for (at, items) in listed {
                 let shape = &site.schema[at];
-                let made = parallel(&items, |item| render::item(shape, item, &site.media));
+                let mut made = Vec::with_capacity(items.len());
+                let mut seo = Vec::with_capacity(items.len());
+                let mut items = items.into_iter();
+                while !items.as_slice().is_empty() {
+                    let part: Vec<_> = items.by_ref().take(PART).collect();
+                    let part_made = parallel(&part, |item| render::item(shape, item, &site.media));
+                    made.extend(part_made);
+                    seo.extend(part.into_iter().map(|item| item.seo));
+                }
                 site.render.collections.push(gesso_render::Collection {
                     slug: shape.collection.slug.clone(),
                     sort: shape.collection.settings.sort.clone(),
                     items: made,
                 });
-                let seo = items.into_iter().map(|item| item.seo).collect();
                 site.loaded.push(Loaded { shape: at, seo });
             }
             Ok(site)
@@ -745,6 +746,29 @@ fn binary_stamp() -> String {
             || format!("{}-{}", std::process::id(), gesso_db::now_ms()),
             |stamp| format!("{stamp:?}"),
         )
+}
+
+/// The published items of a collection, by slug.
+async fn items_of(
+    conn: &mut sqlx::SqliteConnection,
+    collection: &str,
+) -> Result<Vec<PublishedItem>, PublishError> {
+    let mut rows = published::all_rows(conn, collection);
+    let mut items = Vec::new();
+    loop {
+        let mut part = Vec::new();
+        while part.len() < PART {
+            let Some(row) = rows.next().await else { break };
+            part.push(row.map_err(DbError::from)?);
+        }
+        if part.is_empty() {
+            return Ok(items);
+        }
+        let read = super::blocking(move || Ok(parallel(&part, published::LiveRow::parse)));
+        for item in read.await? {
+            items.push(item?);
+        }
+    }
 }
 
 /// Paths that visitors cannot open: drafts, and pages in the trash. `/` always
