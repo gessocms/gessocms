@@ -59,7 +59,9 @@ test('publish a nested page and export HTML, SEO tags, sitemap, and redirects', 
     expect(html).toMatch(/<h1[^>]*>Launch<\/h1>/);
     // Another test turns page views on, and this folder is served by Gesso's own server too.
     const views = /<script type="module" src="\/media\/gesso\/metrics-[0-9a-f]+\.js"[^>]*><\/script>/;
-    expect(html.replace(views, '')).not.toContain('<script');
+    // Where the site has a page /work/, search engines also get the way to this one. That is data, not code.
+    const crumbs = /<script type="application\/ld\+json">(\{[^<]*"BreadcrumbList"[^<]*\})<\/script>/;
+    expect(html.replace(views, '').replace(crumbs, '')).not.toContain('<script');
     const sitemap = readFileSync(join(out, 'sitemap.xml'), 'utf8');
     expect(sitemap).toContain(`<loc>https://north.test/${slug}/</loc>`);
     const rules = readFileSync(join(out, '_redirects'), 'utf8');

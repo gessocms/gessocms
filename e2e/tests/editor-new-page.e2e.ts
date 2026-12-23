@@ -44,6 +44,9 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Confirm removal').tap();
   await browser.locator('.publish-time summary').click();
   await browser.locator('.publish-time input').fill('2099-06-15T14:30');
+  // Other tests may have left drafts that the menu leads to. This one is about a single page.
+  const others = browser.locator('.page-review .named-drafts button:text-is("Leave all out")');
+  if (await others.count()) await others.click();
   await browser.locator('.publish-time button:text-is("Schedule")').click();
   await browser.locator('.publish-time p:has-text("Scheduled for")').waitFor();
   await screen.getByRole('button', 'Close').tap();
