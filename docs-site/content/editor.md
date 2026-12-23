@@ -69,7 +69,7 @@ The checklist also lists what the draft changes on the live page: each block tha
 
 ### Comments and inbox
 
-Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
+Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone, and press Enter or Tab to take the highlighted suggestion. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
 On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. A review shows who sent it, or who asked for changes, and when. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
 

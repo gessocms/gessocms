@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { can } from '../state/role';
 import { headers } from './api';
-import { insertMention, matching, mentionAt } from './mentions';
+import { insertMention, isNamed, matching, mentionAt } from './mentions';
 import { useUnsaved } from '../ui/unsaved';
 import './comments.css';
 
@@ -93,7 +93,13 @@ export function Threads({
   const [caret, setCaret] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
   const typed = mentionAt(draft, caret);
-  const suggested = typed ? matching(names, typed.query) : [];
+  const people = useId();
+  /** The @ whose suggestions were closed. */
+  const [shut, setShut] = useState(-1);
+  const [choice, choose] = useState(0);
+  const suggested = typed && typed.start !== shut ? matching(names, typed.query) : [];
+  // A name that is there in full is not turned into a longer one by a key.
+  const marked = !typed || isNamed(names, typed.query) ? -1 : Math.min(choice, suggested.length - 1);
   const active = threads?.find((thread) => thread.id === activeId);
   const visible = threads?.filter(
     (thread) => thread.status === status && (scope === 'all' || thread.nodeId === selected?.id),
@@ -143,6 +149,17 @@ export function Threads({
       field.current?.focus();
       field.current?.setSelectionRange(next.caret, next.caret);
     });
+  }
+
+  /** Whether the open list of people took the key. */
+  function chooses(event: KeyboardEvent): boolean {
+    if (!suggested.length || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return false;
+    const by = { ArrowDown: 1, ArrowUp: suggested.length - 1 }[event.key];
+    if (by) choose((Math.max(marked, 0) + by) % suggested.length);
+    else if (event.key === 'Escape') setShut(typed!.start);
+    else if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && marked >= 0) mention(suggested[marked]);
+    else return false;
+    return true;
   }
 
   function back() {
@@ -355,22 +372,39 @@ export function Threads({
               disabled={busy}
               rows={3}
               ref={field}
+              aria-autocomplete="list"
+              aria-controls={suggested.length ? people : undefined}
+              aria-activedescendant={marked >= 0 ? `${people}-${marked}` : undefined}
               onInput={(event) => {
                 setDraft(event.currentTarget.value);
                 setCaret(event.currentTarget.selectionStart);
+                setShut(-1);
+                choose(0);
+              }}
+              onKeyDown={(event) => {
+                if (!chooses(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
               }}
               onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
               onClick={(event) => setCaret(event.currentTarget.selectionStart)}
             />
           </label>
           {suggested.length > 0 && (
-            <div class="comment-people" role="group" aria-label="Mention somebody">
-              {suggested.map((name) => (
-                <button type="button" class="comments-secondary" key={name} onClick={() => mention(name)}>
+            <ul class="comment-people" id={people} role="listbox" aria-label="Mention somebody">
+              {suggested.map((name, i) => (
+                <li
+                  key={name}
+                  id={`${people}-${i}`}
+                  role="option"
+                  aria-selected={i === marked}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => mention(name)}
+                >
                   @{name}
-                </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
           <button
             type="submit"
