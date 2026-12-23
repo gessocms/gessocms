@@ -168,10 +168,10 @@ pub(super) fn renamed(from: &str, to: &str) -> String {
     }
 }
 
-/// Whether something was in the way, and not just left out.
+/// Whether something was in the way of a page, and it was not just left out.
 fn is_taken(plan: &ImportPlan, id: &str) -> bool {
     let mut conflicts = plan.conflicts.iter();
-    conflicts.any(|c| c.origin.id == id && c.given.is_none())
+    conflicts.any(|c| c.origin.collection.is_empty() && c.origin.id == id && c.given.is_none())
 }
 
 /// What other things point at comes first: categories, then writers, then the

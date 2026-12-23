@@ -1066,6 +1066,52 @@ async fn the_old_start_page_takes_the_front_and_gives_it_back() {
     assert_eq!(progress(&job, "front")["skipped"], 1);
 }
 
+/// WordPress counts posts and categories separately.
+#[tokio::test]
+async fn things_with_the_same_number_are_told_apart() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let post = |id: u8, name: &str, kind: &str| {
+        format!(
+            "<item><title>{name}</title><wp:post_id>{id}</wp:post_id><wp:post_name>{name}</wp:post_name>
+             <wp:status>publish</wp:status><wp:post_type>{kind}</wp:post_type>
+             <category domain=\"category\" nicename=\"joinery\">Joinery</category></item>"
+        )
+    };
+    let export = format!(
+        "<rss xmlns:wp=\"http://wordpress.org/export/1.2/\"><channel><title>Oak</title>
+         <wp:wxr_version>1.2</wp:wxr_version>
+         <wp:author><wp:author_id>1</wp:author_id><wp:author_login>mara</wp:author_login></wp:author>
+         <wp:category><wp:term_id>1</wp:term_id><wp:category_nicename>joinery</wp:category_nicename>
+         <wp:cat_name>Joinery</wp:cat_name></wp:category>{}{}{}</channel></rss>",
+        post(1, "oak", "post"),
+        post(2, "larch", "post"),
+        post(1, "workshop", "page"),
+    );
+    let id = upload(&app, &owner, "oak.xml", export.as_bytes()).await;
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    let slugs: Vec<(String, String)> = sqlx::query_as(
+        "SELECT c.slug, i.slug FROM items i JOIN collections c ON c.id = i.collection_id
+         WHERE c.slug <> 'authors' ORDER BY 1, 2",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let slugs: Vec<_> = slugs
+        .iter()
+        .map(|(c, i)| (c.as_str(), i.as_str()))
+        .collect();
+    assert_eq!(
+        slugs,
+        [
+            ("categories", "joinery"),
+            ("posts", "larch"),
+            ("posts", "oak")
+        ]
+    );
+}
+
 /// Every id an entry names is really there, and the other way round.
 #[tokio::test]
 async fn entries_name_everything_that_was_made() {

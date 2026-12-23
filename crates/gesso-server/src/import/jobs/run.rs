@@ -716,12 +716,13 @@ impl<'a> Run<'a> {
                     .map(|i| ((c.key.as_str(), i.slug.as_str()), i))
             })
             .collect();
-        let slugs: HashMap<String, String> = self
+        // By their old address: another collection may use the same ids.
+        let slugs: HashMap<(String, String), String> = self
             .plan
             .collections
             .iter()
-            .flat_map(|c| &c.items)
-            .map(|i| (i.id.clone(), i.slug.clone()))
+            .flat_map(|c| c.items.iter().map(|i| (&c.source, i)))
+            .map(|(c, i)| ((c.clone(), i.source.clone()), i.slug.clone()))
             .collect();
         for chunk in self.pending(Step::Item).chunks(BATCH) {
             let mut tx = self.begin().await?;
@@ -730,7 +731,8 @@ impl<'a> Run<'a> {
                 let source = index.get(&(e.collection.as_str(), e.source.as_str()));
                 let made = match source {
                     Some(item) => {
-                        let slug = slugs.get(&item.id).unwrap_or(&item.slug);
+                        let at = (e.collection.clone(), e.source.clone());
+                        let slug = slugs.get(&at).unwrap_or(&item.slug);
                         let person = item
                             .author
                             .as_ref()
