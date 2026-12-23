@@ -69,9 +69,17 @@ pub async fn open(db: &Database, create: bool) -> Result<SqlitePool, DbError> {
         .busy_timeout(Duration::from_secs(5));
     // One connection for in-memory DBs so every query sees the same catalog.
     let max_connections = if db.in_memory() { 1 } else { 5 };
-    Ok(SqlitePoolOptions::new()
+    let mut pool = SqlitePoolOptions::new();
+    if db.in_memory() {
+        // The database ends with its connection.
+        pool = pool.idle_timeout(None).max_lifetime(None);
+    }
+    Ok(pool
         .max_connections(max_connections)
-        .before_acquire(|conn, meta| Box::pin(crate::stop::clear(conn, meta)))
+        // A connection to a file does not go stale, and one that is being
+        // checked is closed when whoever waits for it leaves.
+        .test_before_acquire(false)
+        .after_release(|conn, meta| Box::pin(crate::stop::clear(conn, meta)))
         .connect_with(options)
         .await?)
 }

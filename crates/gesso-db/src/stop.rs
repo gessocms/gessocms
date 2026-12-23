@@ -39,8 +39,8 @@ impl Drop for Watch {
     }
 }
 
-/// For a pool: the next one to use a connection must not find a flag that is
-/// set.
+/// For a pool, once a connection comes back: the next one to use it must not
+/// find a flag that is set.
 pub(crate) async fn clear(
     conn: &mut SqliteConnection,
     _: PoolConnectionMetadata,
@@ -85,5 +85,26 @@ mod tests {
         .unwrap();
         assert_eq!(rows, 200_000);
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    /// Whoever leaves while a connection is handed out does not break it. A
+    /// database in memory would be gone with its only connection.
+    #[tokio::test]
+    async fn a_connection_outlives_the_one_who_was_waiting_for_it() {
+        let pool = crate::test_pool().await;
+        for polls in (1..8).cycle().take(200) {
+            let mut asked = Box::pin(
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM pages").fetch_one(&pool),
+            );
+            for _ in 0..polls {
+                tokio::select! {
+                    biased;
+                    _ = &mut asked => break,
+                    () = tokio::task::yield_now() => {}
+                }
+            }
+        }
+        let pages = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM pages");
+        assert_eq!(pages.fetch_one(&pool).await.unwrap(), 0);
     }
 }
