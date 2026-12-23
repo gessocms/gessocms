@@ -88,8 +88,8 @@ declare -A ON_DEMAND=(
   # drafts that many posts need when they go out together (also in itemPanels and review),
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-48640}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
-  # date, saving, comments and who is here, with the schedule beside Publish,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-54784}"
+  # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-55296}"
   # its history, what to look at before publishing, schedule and review when their button is pressed,
   ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-35840}"
   # and the fields and settings of a collection. The three with a form know every
@@ -131,8 +131,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/components.js"]="${COMPONENTS_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
-  # the question for the public address. Its plan loads when there is one to decide on.
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-22528}"
+  # the question for the public address and the one about drafts that go out with a page
+  # (1.7 KB, shared with items and review). Its plan loads when there is one to decide on.
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-24576}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
   ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-12288}"
