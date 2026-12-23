@@ -212,7 +212,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     }
   }
   // The second part has no room on a phone.
-  const [verb, rest] = !publisher && writer ? ['Submit', ' for review'] : !publisher && approver ? ['Review', '']
+  const [verb, rest] = !publisher && writer ? ['Check', ' and send'] : !publisher && approver ? ['Review', '']
     : ['Publish', published ? ' changes' : ''];
   const publishing = busy && note === 'publish';
   const unpublishing = busy && note === 'unpublish';

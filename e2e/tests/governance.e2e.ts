@@ -36,10 +36,10 @@ test('a contributor submits a page that an owner approves and publishes', async 
     await writer.getByLabel('Page title').fill(title);
     await writer.getByLabel('Page slug').fill(slug);
     await writer.getByRole('button', { name: 'Create', exact: true }).click();
-    await writer.getByRole('button', { name: 'Submit for review', exact: true }).click();
+    await writer.getByRole('button', { name: 'Check and send', exact: true }).click();
     const review = writer.locator('.editorial-review');
     await review.locator('textarea').fill('New winter hours.');
-    await review.getByRole('button', { name: 'Submit for review', exact: true }).click();
+    await review.getByRole('button', { name: 'Send for review', exact: true }).click();
     await review.getByText('Awaiting review').waitFor();
     expect(await writer.getByRole('button', { name: /^Publish/ }).count()).toBe(0);
     expect(await writer.getByRole('button', { name: 'Approve draft', exact: true }).count()).toBe(0);

@@ -15,7 +15,7 @@ import { DeleteCollection } from './Home';
 const TEXTS: FieldType[] = ['text', 'longtext', 'richtext'];
 const UNSORTED: FieldType[] = ['richtext', 'image', 'gallery', 'file', 'multiref', 'repeater', 'json'];
 const OWN_SORTS: [string, string][] = [
-  ['$published_at', 'First published'], ['$updated_at', 'Last edited'], ['$created_at', 'Created'], ['$title', 'Title'], ['$position', 'By hand'],
+  ['$published_at', 'Publication date'], ['$updated_at', 'Last edited'], ['$created_at', 'Created'], ['$title', 'Title'], ['$position', 'By hand'],
 ];
 
 interface Draft {

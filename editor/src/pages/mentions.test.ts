@@ -18,6 +18,8 @@ it('suggests people by the start of any part of their name', () => {
   expect(matching(names, 'cy ')).toEqual([]);
   expect(matching(names, 'Ann Lee, please look')).toEqual([]);
   expect(matching(names, '')).toHaveLength(4);
+  expect(matching(['Ann', 'Ann Lee'], 'ann')).toEqual(['Ann', 'Ann Lee']);
+  expect(matching(['Ann', 'Ann Lee'], 'ann '), 'Ann was chosen').toEqual([]);
 });
 
 it('puts the chosen name in place of what was typed', () => {

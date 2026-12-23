@@ -2,14 +2,14 @@ import type { Node } from 'prosemirror-model';
 import { NodeSelection } from 'prosemirror-state';
 import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view';
 import { embedOf } from '../canvas/embed';
-import { mediaId } from './allow';
+import { fileKind, mediaId } from './allow';
 import { LANGUAGES } from './languages';
 import type { Uploads } from './uploads';
 
 type Options = {
   uploads: Uploads | null;
   readOnly: () => boolean;
-  /** Ask for a picture from the library, to put in the figure at `pos`. */
+  /** Ask for another file from the library, to put in the figure at `pos`. */
   replace: ((pos: number) => void) | null;
   frame?: (url: string) => HTMLElement | null;
 };
@@ -26,7 +26,11 @@ const setAttr = (el: Element, name: string, value: unknown) => {
   else el.setAttribute(name, String(value));
 };
 
-/** A picture or an embed with its caption. The caption is ordinary text. */
+/** What a figure is about, in words. */
+export const nounOf = ({ type, attrs }: Node): string =>
+  type.name === 'file' ? (attrs.kind === 'audio' ? 'recording' : attrs.kind) : type.name === 'figure' ? 'picture' : 'embed';
+
+/** A picture, a film, a recording, a file or an embed with its caption. The caption is ordinary text. */
 class FigureView implements NodeView {
   dom = make('figure', 'rt-figure');
   contentDOM = make('figcaption');
@@ -69,7 +73,31 @@ class FigureView implements NodeView {
       this.media.replaceChildren(img);
       return;
     }
+    const kind = fileKind(attrs.src.split(/[?#]/)[0]);
+    this.dom.classList.toggle('gesso-file', !!kind && attrs.kind === 'file');
+    if (kind) {
+      this.media.replaceChildren(attrs.kind === 'file' ? this.file() : this.player());
+      return;
+    }
     this.media.replaceChildren(this.waiting());
+  }
+
+  /** As on the published page. Clicks select it, so its buttons are in the bar above it. */
+  private player(): HTMLElement {
+    const { kind, src, name, width, height } = this.node.attrs;
+    const el = make(kind as 'video' | 'audio');
+    el.controls = true;
+    el.preload = 'metadata';
+    el.tabIndex = -1;
+    for (const [key, value] of Object.entries({ src, 'aria-label': name, width, height })) setAttr(el, key, value);
+    return el;
+  }
+
+  private file(): HTMLElement {
+    const { src, name } = this.node.attrs;
+    const link = make('a');
+    link.append(make('span', '', name), ' ', make('small', '', /\.(\w+)([?#]|$)/.exec(src)?.[1].toUpperCase()));
+    return link;
   }
 
   private embed(url: string): HTMLElement {
@@ -84,18 +112,19 @@ class FigureView implements NodeView {
     const { upload, src } = this.node.attrs;
     const job = this.options.uploads?.get(upload);
     const card = make('div', 'rt-card');
+    const noun = nounOf(this.node);
     if (job?.state === 'busy' || job?.state === 'done') {
       card.classList.add('is-busy');
-      card.append(make('strong', '', `Uploading ${job.file.name || 'picture'}…`));
+      card.append(make('strong', '', `Uploading ${job.file.name || noun}…`));
       return card;
     }
     card.classList.add('is-missing');
     const reason = job
       ? job.error
       : src
-        ? `This picture is on ${new URL(src).host}. Your page only shows pictures from your library.`
-        : 'This picture was not uploaded.';
-    card.append(make('strong', '', job ? `${job.file.name || 'The picture'} was not uploaded` : 'Picture not included'), make('span', '', reason));
+        ? `This ${noun} is on ${new URL(src).host}. Your page only shows ${noun}s from your library.`
+        : `This ${noun} was not uploaded.`;
+    card.append(make('strong', '', job ? `${job.file.name || `The ${noun}`} was not uploaded` : `${noun[0].toUpperCase()}${noun.slice(1)} not included`), make('span', '', reason));
     if (this.options.readOnly()) return card;
     const actions = make('div', 'rt-card-actions');
     const add = (label: string, run: () => void) => {
@@ -253,6 +282,7 @@ export function nodeViews(options: Options): Record<string, NodeViewConstructor>
   const figure: NodeViewConstructor = (node, view, getPos) => new FigureView(node, view, getPos, options);
   return {
     figure,
+    file: figure,
     embed: figure,
     list_item: (node, view, getPos) => new ItemView(node, view, getPos, options),
     code_block: (node, view, getPos) => new CodeView(node, view, getPos, options),
@@ -260,5 +290,6 @@ export function nodeViews(options: Options): Record<string, NodeViewConstructor>
   };
 }
 
+export const isFigure = (node: Node) => ['figure', 'file', 'embed'].includes(node.type.name);
 export const selectedFigure = (selection: unknown): selection is NodeSelection =>
-  selection instanceof NodeSelection && ['figure', 'embed'].includes(selection.node.type.name);
+  selection instanceof NodeSelection && isFigure(selection.node);

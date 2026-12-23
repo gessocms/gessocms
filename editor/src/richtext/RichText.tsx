@@ -2,9 +2,10 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'pr
 import { AllSelection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { Button } from '../ui/controls';
+import type { MediaKind } from '../media/formats';
 import { blocksFor } from './blocks';
-import { addPictures } from './clipboard';
-import { insertPicture, linkRange, setAttrs } from './commands';
+import { addFiles } from './clipboard';
+import { insertMedia, linkRange, setAttrs, shownAs } from './commands';
 import { serialize } from './html';
 import { atSelection, closeFind, EmbedForm, FigureBar, FindBar, LinkCard, LinkForm, SlashMenu, TableBar, type PickLink } from './Panels';
 import { Float } from './Float';
@@ -29,13 +30,13 @@ export type RichTextProps = {
   onDone?: () => void;
   /** Typed before this was here, to be typed again. Even without a letter, the cursor goes into the text. */
   typed?: string;
-  /** Put a file in the library. Without it, no pictures can be added from the device. */
-  onUploadImage?: (file: File) => Promise<Picture>;
-  /** Let the person choose from the library. */
-  pickMedia?: () => Promise<Picture | null>;
+  /** Put a file in the library. Without it, nothing can be added from the device. */
+  onUpload?: (file: File) => Promise<Picture>;
+  /** Let the person choose a file of one kind from the library. */
+  pickMedia?: (kind: MediaKind) => Promise<Picture | null>;
   /** Let the person choose a page to link to. */
   pickLink?: PickLink;
-  /** Pictures still going up. They are not in the value yet. */
+  /** Files still going up. They are not in the value yet. */
   onUploading?: (count: number) => void;
   placeholder?: string;
   readOnly?: boolean;
@@ -90,25 +91,29 @@ export function RichText(props: RichTextProps) {
   const shown = useRef(value);
   const busy = useRef(0);
 
-  const library = async (pos: number | null) => {
-    const picture = await latest.current.pickMedia?.().catch(() => setNotice('The media library could not be opened. Try again.'));
+  const library = async (pos: number | null, kind: MediaKind) => {
+    const picture = await latest.current.pickMedia?.(kind).catch(() => setNotice('The media library could not be opened. Try again.'));
     const v = view.current;
     if (!v || v.isDestroyed) return;
     if (picture) {
-      const { src, width, height, alt } = picture;
-      if (pos === null) insertPicture({ src, width, height, alt })(v.state, v.dispatch);
-      else setAttrs(pos, { src, width, height, alt: v.state.doc.nodeAt(pos)?.attrs.alt || alt, upload: null })(v.state, v.dispatch);
+      const attrs = shownAs(picture);
+      if (pos === null) insertMedia(attrs)(v.state, v.dispatch);
+      else setAttrs(pos, { ...attrs, ...(attrs.kind ? {} : { alt: v.state.doc.nodeAt(pos)?.attrs.alt || attrs.alt }), upload: null })(v.state, v.dispatch);
     }
     v.focus();
   };
-  const replace = props.pickMedia ? (pos: number) => void library(pos) : null;
+  const another = (pos: number) => {
+    const node = view.current?.state.doc.nodeAt(pos);
+    if (node) void library(pos, node.type.name === 'figure' ? 'image' : node.attrs.kind === 'file' ? 'document' : node.attrs.kind);
+  };
+  const replace = props.pickMedia ? another : null;
   const blocks = useMemo(
     () => blocksFor({
-      upload: props.onUploadImage ? () => file.current?.click() : null,
-      library: props.pickMedia ? () => void library(null) : null,
+      upload: props.onUpload ? () => file.current?.click() : null,
+      library: props.pickMedia ? (kind) => void library(null, kind) : null,
       embed: () => setPanel({ kind: 'embed' }),
     }),
-    [!props.onUploadImage, !props.pickMedia],
+    [!props.onUpload, !props.pickMedia],
   );
   const latestBlocks = useRef(blocks);
   latestBlocks.current = blocks;
@@ -137,7 +142,9 @@ export function RichText(props: RichTextProps) {
     if (onUndo && !(e.target instanceof HTMLInputElement) && !e.altKey && (key === 'z' || (key === 'y' && !e.shiftKey))) onUndo(key === 'y' || e.shiftKey);
     else if (key === 'k' && !e.shiftKey && !latest.current.readOnly) {
       const v = view.current;
-      if (v && !v.state.selection.$from.parent.type.spec.code) openLink(selectedFigure(v.state.selection) ? v.state.selection.from : null);
+      const at = v?.state.selection;
+      // Only a picture can be a link as a whole.
+      if (at && !at.$from.parent.type.spec.code && (!selectedFigure(at) || at.node.type.name === 'figure')) openLink(selectedFigure(at) ? at.from : null);
     } else if (key === 'f' && !e.shiftKey) setFinding(true);
     else if (key === 'f' && mode !== 'full' && !place) setFull((on) => !on);
     else return false;
@@ -155,9 +162,9 @@ export function RichText(props: RichTextProps) {
   };
 
   useLayoutEffect(() => {
-    const send = latest.current.onUploadImage;
+    const send = latest.current.onUpload;
     uploads.current = send
-      ? new Uploads((f) => (latest.current.onUploadImage ?? send)(f), (job) => setNotice(job.state === 'failed' ? `${job.file.name} was not uploaded. ${job.error}` : ''))
+      ? new Uploads((f) => (latest.current.onUpload ?? send)(f), (job) => setNotice(job.state === 'failed' ? `${job.file.name} was not uploaded. ${job.error}` : ''))
       : null;
     const v = createView({
       value: latest.current.value,
@@ -181,7 +188,7 @@ export function RichText(props: RichTextProps) {
         if (fixed) attrs.tabindex = '0';
         return attrs;
       },
-      replace: latest.current.pickMedia ? (pos) => void library(pos) : null,
+      replace: latest.current.pickMedia ? another : null,
       frame: latest.current.frame,
       tell: setNotice,
       onKey: (e) => latestShortcuts.current(e),
@@ -256,8 +263,8 @@ export function RichText(props: RichTextProps) {
   useEffect(() => {
     if (view.current) hold(view.current, !!panel || finding);
   }, [panel, finding]);
+  // Always, not only while pressing: a quick tap is over before an effect of it would run.
   useEffect(() => {
-    if (!pressing) return;
     const up = () => setPressing(false);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
@@ -265,7 +272,7 @@ export function RichText(props: RichTextProps) {
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
     };
-  }, [pressing]);
+  }, []);
   useEffect(() => {
     try {
       if (full) localStorage.setItem(THEME, theme);
@@ -310,13 +317,13 @@ export function RichText(props: RichTextProps) {
   const extras = (
     <>
       <p class="rt-notice" role="status">
-        {count > 0 ? `Uploading ${count === 1 ? 'a picture' : `${count} pictures`}…` : notice}
+        {count > 0 ? `Uploading ${count === 1 ? 'a file' : `${count} files`}…` : notice}
         {!count && notice && <button type="button" class="rt-tool" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button>}
       </p>
       <input ref={file} type="file" accept="image/*" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(e) => {
         const files = [...(e.currentTarget.files ?? [])];
         e.currentTarget.value = '';
-        if (v && uploads.current && files.length) addPictures(v, files, uploads.current);
+        if (v && uploads.current && files.length) addFiles(v, files, uploads.current);
         v?.focus();
       }} />
       {editing && panel?.kind === 'link' && <LinkForm view={v} pos={panel.pos} pickLink={pickLink} close={() => setPanel(null)} />}

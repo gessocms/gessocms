@@ -78,8 +78,8 @@ pub use html::{
     RenderedPage, MAX_TREE_DEPTH,
 };
 pub use model::{
-    Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset, FontAsset, FontCss,
-    HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
+    CaptionAsset, Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset, FontAsset,
+    FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
     RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo, Style,
 };
 pub use pager::page_links;
@@ -90,8 +90,8 @@ pub use resolve::{
     MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
 };
 pub use richtext::{
-    media_file_id, rich_text_embeds, rich_text_lacks_alt, rich_text_media, rich_text_plain,
-    TextMedia,
+    media_file_id, player_of, rich_text_embeds, rich_text_lacks_alt, rich_text_media,
+    rich_text_plain, TextMedia,
 };
 pub use sanitize::sanitize_rich_text;
 pub use search::excerpt;

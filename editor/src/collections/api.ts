@@ -3,6 +3,7 @@ export { collectionsChanged, onCollections } from './changed';
 import { request } from '../api/request';
 import type { Choice, Collection, Data, Field, FieldOptions, FieldType, ItemDoc, Kit, Row, Settings, Value } from './model';
 import type { MediaItem } from '../media/api';
+import type { ApprovalState } from '../pages/Approval';
 
 type Extra = Record<string, string> | undefined;
 const at = encodeURIComponent;
@@ -166,6 +167,12 @@ export const getItem = (id: string, signal?: AbortSignal) => request<ItemDoc>(`/
 export const createItem = (collection: string, data: Data) => post<ItemDoc>(`/collections/${at(collection)}/items`, { data });
 export const duplicateItem = (id: string) => post<ItemDoc>(`/items/${at(id)}/duplicate`);
 /** Publish a draft, and the drafts in `also` in the same step. Without a revision, whatever the draft is now. */
+/** Ask for a review of the draft, exactly as the server has it now. */
+export async function sendForReview(id: string): Promise<ApprovalState> {
+  const path = `/items/${at(id)}/approval`;
+  const { revision } = await request<ApprovalState>(path);
+  return post<ApprovalState>(path, { action: 'submit', revision, note: '' });
+}
 export const publishItem = (id: string, revision: number | undefined, extra?: Extra, also: string[] = []) =>
   post<unknown>(`/items/${at(id)}/publish`, { revision, with: also }, extra);
 export const unpublishItem = (id: string, extra?: Extra) => post<unknown>(`/items/${at(id)}/unpublish`, {}, extra);
@@ -194,7 +201,7 @@ export interface BulkResult {
 }
 export const bulk = (
   collection: string,
-  body: { action: BulkAction; ids: string[]; set?: Data; unset?: string[]; detach?: boolean },
+  body: { action: BulkAction; ids: string[]; set?: Data; unset?: string[]; add?: Data; remove?: Data; detach?: boolean },
   extra?: Extra,
 ) => post<BulkResult>(`/collections/${at(collection)}/items/bulk`, body, extra);
 export const orderItems = (collection: string, ids: string[], after?: string, extra?: Extra) =>

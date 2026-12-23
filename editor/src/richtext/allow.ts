@@ -20,6 +20,16 @@ export function mediaId(src: unknown): string | null {
   return /^\/media\/([0-9a-f]{64})(-\d{1,5})?\.(jpg|png|webp|gif|svg)$/.exec(src)?.[1] ?? null;
 }
 
+/** What a file is in a text: something that plays, or something to open. */
+export type FileKind = 'video' | 'audio' | 'file';
+
+/** The kind of a library file that is not a picture, or null for any other address. */
+export function fileKind(src: unknown): FileKind | null {
+  const ext = typeof src === 'string' ? /^\/media\/[0-9a-f]{64}\.([a-z0-9]{1,4})$/.exec(src)?.[1] : undefined;
+  if (!ext || mediaId(src)) return null;
+  return list.video.includes(ext) ? 'video' : list.audio.includes(ext) ? 'audio' : 'file';
+}
+
 export function embedUrl(value: unknown): string | null {
   return typeof value === 'string' && embedOf(value) ? value.trim() : null;
 }

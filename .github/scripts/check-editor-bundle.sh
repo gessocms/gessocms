@@ -184,9 +184,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-8704}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
-  # pages, items and files. Loads with the first rich text field.
+  # pages, items and files. Films, recordings and files have a form of their own in it
+  # (2 KB: how they are read, written, drawn and pasted). Loads with the first rich text field.
   # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-121856}"
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-124416}"
   ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-116736}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
@@ -422,8 +423,9 @@ done
 # repeated, has the button that opens the menu of fields, and keeps the text
 # that is being written in step with the undo history of the page. What plugins
 # write stands where visitors get it, below a row that holds the first heading.
+# Films, recordings and files in a text look the way they are published (0.4 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-12544}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-13056}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

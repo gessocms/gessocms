@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import tokens from '../tokens.css?inline';
+import type { MediaKind } from '../media/formats';
 import controls from '../ui/controls.css?inline';
 import { unwrap, wrap } from './bare';
 import { RichText } from './RichText';
@@ -28,16 +29,16 @@ export interface Place {
   undo(redo: boolean): void;
   /** The person is done, by Escape. */
   leave(): void;
-  /** Ask the editor around the canvas for a picture from the library or for a page. */
-  ask(what: 'media' | 'link'): Promise<unknown>;
+  /** Ask the editor around the canvas for a file of one kind from the library, or for a page. */
+  ask(what: MediaKind | 'link'): Promise<unknown>;
   upload(file: File): Promise<Picture>;
-  /** Nothing holds the text any more: the last picture has arrived. */
+  /** Nothing holds the text any more: the last file has arrived. */
   settled(): void;
 }
 export interface Writing {
   /** Show a text that changed somewhere else, as by undo. */
   show(html: string): void;
-  /** A picture is still going up and would be lost. */
+  /** A file is still going up and would be lost. */
   busy(): boolean;
   stop(): void;
 }
@@ -123,8 +124,8 @@ export function write(place: Place): Writing {
           uploading = count;
           if (over) place.settled();
         }}
-        onUploadImage={place.upload}
-        pickMedia={() => place.ask('media') as Promise<Picture | null>}
+        onUpload={place.upload}
+        pickMedia={(kind) => place.ask(kind) as Promise<Picture | null>}
         pickLink={() => place.ask('link') as Promise<{ href: string; label: string } | null>}
       />,
       into,

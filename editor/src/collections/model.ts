@@ -1,5 +1,6 @@
 /** Collections, their fields and their items, as the server describes them. */
 import type { MediaItem } from '../media/api';
+import { shortDay } from '../ui/time';
 
 export type FieldType =
   | 'text' | 'longtext' | 'richtext' | 'number' | 'date' | 'datetime' | 'bool' | 'select' | 'image' | 'gallery'
@@ -246,8 +247,6 @@ export function wordsOf(html: string): string {
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const recentFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
-const oldFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 /** `2026-12-22` as people write it here. A day has no time zone. */
 export function dayText(day: string): string {
@@ -265,7 +264,7 @@ export function sinceText(at: number, now = Date.now()): string {
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes} min ago`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)} hr ago`;
-  return (new Date(at).getFullYear() === new Date(now).getFullYear() ? recentFormat : oldFormat).format(at);
+  return shortDay(at, now);
 }
 
 /** Names for what a value points at. */

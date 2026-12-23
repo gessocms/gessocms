@@ -4,13 +4,11 @@ import { isInTable } from 'prosemirror-tables';
 import { dropPoint } from 'prosemirror-transform';
 import type { EditorView } from 'prosemirror-view';
 import { embedUrl, languageOf, linkOf } from './allow';
-import { insertEmbed, insertPicture, setLink } from './commands';
+import { insertEmbed, insertMedia, setLink } from './commands';
 import { fullLanguage } from './languages';
 import { cleanHtml, looksLikeMarkdown, type PastedImage } from './paste';
 import { schema } from './schema';
-import type { Uploads } from './uploads';
-
-const isImage = (file: File) => /^image\//.test(file.type);
+import { isImage, type Uploads } from './uploads';
 
 function toFile({ type, base64, alt }: PastedImage, i: number): File {
   const bytes = Uint8Array.from(atob(base64.replace(/\s/g, '')), (c) => c.charCodeAt(0));
@@ -35,8 +33,9 @@ function withoutTables(content: Fragment): Fragment {
   return Fragment.from(out);
 }
 
-export function addPictures(view: EditorView, files: File[], uploads: Uploads) {
-  for (const file of files) insertPicture({ upload: uploads.add(file) })(view.state, view.dispatch);
+/** Put files in the library, and a place for each one in the text. */
+export function addFiles(view: EditorView, files: File[], uploads: Uploads) {
+  for (const file of files) insertMedia({ upload: uploads.add(file), kind: isImage(file) ? undefined : /^(video|audio)\//.exec(file.type)?.[1] ?? 'file' })(view.state, view.dispatch);
 }
 
 function loadMarkdown(): Promise<typeof import('./markdown')> {
@@ -46,20 +45,14 @@ function loadMarkdown(): Promise<typeof import('./markdown')> {
 
 type Options = { uploads: Uploads | null; tell: (message: string) => void };
 
-/** Paste and drop: other programs' HTML, Markdown, addresses, code and pictures. */
+/** Paste and drop: other programs' HTML, Markdown, addresses, code and files. */
 export function clipboard({ uploads, tell }: Options): Plugin {
   let rtf = '';
   let plain = false;
 
-  function pictures(view: EditorView, files: File[]): boolean {
-    const images = files.filter(isImage);
-    if (!files.length) return false;
-    if (!uploads) tell('Pictures cannot be added here.');
-    else if (!images.length) tell('Only pictures can be added to the text.');
-    else {
-      if (images.length < files.length) tell('Files that are not pictures were left out.');
-      addPictures(view, images, uploads);
-    }
+  function add(view: EditorView, files: File[]): boolean {
+    if (uploads) addFiles(view, files, uploads);
+    else tell('Files cannot be added here.');
     return true;
   }
 
@@ -117,7 +110,10 @@ export function clipboard({ uploads, tell }: Options): Plugin {
         if (!data || view.state.selection.$from.parent.type.spec.code) return false;
         const html = data.getData('text/html');
         const text = data.getData('text/plain');
-        if (data.files.length && !(html ? hasText(html) : text)) return pictures(view, [...data.files]);
+        const files = [...data.files];
+        // A file manager puts the names of the files beside them.
+        const others = html ? hasText(html) : text.split(/[\r\n]+/).some((line) => line && !files.some((f) => line.endsWith(f.name)));
+        if (files.length && !others) return add(view, files);
         if (asText || !text) return false;
 
         const { state } = view;
@@ -164,7 +160,7 @@ export function clipboard({ uploads, tell }: Options): Plugin {
         }
         event.preventDefault();
         view.focus();
-        return pictures(view, files);
+        return add(view, files);
       },
     },
   });

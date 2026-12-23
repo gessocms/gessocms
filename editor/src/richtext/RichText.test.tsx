@@ -3,6 +3,8 @@ import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { NodeSelection } from 'prosemirror-state';
+import type { EditorView } from 'prosemirror-view';
 import { completeLink } from './Panels';
 import { RichText, type RichTextProps } from './RichText';
 
@@ -134,15 +136,51 @@ describe('RichText', () => {
     expect(onChange).toHaveBeenLastCalledWith('<p>a</p>');
   });
 
+  it('has tools for a film and for a file, also after a quick tap', async () => {
+    const at = (n: string, ext: string) => `/media/${n.repeat(64)}.${ext}`;
+    let view!: EditorView;
+    const pickMedia = vi.fn(async () => ({ src: at('c', 'xlsx'), alt: '', name: 'Prices 2027.xlsx', width: 0, height: 0 }));
+    const onChange = show({
+      value: `<figure><video src="${at('a', 'mp4')}"></video></figure><figure><a href="${at('b', 'pdf')}">Prices</a><figcaption>All of them</figcaption></figure>`,
+      onReady: (v) => (view = v),
+      pickMedia,
+    });
+    const select = (n: number) => act(() => {
+      const pos = n ? view.state.doc.child(0).nodeSize : 0;
+      text().focus();
+      const sheet = host.querySelector('.rt-sheet')!;
+      // Up again before anything could be drawn.
+      sheet.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      sheet.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+    });
+    void select(0);
+    expect(host.querySelector('[role=toolbar][aria-label=Video]')).not.toBeNull();
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    void click('Play');
+    expect(play).toHaveBeenCalled();
+    void click('Name');
+    const field = host.querySelector<HTMLInputElement>('form[aria-label=Name] input')!;
+    field.value = 'Our kitchen';
+    void act(() => void field.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(onChange.mock.lastCall?.[0]).toContain('aria-label="Our kitchen"');
+
+    void select(1);
+    expect(button('Play')).toBeUndefined();
+    await act(async () => button('Replace').click());
+    expect(pickMedia).toHaveBeenCalledWith('document');
+    expect(onChange.mock.lastCall?.[0]).toContain(`<figure><a href="${at('c', 'xlsx')}">Prices 2027</a><figcaption>All of them</figcaption></figure>`);
+  });
+
   it('counts pictures that are still going up, and reports them when they are there', async () => {
     const onUploading = vi.fn();
     let done = (_: { src: string; alt: string; width: number; height: number }) => {};
-    const onChange = show({ onUploading, onUploadImage: () => new Promise((resolve) => (done = resolve)) });
+    const onChange = show({ onUploading, onUpload: () => new Promise((resolve) => (done = resolve)) });
     const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
     Object.defineProperty(input, 'files', { value: [new File(['x'], 'a.png', { type: 'image/png' })] });
     void act(() => void input.dispatchEvent(new Event('change', { bubbles: true })));
     expect(onUploading).toHaveBeenLastCalledWith(1);
-    expect(host.textContent).toContain('Uploading a picture');
+    expect(host.textContent).toContain('Uploading a file');
     await act(async () => done({ src: `/media/${'a'.repeat(64)}.png`, alt: '', width: 1, height: 1 }));
     await vi.waitFor(() => expect(onUploading).toHaveBeenLastCalledWith(0));
     // The finished picture is part of the value without another keystroke.

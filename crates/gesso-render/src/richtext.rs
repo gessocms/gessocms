@@ -27,13 +27,18 @@ pub(crate) const CLASS: &str = "gesso-rich";
 
 pub(crate) fn stylesheet() -> &'static str {
     static CSS: OnceLock<String> = OnceLock::new();
-    CSS.get_or_init(|| {
-        STYLESHEET
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.starts_with("/*"))
-            .collect()
-    })
+    CSS.get_or_init(|| rules(STYLESHEET).collect())
+}
+
+fn rules(css: &'static str) -> impl Iterator<Item = &'static str> {
+    css.lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("/*"))
+}
+
+/// What a page needs besides when its text has a film, a recording or a file.
+pub(crate) fn files_stylesheet() -> impl Iterator<Item = &'static str> {
+    rules(include_str!("files.css"))
 }
 
 #[derive(Deserialize)]
@@ -42,6 +47,9 @@ struct Allowlist {
     elements: HashMap<&'static str, Vec<(&'static str, Check)>>,
     rename: HashMap<&'static str, &'static str>,
     drop: BTreeSet<&'static str>,
+    /// Extensions of library files that play.
+    video: Vec<&'static str>,
+    audio: Vec<&'static str>,
     sizes: Vec<&'static str>,
     rel: Vec<&'static str>,
     max_depth: usize,
@@ -51,6 +59,7 @@ struct Allowlist {
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum Check {
+    Audio,
     Blank,
     Bool,
     Embed,
@@ -63,6 +72,7 @@ enum Check {
     Size,
     Span,
     Text,
+    Video,
 }
 
 fn allowlist() -> &'static Allowlist {
@@ -145,6 +155,11 @@ fn is_text_block(tag: &str) -> bool {
 
 fn is_heading(tag: &str) -> bool {
     matches!(tag, "h2" | "h3" | "h4" | "h5" | "h6")
+}
+
+/// What plays in a figure of its own.
+fn is_player(tag: &str) -> bool {
+    matches!(tag, "video" | "audio")
 }
 
 fn is_table_part(tag: &str) -> bool {
@@ -411,6 +426,23 @@ pub fn media_file_id(href: &str) -> Option<&str> {
     ok.then_some(id)
 }
 
+/// Whether `src` is exactly the address of a library file of one of these types.
+fn is_file_of(src: &str, types: &[&str]) -> bool {
+    media_file_id(src).is_some()
+        && matches!(src.rsplit_once('.'), Some((_, ext)) if types.contains(&ext))
+}
+
+/// The element that plays the library file at `src`, if one does.
+#[must_use]
+pub fn player_of(src: &str) -> Option<&'static str> {
+    let list = allowlist();
+    if is_file_of(src, &list.video) {
+        Some("video")
+    } else {
+        is_file_of(src, &list.audio).then_some("audio")
+    }
+}
+
 /// The value to write for `raw`, escaped, or `None` to leave it out.
 fn check(check: Check, raw: &str) -> Option<String> {
     let value = decode(raw);
@@ -430,6 +462,8 @@ fn check(check: Check, raw: &str) -> Option<String> {
         out
     };
     match check {
+        Check::Audio => is_file_of(value, &list.audio).then(|| value.to_owned()),
+        Check::Video => is_file_of(value, &list.video).then(|| value.to_owned()),
         Check::Blank => value
             .eq_ignore_ascii_case("_blank")
             .then(|| "_blank".to_owned()),
@@ -685,6 +719,24 @@ impl Builder {
         self.top().children.push(Piece::Element(el));
     }
 
+    /// Something that plays goes straight into a figure, whatever it was in.
+    fn player(&mut self, el: Option<Element>) {
+        let Some(el) = el.filter(|el| el.attr("src").is_some()) else {
+            return;
+        };
+        if self.block() == "pre" || self.stack.len() + 1 >= allowlist().max_depth {
+            return;
+        }
+        self.close_text();
+        if self.block() == "figure" {
+            self.top().children.push(Piece::Element(el));
+        } else {
+            self.open_block("figure", Vec::new());
+            self.top().children.push(Piece::Element(el));
+            self.pop();
+        }
+    }
+
     /// Position of the innermost open `tag`, not looking past a `wall`.
     fn find(&self, tags: &[&str], walls: &[&str]) -> Option<usize> {
         for i in (1..self.blocks()).rev() {
@@ -886,16 +938,67 @@ fn picture(piece: &Piece) -> Option<Element> {
     })
 }
 
-/// A figure is one picture or embed, then its caption. Anything else in it
-/// follows after.
+/// The link in `piece` when it leads to a file of the library: that is a file to
+/// open or save. Its words are the name of the file and nothing more.
+fn file(piece: &Piece) -> Option<Element> {
+    let Piece::Element(el) = piece else {
+        return None;
+    };
+    if el.tag != "a" {
+        let mut inside = el.children.iter().filter(|c| !c.is_blank());
+        let (Some(only), None) = (inside.next(), inside.next()) else {
+            return None;
+        };
+        return (is_format(el.tag) || el.tag == "p").then(|| file(only))?;
+    }
+    let href = el.attr("href")?;
+    linked_file(href).filter(|(src, _)| media_id(src).is_none())?;
+    let mut name = String::new();
+    words_into(&el.children, &mut name);
+    (!is_blank(&name)).then(|| Element {
+        children: vec![Piece::Text(name)],
+        ..Element::new("a", vec![("href", href.to_owned())])
+    })
+}
+
+/// The text of `pieces` as it is, without the marks around it.
+fn words_into(pieces: &[Piece], out: &mut String) {
+    for piece in pieces {
+        match piece {
+            Piece::Text(text) => out.push_str(text),
+            Piece::Element(el) if el.tag == "br" => out.push(' '),
+            Piece::Element(el) => words_into(&el.children, out),
+        }
+    }
+}
+
+/// A figure is one picture, embed, film, recording or file, then its caption.
+/// Anything else in it follows after.
 fn finish_figure(mut el: Element) -> Vec<Piece> {
     let mut caption = None;
     let mut shown = None;
     let mut rest = Vec::new();
     let embed = el.attr("data-embed").is_some();
+    let is_caption = |piece: &Piece| matches!(piece, Piece::Element(c) if c.tag == "figcaption");
+    let alone = el
+        .children
+        .iter()
+        .filter(|piece| !piece.shows_nothing() && !is_caption(piece))
+        .count()
+        == 1;
     for piece in std::mem::take(&mut el.children) {
         match piece {
             piece if piece.shows_nothing() => {}
+            Piece::Element(c) if is_player(c.tag) => {
+                if !embed && shown.is_none() {
+                    shown = Some(c);
+                } else {
+                    rest.push(Piece::Element(Element {
+                        children: vec![Piece::Element(c)],
+                        ..Element::new("figure", Vec::new())
+                    }));
+                }
+            }
             Piece::Element(c) if c.tag == "figcaption" => {
                 if c.children.iter().all(Piece::shows_nothing) {
                 } else if caption.is_none() {
@@ -904,10 +1007,12 @@ fn finish_figure(mut el: Element) -> Vec<Piece> {
                     rest.push(Piece::Element(Element { tag: "p", ..c }));
                 }
             }
-            piece if !embed && shown.is_none() => match picture(&piece) {
-                Some(found) => shown = Some(found),
-                None => rest.push(piece),
-            },
+            piece if !embed && shown.is_none() => {
+                match picture(&piece).or_else(|| alone.then(|| file(&piece))?) {
+                    Some(found) => shown = Some(found),
+                    None => rest.push(piece),
+                }
+            }
             piece => rest.push(piece),
         }
     }
@@ -931,9 +1036,22 @@ fn parse(input: &str) -> Vec<Piece> {
     let mut tokens = Tokens::new(input);
     // An element that is dropped with its content, and how often it is open.
     let mut dropping: Option<(String, usize)> = None;
+    // The film or recording whose content that is. A browser shows none of it.
+    let mut player: Option<Element> = None;
     while let Some(token) = tokens.next() {
         if let Some((name, depth)) = &mut dropping {
             match token {
+                Token::Start { name, attrs, .. } if name == "source" => {
+                    if let Some(el) = &mut player {
+                        let named = el.attrs.iter().any(|(n, _)| *n == "src");
+                        let src = clean_attrs(el.tag, &attrs)
+                            .into_iter()
+                            .find(|(n, _)| *n == "src");
+                        if let (false, Some(src)) = (named, src) {
+                            el.attrs.insert(0, src);
+                        }
+                    }
+                }
                 Token::Start {
                     name: n, closed, ..
                 } if n == *name && !closed => *depth += 1,
@@ -942,6 +1060,7 @@ fn parse(input: &str) -> Vec<Piece> {
             }
             if *depth == 0 {
                 dropping = None;
+                out.player(player.take());
             }
             continue;
         }
@@ -970,11 +1089,17 @@ fn parse(input: &str) -> Vec<Piece> {
                         _ => dropping = Some((name, 1)),
                     }
                 } else if let Some(tag) = known(&name) {
-                    out.start(tag, &attrs);
+                    if is_player(tag) {
+                        player = Some(Element::new(tag, clean_attrs(tag, &attrs)));
+                        dropping = Some((name, 1));
+                    } else {
+                        out.start(tag, &attrs);
+                    }
                 }
             }
         }
     }
+    out.player(player);
     out.finish()
 }
 
@@ -1118,6 +1243,9 @@ impl Publisher<'_> {
         let size = el.attr("data-size").unwrap_or("");
         let mut attrs = el.attrs.clone();
         attrs.retain(|(n, _)| *n != "data-embed");
+        if file_of(el).is_some() {
+            attrs.insert(0, ("class", "gesso-file".into()));
+        }
         write_tag("figure", &attrs, out);
         if let Some(embed) = el
             .attr("data-embed")
@@ -1129,6 +1257,8 @@ impl Publisher<'_> {
         for child in &el.children {
             match child {
                 Piece::Element(img) if img.tag == "img" => self.image(img, size, out),
+                Piece::Element(film) if is_player(film.tag) => self.player(film, out),
+                Piece::Element(a) if file_link(a) => write_file(a, out),
                 Piece::Element(a) if a.tag == "a" => {
                     let link = !leads_to_gone(a, self.images);
                     if link {
@@ -1147,6 +1277,43 @@ impl Publisher<'_> {
             }
         }
         close_tag("figure", out);
+    }
+
+    /// Works without a script: the browser brings the buttons.
+    fn player(&self, el: &Element, out: &mut String) {
+        let mut attrs = el.attrs.clone();
+        let asset = el.attr("src").and_then(|src| self.images.get(src));
+        if let Some((w, h)) = asset.and_then(|a| a.width.zip(a.height)) {
+            attrs.retain(|(name, _)| !matches!(*name, "width" | "height"));
+            attrs.extend([("width", w.to_string()), ("height", h.to_string())]);
+        }
+        attrs.push(("preload", "metadata".into()));
+        write_tag(el.tag, &attrs, out);
+        out.truncate(out.len() - 1);
+        out.push_str(if el.tag == "video" {
+            " controls playsinline>"
+        } else {
+            " controls>"
+        });
+        for caption in asset.iter().flat_map(|asset| &asset.captions) {
+            let value = |raw: &str| {
+                let mut out = String::new();
+                escape_attr_into(raw, &mut out);
+                out
+            };
+            let attrs = [
+                ("kind", "captions".to_owned()),
+                ("src", value(&caption.src)),
+                ("srclang", value(&caption.language)),
+                ("label", value(&caption.label)),
+            ];
+            write_tag("track", &attrs, out);
+            if caption.default {
+                out.truncate(out.len() - 1);
+                out.push_str(" default>");
+            }
+        }
+        close_tag(el.tag, out);
     }
 
     fn image(&mut self, el: &Element, size: &str, out: &mut String) {
@@ -1190,12 +1357,52 @@ impl Publisher<'_> {
     }
 }
 
-/// Whether a figure is about a picture that was deleted. Then its caption is
-/// about nothing.
+/// Whether `el`, which is directly in a figure, is the link to a file.
+fn file_link(el: &Element) -> bool {
+    el.tag == "a" && matches!(el.children.as_slice(), [Piece::Text(_)])
+}
+
+fn file_of(figure: &Element) -> Option<&Element> {
+    figure.children.iter().find_map(|child| match child {
+        Piece::Element(el) if file_link(el) => Some(el),
+        _ => None,
+    })
+}
+
+/// The name of a file and what it is. A browser shows a PDF and saves the rest,
+/// under that name.
+fn write_file(link: &Element, out: &mut String) {
+    let href = link.attr("href").unwrap_or_default();
+    let kind = linked_file(href)
+        .and_then(|(src, _)| src.rsplit_once('.'))
+        .map_or("", |(_, ext)| ext);
+    let mut attrs = link.attrs.clone();
+    if kind != "pdf" {
+        let mut name = String::new();
+        link.children.iter().for_each(|text| name += &plain(text));
+        let name = name.trim();
+        let mut called = String::new();
+        escape_attr_into(name, &mut called);
+        if !name.to_ascii_lowercase().ends_with(&format!(".{kind}")) {
+            let _ = write!(called, ".{kind}");
+        }
+        attrs.push(("download", called));
+    }
+    write_tag("a", &attrs, out);
+    out.push_str("<span>");
+    write_stored(&link.children, out);
+    let _ = write!(out, "</span> <small>{}</small></a>", kind.to_uppercase());
+}
+
+/// Whether a figure is about a picture or a file that was deleted. Then its
+/// caption is about nothing.
 fn only_gone(figure: &Element, images: &BTreeMap<String, ImageAsset>) -> bool {
     let (mut gone, mut shown) = (false, figure.attr("data-embed").is_some());
     walk(&figure.children, &mut |el| {
-        if el.tag == "img" {
+        if el.tag == "a" {
+            gone |= leads_to_gone(el, images);
+            shown |= file_link(el) && !leads_to_gone(el, images);
+        } else if el.tag == "img" || is_player(el.tag) {
             let src = el.attr("src").unwrap_or_default();
             match images.get(src).is_some_and(|asset| asset.src.is_empty()) {
                 true => gone = true,
@@ -1257,6 +1464,17 @@ impl FeedText<'_> {
         match el.tag {
             "br" | "hr" => write_tag(el.tag, &[], out),
             "img" => self.image(el, out),
+            // A reader that does not play it shows the link.
+            "video" | "audio" => {
+                let src = self.full(el.attr("src").unwrap_or_default());
+                write_tag(el.tag, &[("src", src.clone())], out);
+                out.truncate(out.len() - 1);
+                out.push_str(" controls>");
+                write_tag("a", &[("href", src.clone())], out);
+                out.push_str(&src);
+                out.push_str("</a>");
+                close_tag(el.tag, out);
+            }
             "figure" if only_gone(el, self.images) => {}
             "a" if leads_to_gone(el, self.images) => self.pieces(&el.children, out),
             "a" => {
@@ -1339,7 +1557,12 @@ pub fn rich_text_media(input: &str) -> Vec<TextMedia> {
     };
     if input.contains("/media/") {
         walk(&parse(input), &mut |el| {
-            if let Some((src, id)) = el.attr("src").and_then(|src| Some((src, media_id(src)?))) {
+            let id = if is_player(el.tag) {
+                media_file_id
+            } else {
+                media_id
+            };
+            if let Some((src, id)) = el.attr("src").and_then(|src| Some((src, id(src)?))) {
                 add(src, id, true);
             }
             if let Some((src, id)) = el.attr("href").and_then(linked_file) {
@@ -1410,6 +1633,17 @@ pub fn rich_text_plain(input: &str) -> String {
     let text: String = parse(input).iter().map(plain).collect();
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ")
+}
+
+/// Whether `input` has a film, a recording or a file in a figure of its own.
+pub(crate) fn has_files(input: &str) -> bool {
+    let mut has = false;
+    if input.contains("/media/") {
+        walk(&parse(input), &mut |el| {
+            has |= is_player(el.tag) || el.tag == "figure" && file_of(el).is_some();
+        });
+    }
+    has
 }
 
 /// Whether `input` holds more than one line of formatted text. Only then does
@@ -1536,7 +1770,7 @@ mod tests {
                 "thead" | "tbody" => parent == "table",
                 "tr" => matches!(parent, "thead" | "tbody"),
                 "td" | "th" => parent == "tr",
-                "figcaption" => parent == "figure",
+                "figcaption" | "video" | "audio" => parent == "figure",
                 "table" => !inside("table") && !open.iter().any(|t| is_text_block(t)),
                 "a" => !inside("a"),
                 _ if is_format(name) || matches!(name, "br" | "img") => {
@@ -1641,6 +1875,13 @@ mod tests {
         ]
         .map(String::from)
         .to_vec();
+        parts.extend([
+            format!("<video src=/media/{ID}.mp4 poster=x>"),
+            format!("<audio src=/media/{ID}.mp3 aria-label='\"<b>'>"),
+            format!("<source src=/media/{ID}.webm>"),
+            format!("<a href=/media/{ID}.pdf>"),
+            format!("<a href=/media/{ID}.csv>"),
+        ]);
         parts.push(format!("<img src=/media/{ID}.png alt='\"&gt;<b>' width=9>"));
         for tag in allowlist().elements.keys().chain(allowlist().rename.keys()) {
             // Twice as often as the rest: nesting is where parsers disagree.
@@ -1671,6 +1912,12 @@ mod tests {
             "colspan",
             "rowspan",
             "sizes",
+            "controls",
+            "download",
+            "playsinline",
+            "preload",
+            "small",
+            "span",
         ];
         for (tag, attrs) in &allowlist().elements {
             known.push(tag);
@@ -1768,6 +2015,54 @@ mod tests {
         assert!(html.contains("One  two") && html.contains(&kept), "{html}");
         let feed = for_feed(&text, &images, "https://a.test", "https://a.test/b/");
         assert!(!feed.contains(&src) && !feed.contains("Gone"), "{feed}");
+    }
+
+    #[test]
+    fn films_bring_their_captions_and_files_their_name() {
+        let film = format!("/media/{ID}.mp4");
+        let mut asset = ImageAsset::new(film.clone(), "").with_size(1920, 1080);
+        asset.captions = vec![crate::CaptionAsset {
+            src: format!("/media/{}.vtt", "c".repeat(64)),
+            language: "pt-BR".into(),
+            label: "Português \"BR\"".into(),
+            default: true,
+        }];
+        let gone = format!("/media/{}.pdf", "d".repeat(64));
+        let images = BTreeMap::from([
+            (film.clone(), asset),
+            (gone.clone(), ImageAsset::new("", "")),
+        ]);
+        let text = format!(
+            "<figure><video src=\"{film}\" width=\"9\" height=\"9\"></video></figure>\
+             <figure><a href=\"{gone}\">Old list</a><figcaption>Prices</figcaption></figure>"
+        );
+        assert_eq!(
+            publish(&text, &images),
+            format!(
+                "<figure><video src=\"{film}\" width=\"1920\" height=\"1080\" preload=\"metadata\" controls playsinline>\
+                 <track kind=\"captions\" src=\"/media/{}.vtt\" srclang=\"pt-BR\" label=\"Português &quot;BR&quot;\" default></video></figure>",
+                "c".repeat(64)
+            )
+        );
+        let feed = for_feed(&text, &images, "https://a.test", "https://a.test/b/");
+        let full = format!("https://a.test{film}");
+        assert_eq!(
+            feed,
+            format!("<figure><video src=\"{full}\" controls><a href=\"{full}\">{full}</a></video></figure>")
+        );
+        let used: Vec<_> = rich_text_media(&text)
+            .into_iter()
+            .map(|m| (m.src, m.shown))
+            .collect();
+        assert_eq!(used, [(film.clone(), true), (gone, false)]);
+        let deleted = BTreeMap::from([(film, ImageAsset::new("", ""))]);
+        assert_eq!(
+            publish(&text[..text.find("<figure><a").unwrap()], &deleted),
+            ""
+        );
+        assert!(
+            has_files(&text) && !has_files(&format!("<p><a href=\"/media/{ID}.pdf\">x</a></p>"))
+        );
     }
 
     #[test]

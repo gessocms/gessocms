@@ -211,7 +211,7 @@ async fn a_list_comes_out_as_csv_with_names_for_what_it_points_at() {
     assert_eq!(lines.len(), 205);
     assert_eq!(
         lines[0],
-        "\u{feff}Title,Tags,Rank,Address,Status,First published,Last edited,Created by"
+        "\u{feff}Title,Tags,Rank,Address,Status,Publication date,Last edited,Created by"
     );
     assert!(
         lines[1].starts_with("\"'=1+1, \"\"x\"\"\",,,"),

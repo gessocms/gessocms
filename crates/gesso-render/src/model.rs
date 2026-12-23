@@ -520,7 +520,8 @@ pub struct Style {
     pub mobile: Option<Box<Style>>,
 }
 
-/// An image and its resized variants (see the media issue: 480 / 960 / 1600).
+/// An image and its resized variants (see the media issue: 480 / 960 / 1600),
+/// or another file of the library that rich text shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImageAsset {
     pub src: String,
@@ -532,6 +533,20 @@ pub struct ImageAsset {
     pub height: Option<u32>,
     #[serde(default)]
     pub variants: Vec<ImageVariant>,
+    /// Captions of a video.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub captions: Vec<CaptionAsset>,
+}
+
+/// The captions of a video in one language, as a WebVTT file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptionAsset {
+    pub src: String,
+    pub language: String,
+    pub label: String,
+    /// Shown without being asked for.
+    #[serde(default)]
+    pub default: bool,
 }
 
 impl ImageAsset {
@@ -543,6 +558,7 @@ impl ImageAsset {
             width: None,
             height: None,
             variants: Vec::new(),
+            captions: Vec::new(),
         }
     }
 

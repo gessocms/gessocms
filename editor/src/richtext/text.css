@@ -14,8 +14,9 @@
 /* As published, where one line with a list under it is no paragraph. */
 .rt .rt-text.rt-text :is(li, li > div) > p:has(+ :is(ul, ol)) { margin-bottom: 0; }
 .rt .rt-text.rt-text .rt-figure { position: relative; }
-.rt .rt-text.rt-text .rt-figure[data-size] img { width: 100%; }
-.rt .rt-text.rt-text .rt-media img { max-width: 100%; height: auto; }
+.rt .rt-text.rt-text .rt-figure[data-size] :is(img, video) { width: 100%; }
+.rt .rt-text.rt-text .rt-media :is(img, video) { max-width: 100%; height: auto; }
+.rt .rt-text.rt-text .rt-media :is(video, audio, a) { pointer-events: none; }
 .rt .rt-text.rt-text .rt-figure.is-selected .rt-media { outline: 2px solid var(--focus); outline-offset: 2px; }
 .rt .rt-text.rt-text .rt-figure.is-selected ::selection { background: transparent; }
 .rt .rt-text.rt-text figcaption.is-empty::before { content: attr(data-placeholder); color: var(--muted); opacity: .7; }

@@ -448,6 +448,9 @@ fn write_head(
         out.push_str(&ext_css);
         out.push_str(embed_css);
         out.push_str(rich_css);
+        if used.files {
+            out.extend(richtext::files_stylesheet());
+        }
         if paged {
             out.extend(pager::stylesheet());
         }
@@ -1077,6 +1080,7 @@ pub(crate) fn each_shown<'a>(node: &'a RenderNode, visit: &mut dyn FnMut(Shown<'
 struct Styles {
     rich: bool,
     embeds: bool,
+    files: bool,
 }
 
 impl Styles {
@@ -1086,6 +1090,7 @@ impl Styles {
             Shown::Rich(html) => {
                 used.rich = used.rich || richtext::has_blocks(html);
                 used.embeds = used.embeds || !richtext::rich_text_embeds(html).is_empty();
+                used.files = used.files || richtext::has_files(html);
             }
             Shown::Embed(url) => used.embeds = used.embeds || crate::parse_embed(url).is_some(),
             Shown::Image(_) => {}

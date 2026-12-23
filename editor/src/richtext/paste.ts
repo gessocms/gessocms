@@ -1,5 +1,5 @@
 import { embedOf } from '../canvas/embed';
-import { count, linkOf, mediaId } from './allow';
+import { count, fileKind, linkOf, mediaId } from './allow';
 import { fullLanguage } from './languages';
 import { flattenTable } from './html';
 
@@ -22,7 +22,7 @@ const all = (root: ParentNode, selector: string) => [...root.querySelectorAll<HT
 const is = (node: Node | null | undefined, tag: string): node is HTMLElement =>
   node?.nodeType === 1 && new RegExp(`^(${tag})$`).test((node as Element).localName);
 const isBlock = (node: Node | null) => node?.nodeType === 1 && BLOCK.test((node as Element).localName);
-const isBlank = (node: Node) => !node.textContent?.replace(/[\s\u00a0\u200b\ufeff]/g, '') && !(is(node, 'img') || (node.nodeType === 1 && (node as Element).querySelector('img,hr,input,iframe')));
+const isBlank = (node: Node) => !node.textContent?.replace(/[\s\u00a0\u200b\ufeff]/g, '') && !(is(node, 'img|video|audio') || (node.nodeType === 1 && (node as Element).querySelector('img,hr,input,iframe,video,audio')));
 
 function styleOf(el: Element): Style {
   const out: Style = {};
@@ -279,6 +279,20 @@ function tables(body: HTMLElement) {
   }
 }
 
+/** The path of a file that was copied from this site: still the one in the library. */
+const local = (src: string) => src.replace(/^https?:\/\/[^/]+(?=\/media\/)/, (origin) => (origin === location.origin ? '' : origin));
+
+function files(body: HTMLElement) {
+  for (const el of all(body, 'video[src],audio[src],source[src]')) el.setAttribute('src', local(el.getAttribute('src') ?? ''));
+  // The type of a file is written beside its name on a published page.
+  for (const a of all(body, 'figure a')) {
+    const src = local(a.getAttribute('href') ?? '');
+    if (!fileKind(src.split(/[?#]/)[0])) continue;
+    a.setAttribute('href', src);
+    a.querySelector('span+small')?.remove();
+  }
+}
+
 function pictures(body: HTMLElement, files: PastedImage[], rtf: string) {
   const drawn = rtfImages(rtf);
   for (const img of all(body, 'img')) {
@@ -290,9 +304,8 @@ function pictures(body: HTMLElement, files: PastedImage[], rtf: string) {
       continue;
     }
     // Copied from this site: still the file in the library.
-    const local = src.replace(/^https?:\/\/[^/]+(?=\/media\/)/, (origin) => (origin === location.origin ? '' : origin));
-    if (mediaId(local)) {
-      img.setAttribute('src', local);
+    if (mediaId(local(src))) {
+      img.setAttribute('src', local(src));
       continue;
     }
     const alt = img.getAttribute('alt') ?? '';
@@ -404,6 +417,7 @@ export function cleanHtml(html: string, rtf = ''): { html: string; images: Paste
   if (body.querySelector('.OutlineElement')) wordOnline(body);
   tasks(body, /notionvc/.test(html));
   pictures(body, images, rtf);
+  files(body);
   figures(body);
   tables(body);
   headings(body);

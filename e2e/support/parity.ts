@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
+import { payload, pdf, send, wav, webm } from './samples.ts';
 
 /** Starters that come with the app, and a page that uses every block inside a themed site. */
 export const SITES = ['blank', 'blog', 'changelog', 'journal', 'north-studio', 'portfolio', 'product-launch', 'every block'] as const;
@@ -96,8 +97,11 @@ function differences(published: Drawn[], canvas: Drawn[]): string[] {
 type Json = Record<string, unknown>;
 type Block = { id: string; kind: string; props: Json; style: Record<string, string>; binding?: Json; children: Block[] };
 
+/** Addresses in the media library. */
+type Files = Record<'image' | 'film' | 'sound' | 'paper', string>;
+
 /** Rich text with each kind of block, saved the way the writing editor writes it. */
-const article = (image: string) =>
+const article = ({ image, film, sound, paper }: Files) =>
   [
     '<h2>Heading two</h2><h3>Heading three</h3><h4>Heading four</h4>',
     '<p>Words with <mark>marker</mark>, <code>code</code>, H<sub>2</sub>O, x<sup>2</sup> and ',
@@ -111,10 +115,15 @@ const article = (image: string) =>
     ...['small', 'medium', 'full'].map((size) => `<figure data-size="${size}"><img src="${image}" alt="A photo"><figcaption>As ${size}</figcaption></figure>`),
     `<p>In a line <img src="${image}" alt="" width="120"></p>`,
     '<figure data-embed="https://www.youtube.com/watch?v=dQw4w9WgXcQ"><figcaption>A film</figcaption></figure>',
+    `<figure><video src="${film}" aria-label="Tour" width="320" height="180"></video><figcaption>The tour</figcaption></figure>`,
+    `<figure data-size="full"><video src="${film}" width="320" height="180"></video></figure>`,
+    `<figure><audio src="${sound}" aria-label="Bell"></audio></figure>`,
+    `<figure><a href="${paper}">A price list with a name that is longer than a phone is wide</a><figcaption>For 2026</figcaption></figure>`,
   ].join('');
 
-/** A page that uses every block and most ways of styling one. `image` is an address in the media library. */
-function everything(image: string): Block {
+/** A page that uses every block and most ways of styling one. */
+function everything(files: Files): Block {
+  const { image } = files;
   let n = 0;
   const block = (kind: string, props: Json, style: Record<string, string> = {}, children: Block[] = [], binding?: Json): Block => ({
     id: String(++n).padStart(26, '0'),
@@ -141,7 +150,7 @@ function everything(image: string): Block {
     }),
     block('text', { rich: true, text: '<p>One</p><ul><li>Two</li><li>Three</li></ul><blockquote>Four</blockquote>' }),
     // Everything the writing editor can make.
-    block('text', { rich: true, text: article(image) }, { 'max-width': '680px' }),
+    block('text', { rich: true, text: article(files) }, { 'max-width': '680px' }),
     // Styles that depend on the order of declarations and on the width.
     block('heading', { level: 2, text: 'Order of styles' }, {
       margin: '0', 'margin-top': '32px', padding: '4px 8px', 'padding-left': '40px', border: '1px solid #ccc', 'border-left': '6px solid #d63614',
@@ -178,8 +187,8 @@ function everything(image: string): Block {
 }
 
 /** What an item page can have besides its fields: text of its own, and the other items. */
-function besides(image: string): Block {
-  const own = everything(image);
+function besides(files: Files): Block {
+  const own = everything(files);
   const list = own.children.filter((n) => n.kind === 'collection-list')[0];
   return {
     ...own,
@@ -201,7 +210,7 @@ const SITE_CHROME = {
     { name: 'Colophon', placement: 'footer', node: { id: 'chrome-foot', kind: 'text', props: { text: 'Made in Lisbon' }, style: { 'text-align': 'center' }, children: [] } },
   ],
   links: [{ label: 'Home', href: '/', depth: 0 }, { label: 'About', href: '/about', depth: 0 }],
-  theme: { font: 'serif', ink: '#20304a', paper: '#fdfaf3', spacing: 24 },
+  theme: { font: 'serif', ink: '#20304a', paper: '#fdfaf3', accent: '#7a2e5d', spacing: 24 },
 };
 
 const POSTS = ['Alpha', 'Beta', 'Gamma'].map((title) => ({
@@ -250,6 +259,16 @@ export function upload(page: Page): Promise<{ id: string; src: string }> {
   });
 }
 
+async function filesOf(page: Page, image: string): Promise<Files> {
+  const put = async (name: string, type: string, data: string | Buffer) => (await send(page, payload(name, type, data))).src;
+  return {
+    image,
+    film: await put('Tour.webm', 'video/webm', await webm(page)),
+    sound: await put('Bell.wav', 'audio/wav', wav()),
+    paper: await put('Prices.pdf', 'application/pdf', pdf('Prices')),
+  };
+}
+
 /** First-run setup, then a site made from a starter. */
 async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void> {
   const every = name === 'every block';
@@ -278,7 +297,7 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
     keep: true,
     patch: [
       ...root.children.map(({ id }) => ({ op: 'remove', id })),
-      { op: 'insert', parent: root.id, index: 0, node: everything(photo.src) },
+      { op: 'insert', parent: root.id, index: 0, node: everything(await filesOf(page, photo.src)) },
     ],
   });
   const look = await call(page, 'GET', `${site}/appearance`);
@@ -458,7 +477,7 @@ export function compareTemplate(browser: Browser, bin: string): Promise<Found> {
     const photo = await upload(editor);
     await call(editor, 'POST', `${here}/pages/${template.id}/changes`, {
       keep: true,
-      patch: [{ op: 'insert', parent: template.root.id, index: template.root.children.length, node: besides(photo.src) }],
+      patch: [{ op: 'insert', parent: template.root.id, index: template.root.children.length, node: besides(await filesOf(editor, photo.src)) }],
     });
     // The menu leaves out what is not published.
     for (const page of pages) await publishAndVisit(site, page);

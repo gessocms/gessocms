@@ -93,6 +93,7 @@ export function Threads({
   const [caret, setCaret] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
   const typed = mentionAt(draft, caret);
+  const [marked, mark] = useState(0);
   const suggested = typed ? matching(names, typed.query) : [];
   const active = threads?.find((thread) => thread.id === activeId);
   const visible = threads?.filter(
@@ -143,6 +144,19 @@ export function Threads({
       field.current?.focus();
       field.current?.setSelectionRange(next.caret, next.caret);
     });
+  }
+
+  /** Whether the open list of people took the key. */
+  function chooses(event: KeyboardEvent): boolean {
+    const { key } = event;
+    if (!suggested.length || event.isComposing || event.shiftKey) return false;
+    // Nothing is being named at the start of the text.
+    if (key === 'Escape') setCaret(0);
+    else if (key === 'ArrowDown') mark((marked + 1) % suggested.length);
+    else if (key === 'ArrowUp') mark((marked || suggested.length) - 1);
+    else if (key === 'Enter' || key === 'Tab') mention(suggested[marked]);
+    else return false;
+    return true;
   }
 
   function back() {
@@ -355,18 +369,36 @@ export function Threads({
               disabled={busy}
               rows={3}
               ref={field}
+              aria-autocomplete="list"
+              aria-controls={suggested.length ? 'mentions' : undefined}
+              aria-activedescendant={suggested.length ? `mention-${marked}` : undefined}
               onInput={(event) => {
                 setDraft(event.currentTarget.value);
                 setCaret(event.currentTarget.selectionStart);
+                mark(0);
               }}
-              onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
+              onKeyDown={(event) => {
+                if (!chooses(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
+              }}
+              onKeyUp={(event) => event.key === 'Escape' || setCaret(event.currentTarget.selectionStart)}
               onClick={(event) => setCaret(event.currentTarget.selectionStart)}
             />
           </label>
           {suggested.length > 0 && (
-            <div class="comment-people" role="group" aria-label="Mention somebody">
-              {suggested.map((name) => (
-                <button type="button" class="comments-secondary" key={name} onClick={() => mention(name)}>
+            <div class="comment-people" id="mentions" role="listbox" aria-label="Mention somebody">
+              {suggested.map((name, i) => (
+                <button
+                  type="button"
+                  class="comments-secondary"
+                  key={name}
+                  id={`mention-${i}`}
+                  role="option"
+                  aria-selected={i === marked}
+                  tabIndex={-1}
+                  onClick={() => mention(name)}
+                >
                   @{name}
                 </button>
               ))}

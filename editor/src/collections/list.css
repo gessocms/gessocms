@@ -4,6 +4,7 @@
 .collections .list-search input { width: 100%; min-height: 36px; padding: 6px 10px 6px 34px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); font: inherit; font-size: var(--text-body); }
 .filter-chips { display: contents; }
 .collections .list-hint { margin: 0 0 var(--space-3); font-size: var(--text-ui); }
+.list-hint svg { vertical-align: -3px; }
 .list-wait { padding: var(--space-6) 0; }
 .list-empty { padding: clamp(32px, 9vh, 88px) var(--space-4); border: 1px dashed #cfcfd6; border-radius: var(--radius-panel); text-align: center; }
 .collections .list-empty h2 { margin: 0 0 var(--space-2); }

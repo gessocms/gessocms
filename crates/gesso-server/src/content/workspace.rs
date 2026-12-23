@@ -289,7 +289,7 @@ async fn write_csv(
     let own = [
         "Address",
         "Status",
-        "First published",
+        "Publication date",
         "Last edited",
         "Created by",
     ];

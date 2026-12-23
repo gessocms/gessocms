@@ -1,8 +1,9 @@
+import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { loadMediaPicker } from '../media/load';
 import { createHttpContent, type PageRow } from '../panels/content/api';
 import { Button, Dialog, Input } from '../ui/controls';
-import { ItemLinks } from './ItemLinks';
+import { useFound, type Target } from './links';
 import './linkPicker.css';
 
 type Library = typeof import('../media/MediaPicker').MediaPicker;
@@ -67,32 +68,64 @@ export function LinkPicker({ onPick, onClose, onType }: {
       live = false;
     };
   }, [attempt]);
+  const q = query.trim();
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = pages.filter((p) => words.every((w) => `${p.title} /${p.slug}`.toLowerCase().includes(w)));
+  const hits = pages
+    .filter((p) => words.every((w) => `${p.title} /${p.slug}`.toLowerCase().includes(w)))
+    .map(({ id, title, slug }): Target => ({
+      id, href: `/${slug}`, label: title || `/${slug}`, title: (title || 'Untitled page') + (slug ? '' : ' (home page)'), note: `/${slug}`,
+    }));
+  const found = useFound(q);
+  const groups = [['', hits], ['Items', found?.items ?? []], ['Files', found?.files ?? []]] as const;
+  const pick = ({ href, label }: Target) => onPick({ href, label });
+  /** What Enter takes, once everything has answered for the words that are there now. */
+  const settled = found?.q === q && state !== 'loading';
+  const first = q && (settled || hits.length) ? groups.find(([, list]) => list.length)?.[1][0] : undefined;
+  const [eager, hurry] = useState(false);
+  useEffect(() => {
+    if (!eager || !(first || settled)) return;
+    hurry(false);
+    if (first) pick(first);
+  }, [eager, first, settled]);
   if (Files) return <Files onChoose={(file) => onPick({ href: file.src, label: file.name })} onClose={() => setFiles(null)} />;
   return (
     <Dialog title="Link to a page, an item or a file" class="rt-picker" onDismiss={onClose}>
       <div onKeyDown={(e) => step(e, e.currentTarget)}>
-        <Input ref={input} type="search" aria-label="Search pages and items" placeholder="Search pages and items" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+        <Input ref={input} type="search" aria-label="Search pages, items and files" placeholder="Search pages, items and files" value={query}
+          onInput={(e) => {
+            setQuery(e.currentTarget.value);
+            hurry(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            if (q) hurry(true);
+          }} />
         <div class="rt-found">
-          <ul>
-            {hits.map((p) => (
-              <li key={p.id}>
-                <button type="button" onClick={() => onPick({ href: `/${p.slug}`, label: p.title || `/${p.slug}` })}>
-                  <span>{p.title || 'Untitled page'}{!p.slug && ' (home page)'}</span>
-                  <small>/{p.slug}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
+          {groups.map(([name, list]) => list.length > 0 && (
+            <Fragment key={name}>
+              {name && <p id={`link-${name}`}>{name}</p>}
+              <ul aria-labelledby={name ? `link-${name}` : undefined} aria-label={name ? undefined : 'Pages'}>
+                {list.map((target) => (
+                  <li key={target.id}>
+                    <button type="button" class={target === first ? 'is-first' : undefined} onClick={() => pick(target)}>
+                      <span>{target.title}</span>
+                      <small>{target.note}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Fragment>
+          ))}
           {state === 'loading' && <p role="status">Loading pages…</p>}
           {state === 'failed' && (
             <p role="alert">
               The pages could not be loaded. <Button onClick={() => retry(attempt + 1)}>Try again</Button>
             </p>
           )}
-          {state === 'ready' && !hits.length && <p role="status">{pages.length ? `No page matches “${query.trim()}”.` : 'This site has no pages yet.'}</p>}
-          <ItemLinks query={query.trim()} onPick={onPick} />
+          {found && !found.items && <p role="alert">The items of your collections could not be searched.</p>}
+          {found && !found.files && <p role="alert">The library could not be searched.</p>}
+          {state === 'ready' && settled && !groups.some(([, list]) => list.length) && <p role="status">{q ? `Nothing matches “${q}”.` : 'This site has no pages yet.'}</p>}
         </div>
       </div>
       {error && <p role="alert">{error}</p>}

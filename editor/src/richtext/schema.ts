@@ -1,6 +1,6 @@
 import { Schema, type Attrs, type DOMOutputSpec, type MarkSpec, type Node, type NodeSpec } from 'prosemirror-model';
 import { tableNodes } from 'prosemirror-tables';
-import { count, embedUrl, languageOf, linkOf, mediaId, relOf, SIZES } from './allow';
+import { count, embedUrl, fileKind, languageOf, linkOf, mediaId, relOf, SIZES } from './allow';
 
 /**
  * The document the editor works on. `toDOM` writes the stored form of every
@@ -140,6 +140,35 @@ const nodes: Record<string, NodeSpec> = {
       return ['figure', { 'data-size': attrs.size }, attrs.href ? ['a', linkDom(attrs), img] : img, ['figcaption', 0]];
     },
   },
+  // A film or a recording, which plays where it stands, or a file to open. `name` is what
+  // a player is called, and what is written on the link to a file.
+  file: {
+    attrs: {
+      kind: { default: 'file' },
+      src: { default: '' },
+      name: { default: '' },
+      width: { default: null },
+      height: { default: null },
+      size: { default: null },
+      upload: { default: null },
+    },
+    content: 'inline*',
+    group: 'block flow',
+    isolating: true,
+    draggable: true,
+    parseDOM: [
+      { tag: 'figure', priority: 55, contentElement: caption, getAttrs: (el) => fileAttrs(el, el.querySelector('video,audio') ?? onlyLink(el)) },
+      { tag: 'video', contentElement: caption, getAttrs: (el) => fileAttrs(null, el) },
+      { tag: 'audio', contentElement: caption, getAttrs: (el) => fileAttrs(null, el) },
+    ],
+    toDOM: ({ attrs }) => {
+      const { kind, src, name, width, height, size, upload } = attrs;
+      const shown: DOMOutputSpec = kind === 'file'
+        ? ['a', { href: src || null, 'data-upload': upload }, name || 'File']
+        : [kind, { src: src || null, 'data-upload': upload, 'aria-label': name || null, width, height }];
+      return ['figure', { 'data-size': size }, shown, ['figcaption', 0]];
+    },
+  },
   embed: {
     attrs: { url: {}, size: { default: null } },
     content: 'inline*',
@@ -190,6 +219,33 @@ function figureAttrs(figure: HTMLElement | null, img: HTMLElement | null) {
   const image = imageAttrs(img) ?? { src: /^https?:/i.test(src) ? src : '', alt: attr(img, 'alt') ?? '', upload };
   if (!image.src && !upload) return false;
   return { ...image, size: figure && sizeOf(figure), ...linkAttrs(img.closest('a')) };
+}
+
+/** The link to a file that a figure is about, when nothing else is in it. */
+function onlyLink(figure: HTMLElement): HTMLElement | null {
+  const link = figure.querySelector<HTMLElement>('a');
+  const rest = figure.cloneNode(true) as HTMLElement;
+  rest.querySelector('figcaption')?.remove();
+  const words = (el: Element | null) => el?.textContent?.trim();
+  return link && !rest.querySelector('img') && words(rest) && words(rest) === words(rest.querySelector('a')) ? link : null;
+}
+
+function fileAttrs(figure: HTMLElement | null, el: HTMLElement | null) {
+  if (!el) return false;
+  const upload = attr(el, 'data-upload');
+  const size = figure && sizeOf(figure);
+  if (el.localName === 'a') {
+    const src = attr(el, 'href')?.trim() ?? '';
+    if (!upload && !fileKind(src.split(/[?#]/)[0])) return false;
+    return { kind: 'file', src, name: el.textContent?.replace(/\s+/g, ' ').trim(), size, upload };
+  }
+  const kind = el.localName;
+  const all = [el, ...el.querySelectorAll('source')].map((s) => s.getAttribute('src')?.trim() ?? '');
+  // On another site it cannot play here, but whoever pasted it hears why.
+  const src = all.find((s) => fileKind(s) === kind) ?? all.find((s) => /^https?:/i.test(s)) ?? '';
+  if (!src && !upload) return false;
+  const side = (name: string) => (kind === 'video' ? count(attr(el, name), 20_000) : null);
+  return { kind, src, name: attr(el, 'aria-label') ?? '', width: side('width'), height: side('height'), size, upload };
 }
 
 /** Where a figure keeps its caption. Without one there is nothing to read. */

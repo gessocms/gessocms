@@ -289,7 +289,7 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 | `PATCH`/`DELETE` | `/views/{id}` | Your own views, or shared ones with `manageSchema`. |
 | `GET`/`POST` | `/collections/{id}/items` | GET whole items, query `status`, `after`, `limit` (default 50, max 200). A page of very long items ends sooner: go on with `next_after`. POST `{ "slug"?, "status"?, "data", "seo"? }`, default status `draft`. Without `slug` the address is made from the title. An `id` (a ULID) of your own makes it safe to send twice: the second answer is **200** with `"repeated": true`. |
 | `PUT` | `/collections/{id}/items/order` | `{ "ids", "after"? }`. The order by hand. **204** |
-| `POST` | `/collections/{id}/items/bulk` | `{ "action", "ids", "set"?, "unset"?, "detach"? }`, up to 200 ids. `action`: `set`, `publish`, `unpublish`, `trash`, `restore`, `delete`. `{ "done", "failed", "results": [{ "id", "ok", "error"? }] }` |
+| `POST` | `/collections/{id}/items/bulk` | `{ "action", "ids", "set"?, "unset"?, "add"?, "remove"?, "detach"? }`, up to 200 ids. `set` gives a field a value and `unset` empties it. `add` and `remove` change a field that holds several values, `{ "tags": ["…"] }`, and leave its other values alone. `action`: `set`, `publish`, `unpublish`, `trash`, `restore`, `delete`. `{ "done", "failed", "results": [{ "id", "ok", "error"? }] }` |
 | `GET` | `/sites/{site}/find` | Items of every collection by title, `?q=`, `limit`. Each has `path`, the address on the site, or `null`. Without `q` the last edited ones. |
 | `GET` | `/sites/{site}/items` | To choose a reference: `{ "items": [{ "id", "collectionId", "title", "slug", "state" }], "next" }`. Query `collection`, `q`, `after`, `limit`, or `ids`. |
 | `GET`/`PATCH` | `/items/{id}` | See below. |
@@ -357,9 +357,13 @@ A `richtext` value is HTML. The server cleans it when it is written and answers 
 | `pre` with `code` | `class="language-…"` |
 | `figure` `figcaption` | `data-size`: `small`, `medium` or `full`. `data-embed`: the address of a video, map or calendar that the Embed block accepts |
 | `img` | `src` (`/media/…` only), `alt`, `width`, `height` |
+| `video` | In a `figure`. `src` (`/media/….mp4` or `.webm`), `aria-label`: its name, `width`, `height` |
+| `audio` | In a `figure`. `src` (`/media/….mp3`, `.m4a`, `.ogg` or `.wav`), `aria-label` |
 | `table` `thead` `tbody` `tr` `th` `td` | `th`, `td`: `colspan`, `rowspan` |
 
-`h1` becomes `h2`. Other elements are removed and their text is kept, except where the text is not content (`script`, `style`, `svg` and the like). Pictures from other addresses are removed: upload them to `/media` first.
+`h1` becomes `h2`. Other elements are removed and their text is kept, except where the text is not content (`script`, `style`, `svg` and the like). Pictures, videos and audio from other addresses are removed: upload them to `/media` first.
+
+A `figure` with only a link to a `/media/…` file, and a caption if you like, is shown as a file with its name and format: `<figure><a href="/media/….pdf">Price list</a></figure>`. Published players also have controls and the captions of the video; leave both out when you write.
 
 ### Media
 

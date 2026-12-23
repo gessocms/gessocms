@@ -12,7 +12,7 @@ import { keys, typing } from './rules';
 import { schema } from './schema';
 import { slashMenu, type Block } from './slash';
 import type { Uploads } from './uploads';
-import { nodeViews } from './views';
+import { isFigure, nodeViews } from './views';
 
 const held = new PluginKey<boolean>('held');
 
@@ -101,7 +101,7 @@ export function createView(options: ViewOptions): EditorView {
       // The caption is the only text in there, so a click would go to it.
       handleClickOn(view, _pos, node, at, event) {
         const on = event.target instanceof Element && event.target.closest('.rt-media, button');
-        if (!on || !on.matches('.rt-media') || !['figure', 'embed'].includes(node.type.name)) return false;
+        if (!on || !on.matches('.rt-media') || !isFigure(node)) return false;
         view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)));
         return true;
       },

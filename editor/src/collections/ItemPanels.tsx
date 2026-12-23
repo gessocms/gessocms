@@ -4,7 +4,6 @@ import { PagePreview } from '../canvas/PagePreview';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
 import { withApproval } from '../pages/approvals';
 import { Schedule } from '../pages/Schedule';
-import { Threads } from '../pages/Threads';
 import { can } from '../state/role';
 import type { Node } from '../state/types';
 import { Button, Dialog, Input } from '../ui/controls';
@@ -359,10 +358,19 @@ function History({ item, close }: PanelProps) {
   );
 }
 
+async function loadThreads(): Promise<typeof import('../pages/Threads').Threads> {
+  const url = './comments.js';
+  const mod: typeof import('../pages/Comments') = import.meta.env.DEV ? await import('../pages/Comments') : await import(/* @vite-ignore */ url);
+  return mod.Threads;
+}
+
 function ItemComments({ item, thread, field, reveal, close }: PanelProps) {
   const { fields } = item.collection;
   const known = (key: string) => key.startsWith('$') || fields.some((f) => f.key === key);
   const label = (key: string) => (known(key) ? propName(fields, key) : undefined);
+  const { value: Threads, error, reload } = useLoaded(loadThreads, []);
+  if (error) return <Dialog title="Comments" onDismiss={close}><LoadError retry={reload}>Couldn’t open the comments.</LoadError></Dialog>;
+  if (!Threads) return null;
   return (
     <Threads
       initialThread={thread}

@@ -527,9 +527,9 @@ mod tests {
         let (out, notes) = run(r#"[audio mp3="/a.mp3"][/audio]"#);
         assert_eq!(
             out,
-            r#"<p><a href="https://o.example/a.mp3">/a.mp3</a></p>"#
+            r#"<figure><audio src="https://o.example/a.mp3" aria-label="a"></audio></figure>"#
         );
-        assert_eq!(notes[0].kind, NoteKind::Embed);
+        assert!(notes.is_empty(), "{notes:?}");
     }
 
     #[test]

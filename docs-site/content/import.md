@@ -32,7 +32,7 @@ Files can have up to 512 MB. **Leave the old site online until the import is don
 - **Layouts.** For new collections, Gesso makes the page of an entry, and a page that lists the posts, so that the blog is there at once. Design them afterwards like any page.
 - **Pages** become pages.
 - **Addresses in use.** An address your site uses already is not taken away. Import those entries under a free address, or leave them out. Only a draft of yours that was never public makes room.
-- **Pictures and files** go into the media library with their alt text. Only the hosts you tick are asked.
+- **Pictures and files** go into the media library with their alt text. Only the hosts you tick are asked. Videos and audio files that the old site played itself play in the text again, and files it offered for download stay links to the file. A video that no browser plays becomes a link too.
 - **Writers** keep their names. Choose the account of somebody who works here, and the entries belong to them.
 - **Old addresses** such as `/2024/03/my-post/` lead to the new page. Some cannot, such as `/?p=12`: the plan lists them, so that a server in front of the site can redirect them.
 - **What does not come along** lists shortcodes, blocks, settings of plugins and themes and comments, with the posts they are in. Other menus of the old site are listed with their new addresses, in case you want to build them under **Navigation**.

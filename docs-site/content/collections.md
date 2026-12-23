@@ -108,9 +108,9 @@ A list stays quick with ten thousand items. Rows load as you scroll.
 
 Search, filters and order are part of the address of the list, so you can send it to a colleague or keep a bookmark.
 
-**Change many at once.** Tick rows, or the box at the top for all that match. Then publish, unpublish, change one field, or move them to the trash. Items that cannot be changed are named with the reason, and the others go ahead. Before a field is changed, each item keeps a version called *Before a bulk change*.
+**Change many at once.** Tick rows, or the box at the top for all that match. Then publish, unpublish, change one field, or move them to the trash. Items that cannot be changed are named with the reason, and the others go ahead. Before a field is changed, each item keeps a version called *Before a bulk change*. For a field with several values, such as tags, choose whether to **Add** to what each item has, **Remove** from it, or **Replace** all of it.
 
-**Order by hand.** Choose **Show the order by hand** in the **⋯** menu, then drag rows. Lists on your pages can use this order.
+**Order by hand.** Choose **Show the order by hand** in the **⋯** menu, then drag a row by the dots at its end. Lists on your pages can use this order.
 
 **Export.** The **⋯** menu saves the list as a CSV file with every field. References are written by title, files by name.
 

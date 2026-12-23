@@ -1,16 +1,19 @@
 import { Plugin, PluginKey, type EditorState } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
-import { mediaId } from './allow';
+import { fileKind, mediaId } from './allow';
+import { shownAs } from './commands';
 
-/** What the media library says about a picture. */
-export type Picture = { src: string; alt: string; width: number | null; height: number | null };
+/** What the media library says about a file. `name` is what the file is called there. */
+export type Picture = { src: string; alt: string; name?: string; width: number | null; height: number | null };
+
+export const isImage = (file: File) => /^image\//.test(file.type);
 
 export type Job = { file: File; state: 'busy' | 'failed' | 'done'; error: string; picture: Picture | null };
 
 const key = new PluginKey('uploads');
 
 /**
- * Pictures on their way to the library. A figure holds the place of each one
+ * Files on their way to the library. A figure holds the place of each one
  * and names its job, so it can be moved, given a caption, removed and restored
  * by undo while the file is still going up.
  */
@@ -56,7 +59,7 @@ export class Uploads {
     const job = this.jobs.get(id) as Job;
     this.send(job.file)
       .then((picture) => {
-        if (!mediaId(picture.src)) throw new Error('The server did not accept this image.');
+        if (!(isImage(job.file) ? mediaId : fileKind)(picture.src)) throw new Error('The server did not accept this file.');
         job.picture = picture;
         job.state = 'done';
       })
@@ -82,7 +85,7 @@ export class Uploads {
         return {};
       },
       props: {
-        // How far a picture is, is not in the document. The mark makes its card draw itself again.
+        // How far a file is, is not in the document. The mark makes its card draw itself again.
         decorations: (state) => {
           const marks: Decoration[] = [];
           state.doc.descendants((node, pos) => {
@@ -100,9 +103,9 @@ export class Uploads {
         state.doc.descendants((node, pos) => {
           const picture = this.get(node.attrs.upload)?.picture;
           if (picture) {
-            const { src, width, height, alt } = picture;
-            for (const [name, value] of Object.entries({ src, width, height, alt: node.attrs.alt || alt, upload: null })) {
-              tr.setNodeAttribute(pos, name, value);
+            // Words that were written meanwhile stay.
+            for (const [name, value] of Object.entries({ ...shownAs(picture), upload: null })) {
+              tr.setNodeAttribute(pos, name, (/^(alt|name)$/.test(name) && node.attrs[name]) || value);
             }
           }
           return !node.isTextblock;
