@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { openHostileFiles, useFiles } from '../support/files.ts';
+import { filesInText, openHostileFiles, useFiles } from '../support/files.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -24,6 +24,19 @@ test('files are uploaded, played, captioned and linked from a published page', {
   expect(steps.captions).toEqual(['English', 'showing', 'Welcome to the workshop']);
   expect(steps.sound).toBe(0.5);
   expect(steps.visitor).toEqual([206, '%PDF-', 'application/pdf', 'inline; filename="Menu.pdf"']);
+});
+
+test('a video, a recording and a file go into a text from the menu, by drop and by paste, and work without JavaScript', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await filesInText(browser(), BIN)).toEqual({
+    saved:
+      '<figure><video src="/media/….webm" aria-label="Tour" width="320" height="180"></video></figure>' +
+      '<figure><audio src="/media/….wav" aria-label="Bell"></audio></figure><figure><a href="/media/….pdf">Price list</a></figure><p>For 2026</p>',
+    film: [320, true],
+    name: 'Bell',
+    file: 'Price list\nPDF',
+    wide: 390,
+  });
 });
 
 test('no uploaded file runs a script on the site or in the editor', { timeout: 180_000 }, async ({ app }) => {
