@@ -1200,6 +1200,60 @@ async fn drafts_go_online_later_with_their_dates() {
     same_as_a_full_build(&app).await;
 }
 
+/// The button of the report is not the only way to publish what came in.
+#[tokio::test]
+async fn an_entry_keeps_its_old_date_however_it_is_published() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| c["publish"] = json!("drafts")).await;
+    go(&app, &owner, &id).await;
+    let posts: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT i.id, i.slug, i.collection_id, json_extract(i.seo_json, '$.published_at')
+         FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.slug = 'posts'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let of = |slug: &str| posts.iter().find(|p| p.1 == slug).unwrap();
+    let old_day = "2024-03-01T09:30:00Z";
+    assert_eq!(of("choosing-oak").3.as_deref(), Some(old_day));
+    // A draft never had a day of its own, and what is planned has none yet.
+    let draft = "SELECT count(*) FROM items i JOIN import_entries e ON e.target_id = i.id
+                 WHERE e.step = 'item' AND e.memo IS NULL AND i.seo_json LIKE '%published_at%'
+                   AND i.slug NOT IN ('for-members', 'prices')";
+    assert_eq!(count(&app, draft).await, 0);
+    assert_eq!(of("summer-hours").3, None);
+
+    let first = async |id: &str| -> Option<i64> {
+        sqlx::query_scalar("SELECT first_published_at FROM items WHERE id = ?")
+            .bind(id)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap()
+    };
+    let want = |slug: &str| gesso_core::content::value::ms_from_utc(of(slug).3.as_deref()?);
+    let (one, publish) = (of("choosing-oak"), json!({}));
+    let path = format!("/items/{}/publish", one.0);
+    owner.post(&path, publish.clone()).await.expect(200);
+    assert_eq!(first(&one.0).await, want("choosing-oak"));
+    // Also once it was taken off the site.
+    let off = format!("/items/{}/unpublish", one.0);
+    owner.post(&off, json!({})).await.expect(200);
+    owner.post(&path, publish).await.expect(200);
+    assert_eq!(first(&one.0).await, want("choosing-oak"));
+
+    let dated: Vec<_> = posts.iter().filter(|p| p.3.is_some()).collect();
+    let ids: Vec<&String> = dated.iter().map(|p| &p.0).collect();
+    let all = json!({ "action": "publish", "ids": ids });
+    let bulk = format!("/collections/{}/items/bulk", one.2);
+    owner.post(&bulk, all).await.expect(200);
+    assert!(dated.len() > 3);
+    for post in dated {
+        assert_eq!(first(&post.0).await, want(&post.1), "{}", post.1);
+    }
+}
+
 /// People who read the old site in a feed reader go on reading.
 #[tokio::test]
 async fn the_old_feed_leads_to_the_new_one() {

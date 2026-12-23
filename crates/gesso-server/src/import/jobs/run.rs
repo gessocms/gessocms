@@ -26,7 +26,7 @@ use gesso_core::content::address::Source;
 use gesso_core::content::value::utc_from_ms;
 use gesso_core::content::{
     new_id, Choice, Collection, Field, FieldOptions, FieldType, Item, ItemStatus, Node, Page,
-    Settings, Site, SortKey, Target, ValidationError,
+    Settings, Site, SortKey, Target, ValidationError, PUBLISHED_AT,
 };
 use gesso_db::collections::{MAX_PER_COLLECTION, MAX_PER_SITE};
 use gesso_db::imports::{self, Entry, Job, Live, Outcome, State, Step};
@@ -844,6 +844,12 @@ impl<'a> Run<'a> {
         let (dates, mut slug) = (&source.dates, slug.to_owned());
         let creator = person.unwrap_or(&self.user);
         let id = e.target_id.clone().unwrap_or_else(new_id);
+        // It keeps this day whoever publishes it, and whenever.
+        if let Some(day) = first_day(dates, is_public(e)).filter(|day| *day <= gesso_db::now_ms()) {
+            draft
+                .seo
+                .insert(PUBLISHED_AT.into(), utc_from_ms(day).into());
+        }
         // Each round leaves something out or takes another address.
         for _ in 0..8 {
             let item = Item {
@@ -1311,8 +1317,7 @@ impl<'a> Run<'a> {
                     };
                     self.schedule(&mut part, &target, day).await
                 } else if e.step == Step::Item {
-                    let first = of.scheduled.or(of.published).or(of.created);
-                    let first = first.unwrap_or(now).min(now);
+                    let first = first_day(&of, is_public(&e)).unwrap_or(now).min(now);
                     let changed = of.updated.unwrap_or(first).min(now);
                     published::publish_item_since(&mut part, &id, first, changed).await
                 } else {
@@ -1612,6 +1617,18 @@ pub(super) async fn close(state: &AppState, job: &str) {
 /// A date of the old site, which cannot be later than now. 0 stands for now.
 fn past(ms: Option<i64>) -> i64 {
     ms.unwrap_or(0).clamp(0, gesso_db::now_ms())
+}
+
+/// Whether it was public at the old site, or was going to be.
+fn is_public(e: &Entry) -> bool {
+    e.memo.as_deref() == Some(imports::PUBLIC)
+}
+
+/// The day an entry went online at the old site. What never did has only the
+/// day somebody wrote down for it, and not the one it was made on.
+fn first_day(dates: &Dates, was_public: bool) -> Option<i64> {
+    let made = dates.created.filter(|_| was_public);
+    dates.scheduled.or(dates.published).or(made)
 }
 
 /// The items of an export by their collection and slug.
