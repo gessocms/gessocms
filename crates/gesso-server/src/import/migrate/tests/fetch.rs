@@ -409,6 +409,35 @@ async fn only_failures_that_may_pass_are_tried_again() {
     assert_eq!(asked("/no.png"), 1);
 }
 
+/// A host that is down costs the wait of one file, and not of each.
+#[tokio::test]
+async fn a_host_that_never_answers_is_given_up() {
+    let old = Old::start(|request, _| match request.contains("cdn.example") {
+        true => reply("200 OK", "", &png(700)),
+        false => Reply {
+            bytes: Vec::new(),
+            hang: true,
+        },
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let options = FetchOptions {
+        retries: 2,
+        concurrency: 1,
+        idle: Duration::from_millis(40),
+        ..options()
+    };
+    let mut urls: Vec<String> = (0..6)
+        .map(|i| old.url("old.example", &format!("/{i}.png")))
+        .collect();
+    urls.push(old.url("cdn.example", "/a.png"));
+    let results = run(&urls, dir.path(), options).await;
+    assert!(results[..6].iter().all(|r| *r == Err(FetchError::Timeout)));
+    assert!(results[6].is_ok());
+    // Three for the first, and one for each after it.
+    assert_eq!(old.count(), 3 + 5 + 1);
+}
+
 #[tokio::test]
 async fn size_and_type_are_checked_while_it_streams() {
     let old = Old::start(|request, _| {

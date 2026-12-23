@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Choices, Job, Outcome, Plan, Progress, Step } from './api';
 import {
-  fieldTargetOf, linkTo, listOf, listPages, nameOf, oldAddress, overall, results, stateOf, staysBehind, targetOf, toggled, withCollection,
-  withField,
+  fieldTargetOf, found, linkTo, listOf, listPages, nameOf, oldAddress, overall, results, stateOf, staysBehind, targetOf, toggled, withCollection,
+  withField, withKind,
 } from './logic';
 
 const step = (name: Step, part: Partial<Record<Outcome, number>>, live: { to_publish?: number; published?: number } = {}): Progress => {
@@ -13,6 +13,7 @@ const job = (state: Job['state'], progress: Progress[]) => ({ state, progress })
 const choices: Choices = {
   collections: {}, fields: { posts: { body: 'skip' } }, on_conflict: 'rename', pages: true, redirects: true, layouts: true,
   start_page: false, known: 'skip', menu: true, schedule: true, publish: 'as_before', skip_hosts: [], people: {},
+  kinds: {}, names: {}, public: [],
 };
 
 describe('how far an import is', () => {
@@ -84,6 +85,12 @@ describe('what a plan says in words', () => {
     ]);
   });
 
+  it('counts what is in a file', () => {
+    const of = (name: string, kind: string, total: number) => ({ name, kind, counts: { total } });
+    const collections = [of('Posts', 'posts', 7), of('Simple', 'other', 3), of('Tags', 'terms', 1)];
+    expect(found({ ...plan, collections, pages: { counts: { total: 1 } } } as unknown as Plan)).toBe('7 posts, 3 entries in Simple, 1 entry in tags and 1 page');
+  });
+
   it('names only the lists that are made', () => {
     const collections = [{ source: 'posts', name: 'Posts' }, { source: 'events', name: 'Events' }, { source: 'tags', name: 'Tags' }];
     const lists = [
@@ -123,6 +130,13 @@ describe('choices', () => {
   it('keeps the other fields when one changes', () => {
     expect(withField(choices, 'posts', 'title', 'to:name').fields).toEqual({ posts: { body: 'skip', title: { existing: 'name' } } });
     expect(withField(choices, 'tags', 'title', 'new').fields).toEqual({ posts: { body: 'skip' }, tags: { title: 'new' } });
+  });
+
+  it('gives an entry one day of publication', () => {
+    const once = withField(choices, 'posts', 'day', 'published');
+    expect(withField(once, 'posts', 'made', 'published').fields).toEqual({ posts: { body: 'skip', made: 'published' } });
+    expect(fieldTargetOf({ target: 'published' } as Parameters<typeof fieldTargetOf>[0])).toBe('published');
+    expect(withKind(withKind(choices, 'posts', 'price', 'number'), 'posts', 'on', 'bool').kinds).toEqual({ posts: { price: 'number', on: 'bool' } });
   });
 
   it('shows in the menus what the server planned', () => {

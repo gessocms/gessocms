@@ -33,6 +33,7 @@ fn webflow_collections_refer_to_each_other() {
             "body: RichText",
             "excerpt: LongText",
             "image: Image",
+            "published_on: DateTime",
             "thumbnail_image: Image",
             "featured: Bool",
             "color: Color",
@@ -117,13 +118,10 @@ fn a_spreadsheet_gets_typed_fields() {
         "https://oak.example/img/bowl.jpg"
     );
     assert!(products.items.iter().all(|i| i.status == Status::Draft));
+    assert!(products.is_silent, "nothing says that they were public");
     assert_eq!(
         note_lines(&b),
-        [
-            "Field/Checked ×3",
-            "Visibility/draft ×4",
-            "Media/not a picture ×1"
-        ]
+        ["Field/Checked ×3", "Media/not a picture ×1"]
     );
 }
 
@@ -143,6 +141,7 @@ fn json_lists_become_collections() {
             "tags: MultiRef tags",
             "extra: Json",
             "levels: Select",
+            "publishedat: DateTime",
             "rating: Number",
             "related: MultiRef articles",
         ]

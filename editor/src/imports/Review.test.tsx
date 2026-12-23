@@ -8,6 +8,7 @@ import { Review } from './Review';
 const choices: Choices = {
   collections: {}, fields: {}, on_conflict: 'rename', pages: true, redirects: true, layouts: true,
   start_page: false, known: 'skip', menu: true, schedule: true, publish: 'as_before', skip_hosts: [], people: {},
+  kinds: {}, names: {}, public: [],
 };
 const totals = (total: number) => ({ total, public: total, renamed: 0, reused: 0, known: 0, skipped: 0 });
 const plan: Plan = {
@@ -15,9 +16,9 @@ const plan: Plan = {
   counts: { items: 2, pages: 1, published: 3 },
   choices,
   collections: [{
-    source: 'posts', name: 'Posts', kind: 'posts', target: { new: 'posts' }, route: 'blog', counts: totals(2), missing_required: [],
+    source: 'posts', name: 'Posts', singular: 'Post', is_silent: false, kind: 'posts', target: { new: 'posts' }, route: 'blog', counts: totals(2), missing_required: [],
     samples: [{ title: 'Oak', address: '/blog/oak/', status: 'published', action: 'create' }],
-    fields: [{ source: 'title', name: 'Title', kind: 'text', filled: 2, target: { new: { key: 'title' } }, sample: 'Oak', options: [] }],
+    fields: [{ source: 'title', name: 'Title', kind: 'text', filled: 2, target: { new: { key: 'title' } }, sample: 'Oak', options: [], kinds: ['text'], misfits: 0, can_date: false }],
   }],
   site_collections: [{ key: 'news', name: 'News', route: null, fields: [] }],
   pages: { counts: totals(1), list: [] },
@@ -131,6 +132,42 @@ it('leaves the menu alone where people approve what goes online', async () => {
   await show();
   expect(box.textContent).toContain('the import does not touch its menu');
   expect(box.querySelector('.import-menu')).toBeNull();
+});
+
+it('lets a person say what a spreadsheet leaves open', async () => {
+  const [posts] = plan.collections;
+  const field = { ...posts!.fields[0]!, options: [], misfits: 0, can_date: false };
+  const sheet = {
+    ...plan, pages: { counts: { ...totals(1), public: 0 }, list: [] },
+    collections: [
+      { ...posts!, source: 'rows', name: 'Rows', singular: 'Row', is_silent: true, kind: 'other' as const, counts: { ...totals(3), public: 0 }, fields: [
+        { ...field, source: 'day', name: 'Day', kind: 'date', kinds: ['date', 'text'], can_date: true, target: 'published' as const },
+        { ...field, source: 'price', name: 'Price', kind: 'text', kinds: ['text', 'number'], misfits: 1, target: { new: { key: 'price' } } },
+      ] },
+      // Tags are always public.
+      { ...posts!, source: 'tags', name: 'Tags', kind: 'terms' as const, counts: totals(2) },
+    ],
+  };
+  server(sheet);
+  await show();
+  expect(box.textContent).toContain('The file does not say what was public');
+  expect(box.textContent).toContain('1 value does not fit there and is left out');
+  const select = (name: string) => box.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`);
+  expect(select('Where Day goes')!.value).toBe('published');
+  expect(select('Where Price goes')!.querySelector('[value=published]')).toBeNull();
+  expect(select('Type of Day')).toBeNull();
+  const set = (control: HTMLSelectElement | HTMLInputElement, value: string) => act(() => {
+    control.value = value;
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await set(select('Type of Price')!, 'number');
+  await pick('entries of Rows were public');
+  await set([...box.querySelectorAll('label')].find((l) => l.textContent === 'Name of one entry')!.querySelector('input')!, 'Stool');
+  await sent[0]!.answer(200, { ...sheet, choices: sent[0]!.body });
+  expect(sent[1]!.body).toMatchObject({
+    kinds: { rows: { price: 'number' } }, public: ['rows'], names: { rows: { name: '', singular: 'Stool' } },
+  });
 });
 
 it('says why everything becomes a draft', async () => {

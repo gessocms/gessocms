@@ -85,3 +85,56 @@ export function moveIn(browser: Browser, bin: string) {
     return { found, before, list, titles, menu, sitemap, again, about, old, remark, after, front, inside };
   });
 }
+
+const SHEET = `title,date,price,body
+Oak stool,2023-05-04,"49,50",A stool made of oak.
+Ash bench,2023-08-19,"120,00",A bench made of ash.
+`;
+
+/** A spreadsheet goes into the posts of a site, and into a collection of its own. */
+export function moveSheet(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'blog', async ({ base, editor, visitor }) => {
+    const status = async (path: string) => (await visitor.goto(base + path))?.status();
+    const csv = Buffer.from(SHEET);
+    const isPlanned = () => editor.getByText('You can take it back afterwards.').waitFor();
+
+    // A file that is no export leaves the list again.
+    await editor.goto(`${base}/editor/?tab=Import`);
+    await editor.locator('main input[type=file]').setInputFiles({ name: 'photo.bin', mimeType: 'application/octet-stream', buffer: Buffer.from('nothing to read') });
+    await editor.getByRole('button', { name: 'Upload and look inside' }).click();
+    await editor.getByText('Stopped').waitFor();
+    await editor.getByRole('link', { name: 'All imports' }).click();
+    await editor.getByRole('button', { name: 'Delete photo.bin' }).click();
+    await editor.getByRole('dialog').getByRole('button', { name: 'Throw away' }).click();
+    await editor.getByRole('link', { name: 'photo.bin' }).waitFor({ state: 'detached' });
+
+    await choose(editor, base, 'stools.csv', 'text/csv', csv);
+    await editor.getByLabel('Name', { exact: true }).fill('Furniture');
+    await editor.getByLabel('Name of one entry').fill('Piece');
+    await editor.getByRole('heading', { name: 'Furniture' }).waitFor();
+    await editor.getByText('Fields', { exact: true }).click();
+    const date = await editor.getByLabel('Where Date goes').inputValue();
+    await editor.getByLabel('Type of Price').selectOption('number');
+    await editor.getByRole('row', { name: /Price Number/ }).waitFor();
+    await editor.getByLabel(/entries of Furniture were public/).check();
+    await editor.getByText('2 entries and pages go online').waitFor();
+    await isPlanned();
+    await run(editor);
+    const own = await status('/furniture/oak-stool/');
+
+    // The list of the posts is a draft of the starter: the report says so, and publishes it.
+    await choose(editor, base, 'stools.csv', 'text/csv', csv);
+    await editor.getByLabel('Where Stools go').selectOption({ label: 'Add to Posts' });
+    await editor.getByLabel(/entries of Stools were public/).check();
+    await editor.getByText('2 entries and pages go online').waitFor();
+    await isPlanned();
+    await run(editor);
+    const before = await status('/blog/');
+    const step = editor.getByRole('listitem').filter({ hasText: 'Publish the page /blog/' });
+    await step.getByRole('button', { name: 'Publish it' }).click();
+    await step.waitFor({ state: 'detached' });
+    const after = await status('/blog/');
+    const shown = await visitor.getByText('Oak stool').count();
+    return { date, own, before, after, shown };
+  });
+}

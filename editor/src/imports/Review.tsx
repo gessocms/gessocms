@@ -4,7 +4,7 @@ import { messageOf } from '../api/request';
 import { Button, Input, Select, Table } from '../ui/controls';
 import { choose, getPlan, runJob, type Choices, type Job, type Plan, type PlannedCollection, type Sample } from './api';
 import {
-  count, fieldTargetOf, found, kindOf, listOf, listPages, staysBehind, targetOf, toggled, withCollection, withField,
+  count, fieldTargetOf, found, goesOnline, kindOf, listOf, listPages, staysBehind, targetOf, toggled, withCollection, withField, withKind,
 } from './logic';
 import { Differences, Fold, More } from './parts';
 
@@ -40,6 +40,22 @@ const Samples = ({ list, total }: { list: Sample[]; total: number }) => <>
   <More total={total} shown={list.length} />
 </>;
 
+/** What people call a new collection, and one thing in it. */
+function Names({ of: c, choices, change }: { of: PlannedCollection; choices: Choices; change: Change }) {
+  const [typed, type] = useState<Partial<typeof chosen>>({});
+  // Without one it gets the name that the file suggests.
+  const chosen = choices.names[c.source] ?? { name: '', singular: '' };
+  const input = (key: 'name' | 'singular', label: string) => <label>{label}
+    <Input class="plain" type="text" value={typed[key] ?? (chosen[key] || c[key])} maxLength={80}
+      onInput={(event) => type({ ...typed, [key]: event.currentTarget.value })}
+      onChange={(event) => {
+        change({ ...choices, names: { ...choices.names, [c.source]: { ...chosen, [key]: event.currentTarget.value.trim() } } });
+        type({ ...typed, [key]: undefined });
+      }} />
+  </label>;
+  return <div class="import-names">{input('name', 'Name')}{input('singular', 'Name of one entry')}</div>;
+}
+
 function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; plan: Plan; choices: Choices; change: Change }) {
   const target = targetOf(c);
   const into = target.startsWith('to:') ? plan.site_collections.find((s) => s.key === target.slice(3)) : undefined;
@@ -65,6 +81,7 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
         </Select>
       </label>
     </div>
+    {target === 'new' && <Names of={c} choices={choices} change={change} />}
     {target === 'new' && <label class="import-route">Address of each entry
       <span><span aria-hidden="true">/</span>
         <Input class="plain" type="text" value={route} maxLength={120} placeholder="none" aria-describedby={id + '-route'} autoCapitalize="off" spellcheck={false}
@@ -81,12 +98,18 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
           <tbody>{c.fields.map((f) => <tr key={f.source}>
             <th scope="row">{f.name}<small>{kindOf(f.kind)}, in {f.filled.toLocaleString()} of {counts.total.toLocaleString()}</small></th>
             <td data-label="Example">{f.sample || <span class="import-none">empty</span>}</td>
-            <td data-label="Goes to"><Select aria-label={`Where ${f.name} goes`} value={fieldTargetOf(f)}
+            <td data-label="Goes to"><span class="import-to"><Select aria-label={`Where ${f.name} goes`} value={fieldTargetOf(f)}
               onChange={(event) => change(withField(choices, c.source, f.source, event.currentTarget.value))}>
               <option value="new">New field</option>
+              {f.can_date && <option value="published">Day of publication</option>}
               {f.options.map((key) => <option key={key} value={`to:${key}`}>{into?.fields.find((o) => o.key === key)?.name ?? key}</option>)}
               <option value="skip">Leave out</option>
-            </Select></td>
+            </Select>
+            {fieldTargetOf(f) === 'new' && f.kinds.length > 1 && <Select aria-label={`Type of ${f.name}`} value={f.kind}
+              onChange={(event) => change(withKind(choices, c.source, f.source, event.currentTarget.value))}>
+              {f.kinds.map((kind) => <option key={kind} value={kind}>{kindOf(kind)}</option>)}
+            </Select>}</span>
+            {f.misfits > 0 && <small>{count(f.misfits, 'value does', 'values do')} not fit there and {f.misfits === 1 ? 'is' : 'are'} left out.</small>}</td>
           </tr>)}</tbody>
         </Table>
       </Fold>
@@ -101,11 +124,19 @@ function WhatGoesLive({ plan, choices, change }: { plan: Plan; choices: Choices;
       ? 'This site asks for approval before something goes online. So everything comes in as drafts, and you can send them for review.'
       : 'You may not publish, so everything comes in as drafts.'}</p>;
   }
-  const n = plan.collections.reduce((sum, c) => sum + c.counts.public, plan.pages.counts.public);
-  return <Radios name="import-publish" legend="What goes online" value={choices.publish} change={(publish) => change({ ...choices, publish })} options={[
-    ['as_before', 'Publish what was public', `${count(n, 'entry or page goes', 'entries and pages go')} online when the import is done. Drafts and private ones stay drafts.`],
+  const n = goesOnline(plan);
+  const silent = choices.publish === 'as_before' ? plan.collections.filter((c) => c.is_silent && c.target !== 'skip') : [];
+  return <><Radios name="import-publish" legend="What goes online" value={choices.publish} change={(publish) => change({ ...choices, publish })} options={[
+    ['as_before', 'Publish what was public', n || !silent.length
+      ? `${count(n, 'entry or page goes', 'entries and pages go')} online when the import is done. Drafts and private ones stay drafts.`
+      : 'The file does not say what was public, so entries come in as drafts.'],
     ['drafts', 'Bring everything in as drafts', 'Nothing changes for visitors. You publish when you have looked at it.'],
-  ]} />;
+  ]} />
+    {silent.map((c) => <Check key={c.source} on={choices.public.includes(c.source)}
+      change={(on) => change({ ...choices, public: toggled(choices.public, c.source, on) })}>
+      The entries of {c.name} were public, so publish them too. The file does not say so.
+    </Check>)}
+  </>;
 }
 
 /** The menu the site gets, with what is around it. */

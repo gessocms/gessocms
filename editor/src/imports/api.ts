@@ -1,6 +1,5 @@
 import { request, RequestError } from '../api/request';
 import { csrfFromCookie } from '../api/csrf';
-import { sendForm, type Upload } from '../api/upload';
 import { isRecord } from '../state/guards';
 
 export type State = 'reading' | 'review' | 'running' | 'cancelled' | 'failed' | 'done' | 'undoing' | 'undone';
@@ -36,6 +35,8 @@ export interface Next {
   /** Go online on the day the old site had for them. */
   planned: number;
   has_menu: boolean;
+  /** Drafts of the site that keep visitors from what is online now. */
+  hidden: { id: string; title: string; path: string }[];
 }
 
 export interface Job extends JobRow {
@@ -46,11 +47,17 @@ export interface Job extends JobRow {
 }
 
 export type CollectionChoice = 'skip' | { existing: string } | { new: { route: string } };
-export type FieldChoice = 'skip' | 'new' | { existing: string };
+/** `published` is the day an entry went online. */
+export type FieldChoice = 'skip' | 'new' | 'published' | { existing: string };
 
 export interface Choices {
   collections: Record<string, CollectionChoice>;
   fields: Record<string, Record<string, FieldChoice>>;
+  /** Types of new fields, where another one was chosen. */
+  kinds: Record<string, Record<string, string>>;
+  names: Record<string, { name: string; singular: string }>;
+  /** Collections that were public, where the file does not say so. */
+  public: string[];
   on_conflict: 'rename' | 'skip';
   /** What an earlier import brought in. */
   known: 'skip' | 'copy';
@@ -75,15 +82,24 @@ export interface PlannedField {
   kind: string;
   /** Entries that have a value. */
   filled: number;
-  target: 'skip' | { existing: { key: string } } | { new: { key: string } };
+  target: 'skip' | 'published' | { existing: { key: string } } | { new: { key: string } };
   sample: string;
   /** Fields of the collection on this site that could take the values. */
   options: string[];
+  /** Types its values can be read as. */
+  kinds: string[];
+  /** Values that do not fit where they go. */
+  misfits: number;
+  /** It can be the day of publication. */
+  can_date: boolean;
 }
 
 export interface PlannedCollection {
   source: string;
   name: string;
+  singular: string;
+  /** The file does not say which entries were public. */
+  is_silent: boolean;
   kind: 'posts' | 'terms' | 'authors' | 'other';
   target: 'skip' | { existing: string } | { new: string };
   route: string | null;
@@ -169,7 +185,7 @@ export interface Entry {
 
 export interface Blocker { reason: 'edited' | 'added' | 'value' | 'refers'; kind: string; id: string; title: string; trashed: boolean }
 
-const ofSite = (site: string) => `/sites/${encodeURIComponent(site)}/imports`;
+export const ofSite = (site: string) => `/sites/${encodeURIComponent(site)}/imports`;
 const of = (id: string) => `/imports/${encodeURIComponent(id)}`;
 
 export const listJobs = async (site: string, signal?: AbortSignal) =>
@@ -179,17 +195,6 @@ export const getJob = (id: string, signal?: AbortSignal) => request<Job>(of(id),
 
 export const startFeed = (site: string, url: string) =>
   request<Job>(ofSite(site) + '/feed', { method: 'POST', body: { url } });
-
-export async function startFile(site: string, file: File, address: string, upload: Upload): Promise<Job> {
-  const body = new FormData();
-  if (address.trim()) body.set('site_url', address.trim());
-  body.set('file', file, file.name);
-  const res = await sendForm(ofSite(site), body, { 'x-csrf-token': csrfFromCookie(document.cookie) }, upload);
-  const answer: unknown = await res.json().catch(() => null);
-  if (res.ok && isRecord(answer) && typeof answer.id === 'string') return answer as unknown as Job;
-  const text = (key: string) => (isRecord(answer) && typeof answer[key] === 'string' ? answer[key] : '');
-  throw new RequestError(text('message') || 'The file could not be sent. Please try again.', res.status, text('error'), text('field'));
-}
 
 export const getPlan = (id: string, signal?: AbortSignal) => request<Plan>(of(id) + '/plan', { signal });
 
@@ -204,6 +209,8 @@ export const resumeJob = (id: string, skip_missing = false) =>
 export const fetchAgain = (id: string) => request<Job>(of(id) + '/files', { method: 'POST' });
 /** Put online what was public at the old site, and plan what was planned there. */
 export const publishRest = (id: string) => request<Job>(of(id) + '/publish', { method: 'POST' });
+
+export const publishPage = (id: string) => request<unknown>(`/pages/${encodeURIComponent(id)}/publish`, { method: 'POST' });
 
 /** People have worked with what the import made, so it stays. */
 export class UndoBlocked extends Error {

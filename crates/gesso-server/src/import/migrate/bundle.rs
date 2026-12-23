@@ -97,6 +97,10 @@ pub struct BundleCollection {
     pub singular: String,
     /// Path in front of its items at the old site, when all items share one.
     pub route: Option<String>,
+    /// Nothing in the file says which of its items were public. They count as
+    /// drafts until a person says something else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_silent: bool,
     pub fields: Vec<FieldSpec>,
     pub items: Vec<BundleItem>,
 }
@@ -150,6 +154,25 @@ pub struct FieldSpec {
     pub choices: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub multiple: bool,
+    #[serde(skip_serializing_if = "Day::is_no")]
+    pub day: Day,
+}
+
+/// Whether a field holds the day its item was published.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Day {
+    #[default]
+    No,
+    /// It is only called `date`, so it may as well be the day of an event.
+    Maybe,
+    Yes,
+}
+
+impl Day {
+    fn is_no(&self) -> bool {
+        *self == Self::No
+    }
 }
 
 impl FieldSpec {
@@ -163,6 +186,7 @@ impl FieldSpec {
             target: None,
             choices: Vec::new(),
             multiple: false,
+            day: Day::No,
         }
     }
 
@@ -256,7 +280,8 @@ pub struct BundleItem {
     pub image: Option<MediaRef>,
     /// Every other field by [`FieldSpec::key`], groupings included.
     pub values: BTreeMap<String, FieldValue>,
-    /// Address at the old site, as published there.
+    /// Address at the old site, as published there. Also for one that only may
+    /// have been, in a collection that [`BundleCollection::is_silent`].
     pub old_address: Option<String>,
     pub comments: usize,
 }

@@ -194,24 +194,6 @@ impl Tables {
             .site()
             .map(|u| u.as_str().trim_end_matches('/').to_owned());
         table::convert(self.list, &mut parts, limits, budget, &mut assets)?;
-        if !self.is_webflow {
-            let drafts = parts
-                .collections
-                .iter()
-                .filter(|c| c.kind != CollectionKind::Terms && c.kind != CollectionKind::Authors)
-                .flat_map(|c| &c.items)
-                .filter(|i| i.status == Status::Draft)
-                .count();
-            if drafts > 0 {
-                assets.notes.add_many(
-                    NoteKind::Visibility,
-                    "draft",
-                    "The file does not say that these are published. They come in as drafts.",
-                    None,
-                    drafts,
-                );
-            }
-        }
         parts.finish(assets)
     }
 }

@@ -5,8 +5,8 @@ import { AddressPrompt } from '../pages/Address';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
 import { follow } from '../ui/route';
-import { fetchAgain, publishRest, type Job, type Report } from './api';
-import { count, listOf, oldAddress } from './logic';
+import { fetchAgain, getJob, publishPage, publishRest, type Job, type Report } from './api';
+import { count, linkTo, listOf, oldAddress } from './logic';
 
 function Row({ title, children, action }: { title: string; children: ComponentChildren; action?: ComponentChildren }) {
   return <li><div><h3>{title}</h3><p>{children}</p></div>{action}</li>;
@@ -23,12 +23,13 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     wait(true);
     fail('');
     try {
-      changed(await action(job.id));
-      scrollTo(0, 0);
+      const next = await action(job.id);
+      changed(next);
+      if (next.state !== 'done') scrollTo(0, 0);
     } catch (cause) {
       fail(messageOf(cause));
-      wait(false);
     }
+    wait(false);
   }
   const files = job.progress.find((p) => p.step === 'file')?.failed ?? 0;
   const { menu } = report;
@@ -44,6 +45,17 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
       action={job.can.fetch_again && <Button disabled={busy} onClick={() => void act(fetchAgain)}>Try again</Button>}>
       {job.can.fetch_again ? `The old site did not hand ${files === 1 ? 'it' : 'them'} out. Once it does, ${files === 1 ? 'it goes where it belongs' : 'they go where they belong'}, and what you have changed since stays.`
         : 'The export is not on the server any more. Upload it again to bring in what is missing, or add the files in Media.'}
+    </Row>);
+  }
+  for (const page of next.hidden) {
+    const may = can('publish') && !next.needs_approval;
+    steps.push(<Row key={page.id} title={page.path ? `Publish the page /${page.path}/` : 'Publish the start page'}
+      action={may ? <Button disabled={busy} onClick={() => void act(async (id) => {
+        await publishPage(page.id);
+        return getJob(id);
+      })}>Publish it</Button> : undefined}>
+      <a href={linkTo('page', page.id)}>{page.title || 'Untitled'}</a> is a draft of this site, so {page.path ? 'visitors find no list of what is online now' : 'visitors have nothing to start from'}.
+      {!may && ` ${next.needs_approval ? 'This site asks for approval first, so send it for review.' : 'Ask somebody who may publish.'}`}
     </Row>);
   }
   if (next.drafts) {

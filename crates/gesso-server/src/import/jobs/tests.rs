@@ -34,6 +34,7 @@ impl Old {
         tokio::spawn(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
                 if is_down.load(Ordering::SeqCst) {
+                    asked.fetch_add(1, Ordering::SeqCst);
                     continue;
                 }
                 let (asked, page) = (Arc::clone(&asked), page.clone());
@@ -627,12 +628,15 @@ async fn an_old_site_that_is_down_is_a_question_and_not_a_loss() {
     assert_eq!(progress(&job, "file")["failed"], 0);
     assert_eq!(count(&app, "SELECT count(*) FROM items").await, 0);
 
+    // Whoever goes on without the files does not wait for them once more.
+    let asked = old.asked.load(Ordering::SeqCst);
     let on = json!({ "skip_missing": true });
     owner
         .post(&format!("/imports/{id}/resume"), on)
         .await
         .expect(200);
     work(&app).await;
+    assert_eq!(old.asked.load(Ordering::SeqCst), asked);
     let job = show(&owner, &id).await;
     assert_eq!(job["state"], "done", "{job:#}");
     assert_eq!(progress(&job, "file")["failed"], 3);
@@ -1200,6 +1204,172 @@ async fn drafts_go_online_later_with_their_dates() {
     same_as_a_full_build(&app).await;
 }
 
+/// The button of the report is not the only way to publish what came in.
+#[tokio::test]
+async fn an_entry_keeps_its_old_date_however_it_is_published() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| c["publish"] = json!("drafts")).await;
+    go(&app, &owner, &id).await;
+    let posts: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT i.id, i.slug, i.collection_id, json_extract(i.seo_json, '$.published_at')
+         FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.slug = 'posts'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let of = |slug: &str| posts.iter().find(|p| p.1 == slug).unwrap();
+    let old_day = "2024-03-01T09:30:00Z";
+    assert_eq!(of("choosing-oak").3.as_deref(), Some(old_day));
+    // A draft never had a day of its own, and what is planned has none yet.
+    let draft = "SELECT count(*) FROM items i JOIN import_entries e ON e.target_id = i.id
+                 WHERE e.step = 'item' AND e.memo IS NULL AND i.seo_json LIKE '%published_at%'
+                   AND i.slug NOT IN ('for-members', 'prices')";
+    assert_eq!(count(&app, draft).await, 0);
+    assert_eq!(of("summer-hours").3, None);
+
+    let first = async |id: &str| -> Option<i64> {
+        sqlx::query_scalar("SELECT first_published_at FROM items WHERE id = ?")
+            .bind(id)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap()
+    };
+    let want = |slug: &str| gesso_core::content::value::ms_from_utc(of(slug).3.as_deref()?);
+    let (one, publish) = (of("choosing-oak"), json!({}));
+    let path = format!("/items/{}/publish", one.0);
+    owner.post(&path, publish.clone()).await.expect(200);
+    assert_eq!(first(&one.0).await, want("choosing-oak"));
+    // Also once it was taken off the site.
+    let off = format!("/items/{}/unpublish", one.0);
+    owner.post(&off, json!({})).await.expect(200);
+    owner.post(&path, publish).await.expect(200);
+    assert_eq!(first(&one.0).await, want("choosing-oak"));
+
+    let dated: Vec<_> = posts.iter().filter(|p| p.3.is_some()).collect();
+    let ids: Vec<&String> = dated.iter().map(|p| &p.0).collect();
+    let all = json!({ "action": "publish", "ids": ids });
+    let bulk = format!("/collections/{}/items/bulk", one.2);
+    owner.post(&bulk, all).await.expect(200);
+    assert!(dated.len() > 3);
+    for post in dated {
+        assert_eq!(first(&post.0).await, want(&post.1), "{}", post.1);
+    }
+}
+
+/// A spreadsheet says little about itself. What a person adds is carried out.
+#[tokio::test]
+async fn a_spreadsheet_comes_in_as_a_person_explains_it() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let csv = "title,date,price\nOak stool,2023-05-04,\"49,50\"\nAsh bench,2023-08-19,\"1.120,00\"\nPine shelf,soon,ask us\n";
+    let id = upload(&app, &owner, "simple.csv", csv.as_bytes()).await;
+    let plan = plan_of(&owner, &id).await;
+    let simple = &plan["collections"][0];
+    assert_eq!(
+        (&simple["is_silent"], &simple["singular"]),
+        (&json!(true), &json!("Entry"))
+    );
+    let date = &simple["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["source"] == "date");
+    assert_eq!(date.unwrap()["target"], "published");
+    let plan = choose(&owner, &id, |c| {
+        c["public"] = json!(["simple"]);
+        c["kinds"] = json!({ "simple": { "price": "number" } });
+        c["names"] = json!({ "simple": { "name": "Products", "singular": "Product" } });
+        c["collections"] = json!({ "simple": { "new": { "route": "shop" } } });
+    })
+    .await;
+    let price = plan["collections"][0]["fields"].as_array().unwrap();
+    let price = price.iter().find(|f| f["source"] == "price").unwrap();
+    assert_eq!(
+        (&price["sample"], &price["misfits"]),
+        (&json!("49.5"), &json!(1))
+    );
+
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    assert_eq!(progress(&job, "item")["published"], 3);
+    let made: (String, String) = sqlx::query_as("SELECT name, singular_name FROM collections")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(made, ("Products".into(), "Product".into()));
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT slug, published_data_json, date(first_published_at / 1000, 'unixepoch')
+         FROM items ORDER BY slug",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert!(
+        rows[0].1.contains(r#""price":1120"#) && rows[0].2 == "2023-08-19",
+        "{rows:?}"
+    );
+    assert!(
+        rows[1].1.contains(r#""price":49.5"#) && rows[1].2 == "2023-05-04",
+        "{rows:?}"
+    );
+    assert!(!rows[2].1.contains("price"), "{rows:?}");
+    let entries = owner.get(&format!("/imports/{id}/entries?detail=1")).await;
+    let entries = entries.expect(200).json()["entries"].to_string();
+    let why = "\\\"Price\\\" was left empty, because \\\"ask us\\\" does not fit there.";
+    assert!(entries.contains(why), "{entries}");
+    assert!(served(&app, "shop/oak-stool").contains("49.5"));
+}
+
+/// Entries go online in a collection whose own list is still a draft.
+#[tokio::test]
+async fn pages_that_visitors_cannot_find_are_named() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    sqlx::query("UPDATE sites SET domain = 'oak.example'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let posts = json!({ "kit": "posts", "name": "Posts", "route": "blog", "pages": true });
+    owner.post("/sites/s/collections", posts).await.expect(201);
+    let front = app.page("").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    let plan = plan_of(&owner, &id).await;
+    assert_eq!(
+        plan["collections"][0]["target"],
+        json!({ "existing": "posts" })
+    );
+    choose(&owner, &id, |c| {
+        c["publish"] = json!("drafts");
+        c["pages"] = json!(false);
+    })
+    .await;
+    // As long as nothing is online, nothing is missing.
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["next"]["hidden"], json!([]));
+    let put_online = format!("/imports/{id}/publish");
+    owner.post(&put_online, Value::Null).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    let hidden = job["next"]["hidden"].as_array().unwrap();
+    let paths: Vec<&Value> = hidden.iter().map(|p| &p["path"]).collect();
+    assert_eq!(paths, ["", "blog"], "{job:#}");
+    assert_eq!(hidden[0]["id"], front);
+    assert!(!app.state.public_dir.join("blog/index.html").exists());
+    for page in hidden {
+        let path = format!("/pages/{}/publish", page["id"].as_str().unwrap());
+        owner.post(&path, json!({})).await.expect(200);
+    }
+    let job = show(&owner, &id).await;
+    assert_eq!(job["next"]["hidden"], json!([]));
+    assert!(served(&app, "blog").contains("Choosing oak"));
+    // The feed of the old site has a place to lead to.
+    let rules = std::fs::read_to_string(app.state.public_dir.join("_redirects")).unwrap();
+    assert!(rules.contains("/feed /blog/feed.xml 301"), "{rules}");
+    same_as_a_full_build(&app).await;
+}
+
 /// People who read the old site in a feed reader go on reading.
 #[tokio::test]
 async fn the_old_feed_leads_to_the_new_one() {
@@ -1589,6 +1759,23 @@ async fn files_that_are_no_exports_are_explained() {
     let list = owner.get("/sites/s/imports").await.expect(200).json();
     assert_eq!(list["imports"].as_array().unwrap().len(), 1);
     owner.delete(&format!("/imports/{id}")).await.expect(204);
+}
+
+/// Nothing waits in an upload that could not be read.
+#[tokio::test]
+async fn files_that_could_not_be_read_do_not_use_up_the_room() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    for i in 0..11 {
+        let id = upload(&app, &owner, "photo.png", &picture(&i.to_string())).await;
+        assert_eq!(show(&owner, &id).await["state"], "failed");
+    }
+    for i in 0..10 {
+        let csv = format!("title\nRow {i}\n");
+        upload(&app, &owner, "rows.csv", csv.as_bytes()).await;
+    }
+    let more = owner.send_file("/sites/s/imports", "rows.csv", b"title\nOne\n", &[]);
+    more.await.expect(409);
 }
 
 /// A file that takes the server down again and again is given up.

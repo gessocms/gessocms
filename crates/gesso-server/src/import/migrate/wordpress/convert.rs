@@ -393,6 +393,7 @@ fn terms(
             names: terms.iter().map(|t| (t.id, t.name.clone())).collect(),
             slugs,
             collection: BundleCollection {
+                is_silent: false,
                 fields: vec![
                     FieldSpec::new(TITLE, "Name", FieldKind::Text).required(),
                     FieldSpec::new("description", "Description", FieldKind::LongText),
@@ -713,6 +714,7 @@ impl Convert<'_> {
             });
         }
         BundleCollection {
+            is_silent: false,
             key: kind.collection.clone(),
             kind: if kind.collection == "posts" {
                 CollectionKind::Posts

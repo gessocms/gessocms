@@ -27,7 +27,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
@@ -417,6 +417,8 @@ struct Run<R> {
     next: AtomicUsize,
     done: AtomicUsize,
     bytes: AtomicU64,
+    /// Hosts that answered, and those that did not when a file was given up.
+    answers: Mutex<BTreeMap<String, bool>>,
 }
 
 /// An open connection, kept for the next file of the same host.
@@ -453,7 +455,12 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
             next: AtomicUsize::new(0),
             done: AtomicUsize::new(0),
             bytes: AtomicU64::new(0),
+            answers: Mutex::default(),
         }
+    }
+
+    fn answers(&self) -> MutexGuard<'_, BTreeMap<String, bool>> {
+        self.answers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     async fn work(self: Arc<Self>) -> Vec<(usize, Result<Stored, FetchError>)> {
@@ -496,7 +503,17 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
             };
             // Whatever is left on it belongs to the failed answer.
             *connection = None;
-            if !error.may_pass() || attempt >= self.options.retries {
+            let is_silent = matches!(
+                error,
+                FetchError::Connection | FetchError::Timeout | FetchError::Dns
+            );
+            let host = url.host_str().unwrap_or_default();
+            // One file waited long enough for a host that is down.
+            let is_down = is_silent && self.answers().get(host) == Some(&false);
+            if !error.may_pass() || is_down || attempt >= self.options.retries {
+                if is_silent {
+                    self.answers().entry(host.to_owned()).or_insert(false);
+                }
                 return Err(error);
             }
             let wait = self.options.backoff.saturating_mul(1 << attempt.min(10));
@@ -588,6 +605,7 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
         .await
         .map_err(|_| FetchError::Timeout)?
         .map_err(|_| FetchError::Connection)?;
+        self.answers().insert(open.dest.1.clone(), true);
         *connection = Some(open);
         Ok(response)
     }

@@ -27,7 +27,8 @@ Files can have up to 512 MB. **Leave the old site online until the import is don
 - **Menu.** A site without a menu gets a header with the menu of the old site, a footer, and colours that go with them. When the export has no menu, Gesso makes one that leads to the lists and pages. If your site has a menu, you choose whether the old one takes its place.
 - **Here already.** Entries of an earlier import are found again, also when you have edited or renamed them since, and left out. So a newer export of the same site brings only what is new. You can import them once more as copies.
 - **What stays at the old site** names comments, forms, custom fields of pages and what plugins showed, before you start.
-- **Collections.** WordPress posts become a collection called **Posts**, with categories, tags and authors as collections of their own that the posts point at. Each can go into a new collection, into one you have, or be left out. Open **Fields** to see an example of each value and choose where it goes. Fields of another type are not offered.
+- **Collections.** WordPress posts become a collection called **Posts**, with categories, tags and authors as collections of their own that the posts point at. Each can go into a new collection, into one you have, or be left out. Open **Fields** to see an example of each value and choose where it goes. Fields of another type are not offered. A new collection takes the name you give it, and the name of one entry.
+- **Spreadsheets.** Gesso suggests the type of each column: text, a number, a date, yes or no, a link and so on. Choose another one next to the column, for example **Number** for prices such as `49,50`. Values that do not fit are counted there and left out. A column with a date can be the **Day of publication**. A file rarely says whether its rows were public, so they come in as drafts, unless you tick that they were.
 - **Layouts.** For new collections, Gesso makes the page of an entry, and a page that lists the posts, so that the blog is there at once. Design them afterwards like any page.
 - **Pages** become pages.
 - **Addresses in use.** An address your site uses already is not taken away. Import those entries under a free address, or leave them out. Only a draft of yours that was never public makes room.
@@ -40,7 +41,7 @@ Dates stay as they were. Links between the pages of the old site lead to their n
 
 ## While it runs
 
-You can close the page, and stop the server: the import goes on where it was. If the server breaks off by itself, the import is tried once more and then waits for you. **Stop** keeps what is done, and **Go on** continues. If the old site does not answer, the import waits. Go on when it is back, or go on without the missing files.
+You can close the page, and stop the server: the import goes on where it was. If the server breaks off by itself, the import is tried once more and then waits for you. **Stop** keeps what is done, and **Go on** continues. If the old site does not answer, the import waits. Go on when it is back, or go on without the missing files: then nobody waits for that server again, and the report names what is missing.
 
 When it is done, the report has links to everything that was made, what could not be imported, and why.
 
@@ -50,11 +51,12 @@ The report starts with what is left to do, each with its button:
 
 - **The public address.** Without it there are no feeds, no sitemap and no previews of shared links. If the site takes the place of the old one, keep the address that is suggested.
 - **Missing files.** **Try again** asks the old site once more and puts the files where they belong. Text you have changed since stays as it is, and so does what is with somebody for review.
-- **Drafts.** If you brought everything in as drafts, **Publish** puts online what was public at the old site, with its old dates. What was planned there goes online on its day.
+- **Pages that nobody sees yet.** When entries are online but the page that lists them, or your start page, is still a draft, the report names that page. Look at it, then **Publish it**.
+- **Drafts.** If you brought everything in as drafts, **Publish** puts online what was public at the old site, with its old dates. What was planned there goes online on its day. You can also publish entries one by one or many at a time from their list: they keep the date of the old site either way.
 - **Planned entries** are in the calendar.
 - **The menu** opens in **Navigation**.
 
-Readers of the old feed at `/feed/` are led to the new one.
+Readers of the old feed at `/feed/` are led to the new one, also when the posts went into a collection you had already, as long as that has a feed.
 
 ## Take it back
 
@@ -64,6 +66,7 @@ Work is never thrown away with it. If somebody has edited an imported entry, add
 
 ## Good to know
 
+- Up to ten imports of a site can wait at a time. **Delete** in the list of your imports makes room. Files that could not be read do not count.
 - A file you uploaded but did not start is removed after 30 days. After an import only its report stays, unless files are missing or drafts wait: then the export is kept for 30 days.
 - An upload that waits is not part of a [backup](@/operations.md#backups). What was imported is.
 - Gesso fetches files only from public addresses, never from your own network.

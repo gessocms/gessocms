@@ -8,8 +8,8 @@ use super::look;
 use super::site::{self, Ids};
 use super::write::{self, Draft, File, Writer};
 use super::{
-    bundle, clip, day_and_time, entries, folder, plan, reason, report, rights, to_json, Rights,
-    Stop, SOURCE,
+    bundle, day_and_time, entries, folder, plan, reason, report, rights, to_json, Rights, Stop,
+    SOURCE,
 };
 use crate::appearance::{Appearance, StarterLook};
 use crate::content::live::Actor;
@@ -26,7 +26,7 @@ use gesso_core::content::address::Source;
 use gesso_core::content::value::utc_from_ms;
 use gesso_core::content::{
     new_id, Choice, Collection, Field, FieldOptions, FieldType, Item, ItemStatus, Node, Page,
-    Settings, Site, SortKey, Target, ValidationError,
+    Settings, Site, SortKey, Target, ValidationError, PUBLISHED_AT,
 };
 use gesso_db::collections::{MAX_PER_COLLECTION, MAX_PER_SITE};
 use gesso_db::imports::{self, Entry, Job, Live, Outcome, State, Step};
@@ -315,19 +315,13 @@ impl<'a> Run<'a> {
             else {
                 continue;
             };
-            let source = self
-                .bundle
-                .collections
-                .iter()
-                .find(|c| c.key == e.collection);
-            let singular = source.map_or("", |c| c.singular.as_str());
             let collection = Collection {
                 id: e.target_id.clone().unwrap_or_else(new_id),
                 site_id: self.site.id.clone(),
                 name: write::title(&plan.name),
                 slug: e.source.clone(),
                 route: plan.route.clone(),
-                singular_name: clip(singular, gesso_core::content::MAX_NAME_LEN).to_owned(),
+                singular_name: write::title(&plan.singular),
                 ..Collection::default()
             };
             if let Err(err) = collections::create_in(&mut tx, collection).await {
@@ -399,7 +393,7 @@ impl<'a> Run<'a> {
         let id = owner.target_id.clone().unwrap_or_default();
         let known = collections::list_fields_on(tx, &id).await?;
         let last = known.iter().map(|f| f.position).max();
-        let (field_type, options) = self.shape(mapping.kind, spec);
+        let (field_type, options) = self.shape(mapping, spec);
         Ok(Field {
             id: e.target_id.clone().unwrap_or_else(new_id),
             collection_id: id,
@@ -414,13 +408,18 @@ impl<'a> Run<'a> {
         })
     }
 
-    fn shape(&self, kind: FieldKind, spec: &FieldSpec) -> (FieldType, FieldOptions) {
+    fn shape(
+        &self,
+        mapping: &migrate::FieldMapping,
+        spec: &FieldSpec,
+    ) -> (FieldType, FieldOptions) {
+        let kind = mapping.kind;
         const MAX_CHOICES: usize = 200;
         const MAX_CHOICE: usize = 200;
         let mut options = FieldOptions::default();
         match kind {
             FieldKind::Select => {
-                let choices: BTreeSet<&String> = spec.choices.iter().collect();
+                let choices: BTreeSet<&String> = mapping.choices.iter().collect();
                 let fit = |c: &&String| !c.trim().is_empty() && c.len() <= MAX_CHOICE;
                 if choices.is_empty() || choices.len() > MAX_CHOICES || !choices.iter().all(fit) {
                     return (FieldType::Text, options);
@@ -496,7 +495,18 @@ impl<'a> Run<'a> {
             .iter()
             .map(|m| (m.key.clone(), m.source.clone()))
             .collect();
-        for chunk in self.pending(Step::File).chunks(FILES) {
+        let waiting = self.pending(Step::File);
+        for &at in &waiting {
+            let e = &mut self.entries[at];
+            // A person who goes on without the files does not wait for them
+            // once more. Otherwise the host may be back.
+            if e.memo.take_if(|m| m == imports::SILENT).is_some() && self.job.skip_missing {
+                if let Some(MediaSource::Url(url)) = sources.get(&e.source) {
+                    self.silent.insert(host_of(url));
+                }
+            }
+        }
+        for chunk in waiting.chunks(FILES) {
             let mut stored: Vec<(usize, Result<Stored, FetchError>)> = Vec::new();
             let (mut web, mut packed) = (Vec::new(), Vec::new());
             for &at in chunk {
@@ -621,6 +631,12 @@ impl<'a> Run<'a> {
             }
             // The question was answered when the import was done without them.
             if !self.job.skip_missing && self.job.finished_at.is_none() {
+                let mut tx = self.begin().await?;
+                for (at, _) in files.iter().filter(|(_, url)| host_of(url) == host) {
+                    self.entries[*at].memo = Some(imports::SILENT.to_owned());
+                    self.settle(&mut tx, *at).await?;
+                }
+                tx.commit().await?;
                 return Err(Stop::problem(format!(
                     "{host} does not answer, and {all} or more files have to come from there. Go on when it is back, or go on without the files that are missing."
                 )));
@@ -826,6 +842,13 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    fn dates_of(&self, e: &Entry, item: &BundleItem) -> Dates {
+        let pairs = self.plan.collections.iter().zip(&self.bundle.collections);
+        let mut own = pairs.filter(|(plan, _)| plan.source == e.collection);
+        own.next()
+            .map_or(item.dates, |(plan, source)| plan.dates(source, item))
+    }
+
     /// Store one item as a draft. The inner error is for the report.
     async fn make_item(
         &self,
@@ -841,9 +864,15 @@ impl<'a> Run<'a> {
         ) else {
             return Ok(Err("Its collection is missing.".into()));
         };
-        let (dates, mut slug) = (&source.dates, slug.to_owned());
+        let (dates, mut slug) = (&self.dates_of(e, source), slug.to_owned());
         let creator = person.unwrap_or(&self.user);
         let id = e.target_id.clone().unwrap_or_else(new_id);
+        // It keeps this day whoever publishes it, and whenever.
+        if let Some(day) = first_day(dates, is_public(e)).filter(|day| *day <= gesso_db::now_ms()) {
+            draft
+                .seo
+                .insert(PUBLISHED_AT.into(), utc_from_ms(day).into());
+        }
         // Each round leaves something out or takes another address.
         for _ in 0..8 {
             let item = Item {
@@ -1267,10 +1296,11 @@ impl<'a> Run<'a> {
         // Rights can change while a long import runs.
         self.rights = rights(self.state, &self.job).await?;
         let bundle = Arc::clone(&self.bundle);
-        let items = bundle.collections.iter().flat_map(|c| {
+        let pairs = bundle.collections.iter().zip(&self.plan.collections);
+        let items = pairs.flat_map(|(c, plan)| {
             c.items
                 .iter()
-                .map(move |i| ((c.key.as_str(), i.slug.as_str()), i.dates))
+                .map(move |i| ((c.key.as_str(), i.slug.as_str()), plan.dates(c, i)))
         });
         let pages = bundle
             .pages
@@ -1311,8 +1341,7 @@ impl<'a> Run<'a> {
                     };
                     self.schedule(&mut part, &target, day).await
                 } else if e.step == Step::Item {
-                    let first = of.scheduled.or(of.published).or(of.created);
-                    let first = first.unwrap_or(now).min(now);
+                    let first = first_day(&of, is_public(&e)).unwrap_or(now).min(now);
                     let changed = of.updated.unwrap_or(first).min(now);
                     published::publish_item_since(&mut part, &id, first, changed).await
                 } else {
@@ -1612,6 +1641,18 @@ pub(super) async fn close(state: &AppState, job: &str) {
 /// A date of the old site, which cannot be later than now. 0 stands for now.
 fn past(ms: Option<i64>) -> i64 {
     ms.unwrap_or(0).clamp(0, gesso_db::now_ms())
+}
+
+/// Whether it was public at the old site, or was going to be.
+fn is_public(e: &Entry) -> bool {
+    e.memo.as_deref() == Some(imports::PUBLIC)
+}
+
+/// The day an entry went online at the old site. What never did has only the
+/// day somebody wrote down for it, and not the one it was made on.
+fn first_day(dates: &Dates, was_public: bool) -> Option<i64> {
+    let made = dates.created.filter(|_| was_public);
+    dates.scheduled.or(dates.published).or(made)
 }
 
 /// The items of an export by their collection and slug.

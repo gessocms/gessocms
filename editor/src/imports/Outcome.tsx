@@ -2,10 +2,10 @@ import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { Button } from '../ui/controls';
 import { follow } from '../ui/route';
-import { getEntries, getReport, type Entry, type Job, type Report } from './api';
-import { count, linkTo, ONE, results } from './logic';
+import { getEntries, getReport, type Entry, type Job, type Report, type Step } from './api';
+import { count, linkTo, ONE, results, STEPS } from './logic';
 import { NextSteps } from './NextSteps';
-import { Differences } from './parts';
+import { Differences, Fold } from './parts';
 
 const DRAFTS = {
   permission: 'Everything came in as drafts, because you may not publish. Ask somebody who can.',
@@ -13,8 +13,8 @@ const DRAFTS = {
   choice: 'Everything came in as drafts, as you chose.',
 };
 
-/** Entries that say something went differently, a page of them at a time. */
-function Remarks({ job, failed }: { job: Job; failed: boolean }) {
+/** Entries with what there is to say about them, a page of them at a time: what failed in a step, or what went differently. */
+function Remarks({ job, failed }: { job: Job; failed?: Step }) {
   const [list, setList] = useState<Entry[]>([]);
   const [next, setNext] = useState<number | null>(0);
   const [total, setTotal] = useState<number>();
@@ -24,7 +24,7 @@ function Remarks({ job, failed }: { job: Job; failed: boolean }) {
     wait(true);
     fail('');
     try {
-      const page = await getEntries(job.id, failed ? { outcome: 'failed', after } : { detail: true, after });
+      const page = await getEntries(job.id, failed ? { step: failed, outcome: 'failed', after } : { detail: true, after });
       setList((all) => (after ? [...all, ...page.entries] : page.entries));
       setNext(page.next);
       if (!after) setTotal(page.total);
@@ -35,24 +35,35 @@ function Remarks({ job, failed }: { job: Job; failed: boolean }) {
   }
   useEffect(() => void load(0), []);
   if (error && !list.length) return <p role="alert">{error} <Button onClick={() => void load(0)}>Try again</Button></p>;
-  // What failed has a list of its own above.
-  const shown = failed ? list : list.filter((entry) => entry.outcome !== 'failed');
-  if (!shown.length && next === null) return null;
   if (total === 0) return null;
-  const title = failed ? 'What could not be imported' : job.state === 'undone' ? 'What stayed' : 'Worth a look';
-  return <section class="settings-section">
-    <h2>{title}</h2>
+  const all = <>
     {!total && !error && <p role="status">Loading…</p>}
-    <ul class="import-list import-remarks">{shown.map((entry) => {
+    <ul class="import-list import-remarks">{list.map((entry) => {
       const href = linkTo(entry.step, entry.id);
       const name = entry.title || entry.source;
       return <li key={entry.seq}>
-        <span>{href ? <a href={href}>{name}</a> : name} <i>{ONE[entry.step]}</i></span>
+        <span>{href ? <a href={href}>{name}</a> : name} {!failed && <i>{ONE[entry.step]}</i>}</span>
         {entry.detail && <small>{entry.detail}</small>}
       </li>;
     })}</ul>
     {error && <p role="alert">{error}</p>}
     {next !== null && list.length > 0 && <div class="settings-actions"><Button disabled={busy} onClick={() => void load(next)}>{busy ? 'Loading…' : 'Show more'}</Button></div>}
+  </>;
+  if (failed) return all;
+  return <section class="settings-section">
+    <h2>{job.state === 'undone' ? 'What stayed' : 'Worth a look'}</h2>
+    {all}
+  </section>;
+}
+
+/** One line for each kind of thing. A site that is gone leaves many files behind. */
+function Failed({ job }: { job: Job }) {
+  const steps = job.progress.filter((p) => p.failed);
+  if (!steps.length) return null;
+  return <section class="settings-section">
+    <h2>What could not be imported</h2>
+    {steps.map((p) => <Fold key={p.step} title={p.failed === 1 ? `1 ${ONE[p.step].toLowerCase()}` : `${STEPS[p.step]}: ${p.failed.toLocaleString()}`}
+      open={p.step !== 'file'}><Remarks job={job} failed={p.step} /></Fold>)}
   </section>;
 }
 
@@ -96,10 +107,11 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
   }, [job.id, done, round]);
   const failed = job.progress.reduce((n, p) => n + p.failed, 0);
   const online = job.progress.reduce((n, p) => n + p.published, 0);
+  const silent = report?.drafts_because ? undefined : report?.notes.find((note) => note.kind === 'visibility' && note.name === 'draft');
   if (job.state === 'undone') {
     return <>
       <section class="settings-card"><h2>This import was taken back</h2><p>What it had made is gone. The export itself is not on the server any more, so upload it again to import it another time.</p></section>
-      <Remarks job={job} failed={false} />
+      <Remarks job={job} />
     </>;
   }
   return <>
@@ -107,14 +119,16 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
       <h2>{failed ? `Imported, except for ${count(failed, 'thing')}` : 'Everything is here'}</h2>
       <ul class="import-results">{results(job).map((line) => <li key={line}>{line}</li>)}</ul>
       {report?.drafts_because ? <p>{DRAFTS[report.drafts_because]}</p>
-        : online > 0 && <p>What was public before is online here now.</p>}
+        : online > 0 && !silent && <p>{!job.next || job.next.hidden.length + job.next.drafts === 0 ? 'What was public before is online here now.'
+          : 'Visitors do not find everything yet that was public before. The next steps say why.'}</p>}
+      {silent && <p>{count(silent.count, 'entry', 'entries')} came in as drafts, because the file does not say what was public. Days of publication stay when you publish them.</p>}
       {report && report.unused_files > 0 && <p>{count(report.unused_files, 'file')} of the old library stayed there, because nothing you imported shows {report.unused_files === 1 ? 'it' : 'them'}.</p>}
     </section>}
     {done && report && <NextSteps job={job} report={report} siteId={siteId} changed={changed} />}
     {done && <Made job={job} />}
-    {failed > 0 && <Remarks job={job} failed />}
+    <Failed job={job} />
     {/* Until then they tell what is planned, with links to what is not there yet. */}
-    {done && <Remarks job={job} failed={false} />}
+    {done && <Remarks job={job} />}
     {error && <p role="alert">{error} <Button onClick={() => again((n) => n + 1)}>Try again</Button></p>}
     {report && report.notes.length + report.links.broken + report.lost.length + report.comments.total + report.menus.length > 0 && <section class="settings-section">
       <h2>What did not come along as it was</h2>

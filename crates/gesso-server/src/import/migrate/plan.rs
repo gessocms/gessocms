@@ -6,9 +6,10 @@
 
 use super::build::field_key;
 use super::bundle::*;
-use super::notes::{Note, Origin};
+use super::notes::{Note, NoteKind, Origin};
+use super::reading::{self, Reading};
 use super::slug::{is_path, percent_decode, slugify, Taken, MAX_PATH_LEN};
-use super::{rewrite, Change};
+use super::{dates, rewrite, Change};
 use gesso_core::content::address::{served_name, Source, MAX_SOURCE_LEN};
 use gesso_core::content::Node;
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,9 @@ const MAX_LISTED: usize = 500;
 /// What the site has already. The caller fills it from the database.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SiteSnapshot {
+    /// When it was taken. Days after this are still to come.
+    #[serde(default)]
+    pub at: i64,
     /// Paths of pages in every state, `""` for the start page.
     pub pages: BTreeSet<String>,
     pub collections: Vec<SiteCollection>,
@@ -70,6 +74,9 @@ pub struct SiteCollection {
     pub fields: Vec<SiteField>,
     /// Slugs of its items in every state.
     pub slugs: BTreeSet<String>,
+    /// Whether it has a feed, once the site knows its address.
+    #[serde(default)]
+    pub has_feed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,6 +98,12 @@ pub struct Choices {
     pub collections: BTreeMap<String, CollectionChoice>,
     /// By collection and [`FieldSpec::key`].
     pub fields: BTreeMap<String, BTreeMap<String, FieldChoice>>,
+    /// Another type than the one the values suggest, by the same keys.
+    pub kinds: BTreeMap<String, BTreeMap<String, FieldKind>>,
+    /// What people call a new collection, by [`BundleCollection::key`].
+    pub names: BTreeMap<String, Names>,
+    /// Collections that were public, where the file does not say so.
+    pub public: BTreeSet<String>,
     pub on_conflict: OnConflict,
     /// For what an earlier import brought in already.
     pub known: OnKnown,
@@ -119,6 +132,9 @@ impl Default for Choices {
         Self {
             collections: BTreeMap::new(),
             fields: BTreeMap::new(),
+            kinds: BTreeMap::new(),
+            names: BTreeMap::new(),
+            public: BTreeSet::new(),
             on_conflict: OnConflict::default(),
             known: OnKnown::default(),
             pages: true,
@@ -132,6 +148,14 @@ impl Default for Choices {
             people: BTreeMap::new(),
         }
     }
+}
+
+/// Empty for the one that the file suggests.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Names {
+    pub name: String,
+    pub singular: String,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,6 +186,8 @@ pub enum FieldChoice {
     /// Into this field of the target collection.
     Existing(String),
     New,
+    /// The day the item was published.
+    Published,
 }
 
 /// For an address that is in use.
@@ -275,9 +301,13 @@ pub struct CollectionPlan {
     /// [`BundleCollection::key`].
     pub source: String,
     pub name: String,
+    /// One of its items.
+    pub singular: String,
     pub kind: CollectionKind,
     pub target: CollectionTarget,
     pub route: Option<String>,
+    /// [`BundleCollection::is_silent`].
+    pub is_silent: bool,
     pub fields: Vec<FieldMapping>,
     /// Required fields of the site's collection that stay empty. Such items
     /// can be drafts but cannot be published.
@@ -310,14 +340,60 @@ pub struct FieldMapping {
     /// Items that have a value.
     pub filled: usize,
     pub target: FieldTarget,
+    /// Types its values can be read as.
+    pub kinds: Vec<FieldKind>,
+    /// Choices of a `select`.
+    pub choices: Vec<String>,
+    /// Values that are left out, because they do not fit where they go.
+    pub misfits: usize,
+    /// Fields of the site's collection that could take the values.
+    pub options: Vec<String>,
+    /// Whether it can be the day of publication.
+    pub can_date: bool,
+    #[serde(skip)]
+    pub reading: Reading,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldTarget {
     Skip,
-    Existing { key: String, kind: FieldKind },
-    New { key: String, kind: FieldKind },
+    Existing {
+        key: String,
+        kind: FieldKind,
+    },
+    New {
+        key: String,
+        kind: FieldKind,
+    },
+    /// Its values are the days the items were published.
+    Published,
+}
+
+impl CollectionPlan {
+    /// The dates of an item, as its fields are mapped.
+    pub fn dates(&self, of: &BundleCollection, item: &BundleItem) -> Dates {
+        let mut out = item.dates;
+        let day = self
+            .fields
+            .iter()
+            .find(|f| f.target == FieldTarget::Published);
+        if let Some(day) = day {
+            let read = |v| day.reading.read(v, FieldKind::DateTime);
+            match item.value(&day.source).and_then(read) {
+                Some(FieldValue::DateTime(ms)) => out.published = Some(ms),
+                // The file may know it from elsewhere, such as its name.
+                _ if of
+                    .fields
+                    .iter()
+                    .any(|f| f.key == day.source && f.day != Day::No) => {}
+                _ => out.published = None,
+            }
+        } else if of.fields.iter().any(|f| f.day != Day::No) {
+            out.published = None;
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -625,12 +701,14 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
     if front {
         moved.by_address.insert(String::new(), String::new());
     }
-    let mut feeds = feeds(bundle, &collections, &addresses);
+    let mut feeds = feeds(bundle, site, &collections, &addresses);
     if !choices.redirects {
         redirects.clear();
         feeds.clear();
         lost.clear();
     }
+    let mut notes = bundle.notes.clone();
+    notes.extend(silent(&collections));
     let (links, used) = texts(bundle, &pages, &collections, &moved);
     let media = media(bundle, &used);
     ImportPlan {
@@ -654,8 +732,31 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
         files: media.files.iter().map(|f| f.key.clone()).collect(),
         media,
         comments: bundle.comments.clone(),
-        notes: bundle.notes.clone(),
+        notes,
         moved,
+    }
+}
+
+/// Collections nobody knows more about than that they come in as drafts.
+fn silent(collections: &[CollectionPlan]) -> Option<Note> {
+    let all = collections.iter().filter(|c| c.is_silent);
+    let items = all.flat_map(|c| &c.items);
+    let drafts = items.filter(|i| i.action.writes() && i.status == Status::Draft);
+    let count = drafts.count();
+    (count > 0).then(|| Note {
+        kind: NoteKind::Visibility,
+        name: "draft".into(),
+        detail: "The file does not say that these were public. They come in as drafts.".into(),
+        count,
+        items: Vec::new(),
+    })
+}
+
+/// Whether an item was public, as the file or a person says.
+fn status_of(c: &BundleCollection, item: &BundleItem, choices: &Choices) -> Status {
+    match c.is_silent && choices.public.contains(&c.key) {
+        true => Status::Published,
+        false => item.status,
     }
 }
 
@@ -736,7 +837,8 @@ fn aside(
             .collections
             .iter()
             .find(|s| Some(&*s.key) == target.key());
-        for item in c.items.iter().filter(|i| i.status == Status::Published) {
+        let was_public = |i: &&BundleItem| status_of(c, i, choices) == Status::Published;
+        for item in c.items.iter().filter(was_public) {
             // The site has this category already, and posts will use it.
             let is_reused = is_group(c.kind) && same.is_some_and(|s| s.slugs.contains(&item.slug));
             let is_known = site.known_item(&c.key, &item.slug, target).is_some();
@@ -755,6 +857,7 @@ fn aside(
 /// the site knows its public address.
 fn feeds(
     bundle: &ImportBundle,
+    site: &SiteSnapshot,
     collections: &[CollectionPlan],
     addresses: &Addresses,
 ) -> Vec<RedirectPlan> {
@@ -763,10 +866,18 @@ fn feeds(
         Format::Ghost => &["rss"],
         _ => return Vec::new(),
     };
-    let is_new = |c: &&CollectionPlan| {
-        c.kind == CollectionKind::Posts && matches!(c.target, CollectionTarget::New(_))
+    let has_feed = |c: &&CollectionPlan| {
+        let is_on = match &c.target {
+            CollectionTarget::New(_) => true,
+            CollectionTarget::Existing(key) => {
+                let mut all = site.collections.iter();
+                all.any(|s| s.key == *key && s.has_feed)
+            }
+            CollectionTarget::Skip => false,
+        };
+        c.kind == CollectionKind::Posts && is_on
     };
-    let posts = collections.iter().find(is_new);
+    let posts = collections.iter().find(has_feed);
     let Some(route) = posts.and_then(|c| c.route.as_ref()) else {
         return Vec::new();
     };
@@ -1026,7 +1137,9 @@ fn targets(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) -> Vec
                     None
                 }
             };
-            let key = keys.unique(&c.key);
+            let named = choices.names.get(&c.key).map(|n| slugify(&n.name));
+            let named = named.filter(|n| !n.is_empty());
+            let key = keys.unique(named.as_deref().unwrap_or(&c.key));
             let has_pages = match wanted {
                 Some(route) => !route.is_empty(),
                 None => c
@@ -1063,11 +1176,7 @@ fn collection(
     addresses: &mut Addresses,
     conflicts: &mut Vec<Conflict>,
 ) -> CollectionPlan {
-    let Input {
-        bundle,
-        site,
-        choices,
-    } = input;
+    let Input { site, choices, .. } = input;
     let (target, route) = place.clone();
     let existing = match &target {
         CollectionTarget::Existing(key) => site.collections.iter().find(|s| s.key == *key),
@@ -1082,7 +1191,7 @@ fn collection(
         let mut plan = ItemPlan {
             id: item.id.clone(),
             title: item.title.clone(),
-            status: item.status,
+            status: status_of(c, item, choices),
             action: Action::Skip,
             source: item.slug.clone(),
             slug: item.slug.clone(),
@@ -1157,8 +1266,13 @@ fn collection(
         }
         items.push(plan);
     }
-    let choices = choices.fields.get(&c.key);
-    let fields = fields(c, existing, choices, places, &bundle.collections, &target);
+    let is_new = matches!(target, CollectionTarget::New(_));
+    let named = choices.names.get(&c.key).filter(|_| is_new);
+    let or = |own: Option<&String>, other: &str| match own.map(|n| n.trim()) {
+        None | Some("") => other.to_owned(),
+        Some(own) => own.to_owned(),
+    };
+    let fields = fields(c, existing, input, places, &target);
     let missing_required = existing
         .into_iter()
         .flat_map(|s| &s.fields)
@@ -1172,10 +1286,12 @@ fn collection(
         .collect();
     CollectionPlan {
         source: c.key.clone(),
-        name: c.name.clone(),
+        name: or(named.map(|n| &n.name), &c.name),
+        singular: or(named.map(|n| &n.singular), &c.singular),
         kind: c.kind,
         target,
         route,
+        is_silent: c.is_silent,
         fields,
         missing_required,
         items,
@@ -1207,11 +1323,14 @@ fn aliases(key: &str) -> &'static [&'static str] {
 fn fields(
     c: &BundleCollection,
     existing: Option<&SiteCollection>,
-    choices: Option<&BTreeMap<String, FieldChoice>>,
+    input: Input<'_>,
     places: &[Place],
-    collections: &[BundleCollection],
     target: &CollectionTarget,
 ) -> Vec<FieldMapping> {
+    let collections = &input.bundle.collections;
+    let choices = input.choices.fields.get(&c.key);
+    let kinds = input.choices.kinds.get(&c.key);
+    let day = day(c, existing, input);
     // Where the collection a reference points into ends up.
     let points_at = |key: &str| {
         let at = collections.iter().position(|c| c.key == key)?;
@@ -1227,20 +1346,40 @@ fn fields(
         .iter()
         .map(|f| {
             let mut refers_to = f.target.as_deref().map(points_at);
-            let mut kind = f.kind;
+            let values = || c.items.iter().filter_map(|i| i.value(&f.key));
+            let (offered, own_choices) = offered(c, f);
+            let wanted = kinds.and_then(|k| k.get(&f.key));
+            let mut kind = *wanted.filter(|k| offered.contains(k)).unwrap_or(&f.kind);
+            let reads = f.kind != kind || f.day != Day::No || existing.is_some();
+            let reading = match reads && offered.len() > 1 {
+                true => Reading::of(values()),
+                false => Reading::default(),
+            };
             // Without a collection of writers, a post still says who wrote it.
             if f.key == AUTHOR && refers_to == Some(None) {
                 (refers_to, kind) = (None, FieldKind::Text);
             }
-            let fits = |s: &&SiteField| {
+            // A field of the site takes what can be read as its type.
+            let into: BTreeSet<FieldKind> = known.iter().filter_map(|s| s.kind).collect();
+            let into: BTreeSet<FieldKind> = into
+                .into_iter()
+                .filter(|to| {
+                    can_hold(kind, *to)
+                        || (*to != FieldKind::Select
+                            && offered.contains(to)
+                            && values().all(|v| reading.read(v, *to).is_some()))
+                })
+                .collect();
+            let holds = |s: &SiteField| {
                 let same_target = match (refers_to, &s.target) {
                     (Some(ours), theirs) => ours == theirs.as_deref(),
                     (None, _) => true,
                 };
-                !used.contains(s.key.as_str())
-                    && same_target
-                    && s.kind.is_some_and(|to| can_hold(kind, to))
+                same_target && s.kind.is_some_and(|to| into.contains(&to))
             };
+            let options = known.iter().filter(|s| holds(s)).map(|s| s.key.clone());
+            let options = options.collect();
+            let fits = |s: &&SiteField| !used.contains(s.key.as_str()) && holds(s);
             let same_name = |s: &&SiteField| {
                 let theirs = slugify(&s.name);
                 theirs == slugify(&f.name) || theirs == slugify(&f.source)
@@ -1249,8 +1388,9 @@ fn fields(
             let is_left_out = *target == CollectionTarget::Skip
                 || choice == Some(&FieldChoice::Skip)
                 || refers_to == Some(None);
+            let is_day = !is_left_out && day == Some(f.key.as_str());
             let found = match choice {
-                _ if is_left_out => None,
+                _ if is_left_out || is_day => None,
                 Some(FieldChoice::New) => None,
                 Some(FieldChoice::Existing(key)) => {
                     known.iter().filter(fits).find(|s| s.key == *key)
@@ -1267,6 +1407,7 @@ fn fields(
             };
             let target = match found {
                 _ if is_left_out => FieldTarget::Skip,
+                _ if is_day => FieldTarget::Published,
                 Some(s) => {
                     used.insert(&s.key);
                     FieldTarget::Existing {
@@ -1279,15 +1420,97 @@ fn fields(
                     kind,
                 },
             };
+            let stored = match &target {
+                FieldTarget::Skip => f.kind,
+                FieldTarget::Published => FieldKind::DateTime,
+                FieldTarget::Existing { kind, .. } | FieldTarget::New { kind, .. } => *kind,
+            };
+            let is_plain = stored == f.kind || can_hold(f.kind, stored);
+            let misfits = match is_plain || offered.len() < 2 {
+                true => 0,
+                false => values()
+                    .filter(|v| reading.read(v.clone(), stored).is_none())
+                    .count(),
+            };
             FieldMapping {
                 source: f.key.clone(),
                 name: f.name.clone(),
                 kind,
                 filled: c.items.iter().filter(|i| i.has(&f.key)).count(),
                 target,
+                can_date: is_day_kind(kind) && !is_group(c.kind),
+                kinds: offered,
+                choices: own_choices,
+                misfits,
+                options,
+                reading,
             }
         })
         .collect()
+}
+
+fn is_day_kind(kind: FieldKind) -> bool {
+    matches!(kind, FieldKind::Date | FieldKind::DateTime)
+}
+
+/// The types a person can choose for a field, and its choices as a `select`.
+fn offered(c: &BundleCollection, f: &FieldSpec) -> (Vec<FieldKind>, Vec<String>) {
+    let is_fixed = matches!(&*f.key, TITLE | EXCERPT | BODY | IMAGE | AUTHOR) || f.multiple;
+    if is_fixed {
+        return (vec![f.kind], f.choices.clone());
+    }
+    let mut kinds = reading::kinds(f.kind).to_vec();
+    if f.kind == FieldKind::Select {
+        return (kinds, f.choices.clone());
+    }
+    let mut own = Vec::new();
+    if kinds.contains(&FieldKind::Select) {
+        let values = c.items.iter().filter_map(|i| i.value(&f.key));
+        match reading::choices(values) {
+            Some(found) => own = found,
+            None => kinds.retain(|k| *k != FieldKind::Select),
+        }
+    }
+    (kinds, own)
+}
+
+/// The field with the days the items were published, if there is one. It is
+/// the one a person chose, or the one its name speaks for.
+fn day<'a>(
+    c: &'a BundleCollection,
+    existing: Option<&SiteCollection>,
+    input: Input<'_>,
+) -> Option<&'a str> {
+    if is_group(c.kind) {
+        return None;
+    }
+    let choice = |f: &FieldSpec| input.choices.fields.get(&c.key)?.get(&f.key);
+    let is_date = |f: &&FieldSpec| {
+        let kinds = input.choices.kinds.get(&c.key);
+        is_day_kind(*kinds.and_then(|k| k.get(&f.key)).unwrap_or(&f.kind))
+    };
+    let mut chosen = c
+        .fields
+        .iter()
+        .filter(|f| choice(f) == Some(&FieldChoice::Published));
+    if let Some(f) = chosen.find(is_date) {
+        return Some(&f.key);
+    }
+    let mut named = c.fields.iter().filter(|f| f.day != Day::No);
+    let f = named.find(|f| choice(f).is_none()).filter(is_date)?;
+    // `date` may be the day of an event: one that is still to come, or one the
+    // site has a field for.
+    let is_event = || {
+        let has_field = existing.is_some_and(|s| s.fields.iter().any(|s| s.key == f.key));
+        let is_later = |i: &BundleItem| match i.value(&f.key) {
+            Some(FieldValue::Date(day)) => dates::millis(&day).is_some_and(|ms| ms > input.site.at),
+            Some(FieldValue::DateTime(ms)) => ms > input.site.at,
+            _ => false,
+        };
+        (has_field && c.kind != CollectionKind::Posts)
+            || (input.site.at > 0 && c.items.iter().any(is_later))
+    };
+    (f.day == Day::Yes || !is_event()).then_some(f.key.as_str())
 }
 
 /// Whether every value of one kind can be kept in a field of another.
@@ -1372,6 +1595,9 @@ fn old_addresses(
     }
     for (c, plan) in bundle.collections.iter().zip(collections) {
         for (item, plan) in c.items.iter().zip(&plan.items) {
+            if c.is_silent && plan.status == Status::Draft {
+                continue;
+            }
             if let (Some(old), Some(new)) = (&item.old_address, &plan.address) {
                 olds.push((old, new.trim_matches('/').to_owned()));
                 if matches!(plan.action, Action::Known | Action::Reuse) {

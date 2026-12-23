@@ -259,7 +259,7 @@ impl<'a> Shape<'a> {
     fn field(&self, source: &str) -> Option<(&'a str, FieldKind)> {
         let f = self.plan.fields.iter().find(|f| f.source == source)?;
         match &f.target {
-            FieldTarget::Skip => None,
+            FieldTarget::Skip | FieldTarget::Published => None,
             FieldTarget::Existing { key, kind } | FieldTarget::New { key, kind } => {
                 Some((key, *kind))
             }
