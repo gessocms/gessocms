@@ -182,7 +182,7 @@ A `richtext` field opens in a writing editor. What you see is what is saved: cle
 - **Markdown works as you type:** `## ` for a heading, `- `, `1. ` or `[] ` for lists, `> ` for a quote, three backticks and a language for code, `**bold**`, `*italic*`, `~~struck~~`, `==highlighted==`, `` `code` `` and `[text](address)`. Backspace right after takes the change back.
 - **Paste** from Word, Google Docs, Notion, a spreadsheet, a web page or a Markdown file. Headings, lists, tables, links and code keep their structure; fonts, colors and hidden markup are left out. Ctrl/Cmd+Shift+V pastes plain text. Paste an address over selected words to link them, or a video address in an empty line to embed it.
 - **Pictures** can be pasted, dropped, uploaded or chosen from the library. They are stored in your media library first, and the text is saved once they are there. Select a picture to set its size, alt text, caption or link. A red dot on **Alt text** means it is still missing. A picture that a pasted page loads from another address is not copied: the text keeps a card where you can choose one from your library.
-- **Links** go to an address, or to a page or an item of the site (**Choose from this site**). Ctrl/Cmd+K opens the form.
+- **Links** go to an address, or to a page, an item or a file of the library (**Choose from this site**): type a word and press Enter for the first match, or go through the list with the arrow keys. Ctrl/Cmd+K opens the form.
 - **Tables** show their tools when the cursor is in one: rows, columns, a heading row, merge and split. Tab goes to the next cell, and adds a row at the end.
 - **Embeds** play on the published page. The editor shows a card, because it loads nothing from other sites.
 
@@ -217,7 +217,7 @@ Choose one or more files, or drop them on the library, and select **Upload**. Th
 
 Filter the library by kind and format, and search it by name or alt text. Select a file to see its preview, size, length, and a download. Audio and video play there, and a PDF shows its pages. Change the name there too: it is what a visitor gets when saving a document. **Copy the address** is for places that ask for a link. **Used in** lists every place that shows the original or a generated size: pages with their SEO images, collection items, the site header, footer, icon and saved components, forms, plugins, and changes that wait for review. For a page it says whether that is the draft, the published version, or both. Saved versions are counted below the list. External sites that link to the file are not known to Gesso. When choosing an image for a block, selecting a thumbnail inserts it directly.
 
-To link to a file, select a button or link on the page and choose **File** under its address, or choose **Choose a file from the library** where formatted text asks for a link. The file becomes part of the published site.
+To link to a file, select a button or link on the page and choose **File** under its address, or search for its name where formatted text asks for a link. The file becomes part of the published site.
 
 To add captions to a video, select it and choose **Upload captions** with a WebVTT file (`.vtt`) for each language. The language is taken from a name such as `tour.en.vtt`. The player in the library shows them.
 
