@@ -6,7 +6,7 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { Menu } from '../ui/Menu';
 import { useUnsaved } from '../ui/unsaved';
 import { createView, deleteView, patchView, type ListQuery, type View } from './api';
-import { CHECK, Icon } from './Icon';
+import { CHECK, Icon, VIEWS } from './Icon';
 import type { Collection } from './model';
 import { announce } from './notice';
 import { isNarrowed, viewQuery } from './table';
@@ -33,7 +33,7 @@ export function Views({ collection, views, reload, active, query, columns, open,
   const worth = isNarrowed(query) || !!query.sort || !!query.state;
   return (
     <>
-      <Menu label={view ? <>{view.name}{changed && ' *'}</> : 'Views'} aria-label={view ? `View: ${view.name}` : 'Views'}>
+      <Menu label={<><Icon path={VIEWS} /> {view ? <span>{view.name}{changed && ' *'}</span> : <span class="wide-only">Views</span>}</>} aria-label={view ? `View: ${view.name}` : 'Views'}>
         {views.length ? <p class="menu-title">Views</p> : <p class="menu-title">Keep a search with its filters and columns under a name.</p>}
         {views.map((v) => (
           <button type="button" key={v.id} aria-current={v.id === active || undefined} onClick={() => open(v)}>

@@ -583,6 +583,20 @@ async fn items_to_point_at_are_found_by_name() {
 }
 
 #[tokio::test]
+async fn an_item_made_live_at_once_has_that_version_in_its_history() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", words()).await;
+    let made = json!({ "data": { "title": "One", "body": "First" }, "status": "published" });
+    let made = desk
+        .owner
+        .post(&format!("/collections/{posts}/items"), made)
+        .await;
+    let history = format!("/sites/s/items/{}/versions", id(&made.expect(201).json()));
+    let list = desk.owner.get(&history).await.expect(200).json();
+    assert_eq!(list["versions"].as_array().unwrap().len(), 1, "{list}");
+}
+
+#[tokio::test]
 async fn an_item_has_the_history_schedule_comments_and_presence_of_a_page() {
     let desk = Desk::new().await;
     let eddie = desk.app.person("eddie", "editor").await;

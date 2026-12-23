@@ -464,13 +464,13 @@ fn template(draft: &Draft, out: &mut Vec<Finding>) {
                 Level::Warn,
                 "template_draft",
                 title,
-                format!("The template of “{name}” is not published yet, so this page uses the built-in layout."),
+                format!("The design of “{name}” is not published yet, so this page uses the built-in layout."),
             ),
             None => Finding::new(
                 Level::Note,
                 "template_missing",
                 title,
-                format!("“{name}” has no template, so this page uses the built-in layout."),
+                format!("“{name}” has no design of its own, so this page uses the built-in layout."),
             ),
         });
     }
@@ -692,7 +692,16 @@ fn links(draft: &Draft, paths: &Paths, html: &str, menus: bool, out: &mut Vec<Fi
     }
     let some = |links: &[String]| {
         let more = links.len().saturating_sub(5);
-        let first = links.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+        let name = |link: &String| match link.as_str() {
+            "/" => "the home page".to_owned(),
+            other => other.to_owned(),
+        };
+        let first = links
+            .iter()
+            .take(5)
+            .map(name)
+            .collect::<Vec<_>>()
+            .join(", ");
         match more {
             0 => first,
             more => format!("{first} and {more} more"),

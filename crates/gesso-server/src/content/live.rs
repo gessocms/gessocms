@@ -114,6 +114,10 @@ pub(crate) async fn create_item(
     )
     .await?;
     let site_id = site_of(conn, &item.collection_id).await?;
+    if item.status == ItemStatus::Published {
+        let target = Target::item(&item.id);
+        gesso_db::versions::keep_in(conn, &site_id, &target, Some(actor.user), "").await?;
+    }
     let event = event(ItemAction::Created, &item, &site_id, changed(None, &item));
     queue_in(conn, &event).await?;
     Ok(item)

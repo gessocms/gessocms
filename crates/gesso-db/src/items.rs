@@ -1103,7 +1103,9 @@ pub(crate) mod tests {
         let mut title = field("title", FieldType::Text, json!({}));
         title.required = true;
         let posts = posts(vec![title]).await;
-        sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES ('u', 'U', 'owner', 0)")
+        let user = crate::new_id();
+        sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, 'U', 'owner', 0)")
+            .bind(&user)
             .execute(&posts.pool)
             .await
             .unwrap();
@@ -1114,7 +1116,7 @@ pub(crate) mod tests {
         let mut conn = posts.pool.acquire().await.unwrap();
         for item in [&good, &bad] {
             let target = Target::item(&item.id);
-            crate::schedules::set_in(&mut conn, &target, "u", "2020-01-01T00:00:00Z", 5)
+            crate::schedules::set_in(&mut conn, &target, &user, "2020-01-01T00:00:00Z", 5)
                 .await
                 .unwrap();
         }
@@ -1122,6 +1124,11 @@ pub(crate) mod tests {
         crate::schedules::run_due(&posts.pool, 10).await.unwrap();
         assert!(posts.get("good").await.live.is_some());
         assert!(posts.get("bad").await.live.is_none());
+        let kept: Vec<String> = sqlx::query_scalar("SELECT target_id FROM versions")
+            .fetch_all(&posts.pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, [good.id.clone()], "what went live is in the history");
         let ended = crate::schedules::unreported(&posts.pool).await.unwrap();
         let bad = ended.iter().find(|o| o.target.id == bad.id).unwrap();
         assert_eq!(bad.status, "failed");
