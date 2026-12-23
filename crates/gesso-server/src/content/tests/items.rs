@@ -1,5 +1,6 @@
 use super::*;
 use axum::http::Method;
+use std::collections::BTreeMap;
 
 fn words() -> Value {
     json!([
@@ -465,6 +466,67 @@ async fn a_bulk_action_says_what_happened_to_each_item() {
         .post(&path, json!({ "action": "publish", "ids": [] }))
         .await
         .expect(422);
+}
+
+#[tokio::test]
+async fn a_bulk_change_adds_to_lists_and_takes_out_of_them() {
+    let desk = Desk::new().await;
+    let tags = desk.collection("Tags", json!([])).await;
+    let mut tag = BTreeMap::new();
+    for name in ["Winter", "Quick", "Slow"] {
+        let made = desk.draft(&tags, json!({ "title": name })).await;
+        tag.insert(name, id(&made));
+    }
+    let of = |names: &[&str]| json!(names.iter().map(|n| &tag[n]).collect::<Vec<_>>());
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([
+                { "name": "Tags", "key": "tags", "type": "multiref", "options": { "collection": "tags" } },
+                { "name": "Topic", "key": "topic", "type": "text" },
+            ]),
+        )
+        .await;
+    let one = id(&desk
+        .draft(
+            &posts,
+            json!({ "title": "One", "tags": of(&["Winter", "Quick"]) }),
+        )
+        .await);
+    let two = id(&desk
+        .draft(&posts, json!({ "title": "Two", "tags": of(&["Slow"]) }))
+        .await);
+    let none = id(&desk.draft(&posts, json!({ "title": "Three" })).await);
+    let path = format!("/collections/{posts}/items/bulk");
+    let ask = |what: &str, key: &str, value: Value| json!({ "action": "set", "ids": [one, two, none], what: { key: value } });
+
+    let done = desk.owner.post(&path, ask("add", "tags", of(&["Slow"])));
+    assert_eq!(done.await.expect(200).json()["done"], 3);
+    let now = async |item: &str| desk.item(item).await["data"]["tags"].clone();
+    assert_eq!(now(&one).await, of(&["Winter", "Quick", "Slow"]));
+    assert_eq!(now(&two).await, of(&["Slow"]), "never twice");
+    assert_eq!(now(&none).await, of(&["Slow"]));
+
+    let done = desk
+        .owner
+        .post(&path, ask("remove", "tags", of(&["Slow", "Quick"])));
+    assert_eq!(done.await.expect(200).json()["done"], 3);
+    assert_eq!(now(&one).await, of(&["Winter"]));
+    assert_eq!(now(&two).await, Value::Null, "an empty list is no value");
+
+    // What is no list has nothing to add to.
+    let refused = desk
+        .owner
+        .post(&path, ask("add", "topic", json!(["Boats"])))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(refused["failed"], 3);
+    assert_eq!(refused["results"][0]["error"]["field"], "topic");
+    let both = json!({ "action": "set", "ids": [one], "add": { "tags": [] }, "unset": ["tags"] });
+    desk.owner.post(&path, both).await.expect(422);
+    let elsewhere = json!({ "action": "trash", "ids": [one], "add": { "tags": [] } });
+    desk.owner.post(&path, elsewhere).await.expect(422);
 }
 
 #[tokio::test]

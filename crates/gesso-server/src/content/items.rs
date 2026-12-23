@@ -25,7 +25,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS};
 use gesso_core::content::value::{self, Problem};
 use gesso_core::content::{
-    address, new_id, validate_id, validate_slug, Collection, Dir, FieldType, Filter, Item,
+    address, new_id, validate_id, validate_slug, Collection, Dir, Field, FieldType, Filter, Item,
     ItemStatus, SortKey, Target, MAX_SLUG_LEN, PUBLISHED_AT, SEO_KEYS,
 };
 use gesso_core::roles::Permission;
@@ -37,7 +37,7 @@ use gesso_db::{approvals, audit, collections, items, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 /// An item can hold more than one long article.
@@ -1040,6 +1040,12 @@ struct Bulk {
     set: Map<String, Value>,
     #[serde(default)]
     unset: Vec<String>,
+    /// For `set`, on fields that hold several values: what to put after the
+    /// ones an item has, and what to take out of them.
+    #[serde(default)]
+    add: BTreeMap<String, Vec<Value>>,
+    #[serde(default)]
+    remove: BTreeMap<String, Vec<Value>>,
     /// For `trash`: take the items out of those that point at them.
     #[serde(default)]
     detach: bool,
@@ -1051,15 +1057,64 @@ impl WireBody for Bulk {
         if self.ids.is_empty() || self.ids.len() > MAX_BULK {
             return Err(Fail::field("ids", "Choose 1 to 200 items."));
         }
-        let changes = !self.set.is_empty() || !self.unset.is_empty();
-        if changes != (self.action == BulkAction::Set) {
+        let keys = || {
+            let whole = self.set.keys().chain(&self.unset);
+            whole.chain(self.add.keys()).chain(self.remove.keys())
+        };
+        if (keys().next().is_some()) != (self.action == BulkAction::Set) {
             return Err(parse_fail());
         }
-        let mut keys = self.set.keys().chain(&self.unset);
-        match keys.find(|key| key.starts_with('$')) {
-            Some(key) => Err(Fail::field(key.clone(), "There is no such field.")),
+        if let Some(key) = keys().find(|key| key.starts_with('$')) {
+            return Err(Fail::field(key.clone(), "There is no such field."));
+        }
+        let mut seen = BTreeSet::new();
+        match keys().find(|key| !seen.insert(*key)) {
+            Some(key) => Err(Fail::field(key.clone(), "Say one thing about each field.")),
             None => Ok(()),
         }
+    }
+}
+
+impl Bulk {
+    /// `data` with what `set` asks for.
+    fn apply(&self, fields: &[Field], data: &mut Map<String, Value>) -> Res<()> {
+        data.extend(self.set.clone());
+        data.retain(|key, value| !value.is_null() && !self.unset.contains(key));
+        for key in self.add.keys().chain(self.remove.keys()) {
+            let field = fields.iter().find(|field| field.key == *key);
+            let several = field.is_some_and(|field| match field.field_type {
+                FieldType::MultiRef | FieldType::Gallery => true,
+                FieldType::Select => field.options.multiple,
+                _ => false,
+            });
+            if !several {
+                return Err(Fail::field(
+                    key.clone(),
+                    "Only a field that holds several values can get more or lose some.",
+                ));
+            }
+        }
+        for (key, more) in &self.add {
+            let slot = data.entry(key.clone()).or_insert_with(|| json!([]));
+            if let Value::Array(values) = slot {
+                for value in more {
+                    if !values.contains(value) {
+                        values.push(value.clone());
+                    }
+                }
+            }
+        }
+        for (key, gone) in &self.remove {
+            if let Some(Value::Array(values)) = data.get_mut(key) {
+                values.retain(|value| !gone.contains(value));
+            }
+        }
+        // An empty list is no value.
+        data.retain(|key, value| {
+            let touched = self.add.contains_key(key) || self.remove.contains_key(key);
+            !touched || value.as_array().is_none_or(|values| !values.is_empty())
+        });
+        Ok(())
     }
 }
 
@@ -1078,6 +1133,10 @@ async fn bulk(
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let fields = match body.action {
+        BulkAction::Set => collections::list_fields_on(&mut tx, &collection.id).await?,
+        _ => Vec::new(),
+    };
     let mut results = Vec::with_capacity(body.ids.len());
     let mut done = 0;
     for item in &body.ids {
@@ -1089,6 +1148,7 @@ async fn bulk(
             &bypass,
             actor,
             &collection,
+            &fields,
             item,
             &body,
         )
@@ -1125,6 +1185,7 @@ async fn one(
     bypass: &Bypass,
     actor: Actor<'_>,
     collection: &Collection,
+    fields: &[Field],
     id: &str,
     body: &Bulk,
 ) -> Res<()> {
@@ -1137,9 +1198,7 @@ async fn one(
     match body.action {
         BulkAction::Set => {
             let mut next = item.clone();
-            next.data.extend(body.set.clone());
-            next.data
-                .retain(|key, value| !value.is_null() && !body.unset.contains(key));
+            body.apply(fields, &mut next.data)?;
             let patch = item.patch_to(&next);
             if patch.is_empty() {
                 return Ok(());

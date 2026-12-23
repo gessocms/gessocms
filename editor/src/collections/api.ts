@@ -194,7 +194,7 @@ export interface BulkResult {
 }
 export const bulk = (
   collection: string,
-  body: { action: BulkAction; ids: string[]; set?: Data; unset?: string[]; detach?: boolean },
+  body: { action: BulkAction; ids: string[]; set?: Data; unset?: string[]; add?: Data; remove?: Data; detach?: boolean },
   extra?: Extra,
 ) => post<BulkResult>(`/collections/${at(collection)}/items/bulk`, body, extra);
 export const orderItems = (collection: string, ids: string[], after?: string, extra?: Extra) =>
