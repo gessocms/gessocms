@@ -11,7 +11,7 @@ use fixtures::{
 };
 use gesso_render::{
     render_page, render_redirect_html, render_redirect_rules, render_robots, render_sitemap,
-    write_site, RenderOptions,
+    RenderOptions,
 };
 use serde_json::json;
 use stats::{failed, json_out_path, markdown_table, measurement_json, sample, write_json, Mode};
@@ -77,29 +77,13 @@ fn main() {
         black_box(render_redirect_html("/about/").len());
     }));
 
-    let dir = tempfile::tempdir().expect("tempdir");
-    let publish_mode = if mode.name == "ci" {
-        Mode {
-            name: mode.name,
-            warmup: 2,
-            samples: 8,
+    // Writing them is part of `gesso-server`, see its `publish` suite.
+    rows.push(sample("render_100_pages", mode, Some(10_000_000), || {
+        for page in &site100.pages {
+            let rendered = render_page(&site100, page, &opts).expect("render");
+            black_box(rendered.html.len());
         }
-    } else {
-        Mode {
-            name: mode.name,
-            warmup: 4,
-            samples: 20,
-        }
-    };
-    rows.push(sample(
-        "write_site_100_pages",
-        publish_mode,
-        Some(250_000_000),
-        || {
-            let report = write_site(&site100, dir.path(), &opts).expect("publish");
-            black_box(report.files.len());
-        },
-    ));
+    }));
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

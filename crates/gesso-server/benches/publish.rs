@@ -20,6 +20,7 @@ use std::time::Instant;
 const P99_ONE_EDIT_NS: u64 = 2_500_000_000;
 const P99_NO_CHANGE_NS: u64 = 1_500_000_000;
 const FULL_BUILD_NS: u64 = 30_000_000_000;
+const P99_SMALL_SITE_NS: u64 = 250_000_000;
 const ITEMS: usize = 5_000;
 const PEOPLE: usize = 50;
 
@@ -173,6 +174,10 @@ impl Blog {
     }
 
     async fn publish(&self) -> PublishReport {
+        self.build(true).await
+    }
+
+    async fn build(&self, incremental: bool) -> PublishReport {
         let request = PublishRequest {
             out: &self.dir.path().join("public"),
             site: None,
@@ -181,7 +186,7 @@ impl Blog {
             pretty: false,
             protected: Vec::new(),
             media_dir: Some(self.dir.path().join("media")),
-            incremental: true,
+            incremental,
         };
         publish_site(&self.pool, request).await.expect("publish")
     }
@@ -194,6 +199,50 @@ impl Blog {
         change(&mut item.data);
         items::update(&self.pool, item).await.expect("edit");
         published::publish_item(&self.pool, id).await.expect("live");
+    }
+}
+
+/// A hundred pages of plain blocks and no collection.
+async fn small_site() -> Blog {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let url = format!("sqlite://{}", dir.path().join("gesso.db").display());
+    let pool = gesso_db::connect(&url).await.expect("database");
+    let mut settings = Map::new();
+    settings.insert("base_url".into(), json!("https://bench.test"));
+    let site = Site {
+        id: new_id(),
+        name: "Bench".into(),
+        domain: "bench.test".into(),
+        settings,
+        created_at: 0,
+    };
+    let site = sites::create(&pool, site).await.expect("site");
+    for n in 0..100 {
+        let block = |kind: &str, text: String| Node {
+            text: Some(text),
+            binding: None,
+            ..node(kind, json!({ "collection": "none" }))
+        };
+        let blocks = (0..8).flat_map(|b| {
+            let words = body(n + b).chars().skip(20).take(300).collect();
+            [block("heading", format!("Block {b}")), block("text", words)]
+        });
+        let slug = if n == 0 {
+            String::new()
+        } else {
+            format!("p{n}")
+        };
+        let page = page(&site.id, &slug, &format!("Page {n}"), blocks.collect());
+        let page = pages::create(&pool, page).await.expect("page");
+        published::publish_page(&pool, &page.id)
+            .await
+            .expect("publish");
+    }
+    Blog {
+        pool,
+        dir,
+        posts: Vec::new(),
+        people: Vec::new(),
     }
 }
 
@@ -278,6 +327,16 @@ async fn main() {
         samples: mode.samples / 4,
         ..mode
     };
+    let small = small_site().await;
+    let whole = stats::sample_async(
+        "publish_100_pages",
+        few,
+        Some(P99_SMALL_SITE_NS),
+        || async {
+            check(&small.build(false).await, 100..=100);
+        },
+    )
+    .await;
     let count = args.windows(2).find(|w| w[0] == "--items");
     let count = count.map_or(ITEMS, |w| w[1].parse().expect("a number"));
     let blog = Blog::new(count).await;
@@ -337,7 +396,7 @@ async fn main() {
     )
     .await;
 
-    let rows = [full, one, named, same];
+    let rows = [whole, full, one, named, same];
     print!("{}", markdown_table("Publishing", &rows));
     if let Some(path) = json_out_path(&args) {
         let rows: Vec<Value> = rows.iter().map(measurement_json).collect();
