@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Choices, Job, Outcome, Plan, Progress, Step } from './api';
 import {
-  fieldTargetOf, linkTo, listOf, listPages, nameOf, oldAddress, overall, results, stateOf, staysBehind, targetOf, toggled, withCollection,
+  fieldTargetOf, found, linkTo, listOf, listPages, nameOf, oldAddress, overall, results, stateOf, staysBehind, targetOf, toggled, withCollection,
   withField, withKind,
 } from './logic';
 
@@ -83,6 +83,12 @@ describe('what a plan says in words', () => {
       'Fields of Posts that go nowhere here: Price.',
       'The theme, plugins and their settings, and the accounts of writers and readers.',
     ]);
+  });
+
+  it('counts what is in a file', () => {
+    const of = (name: string, kind: string, total: number) => ({ name, kind, counts: { total } });
+    const collections = [of('Posts', 'posts', 7), of('Simple', 'other', 3), of('Tags', 'terms', 1)];
+    expect(found({ ...plan, collections, pages: { counts: { total: 1 } } } as unknown as Plan)).toBe('7 posts, 3 entries in Simple, 1 entry in tags and 1 page');
   });
 
   it('names only the lists that are made', () => {

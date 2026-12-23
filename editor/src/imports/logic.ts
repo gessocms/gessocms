@@ -83,8 +83,9 @@ export function overall(job: Pick<Job, 'progress' | 'state'>): { part: number; s
 export function found(plan: Plan): string {
   const parts = plan.collections
     .filter((c) => c.counts.total)
-    // Names are the plural, in any language.
-    .map((c) => (c.counts.total === 1 ? count(1, 'entry') + ' in ' : c.counts.total.toLocaleString() + ' ') + c.name.toLowerCase());
+    // The names of an export are the plural, in any language. A file has any name.
+    .map((c) => (c.counts.total === 1 || c.kind === 'other' ? `${count(c.counts.total, 'entry', 'entries')} in ${c.kind === 'other' ? c.name : c.name.toLowerCase()}`
+      : `${c.counts.total.toLocaleString()} ${c.name.toLowerCase()}`));
   if (plan.pages.counts.total) parts.push(count(plan.pages.counts.total, 'page'));
   if (plan.files.total) parts.push(count(plan.files.total, 'file'));
   return listOf(parts) || 'nothing';

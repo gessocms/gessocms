@@ -162,7 +162,7 @@ it('lets a person say what a spreadsheet leaves open', async () => {
     control.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await set(select('Type of Price')!, 'number');
-  await pick('Rows were public');
+  await pick('entries of Rows were public');
   await set([...box.querySelectorAll('label')].find((l) => l.textContent === 'Name of one entry')!.querySelector('input')!, 'Stool');
   await sent[0]!.answer(200, { ...sheet, choices: sent[0]!.body });
   expect(sent[1]!.body).toMatchObject({

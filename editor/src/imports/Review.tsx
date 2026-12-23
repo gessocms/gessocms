@@ -46,7 +46,7 @@ function Names({ of: c, choices, change }: { of: PlannedCollection; choices: Cho
   const [typed, type] = useState({ name, singular });
   useEffect(() => type({ name, singular }), [name, singular]);
   const input = (key: 'name' | 'singular', label: string) => <label>{label}
-    <Input type="text" value={typed[key]} maxLength={80} onInput={(event) => type({ ...typed, [key]: event.currentTarget.value })}
+    <Input class="plain" type="text" value={typed[key]} maxLength={80} onInput={(event) => type({ ...typed, [key]: event.currentTarget.value })}
       onChange={(event) => {
         const next = { ...typed, [key]: event.currentTarget.value.trim() };
         // Without one it gets the name that the file suggests.
@@ -99,7 +99,7 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
           <tbody>{c.fields.map((f) => <tr key={f.source}>
             <th scope="row">{f.name}<small>{kindOf(f.kind)}, in {f.filled.toLocaleString()} of {counts.total.toLocaleString()}</small></th>
             <td data-label="Example">{f.sample || <span class="import-none">empty</span>}</td>
-            <td data-label="Goes to"><Select aria-label={`Where ${f.name} goes`} value={fieldTargetOf(f)}
+            <td data-label="Goes to"><span class="import-to"><Select aria-label={`Where ${f.name} goes`} value={fieldTargetOf(f)}
               onChange={(event) => change(withField(choices, c.source, f.source, event.currentTarget.value))}>
               <option value="new">New field</option>
               {f.can_date && <option value="published">Day of publication</option>}
@@ -109,7 +109,7 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
             {fieldTargetOf(f) === 'new' && f.kinds.length > 1 && <Select aria-label={`Type of ${f.name}`} value={f.kind}
               onChange={(event) => change(withKind(choices, c.source, f.source, event.currentTarget.value))}>
               {f.kinds.map((kind) => <option key={kind} value={kind}>{kindOf(kind)}</option>)}
-            </Select>}
+            </Select>}</span>
             {f.misfits > 0 && <small>{count(f.misfits, 'value does', 'values do')} not fit there and {f.misfits === 1 ? 'is' : 'are'} left out.</small>}</td>
           </tr>)}</tbody>
         </Table>
@@ -135,7 +135,7 @@ function WhatGoesLive({ plan, choices, change }: { plan: Plan; choices: Choices;
   ]} />
     {silent.map((c) => <Check key={c.source} on={choices.public.includes(c.source)}
       change={(on) => change({ ...choices, public: toggled(choices.public, c.source, on) })}>
-      {c.name} were public, so publish them too. The file does not say so.
+      The entries of {c.name} were public, so publish them too. The file does not say so.
     </Check>)}
   </>;
 }
