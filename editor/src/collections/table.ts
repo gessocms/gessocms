@@ -67,7 +67,7 @@ const own = (key: string, name: string, least: number, sorts = true): Column => 
 const OWN: Column[] = [
   own('$status', 'Status', 188, false),
   own('$updated_at', 'Edited', 120),
-  own('$published_at', 'First published', 150),
+  own('$published_at', 'Publication date', 150),
   own('$created_at', 'Created', 120),
   own('$author', 'Created by', 150, false),
   own('$slug', 'Address', 180),
@@ -151,7 +151,7 @@ export function filterFields(collection: Collection): FilterField[] {
     { key: '$author', name: 'Created by', kind: 'person', ops: ['eq', 'ne'] },
     { key: '$updated_at', name: 'Edited', kind: 'moment', ops: ['gte', 'lt'] },
     { key: '$created_at', name: 'Created', kind: 'moment', ops: ['gte', 'lt'] },
-    { key: '$published_at', name: 'First published', kind: 'moment', ops: TIME },
+    { key: '$published_at', name: 'Publication date', kind: 'moment', ops: TIME },
     { key: '$slug', name: 'Address', kind: 'text', ops: ['contains', 'eq'] },
   ];
 }

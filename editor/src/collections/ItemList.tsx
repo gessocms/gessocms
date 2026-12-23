@@ -12,8 +12,9 @@ import { createTemplate, csvUrl, getCollection, listParams, listViews, onCollect
 import { BulkBar } from './Bulk';
 import { Filters } from './Filters';
 import { newItemUrl } from './Home';
-import { COLUMNS, Icon, LEFT, MORE, PLUS, SEARCH } from './Icon';
+import { COLUMNS, GRIP, Icon, LEFT, MORE, PLUS, SEARCH } from './Icon';
 import { rememberList } from './lastList';
+import { shortDay } from '../ui/time';
 import { collectionUrl, countText, designUrl, itemUrl, lower, momentText, plural, singular, STATES, type Collection, type Row } from './model';
 import { announce } from './notice';
 import { store, stored } from './remember';
@@ -165,7 +166,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
         <Views collection={collection} views={views.value ?? []} reload={views.reload} active={params.get('view') ?? ''} query={query} columns={columns.map((c) => c.key)}
           open={open} close={() => show(NO_QUERY, { view: null, cols: null })} mark={(view) => show({}, { view })} />
       </div>
-      {manual && can('edit') && !isNarrowed(query) && !query.state && <p class="list-hint">Drag the rows, or press Alt and an arrow key. Lists on your pages can use this order.</p>}
+      {manual && can('edit') && !isNarrowed(query) && !query.state && <p class="list-hint">Drag a row by the dots <Icon path={GRIP} /> at its end, or press Alt and an arrow key. Lists on your pages can use this order.</p>}
       {source.error && <LoadError retry={reload}>Couldn’t load the list.</LoadError>}
       {source.busy && <p role="status" class="list-wait">Loading {plural(collection)}…</p>}
       {empty && !source.error && (
@@ -511,7 +512,7 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
                     <Cells row={row} columns={columns} names={source.names} narrow={narrow} pick={pick} chosen={chosen} toggle={(wide) => toggle(at, wide)}
                       leave={() => keep(at)} />
                   ) : <span role="gridcell" class="waiting" />}
-                  {row && manual && <span role="gridcell" class="grip" title="Drag to move" {...grip(at)}><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M9 6h.01 M15 6h.01 M9 12h.01 M15 12h.01 M9 18h.01 M15 18h.01" /></svg></span>}
+                  {row && manual && <span role="gridcell" class="grip" title="Drag to move" {...grip(at)}><Icon path={GRIP} /></span>}
                 </div>
               );
             })}
@@ -569,7 +570,7 @@ function Status({ row }: { row: Row }) {
   return (
     <span class="row-status" title={[state, more].filter(Boolean).join(', ')}>
       <span class={`state ${row.state}`}>{row.state === 'changed' ? 'Changed' : state}</span>
-      {more && <small>{row.scheduled_for ? new Date(row.scheduled_for).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : more}</small>}
+      {more && <small>{row.scheduled_for ? shortDay(row.scheduled_for) : more}</small>}
     </span>
   );
 }

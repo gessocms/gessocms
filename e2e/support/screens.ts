@@ -310,10 +310,10 @@ export function reviewDraft(browser: Browser, bin: string): Promise<Record<strin
       gesso.applyTextEdit(first(gesso.store.getState().page!.root)!.id, 'A new first line');
       await gesso.flushPersist();
     });
-    await button(writer, 'Submit for review').click();
+    await button(writer, 'Check and send').click();
     const review = writer.locator('.editorial-review');
     await review.locator('textarea').fill('Please look at the first line.');
-    await button(review, 'Submit for review').click();
+    await button(review, 'Send for review').click();
     await review.getByText('Awaiting review').waitFor();
     await writer.context().close();
 

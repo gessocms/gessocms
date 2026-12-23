@@ -28,7 +28,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(screen.getByRole('dialog', 'Pre-publish checklist')).toBeVisible();
   await browser.locator('.editorial-review summary').click();
   await browser.locator('.editorial-review textarea').fill('Check the introduction.');
-  await screen.getByRole('button', 'Submit for review').tap();
+  await screen.getByRole('button', 'Send for review').tap();
   await browser.locator('.editorial-review summary:text-is("Awaiting review")').waitFor();
   await expect(screen.getByRole('button', 'Approve draft')).toBeHidden();
   await expect(browser.locator('.publish-time summary')).toBeHidden();

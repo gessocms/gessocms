@@ -4,7 +4,7 @@ import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { isReady, type ApprovalState } from '../pages/Approval';
 import { readSite } from '../pages/liveApi';
-import { withApproval } from '../pages/approvals';
+import { sendForReview, withApproval } from '../pages/approvals';
 import { isAhead, keepTime, type Plan } from '../pages/plans';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
@@ -325,12 +325,21 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     : approval && approval.status !== 'unenrolled' && !clean ? { label: REVIEWS[approval.status as keyof typeof REVIEWS] ?? 'Review', run: () => show({ what: 'publish' }), off: false }
     : null;
   async function send() {
+    if (busy) return;
     insist(true);
+    // A review stops the release that is planned. That is said there, before it happens.
+    if (plan?.status === 'pending') return show({ what: 'publish' });
+    wait(true);
     try {
       await item.flush();
-      show({ what: 'publish' });
-    } catch {
-      // The save status says what is wrong.
+      if (item.doc.problems.length) return void requestAnimationFrame(() => reveal(item.doc.problems[0].field));
+      setApproval(await sendForReview('item', item.id));
+      insist(false);
+      announce({ text: `“${called}” is sent for review. Somebody else can approve it now.`, action: { label: 'Look at the review', run: () => show({ what: 'publish' }) } });
+    } catch (cause) {
+      if (!queue.problem) announce(messageOf(cause));
+    } finally {
+      wait(false);
     }
   }
 

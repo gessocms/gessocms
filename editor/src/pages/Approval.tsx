@@ -187,7 +187,7 @@ export function Approval({
         <div>
           {value.can_submit && (
             <Button disabled={busy} onClick={() => act('submit')}>
-              Submit for review
+              Send for review
             </Button>
           )}
           {value.can_approve && (

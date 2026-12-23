@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../state';
 import { RequestError } from '../api/request';
 import { approvalHint, isReady, reviewFirst } from './Approval';
-import { bypassHeader, needsApproval, withApproval } from './approvals';
+import { bypassHeader, needsApproval, sendForReview, withApproval } from './approvals';
 import { requestHint, rowName, shown, type RequestView } from './requestLogic';
 
 const ask = vi.hoisted(() => vi.fn());
@@ -10,6 +10,21 @@ vi.mock('./ApprovalDialog', () => ({ askForApproval: ask }));
 
 const change = { siteId: 's', kind: 'page.trash', targetId: 'p' } as const;
 const refusal = new RequestError('Approval is needed.', 409, 'approval_required');
+
+it('sends a draft for review in one step, as the server has it at that moment', async () => {
+  const sent: [string, string, unknown][] = [];
+  vi.stubGlobal('document', { cookie: '' });
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    sent.push([init.method!, url, init.body && JSON.parse(init.body as string)]);
+    return Response.json({ status: init.method === 'POST' ? 'in_review' : 'draft', revision: '7' });
+  });
+  expect((await sendForReview('item', 'a b')).status).toBe('in_review');
+  expect(sent).toEqual([
+    ['GET', '/api/editor/items/a%20b/approval', undefined],
+    ['POST', '/api/editor/items/a%20b/approval', { action: 'submit', revision: '7', note: '' }],
+  ]);
+  vi.unstubAllGlobals();
+});
 
 describe('withApproval', () => {
   beforeEach(() => {
