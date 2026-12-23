@@ -96,8 +96,8 @@ pub use richtext::{
 pub use sanitize::sanitize_rich_text;
 pub use search::excerpt;
 pub use shell::{
-    draw_shell, fill_slot, not_found, not_found_site, own_page, DrawnShell, MenuLink, SiteFooter,
-    SiteHeader, SiteShell,
+    draw_shell, fill_slot, not_found, not_found_site, own_page, own_part, DrawnShell, MenuLink,
+    SiteFooter, SiteHeader, SiteShell,
 };
 pub use sitemap::render_sitemap;
 pub use theme::{theme_font, SiteTheme};

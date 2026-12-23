@@ -118,7 +118,8 @@ export function inspectPage(
       refused &&
         `${refused} ${refused === 1 ? 'embed has a link' : 'embeds have links'} that cannot be shown and will not be published. Use a YouTube, Vimeo, Google Maps or Calendly link.`,
     ]),
-    ...found.filter(({ code }) => !code.startsWith('link_')).map(({ title, message }) => [title, message]),
+    ...found.filter(({ code }) => !code.startsWith('link_'))
+      .map(({ code, title, message }) => [title, message, ...(code === 'site_links' ? ['Navigation'] : [])]),
     ...(targets?.unsupported ?? []).map(({ host, sources }) => [
       'Old addresses',
       `Not forwarded on ${HOSTS[host] ?? host}: ${sources.slice(0, 5).join(', ')}${
@@ -311,12 +312,12 @@ export function Review({ page, review, close, publish, saved }: Props) {
             />
           )}
           <ul>
-            {checks.map(([label, message]) => (
+            {checks.map(([label, message, tab]) => (
               <li key={label + message}>
                 <span class={message ? 'attention' : ''}>{message ? 'Review' : 'Passed'}</span>
                 <div>
                   <strong>{label}</strong>
-                  {message && <p>{message}</p>}
+                  {message && <p>{message}{tab && <> <a href={'?tab=' + tab}>Open {tab}</a></>}</p>}
                 </div>
               </li>
             ))}

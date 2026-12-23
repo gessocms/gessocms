@@ -132,7 +132,7 @@ export function Findings({ id, revision }: { id: string; revision: number }) {
   return (
     <section class="item-findings">
       <h3>{rows.length ? 'Worth a look' : 'Nothing to fix on the finished page'}</h3>
-      {rows.length > 0 && <ul>{rows.map((f) => <li key={f.code + f.message}><strong>{f.title}</strong> {f.message}</li>)}</ul>}
+      {rows.length > 0 && <ul>{rows.map((f) => <li key={f.code + f.message}><strong>{f.title}</strong> {f.message}{f.code === 'site_links' && <> <a href="?tab=Navigation">Open Navigation</a></>}</li>)}</ul>}
       {found.path && <p><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">See the finished page</a></p>}
     </section>
   );

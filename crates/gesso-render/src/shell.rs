@@ -65,6 +65,16 @@ const PHONE_CSS: &str = include_str!("shell-phone.css");
 /// Around what is the page's own, so that a screen reader can go there.
 pub(crate) const MAIN: &str = "<main id=\"site-content\">";
 pub(crate) const MAIN_END: &str = "</main>";
+/// The HTML of a page before, in and after what is its own.
+#[must_use]
+pub fn own_part(html: &str) -> (&str, &str, &str) {
+    let found = html.split_once(MAIN).and_then(|(before, rest)| {
+        let (own, after) = rest.rsplit_once(MAIN_END)?;
+        Some((before, own, after))
+    });
+    found.unwrap_or(("", html, ""))
+}
+
 /// Out of sight until the keyboard reaches it.
 pub(crate) const SKIP_CSS: &str = ".site-skip{position:absolute;z-index:20;inset:-99em auto auto 8px;padding:12px 18px;border-radius:6px;font:600 1rem/1.5 system-ui,sans-serif;color:#fff;background:#111}.site-skip:focus{top:8px;outline:2px solid #fff;outline-offset:-5px}";
 

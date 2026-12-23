@@ -172,6 +172,7 @@ it('adds what the server found on the finished page', () => {
     { ...about, code: 'link_missing', links: ['/gone/', '/blog/old/'] },
     { ...about, code: 'link_draft', links: ['/plan/'] },
     { ...about, code: 'list_cut', title: 'Lists', message: 'The list of “Posts” shows 1000 of 1200 items.' },
+    { ...about, code: 'site_links', title: 'Site menu', message: 'It links to missing pages (/x/).', links: ['/x/'] },
   ];
   expect(inspectPage(root, doc, targets, found).filter(([, warning]) => warning)).toEqual([
     [
@@ -179,6 +180,7 @@ it('adds what the server found on the finished page', () => {
       'Fix links to missing pages (/gone, /blog/old). Publish these draft destinations or update their links (/plan).',
     ],
     ['Lists', 'The list of “Posts” shows 1000 of 1200 items.'],
+    ['Site menu', 'It links to missing pages (/x/).', 'Navigation'],
   ]);
 });
 
