@@ -130,7 +130,12 @@ pub(super) fn rich_images(html: &str, media: &dyn MediaSource) -> BTreeMap<Strin
     gesso_render::rich_text_images(html)
         .into_iter()
         .filter_map(|(src, id)| {
-            let image = media.resolve(&id).or_else(|| media.resolve(&src))?;
+            let image = media.resolve(&id).or_else(|| media.resolve(&src));
+            let gone = || {
+                let gone = media.deleted(&src) || media.deleted(&id);
+                gone.then(|| ImageAsset::new("", ""))
+            };
+            let image = image.or_else(gone)?;
             Some((src, image))
         })
         .collect()

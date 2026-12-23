@@ -33,7 +33,8 @@ pub(crate) struct MediaFiles {
     assets: HashMap<String, ImageAsset>,
     /// What each media id was called when it was uploaded.
     names: HashMap<String, String>,
-    /// Addresses of files that are neither in the library nor on disk.
+    /// Addresses of files that are neither in the library nor on disk, and ids
+    /// that the library does not have.
     deleted: BTreeSet<String>,
     /// Files visitors download: their name in the site and the one to save
     /// them under.
@@ -137,6 +138,8 @@ impl MediaFiles {
                 out.assets.insert(id.clone(), asset.clone());
                 let name = rows.get(id.as_str()).map(|row| row.original_name.clone());
                 out.names.insert(id.clone(), name.unwrap_or_default());
+            } else if !rows.contains_key(id.as_str()) {
+                out.deleted.insert(id.clone());
             }
         }
         Ok(out)

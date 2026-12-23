@@ -172,6 +172,53 @@ async fn what_publishing_would_refuse_comes_first() {
 }
 
 #[tokio::test]
+async fn a_deleted_file_is_reported_and_leaves_no_broken_image() {
+    let desk = Desk::new().await;
+    let (_, posts) = blog(&desk).await;
+    // Nothing is public before the site has a home page.
+    let home = desk.app.page("").await;
+    desk.owner
+        .post(&format!("/pages/{home}/publish"), json!({}))
+        .await
+        .expect(200);
+    let file = desk.owner.upload(9).await;
+    let (media, src) = (file["id"].as_str().unwrap(), file["src"].as_str().unwrap());
+    let body =
+        format!("<p>Look</p><figure><img src=\"{src}\"><figcaption>Oak</figcaption></figure>");
+    let data = json!({ "title": "First", "intro": "In", "body": body });
+    let post = desk.draft(&posts, data).await;
+    let path = format!("/items/{}", id(&post));
+    let checks = desk.owner.get(&format!("{path}/checks")).await.json();
+    assert_eq!(findings(&checks)["alt"]["fields"], json!(["body"]));
+    let done = desk.owner.post(&format!("{path}/publish"), json!({})).await;
+    assert_eq!(done.expect(200).json()["missingImages"], 0);
+    let page = desk.app.state.public_dir.join("blog/first/index.html");
+    let html = || std::fs::read_to_string(&page).unwrap();
+    assert!(html().contains("<img") && html().contains("Oak"));
+
+    let forced = format!("/media/{media}?force=1");
+    desk.owner.delete(&forced).await.expect(204);
+    assert!(
+        !html().contains("<img") && !html().contains("Oak"),
+        "{}",
+        html()
+    );
+    let checks = desk.owner.get(&format!("{path}/checks")).await.json();
+    assert!(findings(&checks).contains_key("deleted_file"), "{checks}");
+    let again = desk.owner.post(&format!("{path}/publish"), json!({})).await;
+    assert_eq!(again.expect(200).json()["missingImages"], 1);
+    // The page of the post is still there, without the picture.
+    assert!(html().contains("Look") && !html().contains("<img"));
+
+    desk.owner.upload(9).await;
+    assert!(
+        html().contains("<img") && html().contains("Oak"),
+        "{}",
+        html()
+    );
+}
+
+#[tokio::test]
 async fn a_template_is_shown_with_a_real_item() {
     let desk = Desk::new().await;
     let (people, posts) = blog(&desk).await;

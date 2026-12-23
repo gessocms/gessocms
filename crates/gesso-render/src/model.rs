@@ -352,6 +352,7 @@ pub struct RenderNode {
     pub image: Option<ImageAsset>,
     /// Media library images that rich `text` shows, by address.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    /// One without `src` was deleted, and nothing is shown in its place.
     pub text_images: BTreeMap<String, ImageAsset>,
     #[serde(default)]
     pub children: Vec<RenderNode>,

@@ -292,6 +292,23 @@ pub(super) async fn checks(
 ) -> Res<Json<Value>> {
     let draft = Draft::load(&state, &target, look.item.as_deref()).await?;
     let mut findings = refusals(&state, &draft.doc).await?;
+    if matches!(draft.doc, Doc::Item { .. }) {
+        let gone = super::media::missing_images(&state, &draft.doc).await?;
+        if gone > 0 {
+            let message = match gone {
+                1 => "1 file was deleted from the media library. Visitors do not get it.".into(),
+                n => format!(
+                    "{n} files were deleted from the media library. Visitors do not get them."
+                ),
+            };
+            findings.push(Finding::new(
+                Level::Warn,
+                "deleted_file",
+                "Deleted files",
+                message,
+            ));
+        }
+    }
     let paths = Paths::load(&state, &draft).await?;
     let (path, facts, found) = blocking(move || {
         let mut found = Vec::new();
@@ -450,10 +467,7 @@ fn content(draft: &Draft, out: &mut Vec<Finding>) {
     let bare = |value: &FieldValue| match value {
         FieldValue::Image(image) => image.alt.trim().is_empty(),
         FieldValue::Images(images) => images.iter().any(|i| i.alt.trim().is_empty()),
-        FieldValue::RichText(text) => {
-            let images = gesso_render::rich_text_images(&text.html);
-            images.iter().any(|(_, alt)| alt.trim().is_empty())
-        }
+        FieldValue::RichText(text) => gesso_render::rich_text_lacks_alt(&text.html),
         _ => false,
     };
     let bare = fields

@@ -29,7 +29,24 @@ impl InTheWay {
     /// A sentence for the person who chose the address.
     pub fn message(&self) -> String {
         let Self { path, title, .. } = self;
-        let trash = if self.trashed { ", in the trash," } else { "" };
+        if self.trashed {
+            let what = match self.kind {
+                "redirect" => "page",
+                kind => kind,
+            };
+            let name = match title.trim() {
+                "" => String::new(),
+                title => format!(" (\"{title}\")"),
+            };
+            let use_it = match self.kind {
+                "redirect" => "has this old address",
+                _ => "uses this address",
+            };
+            return format!(
+                "A{} {what} in the trash{name} {use_it}. Restore it or delete it forever.",
+                if what == "item" { "n" } else { "" }
+            );
+        }
         match self.kind {
             "reserved" => format!("{path} cannot be used: \"{title}\" is reserved."),
             "page" if path == "/" => format!(
@@ -39,7 +56,7 @@ impl InTheWay {
             // An item without an address of its own.
             "item" if path.is_empty() => "An item with this slug already exists.".to_owned(),
             "collection" => format!("{path} is already the address of the collection \"{title}\"."),
-            kind => format!("{path} is already the address of the {kind} \"{title}\"{trash}."),
+            kind => format!("{path} is already the address of the {kind} \"{title}\"."),
         }
     }
 }
@@ -404,6 +421,31 @@ mod tests {
             free_path_in(&mut conn, site, "about/team").await.unwrap(),
             "about/team-2"
         );
+        drop(conn);
+        // What is in the trash keeps its address, and says what to do about it.
+        pages::trash(&posts.pool, &about.id).await.unwrap();
+        sqlx::query("UPDATE items SET deleted_at = 1, published_at = NULL")
+            .execute(&posts.pool)
+            .await
+            .unwrap();
+        let mut conn = posts.pool.acquire().await.unwrap();
+        for (path, message) in [
+            (
+                "about/team",
+                "A page in the trash (\"Page about/team\") uses this address. Restore it or delete it forever.",
+            ),
+            (
+                "blog/hello",
+                "An item in the trash (\"Hello\") uses this address. Restore it or delete it forever.",
+            ),
+            (
+                "old-team",
+                "A page in the trash (\"Page about/team\") has this old address. Restore it or delete it forever.",
+            ),
+        ] {
+            let found = in_the_way(&mut conn, site, path, None).await.unwrap();
+            assert_eq!(found.unwrap().message(), message);
+        }
         drop(conn);
         // And from the side of an item.
         page(&posts, "blog/taken", &[]).await.unwrap();

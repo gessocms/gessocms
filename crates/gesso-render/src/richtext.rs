@@ -1111,6 +1111,9 @@ impl Publisher<'_> {
     }
 
     fn figure(&mut self, el: &Element, out: &mut String) {
+        if only_gone(el, self.images) {
+            return;
+        }
         let size = el.attr("data-size").unwrap_or("");
         let mut attrs = el.attrs.clone();
         attrs.retain(|(n, _)| *n != "data-embed");
@@ -1144,6 +1147,7 @@ impl Publisher<'_> {
         let src = el.attr("src").unwrap_or_default();
         let plain;
         let asset = match self.images.get(src) {
+            Some(found) if found.src.is_empty() => return,
             Some(found) => found,
             None => {
                 plain = ImageAsset::new(src, "");
@@ -1178,6 +1182,22 @@ impl Publisher<'_> {
         };
         crate::html::write_picture(out, asset, &asset.src, &view, self.first_image);
     }
+}
+
+/// Whether a figure is about a picture that was deleted. Then its caption is
+/// about nothing.
+fn only_gone(figure: &Element, images: &BTreeMap<String, ImageAsset>) -> bool {
+    let (mut gone, mut shown) = (false, figure.attr("data-embed").is_some());
+    walk(&figure.children, &mut |el| {
+        if el.tag == "img" {
+            let src = el.attr("src").unwrap_or_default();
+            match images.get(src).is_some_and(|asset| asset.src.is_empty()) {
+                true => gone = true,
+                false => shown = true,
+            }
+        }
+    });
+    gone && !shown
 }
 
 /// Rich text for a feed: no styles or frames, and full addresses. `url` is the
@@ -1231,6 +1251,7 @@ impl FeedText<'_> {
         match el.tag {
             "br" | "hr" => write_tag(el.tag, &[], out),
             "img" => self.image(el, out),
+            "figure" if only_gone(el, self.images) => {}
             "a" => {
                 let href = self.full(el.attr("href").unwrap_or_default());
                 write_tag("a", &[("href", href)], out);
@@ -1262,6 +1283,9 @@ impl FeedText<'_> {
     fn image(&self, el: &Element, out: &mut String) {
         let src = el.attr("src").unwrap_or_default();
         let asset = self.images.get(src);
+        if asset.is_some_and(|asset| asset.src.is_empty()) {
+            return;
+        }
         let shown = asset.map_or(src, |asset| &asset.src);
         let mut attrs = vec![("src", self.full(shown))];
         attrs.push(("alt", el.attr("alt").unwrap_or_default().to_owned()));
@@ -1299,6 +1323,18 @@ pub fn rich_text_images(input: &str) -> Vec<(String, String)> {
         });
     }
     out
+}
+
+/// Whether an image in `input` has no words for people who do not see it.
+#[must_use]
+pub fn rich_text_lacks_alt(input: &str) -> bool {
+    let mut lacks = false;
+    if input.contains("<img") {
+        walk(&parse(input), &mut |el| {
+            lacks |= el.tag == "img" && el.attr("alt").is_none_or(|alt| alt.trim().is_empty());
+        });
+    }
+    lacks
 }
 
 /// Library files `input` links to: the address of each and its id.
@@ -1697,6 +1733,22 @@ mod tests {
         }
         .write(html, &mut out);
         out
+    }
+
+    #[test]
+    fn a_deleted_image_leaves_nothing_behind() {
+        let src = format!("/media/{}.png", "d".repeat(64));
+        let kept = format!("/media/{}.png", "e".repeat(64));
+        let images = BTreeMap::from([(src.clone(), ImageAsset::new("", ""))]);
+        let text = format!(
+            "<p>One <img src=\"{src}\"> two</p><figure><img src=\"{src}\">\
+             <figcaption>Gone</figcaption></figure><figure><img src=\"{kept}\"></figure>"
+        );
+        let html = publish(&text, &images);
+        assert!(!html.contains(&src) && !html.contains("Gone"), "{html}");
+        assert!(html.contains("One  two") && html.contains(&kept), "{html}");
+        let feed = for_feed(&text, &images, "https://a.test", "https://a.test/b/");
+        assert!(!feed.contains(&src) && !feed.contains("Gone"), "{feed}");
     }
 
     #[test]

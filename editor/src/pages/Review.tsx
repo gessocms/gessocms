@@ -103,9 +103,9 @@ export function inspectPage(
         .filter(Boolean)
         .join(' '),
     ],
-    ...only('Deleted images', [
+    ...only('Deleted files', [
       targets?.missingImages &&
-        `${targets.missingImages} ${targets.missingImages === 1 ? 'image was' : 'images were'} deleted from the media library and will not be published. Choose another file or remove the block.`,
+        `${targets.missingImages} ${targets.missingImages === 1 ? 'file was' : 'files were'} deleted from the media library and will not be published. Choose another file or remove it from the page.`,
     ]),
     ...only('Embeds', [
       embeds && `${embeds} ${embeds === 1 ? 'embed has' : 'embeds have'} no link yet and will not be published.`,

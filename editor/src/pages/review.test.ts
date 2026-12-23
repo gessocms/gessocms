@@ -26,13 +26,13 @@ it('falls back to the page title while checking the live draft tree', () => {
   expect(inspectPage(page, doc).filter(([, warning]) => warning)).toEqual([]);
 });
 
-it('says which images visitors will not get', () => {
+it('says how many files visitors will not get', () => {
   const targets = { current: '', published: [], drafts: [], redirects: [] };
   const deleted = (missingImages: number) =>
-    inspectPage(page, doc, { ...targets, missingImages }).filter(([label]) => label === 'Deleted images');
+    inspectPage(page, doc, { ...targets, missingImages }).filter(([label]) => label === 'Deleted files');
   expect(deleted(0)).toEqual([]);
-  expect(deleted(1)[0][1]).toMatch(/^1 image was deleted .* will not be published\./);
-  expect(deleted(2)[0][1]).toMatch(/^2 images were deleted/);
+  expect(deleted(1)[0][1]).toMatch(/^1 file was deleted .* will not be published\./);
+  expect(deleted(2)[0][1]).toMatch(/^2 files were deleted/);
 });
 
 it('finds indexing, content, image and link issues in nested sections', () => {

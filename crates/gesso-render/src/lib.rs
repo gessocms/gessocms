@@ -90,7 +90,8 @@ pub use resolve::{
     MAX_RESOLVED_NODES,
 };
 pub use richtext::{
-    media_file_id, rich_text_embeds, rich_text_files, rich_text_images, rich_text_plain,
+    media_file_id, rich_text_embeds, rich_text_files, rich_text_images, rich_text_lacks_alt,
+    rich_text_plain,
 };
 pub use sanitize::sanitize_rich_text;
 pub use search::excerpt;
