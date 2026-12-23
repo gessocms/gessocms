@@ -217,6 +217,50 @@ fn served(app: &App, path: &str) -> String {
     std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
 }
 
+fn all_files(dir: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut found = std::collections::BTreeMap::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.strip_prefix(dir).unwrap().display().to_string();
+                found.insert(name, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    found
+}
+
+/// What visitors get is what building the whole site again would give.
+async fn same_as_a_full_build(app: &App) {
+    let out = tempfile::tempdir().unwrap();
+    let to = out.path().join("site");
+    let request = crate::publish::PublishRequest {
+        out: &to,
+        site: None,
+        base_url: None,
+        default_url: None,
+        pretty: false,
+        protected: vec![],
+        media_dir: Some(app.state.media.dir.clone()),
+        incremental: false,
+    };
+    crate::publish::publish_site(&app.pool, request)
+        .await
+        .unwrap();
+    let (live, full) = (all_files(&app.state.public_dir), all_files(&to));
+    let names = |files: &std::collections::BTreeMap<String, Vec<u8>>| -> Vec<String> {
+        files.keys().cloned().collect()
+    };
+    assert_eq!(names(&live), names(&full));
+    for (name, bytes) in &full {
+        assert!(live[name] == *bytes, "{name} differs from a full build");
+    }
+}
+
 #[tokio::test]
 async fn a_wordpress_site_moves_in() {
     let (app, old) = (app().await, Old::start().await);
@@ -378,6 +422,7 @@ async fn an_import_is_taken_back_as_a_whole() {
     assert_eq!(progress(&job, "file")["reused"], 1);
     assert_ne!(inventory(&app).await, before);
     assert!(app.state.public_dir.join("posts/index.html").exists());
+    same_as_a_full_build(&app).await;
 
     owner
         .post(&format!("/imports/{id}/undo"), Value::Null)
@@ -389,6 +434,7 @@ async fn an_import_is_taken_back_as_a_whole() {
     assert_eq!(job["can"]["undo"], false);
     assert_eq!(inventory(&app).await, before);
     assert!(!app.state.public_dir.join("posts/index.html").exists());
+    same_as_a_full_build(&app).await;
     for step in ["item", "page", "collection", "redirect"] {
         assert_eq!(progress(&job, step)["done"], 0, "{step}");
     }
