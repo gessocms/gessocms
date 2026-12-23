@@ -1,9 +1,10 @@
 //! Who has to agree before a change reaches visitors.
 //!
 //! A page or item is bound by approval when its site requires it, or once
-//! somebody sends it for review. An approval names the exact draft it covers:
-//! [`check`] compares the stored digest with the draft being published, so an
-//! approval cannot be carried over to other content.
+//! somebody sends it for review, until what was approved is published. An
+//! approval names the exact draft it covers: [`check`] compares the stored
+//! digest with the draft being published, so an approval cannot be carried over
+//! to other content.
 
 use crate::targets::{self, Doc};
 use crate::{now_ms, DbError};
@@ -74,8 +75,21 @@ pub async fn set_required(
     .bind(required)
     .bind(now_ms())
     .bind(actor)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    if !required {
+        // Reviews that only the setting asked for, and that are over.
+        sqlx::query(
+            "DELETE FROM approvals WHERE status IN ('approved', 'draft') AND target_id IN
+               (SELECT id FROM pages WHERE site_id = ?1 AND published_at IS NOT NULL
+                UNION ALL
+                SELECT i.id FROM items i JOIN collections c ON c.id = i.collection_id
+                WHERE c.site_id = ?1 AND i.published_at IS NOT NULL)",
+        )
+        .bind(site_id)
+        .execute(conn)
+        .await?;
+    }
     Ok(())
 }
 
@@ -86,17 +100,20 @@ pub async fn guards_live(conn: &mut SqliteConnection, target: &Target) -> Result
         .await?
         .filter(|i| !i.deleted)
         .ok_or(DbError::NotFound)?;
-    Ok(info.published && (enrolled(conn, target).await? || required(conn, &info.site_id).await?))
+    Ok(info.published && binds(conn, target, &info.site_id).await?)
 }
 
-/// Whether this page or item was ever sent for review.
-async fn enrolled(conn: &mut SqliteConnection, target: &Target) -> Result<bool, DbError> {
-    Ok(
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM approvals WHERE target_id = ?)")
-            .bind(&target.id)
-            .fetch_one(conn)
-            .await?,
-    )
+/// Whether somebody has to agree before this page or item changes on the site.
+pub async fn binds(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    site_id: &str,
+) -> Result<bool, DbError> {
+    let sent = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM approvals WHERE target_id = ?)")
+        .bind(&target.id)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(sent || required(conn, site_id).await?)
 }
 
 /// [`DbError::ApprovalRequired`] unless this draft may be published as it is.
@@ -167,10 +184,15 @@ pub(crate) async fn keep_in(
             .await?;
     }
     if held.scheduled {
-        sqlx::query("UPDATE schedules SET status = 'pending' WHERE target_id = ?")
-            .bind(&target.id)
-            .execute(conn)
-            .await?;
+        sqlx::query(
+            "UPDATE schedules SET status = 'pending', revision =
+               (SELECT revision FROM pages WHERE id = ?1 UNION ALL
+                SELECT revision FROM items WHERE id = ?1)
+             WHERE target_id = ?1",
+        )
+        .bind(&target.id)
+        .execute(conn)
+        .await?;
     }
     Ok(())
 }
@@ -235,6 +257,24 @@ pub async fn settle(conn: &mut SqliteConnection, target: &Target) -> Result<(), 
     Ok(())
 }
 
+/// The draft went live. When that was with the approval it needed, a review that
+/// one person asked for is over: the next draft needs none, unless the site
+/// requires it.
+pub(crate) async fn published(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    site_id: &str,
+    approved: bool,
+) -> Result<(), DbError> {
+    if approved && !required(conn, site_id).await? {
+        sqlx::query("DELETE FROM approvals WHERE target_id = ?")
+            .bind(&target.id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    settle(conn, target).await
+}
+
 /// One step of a review. `approvals` keeps only the current state.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Step {
@@ -291,7 +331,7 @@ mod tests {
     use super::*;
     use crate::changes::{self, NewChange};
     use crate::pages;
-    use crate::revisions::Base;
+    use crate::revisions::{Author, Base};
     use crate::{published, schedules, test_pool, versions};
     use gesso_core::changes::{ChangeSource, ChangeStatus, Op};
     use sqlx::SqlitePool;
@@ -361,6 +401,131 @@ mod tests {
         ));
         approve(&pool, &page.id).await;
         published::publish_page(&pool, &page.id).await.unwrap();
+    }
+
+    async fn edit(pool: &SqlitePool, id: &str, title: &str, by: &str) {
+        let mut page = pages::get(pool, id).await.unwrap().unwrap();
+        page.title = title.into();
+        let mut tx = crate::begin_immediate(pool).await.unwrap();
+        pages::update_by(&mut tx, &page, &Author::user(by))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn schedule(pool: &SqlitePool, id: &str) {
+        let mut tx = crate::begin_immediate(pool).await.unwrap();
+        let (target, at) = (Target::page(id), "2099-01-01T00:00:00.000Z");
+        schedules::set_in(&mut tx, &target, ANN, at, 1)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn plan(pool: &SqlitePool, id: &str) -> String {
+        let plan = schedules::status(pool, &Target::page(id)).await;
+        plan.unwrap().unwrap().1
+    }
+
+    #[tokio::test]
+    async fn a_schedule_follows_the_edits_of_people_who_may_publish() {
+        let (pool, page) = seed().await;
+        sqlx::query("UPDATE users SET role = 'contributor' WHERE id = ?")
+            .bind(BEN)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let id = page.id.as_str();
+        schedule(&pool, id).await;
+        edit(&pool, id, "A typo less", ANN).await;
+        edit(&pool, id, "Two less", ANN).await;
+        assert_eq!(plan(&pool, id).await, "pending");
+
+        // What somebody else wrote needs a look first, also after one more
+        // edit by a person who may publish.
+        edit(&pool, id, "Something else", BEN).await;
+        assert_eq!(plan(&pool, id).await, "stale");
+        edit(&pool, id, "Something else.", ANN).await;
+        assert_eq!(plan(&pool, id).await, "stale");
+
+        // A write that nobody signs ends it too.
+        schedule(&pool, id).await;
+        sqlx::query("UPDATE pages SET title = 'By hand' WHERE id = ?")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(plan(&pool, id).await, "stale");
+
+        schedule(&pool, id).await;
+        edit(&pool, id, "The newest draft", ANN).await;
+        schedules::run_due(&pool, 2).await.unwrap();
+        assert_eq!(plan(&pool, id).await, "published");
+        let live: String = sqlx::query_scalar("SELECT published_title FROM pages WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(live, "The newest draft");
+    }
+
+    #[tokio::test]
+    async fn a_schedule_does_not_follow_edits_that_need_approval() {
+        let (pool, page) = seed().await;
+        let id = page.id.as_str();
+        // One review of this page.
+        approve(&pool, id).await;
+        schedule(&pool, id).await;
+        edit(&pool, id, "Changed after the review", ANN).await;
+        assert_eq!(plan(&pool, id).await, "stale");
+        // Or the setting of the site.
+        let mut conn = pool.acquire().await.unwrap();
+        set_required(&mut conn, S, true, ANN).await.unwrap();
+        drop(conn);
+        approve(&pool, id).await;
+        schedule(&pool, id).await;
+        edit(&pool, id, "Changed again", ANN).await;
+        assert_eq!(plan(&pool, id).await, "stale");
+        schedules::run_due(&pool, 2).await.unwrap();
+        assert_eq!(plan(&pool, id).await, "stale");
+    }
+
+    #[tokio::test]
+    async fn a_review_somebody_asked_for_is_over_when_its_version_is_live() {
+        let (pool, page) = seed().await;
+        let id = page.id.as_str();
+        approve(&pool, id).await;
+        // Skipping the review does not end it.
+        let mut conn = pool.acquire().await.unwrap();
+        let target = Target::page(id);
+        published::publish_in(&mut conn, &target, published::Approval::Bypassed)
+            .await
+            .unwrap();
+        assert!(guards_live(&mut conn, &target).await.unwrap());
+        drop(conn);
+        published::publish_page(&pool, id).await.unwrap();
+        edit(&pool, id, "A typo less", ANN).await;
+        published::publish_page(&pool, id).await.unwrap();
+
+        // The setting of the site asks every time.
+        let mut conn = pool.acquire().await.unwrap();
+        set_required(&mut conn, S, true, ANN).await.unwrap();
+        drop(conn);
+        approve(&pool, id).await;
+        published::publish_page(&pool, id).await.unwrap();
+        published::publish_page(&pool, id)
+            .await
+            .expect("the same version again");
+        edit(&pool, id, "Changed", ANN).await;
+        assert!(matches!(
+            published::publish_page(&pool, id).await,
+            Err(DbError::ApprovalRequired)
+        ));
+        // Without it, what was only reviewed because of it is free again.
+        let mut conn = pool.acquire().await.unwrap();
+        set_required(&mut conn, S, false, ANN).await.unwrap();
+        drop(conn);
+        published::publish_page(&pool, id).await.unwrap();
     }
 
     #[tokio::test]

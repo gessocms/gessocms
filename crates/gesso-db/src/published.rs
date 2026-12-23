@@ -224,7 +224,8 @@ pub async fn publish_page_in(
         }
         redirects::claim_in(conn, &site_id, &page.slug).await?;
     }
-    approvals::settle(conn, &target).await?;
+    let approved = approval == Approval::Required;
+    approvals::published(conn, &target, &site_id, approved).await?;
     Ok(page)
 }
 
@@ -305,8 +306,9 @@ pub async fn publish_item_in(
         .await?
         .ok_or(DbError::NotFound)?;
     let now = now_ms();
-    put_item_live(conn, &item, now, now).await?;
-    approvals::settle(conn, &target).await?;
+    let site = put_item_live(conn, &item, now, now).await?;
+    let approved = approval == Approval::Required;
+    approvals::published(conn, &target, &site, approved).await?;
     items::get_in(conn, item_id).await?.ok_or(DbError::NotFound)
 }
 
@@ -323,18 +325,18 @@ pub async fn publish_item_since(
     let item = items::get_in(conn, item_id)
         .await?
         .ok_or(DbError::NotFound)?;
-    put_item_live(conn, &item, changed.max(first), first).await?;
-    approvals::settle(conn, &target).await
+    let site = put_item_live(conn, &item, changed.max(first), first).await?;
+    approvals::published(conn, &target, &site, true).await
 }
 
 /// Check the stored draft of `item` and take it live. `first` counts only when
-/// it was never live before.
+/// it was never live before. Returns the site.
 pub(crate) async fn put_item_live(
     conn: &mut SqliteConnection,
     item: &Item,
     at: i64,
     first: i64,
-) -> Result<(), DbError> {
+) -> Result<String, DbError> {
     let target = Target::item(&item.id);
     let collection = collections::get_in(conn, &item.collection_id)
         .await?
@@ -358,7 +360,7 @@ pub(crate) async fn put_item_live(
     if let Some(path) = collection.path_of(&item.slug) {
         redirects::claim_in(conn, &collection.site_id, &path).await?;
     }
-    Ok(())
+    Ok(collection.site_id)
 }
 
 /// Remove the published snapshot. The draft is untouched.

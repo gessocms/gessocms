@@ -940,7 +940,14 @@ async fn whoever_scheduled_a_page_hears_how_it_ended() {
     assert_eq!(app.events("page.schedule.cancel").await.len(), 1);
 
     ann.post(&schedule, body).await.expect(200);
+    // Ben could have published this himself. Cora could not.
     rename(&ben, &page, "Launch!").await.expect(200);
+    crate::publish::schedule::fire_due(&app.state, 0)
+        .await
+        .unwrap();
+    assert_eq!(notices(&ann).await.len(), 1);
+    let cora = app.person("cora", "contributor").await;
+    rename(&cora, &page, "Launch?").await.expect(200);
     crate::publish::schedule::fire_due(&app.state, 0)
         .await
         .unwrap();

@@ -842,10 +842,13 @@ async fn put_whole(
     let live = was_live || item.status == ItemStatus::Published;
     let mut approval = Approval::Required;
     if live {
+        user.require(Permission::Publish)?;
         let site = live::site_of(&mut tx, &item.collection_id).await?;
-        bypass
-            .live(&mut tx, user, &site, &item.id, "item.update")
-            .await?;
+        // Also when only this item was sent for review.
+        if approvals::binds(&mut tx, &Target::item(&item.id), &site).await? {
+            let action = "item.update";
+            bypass.admit(&mut tx, user, &item.id, action).await?;
+        }
         approval = Approval::Bypassed;
     }
     let item = live::put_item(&mut tx, state, actor, actor.user, &item, approval).await?;

@@ -660,10 +660,11 @@ async fn an_item_has_the_history_schedule_comments_and_presence_of_a_page() {
     let calendar = desk.owner.get(calendar).await.expect(200).json();
     assert_eq!(calendar["schedules"][0]["kind"], "item");
     assert_eq!(calendar["schedules"][0]["collectionId"], json!(posts));
-    // An edit after that makes it stale, as with a page.
+    // An edit by somebody who cannot publish makes it stale, as with a page.
+    let cora = desk.app.person("cora", "contributor").await;
     let now = desk.item(&me).await;
     let set = json!({ "base": now["revision"], "client": "t", "set": { "body": "Third" } });
-    eddie.patch(&path, set).await.expect(200);
+    cora.patch(&path, set).await.expect(200);
     let after = desk
         .owner
         .get(&format!("{path}/schedule"))
@@ -682,7 +683,7 @@ async fn an_item_has_the_history_schedule_comments_and_presence_of_a_page() {
         .expect(200)
         .json();
     assert_eq!(seen["people"][0]["name"], "eddie");
-    assert_eq!(seen["editedBy"]["name"], "eddie");
+    assert_eq!(seen["editedBy"]["name"], "cora");
 
     let copy = desk
         .owner
@@ -778,4 +779,79 @@ async fn viewers_and_reviewers_change_no_item() {
         person.get(&format!("/items/{item}")).await.expect(200);
     }
     assert_eq!(desk.item(&item).await["data"]["title"], "News");
+}
+
+#[tokio::test]
+async fn a_review_holds_until_its_version_is_live_and_no_longer() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let rita = desk.app.person("rita", "reviewer").await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.live(&posts, json!({ "title": "Rye crackers" })).await;
+    let path = format!("/items/{}", id(&item));
+    let approval = format!("{path}/approval");
+    let publish = format!("{path}/publish");
+    let set = |text: &str| json!({ "set": { "body": text } });
+
+    // A contributor asks for a look at one version.
+    cora.patch(&path, set("With seeds")).await.expect(200);
+    let revision = cora.get(&approval).await.expect(200).json()["revision"].clone();
+    let act = |action: &str| json!({ "action": action, "revision": revision });
+    cora.post(&approval, act("submit")).await.expect(200);
+    eddie.post(&publish, Value::Null).await.expect(409);
+    let whole = json!({ "data": { "title": "Rye crackers", "body": "Not reviewed" } });
+    eddie.patch(&path, whole).await.expect(409);
+    rita.post(&approval, act("approve")).await.expect(200);
+    eddie.post(&publish, Value::Null).await.expect(200);
+
+    // A typo after that needs nobody else.
+    eddie.patch(&path, set("With seeds.")).await.expect(200);
+    let now = eddie.get(&approval).await.expect(200).json();
+    assert_eq!(now["status"], "unenrolled");
+    assert_eq!(now["history"].as_array().unwrap().len(), 2, "{now}");
+    eddie.post(&publish, Value::Null).await.expect(200);
+    assert_eq!(
+        desk.item(&id(&item)).await["live"]["data"]["body"],
+        "With seeds."
+    );
+}
+
+#[tokio::test]
+async fn a_schedule_takes_an_edit_along_when_nobody_has_to_agree() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.draft(&posts, json!({ "title": "Spring" })).await;
+    let path = format!("/items/{}", id(&item));
+    let plan = format!("{path}/schedule");
+    let at = "2099-01-01T12:30:00.000Z";
+    let schedule = || async {
+        let now = eddie.get(&format!("{path}/approval")).await.json();
+        let later = json!({ "publish_at": at, "revision": now["revision"] });
+        eddie.post(&plan, later).await.expect(200);
+    };
+    let set = |text: &str| json!({ "set": { "body": text } });
+    let status = || async { desk.owner.get(&plan).await.expect(200).json()["status"].clone() };
+
+    schedule().await;
+    eddie.patch(&path, set("A typo less")).await.expect(200);
+    desk.owner.patch(&path, set("Two less")).await.expect(200);
+    assert_eq!(status().await, "pending");
+    cora.patch(&path, set("Not seen yet")).await.expect(200);
+    assert_eq!(status().await, "stale");
+    // The time is kept, and one request brings it back.
+    assert_eq!(desk.owner.get(&plan).await.json()["publish_at"], at);
+    schedule().await;
+    assert_eq!(status().await, "pending");
+
+    let due = gesso_db::now_ms() + 100 * 366 * 24 * 3600 * 1000;
+    crate::publish::schedule::fire_due(&desk.app.state, due)
+        .await
+        .unwrap();
+    assert_eq!(
+        desk.item(&id(&item)).await["live"]["data"]["body"],
+        "Not seen yet"
+    );
 }
