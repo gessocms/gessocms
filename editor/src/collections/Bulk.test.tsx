@@ -52,8 +52,8 @@ it('never empties a field unless it is to be replaced', () => {
 
 it('asks about the drafts that many posts name, like for one post', async () => {
   const sent: [string, Record<string, unknown>][] = [];
-  const craft = { id: 'craft', title: 'Craft', kind: 'item', collection: 'Tags', suggested: true };
-  const home = { id: 'home', title: 'Home', kind: 'page', path: '/', suggested: true };
+  const craft = { id: 'craft', title: 'Craft', kind: 'item', collection: 'Tags', suggested: true, ready: true, findings: [] };
+  const home = { id: 'home', title: 'Home', kind: 'page', path: '/', suggested: true, ready: true, findings: [] };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     sent.push([url, JSON.parse(init.body as string)]);
     const ok = { ok: true }, no = { ok: false, error: { message: 'It has no title.' } };
@@ -70,7 +70,7 @@ it('asks about the drafts that many posts name, like for one post', async () => 
   } as unknown as Parameters<typeof BulkBar>[0])} />, host));
   await act(async () => button('Publish').click());
   await vi.waitFor(() => expect(button('Publish all 4')).toBeTruthy());
-  expect(sent).toEqual([['/api/editor/collections/c/items/drafts', { ids: ['a', 'b'] }]]);
+  expect(sent).toEqual([['/api/editor/collections/c/items/drafts', { ids: ['a', 'b'], known: [] }]]);
   await act(async () => button('Publish all 4').click());
   await vi.waitFor(() => expect(host.textContent).toContain('2 published, with 1 more draft. 1 could not be.'));
   expect(sent[1][1]).toEqual({ action: 'publish', ids: ['a', 'b'], with: ['craft', 'home'] });

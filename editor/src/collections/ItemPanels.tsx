@@ -15,7 +15,7 @@ import { shorten, textDiff } from '../versions/textDiff';
 import type { Detail } from '../versions/describe';
 import { BeforePublishing, Look } from './BeforePublishing';
 import { collectionsChanged, publishItem, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
-import { checkItem, chosenAtFirst, rememberLeft, type Checks } from './checks';
+import { checkItem, chosenAtFirst, rememberLeft, worstOf, type Checks } from './checks';
 import type { OpenItem } from './desk';
 import { collectionUrl, itemUrl, lower, momentText, singular, type Content, type ItemDoc, type Names } from './model';
 import { announce } from './notice';
@@ -179,6 +179,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, schedule
   const ready = publisher && !!state && isReady(state);
   const details = doc.live ? describeItem(collection.fields, doc.live, contentOf(doc), names) : [];
   const problems = doc.problems;
+  const stopped = problems.length > 0 || worstOf(checks?.drafts ?? [], also) === 'stop';
   async function bypass(headers: Record<string, string>) {
     wait(true);
     settled();
@@ -226,8 +227,8 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, schedule
           )}
           <div class="confirm-actions">
             <Button disabled={busy} onClick={() => mayClose() && close()}>Close</Button>
-            {ready && doc.state !== 'published' && <Button disabled={busy || problems.length > 0} onClick={schedule}>Schedule…</Button>}
-            {ready && doc.state !== 'published' && <Button variant="primary" disabled={busy || problems.length > 0} onClick={() => {
+            {ready && doc.state !== 'published' && <Button disabled={busy || stopped} onClick={schedule}>Schedule…</Button>}
+            {ready && doc.state !== 'published' && <Button variant="primary" disabled={busy || stopped} onClick={() => {
               settled();
               publish([...also]);
             }}>{also.size ? `Publish all ${also.size + 1}` : doc.live ? 'Publish changes' : 'Publish now'}</Button>}
@@ -254,7 +255,7 @@ function Scheduling({ item, checks, busy, wait, reveal, close }: PanelProps) {
       {state && (
         <div class="schedule-form">
           <Schedule id={item.id} kind="item" revision={state.revision} busy={busy} wait={wait} also={also} direct={{
-            refused: !!checks?.findings.some((f) => f.level === 'stop'),
+            refused: !!checks && (checks.findings.some((f) => f.level === 'stop') || worstOf(checks.drafts, also) === 'stop'),
             close: leave,
             more: checks && <Look id={item.id} checks={checks} chosen={also} choose={choose} brief reveal={(field) => {
               close();

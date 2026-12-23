@@ -412,8 +412,11 @@ struct Offer {
     #[serde(skip)]
     of: Option<String>,
     /// Without it, visitors would miss something. Not set for what somebody took
-    /// off the site, and for what is not ready for visitors.
+    /// off the site.
     suggested: bool,
+    /// Not while it still has contact data of the starter, or while publishing
+    /// would refuse it. Somebody has to choose it then.
+    ready: bool,
     /// Came with the starter, and nobody has changed it.
     sample: bool,
     /// The menu, the header or the footer leads there.
@@ -462,6 +465,7 @@ impl Offers {
             collection: None,
             of: None,
             suggested: suggested && !was_public,
+            ready: true,
             sample: false,
             in_menu: false,
             scheduled_for,
@@ -495,6 +499,7 @@ impl Offers {
             collection: Some(name),
             of: Some(choice.collection_id.clone()),
             suggested: !was_public,
+            ready: true,
             sample,
             in_menu: false,
             scheduled_for,

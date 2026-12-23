@@ -191,7 +191,7 @@ pub(super) async fn look(
     for read in all {
         let offer = &mut offers[read.at];
         let keeps = |f: &Finding| f.level == Level::Stop || f.code == "sample_address";
-        offer.suggested &= !read.found.iter().any(keeps);
+        offer.ready = !read.found.iter().any(keeps);
         offer.findings = read.found;
     }
     Ok(())

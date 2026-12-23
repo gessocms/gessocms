@@ -1185,7 +1185,7 @@ mod tests {
     /// Ids of the drafts that are chosen from the start.
     fn offered(checks: &Value) -> Vec<String> {
         let drafts = checks["drafts"].as_array().unwrap().iter();
-        let ids = drafts.filter(|d| d["suggested"] == true);
+        let ids = drafts.filter(|d| d["suggested"] == true && d["ready"] == true);
         ids.map(|d| d["id"].as_str().unwrap().to_owned()).collect()
     }
 
@@ -1291,7 +1291,7 @@ mod tests {
                 let found = found.iter().find(|f| f["code"] == "sample_address");
                 let found = found.expect("the sample address");
                 assert_eq!(found["message"], "Replace hello@example.com with your own.");
-                assert_eq!(page["suggested"], false, "{starter}");
+                assert_eq!(page["ready"], false, "{starter}");
             }
         }
     }

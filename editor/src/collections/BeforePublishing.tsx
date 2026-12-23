@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { AlsoDrafts } from './AlsoDrafts';
-import { chosenAtFirst, LISTED, rememberLeft, type Checks, type Finding } from './checks';
+import { chosenAtFirst, LISTED, rememberLeft, worstOf, type Checks, type Finding } from './checks';
 
 function List({ rows, reveal }: { rows: Finding[]; reveal?: (field: string) => void }) {
   return (
@@ -71,7 +71,7 @@ export function BeforePublishing({ id, one, checks, live, busy, publish, reveal,
   close: () => void;
 }) {
   const [chosen, choose] = useState(() => chosenAtFirst(checks.drafts));
-  const stopped = checks.findings.some((f) => f.level === 'stop');
+  const stopped = checks.findings.some((f) => f.level === 'stop') || worstOf(checks.drafts, chosen) === 'stop';
   const go = live ? 'Publish changes' : 'Publish';
   return (
     <Dialog title={live ? `Publish the changes to this ${one}?` : `Publish this ${one}?`} class="item-review" onDismiss={() => !busy && close()}>

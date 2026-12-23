@@ -115,8 +115,8 @@ it('asks about the drafts that a page leads on to', async () => {
   vi.stubGlobal('__gesso', { permissions: ['edit', 'publish', 'manageSchema'] });
   const items: Progress = { ...page, step: 'item', total: 9, done: 9, published: 9 };
   const next = { needs_address: false, drafts: 0, needs_approval: false, planned: 0, has_menu: true, hidden: [{ id: 'h1', title: 'Home', path: '' }] };
-  const blog = { id: 'b1', title: 'Blog', kind: 'page', path: '/blog/', suggested: true };
-  const other = { id: 'p9', title: 'Prices', kind: 'page', path: '/prices/', suggested: false };
+  const blog = { id: 'b1', title: 'Blog', kind: 'page', path: '/blog/', suggested: true, ready: true, findings: [] };
+  const other = { id: 'p9', title: 'Prices', kind: 'page', path: '/prices/', suggested: false, ready: true, findings: [] };
   const publish = 'POST /api/editor/pages/h1/publish';
   await show(job({ progress: [items], next }), {
     'GET /api/editor/pages/h1/checks': [200, { path: '/', findings: [], drafts: [blog, other] }],

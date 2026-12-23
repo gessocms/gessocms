@@ -1,6 +1,6 @@
 import { Approval, isReady, type ApprovalState } from './Approval';
 import { AlsoDrafts } from '../collections/AlsoDrafts';
-import { chosenAtFirst, rememberLeft, type NamedDraft } from '../collections/checks';
+import { chosenAtFirst, rememberLeft, worstOf, type NamedDraft } from '../collections/checks';
 import { Schedule } from './Schedule';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page, Node } from '../state/types';
@@ -157,6 +157,13 @@ function missingSources(count: number) {
   return `${count} ${count === 1 ? 'image needs' : 'images need'} a source.`;
 }
 
+/** What the button does to the site. */
+export function effect(template: boolean, also: number): string {
+  const own = template ? 'Publishing changes the page of every item that uses this template.' : 'Publishing replaces what visitors see on this page.';
+  if (also) return `${own} This also puts ${also} ${also === 1 ? 'draft' : 'drafts'} online.`;
+  return template ? own : own + ' Other pages stay as they are.';
+}
+
 type Props = {
   page: Page;
   review: boolean;
@@ -269,8 +276,9 @@ export function Review({ page, review, close, publish, saved }: Props) {
         ...(found === null ? [['Finished page', 'Could not check the page as visitors will see it.']] : []),
       ])
     : [];
-  const refused = !!found?.some(({ level }) => level === 'stop');
-  const warnings = checks.filter(([, message]) => message).length;
+  const worst = worstOf(drafts, also);
+  const refused = worst === 'stop' || !!found?.some(({ level }) => level === 'stop');
+  const warnings = !!worst || checks.some(([, message]) => message);
   return (
     <Dialog
       class={'page-review' + (settings ? ' page-seo' : '')}
@@ -340,9 +348,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
               ? 'Fix what cannot be published first.'
               : warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
             {publisher
-              ? template
-                ? 'Publishing changes the page of every item that uses this template.'
-                : 'Publishing replaces what visitors see on this page. Other pages stay as they are.'
+              ? effect(template, also.size)
               : 'Visitors see the live page until an editor or owner publishes this draft.'}
           </p>
           {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} also={also} />}

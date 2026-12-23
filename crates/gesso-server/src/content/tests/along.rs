@@ -133,9 +133,12 @@ async fn every_draft_that_goes_along_is_looked_at_too() {
             ("link_missing", "Fix links to missing pages (/gone/).", vec![]),
         ]
     );
-    assert_eq!(front["suggested"], false, "it is not ready for visitors");
+    assert_eq!(
+        (&front["suggested"], &front["ready"]),
+        (&json!(true), &json!(false))
+    );
     let writer = offer(&drafts, &ann);
-    assert_eq!(writer["suggested"], false);
+    assert_eq!(writer["ready"], false);
     assert_eq!(
         said(writer),
         [
@@ -161,7 +164,7 @@ async fn every_draft_that_goes_along_is_looked_at_too() {
             vec![]
         )]
     );
-    assert_eq!(us["suggested"], true);
+    assert_eq!(us["ready"], true);
 
     // Many together are told the same, and nothing twice.
     let ask = format!("/collections/{posts}/items/drafts");
@@ -188,7 +191,7 @@ async fn every_draft_that_goes_along_is_looked_at_too() {
     let drafts = checks.expect(200).json()["drafts"].clone();
     let writer = offer(&drafts, &ann);
     assert_eq!(
-        (&writer["findings"][0]["level"], &writer["suggested"]),
+        (&writer["findings"][0]["level"], &writer["ready"]),
         (&json!("stop"), &json!(false))
     );
 }

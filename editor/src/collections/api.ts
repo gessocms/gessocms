@@ -203,9 +203,9 @@ export interface BulkResult {
   /** What went out with them. */
   with?: BulkResult['results'];
 }
-/** The drafts that visitors would miss when these items go live. */
-export const draftsFor = (collection: string, ids: string[]) =>
-  post<{ drafts: NamedDraft[] }>(`/collections/${at(collection)}/items/drafts`, { ids });
+/** The drafts that visitors would miss when these items go live, without those that are `known`. */
+export const draftsFor = (collection: string, ids: string[], known: string[] = []) =>
+  post<{ drafts: NamedDraft[] }>(`/collections/${at(collection)}/items/drafts`, { ids, known });
 export const bulk = (
   collection: string,
   body: { action: BulkAction; ids: string[]; set?: Data; unset?: string[]; add?: Data; remove?: Data; detach?: boolean; with?: string[] },

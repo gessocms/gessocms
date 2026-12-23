@@ -3,17 +3,17 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BeforePublishing } from './BeforePublishing';
-import { needsALook, type Checks, type Finding } from './checks';
+import { needsALook, type Checks, type Finding, type NamedDraft } from './checks';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
 HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
 
 const finding = (code: string, level: Finding['level'], fields?: string[]): Finding => ({ code, level, title: code, message: 'About ' + code + '.', fields });
 const checks = (findings: Finding[], drafts: Checks['drafts'] = []): Checks => ({ path: '/blog/soup/', findings, drafts });
-const ada = { id: 'ada', title: 'Ada', kind: 'item', collection: 'Authors', suggested: true } as const;
-const design = { id: 'd', title: 'Post page', kind: 'template', suggested: true } as const;
-const home = { id: 'h', title: 'North Studio', kind: 'page', path: '/', suggested: true } as const;
-const pulled = { id: 'p', title: 'Old news', kind: 'page', path: '/news/', suggested: false } as const;
+const ada: NamedDraft = { id: 'ada', title: 'Ada', kind: 'item', collection: 'Authors', suggested: true, ready: true, findings: [] };
+const design: NamedDraft = { id: 'd', title: 'Post page', kind: 'template', suggested: true, ready: true, findings: [] };
+const home: NamedDraft = { id: 'h', title: 'North Studio', kind: 'page', path: '/', suggested: true, ready: true, findings: [] };
+const pulled: NamedDraft = { id: 'p', title: 'Old news', kind: 'page', path: '/news/', suggested: false, ready: true, findings: [] };
 
 let host = document.createElement('div');
 const publish = vi.fn(), reveal = vi.fn(), close = vi.fn();
@@ -74,4 +74,40 @@ it('does not ask again about what was left out', () => {
   // A link to a page that somebody took off leads nowhere.
   expect(needsALook(checks([finding('link_draft', 'warn')], [pulled]))).toBe(true);
   expect(needsALook(checks([], [pulled]))).toBe(false);
+});
+
+it('says under each ticked draft what its own check says', () => {
+  const sees = (found: Finding[], draft: NamedDraft) => ({ ...draft, findings: found });
+  show(checks([], [
+    sees([{ ...finding('reference_draft', 'warn'), drafts: ['p'] }, finding('image_alt', 'warn'), finding('description', 'note'), finding('noindex', 'note')], ada),
+    { ...pulled, findings: [finding('link_missing', 'warn')] },
+  ]));
+  const under = () => [...host.querySelectorAll('.named-drafts > div > div')].map((row) => [...row.querySelectorAll('li')].map((li) => li.textContent));
+  expect(under()).toEqual([['About reference_draft.', 'About image_alt.', 'About description. About noindex.'], []]);
+  const box = host.querySelector('input')!;
+  expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toContain('About image_alt.');
+  // The one it points at goes out too, and brings what is open in itself.
+  act(() => host.querySelectorAll('input')[1].click());
+  expect(under()).toEqual([['About image_alt.', 'About description. About noindex.'], ['About link_missing.']]);
+});
+
+it('leaves a page with contact data of the starter to somebody, and says why', () => {
+  const about = { ...home, ready: false, findings: [finding('sample_address', 'warn'), finding('description', 'note')] };
+  expect(needsALook(checks([], [about]))).toBe(true);
+  show(checks([], [about]));
+  expect(host.querySelector('input')!.checked).toBe(false);
+  expect(host.querySelector('.named-drafts li')!.textContent).toBe('About sample_address.');
+  act(() => button('Publish').click());
+  expect(publish).toHaveBeenCalledWith([]);
+  // It is asked about once more when it is ready.
+  expect(needsALook(checks([], [about]))).toBe(false);
+  expect(needsALook(checks([], [{ ...about, ready: true, findings: [] }]))).toBe(true);
+});
+
+it('does not publish with a draft that the server would refuse', () => {
+  show(checks([], [{ ...ada, ready: false, findings: [finding('required', 'stop', ['title'])] }]));
+  expect(host.querySelector('.named-drafts li')!.textContent).toBe('About required.');
+  expect(button('Publish').disabled).toBe(false);
+  act(() => host.querySelector('input')!.click());
+  expect(button('Publish all 2').disabled).toBe(true);
 });

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { inspectPage } from './Review';
+import { effect, inspectPage } from './Review';
 import type { Snapshot } from './Metadata';
 import type { Node } from '../state/types';
 import { leftovers } from './leftovers';
@@ -111,7 +111,7 @@ it('checks page destinations while ignoring other URLs', () => {
   ]);
   expect(inspectPage(root, doc).filter(([, warning]) => warning)).toEqual([]);
   // A draft that can go out in the same step needs no warning.
-  const offer = { id: 'd', title: 'Draft', kind: 'page' as const, path: '/draft/', suggested: true };
+  const offer = { id: 'd', title: 'Draft', kind: 'page' as const, path: '/draft/', suggested: true, ready: true, findings: [] };
   const list = { code: 'list_drafts', level: 'warn', title: 'Posts', message: 'Nothing of “Posts” is on the site yet.' };
   expect(inspectPage(root, doc, targets, [list], false, [offer]).filter(([, warning]) => warning)).toEqual([
     ['Links and buttons', 'Fix links to missing pages (/lost, /docs/lost).'],
@@ -210,4 +210,11 @@ it.each(cases)('says the same as the server: $name', ({ title, metadata, root, r
     ...leftovers(root as Node, null).filter(([label]) => label === 'Sample addresses'),
   ];
   expect(said.filter(([, warning]) => warning)).toEqual(rows);
+});
+
+it('says what else goes online', () => {
+  expect(effect(false, 0)).toBe('Publishing replaces what visitors see on this page. Other pages stay as they are.');
+  expect(effect(false, 1)).toBe('Publishing replaces what visitors see on this page. This also puts 1 draft online.');
+  expect(effect(false, 10)).toMatch(/This also puts 10 drafts online\.$/);
+  expect(effect(true, 2)).toMatch(/uses this template\. This also puts 2 drafts online\.$/);
 });

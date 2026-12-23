@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { AddressPrompt } from '../pages/Address';
 import { AlsoDrafts } from '../collections/AlsoDrafts';
-import { chosenAtFirst, rememberLeft, type NamedDraft } from '../collections/checks';
+import { asks, chosenAtFirst, rememberLeft, worstOf, type NamedDraft } from '../collections/checks';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { follow } from '../ui/route';
@@ -24,7 +24,7 @@ function Together({ page, drafts, publish, close }: { page: Hidden; drafts: Name
     <AlsoDrafts drafts={drafts} chosen={also} choose={choose} />
     <div class="confirm-actions">
       <Button onClick={close}>Cancel</Button>
-      <Button variant="primary" onClick={() => {
+      <Button variant="primary" disabled={worstOf(drafts, also) === 'stop'} onClick={() => {
         rememberLeft(drafts, also);
         publish([...also]);
       }}>{also.size ? `Publish all ${also.size + 1}` : 'Publish'}</Button>
@@ -60,7 +60,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     wait(true);
     // Without an answer the page can still go live. The next steps name what is hidden then.
     const drafts = await draftsOf(page.id).catch(() => []);
-    if (!chosenAtFirst(drafts).size) return goLive(page);
+    if (!asks(drafts)) return goLive(page);
     wait(false);
     ask({ page, drafts });
   }
