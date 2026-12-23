@@ -57,7 +57,8 @@ impl Column {
         }
         if let Some((a, b, _)) = slashed(s) {
             self.slashed += 1;
-            self.first_is_day |= a > 12;
+            // `04.05.2024` is written where the day comes first.
+            self.first_is_day |= a > 12 || s.contains('.');
             self.second_is_day |= b > 12;
         }
         if is_url(s) {
@@ -237,7 +238,7 @@ pub fn boolean(s: &str) -> Option<bool> {
     }
 }
 
-fn slashed(s: &str) -> Option<(u32, u32, i64)> {
+pub fn slashed(s: &str) -> Option<(u32, u32, i64)> {
     let sep = s.chars().find(|c| matches!(c, '/' | '.' | '-'))?;
     let mut parts = s.split(sep);
     let short = |p: &str| (1..=2).contains(&p.len()).then(|| p.parse::<u32>().ok());
@@ -274,7 +275,7 @@ pub fn is_email(s: &str) -> bool {
     s.len() <= 254 && ok(name) && ok(host) && host.contains('.') && !host.ends_with('.')
 }
 
-fn is_color(s: &str) -> bool {
+pub fn is_color(s: &str) -> bool {
     s.strip_prefix('#')
         .is_some_and(|h| matches!(h.len(), 3 | 6 | 8) && h.bytes().all(|b| b.is_ascii_hexdigit()))
 }
@@ -312,6 +313,7 @@ mod tests {
             (&["13/01/2024", "01/02/2024"], Date),
             (&["01/02/2024", "03/04/2024"], Text),
             (&["13/01/2024", "01/13/2024"], Text),
+            (&["01.02.2024", "3.4.2024"], Date),
             (&["https://a.example/x"], Url),
             (
                 &["https://a.example/x.jpg", "https://a.example/y.PNG?w=1"],

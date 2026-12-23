@@ -1254,6 +1254,70 @@ async fn an_entry_keeps_its_old_date_however_it_is_published() {
     }
 }
 
+/// A spreadsheet says little about itself. What a person adds is carried out.
+#[tokio::test]
+async fn a_spreadsheet_comes_in_as_a_person_explains_it() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let csv = "title,date,price\nOak stool,2023-05-04,\"49,50\"\nAsh bench,2023-08-19,\"1.120,00\"\nPine shelf,soon,ask us\n";
+    let id = upload(&app, &owner, "simple.csv", csv.as_bytes()).await;
+    let plan = plan_of(&owner, &id).await;
+    let simple = &plan["collections"][0];
+    assert_eq!(
+        (&simple["is_silent"], &simple["singular"]),
+        (&json!(true), &json!("Entry"))
+    );
+    let date = &simple["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["source"] == "date");
+    assert_eq!(date.unwrap()["target"], "published");
+    let plan = choose(&owner, &id, |c| {
+        c["public"] = json!(["simple"]);
+        c["kinds"] = json!({ "simple": { "price": "number" } });
+        c["names"] = json!({ "simple": { "name": "Products", "singular": "Product" } });
+        c["collections"] = json!({ "simple": { "new": { "route": "shop" } } });
+    })
+    .await;
+    let price = plan["collections"][0]["fields"].as_array().unwrap();
+    let price = price.iter().find(|f| f["source"] == "price").unwrap();
+    assert_eq!(
+        (&price["sample"], &price["misfits"]),
+        (&json!("49.5"), &json!(1))
+    );
+
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    assert_eq!(progress(&job, "item")["published"], 3);
+    let made: (String, String) = sqlx::query_as("SELECT name, singular_name FROM collections")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(made, ("Products".into(), "Product".into()));
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT slug, published_data_json, date(first_published_at / 1000, 'unixepoch')
+         FROM items ORDER BY slug",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert!(
+        rows[0].1.contains(r#""price":1120"#) && rows[0].2 == "2023-08-19",
+        "{rows:?}"
+    );
+    assert!(
+        rows[1].1.contains(r#""price":49.5"#) && rows[1].2 == "2023-05-04",
+        "{rows:?}"
+    );
+    assert!(!rows[2].1.contains("price"), "{rows:?}");
+    let entries = owner.get(&format!("/imports/{id}/entries?detail=1")).await;
+    let entries = entries.expect(200).json()["entries"].to_string();
+    let why = "\\\"Price\\\" was left empty, because \\\"ask us\\\" does not fit there.";
+    assert!(entries.contains(why), "{entries}");
+    assert!(served(&app, "shop/oak-stool").contains("49.5"));
+}
+
 /// People who read the old site in a feed reader go on reading.
 #[tokio::test]
 async fn the_old_feed_leads_to_the_new_one() {

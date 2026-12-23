@@ -8,8 +8,8 @@ use super::look;
 use super::site::{self, Ids};
 use super::write::{self, Draft, File, Writer};
 use super::{
-    bundle, clip, day_and_time, entries, folder, plan, reason, report, rights, to_json, Rights,
-    Stop, SOURCE,
+    bundle, day_and_time, entries, folder, plan, reason, report, rights, to_json, Rights, Stop,
+    SOURCE,
 };
 use crate::appearance::{Appearance, StarterLook};
 use crate::content::live::Actor;
@@ -315,19 +315,13 @@ impl<'a> Run<'a> {
             else {
                 continue;
             };
-            let source = self
-                .bundle
-                .collections
-                .iter()
-                .find(|c| c.key == e.collection);
-            let singular = source.map_or("", |c| c.singular.as_str());
             let collection = Collection {
                 id: e.target_id.clone().unwrap_or_else(new_id),
                 site_id: self.site.id.clone(),
                 name: write::title(&plan.name),
                 slug: e.source.clone(),
                 route: plan.route.clone(),
-                singular_name: clip(singular, gesso_core::content::MAX_NAME_LEN).to_owned(),
+                singular_name: write::title(&plan.singular),
                 ..Collection::default()
             };
             if let Err(err) = collections::create_in(&mut tx, collection).await {
@@ -399,7 +393,7 @@ impl<'a> Run<'a> {
         let id = owner.target_id.clone().unwrap_or_default();
         let known = collections::list_fields_on(tx, &id).await?;
         let last = known.iter().map(|f| f.position).max();
-        let (field_type, options) = self.shape(mapping.kind, spec);
+        let (field_type, options) = self.shape(mapping, spec);
         Ok(Field {
             id: e.target_id.clone().unwrap_or_else(new_id),
             collection_id: id,
@@ -414,13 +408,18 @@ impl<'a> Run<'a> {
         })
     }
 
-    fn shape(&self, kind: FieldKind, spec: &FieldSpec) -> (FieldType, FieldOptions) {
+    fn shape(
+        &self,
+        mapping: &migrate::FieldMapping,
+        spec: &FieldSpec,
+    ) -> (FieldType, FieldOptions) {
+        let kind = mapping.kind;
         const MAX_CHOICES: usize = 200;
         const MAX_CHOICE: usize = 200;
         let mut options = FieldOptions::default();
         match kind {
             FieldKind::Select => {
-                let choices: BTreeSet<&String> = spec.choices.iter().collect();
+                let choices: BTreeSet<&String> = mapping.choices.iter().collect();
                 let fit = |c: &&String| !c.trim().is_empty() && c.len() <= MAX_CHOICE;
                 if choices.is_empty() || choices.len() > MAX_CHOICES || !choices.iter().all(fit) {
                     return (FieldType::Text, options);
@@ -826,6 +825,13 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    fn dates_of(&self, e: &Entry, item: &BundleItem) -> Dates {
+        let pairs = self.plan.collections.iter().zip(&self.bundle.collections);
+        let mut own = pairs.filter(|(plan, _)| plan.source == e.collection);
+        own.next()
+            .map_or(item.dates, |(plan, source)| plan.dates(source, item))
+    }
+
     /// Store one item as a draft. The inner error is for the report.
     async fn make_item(
         &self,
@@ -841,7 +847,7 @@ impl<'a> Run<'a> {
         ) else {
             return Ok(Err("Its collection is missing.".into()));
         };
-        let (dates, mut slug) = (&source.dates, slug.to_owned());
+        let (dates, mut slug) = (&self.dates_of(e, source), slug.to_owned());
         let creator = person.unwrap_or(&self.user);
         let id = e.target_id.clone().unwrap_or_else(new_id);
         // It keeps this day whoever publishes it, and whenever.
@@ -1273,10 +1279,11 @@ impl<'a> Run<'a> {
         // Rights can change while a long import runs.
         self.rights = rights(self.state, &self.job).await?;
         let bundle = Arc::clone(&self.bundle);
-        let items = bundle.collections.iter().flat_map(|c| {
+        let pairs = bundle.collections.iter().zip(&self.plan.collections);
+        let items = pairs.flat_map(|(c, plan)| {
             c.items
                 .iter()
-                .map(move |i| ((c.key.as_str(), i.slug.as_str()), i.dates))
+                .map(move |i| ((c.key.as_str(), i.slug.as_str()), plan.dates(c, i)))
         });
         let pages = bundle
             .pages

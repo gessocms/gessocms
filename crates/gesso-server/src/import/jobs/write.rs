@@ -5,8 +5,8 @@ use super::clip;
 use super::layout::{self, Block};
 use super::site::Ids;
 use crate::import::migrate::{
-    BundleCollection, BundleItem, BundlePage, Change, CollectionPlan, FieldKind, FieldTarget,
-    FieldValue, ImportBundle, ImportPlan, Layout, MediaRef, SeoFields, AUTHOR,
+    BundleCollection, BundleItem, BundlePage, Change, CollectionPlan, FieldKind, FieldMapping,
+    FieldTarget, FieldValue, ImportBundle, ImportPlan, Layout, MediaRef, SeoFields, AUTHOR,
 };
 use gesso_core::changes::{extras_into_seo, NodeExtras};
 use gesso_core::content::value::Problem;
@@ -149,6 +149,16 @@ impl Writer<'_> {
         let mut lost = Lost::default();
         let mut data = Map::new();
         for f in &plan.fields {
+            if f.target == FieldTarget::Published {
+                let raw = item.value(&f.source);
+                let read = |v| f.reading.read(v, FieldKind::DateTime);
+                if let Some(FieldValue::Text(raw)) = raw.filter(|v| read(v.clone()).is_none()) {
+                    lost.part(format!(
+                        "\"{}\" is no date, so it gets the day it is published.",
+                        clip(&raw, 80)
+                    ));
+                }
+            }
             let (FieldTarget::Existing { key, .. } | FieldTarget::New { key, .. }) = &f.target
             else {
                 continue;
@@ -164,6 +174,10 @@ impl Writer<'_> {
                 .iter()
                 .find(|s| s.key == f.source)
                 .and_then(|s| s.target.as_deref());
+            let raw = match &value {
+                FieldValue::Text(raw) => clip(raw, 80).to_owned(),
+                _ => String::new(),
+            };
             let value = match (&value, refers_to) {
                 // The name of the writer, where there are no writers.
                 (FieldValue::Refs(slugs), _) if f.source == AUTHOR && f.kind == FieldKind::Text => {
@@ -176,7 +190,7 @@ impl Writer<'_> {
                     let ids: Vec<&String> = ids.collect();
                     refs(field, &ids)
                 }
-                _ => self.value(value, field, &mut lost),
+                _ => self.value(value, f, field, &mut lost),
             };
             match value {
                 Some(value) => {
@@ -186,7 +200,13 @@ impl Writer<'_> {
                     && !field.field_type.refers()
                     && !is_media(f.kind) =>
                 {
-                    lost.part(format!("\"{}\" has another kind of value there.", f.name));
+                    lost.part(match raw.as_str() {
+                        "" => format!("\"{}\" has another kind of value there.", f.name),
+                        raw => format!(
+                            "\"{}\" was left empty, because \"{raw}\" does not fit there.",
+                            f.name
+                        ),
+                    });
                 }
                 None => {}
             }
@@ -203,9 +223,15 @@ impl Writer<'_> {
         slugs.iter().map(name).collect::<Vec<_>>().join(", ")
     }
 
-    fn value(&self, value: FieldValue, field: &Field, lost: &mut Lost) -> Option<Value> {
+    fn value(
+        &self,
+        value: FieldValue,
+        of: &FieldMapping,
+        field: &Field,
+        lost: &mut Lost,
+    ) -> Option<Value> {
         let kind = super::site::kind_of(field.field_type)?;
-        Some(match value.into_kind(kind)? {
+        Some(match of.reading.read(value, kind)? {
             FieldValue::Text(text) if field.options.multiple => json!([text]),
             FieldValue::Text(text) | FieldValue::Date(text) => json!(text),
             FieldValue::RichText(html) => json!(self.text(&html, lost)),

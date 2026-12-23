@@ -34,6 +34,7 @@ pub(super) fn site() -> SiteSnapshot {
                 field("distance_km", FieldKind::RichText),
             ],
             slugs: set(&["first-walk"]),
+            has_feed: false,
         }],
         redirects: set(&["gone"]),
         ..SiteSnapshot::default()
@@ -206,6 +207,7 @@ fn a_used_site_keeps_what_it_has() {
             ("author", new("author", FieldKind::Ref)),
             ("tags", new("tags", FieldKind::MultiRef)),
             ("categories", new("categories", FieldKind::MultiRef)),
+            ("date", FieldTarget::Published),
             // The site uses the name for something else.
             ("distance_km", new("distance_km_2", FieldKind::Number)),
         ]
@@ -449,6 +451,7 @@ fn groupings_join_what_the_site_has() {
         name: "Tags".into(),
         route: None,
         fields: vec![field("title", FieldKind::Text)],
+        has_feed: false,
         slugs: collection(&b, "tags")
             .items
             .iter()

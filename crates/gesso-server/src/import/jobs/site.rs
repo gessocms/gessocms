@@ -74,6 +74,7 @@ pub(super) async fn load(
         of.insert(one.source, entry);
     }
     let snapshot = SiteSnapshot {
+        at: gesso_db::now_ms(),
         yielding: taken.yielding.into_iter().collect(),
         known: entries,
         pages: taken.pages.into_iter().collect(),
@@ -83,6 +84,7 @@ pub(super) async fn load(
             .map(|c| SiteCollection {
                 key: c.slug.clone(),
                 name: c.name.clone(),
+                has_feed: c.feed_route().is_some(),
                 route: c.route.clone(),
                 fields: fields.remove(&c.id).unwrap_or_default(),
                 slugs: slugs.remove(c.id.as_str()).unwrap_or_default(),

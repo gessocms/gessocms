@@ -5,8 +5,8 @@ use super::report::{menus, planned_notes};
 use super::site::Current;
 use super::{clip, look, run, Rights};
 use crate::import::migrate::{
-    can_hold, Action, BundleCollection, Choices, CollectionPlan, CollectionTarget, Dates,
-    FieldValue, ImportBundle, ImportPlan, ItemPlan, PagePlan, Publish, Status,
+    Action, BundleCollection, Choices, CollectionPlan, Dates, FieldMapping, FieldValue,
+    ImportBundle, ImportPlan, ItemPlan, PagePlan, Publish, Status,
 };
 use gesso_core::content::value::{plain_text, utc_from_ms};
 use gesso_db::imports::Member;
@@ -46,7 +46,7 @@ pub(super) fn view(
         "site": bundle.site,
         "counts": plan.counts,
         "choices": choices,
-        "collections": pairs.map(|(c, source)| collection(c, source, current)).collect::<Vec<_>>(),
+        "collections": pairs.map(|(c, source)| collection(c, source)).collect::<Vec<_>>(),
         "site_collections": site.collect::<Vec<_>>(),
         "pages": pages(&plan.pages, is_front),
         "lists": plan.lists,
@@ -165,33 +165,29 @@ fn pages(pages: &[PagePlan], is_front: impl Fn(&PagePlan) -> bool) -> Value {
     })
 }
 
-fn collection(plan: &CollectionPlan, source: &BundleCollection, current: &Current) -> Value {
+fn collection(plan: &CollectionPlan, source: &BundleCollection) -> Value {
     let item = |i: &ItemPlan| json!({ "title": i.title, "address": i.address, "status": i.status, "action": i.action });
-    let target = match &plan.target {
-        CollectionTarget::Existing(key) => {
-            let mut all = current.snapshot.collections.iter();
-            all.find(|c| c.key == *key)
-        }
-        _ => None,
-    };
     let fields = plan.fields.iter().map(|f| {
-        // Where the site's collection could take these values.
-        let options = target.into_iter().flat_map(|t| &t.fields);
-        let options = options.filter(|o| o.kind.is_some_and(|kind| can_hold(f.kind, kind)));
         json!({
             "source": f.source,
             "name": f.name,
             "kind": f.kind,
             "filled": f.filled,
             "target": f.target,
-            "sample": sample_of(source, &f.source),
-            "options": options.map(|o| &o.key).collect::<Vec<_>>(),
+            "sample": sample_of(source, f),
+            "options": f.options,
+            "kinds": f.kinds,
+            "misfits": f.misfits,
+            "can_date": f.can_date,
         })
     });
     json!({
         "source": plan.source,
         "name": plan.name,
+        "singular": plan.singular,
         "kind": plan.kind,
+        // The file does not say which of them were public.
+        "is_silent": plan.is_silent,
         "target": plan.target,
         "route": plan.route,
         "counts": totals(plan.items.iter().map(|i| (i.action, i.status))),
@@ -201,9 +197,14 @@ fn collection(plan: &CollectionPlan, source: &BundleCollection, current: &Curren
     })
 }
 
-/// The first value that says something.
-fn sample_of(source: &BundleCollection, field: &str) -> String {
-    let values = source.items.iter().take(200).filter_map(|i| i.value(field));
+/// The first value that says something, as it will be stored.
+fn sample_of(source: &BundleCollection, field: &FieldMapping) -> String {
+    let values = source.items.iter().take(200);
+    let values = values.filter_map(|i| i.value(&field.source));
+    let values = values.filter_map(|v| match field.kinds.len() > 1 {
+        true => field.reading.read(v, field.kind),
+        false => Some(v),
+    });
     let mut texts = values.map(|v| text_of(&v));
     texts.find(|t| !t.is_empty()).unwrap_or_default()
 }

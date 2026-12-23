@@ -1,5 +1,6 @@
 //! Whole exports, through the public functions.
 
+mod columns;
 mod fetch;
 mod fuzz;
 mod ghost;

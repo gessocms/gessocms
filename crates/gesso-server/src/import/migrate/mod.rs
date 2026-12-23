@@ -21,6 +21,7 @@ mod markdown;
 mod markup;
 mod notes;
 mod plan;
+mod reading;
 mod richtext;
 mod slug;
 mod table;

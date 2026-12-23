@@ -26,6 +26,7 @@ fn hugo_site() {
             "author: Ref authors",
             "tags: MultiRef tags",
             "categories: MultiRef categories",
+            "date: DateTime",
             "distance_km: Number",
         ]
     );

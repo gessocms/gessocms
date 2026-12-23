@@ -162,6 +162,7 @@ pub fn authors_collection(
         })
         .collect();
     let mut collection = BundleCollection {
+        is_silent: false,
         key: AUTHORS.into(),
         kind: CollectionKind::Authors,
         name: "Authors".into(),
@@ -359,6 +360,7 @@ mod tests {
         };
         let picture = "<figure><img src=\"a.jpg\" alt=\"\"></figure>";
         let mut posts = BundleCollection {
+            is_silent: false,
             key: "posts".into(),
             kind: CollectionKind::Posts,
             name: "Posts".into(),

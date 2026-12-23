@@ -246,6 +246,7 @@ impl Names {
                 })
                 .collect();
             parts.collections.push(BundleCollection {
+                is_silent: false,
                 key: key.into(),
                 kind: CollectionKind::Terms,
                 name: name.into(),
@@ -406,14 +407,18 @@ impl Prepared {
         for spec in &specs {
             taken.reserve(&spec.key);
         }
+        // The column with the day of publication is shown with the others, so
+        // that people see what becomes of it.
+        let day = roles.iter().find(|(_, r)| **r == Role::Published);
+        let day = day.map(|(i, _)| *i);
         let mut fields: Vec<(usize, Field)> = Vec::new();
         for (i, name) in table.names.iter().enumerate() {
-            if roles.contains_key(&i) {
+            if roles.contains_key(&i) && day != Some(i) {
                 continue;
             }
             let cells = || table.rows.iter().filter_map(|r| r.cells.get(i));
             let filled = cells().filter(|v| !is_blank(v)).count();
-            if filled == 0 {
+            if filled == 0 || (day == Some(i) && cells().all(|v| is_blank(v) || is_flag(v))) {
                 continue;
             }
             if fields.len() + specs.len() >= limits.max_fields {
@@ -426,7 +431,19 @@ impl Prepared {
                 );
                 continue;
             }
-            let field = Field::find(name, cells, slugs, &mut taken);
+            let mut field = Field::find(name, cells, slugs, &mut taken);
+            if day == Some(i) {
+                field.spec.day = match name.trim().eq_ignore_ascii_case("date") {
+                    true => Day::Maybe,
+                    false => Day::Yes,
+                };
+                let read = cells().filter_map(words);
+                let read = read.filter(|t| dates::millis(t).is_some()).count();
+                if !is_day(field.spec.kind) && read * 2 > filled {
+                    (field.spec.kind, field.guess.kind) =
+                        (FieldKind::DateTime, FieldKind::DateTime);
+                }
+            }
             if field.ambiguous {
                 assets.notes.add_many(
                     NoteKind::Field,
@@ -446,6 +463,7 @@ impl Prepared {
             .find(|(_, r)| **r == Role::Address)
             .map(|(i, _)| *i);
         let mut items = Vec::with_capacity(table.rows.len());
+        let mut is_silent = table.status == Status::Draft;
         for ((row, slug), title) in table.rows.into_iter().zip(own_slugs).zip(titles) {
             let origin = Origin {
                 collection: key.clone(),
@@ -475,20 +493,27 @@ impl Prepared {
             };
             let text = |role: Role| cell(role).and_then(words);
             let moment = |role: Role| text(role).and_then(|t| dates::millis(&t));
+            let mut published = || {
+                let (_, field) = fields.iter().find(|(i, _)| Some(*i) == day)?;
+                match field.value(cell(Role::Published)?, assets)? {
+                    FieldValue::Date(day) => dates::millis(&day),
+                    FieldValue::DateTime(ms) => Some(ms),
+                    _ => None,
+                }
+            };
 
             item.dates = Dates {
                 created: moment(Role::Created),
                 updated: moment(Role::Updated),
-                published: moment(Role::Published).or(row.published),
+                published: published().or(row.published),
                 scheduled: None,
             };
-            item.status = match row.is_draft {
-                true => Status::Draft,
-                false => status(&cell, table.status, assets),
+            let said = match row.is_draft {
+                true => Some(Status::Draft),
+                false => status(&cell, assets),
             };
-            if item.dates.created.is_none() {
-                item.dates.created = item.dates.published;
-            }
+            is_silent &= said.is_none();
+            item.status = said.unwrap_or(table.status);
             let body = match cell(Role::Body) {
                 Some(v) => words(v).map(|t| as_html(&t)),
                 None => row.body,
@@ -572,9 +597,7 @@ impl Prepared {
                     ),
                 }
             }
-            if item.status == Status::Published {
-                item.old_address = old;
-            }
+            item.old_address = old;
             if let Some(v) = cell(Role::Aliases) {
                 for from in list(v).iter().filter_map(|a| path_of(a)) {
                     parts.redirects.push(Redirect {
@@ -588,7 +611,13 @@ impl Prepared {
             }
             items.push(item);
         }
+        for item in items.iter_mut().filter(|_| !is_silent) {
+            if item.status == Status::Draft {
+                item.old_address = None;
+            }
+        }
         BundleCollection {
+            is_silent,
             route: super::build::common_route(&items),
             kind: table.kind,
             singular: singular(&table.name),
@@ -609,11 +638,8 @@ pub fn path_of(address: &str) -> Option<String> {
     some(address).map(|a| format!("/{}", a.trim_start_matches('/')))
 }
 
-fn status<'a>(
-    cell: &dyn Fn(Role) -> Option<&'a Value>,
-    default: Status,
-    assets: &mut Assets,
-) -> Status {
+/// What a row says about who could see it.
+fn status<'a>(cell: &dyn Fn(Role) -> Option<&'a Value>, assets: &mut Assets) -> Option<Status> {
     let is_public = |v: bool| if v { Status::Published } else { Status::Draft };
     if cell(Role::Archived).and_then(flag) == Some(true) {
         assets.note(
@@ -621,32 +647,44 @@ fn status<'a>(
             "archived",
             "It was archived. It comes in as a draft, so nothing becomes public.",
         );
-        return Status::Draft;
+        return Some(Status::Draft);
     }
     if let Some(draft) = cell(Role::Draft).and_then(flag) {
-        return is_public(!draft);
+        return Some(is_public(!draft));
     }
     if let Some(text) = cell(Role::Status).and_then(words) {
         let text = text.to_lowercase();
-        return is_public(
-            ["published", "publish", "live", "public", "active"].contains(&text.as_str()),
-        );
+        let live = ["published", "publish", "live", "public", "active"];
+        return Some(is_public(live.contains(&text.as_str())));
     }
     // `published: false` in Jekyll; elsewhere the same name holds a date.
-    match cell(Role::Published) {
-        Some(Value::Bool(v)) => is_public(*v),
-        _ => default,
+    let public = cell(Role::Published).filter(|v| is_flag(v));
+    public.and_then(flag).map(is_public)
+}
+
+/// `true` or `no`, where `1` may be anything.
+fn is_flag(v: &Value) -> bool {
+    match v {
+        Value::Bool(_) => true,
+        Value::String(s) => infer::boolean(s.trim()).is_some(),
+        _ => false,
     }
 }
 
-/// `Posts` → `Post`, `Stories` → `Story`.
+fn is_day(kind: FieldKind) -> bool {
+    matches!(kind, FieldKind::Date | FieldKind::DateTime)
+}
+
+/// `Posts` → `Post`, `Stories` → `Story`, `Menu` → `Entry`.
 fn singular(name: &str) -> String {
     if let Some(stem) = name.strip_suffix("ies").filter(|s| s.len() > 1) {
         return format!("{stem}y");
     }
     match name.strip_suffix('s') {
         Some(stem) if stem.len() > 2 && !stem.ends_with(['s', 'u', 'i']) => stem.to_owned(),
-        _ => name.to_owned(),
+        // "Publish this entry?" is right for every name, and "this simple?" for
+        // hardly any.
+        _ => "Entry".to_owned(),
     }
 }
 
