@@ -15,7 +15,7 @@ use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::media::handlers;
 use crate::policy::Bypass;
-use crate::publish::{approval_for, export_and_deploy, go_live, take_down};
+use crate::publish::{approval_for, export_and_deploy, go_live, publish_with, take_down};
 use crate::subject::Subject;
 use crate::versions::check_user;
 use axum::extract::{Path, Query, State};
@@ -55,6 +55,7 @@ pub(super) fn router() -> Router<AppState> {
         .route("/collections/{id}/items", get(list_items).post(create_item))
         .route("/collections/{id}/items/order", put(order_items))
         .route("/collections/{id}/items/bulk", post(bulk))
+        .route("/collections/{id}/items/drafts", post(drafts))
         .route("/collections/{id}/rows", get(rows))
         .route("/sites/{site_id}/items", get(pick))
         .route(
@@ -1043,6 +1044,39 @@ struct Bulk {
     /// For `trash`: take the items out of those that point at them.
     #[serde(default)]
     detach: bool,
+    /// For `publish`: other drafts of the site to publish first.
+    #[serde(default)]
+    with: Vec<String>,
+}
+
+/// Items somebody is about to publish.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Chosen {
+    ids: Vec<String>,
+}
+
+impl WireBody for Chosen {
+    const MAX_BYTES: usize = 16 * 1024;
+    fn validate(&self) -> Res<()> {
+        match self.ids.len() > MAX_BULK {
+            true => Err(Fail::field("ids", "Choose 1 to 200 items.")),
+            false => Ok(()),
+        }
+    }
+}
+
+/// The drafts that visitors would miss when these items go live.
+async fn drafts(
+    State(state): State<AppState>,
+    _turn: Turn,
+    Path(id): Path<String>,
+    Wire(body): Wire<Chosen>,
+) -> Res<Json<Value>> {
+    let collection = require_collection(&state.pool, &id).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let found = crate::publish::offers(&mut conn, &collection, &body.ids).await?;
+    Ok(Json(found))
 }
 
 impl WireBody for Bulk {
@@ -1050,6 +1084,12 @@ impl WireBody for Bulk {
     fn validate(&self) -> Res<()> {
         if self.ids.is_empty() || self.ids.len() > MAX_BULK {
             return Err(Fail::field("ids", "Choose 1 to 200 items."));
+        }
+        if self.with.len() > crate::publish::MAX_WITH {
+            return Err(crate::publish::too_many());
+        }
+        if !self.with.is_empty() && self.action != BulkAction::Publish {
+            return Err(parse_fail());
         }
         let changes = !self.set.is_empty() || !self.unset.is_empty();
         if changes != (self.action == BulkAction::Set) {
@@ -1080,6 +1120,24 @@ async fn bulk(
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let mut results = Vec::with_capacity(body.ids.len());
     let mut done = 0;
+    let mut with = Vec::with_capacity(body.with.len());
+    for other in &body.with {
+        let (mut step, site) = (
+            tx.begin().await.map_err(DbError::from)?,
+            &collection.site_id,
+        );
+        match publish_with(&mut step, &state, &user, &bypass, actor, site, other).await {
+            Ok(()) => {
+                step.commit().await.map_err(DbError::from)?;
+                with.push(json!({ "id": other, "ok": true }));
+            }
+            Err(fail) => {
+                step.rollback().await.map_err(DbError::from)?;
+                let (_, error) = fail.body();
+                with.push(json!({ "id": other, "ok": false, "error": error }));
+            }
+        }
+    }
     for item in &body.ids {
         let mut step = tx.begin().await.map_err(DbError::from)?;
         match one(
@@ -1113,7 +1171,7 @@ async fn bulk(
     }
     let failed = results.len() - done;
     Ok(Json(
-        json!({ "done": done, "failed": failed, "results": results }),
+        json!({ "done": done, "failed": failed, "results": results, "with": with }),
     ))
 }
 

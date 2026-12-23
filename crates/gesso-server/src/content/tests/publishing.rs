@@ -1,0 +1,138 @@
+//! What goes live together, when, and what stays findable.
+
+use super::{each, id, Desk};
+use serde_json::{json, Value};
+
+/// "Posts" at `/blog/` that name "Tags", with a design and a page for the list.
+async fn blog(desk: &Desk) -> (String, String) {
+    let kit = json!({ "name": "Posts", "kit": "posts", "related": true, "pages": true });
+    let posts = desk.owner.post("/sites/s/collections", kit).await;
+    let posts = id(&posts.expect(201).json());
+    let all = desk.owner.get("/sites/s/collections").await.expect(200);
+    let all = all.json()["collections"].clone();
+    let at = each(&all, "slug").iter().position(|s| *s == "tags");
+    (posts, id(&all[at.unwrap()]))
+}
+
+async fn plan(desk: &Desk, item: &str, at: &str, with: &[&str]) -> crate::testkit::Reply {
+    let seen = desk.owner.get(&format!("/items/{item}/approval")).await;
+    let seen = seen.expect(200).json()["revision"].clone();
+    let body = json!({ "revision": seen, "publish_at": at, "with": with });
+    let path = format!("/items/{item}/schedule");
+    desk.owner.post(&path, body).await
+}
+
+#[tokio::test]
+async fn publishing_many_offers_the_drafts_they_need() {
+    let desk = Desk::new().await;
+    let (posts, tags) = blog(&desk).await;
+    let mut ids = Vec::new();
+    let mut named = Vec::new();
+    for title in ["Bread", "Soup"] {
+        let tag = id(&desk.draft(&tags, json!({ "name": title })).await);
+        let data = json!({ "title": title, "excerpt": "Short", "tags": [tag] });
+        ids.push(id(&desk.draft(&posts, data).await));
+        named.push(tag);
+    }
+    let ask = format!("/collections/{posts}/items/drafts");
+    let offered = async || {
+        let got = desk.owner.post(&ask, json!({ "ids": ids })).await;
+        got.expect(200).json()["drafts"].clone()
+    };
+    let drafts = offered().await;
+    assert_eq!(each(&drafts, "title"), ["Bread", "Soup", "Posts"]);
+    assert_eq!(drafts[0]["collection"], "Tags");
+    assert_eq!(drafts[2]["path"], "/blog/");
+
+    let gone = "01HZZZZZZZZZZZZZZZZZZZZZZZ";
+    let with = [&named[0], &named[1], &id(&drafts[2]), gone];
+    let bulk = json!({ "action": "publish", "ids": ids, "with": with });
+    let path = format!("/collections/{posts}/items/bulk");
+    let done = desk.owner.post(&path, bulk).await.expect(200).json();
+    assert_eq!(done["done"], 2);
+    let ok: Vec<&Value> = (done["with"].as_array().unwrap().iter())
+        .map(|w| &w["ok"])
+        .collect();
+    assert_eq!(ok, [true, true, true, false], "each stands alone");
+    assert_eq!(desk.item(&named[1]).await["state"], "published");
+    assert_eq!(offered().await, json!([]));
+
+    let edit = json!({ "action": "trash", "ids": ids, "with": with });
+    desk.owner.post(&path, edit).await.expect(422);
+}
+
+#[tokio::test]
+async fn scheduled_items_are_in_a_list_of_their_own() {
+    let desk = Desk::new().await;
+    let (posts, tags) = blog(&desk).await;
+    let tag = id(&desk.draft(&tags, json!({ "name": "Bread" })).await);
+    let data = json!({ "title": "Spring", "excerpt": "Short", "tags": [tag] });
+    let post = id(&desk.draft(&posts, data).await);
+    desk.draft(&posts, json!({ "title": "Summer" })).await;
+    let at = "2099-03-20T12:00:00Z";
+    plan(&desk, &post, at, &[&tag]).await.expect(200);
+
+    let rows = async |of: &str, state: &str| {
+        let path = format!("/collections/{of}/rows?state={state}");
+        desk.owner.get(&path).await.expect(200).json()
+    };
+    let found = rows(&posts, "scheduled").await;
+    assert_eq!(each(&found["rows"], "title"), ["Spring"]);
+    assert_eq!(
+        found["rows"][0]["scheduled_for"],
+        "2099-03-20T12:00:00.000Z"
+    );
+    assert_eq!(found["counts"]["scheduled"], 1);
+    assert_eq!(found["counts"]["draft"], 1);
+    let drafts = rows(&posts, "draft").await;
+    assert_eq!(each(&drafts["rows"], "title"), ["Summer"]);
+    // What goes out with it waits for the same moment.
+    let tags = rows(&tags, "scheduled").await;
+    assert_eq!(tags["rows"][0]["scheduled_for"], "2099-03-20T12:00:00.000Z");
+
+    let sum = desk
+        .owner
+        .get("/dashboard/summary")
+        .await
+        .expect(200)
+        .json();
+    let items = json!({ "draft": 1, "published": 0, "changed": 0, "scheduled": 2, "total": 3 });
+    assert_eq!(sum["items"], items);
+
+    // A tag that goes live before stays as it is.
+    plan(&desk, &tag, "2098-01-01T00:00:00Z", &[])
+        .await
+        .expect(200);
+    plan(&desk, &post, at, &[&tag]).await.expect(200);
+    let tag = desk.owner.get(&format!("/items/{tag}/schedule")).await;
+    assert_eq!(tag.json()["publish_at"], "2098-01-01T00:00:00.000Z");
+}
+
+#[tokio::test]
+async fn an_item_that_was_public_keeps_its_address_and_its_day() {
+    let desk = Desk::new().await;
+    let (posts, _) = blog(&desk).await;
+    let data = json!({ "title": "Fish stock", "excerpt": "Short" });
+    let post = desk.live(&posts, data).await;
+    let first = post["first_published_at"].clone();
+    assert!(first.is_number());
+    let path = format!("/items/{}", id(&post));
+    desk.owner
+        .post(&format!("{path}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    let off = desk.item(&id(&post)).await;
+    assert_eq!(off["live"], Value::Null);
+    assert_eq!(off["first_published_at"], first, "the editor can show it");
+
+    let edit = json!({ "base": off["revision"], "client": "t", "slug": "quick-stock", "set": {} });
+    desk.owner.patch(&path, edit).await.expect(200);
+    desk.owner
+        .post(&format!("{path}/publish"), json!({}))
+        .await
+        .expect(200);
+    let to =
+        gesso_db::redirects::resolve(&desk.app.pool, crate::testkit::SITE, "blog/fish-stock").await;
+    assert_eq!(to.unwrap().as_deref(), Some("blog/quick-stock"));
+    assert_eq!(desk.item(&id(&post)).await["first_published_at"], first);
+}

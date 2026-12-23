@@ -498,9 +498,7 @@ pub(crate) async fn sample(
         None => None,
     };
     let live = item.live.is_some();
-    let first = item
-        .chosen_date()
-        .or(item.live.map(|live| live.first_published_at));
+    let first = item.chosen_date().or(item.first_published_at);
     let draft = PublishedItem {
         id: item.id,
         slug: item.slug,

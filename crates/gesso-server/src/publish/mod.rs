@@ -51,6 +51,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
+pub(crate) use draft::offers;
 pub(crate) use jobs::export_and_deploy;
 pub use jobs::Rebuild;
 pub(crate) use managed::start;
@@ -311,17 +312,20 @@ struct PublishBody {
 }
 
 /// Most drafts that go out together with another.
-const MAX_WITH: usize = 100;
+pub(crate) const MAX_WITH: usize = 100;
 
-/// Publish a draft of the same site that the user chose together with `main`.
-#[allow(clippy::too_many_arguments)]
-async fn publish_with(
+pub(crate) fn too_many() -> Fail {
+    Fail::field("with", "Publish at most 100 drafts together.")
+}
+
+/// Publish a draft of this site that the user chose together with another.
+pub(crate) async fn publish_with(
     conn: &mut sqlx::SqliteConnection,
     state: &AppState,
     user: &AuthUser,
     bypass: &Bypass,
     actor: Actor<'_>,
-    main: &Facts,
+    site: &str,
     id: &str,
 ) -> Res<()> {
     let unknown = || Fail::field("with", "Something to publish with it is gone.");
@@ -332,7 +336,7 @@ async fn publish_with(
         Err(DbError::NotFound) => return Err(unknown()),
         found => found?,
     };
-    if about.site != main.site {
+    if about.site != site {
         return Err(unknown());
     }
     // Somebody was faster. Edits made since then are not what the user chose.
@@ -342,21 +346,26 @@ async fn publish_with(
     let approval = approval_for(conn, user, bypass, &target, "publish").await?;
     go_live(conn, state, actor, &target, approval)
         .await
-        .map_err(|err| match Fail::from(err) {
-            Fail::Api(err) => Fail::Api(err),
-            fail => {
-                let (_, body) = fail.body();
-                let why = body["message"].as_str().unwrap_or_default();
-                Fail::Body(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    Box::new(json!({
-                        "error": "with",
-                        "message": format!("“{}” cannot be published yet. {why}", about.title),
-                        "id": id,
-                    })),
-                )
-            }
-        })
+        .map_err(|err| named(err.into(), id, &about.title))
+}
+
+/// A refusal of a draft that should go out with another, with its name.
+fn named(fail: Fail, id: &str, title: &str) -> Fail {
+    match fail {
+        Fail::Api(err) => Fail::Api(err),
+        fail => {
+            let (_, body) = fail.body();
+            let why = body["message"].as_str().unwrap_or_default();
+            Fail::Body(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Box::new(json!({
+                    "error": "with",
+                    "message": format!("“{title}” cannot be published yet. {why}"),
+                    "id": id,
+                })),
+            )
+        }
+    }
 }
 
 async fn publish(
@@ -374,7 +383,7 @@ async fn publish(
         serde_json::from_slice(&body).map_err(|_| parse_fail())?
     };
     if body.with.len() > MAX_WITH {
-        return Err(Fail::field("with", "Publish at most 100 drafts together."));
+        return Err(too_many());
     }
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let (draft, about) = Facts::draft(&mut tx, &target).await?;
@@ -391,7 +400,7 @@ async fn publish(
         ip: Some(&ip),
     };
     for id in body.with.iter().filter(|id| **id != target.id) {
-        publish_with(&mut tx, &state, &user, &bypass, actor, &about, id).await?;
+        publish_with(&mut tx, &state, &user, &bypass, actor, &about.site, id).await?;
     }
     go_live(&mut tx, &state, actor, &target, approval).await?;
     let at: i64 = published_at(&mut tx, &target).await?;

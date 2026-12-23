@@ -52,6 +52,9 @@ pub struct Item {
     pub created_by: Option<String>,
     #[serde(default)]
     pub deleted_at: Option<i64>,
+    /// Since when visitors have known it, also while it is off the site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_published_at: Option<i64>,
     #[serde(default)]
     pub live: Option<Box<LiveItem>>,
 }

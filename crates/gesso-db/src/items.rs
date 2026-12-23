@@ -119,6 +119,7 @@ pub(crate) fn to_item(row: ItemRow) -> Result<Item, DbError> {
         created_at: row.created_at,
         created_by: row.created_by,
         deleted_at: row.deleted_at,
+        first_published_at: row.first_published_at,
         live,
     })
 }
@@ -599,6 +600,7 @@ pub async fn trash_in(
     conn: &mut SqliteConnection,
     id: &str,
 ) -> Result<Option<crate::schedules::Cancelled>, DbError> {
+    published::keep_address_in(conn, &Target::item(id)).await?;
     let done = sqlx::query(
         "UPDATE items SET deleted_at = ?, published_slug = NULL, published_data_json = NULL,
              published_seo_json = NULL, published_at = NULL

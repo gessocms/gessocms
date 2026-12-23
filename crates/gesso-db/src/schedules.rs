@@ -34,6 +34,13 @@ pub async fn status(
     )
 }
 
+/// When a page or item goes live, if that is planned.
+pub async fn due_in(conn: &mut SqliteConnection, target: &Target) -> Result<Option<i64>, DbError> {
+    let sql = "SELECT due_at FROM schedules WHERE target_id = ? AND status = 'pending'";
+    let due = sqlx::query_scalar(sql).bind(&target.id);
+    Ok(due.fetch_optional(conn).await?)
+}
+
 /// Why the last schedule did not publish.
 pub async fn reason(pool: &SqlitePool, target: &Target) -> Result<Option<String>, DbError> {
     let reason: Option<Option<String>> =

@@ -533,6 +533,7 @@ pub async fn trash_in(
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    crate::published::keep_address_in(conn, &Target::page(id)).await?;
     let now = now_ms();
     let row = sqlx::query_as!(
         PageRow,

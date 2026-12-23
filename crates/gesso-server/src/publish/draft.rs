@@ -13,7 +13,7 @@ use axum::http::{header, HeaderName, HeaderValue};
 use axum::response::Html;
 use axum::Json;
 use gesso_core::content::value::references;
-use gesso_core::content::{address, Shape, Target, TargetKind};
+use gesso_core::content::{address, Collection, Shape, Target, TargetKind};
 use gesso_db::listing::{self, Choice};
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::targets::Doc;
@@ -459,36 +459,63 @@ impl Offers {
     /// What the draft itself needs, and the pages that lead to it.
     async fn first(&mut self, state: &AppState, draft: &Draft, named: &[Choice]) -> Res<()> {
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-        for choice in named {
-            self.item(&mut conn, choice).await?;
+        if matches!(draft.doc, Doc::Item { .. }) {
+            if let Some(shape) = draft.shape() {
+                return self.around(&mut conn, &shape.collection, named).await;
+            }
         }
-        if let Some(id) = design(draft) {
-            self.page(&mut conn, id, true).await?;
-        }
-        if matches!(draft.doc, Doc::Page(_)) && draft.shape.is_some() {
+        if draft.shape.is_some() {
             return Ok(());
         }
         for slug in &draft.site.drafts_of {
             self.listed(&mut conn, draft, slug).await?;
         }
-        // The page at the address of the collection, and the front page: no
-        // visitor finds anything without them, and `/` is empty or a bare list.
-        let route = draft.shape().and_then(|s| s.collection.route.as_deref());
-        for slug in route.into_iter().chain([""]) {
-            let page: Option<String> = sqlx::query_scalar(
-                "SELECT id FROM pages WHERE site_id = ? AND slug = ? AND page_kind = 'page' AND id <> ?",
-            )
-            .bind(&draft.facts.site)
-            .bind(slug)
-            .bind(&draft.facts.target.id)
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(DbError::from)?;
-            if let Some(id) = page {
-                self.page(&mut conn, &id, true).await?;
-            }
+        let (site, own) = (&draft.facts.site, &draft.facts.target.id);
+        self.at(&mut conn, site, "", own).await
+    }
+
+    /// What items of a collection need: what they name, their design, the page at
+    /// the address of the collection, and the front page. No visitor finds them
+    /// without the last two.
+    async fn around(
+        &mut self,
+        conn: &mut SqliteConnection,
+        collection: &Collection,
+        named: &[Choice],
+    ) -> Res<()> {
+        for choice in named {
+            self.item(conn, choice).await?;
         }
-        Ok(())
+        if let Some(route) = &collection.route {
+            if let Some(id) = &collection.template_page_id {
+                self.page(conn, id, true).await?;
+            }
+            self.at(conn, &collection.site_id, route, "").await?;
+        }
+        self.at(conn, &collection.site_id, "", "").await
+    }
+
+    /// The page at this address, unless it is `but`.
+    async fn at(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site: &str,
+        slug: &str,
+        but: &str,
+    ) -> Res<()> {
+        let page: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM pages WHERE site_id = ? AND slug = ? AND page_kind = 'page' AND id <> ?",
+        )
+        .bind(site)
+        .bind(slug)
+        .bind(but)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+        match page {
+            Some(id) => self.page(conn, &id, true).await,
+            None => Ok(()),
+        }
     }
 
     /// The drafts that a list of the page would show, and what they name.
@@ -570,14 +597,29 @@ impl Offers {
     }
 }
 
-/// The design that lays out this item, when it is not published yet.
-fn design(draft: &Draft) -> Option<&str> {
-    let collection = &draft.shape()?.collection;
-    let unused = matches!(draft.doc, Doc::Page(_))
-        || collection.route.is_none()
-        || draft.site.has_template(&collection.id);
-    let id = collection.template_page_id.as_deref()?;
-    (!unused).then_some(id)
+/// The drafts to offer when these items of a collection are published together.
+pub(crate) async fn offers(
+    conn: &mut SqliteConnection,
+    collection: &Collection,
+    ids: &[String],
+) -> Res<Value> {
+    let fields = gesso_db::collections::list_fields_on(conn, &collection.id).await?;
+    let mut named: Vec<String> = Vec::new();
+    for id in ids {
+        let Some(item) = items::get_in(conn, id).await? else {
+            continue;
+        };
+        for link in references(&fields, &item.data) {
+            let known = |id: &String| id == link.id;
+            if named.len() < super::MAX_WITH && !ids.iter().chain(&named).any(known) {
+                named.push(link.id.to_owned());
+            }
+        }
+    }
+    let named = listing::choices_in(conn, &collection.site_id, &named).await?;
+    let mut offers = Offers::default();
+    offers.around(conn, collection, &named).await?;
+    Ok(json!({ "drafts": offers.0 }))
 }
 
 /// Lists of this page that visitors would find empty.

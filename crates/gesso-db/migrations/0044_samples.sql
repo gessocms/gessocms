@@ -15,3 +15,7 @@ UPDATE items SET
     published_slug = NULL, published_data_json = NULL, published_seo_json = NULL,
     published_at = NULL, first_published_at = NULL
     WHERE sample = 1;
+
+-- The dashboard counts every item by where it stands, without reading its text.
+CREATE INDEX items_standing_idx ON items (published_at, updated_at, id)
+    WHERE deleted_at IS NULL;

@@ -1,6 +1,6 @@
 use super::{approval_for, live_event, require_publisher};
 use crate::auth::AuthUser;
-use crate::http::wire::{Res, Wire, WireBody};
+use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
 use crate::policy::Bypass;
@@ -10,11 +10,14 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
+use gesso_core::content::Target;
 use gesso_db::published::{self, Approval};
 use gesso_db::schedules::Outcome;
+use gesso_db::targets::Doc;
 use gesso_db::{approvals, audit, schedules, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sqlx::SqliteConnection;
 use std::time::Duration;
 
 pub(super) fn routes() -> Router<AppState> {
@@ -45,13 +48,19 @@ async fn read(
 struct SetSchedule {
     revision: String,
     publish_at: String,
+    /// Drafts of the same site to publish at the same time.
+    #[serde(default)]
+    with: Vec<String>,
 }
 
 impl WireBody for SetSchedule {
-    const MAX_BYTES: usize = 1024;
+    const MAX_BYTES: usize = 8 * 1024;
 
     fn validate(&self) -> Res<()> {
-        Ok(())
+        match self.with.len() > super::MAX_WITH {
+            true => Err(super::too_many()),
+            false => Ok(()),
+        }
     }
 }
 
@@ -88,49 +97,113 @@ async fn set(
     if approvals::doc_revision(&doc) != input.revision {
         return Err(ApiError::conflict("Draft changed. Reload before scheduling.").into());
     }
-    published::check_ready(&mut tx, &doc).await?;
-    let (actor, ip) = (user.0.user_id.as_str(), ip.to_string());
-    let approval = approval_for(&mut tx, &user, &bypass, &target, "schedule").await?;
-    let replaced = schedules::cancel_in(&mut tx, &target).await?;
-    match approval {
-        Approval::Required => {
-            schedules::set_in(&mut tx, &target, actor, &publish_at, due_at).await?;
-        }
-        Approval::Bypassed => {
-            schedules::set_bypassed_in(&mut tx, &target, actor, &publish_at, due_at).await?;
-        }
+    let ip = ip.to_string();
+    let plan = Plan {
+        state: &state,
+        user: &user,
+        bypass: &bypass,
+        ip: &ip,
+        publish_at: &publish_at,
+        due_at,
+    };
+    for id in input.with.iter().filter(|id| **id != target.id) {
+        plan.with(&mut tx, &about.site, id).await?;
     }
-    // Moving your own schedule is not a cancellation.
-    if replaced
-        .as_ref()
-        .is_some_and(|old| old.actor.as_deref() != Some(actor))
-    {
-        let why = format!("It is now set for {}.", notify::readable(&publish_at));
-        notify::schedule_cancelled(&mut tx, &state, &about, replaced, (actor, Some(&ip)), &why)
-            .await?;
-    }
-    audit::record(
-        &mut *tx,
-        &target.event("schedule"),
-        Some(actor),
-        Some(&target.id),
-        Some(&ip),
-        Some(&publish_at),
-    )
-    .await?;
-    crate::webhooks::queue_in(
-        &mut tx,
-        &Event::Named {
-            name: "schedule.created",
-            data: about.data_with(json!({ "publishAt": publish_at })),
-        },
-    )
-    .await?;
+    plan.set(&mut tx, &target, &doc, &about).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     Ok(Json(
         json!({ "publish_at": publish_at, "status": "pending" }),
     ))
+}
+
+/// A moment that somebody chose for one or more drafts.
+struct Plan<'a> {
+    state: &'a AppState,
+    user: &'a AuthUser,
+    bypass: &'a Bypass,
+    ip: &'a str,
+    publish_at: &'a str,
+    due_at: i64,
+}
+
+impl Plan<'_> {
+    /// Schedule a draft that goes out together with another, unless it is online
+    /// by then anyway.
+    async fn with(&self, conn: &mut SqliteConnection, site: &str, id: &str) -> Res<()> {
+        let unknown = || Fail::field("with", "Something to publish with it is gone.");
+        let target = gesso_db::targets::find_in(conn, id)
+            .await?
+            .ok_or_else(unknown)?;
+        let (doc, about) = match Facts::draft(conn, &target).await {
+            Err(DbError::NotFound) => return Err(unknown()),
+            found => found?,
+        };
+        if about.site != site {
+            return Err(unknown());
+        }
+        let sooner = schedules::due_in(conn, &target).await?;
+        if super::published_at(conn, &target).await.is_ok()
+            || sooner.is_some_and(|due_at| due_at <= self.due_at)
+        {
+            return Ok(());
+        }
+        self.set(conn, &target, &doc, &about)
+            .await
+            .map_err(|fail| super::named(fail, id, &about.title))
+    }
+
+    async fn set(
+        &self,
+        conn: &mut SqliteConnection,
+        target: &Target,
+        doc: &Doc,
+        about: &Facts,
+    ) -> Res<()> {
+        let Self {
+            state,
+            user,
+            bypass,
+            publish_at,
+            due_at,
+            ..
+        } = *self;
+        let (actor, ip) = (user.0.user_id.as_str(), Some(self.ip));
+        published::check_ready(conn, doc).await?;
+        let approval = approval_for(conn, user, bypass, target, "schedule").await?;
+        let replaced = schedules::cancel_in(conn, target).await?;
+        match approval {
+            Approval::Required => {
+                schedules::set_in(conn, target, actor, publish_at, due_at).await?;
+            }
+            Approval::Bypassed => {
+                schedules::set_bypassed_in(conn, target, actor, publish_at, due_at).await?;
+            }
+        }
+        // Moving your own schedule is not a cancellation.
+        if replaced
+            .as_ref()
+            .is_some_and(|old| old.actor.as_deref() != Some(actor))
+        {
+            let why = format!("It is now set for {}.", notify::readable(publish_at));
+            notify::schedule_cancelled(conn, state, about, replaced, (actor, ip), &why).await?;
+        }
+        audit::record(
+            &mut *conn,
+            &target.event("schedule"),
+            Some(actor),
+            Some(&target.id),
+            ip,
+            Some(publish_at),
+        )
+        .await?;
+        let event = Event::Named {
+            name: "schedule.created",
+            data: about.data_with(json!({ "publishAt": publish_at })),
+        };
+        crate::webhooks::queue_in(conn, &event).await?;
+        Ok(())
+    }
 }
 
 async fn cancel(

@@ -4,58 +4,94 @@ use crate::targets::{item_title, TARGETS};
 use crate::DbError;
 use sqlx::{AssertSqlSafe, SqlitePool};
 
+#[derive(sqlx::FromRow)]
 pub struct Card {
     pub id: String,
     pub name: String,
     pub slug: String,
     pub updated: i64,
     pub state: String,
+    /// When a waiting schedule publishes it.
+    pub scheduled_for: Option<String>,
 }
 
+/// `filter` is a state, or `scheduled`: those pages are in no other list then.
 pub async fn pages(
     pool: &SqlitePool,
     search: &str,
     filter: &str,
     offset: i64,
 ) -> Result<Vec<Card>, DbError> {
-    Ok(sqlx::query_as!(
-        Card,
-        r#"
-        WITH cards AS (
-            SELECT id, title, slug, updated_at,
-              CASE WHEN published_at IS NULL THEN 'draft'
-                   WHEN updated_at > published_at THEN 'changed'
+    Ok(sqlx::query_as(
+        "WITH cards AS (
+            SELECT p.id, p.title, p.slug, p.updated_at, s.publish_at,
+              CASE WHEN p.published_at IS NULL THEN 'draft'
+                   WHEN p.updated_at > p.published_at THEN 'changed'
                    ELSE 'published' END AS state
-            FROM pages WHERE deleted_at IS NULL AND page_kind = 'page'
+            FROM pages p LEFT JOIN schedules s ON s.target_id = p.id AND s.status = 'pending'
+            WHERE p.deleted_at IS NULL AND p.page_kind = 'page'
         )
-        SELECT id AS "id!", title AS "name!", slug AS "slug!", updated_at AS "updated!",
-               state AS "state!: String"
+        SELECT id, title AS name, slug, updated_at AS updated, state, publish_at AS scheduled_for
         FROM cards
-        WHERE (? = '' OR instr(lower(title || ' /' || slug), lower(?)) > 0)
-          AND (? = '' OR state = ?)
-        ORDER BY updated_at DESC, id DESC LIMIT 13 OFFSET ?
-    "#,
-        search,
-        search,
-        filter,
-        filter,
-        offset
+        WHERE (?1 = '' OR instr(lower(title || ' /' || slug), lower(?1)) > 0)
+          AND (?2 = '' OR iif(publish_at IS NULL, state, 'scheduled') = ?2)
+        ORDER BY updated_at DESC, id DESC LIMIT 13 OFFSET ?3",
     )
+    .bind(search)
+    .bind(filter)
+    .bind(offset)
     .fetch_all(pool)
     .await?)
 }
 
-/// Counts are mutually exclusive and cover every page outside the trash,
-/// including those beyond the first page.
-pub async fn summary(pool: &SqlitePool) -> Result<(i64, i64, i64), DbError> {
-    Ok(sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE published_at IS NULL),
-                count(*) FILTER (WHERE updated_at <= published_at),
-                count(*) FILTER (WHERE updated_at > published_at)
-         FROM pages WHERE deleted_at IS NULL AND page_kind = 'page'",
-    )
-    .fetch_one(pool)
-    .await?)
+/// How many are where. Each is counted once.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, sqlx::FromRow, serde::Serialize)]
+pub struct Summary {
+    pub draft: i64,
+    pub published: i64,
+    pub changed: i64,
+    pub scheduled: i64,
+}
+
+impl Summary {
+    pub fn total(&self) -> i64 {
+        self.draft + self.published + self.changed + self.scheduled
+    }
+}
+
+macro_rules! summary {
+    ($from:literal, $changed:literal) => {
+        concat!(
+            "WITH planned AS (SELECT target_id FROM schedules WHERE status = 'pending')
+             SELECT count(*) FILTER (WHERE state = 'draft') AS draft,
+                    count(*) FILTER (WHERE state = 'published') AS published,
+                    count(*) FILTER (WHERE state = 'changed') AS changed,
+                    count(*) FILTER (WHERE state = 'scheduled') AS scheduled
+             FROM (SELECT CASE WHEN id IN planned THEN 'scheduled'
+                               WHEN published_at IS NULL THEN 'draft'
+                               WHEN ",
+            $changed,
+            " THEN 'changed' ELSE 'published' END AS state FROM ",
+            $from,
+            " WHERE deleted_at IS NULL)"
+        )
+    };
+}
+
+/// Every page and every item outside the trash.
+pub async fn summary(pool: &SqlitePool) -> Result<(Summary, Summary), DbError> {
+    let pages = summary!(
+        "(SELECT * FROM pages WHERE page_kind = 'page')",
+        "updated_at > published_at"
+    );
+    // The index has the times, so only what was edited since is compared.
+    let items = summary!(
+        "items INDEXED BY items_standing_idx",
+        "updated_at > published_at AND (slug <> published_slug
+             OR data_json <> published_data_json OR seo_json <> published_seo_json)"
+    );
+    let pages = sqlx::query_as(pages).fetch_one(pool).await?;
+    Ok((pages, sqlx::query_as(items).fetch_one(pool).await?))
 }
 
 #[derive(sqlx::FromRow)]
@@ -412,7 +448,12 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
-        assert_eq!(summary(&pool).await.unwrap(), (1, 0, 0));
+        let one = Summary {
+            draft: 1,
+            ..Summary::default()
+        };
+        let none = Summary::default();
+        assert_eq!(summary(&pool).await.unwrap(), (one, none));
         let listed = pages(&pool, "", "", 0).await.unwrap();
         assert_eq!(
             listed.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),

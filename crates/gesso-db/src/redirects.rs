@@ -300,6 +300,30 @@ mod tests {
         assert_eq!(to("team").await.unwrap().as_deref(), Some("about"));
     }
 
+    /// Off the site, renamed, and back: links to the first address still work.
+    #[tokio::test]
+    async fn an_address_that_was_public_leads_to_the_next_one() {
+        let pool = test_pool().await;
+        let site = site(&pool).await;
+        let to = |source: &'static str| resolve(&pool, &site.id, source);
+        let about = page(&pool, &site, "about").await;
+        published::unpublish_page(&pool, &about.id).await.unwrap();
+        assert_eq!(to("about").await.unwrap(), None);
+        rename(&pool, &about, "team").await;
+        assert_eq!(to("about").await.unwrap().as_deref(), Some("team"));
+        // The same through the trash.
+        pages::trash(&pool, &about.id).await.unwrap();
+        pages::restore(&pool, &about.id).await.unwrap();
+        rename(&pool, &about, "crew").await;
+        assert_eq!(to("team").await.unwrap().as_deref(), Some("crew"));
+        assert_eq!(to("about").await.unwrap().as_deref(), Some("crew"));
+
+        // Back at the same address, nothing is left of it.
+        published::unpublish_page(&pool, &about.id).await.unwrap();
+        published::publish_page(&pool, &about.id).await.unwrap();
+        assert!(get(&pool, &site.id, "crew").await.unwrap().is_none());
+    }
+
     #[tokio::test]
     async fn an_old_feed_leads_to_a_file() {
         let pool = test_pool().await;

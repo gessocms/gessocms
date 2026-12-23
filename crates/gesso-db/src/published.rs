@@ -374,12 +374,37 @@ pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbEr
     Ok(())
 }
 
+/// Remember where visitors find a page or an item, before it leaves the site.
+/// It has no effect until it is back: at another address, the old one leads there.
+pub(crate) async fn keep_address_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<(), DbError> {
+    let path = items::live_path_in(conn, target).await?;
+    let Some(path) = path.filter(|path| !path.is_empty()) else {
+        return Ok(());
+    };
+    let site: Option<String> = sqlx::query_scalar(
+        "SELECT site_id FROM pages WHERE id = ?1 UNION ALL
+         SELECT c.site_id FROM items i JOIN collections c ON c.id = i.collection_id
+         WHERE i.id = ?1",
+    )
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match site {
+        Some(site) => redirects::add_in(conn, &site, &path, target).await,
+        None => Ok(()),
+    }
+}
+
 /// Take a page or an item off the site. Returns the schedule this cancelled,
 /// so that the person who set it can be told.
 pub async fn unpublish_in(
     conn: &mut SqliteConnection,
     target: &Target,
 ) -> Result<Option<schedules::Cancelled>, DbError> {
+    keep_address_in(conn, target).await?;
     let done = sqlx::query(match target.kind {
         TargetKind::Page => {
             "UPDATE pages

@@ -36,6 +36,9 @@ pub enum State {
     /// On the site, with edits that are not.
     Changed,
     Trashed,
+    /// Goes live at a time that somebody chose. Only lists and counts know it:
+    /// there such an item is not a draft or a changed one.
+    Scheduled,
 }
 
 impl State {
@@ -45,6 +48,7 @@ impl State {
             Self::Published => "published",
             Self::Changed => "changed",
             Self::Trashed => "trashed",
+            Self::Scheduled => "scheduled",
         }
     }
 
@@ -61,9 +65,9 @@ impl State {
     }
 
     pub fn parse(s: &str) -> Option<Self> {
-        [Self::Draft, Self::Published, Self::Changed, Self::Trashed]
-            .into_iter()
-            .find(|state| state.as_str() == s)
+        use State::*;
+        let mut all = [Draft, Published, Changed, Trashed, Scheduled].into_iter();
+        all.find(|state| state.as_str() == s)
     }
 }
 
@@ -72,6 +76,15 @@ const STATE: &str = "CASE WHEN i.deleted_at IS NOT NULL THEN 'trashed'
     WHEN i.slug <> i.published_slug OR i.data_json <> i.published_data_json
       OR i.seo_json <> i.published_seo_json THEN 'changed'
     ELSE 'published' END";
+
+/// [`STATE`] for a filter and for counts, with [`State::Scheduled`].
+fn push_state(qb: &mut QueryBuilder<Sqlite>) {
+    qb.push(
+        "CASE WHEN i.deleted_at IS NULL AND i.id IN
+             (SELECT target_id FROM schedules WHERE status = 'pending') THEN 'scheduled' ELSE ",
+    );
+    qb.push(STATE).push(" END");
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Query<'a> {
@@ -285,10 +298,9 @@ fn push_where(
         .push_bind(query.collection_id.to_owned());
     match query.state {
         Some(state) => {
-            qb.push(" AND ")
-                .push(STATE)
-                .push(" = ")
-                .push_bind(state.as_str());
+            qb.push(" AND ");
+            push_state(qb);
+            qb.push(" = ").push_bind(state.as_str());
         }
         None => {
             qb.push(" AND i.deleted_at IS NULL");
@@ -622,6 +634,7 @@ pub struct Counts {
     pub published: i64,
     pub changed: i64,
     pub trashed: i64,
+    pub scheduled: i64,
 }
 
 pub async fn counts_in(
@@ -629,8 +642,8 @@ pub async fn counts_in(
     collection_id: &str,
 ) -> Result<Counts, DbError> {
     let mut qb = QueryBuilder::<Sqlite>::new("SELECT ");
-    qb.push(STATE)
-        .push(" AS state, count(*) FROM items i WHERE i.collection_id = ")
+    push_state(&mut qb);
+    qb.push(" AS state, count(*) FROM items i WHERE i.collection_id = ")
         .push_bind(collection_id)
         .push(" GROUP BY state");
     let watch = Watch::over(conn).await?;
@@ -645,6 +658,7 @@ pub async fn counts_in(
         published: of(State::Published),
         changed: of(State::Changed),
         trashed: of(State::Trashed),
+        scheduled: of(State::Scheduled),
     })
 }
 

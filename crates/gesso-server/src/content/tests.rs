@@ -3,6 +3,7 @@
 mod items;
 mod limits;
 mod preview;
+mod publishing;
 mod schema;
 mod templates;
 mod workspace;
