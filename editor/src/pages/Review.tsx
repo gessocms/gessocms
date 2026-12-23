@@ -323,6 +323,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
               publish={publisher ? go : undefined}
             />
           )}
+          {ready && <AlsoDrafts drafts={drafts} chosen={also} choose={choose} disabled={saving} />}
           <ul>
             {checks.map(([label, message, tab]) => (
               <li key={label + message}>
@@ -344,7 +345,6 @@ export function Review({ page, review, close, publish, saved }: Props) {
                 : 'Publishing replaces what visitors see on this page. Other pages stay as they are.'
               : 'Visitors see the live page until an editor or owner publishes this draft.'}
           </p>
-          {ready && <AlsoDrafts drafts={drafts} chosen={also} choose={choose} disabled={saving} />}
           {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} also={also} />}
         </>
       )}

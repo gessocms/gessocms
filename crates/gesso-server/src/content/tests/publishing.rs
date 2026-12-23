@@ -96,7 +96,8 @@ async fn scheduled_items_are_in_a_list_of_their_own() {
         .await
         .expect(200)
         .json();
-    let items = json!({ "draft": 1, "published": 0, "changed": 0, "scheduled": 2, "live": 0, "total": 3 });
+    let items =
+        json!({ "draft": 1, "published": 0, "changed": 0, "scheduled": 2, "live": 0, "total": 3 });
     assert_eq!(sum["items"], items);
 
     // Both move together, and whoever looks at one hears of the other.

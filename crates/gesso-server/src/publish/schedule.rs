@@ -39,14 +39,19 @@ async fn read(
     let with = schedules::together_in(&mut conn, &target).await?;
     Ok(Json(match schedule {
         Some((publish_at, status)) => {
-            let mut plan = json!({ "publish_at": publish_at, "status": status, "reason": reason });
-            if !with.is_empty() {
-                plan["with"] = json!(with);
-            }
-            plan
+            let plan = json!({ "publish_at": publish_at, "status": status, "reason": reason });
+            beside(plan, &with)
         }
         None => Value::Null,
     }))
+}
+
+/// The plan of a draft, with what waits for the same moment if there is any.
+fn beside(mut plan: Value, with: &[schedules::Together]) -> Value {
+    if !with.is_empty() {
+        plan["with"] = json!(with);
+    }
+    plan
 }
 
 #[derive(Deserialize)]
@@ -118,11 +123,11 @@ async fn set(
         plan.with(&mut tx, &about.site, id, moves).await?;
     }
     plan.set(&mut tx, &target, &doc, &about).await?;
+    let with = schedules::together_in(&mut tx, &target).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
-    Ok(Json(
-        json!({ "publish_at": publish_at, "status": "pending" }),
-    ))
+    let plan = json!({ "publish_at": publish_at, "status": "pending" });
+    Ok(Json(beside(plan, &with)))
 }
 
 /// A moment that somebody chose for one or more drafts.
