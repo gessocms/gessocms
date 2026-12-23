@@ -42,16 +42,15 @@ const Samples = ({ list, total }: { list: Sample[]; total: number }) => <>
 
 /** What people call a new collection, and one thing in it. */
 function Names({ of: c, choices, change }: { of: PlannedCollection; choices: Choices; change: Change }) {
-  const { name, singular } = c;
-  const [typed, type] = useState({ name, singular });
-  useEffect(() => type({ name, singular }), [name, singular]);
+  const [typed, type] = useState<Partial<typeof chosen>>({});
+  // Without one it gets the name that the file suggests.
+  const chosen = choices.names[c.source] ?? { name: '', singular: '' };
   const input = (key: 'name' | 'singular', label: string) => <label>{label}
-    <Input class="plain" type="text" value={typed[key]} maxLength={80} onInput={(event) => type({ ...typed, [key]: event.currentTarget.value })}
+    <Input class="plain" type="text" value={typed[key] ?? (chosen[key] || c[key])} maxLength={80}
+      onInput={(event) => type({ ...typed, [key]: event.currentTarget.value })}
       onChange={(event) => {
-        const next = { ...typed, [key]: event.currentTarget.value.trim() };
-        // Without one it gets the name that the file suggests.
-        if (!next[key]) type({ name, singular });
-        change({ ...choices, names: { ...choices.names, [c.source]: next } });
+        change({ ...choices, names: { ...choices.names, [c.source]: { ...chosen, [key]: event.currentTarget.value.trim() } } });
+        type({ ...typed, [key]: undefined });
       }} />
   </label>;
   return <div class="import-names">{input('name', 'Name')}{input('singular', 'Name of one entry')}</div>;

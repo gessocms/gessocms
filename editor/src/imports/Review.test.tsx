@@ -166,7 +166,7 @@ it('lets a person say what a spreadsheet leaves open', async () => {
   await set([...box.querySelectorAll('label')].find((l) => l.textContent === 'Name of one entry')!.querySelector('input')!, 'Stool');
   await sent[0]!.answer(200, { ...sheet, choices: sent[0]!.body });
   expect(sent[1]!.body).toMatchObject({
-    kinds: { rows: { price: 'number' } }, public: ['rows'], names: { rows: { name: 'Rows', singular: 'Stool' } },
+    kinds: { rows: { price: 'number' } }, public: ['rows'], names: { rows: { name: '', singular: 'Stool' } },
   });
 });
 

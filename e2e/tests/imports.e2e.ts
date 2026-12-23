@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { moveIn } from '../support/imports.ts';
+import { moveIn, moveSheet } from '../support/imports.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -29,4 +29,13 @@ test('an old site moves in, is seen by visitors, and is taken back', { timeout: 
     front: '200 /',
     inside: 'Three bakers',
   });
+});
+
+test('a spreadsheet comes in as a person explains it', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  const { shown, ...seen } = await moveSheet(browser, BIN);
+  expect(seen).toEqual({ date: 'published', own: 200, before: 404, after: 200 });
+  expect(shown > 0).toBe(true);
 });
