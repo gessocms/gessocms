@@ -1215,6 +1215,33 @@ async fn the_old_feed_leads_to_the_new_one() {
     assert!(rules.contains("/feed /posts/feed.xml 301"), "{rules}");
     assert!(app.state.public_dir.join("posts/feed.xml").exists());
     same_as_a_full_build(&app).await;
+
+    let posts: String = sqlx::query_scalar("SELECT id FROM collections WHERE route = 'posts'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    for (route, before) in [
+        ("news", &["posts"][..]),
+        ("press", &["posts", "news"]),
+        ("posts", &["news", "press"]),
+    ] {
+        let path = format!("/collections/{posts}");
+        let moved = owner.patch(&path, json!({ "route": route })).await;
+        moved.expect(200);
+        let rules = std::fs::read_to_string(app.state.public_dir.join("_redirects")).unwrap();
+        for old in ["/feed", "/feed/atom"] {
+            let rule = format!("{old} /{route}/feed.xml 301");
+            assert!(rules.contains(&rule), "{rule}: {rules}");
+        }
+        for old in before {
+            for file in ["feed.xml", "feed.json"] {
+                let rule = format!("/{old}/{file} /{route}/{file} 301");
+                assert!(rules.contains(&rule), "{rule}: {rules}");
+            }
+        }
+        assert!(!rules.contains(&format!("/{route}/feed.xml /")), "{rules}");
+        same_as_a_full_build(&app).await;
+    }
     let undo = format!("/imports/{id}/undo");
     owner.post(&undo, Value::Null).await.expect(200);
     work(&app).await;

@@ -122,6 +122,7 @@ pub async fn create_in(
     if let Some(route) = &collection.route {
         check_route(conn, &collection, route).await?;
     }
+    redirects::move_feed_in(conn, &collection.site_id, None, collection.feed_route()).await?;
     sqlx::query(
         "INSERT INTO collections (id, site_id, name, slug, route, template_page_id, title_field,
                                   singular_name, description, settings_json, position)
@@ -354,6 +355,11 @@ pub async fn update_in(
             check_route(conn, &next, route).await?;
         }
         move_items(conn, &stored, &next).await?;
+    }
+    if next.feed_route() != stored.feed_route() {
+        // Runs while the collection still has its old route.
+        let left = stored.feed_route().filter(|_| next.route != stored.route);
+        redirects::move_feed_in(conn, &next.site_id, left, next.feed_route()).await?;
     }
     sqlx::query(
         "UPDATE collections SET name = ?, route = ?, template_page_id = ?, title_field = ?,
@@ -1486,6 +1492,71 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         let live = items::live_path_in(&mut conn, &Target::item(&item.id)).await;
         assert_eq!(live.unwrap().as_deref(), Some("articles/hello"));
+    }
+
+    /// Readers subscribed to the feed once, wherever the collection goes.
+    #[tokio::test]
+    async fn an_old_feed_follows_its_collection() {
+        let pool = test_pool().await;
+        let (mut blog, _, _) = posts(&pool).await;
+        let site = blog.site_id.clone();
+        let to = async |source: &str| redirects::resolve(&pool, &site, source).await.unwrap();
+        blog.route = Some("blog".into());
+        update(&pool, &blog).await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        for (source, there) in [("feed", "blog/feed.xml"), ("none", "gone/feed.xml")] {
+            let done = redirects::add_feed_in(&mut conn, &site, source, there).await;
+            assert_eq!(done.unwrap(), source == "feed");
+        }
+        drop(conn);
+        blog.settings.feed = true;
+        let moved = |route: Option<&str>| Collection {
+            route: route.map(str::to_owned),
+            ..blog.clone()
+        };
+        update(&pool, &moved(Some("blog"))).await.unwrap();
+        for route in ["news", "articles"] {
+            update(&pool, &moved(Some(route))).await.unwrap();
+        }
+        for (old, new) in [
+            ("feed", "articles/feed.xml"),
+            ("blog/feed.xml", "articles/feed.xml"),
+            ("blog/feed.json", "articles/feed.json"),
+            ("news/feed.xml", "articles/feed.xml"),
+        ] {
+            assert_eq!(to(old).await.as_deref(), Some(new), "{old}");
+        }
+        // Back again, what is at the address counts.
+        update(&pool, &moved(Some("blog"))).await.unwrap();
+        assert_eq!(to("blog/feed.xml").await, None);
+        assert_eq!(
+            to("articles/feed.json").await.as_deref(),
+            Some("blog/feed.json")
+        );
+        // Without pages there is no feed. It is found again later.
+        update(&pool, &moved(None)).await.unwrap();
+        assert_eq!(to("feed").await, None);
+        update(&pool, &moved(Some("press"))).await.unwrap();
+        assert_eq!(to("blog/feed.xml").await.as_deref(), Some("press/feed.xml"));
+
+        // Another collection takes the old address, with a feed of its own.
+        let mut other = Collection {
+            id: new_id(),
+            site_id: site.clone(),
+            name: "Other".into(),
+            slug: "other".into(),
+            route: Some("blog".into()),
+            ..Collection::default()
+        };
+        create(&pool, other.clone()).await.unwrap();
+        assert_eq!(to("blog/feed.xml").await.as_deref(), Some("press/feed.xml"));
+        other.settings.feed = true;
+        update(&pool, &other).await.unwrap();
+        assert_eq!(to("blog/feed.xml").await, None);
+
+        delete(&pool, &blog.id).await.unwrap();
+        let left = redirects::list_for_site(&pool, &site).await.unwrap();
+        assert!(left.is_empty(), "{left:?}");
     }
 
     #[tokio::test]

@@ -139,7 +139,7 @@ impl Undo<'_> {
                 match e.step {
                     Step::Redirect if e.title.ends_with(FEED) => {
                         let site = &self.job.site_id;
-                        redirects::delete_file_in(&mut tx, site, &e.source, &e.title).await?;
+                        redirects::delete_feed_in(&mut tx, site, &e.source, &self.job.id).await?;
                     }
                     Step::Redirect => {
                         redirects::delete_in(&mut tx, &self.job.site_id, &e.source, &id).await?;

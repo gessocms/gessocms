@@ -245,11 +245,12 @@ pub(crate) async fn look_source(
             sqlx::query_as(concat!(
                 "SELECT coalesce(r.target_id, '') AS id, coalesce(p.title, ",
                 item_title!(),
-                ", r.to_path) AS title, 0 AS trashed
+                ", f.name, r.to_path) AS title, 0 AS trashed
                  FROM redirects r
                  LEFT JOIN pages p ON p.id = r.target_id
                  LEFT JOIN items i ON i.id = r.target_id
                  LEFT JOIN collections c ON c.id = i.collection_id
+                 LEFT JOIN collections f ON f.id = r.collection_id
                  WHERE r.site_id = ? AND r.source = ? AND coalesce(r.target_id, '') <> ?"
             ))
             .bind(site_id)

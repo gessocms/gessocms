@@ -267,7 +267,7 @@ impl Site {
                 shown.filter_map(|s| feed_link(s, &found.name)).collect()
             }
         };
-        let feed_files: Vec<String> = feeds.iter().map(FeedLink::file).collect();
+        let feed_files: Vec<String> = feeds.iter().flat_map(FeedLink::files).collect();
         paths.extend(feed_files.iter().map(String::as_str));
         let redirects = redirects::resolve(old_paths, &hops, &paths)?;
         let hidden = known.iter().filter(|(_, live)| !live).map(|(p, _)| &**p);

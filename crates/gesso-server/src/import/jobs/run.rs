@@ -1243,8 +1243,11 @@ impl<'a> Run<'a> {
                 e.detail = Some(found.message());
             }
             None => {
-                redirects::add_file_in(tx, &self.site.id, &e.source, &e.title).await?;
-                e.outcome = Outcome::Done;
+                let site = &self.site.id;
+                match redirects::add_feed_in(tx, site, &e.source, &e.title).await? {
+                    true => e.outcome = Outcome::Done,
+                    false => fail(e, "The collection of this feed is not on the site.".into()),
+                }
             }
         }
         Ok(())
