@@ -30,6 +30,7 @@ pub mod revisions;
 pub mod schedules;
 pub mod sessions;
 pub mod sites;
+mod stop;
 pub mod targets;
 pub mod two_factor;
 pub mod usage;

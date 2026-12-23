@@ -50,6 +50,30 @@ pub(crate) struct ItemRow {
     first_published_at: Option<i64>,
 }
 
+impl ItemRow {
+    /// Bytes of content.
+    pub(crate) fn len(&self) -> usize {
+        let live = self.published_data_json.as_ref().map_or(0, String::len);
+        self.data_json.len() + live
+    }
+
+    /// Forget what the live version says.
+    pub(crate) fn leave_live(&mut self) {
+        for json in [&mut self.published_data_json, &mut self.published_seo_json] {
+            if json.is_some() {
+                *json = Some("{}".into());
+            }
+        }
+    }
+
+    /// Forget the fields that `keep` does not want.
+    pub(crate) fn keep(&mut self, keep: &dyn Fn(&str) -> bool) -> Result<(), DbError> {
+        let data = crate::parse_some(&self.data_json, "data_json", keep)?;
+        self.data_json = Value::Object(data).to_string();
+        Ok(())
+    }
+}
+
 pub(crate) fn to_item(row: ItemRow) -> Result<Item, DbError> {
     let live = match (row.published_at, row.published_slug) {
         (Some(published_at), Some(slug)) => Some(Box::new(LiveItem {
@@ -434,10 +458,11 @@ pub async fn list(
     status: Option<ItemStatus>,
     after_slug: Option<&str>,
     limit: i64,
-) -> Result<Vec<Item>, DbError> {
+) -> Result<(Vec<Item>, bool), DbError> {
     // Item slugs are never empty, so "" means "from the start". `slug > ?`
     // seeks the unique index instead of reading every earlier row.
-    let rows: Vec<ItemRow> = sqlx::query_as(columns!(
+    let limit = clamp_limit(limit);
+    let mut rows = sqlx::query_as::<_, ItemRow>(columns!(
         "SELECT",
         "FROM items i
          WHERE i.collection_id = ?1 AND i.slug > ?2 AND i.deleted_at IS NULL
@@ -447,10 +472,18 @@ pub async fn list(
     .bind(collection_id)
     .bind(after_slug.unwrap_or(""))
     .bind(status.map(ItemStatus::as_str))
-    .bind(clamp_limit(limit))
-    .fetch_all(pool)
-    .await?;
-    rows.into_iter().map(to_item).collect()
+    .bind(limit + 1)
+    .fetch(pool);
+    let mut out = Vec::new();
+    let mut bytes = 0;
+    while let Some(row) = rows.try_next().await? {
+        if out.len() as i64 == limit || bytes > MAX_LIST_BYTES {
+            return Ok((out, true));
+        }
+        bytes += row.len();
+        out.push(to_item(row)?);
+    }
+    Ok((out, false))
 }
 
 /// Store a whole item as older API clients send it: the draft, and what
