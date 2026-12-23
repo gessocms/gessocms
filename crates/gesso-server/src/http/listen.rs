@@ -27,9 +27,12 @@ pub async fn listen(addr: SocketAddr) -> Result<TcpListener, crate::startup::Pro
         .map_err(|e| crate::startup::listen_problem(addr, &e))
 }
 
+/// Answer requests until the process is told to stop. `up` is told once the
+/// first connections are accepted.
 pub async fn serve(
     listener: TcpListener,
     router: Router,
+    up: tokio::sync::oneshot::Sender<()>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let addr = listener.local_addr()?;
     tracing::info!("gesso {} listening on http://{addr}", gesso_core::VERSION);
@@ -42,6 +45,8 @@ pub async fn serve(
     let graceful = GracefulShutdown::new();
     let limit = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let mut shutdown = std::pin::pin!(shutdown_signal());
+    // Nobody waits for it in a server without background work.
+    let _ = up.send(());
 
     loop {
         let permit = tokio::select! {

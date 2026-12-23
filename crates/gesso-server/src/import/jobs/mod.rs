@@ -29,6 +29,7 @@ use gesso_core::content::ValidationError;
 use gesso_core::roles::Permission;
 use gesso_db::imports::{self, Job, State};
 use gesso_db::DbError;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -40,9 +41,15 @@ const FOLDER: &str = "imports";
 const SOURCE: &str = "source";
 /// Fields of one collection, a few below what a site allows.
 const MAX_FIELDS: usize = 60;
-/// Starts without finishing anything. A file that takes the server down must
-/// not do it for ever.
-const MAX_TRIES: i64 = 3;
+/// Starts of a job that ended with the server. A file that takes the server down must not
+/// do it for ever: after a power cut a job goes on by itself, but only once.
+const MAX_TRIES: i64 = 2;
+/// How long the server is up before it goes on with a job it was cut off from.
+/// Until then somebody can cancel it.
+const RETRY_AFTER: Duration = match cfg!(test) {
+    true => Duration::from_millis(50),
+    false => Duration::from_secs(20),
+};
 /// How long the contents of a file stay in memory for the next question.
 const KEEP: Duration = Duration::from_secs(10 * 60);
 /// An upload that nobody started is thrown away after this long.
@@ -52,6 +59,8 @@ pub(crate) struct Imports {
     read: Notify,
     write: Notify,
     cache: Mutex<Option<Cached>>,
+    /// Jobs that are worked on now.
+    started: Mutex<BTreeSet<String>>,
 }
 
 struct Cached {
@@ -66,11 +75,16 @@ impl Imports {
             read: Notify::new(),
             write: Notify::new(),
             cache: Mutex::new(None),
+            started: Mutex::default(),
         }
     }
 
     fn cache(&self) -> MutexGuard<'_, Option<Cached>> {
         self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn started(&self) -> MutexGuard<'_, BTreeSet<String>> {
+        self.started.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn cached(&self, job: &str) -> Option<Arc<ImportBundle>> {
@@ -178,6 +192,17 @@ pub(crate) async fn run(state: AppState) {
     );
 }
 
+/// The server stops as it should: what it was doing goes on at the next start,
+/// and that is not a retry.
+pub(crate) async fn pause(state: &AppState) {
+    let started = std::mem::take(&mut *state.imports.started());
+    for id in started {
+        if let Err(e) = imports::forgive_try(&state.pool, &id).await {
+            tracing::warn!(error = %e, "import keeps its count of tries");
+        }
+    }
+}
+
 async fn work(state: &AppState, wake: &Notify, states: &[State]) {
     loop {
         match step(state, states).await {
@@ -192,16 +217,25 @@ async fn work(state: &AppState, wake: &Notify, states: &[State]) {
 }
 
 /// Work on the job that waits longest in one of these states until it ends or
-/// stops. False when there is none.
+/// stops. One that ended with the server last time has to wait first. False when there is none.
 async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
-    let Some(job) = imports::next(&state.pool, states).await? else {
+    let Some(mut job) = imports::next(&state.pool, states).await? else {
         return Ok(false);
     };
+    if job.tries > 0 {
+        tracing::warn!(job = %job.id, "this import was cut off when the server stopped");
+        tokio::time::sleep(RETRY_AFTER).await;
+        match imports::get(&state.pool, &job.id).await? {
+            Some(now) if states.contains(&now.state) => job = now,
+            _ => return Ok(true),
+        }
+    }
     let (id, from) = (job.id.clone(), job.state);
     let tries = imports::add_try(&state.pool, &id).await?;
+    state.imports.started().insert(id.clone());
     let result = if tries > MAX_TRIES {
         Err(Stop::problem(format!(
-            "The server stopped {MAX_TRIES} times while it worked on this. It may not have enough memory for a file of this size."
+            "The server stopped {MAX_TRIES} times while it worked on this. The file may be damaged, or too large for the memory of the server."
         )))
     } else {
         let state = state.clone();
@@ -221,6 +255,7 @@ async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
             ))
         })
     };
+    state.imports.started().remove(&id);
     if let Err(Stop::Problem(problem)) = result {
         tracing::warn!(job = %id, problem, "import failed");
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;

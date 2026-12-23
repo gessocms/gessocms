@@ -361,8 +361,10 @@ pub async fn go(
     Ok(query.build().execute(conn).await?.rows_affected() == 1)
 }
 
-/// Note that the server starts on a job. Returns how often it did since the
-/// last piece of work that was finished.
+/// Note that the server starts on a job. Returns how often it did since
+/// somebody moved the job on, without the starts of [`forgive_try`]. Entries
+/// that were settled in between do not reset it: a file that takes the server
+/// down a little further each time would do so for ever.
 pub async fn add_try(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
     let tries: Option<i64> =
         sqlx::query_scalar("UPDATE import_jobs SET tries = tries + 1 WHERE id = ? RETURNING tries")
@@ -372,15 +374,43 @@ pub async fn add_try(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
     tries.ok_or(DbError::NotFound)
 }
 
-/// Whether the job is still in this state, so its next piece of work may be
-/// stored. Counts the piece as finished.
-pub async fn hold_in(conn: &mut SqliteConnection, id: &str, state: State) -> Result<bool, DbError> {
-    let done = sqlx::query("UPDATE import_jobs SET tries = 0 WHERE id = ? AND state = ?")
+/// The server stops in good order while it works on this job, so the start
+/// it made on it does not count as one that went wrong.
+pub async fn forgive_try(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
+    sqlx::query("UPDATE import_jobs SET tries = tries - 1 WHERE id = ? AND tries > 0")
         .bind(id)
-        .bind(state.as_str())
-        .execute(conn)
+        .execute(pool)
         .await?;
-    Ok(done.rows_affected() == 1)
+    Ok(())
+}
+
+/// Whether another import changes this site now. Two at the same time would
+/// plan around a site that changes.
+pub async fn other_at_work_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    id: &str,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM import_jobs
+         WHERE site_id = ? AND id <> ? AND state IN ('running', 'undoing'))",
+    )
+    .bind(site_id)
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Whether the job is still in this state, so its next piece of work may be
+/// stored.
+pub async fn hold_in(conn: &mut SqliteConnection, id: &str, state: State) -> Result<bool, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM import_jobs WHERE id = ? AND state = ?)")
+            .bind(id)
+            .bind(state.as_str())
+            .fetch_one(conn)
+            .await?,
+    )
 }
 
 pub async fn set_format(
@@ -572,7 +602,7 @@ pub async fn settle_in(
     .bind(&entry.detail)
     .bind(job)
     .bind(entry.seq)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
     Ok(())
 }
@@ -921,7 +951,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn starts_are_counted_until_something_is_finished() {
+    async fn starts_are_counted_until_somebody_moves_the_job_on() {
         let pool = crate::connect("sqlite::memory:").await.unwrap();
         let id = job(&pool).await;
         assert_eq!(add_try(&pool, &id).await.unwrap(), 1);
@@ -929,6 +959,14 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         assert!(!hold_in(&mut conn, &id, State::Running).await.unwrap());
         assert!(hold_in(&mut conn, &id, State::Reading).await.unwrap());
+        assert_eq!(get_in(&mut conn, &id).await.unwrap().unwrap().tries, 2);
+        drop(conn);
+        forgive_try(&pool, &id).await.unwrap();
+        assert_eq!(get(&pool, &id).await.unwrap().unwrap().tries, 1);
+        let mut conn = pool.acquire().await.unwrap();
+        go(&mut conn, &id, &[State::Reading], State::Running, None)
+            .await
+            .unwrap();
         assert_eq!(get_in(&mut conn, &id).await.unwrap().unwrap().tries, 0);
     }
 

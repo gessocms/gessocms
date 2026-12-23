@@ -91,7 +91,9 @@ pub(super) async fn begin(
     let list = entries::entries(bundle, plan, current, &choices.skip_hosts, publish);
     let snapshot = to_json(&current.snapshot)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    if !imports::go(&mut tx, &job.id, &[State::Review], State::Running, None).await? {
+    if imports::other_at_work_in(&mut tx, &job.site_id, &job.id).await?
+        || !imports::go(&mut tx, &job.id, &[State::Review], State::Running, None).await?
+    {
         return Ok(false);
     }
     imports::set_user(&mut tx, &job.id, actor).await?;
