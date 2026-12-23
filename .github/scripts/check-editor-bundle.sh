@@ -127,8 +127,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
-  # Says at the field when an address cannot be embedded.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-9216}"
+  # Says at the field when an address cannot be embedded. Its text field can be
+  # typed in before the writing editor has loaded.
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-9728}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas.
