@@ -212,6 +212,22 @@ impl Tx {
     pub fn is_long(&self) -> bool {
         self.since.elapsed() >= PIECE
     }
+
+    /// Go on, or store what was done and go on after the others had their turn
+    /// when this got long. Half of the work is stored then, so this waits for
+    /// as long as it takes.
+    pub async fn pass(self, pool: &SqlitePool) -> Result<Self, DbError> {
+        if !self.is_long() {
+            return Ok(self);
+        }
+        self.commit().await?;
+        loop {
+            match crate::begin_immediate(pool).await {
+                Err(DbError::Busy) => {}
+                next => return next,
+            }
+        }
+    }
 }
 
 const OPEN: &str = "the transaction is open until it is consumed";

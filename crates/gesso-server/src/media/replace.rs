@@ -99,6 +99,8 @@ pub(super) async fn replace(
     let mut page_ids = Vec::new();
     let mut references_updated = 0;
     for page_id in candidates {
+        // The other uses can wait for a moment: nobody can delete the file.
+        tx = tx.pass(&state.pool).await?;
         let mut page = pages::get_in(&mut tx, &page_id)
             .await?
             .ok_or(ApiError::not_found())?;
@@ -116,6 +118,7 @@ pub(super) async fn replace(
     }
     let mut item_ids = Vec::new();
     for place in used.places.iter().filter(|place| place.kind == "item") {
+        tx = tx.pass(&state.pool).await?;
         let Some(mut item) = items::get_in(&mut tx, &place.id).await? else {
             continue;
         };

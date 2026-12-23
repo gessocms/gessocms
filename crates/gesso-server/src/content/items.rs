@@ -1080,20 +1080,8 @@ async fn bulk(
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let mut results = Vec::with_capacity(body.ids.len());
     let mut done = 0;
-    for (at, item) in body.ids.iter().enumerate() {
-        if tx.is_long() {
-            tx.commit().await.map_err(DbError::from)?;
-            tx = match gesso_db::begin_immediate(&state.pool).await {
-                Ok(next) => next,
-                Err(err) => {
-                    let fail = Fail::from(err);
-                    let (_, error) = fail.body();
-                    let left = body.ids[at..].iter();
-                    results.extend(left.map(|id| json!({ "id": id, "ok": false, "error": error })));
-                    return Ok(finish(&state, body.action, done, results).await);
-                }
-            };
-        }
+    for item in &body.ids {
+        tx = tx.pass(&state.pool).await?;
         let mut step = tx.begin().await.map_err(DbError::from)?;
         match one(
             &mut step,
@@ -1120,21 +1108,14 @@ async fn bulk(
         }
     }
     tx.commit().await.map_err(DbError::from)?;
-    Ok(finish(&state, body.action, done, results).await)
-}
-
-async fn finish(
-    state: &AppState,
-    action: BulkAction,
-    done: usize,
-    results: Vec<Value>,
-) -> Json<Value> {
-    crate::webhooks::wake(state);
-    if done > 0 && !matches!(action, BulkAction::Set | BulkAction::Restore) {
-        export_and_deploy(state).await;
+    crate::webhooks::wake(&state);
+    if done > 0 && !matches!(body.action, BulkAction::Set | BulkAction::Restore) {
+        export_and_deploy(&state).await;
     }
     let failed = results.len() - done;
-    Json(json!({ "done": done, "failed": failed, "results": results }))
+    Ok(Json(
+        json!({ "done": done, "failed": failed, "results": results }),
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
