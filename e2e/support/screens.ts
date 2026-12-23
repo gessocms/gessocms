@@ -45,7 +45,7 @@ async function refusal(field: Locator): Promise<{ message: string; focused: bool
 }
 
 /** Invite someone, join as them in a browser of their own, and return their page. */
-async function join(browser: Browser, { base, editor }: Site, role: string, name: string, width = 1440): Promise<Page> {
+export async function join(browser: Browser, { base, editor }: Site, role: string, name: string, width = 1440): Promise<Page> {
   const { token } = await call<{ token: string }>(editor, 'POST', '/api/auth/invites', { role });
   const context = await browser.newContext({ viewport: { width, height: 844 } });
   await context.route((to) => to.hostname !== 'localhost', (route) => route.abort());

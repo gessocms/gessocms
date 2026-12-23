@@ -143,7 +143,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
           const n = countOf(source.counts, state);
           return (
             <button type="button" key={state} aria-pressed={query.state === state} onClick={() => show({ state }, { view: null })}>
-              {name}{n !== undefined && <span>{n.toLocaleString()}</span>}
+              {name}{n !== undefined && <> <span>{n.toLocaleString()}</span></>}
             </button>
           );
         })}
