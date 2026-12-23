@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import { inspectPage } from './Review';
 import type { Snapshot } from './Metadata';
 import type { Node } from '../state/types';
+import { leftovers } from './leftovers';
+import cases from './pageChecks.json';
 
 const doc: Snapshot = {
   revision: 'a',
@@ -199,4 +201,13 @@ it('takes a connected title for the main heading', () => {
   };
   const root = { ...page, children: [title] };
   expect(inspectPage(root, doc).find(([label]) => label === 'Main heading')?.[1]).toBe('');
+});
+
+// The server says it about a draft that goes out with another one: `written` in publish/draft/along.rs.
+it.each(cases)('says the same as the server: $name', ({ title, metadata, root, rows, template }) => {
+  const said = [
+    ...inspectPage(root as Node, { ...doc, title, metadata: { ...doc.metadata, ...metadata } }, undefined, [], template),
+    ...leftovers(root as Node, null).filter(([label]) => label === 'Sample addresses'),
+  ];
+  expect(said.filter(([, warning]) => warning)).toEqual(rows);
 });

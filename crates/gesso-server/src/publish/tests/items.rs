@@ -704,7 +704,7 @@ async fn the_long_texts_of_many_items_do_not_stay_in_memory() {
         pretty: false,
         media_dir: Some(&blog.env.media_dir),
         only: None,
-        draft: None,
+        drafts: Vec::new(),
         stand_ins: false,
         out: Some(&live),
     };

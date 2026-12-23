@@ -136,7 +136,7 @@ pub async fn publish_site(
         pretty: req.pretty,
         media_dir: req.media_dir.as_deref(),
         only: None,
-        draft: None,
+        drafts: Vec::new(),
         stand_ins: false,
         out: Some(&root),
     };

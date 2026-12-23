@@ -99,8 +99,8 @@ pub(super) struct Ask<'a> {
     pub media_dir: Option<&'a Path>,
     /// Only what these show, for a single page. Otherwise everything.
     pub only: Option<&'a [&'a Uses]>,
-    /// Id of a collection, and an item of it as it would be once published.
-    pub draft: Option<(&'a str, PublishedItem)>,
+    /// Items as they would be once published, with the id of their collection.
+    pub drafts: Vec<(String, PublishedItem)>,
     /// Show the drafts of a collection while nothing of it is online, like the
     /// canvas. Never for visitors.
     pub stand_ins: bool,
@@ -249,21 +249,23 @@ impl Site {
             true => Some(published::filled_in(&mut conn, &site_id).await?),
             false => None,
         };
-        if let (Some(filled), Some((collection, _))) = (&mut filled, &ask.draft) {
-            filled.insert((*collection).to_owned());
+        if let Some(filled) = &mut filled {
+            filled.extend(ask.drafts.iter().map(|(collection, _)| collection.clone()));
         }
         drop(conn);
-        let draft = ask.draft.take().and_then(|(collection, item)| {
-            let (at, items) =
-                (listed.iter_mut()).find(|(at, _)| schema[*at].collection.id == collection)?;
+        let mut new_paths = Vec::new();
+        for (collection, item) in std::mem::take(&mut ask.drafts) {
+            let of = |(at, _): &&mut (usize, _)| schema[*at].collection.id == collection;
+            let Some((at, items)) = listed.iter_mut().find(of) else {
+                continue;
+            };
             let shape = &schema[*at];
             read.media_ids.extend(media_of(shape, &item, &[]));
-            let path = shape.collection.path_of(&item.slug);
-            items.retain(|(old, _)| old.id != item.id);
+            new_paths.extend(shape.collection.path_of(&item.slug));
+            items.retain(|(old, _): &Stored| old.id != item.id);
             let at = items.partition_point(|(i, _)| i.slug < item.slug);
             items.insert(at, (item, Vec::new()));
-            path
-        });
+        }
         let Reading { texts, media_ids } = read;
         let media_ids: Vec<String> = media_ids.into_iter().collect();
         let srcs: BTreeSet<&String> = all.iter().flat_map(|u| &u.images).collect();
@@ -286,7 +288,7 @@ impl Site {
         };
         let mut paths: HashSet<&str> = rows.iter().map(|r| r.row.slug.as_str()).collect();
         paths.extend(known.iter().filter(|(_, live)| *live).map(|(p, _)| &**p));
-        paths.extend(draft.as_deref());
+        paths.extend(new_paths.iter().map(String::as_str));
         let base_url = origin::public_url(&found, ask.base_url, ask.default_url);
         let feeds: Vec<FeedLink> = match base_url.is_empty() {
             true => Vec::new(),

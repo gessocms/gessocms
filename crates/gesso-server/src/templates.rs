@@ -1252,6 +1252,50 @@ mod tests {
         }
     }
 
+    /// A page that still has the address of the starter says so, and somebody
+    /// has to choose it.
+    #[tokio::test]
+    async fn contact_data_of_a_starter_does_not_go_online_by_itself() {
+        for (starter, collection, slug) in [
+            ("blog", "posts", "about"),
+            ("changelog", "releases", "docs"),
+            ("north-studio", "projects", "studio"),
+        ] {
+            let app = crate::testkit::App::new().await;
+            sqlx::query("DELETE FROM sites")
+                .execute(&app.pool)
+                .await
+                .unwrap();
+            let owner = app.person("olga", "owner").await;
+            let body = serde_json::json!({ "title": "Casa Lume", "starter": starter });
+            let home = owner.post("/pages", body).await.expect(201).json();
+            let id: String = sqlx::query_scalar("SELECT id FROM collections WHERE slug = ?")
+                .bind(collection)
+                .fetch_one(&app.pool)
+                .await
+                .unwrap();
+            let mine = serde_json::json!({ "data": { "title": "My own first note" } });
+            let mine = owner.post(&format!("/collections/{id}/items"), mine).await;
+            let mine = mine.expect(201).json()["id"].as_str().unwrap().to_owned();
+            for path in [
+                format!("/items/{mine}/checks"),
+                format!("/pages/{}/checks", home["id"].as_str().unwrap()),
+            ] {
+                let checks = owner.get(&path).await.expect(200).json();
+                let drafts = checks["drafts"].as_array().unwrap();
+                let at = format!("/{slug}/");
+                let Some(page) = drafts.iter().find(|d| d["path"] == *at) else {
+                    panic!("{starter}: {path} does not offer {at}: {checks}");
+                };
+                let found = page["findings"].as_array().unwrap();
+                let found = found.iter().find(|f| f["code"] == "sample_address");
+                let found = found.expect("the sample address");
+                assert_eq!(found["message"], "Replace hello@example.com with your own.");
+                assert_eq!(page["suggested"], false, "{starter}");
+            }
+        }
+    }
+
     /// Every binding of a starter works, and its samples are a whole site.
     #[tokio::test]
     async fn a_new_blog_has_pages_for_posts_authors_and_tags() {

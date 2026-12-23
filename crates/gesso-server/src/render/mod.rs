@@ -36,7 +36,7 @@ use serde_json::{Map, Value};
 
 pub(crate) use item_page::{Subject, Template};
 pub(crate) use items::{
-    collection, hrefs, image_field_values, image_srcs, item, item_with, listed_collections,
+    collection, hrefs, image_field_values, image_srcs, item, item_with, listed_collections, marks,
     media_field_values, media_values, reached, read_keys, take_texts, LongText,
 };
 

@@ -1,0 +1,221 @@
+//! What is said about the drafts that go out together with another one.
+
+use super::{id, Desk};
+use gesso_core::content::new_id;
+use serde_json::{json, Value};
+
+async fn page(desk: &Desk, slug: &str, title: &str, children: Vec<Value>) -> String {
+    let body = json!({ "title": title, "slug": slug });
+    let page = id(&desk.owner.post("/pages", body).await.expect(201).json());
+    let open = desk.owner.get(&format!("/pages/{page}")).await.expect(200);
+    let root = open.json()["root"].clone();
+    let old = root["children"].as_array().unwrap().iter();
+    let mut patch: Vec<Value> = old
+        .map(|c| json!({ "op": "remove", "id": c["id"] }))
+        .collect();
+    let at = |(i, node)| json!({ "op": "insert", "parent": root["id"], "index": i, "node": node });
+    patch.extend(children.into_iter().enumerate().map(at));
+    let path = format!("/sites/s/pages/{page}/changes");
+    let change = json!({ "keep": true, "patch": patch });
+    desk.owner.post(&path, change).await.expect(201);
+    sqlx::query(
+        "UPDATE pages SET seo_json = json_set(seo_json, '$.description', 'A page.') WHERE id = ?",
+    )
+    .bind(&page)
+    .execute(&desk.app.pool)
+    .await
+    .unwrap();
+    page
+}
+
+fn node(kind: &str, props: Value) -> Value {
+    json!({ "id": new_id(), "kind": kind, "props": props, "children": [] })
+}
+
+fn list(collection: &str) -> Value {
+    json!({ "id": new_id(), "kind": "collection-list", "props": {}, "binding": { "collection": collection },
+        "children": [{ "id": new_id(), "kind": "text", "props": {}, "children": [],
+            "binding": { "collection": collection, "field": "$title" } }] })
+}
+
+fn offer<'a>(drafts: &'a Value, id: &str) -> &'a Value {
+    let mut drafts = drafts.as_array().unwrap().iter();
+    drafts.find(|d| d["id"] == id).unwrap()
+}
+
+/// Code, message, and the drafts that settle it.
+fn said(offer: &Value) -> Vec<(&str, &str, Vec<&str>)> {
+    let all = offer["findings"].as_array().unwrap().iter();
+    all.map(|f| {
+        let drafts = f["drafts"].as_array().into_iter().flatten();
+        let text = |key: &str| f[key].as_str().unwrap();
+        (
+            text("code"),
+            text("message"),
+            drafts.map(|d| d.as_str().unwrap()).collect(),
+        )
+    })
+    .collect()
+}
+
+#[tokio::test]
+async fn every_draft_that_goes_along_is_looked_at_too() {
+    let desk = Desk::new().await;
+    let desk = &desk;
+    let people = desk
+        .collection(
+            "People",
+            json!([
+                { "name": "Mail", "key": "mail", "type": "email" },
+                { "name": "Boss", "key": "boss", "type": "ref", "options": { "collection": "people" } },
+            ]),
+        )
+        .await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([{ "name": "Author", "key": "author", "type": "ref",
+                "options": { "collection": "people" } }]),
+        )
+        .await;
+    let route = json!({ "route": "blog" });
+    let path = format!("/collections/{posts}");
+    desk.owner.patch(&path, route).await.expect(200);
+
+    let about = page(
+        desk,
+        "about",
+        "About",
+        vec![
+            node("heading", json!({ "level": 1, "text": "About us" })),
+            node(
+                "text",
+                json!({ "text": "<p>Read <a href=\"more\">more</a></p>", "rich": true }),
+            ),
+        ],
+    )
+    .await;
+    let home = page(
+        desk,
+        "",
+        "Home",
+        vec![
+            node("heading", json!({ "level": 1, "text": "Hello" })),
+            node("button", json!({ "label": "About", "href": "/about" })),
+            node("button", json!({ "label": "Gone", "href": "/gone" })),
+            node(
+                "link",
+                json!({ "text": "hello@example.com", "href": "mailto:hello@example.com" }),
+            ),
+            list("posts"),
+            list("people"),
+        ],
+    )
+    .await;
+    let bo = id(&desk.draft(&people, json!({ "title": "Bo" })).await);
+    let ann = json!({ "title": "Ann", "mail": "ann@example.org", "boss": bo });
+    let ann = id(&desk.draft(&people, ann).await);
+    let post = desk
+        .draft(&posts, json!({ "title": "First", "author": ann }))
+        .await;
+    let post = id(&post);
+
+    let checks = desk.owner.get(&format!("/items/{post}/checks")).await;
+    let drafts = checks.expect(200).json()["drafts"].clone();
+    // The post fills one of the lists. Ann could fill the other.
+    let front = offer(&drafts, &home);
+    assert_eq!(
+        said(front),
+        [
+            ("sample_address", "Replace hello@example.com with your own.", vec![]),
+            ("list_drafts", "Nothing of “People” is on the site yet. Visitors find the list empty until you publish some of it.", vec![&*ann]),
+            ("link_draft", "It links to “About” (/about/), which visitors do not see yet.", vec![&*about]),
+            ("link_missing", "Fix links to missing pages (/gone/).", vec![]),
+        ]
+    );
+    assert_eq!(front["suggested"], false, "it is not ready for visitors");
+    let writer = offer(&drafts, &ann);
+    assert_eq!(writer["suggested"], false);
+    assert_eq!(
+        said(writer),
+        [
+            (
+                "sample_address",
+                "Replace ann@example.org with your own.",
+                vec![]
+            ),
+            (
+                "reference_draft",
+                "“Bo” is a draft. Visitors do not see it under “Boss” until you publish it too.",
+                vec![&*bo]
+            ),
+        ]
+    );
+    // An address without a slash starts at the page it stands on.
+    let us = offer(&drafts, &about);
+    assert_eq!(
+        said(us),
+        [(
+            "link_missing",
+            "Fix links to missing pages (/about/more/).",
+            vec![]
+        )]
+    );
+    assert_eq!(us["suggested"], true);
+
+    // Many together are told the same, and nothing twice.
+    let ask = format!("/collections/{posts}/items/drafts");
+    let many = desk.owner.post(&ask, json!({ "ids": [post] })).await;
+    let many = many.expect(200).json()["drafts"].clone();
+    for draft in [&home, &ann, &about] {
+        assert_eq!(said(offer(&many, draft)), said(offer(&drafts, draft)));
+    }
+    let known = json!({ "ids": [post], "known": [home, ann] });
+    let rest = desk.owner.post(&ask, known).await.expect(200).json();
+    assert!(rest["drafts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|d| d["id"] != *home && d["id"] != *ann));
+
+    // What publishing would refuse is known before, and stays off the list.
+    let empty = json!({ "set": { "title": "" }, "base": 1, "client": "tab" });
+    desk.owner
+        .patch(&format!("/items/{ann}"), empty)
+        .await
+        .expect(200);
+    let checks = desk.owner.get(&format!("/items/{post}/checks")).await;
+    let drafts = checks.expect(200).json()["drafts"].clone();
+    let writer = offer(&drafts, &ann);
+    assert_eq!(
+        (&writer["findings"][0]["level"], &writer["suggested"]),
+        (&json!("stop"), &json!(false))
+    );
+}
+
+#[tokio::test]
+async fn a_relative_link_is_followed_before_publishing() {
+    let desk = Desk::new().await;
+    let body = json!([{ "name": "Body", "key": "body", "type": "richtext" }]);
+    let posts = desk.collection("Posts", body).await;
+    let path = format!("/collections/{posts}");
+    let route = json!({ "route": "blog" });
+    desk.owner.patch(&path, route).await.expect(200);
+    desk.live(&posts, json!({ "title": "Second" })).await;
+    let body =
+        "<p><a href=\"hello\">one</a> <a href=\"../second/\">two</a> <a href=\"#top\">up</a></p>";
+    let post = desk
+        .draft(&posts, json!({ "title": "First", "body": body }))
+        .await;
+    let checks = desk
+        .owner
+        .get(&format!("/items/{}/checks", id(&post)))
+        .await;
+    let checks = checks.expect(200).json();
+    let mut found = checks["findings"].as_array().unwrap().iter();
+    let found = found
+        .find(|f| f["code"] == "link_missing")
+        .expect("a dead link");
+    assert_eq!(found["links"], json!(["/blog/first/hello/"]));
+    assert_eq!(found["level"], "warn");
+}
