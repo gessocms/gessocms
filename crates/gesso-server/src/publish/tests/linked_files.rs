@@ -11,7 +11,7 @@ async fn add(pool: &SqlitePool, media: &Path, n: u8, ext: &str, name: &str) -> S
         pool,
         &gesso_db::media::NewMedia {
             id: &hash,
-            kind: "document",
+            kind: if ext == "mp4" { "video" } else { "document" },
             mime: "application/octet-stream",
             ext,
             bytes: 6,
@@ -110,4 +110,66 @@ async fn a_link_to_a_deleted_file_becomes_text() {
     let text = format!("<p>See page 2, <a href=\"{offer}\">this</a>.</p>");
     assert!(html.contains(&text), "{html}");
     assert_eq!(html.matches(&offer).count(), 2);
+}
+
+/// A film in a text plays without a script, with its captions, and pages without
+/// one carry nothing for it.
+#[tokio::test]
+async fn films_and_files_in_a_text_are_copied_with_their_captions() {
+    let pool = pool().await;
+    let site = fixture::site(&pool, "acme.test").await;
+    let tmp = tempfile::tempdir().unwrap();
+    let media = tmp.path().join("data/media");
+    let film = add(&pool, &media, 1, "mp4", "Tour.mp4").await;
+    let words = add(&pool, &media, 2, "vtt", "en.vtt").await;
+    let list = add(&pool, &media, 3, "xlsx", "Prices.xlsx").await;
+    let hash = |src: &str| src["/media/".len()..][..64].to_owned();
+    let mut tx = pool.begin().await.unwrap();
+    let caption = gesso_db::media::Caption {
+        media_id: hash(&words),
+        language: "en".into(),
+        label: "English".into(),
+        is_default: true,
+    };
+    gesso_db::media::set_captions_in(&mut tx, &hash(&film), &[caption])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let text = |html: String| {
+        json!({ "id": "root", "kind": "section", "children": [
+            { "id": "txt", "kind": "rich-text", "text": html },
+        ]})
+    };
+    let shown = format!(
+        "<p>Watch</p><figure><video src=\"{film}\" aria-label=\"Tour\"></video></figure>\
+         <figure><a href=\"{list}\">Prices</a></figure>"
+    );
+    for (slug, html) in [("", shown), ("plain", "<p>One</p><p>Two</p>".to_owned())] {
+        let id = fixture::page(&pool, &site, slug, "Page", text(html)).await;
+        published::publish_page(&pool, &id).await.unwrap();
+    }
+    let out = tmp.path().join("dist");
+    let mut req = request(&out, &tmp.path().join("data"));
+    req.media_dir = Some(media);
+    publish_site(&pool, req).await.unwrap();
+    let html = fs::read_to_string(out.join("index.html")).unwrap();
+    let player = format!(
+        "<video src=\"{film}\" aria-label=\"Tour\" preload=\"metadata\" controls playsinline>\
+         <track kind=\"captions\" src=\"{words}\" srclang=\"en\" label=\"English\" default></video>"
+    );
+    assert!(html.contains(&player), "{html}");
+    assert!(
+        html.contains(&format!("<a href=\"{list}\" download=\"Prices.xlsx\">")),
+        "{html}"
+    );
+    assert!(html.contains("gesso-file a"), "{html}");
+    for (src, n) in [(&film, 1), (&words, 2), (&list, 3)] {
+        let copied = fs::read_to_string(out.join(&src[1..])).unwrap();
+        assert_eq!(copied, format!("file {n}"));
+    }
+    let plain = fs::read_to_string(out.join("plain/index.html")).unwrap();
+    assert!(
+        plain.contains("gesso-rich") && !plain.contains("gesso-file"),
+        "{plain}"
+    );
 }
