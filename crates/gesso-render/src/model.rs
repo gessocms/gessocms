@@ -620,7 +620,8 @@ pub struct CollectionItem {
 }
 
 /// Rich text as stored, and what the media library knows about the images in
-/// it, by address. It is cleaned when it is written, whatever it holds.
+/// it, by address. One without an address was deleted, and so was a linked file
+/// that is listed here. It is cleaned when it is written, whatever it holds.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RichText {
     pub html: String,

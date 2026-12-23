@@ -66,3 +66,48 @@ async fn linked_files_are_copied_and_keep_their_name() {
         "{offer}\n  Content-Disposition: attachment; filename=\"Our _offer_.docx\"; filename*=UTF-8''Our%20%22offer%22.docx\n"
     )));
 }
+
+/// A link that nobody can follow is worse than its words alone.
+#[tokio::test]
+async fn a_link_to_a_deleted_file_becomes_text() {
+    let pool = pool().await;
+    let site = fixture::site(&pool, "acme.test").await;
+    let tmp = tempfile::tempdir().unwrap();
+    let media = tmp.path().join("data/media");
+    let menu = add(&pool, &media, 1, "pdf", "Menu.pdf").await;
+    let offer = add(&pool, &media, 2, "docx", "Offer.docx").await;
+    let tree = json!({
+        "id": "root", "kind": "section", "children": [
+            { "id": "a", "kind": "link", "text": "Menu", "props": { "href": menu } },
+            { "id": "b", "kind": "link", "text": "Offer", "props": { "href": offer } },
+            { "id": "txt", "kind": "rich-text", "text":
+                format!("<p>See <a href=\"{menu}#page=2\">page 2</a>, <a href=\"{offer}\">this</a>.</p>") },
+        ]
+    });
+    let id = fixture::page(&pool, &site, "", "Home", tree).await;
+    published::publish_page(&pool, &id).await.unwrap();
+    let out = tmp.path().join("dist");
+    let publish = || {
+        let mut req = request(&out, &tmp.path().join("data"));
+        req.media_dir = Some(media.clone());
+        publish_site(&pool, req)
+    };
+    let read = || fs::read_to_string(out.join("index.html")).unwrap();
+    publish().await.unwrap();
+    assert_eq!(read().matches(&menu).count(), 2);
+
+    let hash = &menu["/media/".len()..][..64];
+    sqlx::query("DELETE FROM media WHERE id = ?")
+        .bind(hash)
+        .execute(&pool)
+        .await
+        .unwrap();
+    fs::remove_file(media.join(&hash[..2]).join(format!("{hash}.pdf"))).unwrap();
+    publish().await.unwrap();
+    let html = read();
+    assert!(!html.contains(&menu), "{html}");
+    assert!(html.contains("<a>Menu</a>"), "{html}");
+    let text = format!("<p>See page 2, <a href=\"{offer}\">this</a>.</p>");
+    assert!(html.contains(&text), "{html}");
+    assert_eq!(html.matches(&offer).count(), 2);
+}

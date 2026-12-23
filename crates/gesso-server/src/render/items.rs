@@ -6,7 +6,9 @@ use gesso_core::content::binding::Source;
 use gesso_core::content::value::{item_title, utc_from_ms};
 use gesso_core::content::{validate_media_id, Field, FieldOptions, FieldType, Shape};
 use gesso_db::published::PublishedItem;
-use gesso_render::{Collection, CollectionItem, FieldValue, ImageAsset, Picked, RichText};
+use gesso_render::{
+    Collection, CollectionItem, FieldValue, ImageAsset, Picked, RichText, TextMedia,
+};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -126,18 +128,22 @@ fn field_value(
     })
 }
 
-/// What the media library knows about the images in rich text, by address.
+/// What the media library knows about the images in rich text, by address, and
+/// which images and linked files were deleted.
 pub(super) fn rich_images(html: &str, media: &dyn MediaSource) -> BTreeMap<String, ImageAsset> {
-    gesso_render::rich_text_images(html)
+    gesso_render::rich_text_media(html)
         .into_iter()
-        .filter_map(|(src, id)| {
-            let image = media.resolve(&id).or_else(|| media.resolve(&src));
+        .filter_map(|TextMedia { src, id, shown }| {
+            let found = media.resolve(&id).or_else(|| media.resolve(&src));
             let gone = || {
                 let gone = media.deleted(&src) || media.deleted(&id);
                 gone.then(|| ImageAsset::new("", ""))
             };
-            let image = image.or_else(gone)?;
-            Some((src, image))
+            let found = match found {
+                Some(image) => shown.then_some(image),
+                None => gone(),
+            };
+            Some((src, found?))
         })
         .collect()
 }
@@ -256,9 +262,8 @@ fn media_in(
             ids.iter().filter_map(Value::as_str).for_each(add);
         }
         (FieldType::RichText, Value::String(html)) => {
-            let files = gesso_render::rich_text_files(html);
-            for (_, id) in gesso_render::rich_text_images(html).iter().chain(&files) {
-                add(id);
+            for file in gesso_render::rich_text_media(html) {
+                add(&file.id);
             }
         }
         (FieldType::Repeater, Value::Array(rows)) => {
@@ -287,9 +292,8 @@ pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
             }
         }
         if let Some(html) = super::text_of(n).filter(|_| is_rich(n)) {
-            let files = gesso_render::rich_text_files(html);
-            for (src, _) in gesso_render::rich_text_images(html).iter().chain(&files) {
-                push_new(out, src);
+            for file in gesso_render::rich_text_media(html) {
+                push_new(out, &file.src);
             }
         }
     });

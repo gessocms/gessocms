@@ -1064,6 +1064,7 @@ impl Publisher<'_> {
             }
             "li" if el.attr("data-checked").is_some() => self.task(el, out),
             "figure" => self.figure(el, out),
+            "a" if leads_to_gone(el, self.images) => self.pieces(&el.children, parent, out),
             tag => {
                 write_tag(tag, &el.attrs, out);
                 // Cells need to know whether their row is a heading.
@@ -1129,13 +1130,18 @@ impl Publisher<'_> {
             match child {
                 Piece::Element(img) if img.tag == "img" => self.image(img, size, out),
                 Piece::Element(a) if a.tag == "a" => {
-                    write_tag("a", &a.attrs, out);
+                    let link = !leads_to_gone(a, self.images);
+                    if link {
+                        write_tag("a", &a.attrs, out);
+                    }
                     for img in &a.children {
                         if let Piece::Element(img) = img {
                             self.image(img, size, out);
                         }
                     }
-                    close_tag("a", out);
+                    if link {
+                        close_tag("a", out);
+                    }
                 }
                 child => self.pieces(std::slice::from_ref(child), "figure", out),
             }
@@ -1252,6 +1258,7 @@ impl FeedText<'_> {
             "br" | "hr" => write_tag(el.tag, &[], out),
             "img" => self.image(el, out),
             "figure" if only_gone(el, self.images) => {}
+            "a" if leads_to_gone(el, self.images) => self.pieces(&el.children, out),
             "a" => {
                 let href = self.full(el.attr("href").unwrap_or_default());
                 write_tag("a", &[("href", href)], out);
@@ -1308,21 +1315,51 @@ fn walk<'a>(pieces: &'a [Piece], f: &mut dyn FnMut(&'a Element)) {
     }
 }
 
-/// Addresses of the media library images `input` shows, with the id of each.
+/// A file of the media library in rich text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextMedia {
+    /// Its address, without what follows a `?` or `#`.
+    pub src: String,
+    pub id: String,
+    /// Whether the text shows it. Otherwise it only links to it.
+    pub shown: bool,
+}
+
+/// The library files `input` shows or links to, each once.
 #[must_use]
-pub fn rich_text_images(input: &str) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
+pub fn rich_text_media(input: &str) -> Vec<TextMedia> {
+    let mut out: Vec<TextMedia> = Vec::new();
+    let mut add = |src: &str, id: &str, shown| match out.iter_mut().find(|m| m.src == src) {
+        Some(known) => known.shown |= shown,
+        None => out.push(TextMedia {
+            src: src.to_owned(),
+            id: id.to_owned(),
+            shown,
+        }),
+    };
     if input.contains("/media/") {
         walk(&parse(input), &mut |el| {
-            let src = el.attr("src").unwrap_or_default();
-            if let Some(id) = media_id(src) {
-                if !out.iter().any(|(s, _)| s == src) {
-                    out.push((src.to_owned(), id.to_owned()));
-                }
+            if let Some((src, id)) = el.attr("src").and_then(|src| Some((src, media_id(src)?))) {
+                add(src, id, true);
+            }
+            if let Some((src, id)) = el.attr("href").and_then(linked_file) {
+                add(src, id, false);
             }
         });
     }
     out
+}
+
+/// Address and id of the library file that `href` leads to.
+fn linked_file(href: &str) -> Option<(&str, &str)> {
+    let src = href.split(['?', '#']).next()?;
+    Some((src, media_file_id(src)?))
+}
+
+/// Whether a link leads to a file that was deleted.
+fn leads_to_gone(link: &Element, images: &BTreeMap<String, ImageAsset>) -> bool {
+    let file = link.attr("href").and_then(linked_file);
+    file.is_some_and(|(src, _)| images.get(src).is_some_and(|asset| asset.src.is_empty()))
 }
 
 /// Whether an image in `input` has no words for people who do not see it.
@@ -1335,24 +1372,6 @@ pub fn rich_text_lacks_alt(input: &str) -> bool {
         });
     }
     lacks
-}
-
-/// Library files `input` links to: the address of each and its id.
-#[must_use]
-pub fn rich_text_files(input: &str) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
-    if input.contains("/media/") {
-        walk(&parse(input), &mut |el| {
-            let href = el.attr("href").unwrap_or_default();
-            if let Some(id) = media_file_id(href) {
-                let path = href.split(['?', '#']).next().unwrap_or_default();
-                if !out.iter().any(|(s, _)| s == path) {
-                    out.push((path.to_owned(), id.to_owned()));
-                }
-            }
-        });
-    }
-    out
 }
 
 /// Providers `input` loads a frame from. A published site's content policy has
@@ -1775,18 +1794,45 @@ mod tests {
                  <p><picture><source type=\"image/webp\" srcset=\"/media/{ID}-480.webp 480w\" sizes=\"(max-width:1600px) 100vw,1600px\"><img src=\"{src}\" srcset=\"/media/{ID}-480.jpg 480w,{src} 1600w\" sizes=\"(max-width:1600px) 100vw,1600px\" width=\"1600\" height=\"900\" alt=\"\" loading=\"lazy\" decoding=\"async\"></picture></p>"
             )
         );
+        let media = |src: &str, shown| TextMedia {
+            src: src.to_owned(),
+            id: ID.to_owned(),
+            shown,
+        };
         assert_eq!(
-            rich_text_images(&format!("<p><img src=\"{src}\"><img src=\"{src}\"></p>")),
-            [(src, ID.to_owned())]
+            rich_text_media(&format!(
+                "<p><a href=\"{src}\">a</a><img src=\"{src}\"><img src=\"{src}\"></p>"
+            )),
+            [media(&src, true)]
         );
         let pdf = format!("/media/{ID}.pdf");
         assert_eq!(
-            rich_text_files(&format!(
+            rich_text_media(&format!(
                 "<p><a href=\"{pdf}\">A</a> <a href=\"{pdf}#page=2\">B</a> <a href=\"/media/{ID}.pdf.exe\">C</a>\
                  <a href=\"/media/x.pdf\">D</a> <a href=\"https://a.test{pdf}\">E</a></p>"
             )),
-            [(pdf, ID.to_owned())]
+            [media(&pdf, false)]
         );
+    }
+
+    #[test]
+    fn a_link_to_a_deleted_file_is_text() {
+        let pdf = format!("/media/{ID}.pdf");
+        let jpg = format!("/media/{ID}.jpg");
+        let gone = BTreeMap::from([(pdf.clone(), ImageAsset::new("", ""))]);
+        let text = format!(
+            "<p>The <a href=\"{pdf}#page=2\"><strong>menu</strong></a> and <a href=\"/a/\">more</a>.</p>\
+             <figure><a href=\"{pdf}\"><img src=\"{jpg}\" alt=\"Soup\"></a></figure>"
+        );
+        let html = publish(&text, &gone);
+        assert!(html.starts_with(
+            "<p>The <strong>menu</strong> and <a href=\"/a/\">more</a>.</p><figure><img src="
+        ));
+        assert!(!html.contains(".pdf"), "{html}");
+        let feed = for_feed(&text, &gone, "https://a.test", "https://a.test/b/");
+        assert!(feed.contains("The <strong>menu</strong> and") && !feed.contains(".pdf"));
+        // One that is there, or that nobody knows about, stays a link.
+        assert_eq!(publish(&text, &BTreeMap::new()).matches(&pdf).count(), 2);
     }
 
     #[test]
