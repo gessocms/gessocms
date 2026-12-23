@@ -2,7 +2,7 @@
 
 use gesso_render::{
     extra_files, render_page_with, write_site_with, ExtensionRuntime, RenderNode, RenderNodeKind,
-    RenderOptions, RenderPage, RenderSite, Seo,
+    RenderOptions, RenderPage, RenderSite, Seo, SiteFooter, SiteHeader, SiteShell, SiteTheme,
 };
 use serde_json::json;
 
@@ -22,6 +22,11 @@ fn article() -> RenderSite {
             RenderNode::new("p", RenderNodeKind::Text).with_text("A short paragraph of words."),
         )
         .with_child(
+            RenderNode::new("h3", RenderNodeKind::Heading)
+                .with_text("Later")
+                .with_level(3),
+        )
+        .with_child(
             RenderNode::new("a", RenderNodeKind::Link)
                 .with_text("Partner")
                 .with_href("https://partner.example/x"),
@@ -31,7 +36,7 @@ fn article() -> RenderSite {
                 .with_text("Local")
                 .with_href("/about/"),
         );
-    let mut page = RenderPage::new("p1", "", "Hello", tree);
+    let mut page = RenderPage::new("p1", "hello", "Hello", tree);
     page.seo = Seo {
         description: Some("A greeting".into()),
         ..Seo::default()
@@ -90,6 +95,124 @@ fn html_extensions_are_csp_safe() {
     assert!(html.contains("<script type=\"application/ld+json\">"));
 }
 
+/// `site` with a header and a banner around the page, as a publish does it.
+fn inside_a_site(mut site: RenderSite) -> RenderSite {
+    let node = |id: &str, kind| RenderNode::new(id, kind);
+    site.shell = SiteShell {
+        theme: Some(SiteTheme::default()),
+        fill: true,
+        header: Some(SiteHeader::default()),
+        footer: Some(SiteFooter::default()),
+        ..SiteShell::default()
+    };
+    for page in &mut site.pages {
+        let own = std::mem::replace(&mut page.tree, node("site", RenderNodeKind::Container));
+        page.tree.children = vec![
+            node("banner", RenderNodeKind::Heading).with_text("Banner of the site"),
+            node("top", RenderNodeKind::SiteHeader),
+            node("own", RenderNodeKind::Content).with_child(own),
+            node("end", RenderNodeKind::SiteFooter),
+        ];
+    }
+    site
+}
+
+/// Where each text starts in `html`, which has to have all of them.
+fn places<const N: usize>(html: &str, texts: [&str; N]) -> [usize; N] {
+    texts.map(|text| {
+        html.find(text)
+            .unwrap_or_else(|| panic!("no {text} in {html}"))
+    })
+}
+
+#[test]
+fn extensions_write_between_the_header_and_the_footer() {
+    let mut site = inside_a_site(article());
+    site.lang = "pt-BR".into();
+    let html = render_page_with(&site, &site.pages[0], &RenderOptions::default(), &all_on())
+        .unwrap()
+        .html;
+    let order = places(
+        &html,
+        [
+            "Banner of the site</h2>",
+            "</header>",
+            "<nav class=\"gesso-ext-home\"",
+            "Hello world from Gesso</h1>",
+            "<p class=\"gesso-ext-reading-time\">1 min de leitura</p>",
+            "<details class=\"gesso-ext-toc\"><summary>Índice</summary>",
+            "Next steps</h2>",
+            "<form class=\"gesso-ext-form\"",
+            "<footer class=\"site-footer\"",
+        ],
+    );
+    assert!(order.is_sorted(), "{order:?} in {html}");
+    assert!(!html.contains("Banner of the site</a>"), "{html}");
+    assert!(
+        html.contains("<button type=\"submit\">Enviar</button>"),
+        "{html}"
+    );
+    assert!(html.contains("<label>E-mail<input type=\"email\""));
+    assert_eq!(html.matches("gesso-ext-reading-time\"").count(), 1);
+    // Their styles use the theme, so it has to be there.
+    assert!(html.contains("--site-gutter:"));
+    let named = json!({ "action": "https://forms.example.com/in", "submitLabel": "Vamos" });
+    let ext = ExtensionRuntime::load([("contact-form", &named)]);
+    let html = render_page_with(&site, &site.pages[0], &RenderOptions::default(), &ext)
+        .unwrap()
+        .html;
+    assert!(
+        html.contains("<button type=\"submit\">Vamos</button>"),
+        "{html}"
+    );
+}
+
+#[test]
+fn a_site_without_header_and_footer_keeps_the_same_order() {
+    let site = article();
+    let html = render_page_with(&site, &site.pages[0], &RenderOptions::default(), &all_on())
+        .unwrap()
+        .html;
+    let order = places(
+        &html,
+        [
+            "<body>",
+            "<nav class=\"gesso-ext-home\"",
+            "</h1>",
+            "gesso-ext-reading-time\"",
+            "<details",
+            "</h2>",
+            "<form",
+        ],
+    );
+    assert!(order.is_sorted(), "{order:?} in {html}");
+    assert!(html.contains("--site-gutter:"));
+}
+
+#[test]
+fn the_home_page_needs_no_way_home_and_no_table_of_contents() {
+    let mut site = inside_a_site(article());
+    site.pages[0].slug = String::new();
+    let show = |site: &RenderSite, ext: &ExtensionRuntime| {
+        render_page_with(site, &site.pages[0], &RenderOptions::default(), ext)
+            .unwrap()
+            .html
+    };
+    let html = show(&site, &all_on());
+    assert!(!html.contains("<nav class=\"gesso-ext-home\""));
+    assert!(!html.contains("<details") && !html.contains("gesso-h-1"));
+    assert!(html.contains("<p class=\"gesso-ext-reading-time\""));
+
+    // Nor does a page with one heading.
+    let one = json!({ "minLevel": 2, "maxLevel": 2 });
+    let toc = ExtensionRuntime::load([("table-of-contents", &one)]);
+    let site = inside_a_site(article());
+    assert!(!show(&site, &toc).contains("<details"));
+    let open = json!({ "open": true });
+    let toc = ExtensionRuntime::load([("table-of-contents", &open)]);
+    assert!(show(&site, &toc).contains("<details class=\"gesso-ext-toc\" open>"));
+}
+
 #[test]
 fn default_render_is_unchanged_without_extensions() {
     let site = article();
@@ -127,7 +250,7 @@ fn extra_files_and_write_site() {
     assert!(report.files.iter().any(|f| f == "feed.xml"));
     assert!(report.files.iter().any(|f| f == "llms.txt"));
     assert!(report.files.iter().any(|f| f == "analytics.json"));
-    let html = std::fs::read_to_string(dir.path().join("index.html")).unwrap();
+    let html = std::fs::read_to_string(dir.path().join("hello/index.html")).unwrap();
     assert!(html.contains("gesso-ext-toc"));
 }
 

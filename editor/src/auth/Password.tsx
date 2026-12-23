@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { disablePassword, passwordStatus, recoverAccount, setPassword } from './api';
+import { disablePassword, endSession, OtherAccount, passwordStatus, recoverAccount, setPassword } from './api';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { LEAVE, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import type { AccessProps } from './PasswordAccess';
@@ -37,7 +37,9 @@ export function Password(props: AccessProps) {
     try {
       await action();
     } catch (e) {
-      if (e instanceof Error && e.message === '429') errors.fail(Error('Too many attempts. Wait a moment and try again.'));
+      if (!settings) props.refused();
+      if (e instanceof OtherAccount) errors.fail(e);
+      else if (e instanceof Error && e.message === '429') errors.fail(Error('Too many attempts. Wait a moment and try again.'));
       else if (resetKey) errors.fail(Error('This link no longer works. It may be used or expired. Ask for a new one.'));
       else if (!settings) errors.fail(fieldProblem('key', 'Couldn’t reset your password. Check your recovery key and try again.'));
       else if (useCurrent) errors.fail(fieldProblem('current', 'Couldn’t update access. Check your current password and try again.'));
@@ -63,13 +65,28 @@ export function Password(props: AccessProps) {
     });
   };
 
+  // Somebody else can be signed in on this browser: the link belongs to another account.
+  const done = async () => {
+    if (settings) return props.back();
+    setBusy(true);
+    setError('');
+    try {
+      await endSession();
+      props.back(signInAs);
+    } catch {
+      setError('Couldn’t open the sign-in page. Check your connection and try again.');
+      setBusy(false);
+    }
+  };
+
   if (key) return (
     <div class="credentials">
       <Title>Save your recovery key</Title>
       <p>Your password is set. Store this single-use key in a safe place. It replaces any previous key and won’t appear again.</p>
       <RecoveryKey value={key} />
       {signInAs && <p>Next, sign in as <strong>{signInAs}</strong> with your new password.</p>}
-      <button class="secondary" onClick={() => props.back(signInAs)}>{settings ? 'I’ve saved my key' : 'Continue to sign in'}</button>
+      {error && <p role="alert">{error}</p>}
+      <button class="secondary" disabled={busy} onClick={() => void done()}>{settings ? 'I’ve saved my key' : 'Continue to sign in'}</button>
     </div>
   );
 

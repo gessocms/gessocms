@@ -56,6 +56,10 @@ Default upload cap is 10 MiB (`--media-max-bytes`). Viewers can list; they canno
 
 **Forms → New form**. Up to 30 fields (`text`, `email`, `textarea`, `select`, `checkbox`, `tel`, `url`, `number`), 100 forms per site. Share the public link from the **running** Gesso process (`GET /forms/{id}`). Anyone with the link can POST while the form is active. Closing a form stops submissions and keeps existing rows. Owners and editors can create and close forms.
 
+The form, its error messages and the thank-you page have the theme, header, menu, footer and language of the published site, and a way back to it. They change when the site is published, like its pages. While nothing is published, or when the site is not the one this server publishes, they use the default theme. Gesso has its own words in every language that the site settings offer, and uses English for others. Analytics and other code of your site stay off these pages, because of what people type there.
+
+Fields that may stay empty are marked as optional. A drop-down list starts without a choice, and number fields take decimals. If something is wrong, the form comes back with everything that was typed and a message at each field.
+
 Only the **owner** can read submissions and **Export CSV**. A static export cannot receive responses; keep Gesso reachable (behind your proxy) if you need the inbox.
 
 Field limits: text 500 characters, email 254, textarea 1000, select option 80, tel 32, URL 2048, number 40. Public POST is `application/x-www-form-urlencoded` with `field0`…`fieldN`. CSRF tokens are not required. `Origin` (or `Referer` if Origin is absent) must match `GESSO_ORIGIN`, this Host, the site domain, or origins listed in form settings.

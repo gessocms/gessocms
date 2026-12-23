@@ -19,6 +19,17 @@ it('says when a list on the page has nothing to show', () => {
   expect(leftovers(page(), {})).toEqual([]);
 });
 
+it('says when a list has no collection, since it is not published', () => {
+  const unset: Node = { id: 'unset', kind: 'collection-list', props: {}, children: [] };
+  const message = (root: Node, lists?: Parameters<typeof leftovers>[1]) => leftovers(root, lists)[0]?.[1];
+  // Known without asking the server.
+  expect(message(page(unset))).toBe(
+    'Choose a collection for the list that has none, or it and the blocks in it will not be published.',
+  );
+  expect(message(page({ id: 'box', kind: 'section', props: {}, children: [unset, unset] }), {})).toMatch(/^Choose a collection for 2 lists/);
+  expect(message(page(unset, list('team')), { team: { name: 'Team', items: [] } })).toMatch(/not be published\. Team has no/);
+});
+
 it('finds addresses a starter came with, and no real ones', () => {
   const root = page(
     link('hello@example.com', 'mailto:hello@example.com'),

@@ -6,7 +6,7 @@ import { checkScreen } from './screen-check.ts';
 
 type Block = { id: string; props: { text?: string }; children: Block[] };
 /** The part of the editor's own interface used here. */
-interface Editor {
+export interface Editor {
   __gesso: {
     store: { getState(): { page: { root: Block } | null } };
     applyTextEdit(id: string, text: string): void;
@@ -17,12 +17,12 @@ interface Editor {
 const WIDTHS = [390, 768, 1440];
 const PASSWORD = 'e2e-other-password';
 
-const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
+export const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
-const focused = (field: Locator) => field.evaluate((el) => el === document.activeElement);
+export const focused = (field: Locator) => field.evaluate((el) => el === document.activeElement);
 
 /** Answers the browser's questions with the next answer in line and keeps what was asked. */
-function questions(page: Page) {
+export function questions(page: Page) {
   const asked: string[] = [];
   const answers: boolean[] = [];
   page.on('dialog', async (dialog) => {
@@ -37,7 +37,7 @@ function questions(page: Page) {
 }
 
 /** What a field that was refused tells: the message that belongs to it, and whether it has the focus. */
-async function refusal(field: Locator): Promise<{ message: string; focused: boolean }> {
+export async function refusal(field: Locator): Promise<{ message: string; focused: boolean }> {
   await field.and(field.page().locator('[aria-invalid="true"]')).waitFor();
   const ids = (await field.getAttribute('aria-describedby'))?.split(' ') ?? [];
   const notes = await Promise.all(ids.map((id) => field.page().locator(`[id="${id}"]`).innerText()));
@@ -45,7 +45,7 @@ async function refusal(field: Locator): Promise<{ message: string; focused: bool
 }
 
 /** Invite someone, join as them in a browser of their own, and return their page. */
-async function join(browser: Browser, { base, editor }: Site, role: string, name: string, width = 1440): Promise<Page> {
+export async function join(browser: Browser, { base, editor }: Site, role: string, name: string, width = 1440): Promise<Page> {
   const { token } = await call<{ token: string }>(editor, 'POST', '/api/auth/invites', { role });
   const context = await browser.newContext({ viewport: { width, height: 844 } });
   await context.route((to) => to.hostname !== 'localhost', (route) => route.abort());
@@ -133,6 +133,49 @@ export function leaveScreens(browser: Browser, bin: string): Promise<Record<stri
     await button(editor, 'Pages').click();
     await title(editor, 'Pages');
     steps.nothingTyped = asked();
+    return steps;
+  });
+}
+
+/** Leave a new and a saved collection item with typed input by each way out, and see what stays. */
+export function leaveItem(browser: Browser, bin: string): Promise<Record<string, unknown>> {
+  return withSite(browser, bin, 'journal', async ({ base, editor }) => {
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const { answers, asked } = questions(editor);
+    await editor.goto(`${base}/editor/?tab=Collections`);
+    const steps: Record<string, unknown> = {};
+    const field = editor.getByRole('textbox', { name: 'Title', exact: true });
+    const open = async (name: string) => {
+      await button(editor, name).first().click();
+      await field.waitFor();
+    };
+    await open('New item');
+    await button(editor, 'Back').click();
+    await field.waitFor({ state: 'detached' });
+    steps.nothingTyped = asked();
+
+    await open('New item');
+    await field.fill('Half an item');
+    await button(editor, 'Back').click();
+    steps.byButton = [asked(), await field.inputValue()];
+    await button(editor, 'Pages').click();
+    steps.byMenu = [asked(), await field.inputValue()];
+    steps.warns = await editor.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    await button(editor, 'Create').click();
+    await field.waitFor({ state: 'detached' });
+    steps.saved = asked();
+
+    await open('Open Half an item');
+    await field.fill('Half a change');
+    await button(editor, 'Duplicate').click();
+    steps.byDuplicate = [asked(), await field.inputValue()];
+    answers.push(true);
+    await button(editor, 'Back').click();
+    await field.waitFor({ state: 'detached' });
+    steps.agreed = asked();
+    await button(editor, 'Pages').click();
+    await title(editor, 'Pages');
+    steps.after = asked();
     return steps;
   });
 }

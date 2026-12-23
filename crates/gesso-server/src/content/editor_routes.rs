@@ -554,14 +554,14 @@ mod tests {
             .await;
         assert_eq!(
             result.body,
-            json!({"current":"","published":["live"],"drafts":["new"],"redirects":["former","welcome"],"unsupported":[]})
+            json!({"current":"","published":["live"],"drafts":["new"],"redirects":["former","welcome"],"unsupported":[],"missingImages":0})
         );
         let result = editor
             .get(&format!("/api/editor/pages/{}/link-targets", other.id))
             .await;
         assert_eq!(
             result.body,
-            json!({"current":"new","published":[],"drafts":[""],"redirects":[],"unsupported":[]})
+            json!({"current":"new","published":[],"drafts":[""],"redirects":[],"unsupported":[],"missingImages":0})
         );
 
         let both = editor

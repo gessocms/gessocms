@@ -359,6 +359,12 @@ pub enum RenderNodeKind {
     /// they are never part of a stored one.
     SiteHeader,
     SiteFooter,
+    /// The blocks of the page itself, between what the site puts around them.
+    /// It has no element of its own.
+    Content,
+    /// Where the server puts HTML into a page that is already written. See
+    /// [`crate::own_page`].
+    Slot,
     #[serde(other)]
     Unknown,
 }

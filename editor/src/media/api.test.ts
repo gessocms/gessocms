@@ -177,6 +177,12 @@ describe('deleteMedia', () => {
     expect(calls[0]?.init).toEqual({ method: 'DELETE', headers: { 'x-csrf-token': 'tok' } });
   });
 
+  it('does not offer to delete anyway when another account is signed in', async () => {
+    const refused = deleteMedia(H, 'gesso_csrf=t', fake(409, { error: 'other_account', message: 'Sign in as yourself again.' }).fn);
+    await expect(refused).rejects.not.toBeInstanceOf(MediaInUseError);
+    await expect(refused).rejects.toThrow(/^Sign in as yourself again\.$/);
+  });
+
   it('surfaces in-use pages and force-deletes', async () => {
     const used = { id: 'page', title: 'About', slug: 'about' };
     const message = 'This file is still used in the site header and the page "About".';

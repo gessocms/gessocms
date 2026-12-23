@@ -97,13 +97,21 @@ impl App {
 
     /// A visitor's POST of a form body.
     pub async fn submit(&self, path: &str, body: &str) -> StatusCode {
-        let request = Request::post(path)
+        let origin = "http://localhost:4848";
+        self.visit(Method::POST, path, body, origin).await.status
+    }
+
+    /// What a visitor gets who comes from `origin`.
+    pub async fn visit(&self, method: Method, path: &str, body: &str, origin: &str) -> Reply {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
             .header(header::HOST, "localhost:4848")
-            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::ORIGIN, origin)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .body(Body::from(body.to_owned()))
             .unwrap();
-        self.router.clone().oneshot(request).await.unwrap().status()
+        reply(&self.router, request).await
     }
 
     /// Add someone named `name` and sign them in.
@@ -163,6 +171,17 @@ impl App {
     }
 }
 
+async fn reply(router: &Router, request: Request<Body>) -> Reply {
+    let response = router.clone().oneshot(request).await.unwrap();
+    let (parts, body) = response.into_parts();
+    let bytes = axum::body::to_bytes(body, 8 << 20).await.unwrap();
+    Reply {
+        status: parts.status,
+        headers: parts.headers,
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+    }
+}
+
 impl Drop for App {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.state.config.data_dir);
@@ -213,14 +232,7 @@ impl Person {
     }
 
     async fn send(&self, request: Request<Body>) -> Reply {
-        let response = self.router.clone().oneshot(request).await.unwrap();
-        let (parts, body) = response.into_parts();
-        let bytes = axum::body::to_bytes(body, 8 << 20).await.unwrap();
-        Reply {
-            status: parts.status,
-            headers: parts.headers,
-            text: String::from_utf8_lossy(&bytes).into_owned(),
-        }
+        reply(&self.router, request).await
     }
 
     /// Upload a small image of this shade and return its library entry.

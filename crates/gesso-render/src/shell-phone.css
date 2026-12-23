@@ -12,5 +12,5 @@
 .site-menu li a{padding-block:12px;font-size:1.25rem;overflow-wrap:anywhere}
 .site-menu>ul>li{border-top:1px solid var(--site-line)}
 .site-menu li li a{padding:8px 0;padding-inline-start:20px;font-size:1.0625rem}
-.site-more>a::after{display:none}
+.site-menu .site-more>a::after{display:none}
 .site-menu .site-action{margin-top:20px;padding:14px 20px;text-align:center;font-size:1.0625rem}

@@ -1,7 +1,7 @@
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../auth/webauthn';
-import { createInvite, fetchStatus } from '../auth/api';
+import { createInvite, fetchStatus, OtherAccount, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { ResetLink, TwoStepPolicy } from './TeamAccess';
@@ -15,7 +15,7 @@ async function request(path: string, method = 'GET', role?: string) {
     method, headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
     body: role ? JSON.stringify({ role }) : undefined,
   });
-  if (!res.ok) throw new Error();
+  if (!res.ok) throw await refusal(res);
   return res.json();
 }
 
@@ -52,8 +52,8 @@ export function Team() {
       await action();
       if (reload) await refresh();
       setNotice(message);
-    } catch {
-      setError('Couldn’t update the team view. Refresh to check the latest changes.');
+    } catch (e) {
+      setError(e instanceof OtherAccount ? e.message : 'Couldn’t update the team view. Refresh to check the latest changes.');
     } finally {
       setBusy(false);
     }

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request, RequestError } from '../api/request';
 import { can } from '../state/role';
-import { Button, Input, Select } from '../ui/controls';
+import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors, type Problem } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
+import { addressHint, loadAddresses, type Addresses } from './addresses';
 import { withApproval } from './approvals';
 import { SiteHeader } from './SiteHeader';
 import { ThemeLook } from './ThemeLook';
@@ -16,15 +17,7 @@ function loadPicker(): Promise<{ MediaPicker: Picker }> {
   return import.meta.env.DEV ? import('../media/MediaPicker') : import(/* @vite-ignore */ url);
 }
 
-function blocks(node: Node): Node[] {
-  return [node, ...node.children.flatMap(blocks)];
-}
-function describe(node: Node) {
-  const props = node.props;
-  const text = 'text' in props ? props.text : 'label' in props ? props.label : 'alt' in props ? props.alt : '';
-  return node.kind + (text ? ' · ' + text.slice(0, 54) : '');
-}
-type Component = { name: string; node: Node; placement: 'library' | 'header' | 'footer' };
+export type Component = { name: string; node: Node; placement: 'library' | 'header' | 'footer' };
 type Link = { label: string; href: string; depth: number };
 export type Theme = { font: string; ink: string; paper: string; accent?: string; spacing: number };
 export type Data = {
@@ -101,20 +94,16 @@ export function fontStatus(font: Webfont | null | undefined): string {
 }
 export function Appearance({ tab, siteId, writer }: { tab: string; siteId: string; writer: boolean }) {
   const [ready, setReady] = useState(false),
-    [nodes, setNodes] = useState<Node[]>([]),
-    [more, setMore] = useState(false),
     [draft, setDraft] = useState<Data>(blank),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [dirty, setDirty] = useState(false),
-    [page, setPage] = useState(1),
-    [pages, setPages] = useState<{id:string;name:string}[]>([]),
-    [source, setSource] = useState(''),
-    [block, setBlock] = useState(''),
-    [name, setName] = useState(''),
-    [Picker, setPicker] = useState<Picker | null>(null);
+    [Components, setComponents] = useState<typeof import('./Components').Components | null>(null),
+    [Picker, setPicker] = useState<Picker | null>(null),
+    [known, setKnown] = useState<Addresses>(),
+    [typing, type] = useState('');
   const errors = useFieldErrors();
-  useUnsaved(dirty || !!name.trim());
+  useUnsaved(dirty);
   const owner = can('manageSettings');
   const api = `/api/editor/sites/${encodeURIComponent(siteId)}/appearance`;
   useEffect(() => {
@@ -131,24 +120,32 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
   }, [api]);
   useEffect(() => {
     if (tab !== 'Components') return;
-    const c = new AbortController();
-    fetch('/api/editor/dashboard/pages?offset=' + (page - 1) * 12, { signal: c.signal })
-      .then(r => { if (!r.ok) throw Error(); return r.json(); })
-      .then(d => { setPages(d.pages); setMore(d.more); })
-      .catch(() => { if (!c.signal.aborted) setError('Unable to load source pages.'); });
-    return () => c.abort();
-  }, [tab, page]);
+    const url = './components.js';
+    (import.meta.env.DEV ? import('./Components') : import(/* @vite-ignore */ url)).then(
+      (m) => setComponents(() => m.Components),
+      () => setError('Could not load components. Reload to try again.'),
+    );
+  }, [tab]);
   useEffect(() => {
-    if (!source) return;
+    if (tab !== 'Navigation') return;
     const c = new AbortController();
-    fetch('/api/editor/pages/' + encodeURIComponent(source), {signal:c.signal})
-      .then(r => { if (!r.ok) throw Error(); return r.json(); })
-      .then(d => { if (!c.signal.aborted) setNodes(blocks(d.root).slice(1)); })
-      .catch(() => { if (!c.signal.aborted) setError('Unable to load blocks.'); });
+    // Without them the links still work. Only the hints are missing.
+    loadAddresses(c.signal).then(setKnown, () => {});
     return () => c.abort();
-  }, [source]);
-  const selected = nodes.find(n => n.id === block);
-  function pick(id:string) { setNodes([]); setBlock(''); setSource(id); }
+  }, [tab]);
+  /** Where a link leads, below its field once somebody is done typing. */
+  const destination = (field: string, href: string) => {
+    const hint = typing === field ? '' : addressHint(href, known);
+    const id = `hint-${field}`;
+    return {
+      props: {
+        onFocus: () => type(field),
+        onBlur: () => type(''),
+        ...errors.at(field, hint ? id : undefined),
+      },
+      note: errors.note(field) ?? (hint && <small id={id} class="ap-hint">{hint}</small>),
+    };
+  };
   const change = (d: Data) => {
     if (d.links[0]?.depth) d.links[0] = {...d.links[0], depth:0};
     setDraft(d);
@@ -180,7 +177,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         setDirty(false);
       }
     } catch (e) {
-      const status = e instanceof RequestError ? e.status : 0;
+      const status = e instanceof RequestError && e.code !== 'other_account' ? e.status : 0;
       errors.fail(status === 409 ? new Error('Someone changed these settings. Reload the page to get the latest version.')
         : status === 400 ? new Error('Check component names, colors and links. Use /paths or https:// addresses.')
         : e);
@@ -194,85 +191,18 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={!writer || busy || !ready}>
       {tab === 'Components' ? (
-        <section>
-          <h1>Components</h1>
-          <p>Insert a copy with Build → Add block, or use it as a shared header or footer on every page.</p>
-          <div class="ap-add">
-            <Select
-              aria-label="Source page"
-              value={source}
-              onChange={(e) => pick(e.currentTarget.value)}
-            >
-              <option value="">Choose source page</option>
-              {pages.map((p) => (
-                <option value={p.id}>{p.name}</option>
-              ))}
-            </Select>
-            <Select aria-label="Block from source page" value={block} onChange={e => setBlock(e.currentTarget.value)}>
-              <option value="">Choose a block</option>
-              {nodes.map((n,i) => <option value={n.id}>{i+1}. {describe(n)}</option>)}
-            </Select>
-          </div>
-          <div class="ap-add">
-            <Input aria-label="New component name" maxLength={60} placeholder="Component name" value={name} onInput={e=>setName(e.currentTarget.value)} />
-            <Button disabled={!selected || !name.trim() || draft.components.length >= 20}
-              onClick={() => { if (selected) {
-                change({...draft, components:[...draft.components,{name:name.trim(),node:selected,placement:'library'}]});
-                setName('');
-              }}}>Add block</Button>
-          </div>
-          <p>Insert a copy in Build → Add block. To update a global component, select its replacement above.</p>
-          {draft.components.map((c, i) => (
-            <div class="ap-row">
-              <Input
-                aria-label="Component name"
-                maxlength={60}
-                value={c.name}
-                onInput={(e) => {
-                  const a = [...draft.components];
-                  a[i] = { ...c, name: e.currentTarget.value };
-                  change({ ...draft, components: a });
-                }}
-                {...errors.at(`components.${i}`)}
-              />
-              <Select
-                aria-label="Global placement"
-                value={c.placement}
-                onChange={(e) => {
-                  const a = [...draft.components];
-                  a[i] = { ...c, placement: e.currentTarget.value as Component['placement'] };
-                  change({ ...draft, components: a });
-                }}
-              >
-                <option value="library">Library only</option>
-                <option value="header">Global header</option>
-                <option value="footer">Global footer</option>
-              </Select>
-              <Button disabled={!selected} onClick={() => selected && change({...draft, components:draft.components.map(entry => entry === c ? {...entry,node:selected}:entry)})}>Replace</Button>
-              <Button
-                variant="danger"
-                onClick={() =>
-                  confirm(`Delete ${c.name}?`) &&
-                  change({ ...draft, components: draft.components.filter((_, j) => j !== i) })
-                }
-              >
-                Delete
-              </Button>
-              {errors.note(`components.${i}`)}
-            </div>
-          ))}
-          <div class="ap-pages">
-            <Button disabled={page===1} onClick={() => {pick(''); setPage(page-1)}}>Previous</Button>
-            <span>Page {page}</span>
-            <Button disabled={!more} onClick={() => {pick(''); setPage(page+1)}}>Next</Button>
-          </div>
-        </section>
+        Components ? (
+          <Components draft={draft} change={change} errors={errors} />
+        ) : (
+          <p role="status">Loading components…</p>
+        )
       ) : tab === 'Navigation' ? (
         <section>
           <h1>Navigation</h1>
           <p>Saved menu changes go live on your published pages. A link to a draft shows once its page is published.</p>
-          {draft.links.map((l, i) => (
-            <div class={'ap-row' + (l.depth ? ' nested' : '')} draggable={writer}
+          {draft.links.map((l, i) => {
+            const goal = destination(`links.${i}.href`, l.href);
+            return <div class={'ap-row' + (l.depth ? ' nested' : '')} draggable={writer}
               onDragStart={e => e.dataTransfer?.setData('application/x-gesso-link',String(i))}
               onDragOver={e => e.preventDefault()}
               onDrop={e => {
@@ -301,7 +231,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                   a[i] = { ...l, href: e.currentTarget.value };
                   change({ ...draft, links: a });
                 }}
-                {...errors.at(`links.${i}.href`)}
+                {...goal.props}
               />
               <Button
                 aria-label="Move up"
@@ -342,16 +272,17 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                 Remove
               </Button>
               {errors.note(`links.${i}.label`)}
-              {errors.note(`links.${i}.href`)}
-            </div>
-          ))}
+              {goal.note}
+            </div>;
+          })}
           <Button
             disabled={draft.links.length >= 40}
             onClick={() => change({ ...draft, links: [...draft.links, { label: '', href: '/', depth: 0 }] })}
           >
             Add link
           </Button>
-          <SiteHeader draft={draft} current={current} change={change} errors={errors} />
+          <SiteHeader draft={draft} current={current} change={change} errors={errors}
+            goal={destination('header.href', draft.header?.button?.href ?? '')} />
         </section>
       ) : (
         <section>

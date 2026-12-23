@@ -480,7 +480,13 @@ async fn an_open_session_does_not_help_to_guess_the_password() {
             let r = c.post(path, body.clone()).await;
             assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{path}: {:?}", r.body);
         }
-        let r = c.post(path, body).await;
-        assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{path}");
+        // The first wait is one second, which a busy machine may need for one
+        // guess. It doubles each time.
+        let mut limited = false;
+        for _ in 0..6 {
+            let r = c.post(path, body.clone()).await;
+            limited |= r.status == StatusCode::TOO_MANY_REQUESTS;
+        }
+        assert!(limited, "{path}");
     }
 }

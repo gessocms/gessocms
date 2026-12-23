@@ -15,13 +15,14 @@ use super::media::{self, Copies, MediaFiles};
 use super::out_dir::{self, Stamp};
 use super::precompress::{self, Packed, Plain};
 use super::{origin, parallel, redirects, PublishError, PublishReport, PublishRequest};
+use crate::forms::page::{Frame, FILE as FORM_PAGE};
 use crate::render;
 use gesso_core::content::address::Source;
 use gesso_core::content::{is_template_slug, Shape};
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_render::{
-    fallback_home, not_found, not_found_site, render_page_with, site_files, At, ExtensionRuntime,
-    PageMeta, RenderOptions, RenderPage, RenderSite, Resolver,
+    fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, At,
+    ExtensionRuntime, PageMeta, RenderOptions, RenderPage, RenderSite, Resolver,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -149,6 +150,7 @@ fn uses_of(row: &PublishedRow) -> Result<Uses, PublishError> {
 
 /// Everything read from the database for one build.
 struct Site {
+    id: String,
     render: RenderSite,
     opts: RenderOptions,
     extensions: ExtensionRuntime,
@@ -233,8 +235,9 @@ impl Site {
         Ok(render_page_with(&self.render, page, &self.opts, &self.extensions)?.html)
     }
 
-    /// Files besides pages and media: 404, sitemap, robots, feeds, redirects,
-    /// the security policy, and a front page when no page is the home page.
+    /// Files besides pages and media: 404, the page around forms, sitemap,
+    /// robots, feeds, redirects, the security policy, and a front page when no
+    /// page is the home page.
     fn other_files(
         &self,
         pages: &[PageMeta],
@@ -248,6 +251,12 @@ impl Site {
         let none = ExtensionRuntime::empty();
         let missing = render_page_with(&site, &missing, &self.opts, &none)?;
         files.push(("404.html".into(), missing.html));
+        let mut form = own_page();
+        self.dress(&mut form);
+        fill(&mut form, resolver)?;
+        let form = Frame::of(&self.id, &self.render, &form)?;
+        let form = serde_json::to_string(&form).map_err(gesso_db::DbError::from)?;
+        files.push((FORM_PAGE.into(), form));
         let live = pages.iter().map(|p| p.slug.as_str()).collect();
         let moved = redirects::files(&self.redirects, &live);
         let home_moved = moved.iter().any(|(rel, _)| rel == "index.html");
@@ -356,6 +365,7 @@ pub async fn publish_site(
     let offline = offline(pool, &site_id, &rows, &redirects).await?;
 
     let mut site = Site {
+        id: site_id.clone(),
         render: RenderSite {
             base_url: origin::public_url(&found, req.base_url, req.default_url),
             lang: origin::language(&found),

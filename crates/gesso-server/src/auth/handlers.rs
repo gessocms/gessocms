@@ -334,7 +334,11 @@ fn creation_options(state: &AppState, challenge: &[u8], user_id: &str, name: &st
         "challenge": b64url(challenge),
         "rp": { "id": state.auth.rp_id, "name": "GessoCMS" },
         "user": { "id": b64url(user_id.as_bytes()), "name": name, "displayName": name },
-        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+        // ES256 where the device has a choice.
+        "pubKeyCredParams": [
+            { "type": "public-key", "alg": -7 },
+            { "type": "public-key", "alg": -257 },
+        ],
         "authenticatorSelection": { "residentKey": "required", "userVerification": "required" },
         "attestation": "none",
         "timeout": 60000,
@@ -418,6 +422,10 @@ async fn status(
         "setupTokenRequired": setup_required && state.auth.setup.needs_token(from),
         "user": null,
     });
+    // The shape of the ring beside the form. Not the name: a site can be unpublished.
+    if let Some(name) = gesso_db::sites::first_name(&state.pool).await? {
+        body["ring"] = gesso_core::ring::code(&name).into();
+    }
     match user {
         // Signed in only as far as setting up the second step.
         Some(u) if u.needs_two_factor => body["twoFactorSetup"] = json!({ "name": u.name }),

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, passwordLogin, recoverAccount } from './api';
+import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, OtherAccount, passwordLogin, recoverAccount, endSession } from './api';
 
 const user = { id: 'u1', name: 'Ann', role: 'editor' };
 
@@ -9,6 +9,7 @@ describe('isStatus', () => {
     expect(isStatus({ setupRequired: true, setupTokenRequired: true, user: null })).toBe(true);
     expect(isStatus({ setupRequired: false, user })).toBe(true);
     expect(isStatus({ setupRequired: false, user: null, twoFactorSetup: { name: 'Ann' } })).toBe(true);
+    expect(isStatus({ setupRequired: false, user: null, ring: 2153 })).toBe(true);
     for (const role of ['owner', 'editor', 'contributor', 'reviewer', 'viewer']) expect(isStatus({ setupRequired: false, user: { ...user, role } })).toBe(true);
   });
 
@@ -24,6 +25,7 @@ describe('isStatus', () => {
     expect(isStatus({ setupRequired: false, user: { id: 'u1', name: 'Ann' } })).toBe(false);
     expect(isStatus({ setupRequired: false, user: { ...user, id: 1 } })).toBe(false);
     expect(isStatus({ setupRequired: true, setupTokenRequired: 'yes', user: null })).toBe(false);
+    expect(isStatus({ setupRequired: false, user: null, ring: 'North Studio' })).toBe(false);
   });
 });
 
@@ -109,6 +111,21 @@ describe('password access', () => {
     }));
   });
 
+  it('ends a session, also when there is none, and says when it could not', async () => {
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
+    const post = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', post);
+    await endSession();
+    expect(post).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ 'x-csrf-token': 'test' }),
+    }));
+    await endSession();
+    await expect(endSession()).rejects.toThrow('503');
+  });
+
   it('requires a replacement key after recovery', async () => {
     vi.stubGlobal('document', { cookie: '' });
     const post = vi.fn().mockResolvedValueOnce(Response.json({ recoveryKey: 'replacement', signInAs: 'ann@example.test' }))
@@ -167,6 +184,15 @@ describe('password access', () => {
     expect(post).toHaveBeenCalledWith('/api/auth/keys/enroll', expect.objectContaining({
       body: JSON.stringify({ name: 'Laptop', currentPassword: 'fifteen chars!!' }),
     }));
+  });
+
+  it('keeps the words of the server when another account is signed in', async () => {
+    vi.stubGlobal('document', { cookie: '' });
+    const message = 'Sign in as yourself again.';
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'other_account', message }, { status: 409 }));
+    await expect(createInvite('editor')).rejects.toEqual(new OtherAccount(message));
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'conflict', message: 'already set up' }, { status: 409 }));
+    await expect(createInvite('editor')).rejects.toThrow(/^409$/);
   });
 
   it('accepts an invite with email and password', async () => {

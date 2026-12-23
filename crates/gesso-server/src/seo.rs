@@ -337,12 +337,14 @@ async fn link_targets(State(state): State<AppState>, Path(id): Path<String>) -> 
             (!lost.is_empty()).then(|| json!({ "host": host.kind, "sources": lost }))
         })
         .collect();
+    let missing = crate::publish::count_deleted(&state.pool, &state.media.dir, &id).await?;
     Ok(Json(json!({
         "current": current,
         "published": published,
         "drafts": drafts,
         "redirects": redirects,
         "unsupported": unsupported,
+        "missingImages": missing,
     })))
 }
 

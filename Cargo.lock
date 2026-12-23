@@ -1241,6 +1241,7 @@ dependencies = [
  "pulldown-cmark",
  "qrcodegen",
  "quick-xml",
+ "ring",
  "rust-embed",
  "rustix",
  "rustls",

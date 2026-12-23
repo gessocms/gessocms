@@ -536,6 +536,59 @@ async fn forms_open_change_and_close_with_an_approval() {
 }
 
 #[tokio::test]
+async fn a_request_to_open_a_form_covers_all_that_visitors_would_get() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let eddie = app.person("eddie", "editor").await;
+    let rita = app.person("rita", "reviewer").await;
+    let id = form(&owner, "Contact").await;
+    let path = format!("/sites/s/forms/{id}");
+    let setup = json!({ "active": false, "settings": {
+        "allowedOrigins": ["https://studio.test"], "maxSubmissions": 9,
+    } });
+    owner.patch(&path, setup).await.expect(204);
+    require_approval(&owner).await;
+    let ask = || async {
+        let ask = json!({ "kind": "form.open", "targetId": id });
+        let made = eddie.post("/sites/s/reviews", ask).await;
+        made.expect(201).json()
+    };
+    let check = json!({ "turnstileSiteKey": "0x4AAA", "turnstileSecret": "s3cr3t" });
+    // The owner may change a closed form freely, but not what was asked for.
+    for change in [
+        json!({ "allowedOrigins": ["https://other.test"] }),
+        json!({ "maxSubmissions": 7 }),
+        check,
+        json!({ "turnstileSiteKey": "0x4BBB" }),
+    ] {
+        let made = ask().await;
+        let settings = json!({ "settings": change });
+        owner.patch(&path, settings).await.expect(204);
+        let decide = json!({ "action": "approve", "digest": made["digest"] });
+        let review = format!("/reviews/{}", made["id"].as_str().unwrap());
+        rita.post(&review, decide).await.expect(409);
+        assert_eq!(rita.get(&review).await.json()["status"], "stale");
+    }
+    let mail = json!({ "settings": { "notifyEmail": "new@studio.test" } });
+    let made = ask().await;
+    let shown = |path: &str| {
+        let changes = made["changes"].as_array().unwrap();
+        let change = changes.iter().find(|change| change["path"] == path);
+        change.unwrap_or_else(|| panic!("{path} is not shown"))["after"].clone()
+    };
+    assert_eq!(shown("title"), "Contact");
+    assert_eq!(shown("fields")[0]["label"], "Name");
+    assert_eq!(shown("allowedOrigins"), json!(["https://other.test"]));
+    assert_eq!(shown("responseLimit"), 7);
+    assert_eq!(shown("botCheckKey"), "0x4BBB");
+    // Where responses are mailed to is not something visitors meet.
+    owner.patch(&path, mail).await.expect(204);
+    let decide = json!({ "action": "approve", "digest": made["digest"] });
+    let review = format!("/reviews/{}", made["id"].as_str().unwrap());
+    rita.post(&review, decide).await.expect(200);
+}
+
+#[tokio::test]
 async fn site_settings_and_plugins_change_with_an_approval() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;

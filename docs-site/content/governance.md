@@ -60,7 +60,7 @@ An approval belongs to the exact content that was reviewed. Any later change, in
 
 ### Changes that have no draft
 
-The appearance, forms, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. The same goes for an item that an API client writes as a whole. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten.
+The appearance, forms, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. The same goes for an item that an API client writes as a whole. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten. A request to open a form shows everything visitors would get: the fields, the bot check, the response limit and the allowed origins.
 
 The change is applied with the combined rights of the two people: the person who asked or the person who approves must be allowed to make it directly. A Reviewer can approve an item change that an Editor asked for. When a Contributor asked, an Editor or an Owner has to approve.
 

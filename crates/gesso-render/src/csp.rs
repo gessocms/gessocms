@@ -116,6 +116,16 @@ impl SitePolicy {
         p
     }
 
+    /// The same for a page that shows Cloudflare's bot check.
+    #[must_use]
+    pub fn with_bot_check(mut self) -> Self {
+        let host = "https://challenges.cloudflare.com";
+        for sources in [&mut self.script, &mut self.frame, &mut self.connect] {
+            sources.insert(host.into());
+        }
+        self
+    }
+
     /// Policy for pages Gesso serves. May contain [`HOST_PLACEHOLDER`].
     pub fn served(&self) -> String {
         self.header(Reports::To(HOST_PLACEHOLDER))
@@ -270,6 +280,20 @@ mod tests {
     #[test]
     fn a_plain_site_allows_nothing_from_outside() {
         assert_eq!(served(&plain()), CLOSED);
+    }
+
+    #[test]
+    fn the_bot_check_opens_only_its_own_host() {
+        let policy = policy_of(&plain(), &ExtensionRuntime::empty()).with_bot_check();
+        let policy = policy.served();
+        for name in ["script-src", "frame-src", "connect-src"] {
+            assert_eq!(
+                sources(&policy, name),
+                ["https://challenges.cloudflare.com"]
+            );
+        }
+        assert!(policy.ends_with("form-action 'self'; frame-ancestors 'none'"));
+        assert!(policy.starts_with("default-src 'self'; ") && !policy.contains("https:;"));
     }
 
     #[test]

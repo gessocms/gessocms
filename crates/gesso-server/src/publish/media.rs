@@ -10,11 +10,15 @@
 use super::build::Staging;
 use super::out_dir::{self, Stamp};
 use super::PublishError;
+use crate::http::AppState;
 use crate::media::sniff::Kind;
 use crate::media::store::{file_name, parse_name, FileName};
 use crate::render::MediaSource;
+use gesso_core::content::FieldType;
+use gesso_db::targets::Doc;
 use gesso_db::DbError;
 use gesso_render::{FileAsset, ImageAsset, ImageVariant};
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,6 +31,8 @@ pub(crate) struct MediaFiles {
     assets: HashMap<String, ImageAsset>,
     /// What each media id was called when it was uploaded.
     names: HashMap<String, String>,
+    /// Addresses of files that are neither in the library nor on disk.
+    deleted: BTreeSet<String>,
     files: Vec<Source>,
     variant_dimensions: HashMap<String, (u32, u32)>,
 }
@@ -40,6 +46,10 @@ impl MediaSource for MediaFiles {
         let name = self.names.get(id)?.clone();
         let src = self.assets.get(id)?.src.clone();
         Some(FileAsset { src, name })
+    }
+
+    fn deleted(&self, src: &str) -> bool {
+        self.deleted.contains(src)
     }
 }
 
@@ -102,6 +112,9 @@ impl MediaFiles {
         }
         for (src, name) in &srcs {
             let Some(mut asset) = by_hash.get(name.hash.as_str()).cloned() else {
+                if !rows.contains_key(&name.hash) && !is_file(&name.path(media_dir)) {
+                    out.deleted.insert((*src).clone());
+                }
                 continue;
             };
             if let Some(&(width, height)) = out.variant_dimensions.get(*src) {
@@ -187,10 +200,11 @@ impl MediaFiles {
 
     /// Everything a page shows of the image at `src`.
     pub(crate) fn describe(&self, src: &str) -> String {
-        self.assets
-            .get(src)
-            .map(|asset| format!("{asset:?}"))
-            .unwrap_or_default()
+        match self.assets.get(src) {
+            Some(asset) => format!("{asset:?}"),
+            None if self.deleted.contains(src) => "deleted".into(),
+            None => String::new(),
+        }
     }
 
     /// Whether `live` already holds exactly these files, as `before` recorded.
@@ -274,6 +288,46 @@ impl MediaFiles {
         }
         Ok((copies, written))
     }
+}
+
+/// [`count_deleted`] for a page or an item.
+pub(super) async fn missing_images(state: &AppState, draft: &Doc) -> Result<usize, DbError> {
+    let (pool, dir) = (&state.pool, &state.media.dir);
+    let item = match draft {
+        Doc::Page(page) => return count_deleted(pool, dir, &page.id).await,
+        Doc::Item { item, .. } => item,
+    };
+    let fields = gesso_db::collections::list_fields(pool, &item.collection_id).await?;
+    let shown = |ty| {
+        matches!(
+            ty,
+            FieldType::Image | FieldType::Gallery | FieldType::RichText
+        )
+    };
+    let mut ids = Vec::new();
+    crate::render::media_values(&fields, std::iter::once(&item.data), shown, &mut ids);
+    let media = MediaFiles::load(pool, dir, &[], &ids).await?;
+    Ok(ids.iter().filter(|id| media.resolve(id).is_none()).count())
+}
+
+/// How many images of the draft of a page visitors do not get, because the
+/// file was deleted.
+pub(crate) async fn count_deleted(
+    pool: &sqlx::SqlitePool,
+    media_dir: &Path,
+    page_id: &str,
+) -> Result<usize, DbError> {
+    // As stored: a `Page` leaves out what only the editor and the renderer know.
+    let draft = sqlx::query_as("SELECT tree_json, seo_json FROM pages WHERE id = ?");
+    let draft: Option<(String, String)> = draft.bind(page_id).fetch_optional(pool).await?;
+    let (tree, seo) = draft.ok_or(DbError::NotFound)?;
+    let tree: Value = serde_json::from_str(&tree)?;
+    let seo: Map<String, Value> = serde_json::from_str(&seo)?;
+    let tree = gesso_core::changes::merge_extras_into_tree(&tree, &seo);
+    let mut srcs = Vec::new();
+    crate::render::image_srcs(&tree, &mut srcs);
+    let media = MediaFiles::load(pool, media_dir, &srcs, &[]).await?;
+    Ok(srcs.iter().filter(|src| media.deleted(src)).count())
 }
 
 /// `path` and size of each file, for the build id. Names already pin the

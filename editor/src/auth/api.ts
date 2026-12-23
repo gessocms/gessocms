@@ -7,6 +7,8 @@ export interface Status {
   user: { id: string; name: string; role: Role } | null;
   /** Signed in, but the role must set up two-step sign-in first. `user` is null then. */
   twoFactorSetup?: { name: string };
+  /** The shape of the site's ring, once there is a site. See `ringCode`. */
+  ring?: number;
 }
 
 const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer', 'viewer'] satisfies Role[];
@@ -15,6 +17,7 @@ export function isStatus(v: unknown): v is Status {
   if (!isRecord(v) || typeof v.setupRequired !== 'boolean') return false;
   if ('setupTokenRequired' in v && typeof v.setupTokenRequired !== 'boolean') return false;
   if ('twoFactorSetup' in v && !isRecord(v.twoFactorSetup)) return false;
+  if ('ring' in v && typeof v.ring !== 'number') return false;
   const u = v.user;
   return (
     u === null ||
@@ -23,6 +26,17 @@ export function isStatus(v: unknown): v is Status {
       typeof u.name === 'string' &&
       ROLES.includes(u.role))
   );
+}
+
+/** Somebody else signed in on this browser. The message says what to do. */
+export class OtherAccount extends Error {}
+
+/** The status alone, except for `OtherAccount`. */
+export async function refusal(res: Response): Promise<Error> {
+  const body: unknown = res.status === 409 ? await res.json().catch(() => null) : null;
+  return isRecord(body) && body.error === 'other_account' && typeof body.message === 'string'
+    ? new OtherAccount(body.message)
+    : new Error(String(res.status));
 }
 
 /** Calls the auth API; the JSON reply is `unknown` unless a guard vouches for its shape. */
@@ -34,13 +48,23 @@ export async function call<T>(path: string, body?: unknown, guard?: (v: unknown)
     headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(String(res.status));
+  if (!res.ok) throw await refusal(res);
   const data: unknown = await res.json();
   if (guard && !guard(data)) throw new Error('unexpected response');
   return data;
 }
 
 export const fetchStatus = (): Promise<Status> => call('/status', undefined, isStatus);
+
+/** Ends the session of this browser, if there is one. */
+export async function endSession(): Promise<void> {
+  const res = await fetch('/api/auth/logout', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
+    body: '{}',
+  });
+  if (!res.ok && res.status !== 401) throw new Error(String(res.status));
+}
 
 /** `begin` is the name (and invite token). */
 export async function register(kind: 'setup' | 'invite', begin: object): Promise<void> {

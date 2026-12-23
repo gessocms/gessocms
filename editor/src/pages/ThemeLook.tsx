@@ -3,6 +3,7 @@ import fonts from '../../../crates/gesso-render/src/theme-fonts.json';
 import { messageOf, request } from '../api/request';
 import { Button, Input, Select } from '../ui/controls';
 import type { FieldErrors } from '../ui/fieldErrors';
+import type { Node } from '../state/types';
 import type { Data, Theme } from './Appearance';
 import { contrast, palette, READABLE } from './themeColors';
 
@@ -40,12 +41,32 @@ export function contrastNote(theme: Theme): string {
   return `Text is hard to read in these colors: contrast ${found.toFixed(1)}:1. Aim for ${READABLE}:1 or more.`;
 }
 
+/** Of the pages that follow the theme since now, where a text with a color of its own is lost on it. */
+async function lostTexts(pages: Page[], theme: Theme | null): Promise<string[]> {
+  const url = './readable.js';
+  const { readingNoteOf }: typeof import('./readable') =
+    import.meta.env.DEV ? await import('./readable') : await import(/* @vite-ignore */ url);
+  const said: string[] = [];
+  for (const { id, title } of pages.slice(0, 50)) {
+    const page = await request<{ root: Node }>('/pages/' + encodeURIComponent(id)).catch(() => null);
+    const note = page && readingNoteOf(page.root, theme);
+    if (note) said.push(`On ${title}, ${note}`);
+  }
+  return said;
+}
+
 /** Pages that set their own font or colors, and the way to make them follow the theme. */
-function PageOverrides({ siteId, saved, onUse }: { siteId: string; saved: boolean; onUse?: (theme: Theme) => void }) {
+function PageOverrides({ siteId, theme, saved, onUse }: {
+  siteId: string;
+  theme: Theme | null;
+  saved: boolean;
+  onUse?: (theme: Theme) => void;
+}) {
   const [found, setFound] = useState<Overrides>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(0);
+  const [lost, setLost] = useState<string[]>([]);
   const path = `/sites/${encodeURIComponent(siteId)}/appearance/overrides`;
   useEffect(() => {
     const c = new AbortController();
@@ -58,11 +79,14 @@ function PageOverrides({ siteId, saved, onUse }: { siteId: string; saved: boolea
   async function follow() {
     setBusy(true);
     setError('');
+    setLost([]);
     try {
       const body = { pages: pages.slice(0, 500).map((page) => page.id) };
       const reply = await request<{ changed: number; pages: Page[] }>(path, { method: 'POST', body });
       setDone(reply.changed);
       setFound({ ...found, pages: reply.pages });
+      // The pages follow the theme already. This only says where to look again.
+      setLost(await lostTexts(pages, theme).catch(() => []));
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -79,6 +103,15 @@ function PageOverrides({ siteId, saved, onUse }: { siteId: string; saved: boolea
           {count(done)} now {done === 1 ? 'follows' : 'follow'} the theme. Publish {done === 1 ? 'it' : 'them'} to update
           your site. To go back, open the page and choose Versions.
         </p>
+      )}
+      {lost.length > 0 && (
+        <div class="ap-note">
+          <strong>Some texts keep a color of their own</strong>
+          {lost.map((line) => (
+            <p class="ap-low">{line}</p>
+          ))}
+          <small>Open the page and change the color in Build → Design. The checklist before publishing names them too.</small>
+        </div>
       )}
       {pages.length > 0 && (
         <div class="ap-note">
@@ -125,6 +158,7 @@ export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
       <p>Saved theme changes go live on your published pages.</p>
       <PageOverrides
         siteId={siteId}
+        theme={draft.theme}
         saved={!dirty && !!(draft.theme || draft.webfont_family)}
         onUse={draft.theme ? undefined : (home) => change({ ...draft, theme: { ...home, spacing: theme.spacing } })}
       />

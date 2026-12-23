@@ -99,10 +99,15 @@ function History({ page, close }: { page?: Card; close: () => void }) {
   </section>;
 }
 
+function loadTrash(): Promise<typeof import('./Trash')> {
+  const url = './trash.js';
+  return import.meta.env.DEV ? import('./Trash') : import(/* @vite-ignore */ url);
+}
+
 /** What can be done to a page beyond opening it. */
-function CardMenu({ page, siteId, done }: { page: Card; siteId: string; done: () => void }) {
+function CardMenu({ page, siteId, done, trashed }: { page: Card; siteId: string; done: () => void; trashed: () => void }) {
   const box = useRef<HTMLDetailsElement>(null);
-  const [failed, fail] = useState(false);
+  const [failed, fail] = useState('');
   const close = () => { if (box.current) box.current.open = false; };
   useEffect(() => {
     const outside = (event: Event) => {
@@ -115,20 +120,22 @@ function CardMenu({ page, siteId, done }: { page: Card; siteId: string; done: ()
       document.removeEventListener('focusin', outside);
     };
   }, []);
-  async function run(act: (actions: PageActions) => Promise<unknown>) {
+  async function run(act: () => Promise<unknown>, then = done) {
     close();
-    fail(false);
+    fail('');
     // The dialog gives the focus back to what had it.
     box.current?.querySelector('summary')?.focus();
     try {
-      const url = './pageAddress.js';
-      const actions: PageActions =
-        import.meta.env.DEV ? await import('./PageAddress') : await import(/* @vite-ignore */ url);
-      if (await act(actions)) done();
-    } catch {
-      fail(true);
+      if (await act()) then();
+    } catch (cause) {
+      fail(cause instanceof TypeError ? 'Couldn’t open this. Reload and try again.' : (cause as Error).message);
+      box.current!.open = true;
     }
   }
+  const actions = (): Promise<PageActions> => {
+    const url = './pageAddress.js';
+    return import.meta.env.DEV ? import('./PageAddress') : import(/* @vite-ignore */ url);
+  };
   const ref = { id: page.id, name: page.name, slug: page.slug, siteId: siteId || undefined };
   return <details class="card-menu" ref={box} onKeyDown={event => {
     if (event.key !== 'Escape' || !box.current?.open) return;
@@ -137,9 +144,10 @@ function CardMenu({ page, siteId, done }: { page: Card; siteId: string; done: ()
   }}>
     <summary aria-label={`More actions for ${page.name}`}>More</summary>
     <div>
-      <button type="button" onClick={() => void run(actions => actions.renamePage(ref))}>Rename or change address</button>
-      {page.slug && <button type="button" onClick={() => void run(actions => actions.makeHomePage(ref))}>Make home page</button>}
-      {failed && <p role="alert">Couldn’t open this. Reload and try again.</p>}
+      <button type="button" onClick={() => void run(async () => (await actions()).renamePage(ref))}>Rename or change address</button>
+      {page.slug && <button type="button" onClick={() => void run(async () => (await actions()).makeHomePage(ref))}>Make home page</button>}
+      <button type="button" class="danger" onClick={() => void run(async () => (await loadTrash()).moveToTrash(ref), trashed)}>Move to trash</button>
+      {failed && <p role="alert">{failed}</p>}
     </div>
   </details>;
 }
@@ -220,6 +228,12 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const [failed, fail] = useState(false);
   const [changes, refresh] = useState(0);
   const [compact, toggle] = useState(false);
+  const [Trash, setTrash] = useState<typeof import('./Trash').Trash>();
+  const [notice, say] = useState('');
+  const openTrash = () => {
+    say('');
+    void loadTrash().then(mod => setTrash(() => mod.Trash), () => say('Couldn’t open the trash. Reload to try again.'));
+  };
   useEffect(() => {
     if (tab !== 'Team' || !team || Team) return;
     const url = './team.js?v=2';
@@ -244,7 +258,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const destination = (label: string, title = label) =>
     <button key={label} title={title} aria-label={label}
       aria-current={tab === label || (label === 'Site settings' && settingsTab) ? 'page' : undefined}
-      onClick={() => { expand(false); if (!select(label)) return; setPage(undefined); window.scrollTo(0, 0); }}>
+      onClick={() => { expand(false); if (!select(label)) return; setPage(undefined); setTrash(undefined); say(''); window.scrollTo(0, 0); }}>
       {label === 'Account' ? <span class="avatar">{name[0] || 'A'}</span> :
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
           <path d={icons[label]} />
@@ -287,9 +301,13 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
         <h1 class="screen-title">Team</h1>
         {!team ? <p>Only owners can manage the team.</p> : Team ? <Team /> :
           <p>{teamFailed ? 'Couldn’t load team settings.' : 'Loading team…'}</p>}
-      </> :
+      </> : Trash ? <Trash siteId={site.id} back={() => { setTrash(undefined); refresh(n => n + 1); }} /> :
       <>
-        <h1 class="screen-title">Pages</h1>
+        <div class="library-head">
+          <h1 class="screen-title">Pages</h1>
+          {site.id && <button class="quiet" onClick={openTrash}>Trash</button>}
+        </div>
+        <p role="status" class="library-notice">{notice}</p>
         <div class="library-tools">
           <svg class="search-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6">
             <circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/>
@@ -324,7 +342,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
                 {p.live && <a href={p.live} target="_blank" rel="noopener" aria-label={`View ${p.name} live`}>View live</a>}
                 <button onClick={() => setPreview(p)}>Preview</button>
                 <button onClick={() => { if (!select('Activity')) return; setPage(p); window.scrollTo(0, 0); }}>History</button>
-                {writer && <CardMenu page={p} siteId={site.id} done={() => refresh(n => n + 1)} />}
+                {writer && <CardMenu page={p} siteId={site.id} done={() => refresh(n => n + 1)}
+                  trashed={() => { say(`“${p.name}” is in the trash.`); refresh(n => n + 1); }} />}
               </div>
             </article>)}
           </div>}

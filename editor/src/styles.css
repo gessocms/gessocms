@@ -85,7 +85,8 @@ button, textarea, select, input { font: inherit; color: inherit; }
   width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface);
 }
 .ai-form textarea:focus-visible { outline: 0; border-color: var(--accent); }
-.btn-ai { align-self: flex-end; padding: 5px 14px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); cursor: pointer; }
+.btn-ai { align-self: flex-end; padding: 5px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn-ai[type=submit] { border-color: var(--ink); background: var(--ink); color: #fff; }
 .btn-ai:disabled { opacity: 0.45; cursor: not-allowed; }
 .ai-panel { display: flex; flex-direction: column; gap: 16px; }
 .ai-setup { display: flex; flex-direction: column; gap: 12px; }
@@ -162,7 +163,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .signin h1 { font-size: 25px; line-height: 1.2; }
 .signin p, .account p { color: #595961; margin: 10px 0 0; font-size: var(--text-body); line-height: 1.55; overflow-wrap: anywhere; }
 .signin label, .account label { display: block; font-weight: var(--medium); margin-top: 22px; }
-:is(.signin, .account) label > .field-error { margin-top: var(--space-2); }
+:is(.signin, .account) .field-error { margin-top: var(--space-2); }
 .signin input, .account input, .account select {
   display: block; width: 100%; padding: 11px; margin-top: 7px; font-weight: var(--regular);
   font-size: var(--text-lead); background: white; border: 1px solid #c7c7cf; border-radius: var(--radius-control);
@@ -176,6 +177,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .signin [role=alert], .account [role=alert] { color: #a42730; }
 .account-trigger, .account button { background: white; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; cursor: pointer; }
 .account-trigger:hover, .account button:hover { background: #f3f2fa; }
+.account :is(section, form) > button:not([class]):hover { background: #393a36; }
 dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account::backdrop { background: #16132255; }
 .account header { display: flex; align-items: center; justify-content: space-between; }
@@ -192,7 +194,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .dash-bar .wordmark { margin-right: auto; font-size: 23px; }
 .dash-bar .icon-btn { width: auto; }
 .dash-bar > button { font-size: var(--text-body); color: #494953; }
-.dashboard main { width: min(92%, 960px); margin: clamp(32px, 7vh, 90px) auto; }
+.dashboard main { width: min(92%, 960px); margin: 0 auto; padding-block: clamp(32px, 7vh, 90px); }
 .dashboard h1 { font-size: clamp(32px, 5vw, 46px); letter-spacing: -.055em; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
 .dashboard main p { color: #60606b; font-size: var(--text-lead); margin: 12px 0 24px; }
 .dashboard main [role=alert] { color: #a42730; }
@@ -201,6 +203,8 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
   display: block; width: min(100%, 460px); font-size: var(--text-lead); font-weight: var(--regular); background: white;
   border: 1px solid #cdcdd7; border-radius: 9px; padding: 12px 14px; margin-top: 8px;
 }
+.first-site { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 24px; }
+.first-site .ring { background: none; }
 .dashboard fieldset { margin: 32px 0; padding: 0; border: none; min-width: 0; }
 .starters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
 .starter {
@@ -226,6 +230,8 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .dashboard footer button span { margin-left: 18px; }
 .dashboard footer button:hover, .dash-bar > button[aria-label="New page"]:hover:not(:disabled) { background: var(--ink); color: white; }
 @media (max-width: 700px) {
+  .first-site { grid-template: 132px auto / 1fr; }
+  .first-site > [aria-hidden] { order: -1; }
   .starters { grid-template-columns: 1fr; }
   .starter { display: grid; grid-template: auto 1fr / 34% 1fr; padding: 8px; }
   .starter input { right: 6px; top: 6px; }
@@ -284,6 +290,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 
 #app:not(:empty) + .startup { display: none; }
 .startup { margin: 20vh auto; text-align: center; color: #343346; }
+.startup img { display: block; width: min(92%, 480px); height: auto; margin: 0 auto 24px; }
 .startup a { display: block; margin-top: 16px; color: var(--ink); }
 
 /* Shared identity and entry screen */
@@ -294,19 +301,26 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
   width: .29em; height: .29em; margin-left: .11em; background: var(--signal); border-radius: 50%;
 }
 .signin { background: var(--paper); grid-template-columns: 1fr 1fr; padding: 0; }
-.signin::before {
-  content: ''; width: 100%; height: 100%; background: #ecece6 url('/editor/orbit.svg') center / 96% auto no-repeat;
-}
+.ring { position: relative; overflow: hidden; width: 100%; height: 100%; background: #ecece6; }
+.ring :is(div, svg, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ring canvas { visibility: hidden; cursor: grab; touch-action: pan-y pinch-zoom; }
+.ring canvas:active { cursor: grabbing; }
+.ring.live canvas { visibility: visible; }
+/* An inert page lets clicks through, and a double click on "Sign in" would open something nobody can see yet. */
+body:has(.signin.leaving) { pointer-events: none; }
+.signin.leaving { position: fixed; z-index: 100; inset: 0 0 auto; }
+.signin.fading { opacity: 0; transition: opacity .12s; }
 .signin > :is(form,section) { width: min(100%, 460px); border: 0; box-shadow: none; border-radius: 0; background: transparent; }
 .signin .wordmark { font-size: 34px; margin-bottom: 56px; }
 .signin h1 { font-weight: var(--medium); font-size: clamp(38px,3.6vw,56px); line-height: 1.05; letter-spacing: -.066em; }
 .signin p { color: #5b5c57; font-size: var(--text-lead); margin: 16px 0; }
 .signin button, .signin .credentials button { border-radius: 5px; padding: 15px; }
-.signin button.secondary { border: 1px solid #cbccc5; margin-top: 10px; }
+.signin button.secondary, .signin .credentials button.secondary { border: 1px solid #cbccc5; margin-top: 10px; padding: 8px; }
 .signin .auth-note { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 32px; }
 @media(max-width: 760px) {
   .signin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .signin::before { height: clamp(124px,26dvh,240px); background-size: auto 100%; }
+  .signin > .ring { height: clamp(124px,26dvh,240px); }
+  @supports (height: round(1px,1px)) { .signin > .ring { height: round(clamp(124px,26dvh,240px),1px); } }
   .signin .wordmark { margin-bottom: 22px; }
 }
 .dashboard .starter, .dashboard footer button, .dashboard .site-name input { border-radius: 5px; }

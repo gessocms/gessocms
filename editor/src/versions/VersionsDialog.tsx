@@ -50,6 +50,7 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [doomed, setDoomed] = useState<VersionSummary>();
 
   const ready = !!(siteId && pageId);
   useEffect(() => {
@@ -151,11 +152,30 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
               <Button aria-describedby={label} disabled={busy} aria-pressed={selected === item.id}
                 onClick={() => setSelected(selected === item.id ? undefined : item.id)}>Compare</Button>
               {writer && <Button aria-describedby={label} disabled={busy} onClick={() => void restore(item.id)}>Restore</Button>}
-              {can('delete') && <Button aria-describedby={label} variant="danger" disabled={busy} onClick={() => void remove(item.id)}>Delete</Button>}
+              {can('delete') && <Button aria-describedby={label} variant="danger" disabled={busy} onClick={() => setDoomed(item)}>Delete</Button>}
             </li>
           );
         })}
       </ul>
+      {doomed && (
+        <Dialog class="confirm-dialog" title="Delete this version?" onDismiss={() => setDoomed(undefined)}>
+          <p>
+            “{doomed.name || 'Unnamed version'}” from {when(doomed.createdAt)} is deleted for good. The page stays as it is.
+          </p>
+          <div class="confirm-actions">
+            <Button onClick={() => setDoomed(undefined)}>Keep version</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDoomed(undefined);
+                void remove(doomed.id);
+              }}
+            >
+              Delete version
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {comparison && page && siteId && (
         <Comparison
           key={comparison.id}

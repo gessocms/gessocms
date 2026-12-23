@@ -12,6 +12,10 @@
 .workspace h2 { margin: 0 0 16px; font-size: 19px; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .workspace button, .workspace select { cursor: pointer; }
 .workspace button:disabled { cursor: default; opacity: .5; }
+.library-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--space-6); }
+.dashboard .workspace .library-head .screen-title { margin: 0; }
+.library-notice:empty { display: none; }
+.page-card .card-menu .danger { color: #a12618; }
 .library-tools, .view-toggle, .card-actions, .pagination, .member, .event-row { display: flex; gap: 12px; align-items: center; }
 .library-tools { margin-bottom: 20px; flex-wrap: wrap; }
 .workspace input:not(:where(.g-input)), .workspace select:not(:where(.g-select)), .view-toggle, .workspace .quiet {
@@ -108,7 +112,7 @@
 .phone-preview { max-width: 390px; margin: auto; }
 @media (max-width: 440px) { .draft-preview .view-toggle { display: none; } }
 .dashboard { --gutter: max(5vw, (100% - 1400px)/2); }
-.nav-media > button::before { content: ''; width: 15px; height: 13px; border: 1.5px solid; border-radius: 2px; background: radial-gradient(circle at 30% 30%,currentColor 1px,transparent 1.5px),linear-gradient(135deg,transparent 56%,currentColor 57% 64%,transparent 65%); }
+.nav-media > button::before { content: ''; flex: none; box-sizing: border-box; width: 13px; height: 11px; margin: 0 1.5px; border: 1px solid; border-radius: 1px; background: radial-gradient(circle at 30% 30%,currentColor 1px,transparent 1.5px),linear-gradient(135deg,transparent 56%,currentColor 57% 64%,transparent 65%); }
 .workspace .library-tools { gap: 9px; margin: -8px 0 18px; flex-wrap: nowrap; }
 .library-tools .search-icon { flex: none; }
 .workspace .library-tools :is(input, select, .view-toggle) { background: transparent; border: 0; border-radius: 0; padding: 0; min-width: 0; font-size: var(--text-body); }

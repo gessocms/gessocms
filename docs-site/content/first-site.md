@@ -20,11 +20,15 @@ Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but
 
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
 2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the single-use recovery key Gesso shows once.
-3. On the dashboard, enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page.
+3. On the dashboard, enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The ring beside the form [takes its shape](#the-ring) from this name.
 4. Choose a starter (**North Studio**, **Product launch**, **Journal**, **Portfolio**, **Changelog**, or **Blank**) and select **Create site**. Each one sets a theme and a menu. North Studio, Journal and Changelog also bring a collection with sample items to replace. Addresses such as `hello@example.com` are samples too; the checklist before publishing points out any that are left.
 5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
 
 Use **Menu → Sign out** in the top right to end your session. To return, sign in with your email and password. Add a passkey later under **Account → Security** if you want device sign-in.
+
+### The ring
+
+Gesso is the white primer that painters lay on a canvas in many thin coats before the first stroke. The ring beside the sign-in form is that: 112 fine lines are the coats, and the orange dot is the first stroke, which is also the full stop in the Gesso wordmark. Every site name bends the ring in its own way, so you learn to recognize your own sign-in page. Move the pointer over the ring or drag it to play with it. It closes while you type a password, and it is only told that something was typed, never what. If your device asks for reduced motion, you see a still picture.
 
 ## Work with pages
 
@@ -44,13 +48,13 @@ Choose **History** on a page to see who edited or published it. **Activity** sho
 
 ## Reuse content and style your site
 
-Use **Collections** for structured records such as articles or products. Use **Components** for reusable blocks such as a call to action. Select a source page and block, give the component a name, and save your changes. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
+Use **Collections** for structured records such as articles or products. Use **Components** for parts of a page that you need again, such as a call to action. Choose a page and one of its sections, look at the preview, give the component a name, and save your changes. Sections are named by their first heading. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
 
-To share a component across pages, assign it to the global header or footer. Check the contents before saving, since a block taken from a draft can appear on every exported page. Under **Navigation**, add labels and links, drag or use the arrows to reorder them, and choose **Nest** for a child link.
+To share a component across pages, assign it to the global header or footer. Check the contents before saving, since a section taken from a draft can appear on every exported page. Under **Navigation**, add labels and links, drag or use the arrows to reorder them, and choose **Nest** for a child link.
 
 ### Header, footer and menu
 
-Under **Navigation** you also set the header and footer that Gesso draws around every page. The header shows the site name and the menu, and can have a button, such as **Book a table**. On phones, and whenever the menu does not fit, it folds into a **Menu** button that works without JavaScript. The footer shows the site name, a line of your own and, if you like, the menu again. Both take their font and colors from the theme. The menu on the live site leaves out links to pages that are not published yet.
+Under **Navigation** you also set the header and footer that Gesso draws around every page. The header shows the site name and the menu, and can have a button, such as **Book a table**. On phones, and whenever the menu does not fit, it folds into a **Menu** button that works without JavaScript. The footer shows the site name, a line of your own and, if you like, the menu again, with its child links. Both take their font and colors from the theme. The menu on the live site leaves out links to pages that are not published yet. Gesso says below a link when its page is still a draft, or when no page has that address.
 
 A site made with an earlier version keeps its plain list of links. Choose **Use the site header** to change it, then remove any header your pages have of their own.
 
@@ -58,7 +62,7 @@ A site made with an earlier version keeps its plain list of links. Choose **Use 
 
 **Themes** sets the font, the text, paper and button colors, and the space around pages. Gesso works out the other shades, such as the color of small notes, so that they stay readable, and warns you when text and paper are too close. In the page editor, color fields offer the colors of the theme by name (**Theme accent**, **Theme muted text**). A block that uses one changes with the theme.
 
-A page with a font or colors of its own hides the theme. **Themes** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts, after saving a version of each page called *Before following the site theme*. Your live site changes when you publish the pages.
+A page with a font or colors of its own hides the theme. **Themes** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts, after saving a version of each page called *Before following the site theme*. A single text with a color of its own keeps it. Gesso names the ones that are hard to read in the theme, there and in the checklist before publishing. Your live site changes when you publish the pages.
 
 Choose **Save changes** before leaving each screen. Global components, navigation, themes and plugins go live on your published pages right away. A folder you made with `gesso publish --out` changes when you [export again](@/publish.md).
 

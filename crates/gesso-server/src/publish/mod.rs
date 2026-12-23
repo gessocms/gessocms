@@ -50,6 +50,7 @@ pub use build::publish_site;
 pub(crate) use jobs::export_and_deploy;
 pub use jobs::Rebuild;
 pub(crate) use managed::start;
+pub(crate) use media::count_deleted;
 pub use origin::parse_public_url;
 pub(crate) use origin::{configured, language, parse_language, public_url, LANG_KEY, URL_KEY};
 pub(crate) use redirects::{redirect, redirects_of, Old, MAX_ALIASES};
@@ -285,7 +286,7 @@ async fn publish(
         serde_json::from_slice(&body).map_err(|_| parse_fail())?
     };
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let (_, about) = Facts::draft(&mut tx, &target).await?;
+    let (draft, about) = Facts::draft(&mut tx, &target).await?;
     if let Some(seen) = body.revision {
         if let Err(err) = published::check_seen(&mut tx, &target, seen).await {
             drop(tx);
@@ -303,6 +304,7 @@ async fn publish(
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     let (exported, error) = jobs::update(&state).await;
+    let missing = media::missing_images(&state, &draft).await?;
     let (path, url) = address_of(&state, &about).await?;
     let slug = Some(&about.slug).filter(|slug| !is_template_slug(slug));
     Ok(Json(json!({
@@ -312,6 +314,7 @@ async fn publish(
         "publishedAt": at,
         "staticExport": exported,
         "error": error,
+        "missingImages": missing,
         "path": path,
         "url": url,
     })))

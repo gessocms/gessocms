@@ -56,6 +56,13 @@ struct Server {
 
 impl Server {
     fn start(tmp: &Path, args: &[&str]) -> Self {
+        // Another test may take the free port first.
+        (0..5)
+            .find_map(|_| Self::start_on_a_free_port(tmp, args))
+            .expect("a free port")
+    }
+
+    fn start_on_a_free_port(tmp: &Path, args: &[&str]) -> Option<Self> {
         let addr = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -72,8 +79,11 @@ impl Server {
         let mut server = Self { child, addr, log };
         let started = Instant::now();
         while server.get("/healthz").0 != 200 {
-            let ended = server.child.try_wait().unwrap();
-            assert!(ended.is_none(), "stopped: {}", server.log());
+            if server.child.try_wait().unwrap().is_some() {
+                let log = server.log();
+                assert!(log.contains("already in use"), "stopped: {log}");
+                return None;
+            }
             assert!(
                 started.elapsed() < Duration::from_secs(30),
                 "{}",
@@ -81,7 +91,7 @@ impl Server {
             );
             std::thread::sleep(Duration::from_millis(30));
         }
-        server
+        Some(server)
     }
 
     fn get(&self, path: &str) -> (u16, String) {
@@ -295,6 +305,38 @@ async fn old_database(data: &Path, tmp: &Path, last: &str) {
         .await
         .unwrap();
     pool.close().await;
+}
+
+#[tokio::test]
+async fn an_upgrade_names_the_copy_that_still_holds_plain_secrets() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let dir = data.to_str().unwrap();
+    old_database(&data, tmp.path(), "0020").await;
+    let file = gesso_db::Database::File(data.join("gesso.db"));
+    let pool = gesso_db::open::open(&file, false).await.unwrap();
+    sqlx::query(
+        "INSERT INTO webhooks (id, url, events, nonce, ciphertext, enabled, created_at, updated_at)
+         VALUES ('w', 'https://hooks.example.com/T0/plain-token-value', '[\"page.published\"]',
+                 zeroblob(12), zeroblob(32), 1, 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+
+    let server = Server::start(tmp.path(), &["--data-dir", dir]);
+    let log = server.log();
+    drop(server);
+    let backups = fs::read_dir(data.join("backups")).unwrap();
+    let copy = backups.map(|e| e.unwrap().path()).next().unwrap();
+    let bytes = fs::read(&copy).unwrap();
+    assert!(bytes.windows(17).any(|w| w == b"plain-token-value"));
+    let told = log.lines().find(|line| line.contains("plain text"));
+    assert!(told.is_some_and(|line| line.contains(copy.to_str().unwrap())));
+    // Only the start that encrypted them says so.
+    let server = Server::start(tmp.path(), &["--data-dir", dir]);
+    assert!(!server.log().contains("plain text"), "{}", server.log());
 }
 
 #[tokio::test]

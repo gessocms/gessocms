@@ -299,6 +299,11 @@ async fn apply_prepared(
             return Err(e);
         }
     }
+    let new = media_map.pending.iter().filter(|f| f.new_row().is_some());
+    let new: Vec<String> = new.map(|f| f.row.id.clone()).collect();
+    // Frees the locks of the files.
+    drop(media_map.pending);
+    crate::media::back_on_the_site(state, new.iter().map(String::as_str)).await;
 
     let warnings = warnings.finish();
     let report = Report {

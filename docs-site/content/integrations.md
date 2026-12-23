@@ -12,14 +12,18 @@ Gesso talks to the outside world in five places: a static export, a public conte
 | Id | Label | Effect |
 | --- | --- | --- |
 | `reading-time` | Reading time | Estimated minutes after the first heading. |
-| `home-link` | Home link | A Home link at the top of every published page. |
-| `table-of-contents` | Table of contents | Heading outline with in-page links. No JavaScript. |
+| `home-link` | Home link | A link to the home page between the site header and the content of every other page. |
+| `table-of-contents` | Table of contents | The headings of a page as links, under its first heading. Closed until somebody opens it, unless **Show it open** is on. Not on the home page, nor with fewer than two such headings. No JavaScript. |
 | `external-links-noopener` | External links | `rel="noopener noreferrer"` on off-site http(s) links. Optional new tab. |
 | `rss-feed` | RSS feed | Writes `/feed.xml` and links it from each document head. |
 | `llms-txt` | llms.txt | Publishes `/llms.txt` with pages and optional summaries. |
 | `json-ld-article` | JSON-LD Article | schema.org Article in the page head (not executable script). |
-| `contact-form` | Contact form | Static HTML form that posts to your HTTPS endpoint. No JavaScript. |
+| `contact-form` | Contact form | Static HTML form after the content of every page, above the footer. It posts to your HTTPS endpoint. No JavaScript. |
 | `publish-stats` | Publish stats | Writes `/analytics.json` with per-page word and heading counts. |
+
+What these write into a page takes its font, colours and margins from the theme, and its words from the language of the site. Labels that you change stay as you wrote them.
+
+The address of the contact form is printed in every page, so it must not hold a user name or password. With such an address from an older version, the form is left out until an owner corrects it.
 
 Owners install, enable, disable, and configure them (`GET /api/editor/sites/{id}/extensions` and the install / enable / config routes). Everyone else can read the catalog.
 

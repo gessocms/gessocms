@@ -122,8 +122,8 @@ async fn read(
     let shell = appearance.shell(&HashSet::new());
     let mut whole = super::page(&draft, &super::NoMedia);
     appearance.decorate(&mut whole, &globals, &shell, &super::NoMedia);
-    let extras = page_extras(&whole, &runtime);
-    let drawn = drawn(&state, &page.site_id, &page.slug, shell, &runtime).await?;
+    let (drawn, lang) = drawn(&state, &page.site_id, &page.slug, shell, &runtime).await?;
+    let extras = page_extras(&whole, &lang, &runtime);
     let mut before = regions(&globals.0, "header")?;
     let mut after = regions(&globals.1, "footer")?;
     let html = |region, html: String| {
@@ -152,14 +152,15 @@ async fn read(
     }))
 }
 
-/// The header and footer of the site around the page at `slug`, as published.
+/// The header and footer of the site around the page at `slug`, as published,
+/// and the language of the site.
 async fn drawn(
     state: &AppState,
     site_id: &str,
     slug: &str,
     shell: SiteShell,
     runtime: &ExtensionRuntime,
-) -> Result<DrawnShell, ApiError> {
+) -> Result<(DrawnShell, String), ApiError> {
     let found = gesso_db::sites::get(&state.pool, site_id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -176,7 +177,7 @@ async fn drawn(
             RenderNode::new("", RenderNodeKind::Unknown),
         ))
     };
-    Ok(draw_shell(&site, slug, runtime))
+    Ok((draw_shell(&site, slug, runtime), site.lang))
 }
 
 /// The stylesheet pages use: the site's own when it has the files, as

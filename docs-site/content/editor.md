@@ -53,6 +53,12 @@ The first page on an empty database also creates a site named Site with domain `
 
 **Make home page**, in the same two places, puts a published page at `/`. The page that was there gets the address back that it had before, or a free one if it never had another.
 
+### Trash
+
+**Move to trash** is under **More** on a page's card in **Pages**, and in the **Content** tab. If visitors can see the page, Gesso asks first, because it goes offline at once.
+
+**Trash**, at the top of **Pages**, lists the pages you moved there. **Restore** brings one back as a draft, so visitors see it again once you publish it. Only an owner can choose **Delete forever**, which also deletes the page's saved versions, comments and reviews.
+
 ## Publish
 
 Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Review the search and social previews, set the canonical URL and indexing preference, and manage redirects. Choose **Save SEO draft** before leaving. On a published page, a metadata change makes **Publish changes** available even if you leave the page content untouched.
@@ -81,13 +87,13 @@ For a future release, open **Schedule publishing** in the checklist, choose a da
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. The person who scheduled the page is told why. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
-**Publish now** updates the live snapshot and the static HTML at `/`, then tells you whether visitors see it and where. See [Publish](@/publish.md#is-it-live). The checklist also names collection lists that have nothing to show and sample addresses left from a starter. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** removes the published snapshot while keeping the draft. For the home page it first offers another page for the front of the site. Only editors and owners can publish; contributors see **Submit for review** instead. Set the public address and language, download a zip or configure deploys under **Settings**.
+**Publish now** updates the live snapshot and the static HTML at `/`, then tells you whether visitors see it and where. See [Publish](@/publish.md#is-it-live). The checklist also names collection lists that have no collection or nothing to show, texts that are hard to read on the color behind them, and sample addresses left from a starter. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** removes the published snapshot while keeping the draft. For the home page it first offers another page for the front of the site. Only editors and owners can publish; contributors see **Submit for review** instead. Set the public address and language, download a zip or configure deploys under **Settings**.
 
 ## Versions
 
 In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Select **Compare** again to close it. Each version shows its name, when it was saved, and by whom.
 
-**Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it. Restore and save also wait for pending edits, and they refuse to run while edits cannot be saved. If someone else changed the page since you loaded it, Restore shows their version first. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
+**Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it after asking. Restore and save also wait for pending edits, and they refuse to run while edits cannot be saved. If someone else changed the page since you loaded it, Restore shows their version first. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
 
 ## Design
 
@@ -185,5 +191,7 @@ To describe an image or correct its description, select it, change **Alt text** 
 For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 
 Files live under `{data_dir}/media/`. Public URLs look like `/media/<hash>.png`. The picker is loaded the first time you click Media, so it is not in the initial editor script.
+
+Deleting a file that something still uses asks first and names the places. After **Delete anyway** visitors get those pages without the image, and the publish checklist says which pages still name a deleted one. Uploading the same file again brings it back everywhere.
 
 Default upload cap is 10 MiB (`--media-max-bytes`). Viewers can list media; they cannot upload or delete.

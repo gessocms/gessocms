@@ -15,7 +15,7 @@
 .quick button { border: 0; background: transparent; color: inherit; cursor: pointer; }
 .quick button:disabled { opacity: .35; cursor: default; }
 .quick .quick-add { padding: 9px 10px; font-size: var(--text-body); font-weight: var(--medium); background: transparent; color: var(--ink); border-radius: 4px; }
-.quick-item { border-top: 1px solid var(--line); }
+.quick-item { border-top: 1px solid var(--line); scroll-margin-block: 72px 24px; }
 .quick-item:has([aria-expanded=true]) { border-color: var(--ink); }
 .quick .quick-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 0; text-align: left; border-radius: 0; }
 .quick-row span { min-width: 0; flex: 1; }

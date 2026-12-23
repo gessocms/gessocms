@@ -34,7 +34,7 @@ use serde_json::{Map, Value};
 
 pub(crate) use items::{
     collection, image_field_values, image_srcs, item, listed_collections, media_field_values,
-    reached,
+    media_values, reached,
 };
 
 /// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).
@@ -49,6 +49,12 @@ pub trait MediaSource: Send + Sync {
 
     /// The file with this id, to download.
     fn file(&self, id: &str) -> Option<FileAsset>;
+
+    /// Whether `src` names a file that was deleted from the library. Visitors
+    /// get no image then instead of a broken one.
+    fn deleted(&self, _src: &str) -> bool {
+        false
+    }
 }
 
 /// No media lookups (plain `src`, no `srcset`).
@@ -283,7 +289,7 @@ pub(crate) fn node(
             out.href = href.map(str::to_owned);
         }
         RenderNodeKind::Image => {
-            if let Some(src) = attr_str(n, "src") {
+            if let Some(src) = attr_str(n, "src").filter(|src| !media.deleted(src)) {
                 let alt = attr_str(n, "alt");
                 let mut img = media
                     .resolve(src)

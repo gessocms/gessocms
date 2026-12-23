@@ -1,12 +1,13 @@
 import { Table } from '../../ui/controls';
 import { Component } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import '../../nav';
 import { withApproval, type ChangeKind } from '../../pages/approvals';
 import { RichTextField } from '../../richtext/Lazy';
 import { slugify } from '../../slug';
 import type { GessoHost } from '../../state';
 import { can, type Permission } from '../../state/role';
+import { differs, useUnsaved } from '../../ui/unsaved';
 import {
   appendById,
   createHttpContent,
@@ -48,6 +49,8 @@ const sheetOf = (collection: Collection, item: Item): Sheet => ({
   data: item.data,
   status: item.status,
 });
+
+const itemId = (sheet: Sheet) => sheet.item?.id ?? '';
 
 function emptyData(fields: Field[]): ItemData {
   const data: ItemData = {};
@@ -358,6 +361,10 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
   const [itemsAfter, setItemsAfter] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  // The item as its form was opened. Another item in the same form starts again.
+  const opened = useRef<Sheet | null>(null);
+  if (!sheet || !opened.current || itemId(sheet) !== itemId(opened.current)) opened.current = sheet;
+  const unsaved = useUnsaved(differs(sheet, opened.current));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   /** What somebody else made of the open item, while it conflicts with the form. */
@@ -379,6 +386,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
   const [siteId, setSiteId] = useState<string | null>(null);
   const [pageEdit, setPageEdit] = useState<{ id: string; title: string; slug: string } | null>(null);
   const [trashed, setTrashed] = useState<PageRow[]>([]);
+  const [restored, setRestored] = useState('');
   const [collectionEdit, setCollectionEdit] = useState<string>('');
   const [confirmCollection, setConfirmCollection] = useState(false);
 
@@ -609,7 +617,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     const live: Promise<typeof import('../../pages/Live')> =
       import.meta.env.DEV ? import('../../pages/Live') : import(/* @vite-ignore */ url);
     live
-      .then((m) => m.leave(page.id, 'trash', siteId))
+      .then((m) => m.leave(page.id, 'trash', siteId, page.title))
       .then((go) =>
         go
           ? change(api, siteId, 'delete', 'page.trash', page.id, undefined, (via) => via.trashPage(page.id))
@@ -639,12 +647,13 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
       .then((row) => {
         setTrashed((rows) => rows.filter((p) => p.id !== page.id));
         setPages((rows) => [...rows, row].sort((a, b) => (a.slug < b.slug ? -1 : 1)));
+        setRestored(row.title);
       }, showErr)
       .finally(() => setBusy(false));
   };
 
   const purgeTrashed = (page: PageRow) => {
-    if (!api || busy) return;
+    if (!api || busy || !confirm(`Delete “${page.title}” forever, with its saved versions and comments? This cannot be undone.`)) return;
     setBusy(true);
     setErrors({});
     api
@@ -782,7 +791,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
       <div class="content-panel" role="dialog" aria-labelledby="content-sheet-title">
         <div class="content-head">
           <h2 id="content-sheet-title">{item ? 'Edit item' : 'New item'}</h2>
-          <button type="button" class="content-link" onClick={() => openSheet(null)}>
+          <button type="button" class="content-link" onClick={() => { if (unsaved.mayClose()) openSheet(null); }}>
             Back
           </button>
         </div>
@@ -861,7 +870,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    if (busy) return;
+                    if (busy || !unsaved.mayClose()) return;
                     setBusy(true);
                     api
                       .duplicateItem(item.id)
@@ -997,6 +1006,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
         )}
       </section>}
 
+      {restored && <p role="status">“{restored}” is back as a draft. Visitors see it once you publish it.</p>}
       {!collectionsOnly && trashed.length > 0 && (
         <section>
           <h2>Trash</h2>
@@ -1005,7 +1015,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
               <li key={p.id}>
                 <span>{p.title}</span>
                 <span class="content-muted">{p.slug ? `/${p.slug}` : '/'}</span>
-                {canEdit && (
+                {can('delete') && (
                   <span class="content-tools">
                     <button type="button" class="content-link" aria-label={`Restore ${p.title}`} onClick={() => restoreTrashed(p)}>
                       Restore

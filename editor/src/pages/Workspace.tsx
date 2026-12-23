@@ -40,7 +40,7 @@ function KitForm({ site, select, kit }: Props & { kit: typeof catalog[number] })
       save(name.trim() + ' installed.');
     } catch (cause) {
       errors.fail(!(cause instanceof RequestError) ? new Error('Connection interrupted. Check your changes before retrying.')
-        : cause.status === 409 ? fieldProblem('name', 'That collection already exists. Choose a different name.')
+        : cause.status === 409 && cause.code !== 'other_account' ? fieldProblem('name', 'That collection already exists. Choose a different name.')
         : cause);
     } finally { wait(false); }
   };

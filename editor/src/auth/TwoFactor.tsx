@@ -48,9 +48,9 @@ export const spaced = (secret: string) => secret.replace(/(.{4})(?=.)/g, '$1 ');
 /**
  * Turn two-step sign-in on or off. With `done` it is the only thing on the
  * sign-in page, for a role that must have it; with `back` it is a panel of the
- * account dialog.
+ * account dialog. `refused` hears that a password or code was wrong.
  */
-export function TwoFactor({ back, done }: { back?: () => void; done?: () => Promise<void> }) {
+export function TwoFactor({ back, done, refused }: { back?: () => void; done?: () => Promise<void>; refused?: () => void }) {
   const [state, setState] = useState<State>();
   const [setup, setSetup] = useState<Enrolment>();
   const [codes, setCodes] = useState<string[]>();
@@ -76,6 +76,7 @@ export function TwoFactor({ back, done }: { back?: () => void; done?: () => Prom
     try {
       await action();
     } catch (e) {
+      refused?.();
       errors.fail(e);
     } finally {
       setBusy(false);

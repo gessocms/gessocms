@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
-import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, removeLastPasskey } from './api';
+import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, OtherAccount, removeLastPasskey } from './api';
 
 interface Item { id: string; label: string; created: number }
 export interface AccountInfo {
@@ -45,11 +45,15 @@ export function Devices({ view, user, refresh, back }: Props) {
       setNotice(message);
       try { await refresh(); } catch { setError('Reopen your account to refresh this list.'); }
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'InvalidStateError') setError('This provider already has a passkey. Choose a different device or provider.');
+      if (e instanceof OtherAccount) setError(e.message);
+      else if (e instanceof DOMException && e.name === 'InvalidStateError') setError('This provider already has a passkey. Choose a different device or provider.');
       else if (e instanceof DOMException && e.name === 'NotAllowedError') setError('Passkey request canceled or timed out. Please try again.');
       else if (e instanceof Error && e.message === '429') setError('Too many attempts. Wait a moment before trying again.');
       else if (e instanceof Error && /^(400|422)$/.test(e.message) && (profile || editing !== null)) {
         errors.fail(fieldProblem('name', 'Use a name of up to 64 characters, on one line.'));
+      } else if (e instanceof Error && e.message === '401') {
+        errors.fail(editing === '' && !user.keys.length ? fieldProblem('current', 'That password is not correct.')
+          : Error(view === 'keys' ? 'That passkey could not confirm the change. Try again, or sign in again first.' : 'Sign in again to continue.'));
       } else setError('Couldn’t save the change. Check your connection and try again.');
     } finally {
       setBusy(false);
@@ -120,8 +124,9 @@ export function Devices({ view, user, refresh, back }: Props) {
               <p>Confirm your current password, then save a passkey on this device or in a password manager.</p>
               <label>Current password
                 <input type="password" required autoComplete="current-password" value={currentPassword}
-                  disabled={busy} onInput={e => setCurrentPassword(e.currentTarget.value)} />
+                  disabled={busy} onInput={e => { setCurrentPassword(e.currentTarget.value); errors.clear(); }} {...errors.at('current')} />
               </label>
+              {errors.note('current')}
             </>
           )}
           {editing === '' && user.keys.length > 0 && <p>First verify with an existing passkey. Then choose where to save the new one.</p>}

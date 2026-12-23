@@ -239,6 +239,16 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
     })
 }
 
+/// Whether visitors get pages that name this file. Reads only what is live.
+pub async fn is_live(conn: &mut SqliteConnection, media: &str) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS(SELECT 1 FROM ({DOCUMENTS}) WHERE live AND instr(body, ?) > 0)"
+    )))
+    .bind(media)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// The media ids that anything uses, saved versions included.
 pub async fn media_in_use(conn: &mut SqliteConnection) -> Result<HashSet<String>, DbError> {
     let texts: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(

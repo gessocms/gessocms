@@ -55,9 +55,12 @@ pub fn parse_public_url(raw: &str) -> Result<String, &'static str> {
     } else {
         format!("https://{raw}")
     };
-    let url = url::Url::parse(&full).map_err(|_| SHAPE)?;
-    if !matches!(url.scheme(), "https" | "http") {
-        return Err(SHAPE);
+    let mut url = url::Url::parse(&full).map_err(|_| SHAPE)?;
+    gesso_render::plain_origin(&url).ok_or(SHAPE)?;
+    // `example.com.` is the same place, but another origin for a browser.
+    if let Some(host) = url.host_str().and_then(|host| host.strip_suffix('.')) {
+        let host = host.to_owned();
+        url.set_host(Some(&host)).map_err(|_| SHAPE)?;
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err("Leave the user name and password out of the address.");
@@ -73,7 +76,7 @@ pub fn parse_public_url(raw: &str) -> Result<String, &'static str> {
     if private {
         return Err("That address only works on this computer. Enter the one visitors will use.");
     }
-    gesso_render::plain_origin(&url).ok_or(SHAPE)
+    Ok(url.origin().ascii_serialization())
 }
 
 /// A BCP 47 language tag such as `en` or `pt-BR`.
@@ -137,6 +140,7 @@ mod tests {
             ("https://www.Example.com/", "https://www.example.com"),
             ("example.com", "https://example.com"),
             ("http://shop.test:8080", "http://shop.test:8080"),
+            ("https://example.com.", "https://example.com"),
             (
                 "  https://münchen.example ",
                 "https://xn--mnchen-3ya.example",
@@ -156,8 +160,14 @@ mod tests {
             "https://example.com;script-src",
             "https://*.example.com",
             "https://a,b.example.com",
+            "https://a..test",
+            "https://.a.test",
+            "https://a.test..",
             "http://localhost:4848",
+            "https://localhost.",
+            "https://app.localhost.",
             "http://127.0.0.1",
+            "http://127.0.0.1.",
             "https://[::1]",
             "0.0.0.0",
         ] {

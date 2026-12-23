@@ -17,6 +17,8 @@
 # assets/devices.js, loaded for profile, passkey and device settings;
 # assets/password.js, loaded on demand for password access;
 # assets/twofactor.js, loaded for two-step sign-in settings and enrolment;
+# assets/ringPanel.js, the ring next to the name of the first site, and
+# assets/ring.js, which brings the ring to life once the form works;
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
 # assets/versions.js, loaded by the Versions button on first click;
@@ -72,8 +74,8 @@ declare -A ON_DEMAND=(
   # Links its own styles (1.3 KB), which used to be in the initial CSS.
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6656}"
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
-  # One review request, and the list of decided ones.
-  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-5632}"
+  # One review request with everything it would change, and the list of decided ones.
+  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6144}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
@@ -83,13 +85,17 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-12800}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
+  # Texts that are hard to read on the color behind them, for the checklist and Themes.
+  ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-2048}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
-  # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer.
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-11264}"
+  # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-12288}"
+  # The sections of a page to save for reuse, with a preview.
+  ["${DIST}/assets/components.js"]="${COMPONENTS_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
@@ -98,8 +104,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6144}"
   # The navigation of every screen, the page list with previews and live state,
-  # and page history.
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-6656}"
+  # page history, and the ways to rename a page and to the trash.
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-7168}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
   # Includes the pages chunk (see pages.js).
@@ -130,12 +136,19 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9216}"
+  # Pages in the trash: restore, delete forever, and the way there.
+  ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-5120}"
   # What a page's draft changes, block by block, for the people who review it.
   ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-6656}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
-  # Includes the code step, reset links and required two-step enrolment.
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-8192}"
+  # Includes the code step, reset links, required two-step enrolment, and the
+  # ring beside the form with its still picture (1.4 KB, see ringPanel.js).
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9728}"
+  # The still picture of a site's ring, for the sign-in page and the first site.
+  ["${DIST}/assets/ringPanel.js"]="${RING_PANEL_BUDGET_BYTES:-1792}"
+  # The ring in motion. Decoration: it never gets a bigger budget than this.
+  ["${DIST}/assets/ring.js"]="${RING_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
 )

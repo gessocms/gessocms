@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 
-/** `recover` runs on the sign-in page; `back` gets the name to sign in with. */
+/** `recover` runs on the sign-in page; `back` gets the name to sign in with, `refused` hears that the key was wrong. */
 export type AccessProps = { mode: 'settings'; back: () => void }
-  | { mode: 'recover'; resetKey: string; back: (signInAs?: string) => void };
+  | { mode: 'recover'; resetKey: string; back: (signInAs?: string) => void; refused: () => void };
 
 export function PasswordAccess(props: AccessProps) {
   const [Form, setForm] = useState<typeof import('./Password').Password | null>(null);

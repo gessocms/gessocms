@@ -193,15 +193,25 @@ pub fn media_field_values(
     wanted: fn(FieldType) -> bool,
     out: &mut Vec<String>,
 ) {
+    media_values(fields, items.iter().map(|item| &item.data), wanted, out);
+}
+
+/// [`media_field_values`] for values that are not published.
+pub(crate) fn media_values<'a>(
+    fields: &[Field],
+    each: impl Iterator<Item = &'a Map<String, Value>>,
+    wanted: fn(FieldType) -> bool,
+    out: &mut Vec<String>,
+) {
     let mut seen: BTreeSet<String> = out.iter().cloned().collect();
     let mut add = |id: &str| {
         if validate_media_id(id).is_ok() && seen.insert(id.to_owned()) {
             out.push(id.to_owned());
         }
     };
-    for item in items {
+    for data in each {
         for f in fields {
-            media_in(parts(f), &item.data, wanted, &mut add);
+            media_in(parts(f), data, wanted, &mut add);
         }
     }
 }

@@ -81,12 +81,25 @@ pub(super) async fn session_user(state: &AppState, headers: &HeaderMap) -> Optio
         .flatten()
 }
 
+/// The account a page of the editor was loaded for, sent with every write.
+const MADE_BY: &str = "x-gesso-user";
+
+/// Tabs share one sign-in. What one person typed is never saved in the name of
+/// whoever signed in afterwards in another tab.
+fn from_another_account(req: &Request, user: &SessionUser) -> bool {
+    let made_by = req.headers().get(MADE_BY);
+    !req.method().is_safe() && made_by.is_some_and(|id| id.as_bytes() != user.user_id.as_bytes())
+}
+
 async fn run(state: AppState, need: Option<Need>, mut req: Request, next: Next) -> Response {
     let Some(user) = session_user(&state, req.headers()).await else {
         return ApiError::unauthorized().into_response();
     };
     if user.needs_two_factor {
         return ApiError::two_factor_required().into_response();
+    }
+    if from_another_account(&req, &user) {
+        return ApiError::other_account().into_response();
     }
     let need = need.unwrap_or_else(|| need_for_method(req.method()));
     if !permits(user.role, need) {
@@ -106,7 +119,7 @@ pub async fn any_user(State(state): State<AppState>, req: Request, next: Next) -
 }
 
 /// Any session, also one that must set up two-step sign-in first. Only for
-/// the routes that do that.
+/// the routes that do that, and for signing out, which always works.
 pub(super) async fn enrolling(
     State(state): State<AppState>,
     mut req: Request,
@@ -115,6 +128,9 @@ pub(super) async fn enrolling(
     let Some(user) = session_user(&state, req.headers()).await else {
         return ApiError::unauthorized().into_response();
     };
+    if from_another_account(&req, &user) && !req.uri().path().ends_with("/logout") {
+        return ApiError::other_account().into_response();
+    }
     req.extensions_mut().insert(AuthUser(user));
     next.run(req).await
 }

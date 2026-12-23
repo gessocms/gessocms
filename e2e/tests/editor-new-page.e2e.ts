@@ -32,7 +32,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('.editorial-review summary:text-is("Awaiting review")').waitFor();
   await expect(screen.getByRole('button', 'Approve draft')).toBeHidden();
   await expect(browser.locator('.publish-time summary')).toBeHidden();
-  await screen.getByRole('button', 'Cancel').tap();
+  await screen.getByRole('button', 'Close').tap();
   await screen.getByRole('button', 'Dashboard').tap();
   await screen.getByRole('button', 'Calendar').tap();
   await browser.locator('.publishing-calendar h1:text-is("Publishing calendar")').waitFor();
@@ -46,7 +46,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('.publish-time input').fill('2099-06-15T14:30');
   await browser.locator('.publish-time button:text-is("Schedule")').click();
   await browser.locator('.publish-time p:has-text("Scheduled for")').waitFor();
-  await screen.getByRole('button', 'Cancel').tap();
+  await screen.getByRole('button', 'Close').tap();
   await screen.getByRole('button', 'Publish').tap();
   await browser.locator('.publish-time p:has-text("Scheduled for")').waitFor();
   await browser.locator('.publish-time summary').click();

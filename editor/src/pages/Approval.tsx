@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isRecord } from '../state/guards';
 import { Button, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
@@ -19,6 +19,19 @@ const steps: Record<string, string> = {
   changes_requested: 'requested changes',
   withdrawn: 'removed the requirement',
 };
+
+type Action = 'submit' | 'approve' | 'request_changes' | 'withdraw';
+
+/** What a decision did, for the person who made it. */
+export function decided(action: Action, next: Pick<ApprovalState, 'required' | 'submitted_by'>, publisher: boolean): string {
+  const author = next.submitted_by || 'The author';
+  if (action === 'approve') {
+    return `You approved this draft. ${publisher ? 'You can publish it now.' : 'An editor or owner can publish it now.'}`;
+  }
+  if (action === 'request_changes') return `You asked for changes. ${author} finds your note here and in the inbox.`;
+  if (action === 'submit') return 'You sent this draft for review. Somebody else can approve it now.';
+  return next.required ? 'You withdrew this draft from review.' : 'This page can be published without a review now.';
+}
 
 export type ApprovalState = {
   status: keyof typeof labels;
@@ -84,8 +97,17 @@ export function Approval({
   const [confirming, confirmRemoval] = useState(false);
   const optional = value.status === 'unenrolled' && !value.required;
   const hint = approvalHint(value);
-  async function act(action: 'submit' | 'approve' | 'request_changes' | 'withdraw') {
+  const [said, say] = useState('');
+  const answer = useRef<HTMLParagraphElement>(null);
+  // The button that was pressed is gone and the dialog is shorter, so neither shows what happened.
+  useLayoutEffect(() => {
+    if (!said) return;
+    answer.current?.focus({ preventScroll: true });
+    answer.current?.scrollIntoView({ block: 'nearest' });
+  }, [said]);
+  async function act(action: Action) {
     confirmRemoval(false);
+    say('');
     wait(true);
     errors.clear();
     try {
@@ -100,8 +122,10 @@ export function Approval({
           ? result
           : Error('Could not save the review. Check your permissions and retry.');
       }
-      update(result as ApprovalState);
+      const next = result as ApprovalState;
+      update(next);
       write('');
+      say(decided(action, next, !!publish));
     } catch (e) {
       errors.fail(e);
     } finally {
@@ -110,6 +134,11 @@ export function Approval({
   }
   return (
     <>
+      {said && (
+        <p class="review-said" ref={answer} tabIndex={-1}>
+          {said}
+        </p>
+      )}
       <details class="editorial-review" open={reviewFirst(value, !!publish)}>
         <summary>
           {value.status === 'unenrolled' && value.required ? 'Review required before publishing' : labels[value.status]}

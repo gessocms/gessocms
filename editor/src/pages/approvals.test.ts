@@ -99,6 +99,9 @@ describe('review requests', () => {
     expect(['', 'open', 'data.summary', 'theme.paper'].map(rowName)).toEqual([
       'Everything', 'Accepts responses', 'summary', 'theme.paper',
     ]);
+    expect(['botCheck', 'botCheckKey', 'responseLimit', 'allowedOrigins'].map(rowName)).toEqual([
+      'Bot check', 'Turnstile site key', 'Maximum submissions', 'Allowed origins',
+    ]);
   });
 });
 

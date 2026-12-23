@@ -130,7 +130,8 @@
 .report-stats strong { display: block; font-size: var(--text-title); }
 .workspace .catalog-filter { flex-wrap: wrap; }
 
-.ap-row > .field-error, .appearance label > .field-error { flex: 1 0 100%; margin: 0; }
+.ap-row > :is(.field-error, .ap-hint), .appearance label > .field-error { flex: 1 0 100%; margin: 0; }
+.ap-hint { color: #80500e; font-size: var(--text-caption); line-height: var(--leading-body); overflow-wrap: anywhere; }
 .analysis-tabs {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:24px}
 .analysis-tabs select {width:auto;margin-left:auto}
 .extension-view summary {cursor:pointer;margin-block:14px}

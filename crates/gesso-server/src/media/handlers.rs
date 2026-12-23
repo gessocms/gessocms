@@ -581,12 +581,35 @@ async fn upload(
         detail,
     ));
     let (row, created) = task.await.map_err(|_| ApiError::internal())??;
+    if created {
+        back_on_the_site(&state, [row.id.as_str()]).await;
+    }
     let status = if created {
         StatusCode::CREATED
     } else {
         StatusCode::OK
     };
     Ok((status, Json(Item::from(&row))).into_response())
+}
+
+/// A file that was deleted while live pages used it comes back under the same
+/// name when it is uploaded again. Those pages need it in the published folder.
+pub(crate) async fn back_on_the_site<'a>(state: &AppState, new: impl IntoIterator<Item = &'a str>) {
+    let live = async {
+        let mut conn = state.pool.acquire().await?;
+        for id in new {
+            if usage::is_live(&mut conn, id).await? {
+                return Ok(true);
+            }
+        }
+        Ok::<_, gesso_db::DbError>(false)
+    };
+    // The upload itself is done, and the next publish makes up for this.
+    match live.await {
+        Ok(true) => drop(crate::publish::export_and_deploy(state).await),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(error = %e, "could not check where an uploaded file is used"),
+    }
 }
 
 /// Image files written for an import, with the per-hash lock still held when
@@ -1071,7 +1094,10 @@ async fn remove(
             .ok_or(ApiError::not_found())?;
         let used = usage::find(&mut tx, Target::Media(&id)).await?;
         if !used.is_empty() && !force {
-            let message = format!("This file is still used in {}.", used.summary());
+            let mut message = format!("This file is still used in {}.", used.summary());
+            if !used.live_sites().is_empty() {
+                message.push_str(" Visitors will no longer see it there.");
+            }
             return Ok(Fail::in_use(message, &used).into_response());
         }
         // Taking a file away from the live site is a live change.

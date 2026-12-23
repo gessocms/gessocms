@@ -83,9 +83,10 @@ pub fn render_page_with(
     let mut intern = CssIntern::default();
     intern_tree(tree, &mut intern, 0)?;
     let css = intern.emit(opts.include_reset);
-    let headings = ext::collect_headings(tree, ext);
+    let own = ext::own_content(tree);
+    let headings = ext::outline(&page.slug, own, ext);
     let words = if ext.is_enabled("reading-time") {
-        ext::count_words(tree)
+        ext::count_words(own)
     } else {
         0
     };
@@ -200,13 +201,18 @@ fn write_document(
     nl(out, opts);
     out.push_str("<body>");
     let mut first_image = true;
-    let mut reading_time_done = false;
+    // Nothing goes under the headings of the blocks around the page.
+    let mut reading_time_done = true;
     let depth = usize::from(opts.pretty);
     if opts.pretty {
         out.push('\n');
     }
-    ext::write_body_start(out, ext, opts, headings);
-    let slug = (page.id != shell::NOT_FOUND).then_some(page.slug.as_str());
+    let slug = shell::has_address(page).then_some(page.slug.as_str());
+    let whole = !shell::has(tree, RenderNodeKind::Content);
+    if whole {
+        ext::write_start(out, slug, ext, opts);
+        reading_time_done = slug.is_none();
+    }
     write_node(
         out,
         site,
@@ -222,10 +228,9 @@ fn write_document(
         words,
         &mut reading_time_done,
     )?;
-    if !reading_time_done {
-        ext::write_reading_time(out, ext, opts, words, &mut reading_time_done);
+    if whole {
+        ext::write_end(out, &site.lang, ext, opts, words, &mut reading_time_done);
     }
-    ext::write_body_end(out, ext, opts);
     if opts.pretty {
         out.push('\n');
     }
@@ -275,7 +280,7 @@ fn write_head(
         .as_deref()
         .and_then(|url| metadata_url(url, &site.base_url))
         .or_else(|| page_url(&site.base_url, &page.slug))
-        .filter(|_| page.id != shell::NOT_FOUND);
+        .filter(|_| shell::has_address(page));
     if let Some(canonical) = canonical.as_deref() {
         out.push_str(indent);
         out.push_str("<link rel=\"canonical\" href=\"");
@@ -334,13 +339,20 @@ fn write_head(
     write_webfont(out, site, indent, uses_webfont(site, tree));
     ext::write_head_extras(out, site, page, ext, opts);
     let has = |kind| shell::has(tree, kind);
+    let mut ext_css = ext::stylesheet(ext);
+    if has(RenderNodeKind::Slot) {
+        ext_css.extend(shell::FORM_CSS.lines());
+    }
     let shell_css = shell::stylesheet(
         site,
         site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
         site.shell.footer.is_some() && has(RenderNodeKind::SiteFooter),
-        css,
+        if ext_css.contains(theme::TOKEN) {
+            &ext_css
+        } else {
+            css
+        },
     );
-    let ext_css = ext::stylesheet(ext);
     let used = Styles::of(tree);
     let embed_css = if used.embeds { EMBED_CSS } else { "" };
     let rich_css = if used.rich {
@@ -409,6 +421,7 @@ fn uses_webfont(site: &RenderSite, tree: &RenderNode) -> bool {
                 | RenderNodeKind::Link
                 | RenderNodeKind::SiteHeader
                 | RenderNodeKind::SiteFooter
+                | RenderNodeKind::Slot
         );
         (here && words) || node.children.iter().any(|c| walk(c, here, family))
     }
@@ -511,6 +524,33 @@ fn write_node(
             shell::write_footer(out, site, slug, ext);
             return Ok(());
         }
+        RenderNodeKind::Slot => {
+            out.push_str(shell::SLOT);
+            return Ok(());
+        }
+        RenderNodeKind::Content => {
+            ext::write_start(out, slug, ext, opts);
+            *reading_time_done = slug.is_none();
+            for child in &node.children {
+                write_node(
+                    out,
+                    site,
+                    slug,
+                    child,
+                    intern,
+                    opts,
+                    depth,
+                    level,
+                    first_image,
+                    ext,
+                    headings,
+                    words,
+                    reading_time_done,
+                )?;
+            }
+            ext::write_end(out, &site.lang, ext, opts, words, reading_time_done);
+            return Ok(());
+        }
         _ => {}
     }
 
@@ -581,7 +621,15 @@ fn write_node(
     out.push_str(tag);
     out.push('>');
     if node.kind == RenderNodeKind::Heading {
-        ext::write_reading_time(out, ext, opts, words, reading_time_done);
+        ext::write_under_heading(
+            out,
+            &site.lang,
+            ext,
+            opts,
+            words,
+            headings,
+            reading_time_done,
+        );
     }
     Ok(())
 }
@@ -847,23 +895,29 @@ impl FieldValue {
 pub struct PageExtras {
     pub css: String,
     pub start: String,
-    /// Placed after the first heading, or before `end` when there is none.
+    /// Placed after the first heading. Empty when there is none.
     pub after_heading: String,
     pub end: String,
 }
 
 #[must_use]
-pub fn page_extras(page: &RenderPage, ext: &ExtensionRuntime) -> PageExtras {
+pub fn page_extras(page: &RenderPage, lang: &str, ext: &ExtensionRuntime) -> PageExtras {
     let opts = RenderOptions::default();
     let mut out = PageExtras {
         css: ext::stylesheet(ext),
         ..PageExtras::default()
     };
-    let headings = ext::collect_headings(&page.tree, ext);
-    ext::write_body_start(&mut out.start, ext, &opts, &headings);
-    let words = ext::count_words(&page.tree);
-    ext::write_reading_time(&mut out.after_heading, ext, &opts, words, &mut false);
-    ext::write_body_end(&mut out.end, ext, &opts);
+    let own = ext::own_content(&page.tree);
+    let headings = ext::outline(&page.slug, own, ext);
+    ext::write_start(&mut out.start, Some(&page.slug), ext, &opts);
+    let words = ext::count_words(own);
+    let mut done = !shell::has(own, RenderNodeKind::Heading);
+    if !done {
+        let below = &mut out.after_heading;
+        ext::write_under_heading(below, lang, ext, &opts, words, &headings, &mut done);
+    }
+    done = !out.after_heading.is_empty();
+    ext::write_end(&mut out.end, lang, ext, &opts, words, &mut done);
     out
 }
 
@@ -940,6 +994,8 @@ fn semantic_tag(node: &RenderNode, has_href: bool) -> &'static str {
         RenderNodeKind::Container
         | RenderNodeKind::Unknown
         | RenderNodeKind::CollectionList
+        | RenderNodeKind::Content
+        | RenderNodeKind::Slot
         | RenderNodeKind::Embed => "div",
         RenderNodeKind::SiteHeader => "header",
         RenderNodeKind::SiteFooter => "footer",

@@ -155,7 +155,6 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
                 min={1}
                 max={1000}
                 data-doc-input
-                aria-label="Number of items"
                 placeholder="All items"
                 value={node.binding.list?.limit ?? ''}
                 disabled={!canEdit}

@@ -74,6 +74,37 @@ impl Field {
         }
         Ok(())
     }
+
+    /// `value` as it is stored.
+    fn answer(&self, value: &str) -> Result<String, Problem> {
+        if value.chars().count() > self.kind.limit() {
+            return Err(Problem::TooLong);
+        }
+        let checked = matches!(
+            value.to_ascii_lowercase().as_str(),
+            "yes" | "on" | "true" | "1"
+        );
+        let value = match self.kind {
+            Kind::Checkbox if checked => "yes",
+            Kind::Checkbox => "",
+            _ => value,
+        };
+        if value.is_empty() {
+            return if self.required {
+                Err(Problem::Required)
+            } else {
+                Ok(String::new())
+            };
+        }
+        match self.kind {
+            Kind::Email if !valid_email(value) => Err(Problem::Email),
+            Kind::Url if !valid_url(value) => Err(Problem::Url),
+            Kind::Tel if !valid_tel(value) => Err(Problem::Tel),
+            Kind::Number if !valid_number(value) => Err(Problem::Number),
+            Kind::Select if !self.options.iter().any(|o| o.trim() == value) => Err(Problem::Choice),
+            _ => Ok(value.to_owned()),
+        }
+    }
 }
 
 pub fn valid_email(value: &str) -> bool {
@@ -110,62 +141,42 @@ pub fn valid_number(value: &str) -> bool {
     value.parse::<f64>().is_ok_and(|n| n.is_finite())
 }
 
+/// What is wrong with one answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Problem {
+    Required,
+    TooLong,
+    Email,
+    Url,
+    Tel,
+    Number,
+    Choice,
+}
+
+/// By the position of the field in the form.
+pub type Problems = BTreeMap<usize, Problem>;
+
+/// The answers in the order of the fields, or everything that is wrong with
+/// them. No problem in particular means there are answers to other fields.
 pub fn validate_answers(
     fields: &[Field],
     values: &BTreeMap<String, String>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Problems> {
     let mut answers = Vec::with_capacity(fields.len());
+    let mut problems = Problems::new();
     let mut matched = 0;
     for (index, field) in fields.iter().enumerate() {
         let value = values.get(&format!("field{index}"));
         matched += usize::from(value.is_some());
-        let value = value.map_or("", |value| value.trim());
-        if value.chars().count() > field.kind.limit() {
-            return Err(format!("{} is too long.", field.label));
+        match field.answer(value.map_or("", |value| value.trim())) {
+            Ok(answer) => answers.push(answer),
+            Err(problem) => {
+                problems.insert(index, problem);
+            }
         }
-        if field.required && value.is_empty() {
-            return Err(format!("{} is required.", field.label));
-        }
-        if value.is_empty() {
-            answers.push(String::new());
-            continue;
-        }
-        match field.kind {
-            Kind::Email if !valid_email(value) => {
-                return Err(format!("Enter a valid email address for {}.", field.label));
-            }
-            Kind::Url if !valid_url(value) => {
-                return Err(format!("Enter a valid URL for {}.", field.label));
-            }
-            Kind::Tel if !valid_tel(value) => {
-                return Err(format!("Enter a valid phone number for {}.", field.label));
-            }
-            Kind::Number if !valid_number(value) => {
-                return Err(format!("Enter a valid number for {}.", field.label));
-            }
-            Kind::Select => {
-                let allowed = field.options.iter().any(|option| option.trim() == value);
-                if !allowed {
-                    return Err(format!("Choose a listed option for {}.", field.label));
-                }
-            }
-            Kind::Checkbox => {
-                let checked = matches!(
-                    value.to_ascii_lowercase().as_str(),
-                    "yes" | "on" | "true" | "1"
-                );
-                if field.required && !checked {
-                    return Err(format!("{} is required.", field.label));
-                }
-                answers.push(if checked { "yes".into() } else { String::new() });
-                continue;
-            }
-            _ => {}
-        }
-        answers.push(value.to_owned());
     }
-    if matched != values.len() {
-        return Err("The submission included an unknown field.".into());
+    if matched != values.len() || !problems.is_empty() {
+        return Err(problems);
     }
     Ok(answers)
 }
@@ -192,7 +203,7 @@ mod tests {
             ["person@example.org"]
         );
         values.insert("extra".into(), "unexpected".into());
-        assert!(validate_answers(&fields, &values).is_err());
+        assert_eq!(validate_answers(&fields, &values), Err(Problems::new()));
     }
 
     #[test]
@@ -242,7 +253,25 @@ mod tests {
         );
         values.insert("field4".into(), "nope".into());
         assert!(validate_answers(&fields, &values).is_err());
+        for (index, wrong) in ["", "", "ftp://a.test", "12,5"].into_iter().enumerate() {
+            values.insert(format!("field{index}"), wrong.into());
+        }
+        let problems = validate_answers(&fields, &values).unwrap_err();
+        assert_eq!(
+            problems.into_iter().collect::<Vec<_>>(),
+            [
+                (0, Problem::Required),
+                (1, Problem::Required),
+                (2, Problem::Url),
+                (3, Problem::Number),
+                (4, Problem::Tel),
+            ]
+        );
+        for (index, right) in ["Red", "yes", "https://a.test", "12.5"].iter().enumerate() {
+            values.insert(format!("field{index}"), (*right).into());
+        }
         values.insert("field4".into(), "+1 (555) 010-1234".into());
+        assert_eq!(validate_answers(&fields, &values).unwrap()[3], "12.5");
         values.insert("field2".into(), "javascript:alert(1)".into());
         assert!(validate_answers(&fields, &values).is_err());
     }
