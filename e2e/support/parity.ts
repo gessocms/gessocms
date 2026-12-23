@@ -29,7 +29,8 @@ const TOLERANCE_PX = 1;
 
 /**
  * Every published element under `root`, in document order. Elements the canvas adds take no part
- * in layout (`display: contents`) or are marked, and are left out.
+ * in layout (`display: contents`) or are marked, and are left out. So are the landmark of the
+ * content and the link that skips to it: the canvas is no page of its own.
  */
 function drawn(surface: Surface, root: string): Promise<Drawn[]> {
   return surface.evaluate(async (selector) => {
@@ -50,7 +51,7 @@ function drawn(surface: Surface, root: string): Promise<Drawn[]> {
     const out = [];
     for (const el of document.querySelectorAll(selector + ' *')) {
       const style = getComputedStyle(el);
-      if (style.display === 'contents' || el.closest('script, style, [data-card], iframe, source')) continue;
+      if (style.display === 'contents' || el.matches('main#site-content, .site-skip') || el.closest('script, style, [data-card], iframe, source')) continue;
       const r = el.getBoundingClientRect();
       const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? '');
       // Published markup may be indented. Space between blocks is not text.
