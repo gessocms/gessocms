@@ -21,6 +21,9 @@ mod stage;
 mod tests;
 mod words;
 
+#[cfg(test)]
+pub(crate) use rules::changing;
+
 use crate::config::Config;
 use crate::http::RateLimiter;
 use crate::startup::{self, Problem};

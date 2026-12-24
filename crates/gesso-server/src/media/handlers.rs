@@ -160,7 +160,7 @@ async fn describe(
     if !store::is_hash(&id) {
         return Err(ApiError::not_found().into());
     }
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let before = gesso_db::media::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -581,7 +581,7 @@ async fn remove(
             .lock_timeout(&id, super::HASH_LOCK_WAIT)
             .await
             .map_err(|_| ApiError::busy())?;
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let mut tx = person.begin(&state.pool).await?;
         let row = gesso_db::media::get_in(&mut tx, &id)
             .await?
             .ok_or(ApiError::not_found())?;

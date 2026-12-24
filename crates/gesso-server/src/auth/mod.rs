@@ -7,6 +7,7 @@
 //! - `session`: token generation, hashing and the cookie.
 //! - `arrival`: the cookies of a new session, and the notice of a new browser.
 //! - `guard`: 401/403 middleware.
+//! - `still_in`: the same question again, once the body is there.
 //! - `setup`: who may create the first owner.
 //! - `oidc`: sign-in with an identity provider.
 //! - `reset`: `gesso reset-owner`.
@@ -24,6 +25,7 @@ mod places;
 mod reset;
 mod session;
 mod setup;
+mod still_in;
 mod totp;
 mod webauthn;
 

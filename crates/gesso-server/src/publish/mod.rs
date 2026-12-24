@@ -391,7 +391,7 @@ async fn publish(
     if body.with.len() > MAX_WITH {
         return Err(too_many());
     }
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let (draft, about) = Facts::draft(&mut tx, &target).await?;
     if let Some(seen) = body.revision {
         if let Err(err) = published::check_seen(&mut tx, &target, seen).await {
@@ -579,7 +579,7 @@ async fn unpublish(
     Subject(target): Subject,
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     if gesso_db::approvals::guards_live(&mut tx, &target).await? {
         let action = target.event("unpublish");
         bypass.admit(&mut tx, &user, &target.id, &action).await?;
@@ -697,7 +697,7 @@ async fn make_home(
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
     let id = &target.id;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     if gesso_db::pages::get_in(&mut tx, id).await?.is_none() {
         return Err(ApiError::not_found().into());
     }

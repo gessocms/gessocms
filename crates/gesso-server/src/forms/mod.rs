@@ -22,6 +22,7 @@ use axum::routing::{delete, get, post};
 use axum::{Extension, Form, Json, Router};
 use fields::{validate_answers, Field, Problems, MAX_FIELDS};
 use gesso_core::{content::new_id, roles::Permission};
+use gesso_db::sessions::Asked;
 use gesso_db::{audit, DbError};
 use page::Frame;
 use protect::{
@@ -293,7 +294,7 @@ async fn create(
         body.settings.unwrap_or_default(),
         &Secrets::form(state.secret.as_ref(), &id),
     )?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -344,7 +345,7 @@ async fn update(
     if body.settings.is_some() {
         user.require(Permission::ManageSettings)?;
     }
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let row: Option<(bool, String)> =
         sqlx::query_as("SELECT active, settings FROM forms WHERE id = ? AND site_id = ?")
             .bind(&form)
@@ -396,8 +397,8 @@ async fn log(
 }
 
 /// Erase on disk as well: a freed page otherwise keeps its old text.
-async fn begin_erase(state: &AppState) -> Result<gesso_db::Tx, DbError> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+async fn begin_erase(state: &AppState, asked: Asked<'_>) -> Result<gesso_db::Tx, DbError> {
+    let mut tx = asked.begin(&state.pool).await?;
     sqlx::query("PRAGMA secure_delete = ON")
         .execute(&mut *tx)
         .await?;
@@ -428,7 +429,7 @@ async fn remove(
     Path((site, form)): Path<(String, String)>,
 ) -> Res<StatusCode> {
     user.require(Permission::ManageSettings)?;
-    let mut tx = begin_erase(&state).await?;
+    let mut tx = begin_erase(&state, Asked::By(&user.0)).await?;
     let before = shown(&mut tx, &site, &form)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -531,7 +532,7 @@ async fn erase(
     (site, form): (&str, &str),
     which: &Erase,
 ) -> Res<u64> {
-    let mut tx = begin_erase(state).await?;
+    let mut tx = begin_erase(state, Asked::By(&user.0)).await?;
     require_form(&mut tx, site, form).await?;
     let query = match which {
         Erase::All => sqlx::query("DELETE FROM form_submissions WHERE form_id = ?").bind(form),
@@ -597,7 +598,7 @@ async fn sweep(state: &AppState, now: i64) -> Result<bool, DbError> {
     for (form, days) in forms {
         let cutoff = now - days.saturating_mul(DAY_MS);
         loop {
-            let mut tx = begin_erase(state).await?;
+            let mut tx = begin_erase(state, Asked::Here).await?;
             let gone = sqlx::query(
                 "DELETE FROM form_submissions WHERE id IN (
                     SELECT id FROM form_submissions WHERE form_id = ? AND created_at < ? LIMIT ?)",

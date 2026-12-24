@@ -393,7 +393,16 @@ async fn end(
     let me = user.0.user_id.as_str();
     let own = (!user.can(Permission::ManageTeam)).then_some(me);
     let ip = ip.to_string();
-    match connections::end(&state.pool, &id, own, Some(me), Some(&ip)).await? {
+    match connections::end(
+        &state.pool,
+        Asked::By(&user.0),
+        &id,
+        own,
+        Some(me),
+        Some(&ip),
+    )
+    .await?
+    {
         true => Ok(StatusCode::NO_CONTENT),
         false => Err(ApiError::not_found().into()),
     }
@@ -440,7 +449,7 @@ async fn set_limits(
         "{} a minute, {} a day, {} KB",
         limits.per_minute, limits.per_day, limits.kilobytes
     );
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     connections::set_limits_in(&mut tx, &limits).await?;
     audit::record(
         &mut *tx,

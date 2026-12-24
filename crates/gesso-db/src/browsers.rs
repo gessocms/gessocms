@@ -1,6 +1,7 @@
 //! Browsers an account signed in with, so that a new one is noticed.
 
 use crate::connections::Apps;
+use crate::sessions::Asked;
 use crate::{begin_immediate, DbError};
 use sqlx::SqlitePool;
 
@@ -130,14 +131,15 @@ pub async fn strangers(
 /// there is nothing to answer.
 pub async fn answer(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     session: &[u8],
     browser: &str,
     mine: bool,
     apps: Apps<'_>,
 ) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
-    let asked: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+    let mut tx = asked.begin(pool).await?;
+    let open: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT b.id {STRANGERS} AND b.id = ?3"
     )))
     .bind(user)
@@ -145,7 +147,7 @@ pub async fn answer(
     .bind(browser)
     .fetch_optional(&mut *tx)
     .await?;
-    if asked.is_none() {
+    if open.is_none() {
         return Ok(false);
     }
     let then: &[&'static str] = if mine {
@@ -225,26 +227,36 @@ mod tests {
         let seen = strangers(&pool, "u", &[1; 32]).await.unwrap();
         assert_eq!(seen.len(), 1);
         let id = &seen[0].id;
-        assert!(!answer(&pool, "u", &[2; 32], id, true, Apps::Stay)
-            .await
-            .unwrap());
-        assert!(!answer(&pool, "v", &[1; 32], id, true, Apps::Stay)
-            .await
-            .unwrap());
+        assert!(
+            !answer(&pool, Asked::Here, "u", &[2; 32], id, true, Apps::Stay)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !answer(&pool, Asked::Here, "v", &[1; 32], id, true, Apps::Stay)
+                .await
+                .unwrap()
+        );
         // Not even with a second sign-in, or from a browser that came later.
         sign_in(&pool, 3, 2, 30).await;
         sign_in(&pool, 4, 3, 40).await;
-        assert!(!answer(&pool, "u", &[3; 32], id, false, Apps::Stay)
-            .await
-            .unwrap());
-        assert!(!answer(&pool, "u", &[4; 32], id, false, Apps::Stay)
-            .await
-            .unwrap());
+        assert!(
+            !answer(&pool, Asked::Here, "u", &[3; 32], id, false, Apps::Stay)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !answer(&pool, Asked::Here, "u", &[4; 32], id, false, Apps::Stay)
+                .await
+                .unwrap()
+        );
         // The known browser still can, also when it signs in again.
         sign_in(&pool, 5, 1, 50).await;
-        assert!(answer(&pool, "u", &[5; 32], id, false, Apps::Stay)
-            .await
-            .unwrap());
+        assert!(
+            answer(&pool, Asked::Here, "u", &[5; 32], id, false, Apps::Stay)
+                .await
+                .unwrap()
+        );
         for (session, stays) in [(1, true), (2, false), (3, false), (4, true)] {
             let there = sessions::lookup(&pool, &[session; 32], 60).await.unwrap();
             assert_eq!(there.is_some(), stays, "{session}");
@@ -259,13 +271,17 @@ mod tests {
         sign_in(&pool, 1, 1, 10).await;
         sign_in(&pool, 2, 2, 20).await;
         let id = strangers(&pool, "u", &[1; 32]).await.unwrap()[0].id.clone();
-        assert!(answer(&pool, "u", &[1; 32], &id, true, Apps::Stay)
-            .await
-            .unwrap());
+        assert!(
+            answer(&pool, Asked::Here, "u", &[1; 32], &id, true, Apps::Stay)
+                .await
+                .unwrap()
+        );
         assert!(strangers(&pool, "u", &[1; 32]).await.unwrap().is_empty());
-        assert!(!answer(&pool, "u", &[1; 32], &id, false, Apps::Stay)
-            .await
-            .unwrap());
+        assert!(
+            !answer(&pool, Asked::Here, "u", &[1; 32], &id, false, Apps::Stay)
+                .await
+                .unwrap()
+        );
         assert!(sessions::lookup(&pool, &[2; 32], 60)
             .await
             .unwrap()

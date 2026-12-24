@@ -242,7 +242,7 @@ async fn create_collection(
 ) -> Res<(StatusCode, Json<CollectionOut>)> {
     user.require(Permission::ManageSchema)?;
     require_site(&state.pool, &site_id).await?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let slug = match body.slug {
         Some(slug) => slug,
         None => address::slug_or(&body.name, "collection"),
@@ -424,7 +424,7 @@ async fn patch_collection(
 ) -> Res<Json<CollectionOut>> {
     user.require(Permission::ManageSchema)?;
     check_id(&id)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let before = collections::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -533,7 +533,7 @@ async fn order_collections(
 ) -> Res<StatusCode> {
     user.require(Permission::ManageSchema)?;
     require_site(&state.pool, &site_id).await?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     collections::order_in(&mut tx, &site_id, &body.ids).await?;
     tx.commit().await.map_err(DbError::from)?;
     record(&state, "collection.order", &user, ip, &site_id, "").await;
@@ -564,7 +564,7 @@ async fn duplicate_collection(
 ) -> Res<(StatusCode, Json<CollectionOut>)> {
     user.require(Permission::ManageSchema)?;
     check_id(&id)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let source = collections::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -620,7 +620,7 @@ async fn delete_collection(
 ) -> Res<StatusCode> {
     user.require(Permission::ManageSchema)?;
     let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let collection = collections::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -698,7 +698,7 @@ async fn create_field(
 ) -> Res<(StatusCode, Json<FieldOut>)> {
     user.require(Permission::ManageSchema)?;
     require_collection(&state.pool, &id).await?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let listed = collections::list_fields_on(&mut tx, &id).await?;
     let key = match body.key {
         Some(key) => key,
@@ -784,7 +784,7 @@ async fn patch_field(
 ) -> Res<Json<FieldOut>> {
     user.require(Permission::ManageSchema)?;
     check_id(&id)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let before = collections::get_field_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -865,7 +865,7 @@ async fn order_fields(
 ) -> Res<Json<CollectionOut>> {
     user.require(Permission::ManageSchema)?;
     let collection = require_collection(&state.pool, &id).await?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let shown = live::Shown::of(&mut tx, &id).await?;
     collections::order_fields_in(&mut tx, &id, &body.ids).await?;
     let by = (&user, &bypass);
@@ -890,7 +890,7 @@ async fn delete_field(
     user.require(Permission::ManageSchema)?;
     check_id(&id)?;
     let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let field = collections::get_field_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -973,7 +973,7 @@ async fn create_template(
 ) -> Res<(StatusCode, Json<EditorPage>)> {
     user.require(Permission::ManageSchema)?;
     check_id(&id)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let collection = collections::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;

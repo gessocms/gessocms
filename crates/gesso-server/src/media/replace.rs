@@ -6,6 +6,7 @@ use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use gesso_core::content::Node;
+use gesso_db::sessions::Asked;
 use gesso_db::{audit, items, media, pages, revisions::Author, usage, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -87,7 +88,7 @@ pub(super) async fn replace(
         urls.insert(path(&source, source_kind, Some(width)), target);
     }
 
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = Asked::By(&user).begin(&state.pool).await?;
     let used = usage::find(&mut tx, usage::Target::Media(&id)).await?;
     let mut candidates: Vec<String> = used
         .pages()

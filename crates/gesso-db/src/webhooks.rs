@@ -367,11 +367,12 @@ pub async fn update(
 
 pub async fn delete(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     id: &str,
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<(), DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     audit::record(&mut *tx, "webhook.delete", actor, Some(id), ip, None).await?;
     let res = sqlx::query!("DELETE FROM webhooks WHERE id = ?", id)
         .execute(&mut *tx)
@@ -596,6 +597,7 @@ pub async fn delivery(
 /// body is gone, [`DbError::Conflict`] while the original still waits.
 pub async fn redeliver(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     webhook_id: &str,
     id: &str,
     actor: &str,
@@ -609,7 +611,7 @@ pub async fn redeliver(
     }
     let payload = original.payload.as_deref().ok_or(DbError::NotFound)?;
     let fresh = new_id();
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     enqueue(
         &mut tx,
         NewDelivery {
@@ -723,7 +725,9 @@ mod tests {
         assert_eq!(logs[0].response_code, Some(200));
         assert_eq!(logs[0].status, "success");
         assert_eq!(logs[0].attempts, 1);
-        delete(&pool, &hook.id, None, None).await.unwrap();
+        delete(&pool, Asked::Here, &hook.id, None, None)
+            .await
+            .unwrap();
         assert!(get(&pool, &hook.id).await.unwrap().is_none());
         assert!(list_deliveries(&pool, &hook.id).await.unwrap().is_empty());
     }
@@ -769,19 +773,21 @@ mod tests {
         hook(&pool, "h").await;
         queue(&pool, "h", "d", "page.published", r#"{"id":"d"}"#).await;
         assert!(matches!(
-            redeliver(&pool, "h", "d", "u", None).await,
+            redeliver(&pool, Asked::Here, "h", "d", "u", None).await,
             Err(DbError::Conflict)
         ));
         let taken = claim(&pool, &[], 100, 60).await.unwrap().unwrap();
         finish(&pool, &taken, Outcome::GaveUp, None, Some("down"))
             .await
             .unwrap();
-        let again = redeliver(&pool, "h", "d", "u", None).await.unwrap();
+        let again = redeliver(&pool, Asked::Here, "h", "d", "u", None)
+            .await
+            .unwrap();
         assert_eq!(again.payload.as_deref(), Some(r#"{"id":"d"}"#));
         assert_eq!(again.redelivery_of.as_deref(), Some("d"));
         assert_eq!(again.status, "pending");
         assert!(matches!(
-            redeliver(&pool, "other", "d", "u", None).await,
+            redeliver(&pool, Asked::Here, "other", "d", "u", None).await,
             Err(DbError::NotFound)
         ));
 

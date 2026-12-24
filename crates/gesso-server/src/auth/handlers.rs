@@ -594,6 +594,7 @@ async fn logout_others(
     let token = session::token_from_headers(&headers).ok_or_else(ApiError::unauthorized)?;
     sessions::revoke_others(
         &state.pool,
+        Asked::By(&user),
         &user.user_id,
         &session::hash_token(token),
         apps(body.end_connections, &ip.to_string()),
@@ -1000,11 +1001,14 @@ async fn cancel_invite(
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
-    let role = gesso_db::dashboard::cancel_invite(&state.pool, &id)
+    let ip = ip.to_string();
+    let by = Audit {
+        actor: Some(&user.user_id),
+        ip: Some(&ip),
+    };
+    gesso_db::dashboard::cancel_invite(&state.pool, Asked::By(&user), &id, by)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let (actor, detail) = (Some(user.user_id.as_str()), Some(role.as_str()));
-    audit_event(&state, "invite_revoked", actor, ip, detail).await;
     Ok(Json(json!({"ok":true})))
 }
 
@@ -1105,11 +1109,11 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
     let connected = gesso_db::sso::connected(&state.pool).await?;
     let addressed = gesso_db::sso::with_address(&state.pool).await?;
     let ties = gesso_db::sso::ties(&state.pool).await?;
+    let resets = gesso_db::passwords::open_resets(&state.pool, now()).await?;
     let list = all
         .iter()
         .map(|user| {
             let mut out = user_json(user);
-    let resets = gesso_db::passwords::open_resets(&state.pool, now()).await?;
             out["ties"] = json!(sso::ties_json(&ties, &user.id));
             if let Some(m) = methods.iter().find(|m| m.user_id == user.id) {
                 out["email"] = json!(m.email);
@@ -1120,10 +1124,6 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
             out["sso"] = json!(by_group.is_some());
             out["byGroup"] = json!(by_group.is_some_and(|(_, by_group)| *by_group));
             out["hasAddress"] = json!(addressed.contains(&user.id));
-            out
-        })
-        .collect::<Vec<_>>();
-    Ok(Json(json!({ "users": list })))
             // A link that opens this account, whoever has it.
             out["reset"] = match resets.iter().find(|reset| reset.user_id == user.id) {
                 Some(reset) => json!({
@@ -1133,6 +1133,10 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
                 }),
                 None => Value::Null,
             };
+            out
+        })
+        .collect::<Vec<_>>();
+    Ok(Json(json!({ "users": list })))
 }
 
 #[derive(Deserialize)]

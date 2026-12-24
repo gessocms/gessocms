@@ -22,7 +22,7 @@ pub(super) async fn logout_everywhere(
     let body = Others::read(&body)?;
     let from = ip.to_string();
     let apps = apps(body.end_connections, &from);
-    sessions::revoke_all_for_user(&state.pool, &user.user_id, apps).await?;
+    sessions::revoke_all_for_user(&state.pool, Asked::By(&user), &user.user_id, apps).await?;
     audit_event(&state, "logout_everywhere", Some(&user.user_id), ip, None).await;
     let mut res = Json(json!({ "ok": true })).into_response();
     if let Ok(gone) = HeaderValue::from_str(&session::clear_cookie()) {
@@ -43,17 +43,7 @@ pub(super) async fn end_for_member(
         .await?
         .ok_or_else(ApiError::not_found)?;
     let ip = ip.to_string();
-    let apps = Apps::EndBy(&me.user_id, Some(&ip));
-    let ended = sessions::revoke_all_for_user(&state.pool, &user.id, apps).await?;
-    audit::record(
-        &mut *gesso_db::turn(&state.pool).await?,
-        "session_ended_by_owner",
-        Some(&me.user_id),
-        Some(&user.id),
-        Some(&ip),
-        None,
-    )
-    .await?;
+    let ended = sessions::end_for_member(&state.pool, &me, &user.id, Some(&ip)).await?;
     Ok(Json(json!({ "ended": ended })))
 }
 
@@ -165,6 +155,7 @@ pub(super) async fn answer(
     let from = ip.to_string();
     let answered = browsers::answer(
         &state.pool,
+        Asked::By(&user),
         &user.user_id,
         &session,
         &body.id,

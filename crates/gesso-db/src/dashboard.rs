@@ -1,6 +1,8 @@
 //! Dashboard reads only summaries. Draft trees are loaded separately on demand.
-use crate::audit::SITTING_MS;
+use crate::audit::{self, SITTING_MS};
+use crate::sessions::Asked;
 use crate::targets::{item_title, TARGETS};
+use crate::users::Audit;
 use crate::DbError;
 use sqlx::{AssertSqlSafe, SqlitePool};
 
@@ -304,15 +306,33 @@ pub async fn invitations(pool: &SqlitePool, offset: i64) -> Result<Vec<Invitatio
 }
 
 /// Take an invitation back that nobody has used. Returns the role it was for.
-pub async fn cancel_invite(pool: &SqlitePool, id: &str) -> Result<Option<String>, DbError> {
-    let now = crate::now_ms();
-    Ok(sqlx::query_scalar(
+pub async fn cancel_invite(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    id: &str,
+    by: Audit<'_>,
+) -> Result<Option<String>, DbError> {
+    let mut tx = asked.begin(pool).await?;
+    let role: Option<String> = sqlx::query_scalar(
         "DELETE FROM invites WHERE public_id=? AND used_at IS NULL AND expires_at>? RETURNING role",
     )
     .bind(id)
-    .bind(now)
-    .fetch_optional(&mut *crate::turn(pool).await?)
-    .await?)
+    .bind(crate::now_ms())
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(role) = &role {
+        audit::record(
+            &mut *tx,
+            "invite_revoked",
+            by.actor,
+            None,
+            by.ip,
+            Some(role),
+        )
+        .await?;
+        tx.commit().await?;
+    }
+    Ok(role)
 }
 
 #[cfg(test)]

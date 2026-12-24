@@ -101,14 +101,13 @@ async fn answer(state: &AppState, ip: String, headers: &HeaderMap, body: Body) -
         return unauthorized(state, false);
     };
     let hash = crate::auth::hash_secret(token);
-    let caller = match caller(state, &hash, &ip).await {
-        Ok(Some(caller)) => caller,
+    let kilobytes = match caller(state, &hash, &ip).await {
+        Ok(Some(caller)) => caller.limits.kilobytes,
         Ok(None) => return unauthorized(state, true),
         Err(error) => return broken(&error, Value::Null),
     };
     let bad =
         |code, message: &str| Wrong::new(StatusCode::BAD_REQUEST, code, message).reply(Value::Null);
-    let kilobytes = caller.limits.kilobytes;
     let size = usize::try_from(kilobytes).unwrap_or_default() * 1024;
     let Ok(body) = axum::body::to_bytes(body, size).await else {
         let message = say::too_large(kilobytes);
@@ -119,6 +118,13 @@ async fn answer(state: &AppState, ip: String, headers: &HeaderMap, body: Body) -
         return bad(code::PARSE, say::NOT_JSON);
     };
     drop(body);
+    // A body takes as long as its sender likes. Meanwhile somebody may have
+    // ended the connection, or given its person another role.
+    let caller = match caller(state, &hash, &ip).await {
+        Ok(Some(caller)) => caller,
+        Ok(None) => return unauthorized(state, true),
+        Err(error) => return broken(&error, Value::Null),
+    };
     let Value::Array(messages) = message else {
         let Some(message) = Message::read(message) else {
             return bad(code::REQUEST, say::NOT_A_MESSAGE);

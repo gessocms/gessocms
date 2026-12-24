@@ -91,7 +91,7 @@ async fn set(
         24 => input.publish_at,
         _ => return Err(ApiError::unprocessable("enter a valid UTC publish time").into()),
     };
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     // The canonical round-trip rejects malformed dates and explicit offsets.
     let due_at: Option<i64> = sqlx::query_scalar(
         "SELECT CASE WHEN strftime('%Y-%m-%dT%H:%M:%fZ', ?1, '+0 seconds') = ?1
@@ -240,7 +240,7 @@ async fn cancel(
     Query(Cancel { with }): Query<Cancel>,
 ) -> Res<StatusCode> {
     let user = require_publisher(user)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let mut all = Vec::new();
     if with {
         for other in schedules::together_in(&mut tx, &target).await? {

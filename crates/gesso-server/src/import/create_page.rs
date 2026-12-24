@@ -122,14 +122,15 @@ async fn create(tx: &mut SqliteConnection, page: Page, by: Actor<'_>) -> Res<Pag
 
 async fn insert(
     state: &AppState,
-    actor: Actor<'_>,
+    (user, ip): (&AuthUser, &str),
     title: String,
     slug: Option<String>,
     site_id: Option<String>,
     starter: Option<String>,
     layout: Option<Layout>,
 ) -> Res<Page> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let actor = Actor::of(user, ip);
+    let mut tx = user.begin(&state.pool).await?;
     let mut new_site = false;
     let site_id = match site_id {
         Some(id) => {
@@ -284,7 +285,7 @@ pub async fn create_page(
     let ip = ip.to_string();
     let page = insert(
         &state,
-        Actor::of(&user, &ip),
+        (&user, &ip),
         title,
         slug,
         site_id,

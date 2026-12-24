@@ -174,7 +174,7 @@ async fn save(
     Path(id): Path<String>,
     Wire(edit): Wire<Edit>,
 ) -> Res<Json<Value>> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let mut page = pages::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;

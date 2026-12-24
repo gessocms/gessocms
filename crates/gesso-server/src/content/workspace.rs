@@ -526,7 +526,7 @@ async fn create_view(
         query: body.query,
     };
     check_owner(&user, &view)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let view = views::create_in(&mut tx, view).await?;
     if view.shared {
         log(&mut tx, "view.create", &user, ip, &view).await?;
@@ -558,7 +558,7 @@ async fn update_view(
     Wire(body): Wire<UpdateView>,
 ) -> Res<Json<ViewOut>> {
     check_id(&id)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let before = views::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -591,7 +591,7 @@ async fn delete_view(
     Path(id): Path<String>,
 ) -> Res<StatusCode> {
     check_id(&id)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let view = views::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;

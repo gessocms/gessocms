@@ -343,7 +343,14 @@ async fn delete(
     require_owner(&user)?;
     check_id(&id)?;
     let ip = ip.to_string();
-    webhooks::delete(&state.pool, &id, Some(&user.0.user_id), Some(&ip)).await?;
+    webhooks::delete(
+        &state.pool,
+        Asked::By(&user.0),
+        &id,
+        Some(&user.0.user_id),
+        Some(&ip),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -416,12 +423,19 @@ async fn redeliver(
     check_id(&id)?;
     check_id(&delivery)?;
     let ip = ip.to_string();
-    let row = webhooks::redeliver(&state.pool, &id, &delivery, &user.0.user_id, Some(&ip))
-        .await
-        .map_err(|e| match e {
-            gesso_db::DbError::Conflict => ApiError::conflict("this delivery is still waiting"),
-            other => other.into(),
-        })?;
+    let row = webhooks::redeliver(
+        &state.pool,
+        Asked::By(&user.0),
+        &id,
+        &delivery,
+        &user.0.user_id,
+        Some(&ip),
+    )
+    .await
+    .map_err(|e| match e {
+        gesso_db::DbError::Conflict => ApiError::conflict("this delivery is still waiting"),
+        other => other.into(),
+    })?;
     super::wake(&state);
     Ok((StatusCode::ACCEPTED, Json(to_delivery(row))))
 }

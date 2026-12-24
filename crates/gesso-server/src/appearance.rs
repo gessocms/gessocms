@@ -876,7 +876,7 @@ async fn commit(
     id: &str,
     doc: Appearance,
 ) -> Res<(Appearance, Owed)> {
-    let mut tx = gesso_db::begin_immediate(&s.pool).await?;
+    let mut tx = user.begin(&s.pool).await?;
     if let Some(bypass) = bypass {
         if approvals::required(&mut tx, id).await? {
             bypass

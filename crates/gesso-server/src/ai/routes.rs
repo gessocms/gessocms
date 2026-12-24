@@ -18,6 +18,7 @@ use gesso_core::changes::{ChangeSource, Patch};
 use gesso_core::content::{validate_id, Page, Schema, Target};
 use gesso_db::ai::{self, Credential, NewCredential, NewPrompt};
 use gesso_db::changes::NewChange;
+use gesso_db::sessions::Asked;
 use gesso_db::{pages, DbError};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
@@ -364,6 +365,7 @@ async fn put_key(
     };
     ai::upsert_credential(
         &state.pool,
+        Asked::By(&user),
         NewCredential {
             user_id: &user.user_id,
             provider: prepared.provider.as_str(),
@@ -394,7 +396,7 @@ async fn delete_key(
     ClientIp(ip): ClientIp,
 ) -> Res<Json<KeyStatus>> {
     let ip = ip.to_string();
-    ai::delete_credential(&state.pool, &user.user_id, Some(&ip)).await?;
+    ai::delete_credential(&state.pool, Asked::By(&user), &user.user_id, Some(&ip)).await?;
     Ok(Json(empty_status(&state, false)))
 }
 
@@ -555,6 +557,7 @@ async fn create_prompt(
     let instruction = body.prompt.trim();
     let (change, saved) = ai::save_proposal(
         &state.pool,
+        Asked::By(&user),
         NewChange {
             site_id: &site_id,
             target: &target,

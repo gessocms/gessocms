@@ -2,9 +2,10 @@
 //!
 //! Callers pass SHA-256 hashes; plaintext tokens never reach the database.
 
+use crate::connections::Apps;
 use crate::lifetimes::Lifetimes;
 use crate::users::parse_role;
-use crate::DbError;
+use crate::{audit, DbError};
 use gesso_core::roles::Role;
 use sqlx::SqlitePool;
 
@@ -59,11 +60,16 @@ impl Asked<'_> {
     /// Refuses unless everything is as it was when the request came in, so
     /// that what was allowed then is allowed now.
     pub async fn still_in(self, tx: &mut crate::Tx) -> Result<(), DbError> {
+        self.check(&mut **tx).await
+    }
+
+    /// The same question outside a transaction, for what comes before one.
+    pub async fn check(self, db: impl sqlx::SqliteExecutor<'_>) -> Result<(), DbError> {
         let Self::By(then) = self else {
             return Ok(());
         };
         let token = then.session.as_ref().ok_or(DbError::SessionEnded)?;
-        let found = find(&mut **tx, &token.0, crate::now_ms()).await?;
+        let found = find(db, &token.0, crate::now_ms()).await?;
         let (now, _) = found.ok_or(DbError::SessionEnded)?;
         if now.needs_two_factor && !then.needs_two_factor {
             return Err(DbError::SessionWeak);
@@ -157,11 +163,12 @@ pub async fn touch(pool: &SqlitePool, token_hash: &[u8], now: i64) -> Result<(),
 
 pub async fn revoke_others(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     id: &str,
     current: &[u8],
-    apps: crate::connections::Apps<'_>,
+    apps: Apps<'_>,
 ) -> Result<(), DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     sqlx::query!(
         "DELETE FROM sessions WHERE user_id=? AND token_hash<>?",
         id,
@@ -184,15 +191,38 @@ pub async fn revoke(pool: &SqlitePool, token_hash: &[u8]) -> Result<(), DbError>
 /// Returns how many there were.
 pub async fn revoke_all_for_user(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user_id: &str,
-    apps: crate::connections::Apps<'_>,
+    apps: Apps<'_>,
 ) -> Result<u64, DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
+    let ended = revoke_all_in(&mut tx, user_id, apps).await?;
+    tx.commit().await?;
+    Ok(ended)
+}
+
+async fn revoke_all_in(tx: &mut crate::Tx, user_id: &str, apps: Apps<'_>) -> Result<u64, DbError> {
     let ended = sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?
         .rows_affected();
-    apps.apply_in(&mut tx, user_id).await?;
+    apps.apply_in(tx, user_id).await?;
+    Ok(ended)
+}
+
+/// An owner ends every session of a member, their AI apps and keys, and the
+/// reset links they made. Returns how many sessions there were.
+pub async fn end_for_member(
+    pool: &SqlitePool,
+    owner: &SessionUser,
+    member: &str,
+    ip: Option<&str>,
+) -> Result<u64, DbError> {
+    let mut tx = Asked::By(owner).begin(pool).await?;
+    let me = owner.user_id.as_str();
+    let ended = revoke_all_in(&mut tx, member, Apps::EndBy(me, ip)).await?;
+    let event = "session_ended_by_owner";
+    audit::record(&mut *tx, event, Some(me), Some(member), ip, None).await?;
     tx.commit().await?;
     Ok(ended)
 }

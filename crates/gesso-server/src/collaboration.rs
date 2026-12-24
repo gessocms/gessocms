@@ -287,7 +287,7 @@ async fn create(
     Wire(input): Wire<NewThread>,
 ) -> Res<Json<Thread>> {
     user.require(Permission::Comment)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let (doc, about) = Facts::draft(&mut tx, &target).await?;
     if let Some(part) = &input.node_id {
         if !has_part(&mut tx, &doc, part).await? {
@@ -357,7 +357,7 @@ async fn reply(
 ) -> Res<Json<Thread>> {
     user.require(Permission::Comment)?;
     check_id(&thread)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let (_, about) = Facts::draft(&mut tx, &target).await?;
     let resolved_at: Option<String> = sqlx::query_scalar(
         "SELECT resolved_at FROM comment_threads
@@ -421,7 +421,7 @@ async fn set_status(
 ) -> Res<Json<Thread>> {
     user.require(Permission::Comment)?;
     check_id(&thread)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let (_, about) = Facts::draft(&mut tx, &target).await?;
     let (query, kind, event) = match input.action {
         Action::Resolve => (
@@ -466,7 +466,7 @@ async fn remove(
 ) -> Res<StatusCode> {
     user.require(Permission::Publish)?;
     check_id(&thread)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let gone = links::delete_talk_in(&mut tx, &target, &thread).await;
     let name = gone.map_err(|err| match err {
         DbError::Conflict => ApiError::conflict("Only comments of guests can be deleted.").into(),
@@ -757,7 +757,7 @@ async fn read_all(
     Query(seen): Query<Seen>,
 ) -> Res<StatusCode> {
     let member = user.0.user_id.as_str();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     sqlx::query(
         "UPDATE editorial_notifications SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE recipient_id = ?1 AND read_at IS NULL AND (?2 IS NULL OR created_at <= ?2)",

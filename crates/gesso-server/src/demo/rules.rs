@@ -439,6 +439,17 @@ static RULES: LazyLock<Rules> = LazyLock::new(|| {
 });
 
 /// Why this is refused, if it is.
+/// Every address that changes something, with its method, for tests that try
+/// them all.
+#[cfg(test)]
+pub(crate) fn changing() -> Vec<(Method, &'static str)> {
+    let shut = SHUT.iter().map(|(methods, path, _)| (*methods, *path));
+    let all = OPEN.iter().copied().chain(shut);
+    all.flat_map(|(methods, path)| methods.split(' ').map(move |m| (m.parse().unwrap(), path)))
+        .filter(|(method, _): &(Method, _)| !method.is_safe())
+        .collect()
+}
+
 fn refusal(method: &Method, path: Option<&str>) -> Option<&'static str> {
     // The published site. Nothing else is there without a route.
     let Some(path) = path else {

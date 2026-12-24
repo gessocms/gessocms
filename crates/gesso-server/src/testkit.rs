@@ -325,6 +325,20 @@ impl Person {
         reply(&self.router, request).await
     }
 
+    /// Any body, to the whole address `uri`.
+    pub async fn send_body(&self, method: Method, uri: &str, kind: &str, body: Body) -> Reply {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::COOKIE, &self.cookie)
+            .header("x-csrf-token", &self.csrf)
+            .header(header::CONTENT_TYPE, kind)
+            .body(body);
+        self.send(request.unwrap()).await
+    }
+
     /// Upload a small image of this shade and return its library entry.
     pub async fn upload(&self, shade: u8) -> Value {
         let mut png = std::io::Cursor::new(Vec::new());

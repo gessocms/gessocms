@@ -21,6 +21,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Extension, Json, Router};
 use gesso_db::media::{Media as Row, NewMedia, Variant};
+use gesso_db::sessions::{Asked, SessionUser};
 use sha2::{Digest, Sha256};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -499,11 +500,16 @@ async fn persist(
     state: &AppState,
     up: &UploadMeta,
     stored: &Stored,
-    user_id: &str,
+    user: &SessionUser,
 ) -> Result<(Row, bool), ApiError> {
     let variants = write_files(&state.media, &up.hash, stored).await?;
-    let row = stored.row(up, user_id, &variants);
-    Ok(gesso_db::media::insert(&state.pool, &row).await?)
+    let row = stored.row(up, &user.user_id, &variants);
+    // A film can take an hour to arrive, and a while to look through.
+    let mut tx = Asked::By(user).begin(&state.pool).await?;
+    let created = gesso_db::media::insert_in(&mut tx, &row).await?;
+    let row = gesso_db::media::get_in(&mut tx, row.id).await?;
+    tx.commit().await.map_err(gesso_db::DbError::from)?;
+    Ok((row.ok_or_else(ApiError::internal)?, created))
 }
 
 /// Write the files and the row for one upload, holding the lock of its hash.
@@ -514,7 +520,7 @@ pub(super) async fn commit_upload(
     state: AppState,
     up: UploadMeta,
     stored: Stored,
-    user_id: String,
+    user: SessionUser,
     ip: IpAddr,
 ) -> Result<(Row, bool), ApiError> {
     let media = &state.media;
@@ -523,7 +529,7 @@ pub(super) async fn commit_upload(
         .lock_timeout(&up.hash, super::HASH_LOCK_WAIT)
         .await
         .map_err(|_| ApiError::busy())?;
-    match persist(&state, &up, &stored, &user_id).await {
+    match persist(&state, &up, &stored, &user).await {
         Ok((row, created)) => {
             // Row and audit entry go together, even if the client is gone.
             if created {
@@ -533,7 +539,7 @@ pub(super) async fn commit_upload(
                     row.bytes,
                     row.variants.len()
                 );
-                audit(&state, "media.upload", &user_id, &row.id, ip, &detail).await;
+                audit(&state, "media.upload", &user.user_id, &row.id, ip, &detail).await;
             }
             Ok((row, created))
         }
@@ -597,9 +603,8 @@ async fn upload(
 
     // Writing files and the row, and cleaning up after a failure, run as one
     // task that a dropped request cannot cancel half way.
-    let user_id = user.user_id.clone();
     let task = tokio::spawn(async move {
-        let done = commit_upload(state.clone(), meta, stored, user_id, ip).await?;
+        let done = commit_upload(state.clone(), meta, stored, user, ip).await?;
         if done.1 && is_awaited(&state, &[&done.0.id]).await {
             crate::publish::owe(&state).pay().await;
         }

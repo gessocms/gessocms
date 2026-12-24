@@ -9,6 +9,7 @@ use crate::http::encoding::{compress, Coding};
 use axum::body::Body;
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
+use gesso_db::sessions::SessionUser;
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -1615,15 +1616,6 @@ fn sha_hex(data: &[u8]) -> String {
         .collect()
 }
 
-async fn user_id(env: &Env, name: &str) -> String {
-    let (id,): (String,) = sqlx::query_as("SELECT id FROM users WHERE name = ?")
-        .bind(name)
-        .fetch_one(&env.pool)
-        .await
-        .unwrap();
-    id
-}
-
 const LOCAL: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
 
 async fn audit_count(env: &Env, event: &str) -> i64 {
@@ -1656,6 +1648,13 @@ fn decoded(data: &[u8]) -> (upload::UploadMeta, upload::Stored) {
     (meta, upload::Stored::image(Kind::Png, image))
 }
 
+async fn signed_in(env: &Env, cookie: &str) -> SessionUser {
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(header::COOKIE, cookie.parse().unwrap());
+    let user = crate::auth::current_user(&env.state, &headers).await;
+    user.unwrap()
+}
+
 /// Every file the row points at is on disk and served.
 async fn assert_served(env: &Env, item: &Value) {
     let mut srcs = vec![item["src"].as_str().unwrap().to_owned()];
@@ -1673,14 +1672,18 @@ async fn a_failed_upload_cannot_delete_the_files_of_the_same_bytes_uploaded_by_b
     for round in 0..15u32 {
         let env = env().await;
         let data = png(1000, 20 + round);
-        // A writes its files, then its insert fails (no such user), then it
+        // A writes its files, then its insert is refused (signed out), then it
         // looks for a row and cleans up. B is a normal upload of the same bytes.
         let (meta, stored) = decoded(&data);
+        let gone = SessionUser {
+            session: None,
+            ..signed_in(&env, &env.owner).await
+        };
         let a = tokio::spawn(super::upload::commit_upload(
             env.state.clone(),
             meta,
             stored,
-            "no-such-user".into(),
+            gone,
             LOCAL,
         ));
         let b = spawn_upload(&env, "b.png", &data);
@@ -1727,7 +1730,7 @@ async fn writes_and_deletes_of_one_hash_wait_for_its_lock() {
     let guard = env.media.locks.lock(&id).await;
 
     let (meta, stored) = decoded(&data);
-    let owner = user_id(&env, "olive").await;
+    let owner = signed_in(&env, &env.owner).await;
     let commit = tokio::spawn(super::upload::commit_upload(
         env.state.clone(),
         meta,
@@ -1879,7 +1882,7 @@ async fn an_unreadable_database_keeps_the_files_of_a_failed_commit() {
 
     // The database goes away: the insert fails and so does the has-a-row
     // lookup. We cannot tell, so the files must stay.
-    let owner = user_id(&env, "olive").await;
+    let owner = signed_in(&env, &env.owner).await;
     env.pool.close().await;
     let (meta, stored) = decoded(&data);
     let r = super::upload::commit_upload(env.state.clone(), meta, stored, owner, LOCAL).await;

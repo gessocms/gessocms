@@ -226,7 +226,7 @@ async fn store(
     new: New,
 ) -> Res<(StatusCode, Json<Value>)> {
     let secret = new_secret().map_err(|_| ApiError::internal())?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let (site, target) = match shows {
         Shows::Site(site) => {
             validate_id(site).map_err(|_| ApiError::not_found())?;
@@ -292,7 +292,7 @@ async fn withdraw(
     Path(id): Path<String>,
     Query(along): Query<Along>,
 ) -> Res<StatusCode> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let link = links::get_in(&mut tx, &id).await?;
     let link = link.ok_or_else(ApiError::not_found)?;
     if !may_withdraw(&link, &user) {

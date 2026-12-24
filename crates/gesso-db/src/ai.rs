@@ -3,7 +3,8 @@
 //! The ciphertext is an opaque blob. This module never sees the API key.
 
 use crate::changes::{self, Change, NewChange};
-use crate::{audit, begin_immediate, now_ms, DbError};
+use crate::sessions::Asked;
+use crate::{audit, now_ms, DbError};
 use gesso_core::content::new_id;
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -70,8 +71,12 @@ pub async fn get_credential(
     }))
 }
 
-pub async fn upsert_credential(pool: &SqlitePool, new: NewCredential<'_>) -> Result<(), DbError> {
-    let mut tx = begin_immediate(pool).await?;
+pub async fn upsert_credential(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    new: NewCredential<'_>,
+) -> Result<(), DbError> {
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     sqlx::query!(
         r#"
@@ -116,10 +121,11 @@ pub async fn upsert_credential(pool: &SqlitePool, new: NewCredential<'_>) -> Res
 /// Returns whether a row was removed.
 pub async fn delete_credential(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user_id: &str,
     ip: Option<&str>,
 ) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let res = sqlx::query!("DELETE FROM ai_credentials WHERE user_id = ?", user_id)
         .execute(&mut *tx)
         .await?;
@@ -142,10 +148,11 @@ pub async fn delete_credential(
 /// Store a validated proposal and the prompt that produced it, or neither.
 pub async fn save_proposal(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     change: NewChange<'_>,
     prompt: NewPrompt<'_>,
 ) -> Result<(Change, Prompt), DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let saved_change = changes::record_in(&mut tx, change).await?;
     let saved_prompt = insert_prompt_in(&mut tx, &prompt).await?;
     prune_prompts_in(&mut tx, prompt.user_id, prompt.page_id).await?;

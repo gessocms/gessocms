@@ -523,11 +523,10 @@ async fn delete(
 ) -> Res<StatusCode> {
     require_owner(&user)?;
     let kind = kind_of(&kind)?;
-    if !deploy::delete(&state.pool, kind).await? {
+    let (asked, actor) = (Asked::By(&user.0), Some(user.0.user_id.as_str()));
+    if !deploy::delete(&state.pool, asked, kind, actor).await? {
         return Err(ApiError::not_found().into());
     }
-    let actor = Some(user.0.user_id.as_str());
-    record(&state, "deploy.delete", actor, kind, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -538,12 +537,10 @@ async fn deploy_now(
 ) -> Res<StatusCode> {
     require_owner(&user)?;
     let kind = kind_of(&kind)?.to_owned();
-    if deploy::get(&state.pool, &kind).await?.is_none() {
+    let (asked, actor) = (Asked::By(&user.0), Some(user.0.user_id.as_str()));
+    if !deploy::start(&state.pool, asked, &kind, actor).await? {
         return Err(ApiError::not_found().into());
     }
-    deploy::record_result(&state.pool, &kind, "running", None).await?;
-    let actor = Some(user.0.user_id.as_str());
-    record(&state, "deploy.run", actor, &kind, None).await?;
     launch(&state, &kind);
     Ok(StatusCode::ACCEPTED)
 }

@@ -111,7 +111,7 @@ pub(crate) async fn trash(
     Query(query): Query<TrashQuery>,
 ) -> Res<StatusCode> {
     let user = allowed(user, Permission::Delete)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     if approvals::guards_live(&mut tx, &target).await? {
         let action = target.event("trash");
         bypass.admit(&mut tx, &user, &target.id, &action).await?;
@@ -157,7 +157,7 @@ pub(crate) async fn restore(
     Subject(target): Subject,
 ) -> Res<Json<Value>> {
     let user = allowed(user, Permission::Delete)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     take_out(&mut tx, actor, &target).await?;
@@ -199,7 +199,7 @@ pub(crate) async fn purge(
     Subject(target): Subject,
 ) -> Res<StatusCode> {
     let user = allowed(user, Permission::Purge)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     delete_for_good(&mut tx, actor, &target).await?;
