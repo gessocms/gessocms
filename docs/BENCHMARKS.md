@@ -266,7 +266,7 @@ reads all addresses if the site has more old addresses than that: 254 ms with
 
 While 2 or 6 addresses filter a list of 10,000 posts as fast as the default
 limits let them, somebody else gets 100 of 100 lists, half of them within 3 ms,
-and saving in the editor takes 5 ms or less in the median. Before, 25 to 58 of
+and saving in the editor takes 3 ms or less in the median. Before, 25 to 58 of
 100 were answered.
 
 A key typed on a page of 504 blocks takes 6.2 ms (6.1-6.5) of processor time in
