@@ -16,7 +16,7 @@ import { editorHref } from './activity';
 import type { DeskState } from './desk';
 import type { Site } from './liveApi';
 import { tabUrl } from './settingsTabs';
-import { WaitingList } from './WaitingList';
+import { OpenComments, WaitingList } from './WaitingList';
 import './home.css';
 import { t } from '../words';
 
@@ -172,7 +172,7 @@ export function Home({ siteId, name, main, collections, state, asked, newPage }:
     }, () => {});
     return () => wait.abort();
   }, [siteId]);
-  const waits = desk?.waiting.length ?? 0;
+  const waits = desk ? desk.waiting.length + desk.more : 0;
   const [starting, start] = useState(false);
   useEffect(() => {
     if (desk && !desk.url && can('publish')) start(true);
@@ -198,10 +198,13 @@ export function Home({ siteId, name, main, collections, state, asked, newPage }:
         <p class="home-hint">{t('pages.home.no_address')} <a href={tabUrl('Site settings')} onClick={follow}>{t('pages.home.add_address')}</a></p>
       )}
       {failed && !desk && <LoadError retry={reload}>{t('pages.waiting.failed')}</LoadError>}
-      {waits > 0 && (
-        <section aria-labelledby="home-waiting">
-          <header><h2 id="home-waiting">{t('pages.waiting.title')}</h2></header>
-          <div class="home-card"><WaitingList rows={desk!.waiting} changed={reload} /></div>
+      {desk && (waits > 0 || desk.comments > 0) && (
+        <section aria-label={t('pages.waiting.title')}>
+          {waits > 0 && <>
+            <header><h2>{t('pages.waiting.title')}</h2></header>
+            <div class="home-card"><WaitingList desk={desk} changed={reload} /></div>
+          </>}
+          <OpenComments siteId={siteId} count={desk.comments} />
         </section>
       )}
       {data.error ? <LoadError retry={data.reload}>{t('pages.home.failed')}</LoadError>

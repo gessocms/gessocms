@@ -74,6 +74,86 @@ async fn every_draft_with_new_comments_is_shown_before_the_number_is_zero() {
     assert_eq!(bell(&desk.owner).await["unreadCount"], 25);
 }
 
+/// The list on the first screen and in the bell has the same comments, beside
+/// what waits for a decision, and marks no more as read than it showed.
+#[tokio::test]
+async fn what_waits_has_the_comments_of_guests_once_for_each_draft() {
+    let desk = Desk::new().await;
+    let see = async || desk.owner.get("/sites/s/desk").await.expect(200).json();
+    let whole = desk.link(&desk.owner, "/sites/s", may_comment()).await.0;
+    for n in 0..22_u8 {
+        let slug = format!("plan{n}");
+        desk.page(&slug, json!([text("Words")])).await;
+        let two = [("Gus", "Look here"), ("Max", "And here")];
+        // A link takes so many comments and no more.
+        for (guest, body) in &two[..if n == 21 { 2 } else { 1 }] {
+            let mut comment = said(guest, body);
+            comment["path"] = json!(slug);
+            desk.say_from(n, &whole, comment).await.expect(200);
+        }
+    }
+    let first = see().await;
+    let rows = first["waiting"].as_array().unwrap();
+    assert_eq!((rows.len(), &first["more"]), (20, &json!(2)));
+    assert_eq!(first["comments"], 23);
+    assert_eq!(
+        (&rows[0]["guest"], &rows[0]["count"]),
+        (&json!(true), &json!(2))
+    );
+    assert_eq!(
+        (&rows[0]["by"], &rows[0]["title"]),
+        (&json!("Max"), &json!("plan21"))
+    );
+
+    // A key for an app is news as well, and nobody can crowd it out.
+    let key = json!({ "name": "Script", "level": "look", "days": 30 });
+    desk.owner.post("/connect/keys", key).await.expect(201);
+    let shown = see().await;
+    assert_eq!(shown["waiting"][0]["kind"], "key_made");
+    assert_eq!(shown["waiting"][0]["title"], "Script");
+    assert_eq!(
+        (&shown["more"], shown["waiting"].as_array().unwrap().len()),
+        (&json!(2), 21)
+    );
+
+    // One came after the list was loaded.
+    let mut late = said("Zoe", "Late");
+    late["path"] = json!("plan3");
+    desk.say_from(30, &whole, late).await.expect(200);
+    read(&desk.owner, &shown, None).await;
+    let left = see().await;
+    let rows = left["waiting"].as_array().unwrap();
+    assert_eq!((rows.len(), &left["more"]), (1, &json!(0)), "{left}");
+    assert_eq!(
+        (&rows[0]["by"], &rows[0]["count"]),
+        (&json!("Zoe"), &json!(1))
+    );
+    read(&desk.owner, &left, Some(&rows[0])).await;
+    let done = see().await;
+    assert_eq!(
+        (&done["waiting"], &done["comments"]),
+        (&json!([]), &json!(24))
+    );
+
+    // Whoever may not comment hears about no guests. A page in the trash waits
+    // for nobody.
+    let mut again = said("Zoe", "Again");
+    again["path"] = json!("plan3");
+    desk.say_from(31, &whole, again).await.expect(200);
+    let waits = see().await["waiting"].clone();
+    let page = format!("/pages/{}", waits[0]["pageId"].as_str().unwrap());
+    desk.owner.delete(&page).await.expect(204);
+    let gone = see().await;
+    assert_eq!((&gone["waiting"], &gone["more"]), (&json!([]), &json!(0)));
+    assert_eq!(gone["comments"], 22);
+    let viewer = desk.app.person("vera", "viewer").await;
+    let theirs = viewer.get("/sites/s/desk").await.expect(200).json();
+    assert_eq!(
+        (&theirs["waiting"], &theirs["comments"]),
+        (&json!([]), &json!(0))
+    );
+}
+
 #[tokio::test]
 async fn old_news_of_the_team_move_up_as_others_are_read() {
     let desk = Desk::new().await;
@@ -289,7 +369,7 @@ async fn a_mail_names_every_draft_and_leaves_out_what_was_read() {
     let body = &mails[0].body;
     assert!(body.contains("Gus (guest) on \"plan0\":\n> Number 0\n"));
     assert!(body.contains("And 2 more."), "{body}");
-    assert!(body.contains("/editor/?tab=Inbox"));
+    assert!(body.contains("/editor/?tab=Overview"));
     assert_eq!(bell(&vera).await["unreadCount"], 0);
 }
 

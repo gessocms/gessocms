@@ -2,13 +2,25 @@ import { expect, it } from 'vitest';
 import { isTask, placeOf, whatHappened } from './desk';
 
 const about = { pageId: 'p 1', itemId: null, threadId: null, reviewId: null };
+const says = (event: Parameters<typeof whatHappened>[0]) => whatHappened(event).join('');
 
 it('says what somebody did, and what nobody did', () => {
-  expect(whatHappened({ kind: 'mention', by: 'Ann' })).toBe('Ann mentioned you');
-  expect(whatHappened({ kind: 'mention', by: null })).toBe('Somebody mentioned you');
-  expect(whatHappened({ kind: 'review', by: 'Will' })).toBe('Will sent this for review');
-  expect(whatHappened({ kind: 'schedule_failed', by: null })).toBe('Could not go online as planned');
-  expect(whatHappened({ kind: 'something_new', by: 'Ann' })).toBe('Ann changed this');
+  expect(says({ kind: 'mention', by: 'Ann' })).toBe('Ann mentioned you');
+  expect(says({ kind: 'mention', by: null })).toBe('Somebody mentioned you');
+  expect(says({ kind: 'review', by: 'Will' })).toBe('Will sent this for review');
+  expect(says({ kind: 'schedule_failed', by: null })).toBe('Could not go online as planned');
+  expect(says({ kind: 'something_new', by: 'Ann' })).toBe('Ann changed this');
+});
+
+it('names guests as guests, apart from the words around the name', () => {
+  expect(whatHappened({ kind: 'reply', by: 'Cleo', guest: true, count: 1 })).toEqual(['', 'Cleo', ' (guest) answered a comment']);
+  expect(whatHappened({ kind: 'reply', by: 'Cleo', guest: true, count: 5 })).toEqual(['5 new comments by guests, the last by ', 'Cleo', '']);
+});
+
+it('tells about apps and keys, and leads to them', () => {
+  expect(says({ kind: 'app_connected', by: null })).toBe('New app connected to your account');
+  expect(says({ kind: 'key_made', by: null })).toBe('New key for an AI app or script on your account');
+  for (const kind of ['app_connected', 'key_made']) expect(placeOf({ ...about, pageId: null, kind })).toBe('?tab=AI%20apps');
 });
 
 it('leads to where it is settled', () => {
@@ -21,5 +33,5 @@ it('leads to where it is settled', () => {
 
 it('keeps a task until it is done, and news until it is read', () => {
   expect(['review', 'changes', 'request', 'unread'].every(isTask)).toBe(true);
-  expect(['review_approved', 'mention', 'schedule_published'].some(isTask)).toBe(false);
+  expect(['review_approved', 'mention', 'schedule_published', 'comment', 'key_made'].some(isTask)).toBe(false);
 });

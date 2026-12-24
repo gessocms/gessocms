@@ -228,7 +228,7 @@ pub(crate) async fn letter(
     body.push_str("\nWhat guests write in the next hour comes together in one mail after it.\n");
     let link = match first.one_draft {
         true => format!("?{}={}&comment={}", first.kind, first.target, first.thread),
-        false => "?tab=Inbox".to_owned(),
+        false => "?tab=Overview".to_owned(),
     };
     Ok(Some(Letter {
         address,

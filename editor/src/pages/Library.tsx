@@ -68,7 +68,7 @@ function LiveCard() {
 function Bell({ siteId, state }: { siteId: string; state: ReturnType<typeof useDesk> }) {
   const [Panel, set] = useState<typeof import('./Bell').BellPanel>();
   const [open, show] = useState(false);
-  const count = state.desk?.waiting.length ?? 0;
+  const count = state.desk ? state.desk.waiting.length + state.desk.more : 0;
   return (
     <>
       <button type="button" class="bell" aria-haspopup="dialog" aria-expanded={open}

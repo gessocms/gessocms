@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { onRoute } from '../ui/route';
+import { APP_CONNECTED, KEY_MADE } from '../connect/notice';
 import { t } from '../words';
 
 const EVERY_MS = 60_000;
@@ -23,10 +24,25 @@ export interface Waiting {
   by: string | null;
   note: string;
   at: number;
+  /** Written through a preview link, under a name nobody has checked. */
+  guest: boolean;
+  /** How many comments of guests are new on this draft. The row is about the last one. */
+  count: number;
+}
+
+/** How far a list goes. Reading takes no more than that. */
+export interface Seen {
+  at: string;
+  guests: number;
 }
 
 export interface Desk {
   waiting: Waiting[];
+  /** News that the list leaves out. They follow as others are read. */
+  more: number;
+  seen: Seen;
+  /** Conversations of the site that nobody has settled. */
+  comments: number;
   messages: { forms: number; unread: number };
   /** Where visitors find the site. Null until a page is online. */
   url: string | null;
@@ -98,15 +114,22 @@ const DID: Record<string, string> = {
 };
 /** News that nobody in particular caused. */
 const EVENTS: Record<string, string> = {
+  app_connected: APP_CONNECTED,
+  key_made: KEY_MADE,
   request_stale: t('pages.waiting.request_stale'),
   schedule_published: t('pages.waiting.schedule_published'),
   schedule_stale: t('pages.waiting.schedule_stale'),
   schedule_failed: t('pages.waiting.schedule_failed'),
 };
 
-/** What happened, under the title. */
-export function whatHappened({ kind, by }: { kind: string; by: string | null }): string {
-  return EVENTS[kind] ?? `${by || t('pages.waiting.somebody')} ${DID[kind] ?? t('pages.waiting.changed')}`;
+type Event = Pick<Waiting, 'kind' | 'by'> & Partial<Pick<Waiting, 'guest' | 'count'>>;
+
+/** What happened, under the title: words, the name of a person, words. */
+export function whatHappened({ kind, by, guest, count = 0 }: Event): [string, string, string] {
+  if (EVENTS[kind]) return [EVENTS[kind], '', ''];
+  const who = by || t('pages.waiting.somebody');
+  if (count > 1) return [t('pages.waiting.guests', { count }), who, ''];
+  return ['', who, `${guest ? t('pages.Threads.guest') : ''} ${DID[kind] ?? t('pages.waiting.changed')}`];
 }
 
 /** Tasks go when they are done. Everything else goes when somebody has read it. */
@@ -120,6 +143,7 @@ type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId
 
 /** Where it is settled. */
 export function placeOf({ kind, pageId, itemId, threadId, reviewId }: Place): string {
+  if (kind === 'app_connected' || kind === 'key_made') return '?tab=AI%20apps';
   if (reviewId) return '?request=' + encodeURIComponent(reviewId);
   const target = itemId ? '?item=' + encodeURIComponent(itemId) : pageId ? '?page=' + encodeURIComponent(pageId) : '';
   if (!target) return '?tab=Overview';

@@ -5,9 +5,9 @@ import { Button, Dialog } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
-import { placeOf, whatHappened, type DeskState } from './desk';
+import { placeOf, type DeskState } from './desk';
 import { DecidedRequests } from './Requests';
-import { WaitingList } from './WaitingList';
+import { Happened, OpenComments, WaitingList } from './WaitingList';
 import { go } from '../ui/route';
 import { t } from '../words';
 
@@ -19,7 +19,9 @@ interface Notice {
   threadId: string | null;
   reviewId: string | null;
   pageTitle: string;
+  detail: string;
   actorName: string | null;
+  guest: boolean;
   createdAt: string;
   readAt: string | null;
 }
@@ -37,7 +39,8 @@ function Earlier({ close }: { close: () => void }) {
         <li key={notice.id}>
           <div>
             <a href={placeOf(notice)} onClick={(event) => { if (!notice.pageId) follow(event); close(); }}>{notice.pageTitle}</a>
-            <p>{whatHappened({ kind: notice.kind, by: notice.actorName })} · <time dateTime={notice.createdAt}>{sinceText(Date.parse(notice.createdAt))}</time></p>
+            <p><Happened kind={notice.kind} by={notice.actorName} guest={notice.guest} /> · <time dateTime={notice.createdAt}>{sinceText(Date.parse(notice.createdAt))}</time></p>
+            {!notice.pageId && !notice.itemId && !notice.reviewId && notice.detail && <p class="row-note">{notice.detail}</p>}
           </div>
         </li>
       ))}
@@ -52,8 +55,12 @@ export function BellPanel({ siteId, desk, failed, reload, close }: DeskState & {
     <Dialog title={t('pages.waiting.title')} class="bell-panel" onDismiss={close}>
       {failed && <LoadError retry={reload}>{t('pages.waiting.failed')}</LoadError>}
       {!desk ? !failed && <Skeleton label={t('pages.waiting.loading')} />
-        : desk.waiting.length ? <div onClick={(event) => { if ((event.target as Element).closest('a')) close(); }}><WaitingList rows={desk.waiting} changed={reload} /></div>
-        : <p>{t('pages.waiting.none')}</p>}
+        : (
+          <div onClick={(event) => { if ((event.target as Element).closest('a')) close(); }}>
+            {desk.waiting.length ? <WaitingList desk={desk} changed={reload} /> : <p>{t('pages.waiting.none')}</p>}
+            <OpenComments siteId={siteId} count={desk.comments} />
+          </div>
+        )}
       {past ? <>
         <h3>{t('pages.waiting.earlier')}</h3>
         <Earlier close={close} />

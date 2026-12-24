@@ -2,9 +2,11 @@
 //! and what goes live next. The bell shows the same list of what waits.
 
 use crate::auth::AuthUser;
+use crate::collaboration::{app_kind, Seen};
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use crate::reviews;
+use crate::share::news;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
@@ -14,7 +16,7 @@ use gesso_core::roles::Permission;
 use gesso_db::dashboard::Entered;
 use gesso_db::standing::{self, Pending, Standing};
 use gesso_db::targets::TARGETS;
-use gesso_db::DbError;
+use gesso_db::{connections, DbError};
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, SqliteConnection};
 
@@ -174,6 +176,13 @@ pub(crate) struct Waiting {
     pub by: Option<String>,
     pub note: String,
     pub at: i64,
+    /// Somebody with a preview link wrote it, under a name nobody has checked.
+    #[sqlx(default)]
+    pub guest: bool,
+    /// How many comments of guests on this draft are new. The row is about the
+    /// last one.
+    #[sqlx(default)]
+    pub count: i64,
 }
 
 #[derive(Serialize)]
@@ -187,6 +196,12 @@ struct Messages {
 #[derive(Serialize)]
 struct Desk {
     waiting: Vec<Waiting>,
+    /// News that are not in the list. They move up as others are read.
+    more: i64,
+    /// How far the list goes, for marking it as read.
+    seen: Seen,
+    /// Conversations of the site that nobody has settled.
+    comments: i64,
     messages: Messages,
     /// Where visitors find the site. Nothing until a page is online.
     url: Option<String>,
@@ -252,6 +267,68 @@ async fn waiting(
     Ok(out)
 }
 
+/// What guests wrote and the apps of this person, beside what the team did: one
+/// row for each draft, so that nobody with a link can bury the rest. Returns
+/// how much of it is left out and how far it all goes.
+async fn from_outside(
+    conn: &mut SqliteConnection,
+    site: &str,
+    member: &str,
+    out: &mut Vec<Waiting>,
+) -> Result<(i64, Seen), DbError> {
+    #[derive(sqlx::FromRow)]
+    struct Wrote {
+        #[sqlx(flatten)]
+        row: Waiting,
+        total: i64,
+    }
+    let guests: Vec<Wrote> = sqlx::query_as(AssertSqlSafe(format!(
+        "WITH targets AS ({TARGETS})
+         SELECT kind, id, page_id, item_id, collection_id, thread_id, review_id,
+          page_title AS title, actor_name AS by, '' AS note,
+          CAST(round(unixepoch(created_at, 'subsec') * 1000) AS INTEGER) AS at,
+          guest, count, count(*) OVER () AS total
+         FROM ({}) WHERE site_id = ?2 AND read_at IS NULL
+          AND id NOT IN (SELECT id FROM targets WHERE deleted_at IS NOT NULL)
+         ORDER BY created_at DESC LIMIT {}",
+        news::ENTRIES,
+        news::MAX_ENTRIES
+    )))
+    .bind(member)
+    .bind(site)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut more = guests.first().map_or(0, |one| one.total);
+    let apps = connections::notices(conn, member).await?;
+    let seen = Seen::now(conn, member, &apps).await?;
+    more += connections::unread(conn, member).await?;
+    let before = out.len();
+    out.extend(guests.into_iter().map(|one| one.row));
+    let new = apps.into_iter().filter(|app| app.noticed_at.is_none());
+    out.extend(new.map(|app| Waiting {
+        kind: app_kind(&app).into(),
+        id: app.id,
+        title: app.name,
+        note: app.host,
+        at: app.made_at,
+        ..Waiting::default()
+    }));
+    more -= i64::try_from(out.len() - before).unwrap_or(more);
+    out.sort_by_key(|row| std::cmp::Reverse(row.at));
+    Ok((more, seen))
+}
+
+async fn open_comments(conn: &mut SqliteConnection, site: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(AssertSqlSafe(format!(
+        "WITH targets AS ({TARGETS})
+         SELECT count(*) FROM comment_threads c JOIN targets t ON t.id = c.target_id
+         WHERE c.resolved_at IS NULL AND t.site_id = ? AND t.deleted_at IS NULL"
+    )))
+    .bind(site)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Everybody hears that there are forms, and owners how many answers are new:
 /// nobody else may read those.
 async fn messages(
@@ -283,7 +360,13 @@ async fn desk(
 ) -> Res<Json<Desk>> {
     validate_id(&site).map_err(|_| ApiError::not_found())?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    let waiting = waiting(&mut tx, &site, &user).await?;
+    let mut waiting = waiting(&mut tx, &site, &user).await?;
+    let member = &user.0.user_id;
+    let (more, seen) = from_outside(&mut tx, &site, member, &mut waiting).await?;
+    let comments = match user.can(Permission::Comment) {
+        true => open_comments(&mut tx, &site).await?,
+        false => 0,
+    };
     let messages = messages(&mut tx, &site, &user).await?;
     let front: Option<String> = sqlx::query_scalar(
         "SELECT id FROM pages WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
@@ -300,6 +383,9 @@ async fn desk(
     };
     Ok(Json(Desk {
         waiting,
+        more,
+        seen,
+        comments,
         messages,
         url,
     }))

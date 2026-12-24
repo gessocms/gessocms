@@ -998,6 +998,8 @@ pub struct Notice {
     pub site_id: String,
     pub name: String,
     pub host: String,
+    pub made_at: i64,
+    /// The same, as the other notices have it.
     pub created_at: String,
     pub noticed_at: Option<String>,
 }
@@ -1005,7 +1007,7 @@ pub struct Notice {
 /// The latest of them, those that are new first.
 pub async fn notices(conn: &mut SqliteConnection, user_id: &str) -> Result<Vec<Notice>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT id, kind, site_id, name, host,
+        "SELECT id, kind, site_id, name, host, created_at AS made_at,
                 strftime('%Y-%m-%dT%H:%M:%fZ', created_at / 1000.0, 'unixepoch') AS created_at,
                 strftime('%Y-%m-%dT%H:%M:%fZ', noticed_at / 1000.0, 'unixepoch') AS noticed_at
          FROM ai_connections WHERE user_id = ?

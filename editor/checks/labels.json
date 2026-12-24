@@ -409,6 +409,10 @@
       "means": "Something from another site, shown in the page."
     },
     {
+      "label": "Mark all as read",
+      "means": "Take all news off the list, for this person only."
+    },
+    {
       "label": "Media",
       "means": "Pictures, films, recordings and files of the site."
     },
@@ -507,6 +511,10 @@
     {
       "label": "One more",
       "means": "What a box offers people who want another entry in it"
+    },
+    {
+      "label": "Open comments ()",
+      "means": "Shows every conversation of the site that nobody has resolved, with how many there are."
     },
     {
       "label": "Open Google and sharing",
@@ -699,6 +707,10 @@
     {
       "label": "Show earlier",
       "means": "Show what was read and what was decided before."
+    },
+    {
+      "label": "Show more comments",
+      "means": "The next open comments of the site."
     },
     {
       "label": "Show the picture",

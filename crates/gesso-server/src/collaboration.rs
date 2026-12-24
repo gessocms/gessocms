@@ -613,14 +613,18 @@ struct Notification {
 
 /// An app was connected with the person's account, or a key made. See
 /// `connect::notice`.
+pub(crate) fn app_kind(app: &connections::Notice) -> &'static str {
+    match app.kind.as_str() {
+        "key" => "key_made",
+        _ => "app_connected",
+    }
+}
+
 impl From<gesso_db::connections::Notice> for Notification {
     fn from(app: gesso_db::connections::Notice) -> Self {
         Self {
+            kind: app_kind(&app).into(),
             id: app.id,
-            kind: match app.kind.as_str() {
-                "key" => "key_made".into(),
-                _ => "app_connected".into(),
-            },
             site_id: app.site_id,
             page_id: None,
             item_id: None,
@@ -642,11 +646,31 @@ impl From<gesso_db::connections::Notice> for Notification {
 /// this back, so that what came after they loaded it stays unread. A part that is
 /// missing stands for now.
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
-struct Seen {
+pub(crate) struct Seen {
     /// When the newest notice about the team or an app was made.
     at: Option<String>,
     /// The number of the last comment.
     guests: Option<i64>,
+}
+
+impl Seen {
+    /// Everything there is now. `apps` are the latest notices about apps.
+    pub(crate) async fn now(
+        conn: &mut SqliteConnection,
+        member: &str,
+        apps: &[connections::Notice],
+    ) -> Result<Self, DbError> {
+        let newest_app = apps.iter().map(|one| one.created_at.as_str()).max();
+        Ok(sqlx::query_as(
+            "SELECT max((SELECT coalesce(max(created_at), '') FROM editorial_notifications
+                         WHERE recipient_id = ?1), ?2) AS at,
+                    (SELECT coalesce(max(sequence), 0) FROM comment_messages) AS guests",
+        )
+        .bind(member)
+        .bind(newest_app.unwrap_or_default())
+        .fetch_one(conn)
+        .await?)
+    }
 }
 
 const MAX_FROM_TEAM: i64 = 100;
@@ -677,18 +701,7 @@ async fn notifications(
         + news::unread(&mut tx, member).await?
         + connections::unread(&mut tx, member).await?;
     let apps = connections::notices(&mut tx, member).await?;
-    let newest_app = apps.iter().map(|one| one.created_at.as_str()).max();
-    let newest_app = newest_app.unwrap_or_default();
-    let seen = sqlx::query_as(
-        "SELECT max((SELECT coalesce(max(created_at), '') FROM editorial_notifications
-                     WHERE recipient_id = ?1), ?2) AS at,
-                (SELECT coalesce(max(sequence), 0) FROM comment_messages) AS guests",
-    )
-    .bind(member)
-    .bind(newest_app)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
+    let seen = Seen::now(&mut tx, member, &apps).await?;
     // Unread ones first, so that those left out move up as others are read.
     let mut notifications: Vec<Notification> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH targets AS ({TARGETS})

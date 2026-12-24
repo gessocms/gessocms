@@ -1,46 +1,125 @@
+import { useState } from 'preact/hooks';
+import { request } from '../api/request';
 import { Icon } from '../collections/Icon';
 import { sinceText } from '../collections/model';
 import { Button } from '../ui/controls';
+import { Skeleton } from '../ui/kit';
+import { LoadError, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
 import { headers } from './api';
-import { isTask, nextStep, placeOf, whatHappened, type Waiting } from './desk';
+import { isTask, nextStep, placeOf, whatHappened, type Desk, type Seen } from './desk';
 import { t } from '../words';
 
 const SPARK = 'M12 3q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9z';
+/** Comments that are shown at first, and with each step after. */
+const SOME = 50;
 
-/** Sent even when the screen is left for the page it is about. */
-const markRead = (id: string) =>
-  fetch(`/api/editor/notifications/${encodeURIComponent(id)}/read`, { method: 'POST', headers: headers(document.cookie), keepalive: true });
+/** What came after the list was loaded stays new. Sent even when the screen is left for the page it is about. */
+async function markRead({ at, guests }: Seen, id?: string): Promise<void> {
+  const path = id ? `${encodeURIComponent(id)}/read` : 'read-all';
+  const res = await fetch(`/api/editor/notifications/${path}?at=${encodeURIComponent(at)}&guests=${guests}`, {
+    method: 'POST', headers: headers(document.cookie), keepalive: true,
+  });
+  if (!res.ok) throw new Error();
+}
+
+/** A name must not turn the words around it, whatever script it is in. */
+export function Happened(event: Parameters<typeof whatHappened>[0]) {
+  const [before, who, after] = whatHappened(event);
+  return <>{before}{who && <bdi>{who}</bdi>}{after}</>;
+}
+
+const Mark = ({ name }: { name: string | null }) => <span class="row-mark" aria-hidden="true">{Array.from(name || 'g')[0].toUpperCase()}</span>;
 
 /** What waits for this person. Home and the bell show the same rows. */
-export function WaitingList({ rows, changed }: { rows: Waiting[]; changed: () => void }) {
-  const read = (id: string) => void markRead(id).then(changed, () => {});
+export function WaitingList({ desk: { waiting, more, seen }, changed }: { desk: Desk; changed: () => void }) {
+  const [failed, fail] = useState(false);
+  const read = (id?: string) => {
+    fail(false);
+    void markRead(seen, id).then(changed, () => fail(true));
+  };
   return (
-    <ul class="rows">
-      {rows.map((row) => {
-        const task = isTask(row.kind);
-        const open = (event: MouseEvent) => {
-          if (!task) read(row.id);
-          if (!row.pageId) follow(event);
-        };
-        return (
-          <li key={row.kind + row.id}>
-            <span class={row.kind === 'unread' ? 'row-mark row-mark--ai' : 'row-mark'} aria-hidden="true">
-              {row.kind === 'unread' ? <Icon path={SPARK} /> : Array.from(row.by || 'g')[0].toUpperCase()}
-            </span>
+    <>
+      <ul class="rows">
+        {waiting.map((row) => {
+          const task = isTask(row.kind);
+          const open = (event: MouseEvent) => {
+            if (!task) read(row.id);
+            if (!row.pageId) follow(event);
+          };
+          return (
+            <li key={row.kind + row.id}>
+              {row.kind === 'unread' ? <span class="row-mark row-mark--ai" aria-hidden="true"><Icon path={SPARK} /></span> : <Mark name={row.by} />}
+              <div>
+                <a href={placeOf(row)} onClick={open}>{row.title}</a>
+                <p><Happened {...row} /> · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time></p>
+                {row.note && <p class="row-note">{t('pages.waiting.note', { note: row.note })}</p>}
+              </div>
+              {task ? (
+                <a class="g-button g-button--secondary" href={placeOf(row)} onClick={open} aria-label={`${nextStep(row.kind)}: ${row.title}`}>{nextStep(row.kind)}</a>
+              ) : (
+                <Button variant="ghost" onClick={() => read(row.id)} aria-label={`${t('pages.waiting.read')}: ${row.title}`}>{t('pages.waiting.read')}</Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {failed && <p role="alert">{t('pages.waiting.not_read')}</p>}
+      {waiting.some((row) => !isTask(row.kind)) && (
+        <div class="rows-foot">
+          {more > 0 && <p>{t('pages.waiting.more', { count: more })}</p>}
+          <Button variant="ghost" onClick={() => read()}>{t('pages.waiting.all_read')}</Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+interface Comment {
+  id: string;
+  pageId: string | null;
+  itemId: string | null;
+  pageTitle: string;
+  body: string;
+  authorName: string | null;
+  guest: boolean;
+  createdAt: string;
+}
+
+function Comments({ siteId }: { siteId: string }) {
+  const { value, error, reload } = useLoaded((signal) => request<{ comments: Comment[] }>(`/sites/${encodeURIComponent(siteId)}/inbox`, { signal }), [siteId]);
+  const [most, show] = useState(SOME);
+  if (error) return <LoadError retry={reload}>{t('pages.waiting.comments_failed')}</LoadError>;
+  if (!value) return <Skeleton label={t('pages.waiting.loading')} />;
+  const all = value.comments;
+  if (!all.length) return <p>{t('pages.waiting.no_comments')}</p>;
+  return (
+    <>
+      <ul class="rows">
+        {all.slice(0, most).map(({ id, pageId, itemId, pageTitle, body, authorName, guest, createdAt }) => (
+          <li key={id}>
+            <Mark name={authorName} />
             <div>
-              <a href={placeOf(row)} onClick={open}>{row.title}</a>
-              <p>{whatHappened(row)} · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time></p>
-              {row.note && <p class="row-note">{t('pages.waiting.note', { note: row.note })}</p>}
+              <a href={placeOf({ kind: 'comment', pageId, itemId, threadId: id, reviewId: null })} onClick={(event) => { if (!pageId) follow(event); }}>{pageTitle}</a>
+              <p><bdi>{authorName || t('pages.Threads.former_member')}</bdi>{guest && t('pages.Threads.guest')} · <time dateTime={createdAt}>{sinceText(Date.parse(createdAt))}</time></p>
+              <p class="row-note">{body}</p>
             </div>
-            {task ? (
-              <a class="g-button g-button--secondary" href={placeOf(row)} onClick={open} aria-label={`${nextStep(row.kind)}: ${row.title}`}>{nextStep(row.kind)}</a>
-            ) : (
-              <Button variant="ghost" onClick={() => read(row.id)} aria-label={`${t('pages.waiting.read')}: ${row.title}`}>{t('pages.waiting.read')}</Button>
-            )}
           </li>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+      {all.length > most && <Button variant="ghost" onClick={() => show(most + SOME)}>{t('pages.waiting.more_comments')}</Button>}
+    </>
+  );
+}
+
+/** Every conversation of the site that nobody has settled, whether it is news to this person or not. */
+export function OpenComments({ siteId, count }: { siteId: string; count: number }) {
+  const [open, show] = useState(false);
+  if (!count) return null;
+  return (
+    <div class="open-comments">
+      <Button variant="ghost" aria-expanded={open} onClick={() => show(!open)}>{t('pages.waiting.comments', { count })}</Button>
+      {open && <Comments siteId={siteId} />}
+    </div>
   );
 }
