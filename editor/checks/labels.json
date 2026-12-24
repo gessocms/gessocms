@@ -177,6 +177,10 @@
       "means": "How the page looks as a search result."
     },
     {
+      "label": "In your site",
+      "means": "Texts of the site that have what was searched for."
+    },
+    {
       "label": "Keep the text as it is now",
       "means": "Your text stays and the suggestion goes."
     },
@@ -191,6 +195,10 @@
     {
       "label": "Kept by hand",
       "means": "Somebody kept it and gave it a name."
+    },
+    {
+      "label": "Last edited",
+      "means": "What somebody worked on last."
     },
     {
       "label": "Layers",
@@ -632,7 +640,6 @@
     "Install kit",
     "Integrations",
     "Item templates",
-    "Items",
     "Link to a page, an item or a file",
     "Look in the trash and restore it",
     "Marketplace",
