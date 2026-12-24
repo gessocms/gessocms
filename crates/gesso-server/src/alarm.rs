@@ -93,6 +93,11 @@ mod tests {
         }
     }
 
+    /// Whether the wait ends within 0.4 seconds.
+    async fn soon(wait: impl std::future::Future<Output = ()>) -> bool {
+        tokio::time::timeout(ms(400), wait).await.is_ok()
+    }
+
     #[tokio::test]
     async fn a_write_ends_the_wait_and_one_by_another_process_is_found_later() {
         let dir = tempfile::tempdir().unwrap();
@@ -106,22 +111,21 @@ mod tests {
             .unwrap();
         let mut alarm = Alarm::new(&pool, &["t"]);
         let far = Some(gesso_db::now_ms() + 3_600_000);
-        let soon = |wait| tokio::time::timeout(ms(400), wait);
 
-        assert!(soon(alarm.wait(far)).await.is_err());
+        assert!(!soon(alarm.wait(far)).await);
         let mut turn = gesso_db::turn(&pool).await.unwrap();
         let insert = sqlx::query("INSERT INTO t VALUES (1)");
         insert.execute(&mut *turn).await.unwrap();
         drop(turn);
-        soon(alarm.wait(far)).await.unwrap();
+        assert!(soon(alarm.wait(far)).await);
 
         // Not a connection of ours, so nothing tells us.
         let other = sqlx::sqlite::SqliteConnectOptions::new().filename(&file);
         let mut other = sqlx::ConnectOptions::connect(&other).await.unwrap();
         let insert = sqlx::query("INSERT INTO t VALUES (2)");
         insert.execute(&mut other).await.unwrap();
-        assert!(soon(alarm.wait(far)).await.is_err());
+        assert!(!soon(alarm.wait(far)).await);
         alarm.look = ms(100);
-        soon(alarm.wait(far)).await.unwrap();
+        assert!(soon(alarm.wait(far)).await);
     }
 }
