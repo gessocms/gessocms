@@ -50,6 +50,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `roles`: named permissions and the roles that hold them (owner, editor, contributor, reviewer, viewer). Handlers call `user.require(Permission::…)`; nothing compares roles.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
+- `names`: what a name that somebody chose may contain, for members, guests and notes.
 
 ### `gesso-db`
 
@@ -89,7 +90,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.
 - `site`: serves the published folder (compression, ETags, ranges, per-site policy) and writes what a publish adds to it (fonts, `_headers`, the page-view script).
-- `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`).
+- `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`). `api_rest/openapi.json` describes the REST part; a test compares it with the routes, their queries and real answers, and writes `docs-site/content/api-reference.md` from it.
+- `share`: preview links and what guests see behind one: a bar, the draft in a frame, comments. `share/words.rs` has its texts. `publish::draft::guests` renders the draft and keeps other drafts out. `gesso_db::links` asks for the permission of the maker again on every request, and once more after the request has waited in `heavy`. `share/news.rs` holds the one rule for how the team hears about comments of guests, in the bell and by mail.
 - `media`: `sniff` names a file by its first bytes and `inspect` checks the whole of a document, recording or video; `upload` spools to disk and commits the row and the file together (`ingest_file` and `ingest_bytes` do the same inside a transaction of the caller); re-encode, WebP versions, SVG sanitize, `serve` with a policy per kind, usage, replace-in-drafts.
 - `templates`: `templates/*.json`, each with a theme, menu, pages and sample items. Samples are drafts, marked `items.sample` until somebody changes them. `{site}` in a text is the site name and `{today-N}` a date. Their pages use theme variables, never a font or color of their own; tests check it.
 - `publish`: snapshot publish/unpublish, schedule worker, approvals, the managed static export and `gesso publish --out`. `jobs` runs rebuilds one at a time in the background and merges requests that arrive meanwhile. `jobs::owe` is the one way to ask for a rebuild: call it before the commit and `pay` after it. Dropped without that, because the request ended or something failed, it asks for the rebuild by itself. `build` gives each page a key made of everything its HTML depends on and renders only pages whose key changed; the result is the same, byte for byte, as a full build. `draft` checks a draft and offers the others that visitors would miss with it. `texts` keeps the long texts of a large site in a file without a name during a build, so that memory use does not grow with the content. `out_dir` swaps the finished folder in with one rename. `archive` freezes a copy of the site with hard links for the zip and for deploys. `redirects` answers old addresses with a 301.
@@ -102,7 +104,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `import::migrate`: exports of other systems (WordPress, Ghost, Webflow, CSV, JSON, Markdown folders, RSS/Atom). `parse` streams a file into an `ImportBundle`, `plan` compares it with a `SiteSnapshot` and touches nothing, `fetch` downloads approved media through the guarded egress.
 - `import::jobs`: imports as jobs, in the tables `import_jobs` and `import_entries`. An upload only stores the file; one loop reads files, one writes to sites. `entries` lists what a plan makes before `run` begins, and each batch of work commits together with the entries it settles, so a job goes on after a restart and `undo` knows what to delete. Background work begins once the server accepts connections. A job that was cut off by a crash is started once more, after 20 seconds, and then ends as failed; a normal stop does not count. `layout` makes the templates and lists of new collections, `look` the menu and header. The files of a job are in `{data_dir}/imports/{id}`; they stay up to 30 days while files are missing or public entries are still drafts, so that `run` can go another round and `run/fill.rs` can put late files in. A removed import that was carried out is only hidden: its entries tell the next plan what is here already.
 - `editor_assets`: `/editor`.
-- `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it.
+- `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it. `message` words events for Slack and Discord.
 - `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`. Restore keeps what it replaces and finishes after a crash from a journal.
 - `datadir`: the lock that keeps one process per data directory, file modes, and flushing.
 - `startup`: opens and upgrades the database (with a copy first), and turns startup errors into one line of advice.
@@ -115,6 +117,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
 - `src/collections`: the content workspace, one entry for each screen. `desk.ts` holds an open item: what is typed goes into a save queue of its own before the server knows the item, by an id the editor makes up. `rows.ts` loads a list in blocks around what is on screen. `src/ui/route.ts` keeps screens, searches and filters in the address.
+- `src/share`: the dialog for preview links, with its words in `words.ts`. `open.ts` is all that the menus load. `Links.tsx` is the list for a whole site in Settings.
 - `src/imports`: the import screens, loaded with the first visit to **Import**. The server works out every plan; `Review.tsx`, loaded as `assets/importReview.js` once there is a plan, sends one change of the choices at a time and shows the plan that comes back.
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
@@ -167,6 +170,7 @@ An approval stores a hash of the draft it was given for. Publishing compares it 
 | AI app | `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/.well-known/oauth-…` | public; codes and tokens for `/mcp` |
 | operator | `GET /metrics` | owner, loopback without forwarded-client headers, or `GESSO_METRICS_TOKEN` |
 | visitor | `/media/{name}` | cacheable files |
+| guest | `/_preview/{secret}/…` | a draft, for whoever has the link; writes origin-checked |
 | editor | `/editor` | embedded UI |
 | editor | `/api/editor/…`, `/api/auth/…` | session; writes CSRF-protected |
 

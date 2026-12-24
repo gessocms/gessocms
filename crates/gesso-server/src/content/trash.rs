@@ -47,7 +47,7 @@ async fn event(
             let item = items::get_any_in(conn, &target.id)
                 .await?
                 .ok_or(DbError::NotFound)?;
-            live::event(action, &item, &about.site, Vec::new())
+            live::event(action, &item, &about.title, &about.site, Vec::new())
         }
     })
 }

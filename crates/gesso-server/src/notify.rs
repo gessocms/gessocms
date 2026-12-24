@@ -2,6 +2,7 @@
 //! when the site has a mail server and the person wants it.
 
 use crate::http::AppState;
+use crate::mail::Cause;
 use crate::subject::Facts;
 use gesso_core::content::Target;
 use gesso_core::roles::{Permission, Role};
@@ -97,7 +98,7 @@ impl Kind {
     }
 
     /// One line that says who did what. Also the mail subject.
-    fn line(self, who: &str, title: &str) -> String {
+    pub(crate) fn line(self, who: &str, title: &str) -> String {
         match self {
             Self::Comment => format!("{who} commented on \"{title}\""),
             Self::Reply => format!("{who} replied to a comment on \"{title}\""),
@@ -232,7 +233,8 @@ pub(crate) async fn send(
             body.push_str(&format!("> {line}\n"));
         }
     }
-    queue(conn, state, notice.site, &addresses, &subject, &body, &link).await
+    let mail = (subject.as_str(), body.as_str(), link.as_str());
+    queue(conn, state, notice.site, &addresses, mail, Cause::Team).await
 }
 
 /// Mail the owners who asked to hear about form responses. The answers stay
@@ -243,40 +245,47 @@ pub(crate) async fn form_response(
     site: &str,
     title: &str,
 ) -> Result<(), DbError> {
-    let owners: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM users WHERE role IN (SELECT value FROM json_each(?))")
-            .bind(json!(Role::with(Permission::ManageSettings)).to_string())
-            .fetch_all(&mut *conn)
-            .await?;
-    let owners = json!(owners).to_string();
+    let owners = holding(conn, Permission::ManageSettings).await?;
     let addresses = wanting_mail(conn, site, Topic::Forms, &owners).await?;
     let subject = format!("New response to \"{title}\"");
     let body = format!("{subject}.\n");
-    queue(
-        conn,
-        state,
-        site,
-        &addresses,
-        &subject,
-        &body,
-        "?panel=forms",
-    )
-    .await
+    let mail = (subject.as_str(), body.as_str(), "?panel=forms");
+    queue(conn, state, site, &addresses, mail, Cause::Outside).await
 }
 
-async fn wanting_mail(
+/// Everyone with this permission, as a JSON list of ids.
+pub(crate) async fn holding(
+    conn: &mut SqliteConnection,
+    permission: Permission,
+) -> Result<String, DbError> {
+    let ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM users WHERE role IN (SELECT value FROM json_each(?))")
+            .bind(json!(Role::with(permission)).to_string())
+            .fetch_all(conn)
+            .await?;
+    Ok(json!(ids).to_string())
+}
+
+/// The members, `u`, of the JSON list `?1` who want mail about `topic` from site
+/// `?2`, which sends mail.
+pub(crate) fn wanting(topic: Topic) -> String {
+    format!(
+        "users u LEFT JOIN notification_preferences p ON p.user_id = u.id
+         WHERE u.id IN (SELECT value FROM json_each(?1)) AND u.email IS NOT NULL AND {} = 1
+           AND EXISTS (SELECT 1 FROM site_mail WHERE site_id = ?2 AND enabled = 1)",
+        topic.wanted()
+    )
+}
+
+pub(crate) async fn wanting_mail(
     conn: &mut SqliteConnection,
     site: &str,
     topic: Topic,
     people: &str,
 ) -> Result<Vec<String>, DbError> {
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT u.email FROM users u LEFT JOIN notification_preferences p ON p.user_id = u.id
-         WHERE u.id IN (SELECT value FROM json_each(?)) AND u.email IS NOT NULL
-           AND {} = 1
-           AND EXISTS (SELECT 1 FROM site_mail WHERE site_id = ? AND enabled = 1)
-         ORDER BY u.id",
-        topic.wanted()
+        "SELECT u.email FROM {} ORDER BY u.id",
+        wanting(topic)
     )))
     .bind(people)
     .bind(site)
@@ -289,19 +298,23 @@ async fn queue(
     state: &AppState,
     site: &str,
     addresses: &[String],
-    subject: &str,
-    body: &str,
-    link: &str,
+    (subject, body, link): (&str, &str, &str),
+    cause: Cause,
 ) -> Result<(), DbError> {
-    let body = format!(
+    let body = with_link(state, body, link);
+    for address in addresses {
+        crate::mail::queue_in(conn, site, address, subject, &body, cause).await?;
+    }
+    Ok(())
+}
+
+/// The text of a mail, with the way to what it is about.
+pub(crate) fn with_link(state: &AppState, body: &str, link: &str) -> String {
+    format!(
         "{body}\nOpen it in the editor:\n{}/editor/{link}\n\n\
          You choose what is mailed to you in the editor, under Account.\n",
         state.origin
-    );
-    for address in addresses {
-        crate::mail::queue_in(conn, site, address, subject, &body).await?;
-    }
-    Ok(())
+    )
 }
 
 pub(crate) async fn name_of(

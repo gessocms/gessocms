@@ -7,6 +7,8 @@ mod devices;
 mod password;
 mod two_factor;
 
+pub(crate) use password::{hash_for_link, opens_link};
+
 use super::guard::{self, AuthUser};
 use super::session;
 use super::setup::Requester;
@@ -231,12 +233,8 @@ fn check_ip(state: &AppState, ip: IpAddr) -> Res<()> {
 }
 
 fn valid_name(raw: &str) -> Res<String> {
-    let name = raw.trim();
-    let len = name.chars().count();
-    if len == 0 || len > 64 || name.chars().any(char::is_control) {
-        return Err(ApiError::unprocessable("invalid name").into());
-    }
-    Ok(name.to_owned())
+    let name = gesso_core::names::clean(raw).filter(|name| name.chars().count() <= 64);
+    name.ok_or_else(|| ApiError::unprocessable("invalid name").into())
 }
 
 fn user_json(u: &users::User) -> Value {

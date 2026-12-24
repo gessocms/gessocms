@@ -985,34 +985,49 @@ pub struct Notice {
     pub noticed_at: Option<String>,
 }
 
-pub async fn notices(pool: &SqlitePool, user_id: &str) -> Result<Vec<Notice>, DbError> {
+/// The latest of them, those that are new first.
+pub async fn notices(conn: &mut SqliteConnection, user_id: &str) -> Result<Vec<Notice>, DbError> {
     Ok(sqlx::query_as(
         "SELECT id, kind, site_id, name, host,
                 strftime('%Y-%m-%dT%H:%M:%fZ', created_at / 1000.0, 'unixepoch') AS created_at,
                 strftime('%Y-%m-%dT%H:%M:%fZ', noticed_at / 1000.0, 'unixepoch') AS noticed_at
-         FROM ai_connections
-         WHERE user_id = ? ORDER BY ai_connections.created_at DESC LIMIT 20",
+         FROM ai_connections WHERE user_id = ?
+         ORDER BY ai_connections.noticed_at IS NOT NULL, ai_connections.created_at DESC LIMIT 20",
     )
     .bind(user_id)
-    .fetch_all(pool)
+    .fetch_all(conn)
     .await?)
 }
 
-/// Mark one notice as seen, or all of them. False when there was none.
-pub async fn seen(
-    pool: &SqlitePool,
+/// How many are new, also those that [`notices`] leaves out.
+pub async fn unread(conn: &mut SqliteConnection, user_id: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM ai_connections WHERE user_id = ? AND noticed_at IS NULL",
+    )
+    .bind(user_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Mark one notice as read, or all of them that were made up to `until`. False
+/// when there was none.
+pub async fn read(
+    conn: &mut SqliteConnection,
     user_id: &str,
     id: Option<&str>,
-    now: i64,
+    until: Option<&str>,
 ) -> Result<bool, DbError> {
     let marked = sqlx::query(
-        "UPDATE ai_connections SET noticed_at = coalesce(noticed_at, ?3)
-         WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2)",
+        "UPDATE ai_connections SET noticed_at = coalesce(noticed_at, ?4)
+         WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2)
+           AND (?3 IS NULL
+                OR strftime('%Y-%m-%dT%H:%M:%fZ', created_at / 1000.0, 'unixepoch') <= ?3)",
     )
     .bind(user_id)
     .bind(id)
-    .bind(now)
-    .execute(&mut *crate::turn(pool).await?)
+    .bind(until)
+    .bind(crate::now_ms())
+    .execute(conn)
     .await?;
     Ok(marked.rows_affected() > 0)
 }

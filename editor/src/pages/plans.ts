@@ -12,6 +12,10 @@ export interface Plan {
 
 export const isAhead = (plan: Plan, now = Date.now()) => Date.parse(plan.publish_at) > now;
 
+/** Why a stopped plan does nothing, for the time as people read it. Without a reason somebody edited the draft. */
+export const stopped = ({ reason }: Pick<Plan, 'reason'>, time: string) =>
+  reason ? `It did not go live ${time} as planned: ${reason}.` : `It was edited, so it will not go live ${time} as planned.`;
+
 /** The same time again, for the draft as it is now. */
 export async function keepTime(kind: 'page' | 'item', id: string, plan: Plan): Promise<Plan> {
   const path = `/${kind}s/${encodeURIComponent(id)}`;

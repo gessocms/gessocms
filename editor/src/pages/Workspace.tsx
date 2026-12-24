@@ -140,6 +140,11 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const { Site } = import.meta.env.DEV ? await import('./Site') : await import(/* @vite-ignore */ url);
     return () => <Site id={siteId} rename={props.rename} />;
   }
+  if (tab === 'Preview links') {
+    const url = './links.js';
+    const { PreviewLinks } = import.meta.env.DEV ? await import('../share/Links') : await import(/* @vite-ignore */ url);
+    return () => <PreviewLinks siteId={siteId} />;
+  }
   if (tab === 'Webhooks') {
     const url = './webhooks.js';
     const { Webhooks } = import.meta.env.DEV ? await import('./Webhooks') : await import(/* @vite-ignore */ url);

@@ -706,6 +706,7 @@ async fn the_long_texts_of_many_items_do_not_stay_in_memory() {
         only: None,
         drafts: Vec::new(),
         stand_ins: false,
+        all_drafts: false,
         out: Some(&live),
     };
     let found = crate::publish::resolve_site(&blog.env.pool, None)

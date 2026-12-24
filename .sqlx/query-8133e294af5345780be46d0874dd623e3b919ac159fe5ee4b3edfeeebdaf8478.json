@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE webhooks\n        SET url = ?, address = ?, events = ?, format = ?, nonce = ?, ciphertext = ?, enabled = ?,\n            updated_at = ?\n        WHERE id = ?\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "8133e294af5345780be46d0874dd623e3b919ac159fe5ee4b3edfeeebdaf8478"
+}

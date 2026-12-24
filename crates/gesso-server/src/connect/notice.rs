@@ -5,7 +5,8 @@
 use super::clients::source;
 use super::words;
 use crate::http::AppState;
-use gesso_db::connections::{self, Level, Made};
+use crate::mail::Cause;
+use gesso_db::connections::{Level, Made};
 use gesso_db::DbError;
 
 /// Queue the mail. The connection stands whether or not that works.
@@ -33,14 +34,7 @@ async fn queue(state: &AppState, made: &Made) -> Result<(), DbError> {
         id => words::app_mail(&made.name, &source(id), &made.host, level, &state.origin),
     };
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    crate::mail::queue_in(&mut tx, &site, &address, &subject, &body).await?;
+    crate::mail::queue_in(&mut tx, &site, &address, &subject, &body, Cause::Team).await?;
     tx.commit().await?;
     Ok(())
 }
-
-/// Mark the notice of a connection as read, or all of them.
-pub(crate) async fn read(state: &AppState, user: &str, id: Option<&str>) -> Result<bool, DbError> {
-    connections::seen(&state.pool, user, id, gesso_db::now_ms()).await
-}
-
-pub(crate) use connections::notices;

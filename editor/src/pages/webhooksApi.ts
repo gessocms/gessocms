@@ -54,9 +54,32 @@ export const EVENT_GROUPS: readonly { title: string; events: readonly (readonly 
 
 export const WEBHOOK_EVENTS = EVENT_GROUPS.flatMap((group) => group.events.map(([id, label]) => ({ id, label })));
 
+/** What the body of a request looks like. */
+export const FORMATS = [
+  ['gesso', 'JSON for programs'],
+  ['slack', 'A message for Slack'],
+  ['discord', 'A message for Discord'],
+] as const;
+export type Format = (typeof FORMATS)[number][0];
+
+export const formatLabel = (format: Format) => FORMATS.find(([id]) => id === format)?.[1] ?? format;
+
+/** What the receiver at an address of a known service takes. */
+export function formatFor(url: string): Format | undefined {
+  if (!URL.canParse(url.trim())) return;
+  const { hostname, pathname } = new URL(url.trim());
+  if (hostname === 'hooks.slack.com') return 'slack';
+  if (/(^|\.)discord(app)?\.com$/.test(hostname) && pathname.startsWith('/api/')) {
+    return pathname.endsWith('/slack') ? 'slack' : 'discord';
+  }
+}
+
+export const usualFormat = (url: string): Format => formatFor(url) ?? 'gesso';
+
 export interface Webhook {
   id: string;
   url: string;
+  format: Format;
   events: string[];
   enabled: boolean;
   createdAt: number;
@@ -88,7 +111,7 @@ export interface DeliveryDetail extends Delivery {
 export function isWebhook(v: unknown): v is Webhook {
   if (!isRecord(v) || typeof v.id !== 'string' || typeof v.url !== 'string') return false;
   if (!Array.isArray(v.events) || !v.events.every((e) => typeof e === 'string')) return false;
-  if (typeof v.enabled !== 'boolean') return false;
+  if (typeof v.enabled !== 'boolean' || !FORMATS.some(([id]) => id === v.format)) return false;
   if (typeof v.createdAt !== 'number' || typeof v.updatedAt !== 'number') return false;
   if (v.secret !== undefined && typeof v.secret !== 'string') return false;
   return true;
@@ -150,7 +173,7 @@ export async function listWebhooks(cookie = document.cookie, get: typeof fetch =
 }
 
 export async function createWebhook(
-  body: { url: string; events: string[]; enabled?: boolean },
+  body: { url: string; events: string[]; format?: Format; enabled?: boolean },
   cookie = document.cookie,
   post: typeof fetch = fetch,
 ): Promise<Webhook> {
@@ -161,7 +184,7 @@ export async function createWebhook(
 
 export async function patchWebhook(
   id: string,
-  body: { url?: string; events?: string[]; enabled?: boolean; rotateSecret?: boolean },
+  body: { url?: string; events?: string[]; format?: Format; enabled?: boolean; rotateSecret?: boolean },
   cookie = document.cookie,
   post: typeof fetch = fetch,
 ): Promise<Webhook> {

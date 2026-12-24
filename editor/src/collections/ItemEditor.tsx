@@ -5,9 +5,10 @@ import { SaveStatus } from '../api/SaveStatus';
 import { isReady, type ApprovalState } from '../pages/Approval';
 import { readSite } from '../pages/liveApi';
 import { withApproval } from '../pages/approvals';
-import { isAhead, keepTime, type Plan } from '../pages/plans';
+import { isAhead, keepTime, stopped, type Plan } from '../pages/plans';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
+import { SHARE, sharePreview } from '../share/open';
 import { Menu } from '../ui/Menu';
 import { follow as followLink, go, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
@@ -412,6 +413,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">View it on the site</a>}
               <button type="button" onClick={() => show({ what: 'publish' })}>What changed</button>
               <button type="button" onClick={() => show({ what: 'history' })}>History</button>
+              {can('edit') && doc.path && <button type="button" onClick={() => {
+                sharePreview({ kind: 'item', id: item.id, siteId: collection.site_id, noun: one, save: () => item.flush() }).catch((cause) => announce(messageOf(cause)));
+              }}>{SHARE}</button>}
               {can('edit') && <button type="button" onClick={() => void duplicate()}>Duplicate</button>}
               {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>New {one}</button>}
               {(publisher || can('delete')) && <hr />}
@@ -450,7 +454,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       )}
       {plan?.status === 'stale' && doc.state !== 'published' && (
         <p class="item-note is-warning" role="status">
-          {plan.reason ? `It was not approved in time, so it did not go live ${momentText(plan.publish_at)}` : `It was edited, so it will not go live ${momentText(plan.publish_at)}`} as planned.{' '}
+          {stopped(plan, momentText(plan.publish_at))}{' '}
           {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>Keep the time</Button>}{' '}
           {schedules && <Button variant="ghost" onClick={() => void publish(undefined, true)}>Choose another time</Button>}
         </p>

@@ -8,6 +8,7 @@
 pub(crate) mod address;
 pub(crate) mod crypto;
 pub(crate) mod deliver;
+mod message;
 mod routes;
 pub(crate) mod ssrf;
 
@@ -15,7 +16,7 @@ pub(crate) mod ssrf;
 mod tests;
 
 use crate::http::AppState;
-use gesso_db::webhooks::NewDelivery;
+use gesso_db::webhooks::{Format, NewDelivery};
 use gesso_db::DbError;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -120,6 +121,7 @@ pub enum Event {
         collection_id: String,
         site_id: String,
         slug: String,
+        title: String,
         status: String,
         /// Names of the changed fields, plus `slug` and `status`.
         changed: Vec<String>,
@@ -228,6 +230,7 @@ impl Event {
                 collection_id,
                 site_id,
                 slug,
+                title,
                 status,
                 changed,
             } => json!({
@@ -237,6 +240,7 @@ impl Event {
                 "collectionId": collection_id,
                 "siteId": site_id,
                 "slug": slug,
+                "title": title,
                 "status": status,
                 "changed": changed,
             }),
@@ -245,7 +249,19 @@ impl Event {
         }
     }
 
-    /// The body of one delivery. A redelivery repeats it, id included, so a
+    /// The body of one delivery in the shape its receiver takes.
+    async fn body(
+        &self,
+        conn: &mut SqliteConnection,
+        format: Format,
+        delivery: &str,
+        name: &str,
+    ) -> Result<String, DbError> {
+        let message = message::body(conn, format, self, name).await?;
+        Ok(message.unwrap_or_else(|| self.payload(delivery, name)))
+    }
+
+    /// The body for programs. A redelivery repeats it, id included, so a
     /// receiver can ignore what it already handled.
     fn payload(&self, delivery: &str, name: &str) -> String {
         json!({
@@ -263,12 +279,13 @@ impl Event {
 /// neither. The worker picks them up within a second of the commit; call
 /// [`wake`] to skip the wait.
 pub async fn queue_in(conn: &mut SqliteConnection, event: &Event) -> Result<(), DbError> {
-    for (hook, subscribed) in gesso_db::webhooks::subscriptions(conn).await? {
-        let Some(name) = event.name_for(&subscribed) else {
+    for hook in gesso_db::webhooks::subscriptions(conn).await? {
+        let Some(name) = event.name_for(&hook.events) else {
             continue;
         };
         let id = gesso_core::content::new_id();
-        let payload = event.payload(&id, name);
+        let payload = event.body(conn, hook.format, &id, name).await?;
+        let hook = hook.id;
         if payload.len() > MAX_PAYLOAD {
             tracing::error!(webhook_id = %hook, event = name, "webhook payload is too large");
             continue;

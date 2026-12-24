@@ -2,18 +2,19 @@
 
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
+use crate::share::news;
 use crate::subject::{Facts, Subject};
 use crate::webhooks::Event;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Node, Target, TargetKind};
 use gesso_core::roles::{Permission, Role};
 use gesso_db::targets::{Doc, TARGETS};
-use gesso_db::{collections, DbError};
+use gesso_db::{audit, collections, connections, links, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
@@ -24,7 +25,10 @@ use std::collections::HashMap;
 pub(crate) fn routes() -> Router<AppState> {
     let threads = Router::new()
         .route("/{target}/comments", get(comments).post(create))
-        .route("/{target}/comments/{thread}", post(set_status))
+        .route(
+            "/{target}/comments/{thread}",
+            post(set_status).delete(remove),
+        )
         .route("/{target}/comments/{thread}/replies", post(reply));
     Router::new()
         .nest("/pages", threads.clone())
@@ -51,6 +55,8 @@ struct Thread {
     status: String,
     created_at: String,
     resolved_at: Option<String>,
+    /// A guest began it through a link that still exists, and reads the answers.
+    shared: bool,
     #[sqlx(skip)]
     messages: Vec<Message>,
 }
@@ -63,6 +69,8 @@ struct Message {
     thread_id: String,
     author_id: Option<String>,
     author_name: Option<String>,
+    /// Wrote through a preview link, under a name nobody has checked.
+    guest: bool,
     body: String,
     created_at: String,
 }
@@ -80,6 +88,7 @@ async fn load_threads(
     let mut threads: Vec<Thread> = sqlx::query_as(
         "SELECT id, iif(target_kind = 'page', target_id, NULL) AS page_id,
           iif(target_kind = 'item', target_id, NULL) AS item_id, node_id, created_at, resolved_at,
+          link_id IS NOT NULL AS shared,
           CASE WHEN resolved_at IS NULL THEN 'open' ELSE 'resolved' END AS status
          FROM comment_threads WHERE target_id = ? AND target_kind = ? AND (? IS NULL OR id = ?)
          ORDER BY created_at, id",
@@ -92,7 +101,9 @@ async fn load_threads(
     .await
     .map_err(DbError::from)?;
     let messages: Vec<Message> = sqlx::query_as(
-        "SELECT m.id, m.thread_id, m.author_id, coalesce(u.display_name, u.name) AS author_name, m.body, m.created_at
+        "SELECT m.id, m.thread_id, m.author_id,
+          coalesce(m.guest_name, u.display_name, u.name) AS author_name,
+          m.guest_name IS NOT NULL AS guest, m.body, m.created_at
          FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
          LEFT JOIN users u ON u.id = m.author_id
          WHERE t.target_id = ? AND t.target_kind = ? AND (? IS NULL OR t.id = ?)
@@ -444,6 +455,36 @@ async fn set_status(
     Ok(Json(result))
 }
 
+/// Delete a conversation that a guest began. Strangers can write anything there,
+/// so it has to go for good. What the team says to each other stays.
+async fn remove(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Subject(target): Subject,
+    Path(InThread { thread }): Path<InThread>,
+) -> Res<StatusCode> {
+    user.require(Permission::Publish)?;
+    check_id(&thread)?;
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let gone = links::delete_talk_in(&mut tx, &target, &thread).await;
+    let name = gone.map_err(|err| match err {
+        DbError::Conflict => ApiError::conflict("Only comments of guests can be deleted.").into(),
+        err => Fail::from(err),
+    })?;
+    audit::record(
+        &mut *tx,
+        "comment.delete",
+        Some(&user.0.user_id),
+        Some(&target.id),
+        Some(&ip.to_string()),
+        Some(&format!("{name} (guest)")),
+    )
+    .await?;
+    tx.commit().await.map_err(DbError::from)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Columns that say which page or item a row is about, with `p` as the target.
 const NAMED: &str = "iif(p.kind = 'page', p.id, NULL) AS page_id,
     iif(p.kind = 'item', p.id, NULL) AS item_id, p.collection_id, p.title AS page_title";
@@ -460,6 +501,7 @@ struct InboxComment {
     node_id: Option<String>,
     body: String,
     author_name: Option<String>,
+    guest: bool,
     created_at: String,
 }
 
@@ -504,7 +546,8 @@ async fn inbox(
     let comments = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH targets AS ({TARGETS})
          SELECT t.id, {NAMED}, t.node_id, t.created_at,
-          m.body, coalesce(u.display_name, u.name) AS author_name
+          m.body, coalesce(m.guest_name, u.display_name, u.name) AS author_name,
+          m.guest_name IS NOT NULL AS guest
          FROM comment_threads t JOIN targets p ON p.id = t.target_id
          JOIN comment_messages m ON m.sequence = (
              SELECT sequence FROM comment_messages WHERE thread_id = t.id ORDER BY sequence LIMIT 1
@@ -559,6 +602,11 @@ struct Notification {
     review_id: Option<String>,
     detail: String,
     actor_name: Option<String>,
+    /// It is about comments of guests, and the name is one that a guest gave.
+    /// See [`news`] for what these stand for.
+    guest: bool,
+    /// How many of those comments are new.
+    count: i64,
     created_at: String,
     read_at: Option<String>,
 }
@@ -582,17 +630,34 @@ impl From<gesso_db::connections::Notice> for Notification {
             review_id: None,
             detail: app.host,
             actor_name: None,
+            guest: false,
+            count: 0,
             created_at: app.created_at,
             read_at: app.noticed_at,
         }
     }
 }
 
+/// How far a list of notifications goes. Whoever marks something as read sends
+/// this back, so that what came after they loaded it stays unread. A part that is
+/// missing stands for now.
+#[derive(Serialize, Deserialize, sqlx::FromRow)]
+struct Seen {
+    /// When the newest notice about the team or an app was made.
+    at: Option<String>,
+    /// The number of the last comment.
+    guests: Option<i64>,
+}
+
+const MAX_FROM_TEAM: i64 = 100;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Notifications {
+    /// Entries, also those that are not in the list.
     unread_count: i64,
     notifications: Vec<Notification>,
+    seen: Seen,
 }
 
 async fn notifications(
@@ -600,38 +665,62 @@ async fn notifications(
     Extension(user): Extension<AuthUser>,
 ) -> Res<Json<Notifications>> {
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    let unread_count: i64 = sqlx::query_scalar(
+    let member = user.0.user_id.as_str();
+    let from_team: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM editorial_notifications WHERE recipient_id = ? AND read_at IS NULL",
     )
-    .bind(&user.0.user_id)
+    .bind(member)
     .fetch_one(&mut *tx)
     .await
     .map_err(DbError::from)?;
+    let unread_count = from_team
+        + news::unread(&mut tx, member).await?
+        + connections::unread(&mut tx, member).await?;
+    let apps = connections::notices(&mut tx, member).await?;
+    let newest_app = apps.iter().map(|one| one.created_at.as_str()).max();
+    let newest_app = newest_app.unwrap_or_default();
+    let seen = sqlx::query_as(
+        "SELECT max((SELECT coalesce(max(created_at), '') FROM editorial_notifications
+                     WHERE recipient_id = ?1), ?2) AS at,
+                (SELECT coalesce(max(sequence), 0) FROM comment_messages) AS guests",
+    )
+    .bind(member)
+    .bind(newest_app)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(DbError::from)?;
+    // Unread ones first, so that those left out move up as others are read.
     let mut notifications: Vec<Notification> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH targets AS ({TARGETS})
-         SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id,
-          iif(p.kind = 'page', p.id, NULL) AS page_id, iif(p.kind = 'item', p.id, NULL) AS item_id,
-          p.collection_id, coalesce(p.title, r.title) AS page_title,
-          n.thread_id, n.review_id, n.detail,
-          coalesce(u.display_name, u.name) AS actor_name, n.created_at, n.read_at
-         FROM editorial_notifications n LEFT JOIN targets p ON p.id = n.target_id
-         LEFT JOIN review_requests r ON r.id = n.review_id
-         LEFT JOIN users u ON u.id = n.actor_id
-         WHERE n.recipient_id = ?
-         ORDER BY n.created_at DESC, n.rowid DESC LIMIT 100"
+         SELECT * FROM (
+             SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id,
+              iif(p.kind = 'page', p.id, NULL) AS page_id,
+              iif(p.kind = 'item', p.id, NULL) AS item_id,
+              p.collection_id, coalesce(p.title, r.title) AS page_title,
+              n.thread_id, n.review_id, n.detail, coalesce(u.display_name, u.name) AS actor_name,
+              0 AS guest, 0 AS count, n.created_at, n.read_at
+             FROM editorial_notifications n LEFT JOIN targets p ON p.id = n.target_id
+             LEFT JOIN review_requests r ON r.id = n.review_id
+             LEFT JOIN users u ON u.id = n.actor_id
+             WHERE n.recipient_id = ?1
+             ORDER BY n.read_at IS NOT NULL, n.created_at DESC, n.rowid DESC LIMIT {MAX_FROM_TEAM})
+         UNION ALL
+         SELECT * FROM ({} LIMIT {})
+         ORDER BY created_at DESC",
+        news::ENTRIES,
+        news::MAX_ENTRIES
     )))
-    .bind(&user.0.user_id)
+    .bind(member)
     .fetch_all(&mut *tx)
     .await
     .map_err(DbError::from)?;
     tx.commit().await.map_err(DbError::from)?;
-    let apps = crate::connect::notice::notices(&state.pool, &user.0.user_id).await?;
-    let unread_apps = apps.iter().filter(|one| one.noticed_at.is_none()).count() as i64;
     notifications.extend(apps.into_iter().map(Notification::from));
     notifications.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     Ok(Json(Notifications {
-        unread_count: unread_count + unread_apps,
+        unread_count,
         notifications,
+        seen,
     }))
 }
 
@@ -639,14 +728,23 @@ async fn read_one(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path(id): Path<String>,
+    Query(seen): Query<Seen>,
 ) -> Res<StatusCode> {
+    let member = user.0.user_id.as_str();
+    let mut conn = gesso_db::turn(&state.pool).await?;
     let result = sqlx::query(
-        "UPDATE editorial_notifications SET read_at = coalesce(read_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        "UPDATE editorial_notifications
+         SET read_at = coalesce(read_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          WHERE recipient_id = ? AND id = ?",
     )
-    .bind(&user.0.user_id).bind(&id).execute(&mut *gesso_db::turn(&state.pool).await?).await.map_err(DbError::from)?;
+    .bind(member)
+    .bind(&id)
+    .execute(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
     if result.rows_affected() == 0
-        && !crate::connect::notice::read(&state, &user.0.user_id, Some(&id)).await?
+        && !news::read(&mut conn, member, Some(&id), seen.guests).await?
+        && !connections::read(&mut conn, member, Some(&id), None).await?
     {
         return Err(ApiError::not_found().into());
     }
@@ -656,15 +754,21 @@ async fn read_one(
 async fn read_all(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
+    Query(seen): Query<Seen>,
 ) -> Res<StatusCode> {
+    let member = user.0.user_id.as_str();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     sqlx::query(
         "UPDATE editorial_notifications SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         WHERE recipient_id = ? AND read_at IS NULL",
+         WHERE recipient_id = ?1 AND read_at IS NULL AND (?2 IS NULL OR created_at <= ?2)",
     )
-    .bind(&user.0.user_id)
-    .execute(&mut *gesso_db::turn(&state.pool).await?)
+    .bind(member)
+    .bind(&seen.at)
+    .execute(&mut *tx)
     .await
     .map_err(DbError::from)?;
-    crate::connect::notice::read(&state, &user.0.user_id, None).await?;
+    news::read(&mut tx, member, None, seen.guests).await?;
+    connections::read(&mut tx, member, None, seen.at.as_deref()).await?;
+    tx.commit().await.map_err(DbError::from)?;
     Ok(StatusCode::NO_CONTENT)
 }

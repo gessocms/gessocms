@@ -7,6 +7,7 @@ use crate::forms::mail::{MailError, Mailer};
 use crate::forms::settings::{Secrets, Settings, SettingsPatch};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::share::news;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
@@ -30,6 +31,16 @@ const NOT_ASKED_MS: i64 = 5_000;
 const KEEP_FAILED_MS: i64 = 30 * 86_400_000;
 /// Most mails that may wait for one site.
 const MAX_WAITING: i64 = 2000;
+/// As many of them because of what visitors and guests sent. The rest stays
+/// free, so that nobody from outside can keep the team's own mail from going out.
+const MAX_FROM_OUTSIDE: i64 = MAX_WAITING / 2;
+
+/// Who caused a mail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Cause {
+    Team,
+    Outside,
+}
 
 /// Site settings, under the editor guard.
 pub(crate) fn router() -> Router<AppState> {
@@ -78,7 +89,9 @@ struct Failure {
 async fn view(conn: &mut SqliteConnection, site: &str) -> Res<Json<Value>> {
     let (enabled, settings) = load(conn, site).await?.unwrap_or_default();
     let waiting: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM mail_outbox WHERE site_id = ? AND status = 'pending'",
+        // Not those that wait for a guest to write something.
+        "SELECT count(*) FROM mail_outbox
+         WHERE site_id = ? AND status = 'pending' AND (member_id IS NULL OR attempts > 0)",
     )
     .bind(site)
     .fetch_one(&mut *conn)
@@ -274,9 +287,13 @@ pub(crate) async fn queue_in(
     to: &str,
     subject: &str,
     body: &str,
+    cause: Cause,
 ) -> Result<(), DbError> {
+    let most = match cause {
+        Cause::Team => MAX_WAITING,
+        Cause::Outside => MAX_FROM_OUTSIDE,
+    };
     let now = gesso_db::now_ms();
-    let subject: String = subject.chars().filter(|c| !c.is_control()).collect();
     sqlx::query(
         "INSERT INTO mail_outbox (site_id, recipient, subject, body, next_attempt_at, created_at)
          SELECT ?1, ?2, ?3, ?4, ?5, ?5
@@ -284,23 +301,37 @@ pub(crate) async fn queue_in(
     )
     .bind(site)
     .bind(to)
-    .bind(subject.chars().take(200).collect::<String>())
+    .bind(one_line(subject))
     .bind(body)
     .bind(now)
-    .bind(MAX_WAITING)
+    .bind(most)
     .execute(conn)
     .await?;
     Ok(())
 }
 
+/// A subject is one header, whatever is in the title or name it holds.
+fn one_line(subject: &str) -> String {
+    let plain = gesso_core::names::plain(subject);
+    plain
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect()
+}
+
 #[derive(sqlx::FromRow)]
-struct Queued {
+pub(crate) struct Queued {
     id: i64,
     site_id: String,
-    recipient: String,
-    subject: String,
-    body: String,
+    pub recipient: String,
+    pub subject: String,
+    pub body: String,
     attempts: i64,
+    /// It is about guests and for this member, see [`news`].
+    member_id: Option<String>,
+    /// The last message of a guest that it covers.
+    after_message: Option<i64>,
 }
 
 async fn claim(pool: &SqlitePool, now: i64) -> Result<Option<Queued>, DbError> {
@@ -315,13 +346,60 @@ async fn claim(pool: &SqlitePool, now: i64) -> Result<Option<Queued>, DbError> {
     Ok(sqlx::query_as(
         "UPDATE mail_outbox SET attempts = attempts + 1, next_attempt_at = ?
          WHERE id = ? AND status = 'pending' AND next_attempt_at <= ?
-         RETURNING id, site_id, recipient, subject, body, attempts",
+         RETURNING id, site_id, recipient, subject, body, attempts, member_id, after_message",
     )
     .bind(now + LEASE_MS)
     .bind(id)
     .bind(now)
     .fetch_optional(&mut *gesso_db::turn(pool).await?)
     .await?)
+}
+
+/// The next mail that is due, with its text.
+pub(crate) async fn next(state: &AppState, now: i64) -> Result<Option<Queued>, DbError> {
+    while let Some(mut mail) = claim(&state.pool, now).await? {
+        if mail.member_id.is_none() || write(state, &mut mail).await? {
+            return Ok(Some(mail));
+        }
+    }
+    Ok(None)
+}
+
+/// Write a mail about guests. Without anything to say it goes, in the same
+/// transaction: the next message brings another.
+async fn write(state: &AppState, mail: &mut Queued) -> Result<bool, DbError> {
+    let (member, after) = (
+        mail.member_id.as_deref().unwrap_or_default(),
+        mail.after_message.unwrap_or_default(),
+    );
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let letter = news::letter(&mut tx, state, &mail.site_id, member, after).await?;
+    let Some(letter) = letter else {
+        remove(&mut tx, mail.id).await?;
+        tx.commit().await?;
+        return Ok(false);
+    };
+    mail.recipient = letter.address;
+    mail.subject = one_line(&letter.subject);
+    mail.body = letter.body;
+    mail.after_message = Some(letter.last);
+    // For the list of mails that could not be sent.
+    sqlx::query("UPDATE mail_outbox SET recipient = ?, subject = ? WHERE id = ?")
+        .bind(&mail.recipient)
+        .bind(&mail.subject)
+        .bind(mail.id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+async fn remove(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM mail_outbox WHERE id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// Send the outbox until the process stops.
@@ -342,7 +420,7 @@ pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> 
         .execute(&mut *gesso_db::turn(&state.pool).await?)
         .await?;
     let names = ResolverFor::feature(Feature::Mail);
-    while let Some(mail) = claim(&state.pool, now).await? {
+    while let Some(mail) = next(state, now).await? {
         let mut conn = state.pool.acquire().await?;
         let settings = load(&mut conn, &mail.site_id).await?;
         drop(conn);
@@ -363,41 +441,61 @@ pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> 
             .unwrap_or(Err(MailError::Network)),
             _ => Err(MailError::Config),
         };
-        let Err(err) = sent else {
-            sqlx::query("DELETE FROM mail_outbox WHERE id = ?")
-                .bind(mail.id)
-                .execute(&mut *gesso_db::turn(&state.pool).await?)
-                .await?;
-            continue;
-        };
-        if matches!(err, MailError::Busy) {
-            sqlx::query(
-                "UPDATE mail_outbox SET attempts = attempts - 1, next_attempt_at = ? WHERE id = ?",
-            )
-            .bind(now + NOT_ASKED_MS)
-            .bind(mail.id)
-            .execute(&mut *gesso_db::turn(&state.pool).await?)
-            .await?;
-            continue;
+        settle(&state.pool, &mail, sent, now).await?;
+    }
+    Ok(())
+}
+
+/// What becomes of a mail after a try to send it.
+pub(crate) async fn settle(
+    pool: &SqlitePool,
+    mail: &Queued,
+    sent: Result<(), MailError>,
+    now: i64,
+) -> Result<(), DbError> {
+    let mut conn = gesso_db::turn(pool).await?;
+    let Err(err) = sent else {
+        if mail.member_id.is_none() {
+            return remove(&mut conn, mail.id).await;
         }
-        tracing::warn!(error = %err, site_id = %mail.site_id, "notification mail failed");
-        let retry = match err {
-            MailError::Network | MailError::Smtp(_) => usize::try_from(mail.attempts - 1)
-                .ok()
-                .and_then(|done| RETRY_AFTER_SECS.get(done)),
-            // Trying again cannot fix the settings.
-            _ => None,
-        };
+        // Waits for what guests write in the meantime.
         sqlx::query(
-            "UPDATE mail_outbox SET status = ?, error = ?, next_attempt_at = ? WHERE id = ?",
+            "UPDATE mail_outbox SET after_message = ?, next_attempt_at = ?, attempts = 0,
+                 recipient = '', subject = '', error = NULL WHERE id = ?",
         )
+        .bind(mail.after_message)
+        .bind(now + news::MAIL_EVERY_MS)
+        .bind(mail.id)
+        .execute(&mut *conn)
+        .await?;
+        return Ok(());
+    };
+    if matches!(err, MailError::Busy) {
+        // Nobody was asked, so this was no attempt.
+        sqlx::query(
+            "UPDATE mail_outbox SET attempts = attempts - 1, next_attempt_at = ? WHERE id = ?",
+        )
+        .bind(now + NOT_ASKED_MS)
+        .bind(mail.id)
+        .execute(&mut *conn)
+        .await?;
+        return Ok(());
+    }
+    tracing::warn!(error = %err, site_id = %mail.site_id, "notification mail failed");
+    let retry = match err {
+        MailError::Network | MailError::Smtp(_) => usize::try_from(mail.attempts - 1)
+            .ok()
+            .and_then(|done| RETRY_AFTER_SECS.get(done)),
+        // Trying again cannot fix the settings.
+        _ => None,
+    };
+    sqlx::query("UPDATE mail_outbox SET status = ?, error = ?, next_attempt_at = ? WHERE id = ?")
         .bind(if retry.is_some() { "pending" } else { "failed" })
         .bind(err.to_string())
         .bind(now + retry.copied().unwrap_or_default() * 1000)
         .bind(mail.id)
-        .execute(&mut *gesso_db::turn(&state.pool).await?)
+        .execute(&mut *conn)
         .await?;
-    }
     Ok(())
 }
 

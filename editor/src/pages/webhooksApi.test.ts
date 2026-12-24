@@ -3,6 +3,7 @@ import {
   createWebhook,
   deliveryLabel,
   eventLabel,
+  formatFor,
   getDelivery,
   isDelivery,
   isWebhook,
@@ -17,6 +18,7 @@ import {
 const hook = {
   id: 'w1',
   url: 'https://hooks.example/gesso',
+  format: 'gesso',
   events: ['page.published'],
   enabled: true,
   createdAt: 1,
@@ -48,6 +50,15 @@ describe('webhook shapes', () => {
     expect(isWebhook({ ...hook, events: 'page.published' })).toBe(false);
     expect(isWebhook({ ...hook, enabled: 'yes' })).toBe(false);
     expect(isDelivery({ ...delivery, responseCode: '200' })).toBe(false);
+  });
+
+  it('knows what a chat room takes from its address', () => {
+    expect(formatFor('https://hooks.slack.com/services/T/B/x')).toBe('slack');
+    expect(formatFor(' https://discord.com/api/webhooks/1/x')).toBe('discord');
+    expect(formatFor('https://discord.com/api/webhooks/1/x/slack')).toBe('slack');
+    expect(formatFor('https://hooks.example/slack.com')).toBeUndefined();
+    expect(formatFor('https://')).toBeUndefined();
+    expect(isWebhook({ ...hook, format: 'teams' })).toBe(false);
   });
 
   it('labels known events and statuses', () => {

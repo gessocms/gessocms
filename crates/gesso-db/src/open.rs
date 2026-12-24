@@ -171,10 +171,11 @@ pub async fn inspect(file: &Path) -> Result<Schema, DbError> {
     Ok(schema)
 }
 
-/// Delete every session, reset link, open invite, connected app and started
-/// passkey sign-in from a database file nobody else uses, of this or an older
-/// version. What was ended since the file was written would otherwise work
-/// again.
+/// Delete every session, reset link, open invite, connected app, preview link
+/// and started passkey sign-in from a database file nobody else uses, of this or
+/// an older version. What was ended since the file was written would otherwise work
+/// again. For the same reason nothing goes live now whose time has passed:
+/// somebody may have called it off, and whoever planned it is told.
 pub async fn end_access(file: &Path) -> Result<(), DbError> {
     let mut conn = SqliteConnectOptions::new()
         .filename(file)
@@ -188,6 +189,21 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
         ("challenges", "DELETE FROM challenges"),
         ("ai_connections", "DELETE FROM ai_connections"),
         ("ai_codes", "DELETE FROM ai_codes"),
+        ("preview_links", "DELETE FROM preview_links"),
+        (
+            "schedules",
+            "UPDATE schedules SET status = 'stale', reason = 'a backup was restored after that time'
+             WHERE status = 'pending' AND due_at <= unixepoch() * 1000",
+        ),
+        // Its name up to version 33 of the schema, with no place for a reason at
+        // first. Migration 66 reads the list and gives them the one above.
+        (
+            "page_schedules",
+            "CREATE TABLE restored_schedules AS SELECT page_id FROM page_schedules
+             WHERE status = 'pending' AND due_at <= unixepoch() * 1000;
+             UPDATE page_schedules SET status = 'stale'
+             WHERE page_id IN (SELECT page_id FROM restored_schedules)",
+        ),
     ] {
         let known: Option<i64> =
             sqlx::query_scalar("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
@@ -195,7 +211,7 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
                 .fetch_optional(&mut conn)
                 .await?;
         if known.is_some() {
-            sqlx::query(delete).execute(&mut conn).await?;
+            sqlx::raw_sql(delete).execute(&mut conn).await?;
         }
     }
     conn.close().await?;

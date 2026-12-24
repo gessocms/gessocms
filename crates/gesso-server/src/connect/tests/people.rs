@@ -298,3 +298,32 @@ async fn an_owner_reaches_every_connection_however_many_there_are() {
         (&json!([]), &Value::Null)
     );
 }
+
+#[tokio::test]
+async fn what_was_connected_after_the_list_was_loaded_stays_new() {
+    let app = app().await;
+    let ed = app.person("Ed", "editor").await;
+    let make = async |name: &str| {
+        let body = json!({ "name": name, "level": "look", "days": null });
+        ed.post("/connect/keys", body).await.expect(201);
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    };
+    make("First").await;
+    let list = ed.get("/notifications").await.expect(200).json();
+    let at = list["seen"]["at"].as_str().unwrap();
+    make("Second").await;
+    let all = format!("/notifications/read-all?at={at}&guests=0");
+    ed.post(&all, json!({})).await.expect(204);
+    let list = ed.get("/notifications").await.expect(200).json();
+    assert_eq!(list["unreadCount"], 1);
+    assert_eq!(list["notifications"][0]["pageTitle"], "Second");
+    assert_eq!(list["notifications"][0]["readAt"], Value::Null);
+    assert!(list["notifications"][1]["readAt"].is_string());
+    // The number counts them all, and those that are left out follow.
+    for n in 0..25 {
+        make(&n.to_string()).await;
+    }
+    let list = ed.get("/notifications").await.expect(200).json();
+    assert_eq!(list["unreadCount"], 26);
+    assert_eq!(list["notifications"].as_array().unwrap().len(), 20);
+}

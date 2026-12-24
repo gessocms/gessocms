@@ -111,7 +111,7 @@ impl App {
         self
     }
 
-    /// Send a request as it is.
+    /// Send a request as it is, from somebody who is not signed in.
     pub async fn send(&self, request: Request<Body>) -> Reply {
         reply(&self.router, request).await
     }

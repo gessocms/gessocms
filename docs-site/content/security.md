@@ -59,6 +59,7 @@ The editor, the static publish output, and the public content API are real today
 | Process + SQLite file | Anyone with local filesystem or Docker volume access | They own the data | Disk permissions and the volume, not app auth, are the boundary |
 | Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passwords, optional passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
+| Preview links (`/_preview/`) | Anyone who has the address | Passed on or guessed | 256-bit secret, stored as a hash and left out of the request log. An end date, an optional password with a limit on tries, `noindex`, no referrer to other sites. Checked again after a request has waited for its turn. Limits for each link on comments and on people waiting. One draft, or the whole draft site if somebody who may publish chose that |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
 | Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai` |
 | Outbound fetch (import) | The server, tricked by an export or a feed | SSRF, data exfil | Files only from the hosts the person confirmed, a feed only from the address they entered. Public addresses only, checked again for every redirect. Size and time limits; files are checked like uploads |

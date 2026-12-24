@@ -984,6 +984,40 @@ async fn whoever_scheduled_a_page_hears_how_it_ended() {
 }
 
 #[tokio::test]
+async fn nobody_is_named_for_a_schedule_that_a_restore_ended() {
+    let app = App::new().await;
+    let ann = app.person("ann", "editor").await;
+    let cora = app.person("cora", "contributor").await;
+    for (title, reason) in [
+        ("Edited", None),
+        ("Restored", Some("a backup was restored")),
+    ] {
+        let page = app.page(&title.to_lowercase()).await;
+        rename(&cora, &page, title).await.expect(200);
+        let schedule = format!("/pages/{page}/schedule");
+        let body = later(&ann, &page).await;
+        ann.post(&schedule, body).await.expect(200);
+        sqlx::query("UPDATE schedules SET status = 'stale', reason = ? WHERE target_id = ?")
+            .bind(reason)
+            .bind(&page)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        crate::publish::schedule::fire_due(&app.state, 0)
+            .await
+            .unwrap();
+    }
+    let actors: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT u.name FROM audit_log a LEFT JOIN users u ON u.id = a.actor
+         WHERE a.event = 'page.schedule.stale' ORDER BY a.id",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(actors, [Some("cora".to_owned()), None]);
+}
+
+#[tokio::test]
 async fn a_policy_switched_on_later_still_binds_a_waiting_schedule() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;
@@ -1105,6 +1139,31 @@ async fn mail_follows_the_site_setting_and_each_persons_choice() {
 }
 
 #[tokio::test]
+async fn visitors_cannot_fill_the_mail_queue_for_the_team() {
+    use crate::mail::{queue_in, Cause};
+    let app = App::new().await;
+    sqlx::query(
+        "WITH n(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < 1001)
+         INSERT INTO mail_outbox (site_id, recipient, subject, body, next_attempt_at, created_at)
+         SELECT ?, 'a@studio.test', 'New response', '', 9e15, 1 FROM n",
+    )
+    .bind(SITE)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let mut conn = app.pool.acquire().await.unwrap();
+    for (subject, cause) in [("Response", Cause::Outside), ("Review", Cause::Team)] {
+        queue_in(&mut conn, SITE, "a@studio.test", subject, "", cause)
+            .await
+            .unwrap();
+    }
+    drop(conn);
+    let sent = outbox(&app).await;
+    assert_eq!(sent.len(), 1002);
+    assert_eq!(sent[1001].1, "Review");
+}
+
+#[tokio::test]
 async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;
@@ -1114,9 +1173,16 @@ async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
     });
     owner.put("/sites/s/mail", mail).await.expect(200);
     let mut conn = app.pool.acquire().await.unwrap();
-    crate::mail::queue_in(&mut conn, SITE, "a@studio.test", "Hi\r\nBcc: x@y.z", "Text")
-        .await
-        .unwrap();
+    crate::mail::queue_in(
+        &mut conn,
+        SITE,
+        "a@studio.test",
+        "Hi\r\nBcc: x@y.z",
+        "Text",
+        crate::mail::Cause::Team,
+    )
+    .await
+    .unwrap();
     drop(conn);
     assert_eq!(outbox(&app).await[0].1, "HiBcc: x@y.z", "one header only");
     let mut now = gesso_db::now_ms();
@@ -1139,9 +1205,16 @@ async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
     use crate::ai::{egress::Feature, names::waits};
     waits::fill(Feature::Mail, None, "post", 4).await;
     let mut conn = app.pool.acquire().await.unwrap();
-    crate::mail::queue_in(&mut conn, SITE, "b@studio.test", "Hi", "Text")
-        .await
-        .unwrap();
+    crate::mail::queue_in(
+        &mut conn,
+        SITE,
+        "b@studio.test",
+        "Hi",
+        "Text",
+        crate::mail::Cause::Team,
+    )
+    .await
+    .unwrap();
     drop(conn);
     let now = gesso_db::now_ms();
     crate::mail::send_due(&app.state, now).await.unwrap();

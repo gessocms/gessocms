@@ -173,16 +173,12 @@ pub(crate) const MAX_ALT_CHARS: usize = 300;
 pub(crate) const MAX_NAME_CHARS: usize = 120;
 pub(crate) const ALT_TOO_LONG: &str = "alt text is too long";
 
-/// Display name only: last path component, no control characters, bounded.
+/// Display name only: last path component, on one line, bounded.
 /// A name that is cut keeps its extension.
 pub(crate) fn clean_name(raw: &str) -> String {
     let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
-    let hidden = |c: &char| {
-        c.is_control()
-            || matches!(c, '<' | '>' | '"' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    };
-    let mut name: String = base.chars().filter(|c| !hidden(c)).collect();
-    name = name.trim().to_owned();
+    let odd = |c: char| c.is_control() || matches!(c, '<' | '>' | '"');
+    let mut name = gesso_core::names::clean(&base.replace(odd, "")).unwrap_or_default();
     if name.chars().count() > MAX_NAME_CHARS {
         let ext = name
             .rsplit_once('.')

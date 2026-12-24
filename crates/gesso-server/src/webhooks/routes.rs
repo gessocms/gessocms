@@ -16,7 +16,7 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::validate_id;
 use gesso_core::roles::Permission;
-use gesso_db::webhooks::{self, PatchWebhook};
+use gesso_db::webhooks::{self, Format, PatchWebhook};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -60,6 +60,7 @@ struct WebhookOut {
     /// The host and the end of the address.
     url: String,
     events: Vec<String>,
+    format: Format,
     enabled: bool,
     created_at: i64,
     updated_at: i64,
@@ -115,6 +116,8 @@ struct CreateBody {
     url: String,
     events: Vec<String>,
     #[serde(default)]
+    format: Format,
+    #[serde(default)]
     secret: Option<String>,
     #[serde(default)]
     enabled: Option<bool>,
@@ -141,6 +144,8 @@ struct PatchBody {
     #[serde(default)]
     events: Option<Vec<String>>,
     #[serde(default)]
+    format: Option<Format>,
+    #[serde(default)]
     enabled: Option<bool>,
     #[serde(default, rename = "rotateSecret", alias = "rotate_secret")]
     rotate_secret: Option<bool>,
@@ -151,6 +156,7 @@ impl WireBody for PatchBody {
     fn validate(&self) -> Res<()> {
         if self.url.is_none()
             && self.events.is_none()
+            && self.format.is_none()
             && self.enabled.is_none()
             && self.rotate_secret != Some(true)
         {
@@ -192,6 +198,7 @@ fn to_out(hook: &gesso_db::webhooks::Webhook, secret: Option<String>) -> Res<Web
         id: hook.id.clone(),
         url: hook.url.clone(),
         events,
+        format: hook.format,
         enabled: hook.enabled,
         created_at: hook.created_at,
         updated_at: hook.updated_at,
@@ -254,6 +261,7 @@ async fn create(
             url: &address.shown,
             address: &address.sealed,
             events: &events,
+            format: body.format,
             nonce: &sealed.nonce,
             ciphertext: &sealed.ciphertext,
             enabled: body.enabled.unwrap_or(true),
@@ -311,6 +319,7 @@ async fn patch(
                 .as_ref()
                 .map(|a| (a.shown.as_str(), a.sealed.as_str())),
             events: events.as_deref(),
+            format: body.format,
             nonce: sealed.as_ref().map(|s| s.nonce.as_slice()),
             ciphertext: sealed.as_ref().map(|s| s.ciphertext.as_slice()),
             enabled: body.enabled,

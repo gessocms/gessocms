@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { isAhead, keepTime, localInput } from './plans';
+import { isAhead, keepTime, localInput, stopped } from './plans';
 
 const at = '2099-03-20T09:05:00.000Z';
 
@@ -23,6 +23,12 @@ it('fills in the planned time as the clock here shows it', () => {
   const time = new Date(2099, 2, 20, 9, 5);
   expect(localInput(time.toISOString())).toBe('2099-03-20T09:05');
   expect(localInput('soon')).toBe('');
+});
+
+it('says why a plan stopped, and blames no approval for it', () => {
+  expect(stopped({ reason: null }, 'today')).toBe('It was edited, so it will not go live today as planned.');
+  expect(stopped({ reason: 'a backup was restored after that time' }, 'today'))
+    .toBe('It did not go live today as planned: a backup was restored after that time.');
 });
 
 it('knows whether a time can still be kept', () => {

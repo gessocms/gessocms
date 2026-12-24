@@ -68,6 +68,7 @@ links = [
 title = "Reference"
 links = [
   { title = "API", path = "/api/" },
+  { title = "API reference", path = "/api-reference/" },
   { title = "Operations", path = "/operations/" },
   { title = "Architecture", path = "/architecture/" },
   { title = "Contributing", path = "/contributing/" },

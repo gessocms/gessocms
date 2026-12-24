@@ -1,0 +1,73 @@
+import { request, RequestError } from '../api/request';
+
+/** A link that shows a draft to somebody without an account. */
+export interface PreviewLink {
+  id: string;
+  /** Shows the whole draft site instead of one draft. */
+  whole: boolean;
+  password: boolean;
+  comments: boolean;
+  by: string | null;
+  createdAt: number;
+  expiresAt: number;
+  /** Not when it has run out, or its maker may not share any more. */
+  works: boolean;
+  mayWithdraw: boolean;
+  /** Who it is for, in the words of its maker. */
+  note: string | null;
+  /** How many conversations guests began through it. */
+  talks: number;
+  mayDeleteTalks: boolean;
+  /** In the list of a whole site: the draft that it shows, */
+  about?: { type: 'page' | 'item'; id: string; title: string };
+  /** which has no address at the moment, for one because it is in the trash. */
+  hidden?: boolean;
+}
+
+export interface Links {
+  links: PreviewLink[];
+  /** The draft has an address to be shown at. */
+  hasPage: boolean;
+  /** Whether this person may share the whole draft site. */
+  maySite: boolean;
+}
+
+/** What is shared. */
+export interface Draft {
+  kind: 'page' | 'item';
+  id: string;
+  siteId: string;
+  /** What people call it: "page", "post". */
+  noun: string;
+  /** Resolves once the server has every edit. */
+  save: () => Promise<unknown>;
+}
+
+export interface Wish {
+  days: number;
+  password?: string;
+  note?: string;
+  comments: boolean;
+}
+
+const of = (draft: Draft) => `/${draft.kind}s/${encodeURIComponent(draft.id)}/preview-links`;
+
+export const readLinks = (draft: Draft, signal?: AbortSignal) => request<Links>(of(draft), { signal });
+
+/** The address is in this answer only. */
+export const makeLink = (draft: Draft, whole: boolean, wish: Wish) =>
+  request<PreviewLink & { url: string }>(
+    whole ? `/sites/${encodeURIComponent(draft.siteId)}/preview-links` : of(draft),
+    { method: 'POST', body: wish },
+  );
+
+export const readAllLinks = (siteId: string, signal?: AbortSignal) =>
+  request<{ links: PreviewLink[] }>(`/sites/${encodeURIComponent(siteId)}/preview-links`, { signal });
+
+/** `comments` deletes what guests began to talk about through it as well. False when somebody else was faster. */
+export const withdrawLink = (id: string, comments = false) =>
+  request<void>('/preview-links/' + encodeURIComponent(id) + (comments ? '?comments=true' : ''), { method: 'DELETE' })
+    .then(() => true, (cause) => {
+      if (cause instanceof RequestError && cause.status === 404) return false;
+      throw cause;
+    });

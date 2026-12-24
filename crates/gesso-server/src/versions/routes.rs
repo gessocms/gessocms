@@ -6,7 +6,7 @@ use crate::content::presence::{save_fail, valid_token};
 use crate::content::{draft_body, live};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
-use crate::subject::{Named, Subject};
+use crate::subject::{Facts, Named, Subject};
 use crate::webhooks::{Event, ItemAction};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -15,6 +15,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch, MAX_OPS};
 use gesso_core::content::{validate_id, Target, Version, MAX_NAME_LEN};
+use gesso_core::names;
 use gesso_core::roles::Permission;
 use gesso_db::changes::{self, Change, ChangeSummary, Key, NewChange, Saved};
 use gesso_db::revisions::Base;
@@ -299,10 +300,9 @@ struct SaveVersion {
 impl WireBody for SaveVersion {
     const MAX_BYTES: usize = 4 * 1024;
     fn validate(&self) -> Res<()> {
-        let name = self.name.trim();
-        if name.is_empty() {
+        let Some(name) = names::clean(&self.name) else {
             return Err(Fail::field("name", "required"));
-        }
+        };
         if name.len() > MAX_NAME_LEN {
             return Err(Fail::field("name", "too long"));
         }
@@ -484,7 +484,7 @@ async fn save_version(
         NewNamed {
             site_id: &site_id,
             target: &target,
-            name: &body.name,
+            name: &names::clean(&body.name).unwrap_or_default(),
             author_id: Some(&user.user_id),
             ip: Some(&ip),
         },
@@ -565,7 +565,8 @@ async fn tell(state: &AppState, before: &Doc, target: &Target) -> Res<()> {
             if changed.is_empty() {
                 return Ok(());
             }
-            live::event(ItemAction::Updated, &after, site_id, changed)
+            let about = Facts::of(&mut conn, target).await?;
+            live::event(ItemAction::Updated, &after, &about.title, site_id, changed)
         }
     };
     crate::webhooks::emit(state, event);

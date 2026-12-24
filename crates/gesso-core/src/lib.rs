@@ -10,6 +10,7 @@ pub mod changes;
 pub mod content;
 pub mod css;
 pub mod merge;
+pub mod names;
 pub mod roles;
 
 /// Crate version, from Cargo.toml.

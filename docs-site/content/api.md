@@ -3,7 +3,7 @@ title = "API"
 description = "REST, GraphQL, editor, auth, forms, and analytics endpoints as implemented in gesso-server."
 +++
 
-Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this page is the contract.
+Every path below exists in `crates/gesso-server`. The public REST API also describes itself in OpenAPI 3.1 at `/api/v1/openapi.json`, with every answer listed in the [API reference](@/api-reference.md). For all other paths this page is the contract.
 
 ## Conventions
 
@@ -16,7 +16,7 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 **CSRF.** Unsafe methods need `Origin` matching `Host` (when `Origin` is sent) and header `x-csrf-token` equal to cookie `gesso_csrf` (64 hex chars), except:
 
 - `POST /graphql` — CSRF exempt (no cookies read).
-- `POST /forms/{id}` and `POST /metrics/{site}` — origin check only (anonymous).
+- `POST /forms/{id}`, `POST /metrics/{site}` and everything under `/_preview/` — origin check only (anonymous).
 
 The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_session`.
 
@@ -44,6 +44,7 @@ Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, 
 
 | Method | Path | Query | Body |
 | --- | --- | --- | --- |
+| `GET`/`HEAD` | `/api/v1/openapi.json` | none | The OpenAPI 3.1 document of the paths below. |
 | `GET`/`HEAD` | `/api/v1/pages` | `limit` (1–100, default 20), `cursor` | `{ "data": [{ "slug", "url", "title", "publishedAt" }], "page": { "limit", "nextCursor", "total" } }` |
 | `GET`/`HEAD` | `/api/v1/pages/{path}` | none | `{ "data": { "slug", "url", "title", "publishedAt", "seo", "tree" } }`. `{path}` is the address, for example `docs/setup`; `index` is the home page. |
 | `GET`/`HEAD` | `/api/v1/collections` | none | `{ "data": [{ "slug", "name", "fields": [{ "key", "name", "type", "required", "filters", "sort", "expand", "collection"?, "options"? }] }] }` |
@@ -456,6 +457,20 @@ A field is the key of a field, `key.other` for a field of the item a reference p
 
 The visual diff in the editor uses GET preview plus the live draft; there is no separate diff endpoint.
 
+### Preview links
+
+A link shows drafts to somebody without an account. The address is in the answer that makes it and nowhere else: Gesso keeps a hash.
+
+| Method | Path | Body / notes |
+| --- | --- | --- |
+| `GET`/`POST` | `/pages/{id}/preview-links`, `/items/{id}/preview-links` | Needs `edit`. A link to this one draft. GET `{ "links": [Link], "hasPage", "maySite" }`, those of the whole site included. POST `{ "days", "password"?, "comments"?, "note"? }` → **201** Link with `url`. `days`: 1 to 90. `password`: 8 to 200 characters. `note`: who it is for, up to 80. **409** when the draft has no address, such as the design of items. |
+| `GET`/`POST` | `/sites/{site}/preview-links` | A link to the whole draft site. GET needs `edit` and lists every link; one to a draft has `about: { "type", "id", "title" }` and `hidden`, true while the draft has no address, for example in the trash. POST needs `publish`; the body is the same. |
+| `DELETE` | `/preview-links/{id}` | Withdraw it. Your own, or any with `publish`. `?comments=true` also deletes the conversations that guests began with it, and needs `publish`. **204** |
+
+Link: `id`, `whole`, `password` and `comments` (booleans), `note`, `talks` (how many conversations guests began with it), `by`, `createdAt`, `expiresAt` (milliseconds), `works`, `mayWithdraw`, `mayDeleteTalks`. `works` turns false when the link runs out, or when its maker loses the permission to make it. A site has up to 200 links that work; ended ones go after 30 days.
+
+What guests open is under `/_preview/{secret}/`. It is HTML for people, not an API, and can change.
+
 ### Comments, inbox, notifications
 
 | Method | Path | Body / notes |
@@ -463,16 +478,17 @@ The visual diff in the editor uses GET preview plus the live draft; there is no 
 | `GET`/`POST` | `/pages/{page}/comments`, `/items/{item}/comments` | On an item, `nodeId` is the key of a field. GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **200** Thread. |
 | `POST` | `/pages/{page}/comments/{thread}/replies` | `{ "body" }` |
 | `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
+| `DELETE` | `/pages/{page}/comments/{thread}` | Needs `publish`. Deletes a thread that a guest began, with every answer. **409** for one of the team. **204** |
 | `GET` | `/sites/{site}/inbox` | Needs `comment`. `{ "comments", "reviews", "requests" }`. A review has `by` and `at`: who sent it or asked for changes, and when. |
 | `GET` | `/people` | Needs `comment`. `{ "people": [{ "id", "name" }] }`, for mentions. `@Name` in a comment notifies that person. |
-| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "createdAt", "readAt" }] }` max 100 |
-| `POST` | `/notifications/{id}/read` | **204** (viewers allowed) |
-| `POST` | `/notifications/read-all` | **204** |
+| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "itemId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "guest", "count", "createdAt", "readAt" }], "seen": { "at", "guests" } }`. Up to 100 about the team and 20 with `guest`, unread ones first; `unreadCount` counts all. One with `guest` stands for all comments of guests on a draft: `count` says how many are new, and the rest is about the last one. Its `actorName` is what somebody with a preview link entered. |
+| `POST` | `/notifications/{id}/read?at=&guests=` | `at` and `guests` are the `seen` of the list that somebody read. What came later stays unread. Without them, it is read up to now. **204** (viewers allowed) |
+| `POST` | `/notifications/read-all?at=&guests=` | The same for all of them. **204** |
 | `GET`/`PUT` | `/notifications/preferences` | Any signed-in user. PUT `{ "mentions", "comments", "reviews", "schedules", "forms" }` (booleans). Response `{ "preferences", "email", "mailEnabled", "canReceiveForms" }` |
 | `GET`/`PUT` | `/sites/{site}/mail` | **Owner.** PUT any of `{ "enabled", "from", "smtpHost", "smtpPort", "smtpUsername", "smtpPassword", "resendApiKey", "clearSmtpPassword", "clearResendApiKey" }`. GET never returns secrets: `{ "enabled", "from", "resendConfigured", "smtpHost", "smtpPort", "smtpUsername", "smtpConfigured", "waiting", "failures" }` |
 | `POST` | `/sites/{site}/mail/test` | **Owner.** Sends one mail to you. `{ "sent", "to", "error"? }` |
 
-Thread JSON uses camelCase: `id`, `pageId` or `itemId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`.
+Thread JSON uses camelCase: `id`, `pageId` or `itemId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`. `shared` is true while guests of a preview link can read the thread. A message has `id`, `authorName`, `guest`, `body` and `createdAt`; with `guest`, nobody checked the name.
 
 ### Approval policy
 
@@ -626,9 +642,9 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, h
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create. POST `{ "url", "events", "secret"?, "enabled"? }` → **201** with `secret`, shown once. Up to 50. |
+| `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create. POST `{ "url", "events", "format"?, "secret"?, "enabled"? }` → **201** with `secret`, shown once. `format` is `gesso` (default), `slack` or `discord`. Up to 50. |
 | `GET` | `/api/editor/webhooks/events` | **owner** | `{ "events": [name, …] }` |
-| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. `url` is returned shortened, as `https://host/…1a2b`; sending that text back keeps the address. |
+| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "format"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. `url` is returned shortened, as `https://host/…1a2b`; sending that text back keeps the address. |
 | `POST` | `/api/editor/webhooks/{id}/test` | **owner** | Sends `webhook.test` now and returns the delivery. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries` | **owner** | `{ "deliveries": [{ "id", "event", "status", "responseCode", "error", "attempts", "createdAt", "completedAt", "nextAttemptAt", "canRedeliver", "redeliveryOf" }] }`. `status`: `pending`, `success`, `failed`. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries/{delivery}` | **owner** | The same with `payload`. |

@@ -11,6 +11,8 @@ type CommentTask = About & {
   pageTitle: string;
   body: string;
   authorName: string | null;
+  /** Written through a preview link. */
+  guest?: boolean;
   createdAt: string;
 };
 
@@ -162,7 +164,7 @@ export function Inbox({ siteId }: { siteId: string }) {
           {requests.map((item) => (
             <li key={item.id}>
               <div>
-                <small>Change · {item.requestedBy || 'Former member'}</small>
+                <small>Change · <bdi>{item.requestedBy || 'Former member'}</bdi></small>
                 <button type="button" class="inbox-open" onClick={() => openRequest(item.id)}>
                   {item.title}
                 </button>
@@ -175,7 +177,7 @@ export function Inbox({ siteId }: { siteId: string }) {
             <li key={review.itemId ?? review.pageId}>
               <div>
                 <small>
-                  {review.status === 'in_review' ? 'Review' : 'Changes requested'} · {review.by || 'Former member'}
+                  {review.status === 'in_review' ? 'Review' : 'Changes requested'} · <bdi>{review.by || 'Former member'}</bdi>
                 </small>
                 <a href={draftLink(review)}>{review.pageTitle}</a>
                 {review.note && <p>{review.note}</p>}
@@ -186,7 +188,7 @@ export function Inbox({ siteId }: { siteId: string }) {
           {comments.map((comment) => (
             <li key={comment.id}>
               <div>
-                <small>Comment · {comment.authorName || 'Former member'}</small>
+                <small>Comment · <bdi>{comment.authorName || 'Former member'}</bdi>{comment.guest && ' (guest)'}</small>
                 <a href={draftLink(comment, comment.id)}>{comment.pageTitle}</a>
                 <p>{comment.body}</p>
               </div>
@@ -233,15 +235,26 @@ type Notice = About & {
   reviewId: string | null;
   detail: string;
   actorName: string | null;
+  /** Wrote through a preview link. */
+  guest?: boolean;
+  /** How many comments of guests are new on this draft. It is about the last one. */
+  count?: number;
   createdAt: string;
   readAt: string | null;
 };
-/** What happened, for the line above the title. */
-export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName'>): string {
-  return (
-    eventLabels[notice.kind] ??
-    (notice.actorName || 'A team member') + ' ' + (notificationLabels[notice.kind] ?? 'updated')
-  );
+/** What happened, for the line above the title: words, the name of a person, words. */
+export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName' | 'guest' | 'count'>): [string, string, string] {
+  const event = eventLabels[notice.kind];
+  if (event) return [event, '', ''];
+  const who = notice.actorName || 'A team member';
+  if (notice.count! > 1) return [`${notice.count} new comments by guests, the last by `, who, ''];
+  return ['', who, (notice.guest ? ' (guest) ' : ' ') + (notificationLabels[notice.kind] ?? 'updated')];
+}
+
+/** A name must not turn the words around it, whatever script it is in. */
+function Happened({ notice }: { notice: Notice }) {
+  const [before, who, after] = noticeLabel(notice);
+  return <small>{before}{who && <bdi>{who}</bdi>}{after}</small>;
 }
 
 export function noticeLink(notice: Pick<Notice, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'>): string {
@@ -250,7 +263,13 @@ export function noticeLink(notice: Pick<Notice, 'kind' | 'pageId' | 'itemId' | '
   return notice.pageId || notice.itemId ? draftLink(notice, notice.threadId) : '?';
 }
 
-type Notices = { unreadCount: number; notifications: Notice[] };
+type Notices = {
+  /** Also those that are not in the list. */
+  unreadCount: number;
+  notifications: Notice[];
+  /** How far this list goes. Reading takes no more than that. */
+  seen: { at: string; guests: number };
+};
 
 export function NotificationCenter() {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -284,40 +303,28 @@ export function NotificationCenter() {
 
   function refresh() {
     setError('');
-    setLoading(true);
     reload((n) => n + 1);
   }
 
-  async function markRead(id?: string) {
+  async function markRead({ seen }: Notices, id?: string) {
     setSaving(true);
     setError('');
     try {
-      const path = id ? encodeURIComponent(id) + '/read' : 'read-all';
-      const res = await fetch('/api/editor/notifications/' + path, {
+      const res = await fetch(`/api/editor/notifications/${id ? id + '/read' : 'read-all'}?at=${seen.at}&guests=${seen.guests}`, {
         method: 'POST',
         headers: headers(document.cookie),
       });
       if (!res.ok) throw new Error();
-      setData(
-        (current) =>
-          current && {
-            unreadCount: id ? Math.max(0, current.unreadCount - 1) : 0,
-            notifications: current.notifications.map((notice) =>
-              (!id || notice.id === id) && !notice.readAt
-                ? { ...notice, readAt: new Date().toISOString() }
-                : notice,
-            ),
-          },
-      );
-      refresh();
     } catch {
       setError('Couldn’t mark notifications as read.');
     } finally {
+      // Loads the list again.
       setSaving(false);
     }
   }
 
   const unread = data?.unreadCount ?? 0;
+  const more = unread - (data?.notifications.filter((notice) => !notice.readAt).length ?? 0);
   return (
     <>
       <button
@@ -360,7 +367,7 @@ export function NotificationCenter() {
           </button>
         </header>
         {unread > 0 && (
-          <button type="button" disabled={saving || loading} onClick={() => void markRead()}>
+          <button type="button" disabled={saving || loading} onClick={() => void markRead(data!)}>
             Mark all as read
           </button>
         )}
@@ -374,18 +381,19 @@ export function NotificationCenter() {
         )}
         {!error && !data && <p role="status">Loading notifications…</p>}
         {data && !data.notifications.length && <p>No notifications yet.</p>}
+        {more > 0 && <p>{more} more unread follow as you read these. <a href="?tab=Inbox">Open the inbox</a></p>}
         {!!data?.notifications.length && (
           <ul class="inbox-list">
             {data.notifications.map((notice) => (
               <li key={notice.id} class={notice.readAt ? undefined : 'unread-notice'}>
                 <div>
-                  <small>{noticeLabel(notice)}</small>
+                  <Happened notice={notice} />
                   <a href={noticeLink(notice)}>{notice.pageTitle}</a>
                   {notice.detail && <p>{notice.detail}</p>}
                   <Time value={notice.createdAt} />
                 </div>
                 {!notice.readAt && (
-                  <button type="button" disabled={saving || loading} onClick={() => void markRead(notice.id)}>
+                  <button type="button" disabled={saving || loading} onClick={() => void markRead(data, notice.id)}>
                     Mark as read
                   </button>
                 )}

@@ -80,6 +80,8 @@ const ENTRIES = {
   twofactor: 'src/auth/TwoFactor.tsx',
   brushPanel: 'src/auth/BrushPanel.tsx',
   brush: 'src/auth/brush.ts',
+  share: 'src/share/ShareDialog.tsx',
+  links: 'src/share/Links.tsx',
   site: 'src/pages/Site.tsx',
   connect: 'src/connect/Connect.tsx',
   consent: 'src/connect/Consent.tsx',

@@ -20,6 +20,7 @@
 #[cfg(test)]
 pub(crate) mod fixture;
 mod json;
+mod openapi;
 mod query;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -33,12 +34,13 @@ pub use query::{
 use crate::config::Config;
 use crate::http::rate_limit::client_ip;
 use crate::http::{ApiError, ErrorBody, RateLimiter};
+use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use axum::http::{Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get};
+use axum::routing::{any, get, MethodRouter};
 use axum::{Json, Router};
 use gesso_core::content::address::url_path;
 use gesso_core::content::{validate_path, validate_slug, Field, FieldType, Shape, Site};
@@ -149,14 +151,22 @@ pub fn is_public_path(path: &str) -> bool {
     path == "/graphql" || path == "/api/v1" || path.starts_with("/api/v1/")
 }
 
+/// Everything `openapi.json` describes. A test holds the two together.
+fn rest() -> [(&'static str, MethodRouter<PublicState>); 6] {
+    [
+        ("/api/v1/openapi.json", get(openapi::describe)),
+        ("/api/v1/pages", get(list_pages)),
+        ("/api/v1/pages/{*slug}", get(get_page)),
+        ("/api/v1/collections", get(list_collections)),
+        ("/api/v1/collections/{slug}/items", get(list_items)),
+        ("/api/v1/collections/{slug}/items/{item}", get(get_item)),
+    ]
+}
+
 /// REST + GraphQL routes with their own state, ready to merge into the app.
 pub fn router<S: Clone + Send + Sync + 'static>(state: PublicState) -> Router<S> {
-    Router::new()
-        .route("/api/v1/collections", get(list_collections))
-        .route("/api/v1/collections/{slug}/items", get(list_items))
-        .route("/api/v1/collections/{slug}/items/{item}", get(get_item))
-        .route("/api/v1/pages", get(list_pages))
-        .route("/api/v1/pages/{*slug}", get(get_page))
+    (rest().into_iter())
+        .fold(Router::new(), |all, (path, get)| all.route(path, get))
         .route(
             "/graphql",
             get(crate::graphql::http_get).post(crate::graphql::http_post),
@@ -287,9 +297,13 @@ pub(crate) async fn resolve_site(
 
 /// JSON with a strong ETag; `304` when `If-None-Match` matches.
 pub(crate) fn cached_json(headers: &HeaderMap, body: &Value) -> Response {
-    let Ok(bytes) = serde_json::to_vec(body) else {
-        return ApiError::internal().into_response();
-    };
+    match serde_json::to_vec(body) {
+        Ok(bytes) => cached(headers, bytes.into()),
+        Err(_) => ApiError::internal().into_response(),
+    }
+}
+
+fn cached(headers: &HeaderMap, bytes: Bytes) -> Response {
     let digest = Sha256::digest(&bytes);
     let mut tag = String::with_capacity(34);
     tag.push('"');

@@ -138,6 +138,7 @@ pub async fn publish_site(
         only: None,
         drafts: Vec::new(),
         stand_ins: false,
+        all_drafts: false,
         out: Some(&root),
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;

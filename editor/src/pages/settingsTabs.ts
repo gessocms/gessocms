@@ -3,6 +3,7 @@ export const SETTINGS_TABS = [
   ['Site settings', 'Site'],
   ['Mail', 'Mail'],
   ['Webhooks', 'Webhooks'],
+  ['Preview links', 'Preview links'],
   ['Audit log', 'Audit log'],
   ['Backups', 'Backups'],
 ] as const;

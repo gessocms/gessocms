@@ -51,6 +51,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `roles`: named permissions, and the roles that hold them.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
+- `names`: what a name that somebody chose may contain, for members, guests and notes.
 
 ### `gesso-db`
 
@@ -77,6 +78,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `content`: editor REST for sites (`editor_routes`), collections, fields and templates (`schema`), items (`items`) and the trash (`trash`). `content::presence`: who has a page or an item open and the 409 for edits that collide. `subject`: the extractor that reads a page or an item from the address of a route, so both share one handler.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, inbox, mentions. `notify` tells people, `mail` sends the email queue.
+- `share`: preview links and what guests see behind one: a bar, the draft in a frame, comments. `share/words.rs` has its texts. `publish::draft::guests` renders the draft and keeps other drafts out. `gesso_db::links` asks for the permission of the maker again on every request, and once more after the request has waited in `heavy`. `share/news.rs` holds the one rule for how the team hears about comments of guests, in the bell and by mail.
 - `policy` / `reviews`: required approval, the audited bypass, and requests for changes that have no draft.
 - `audit`: the owner screen and CSV export of the audit log.
 - `secretbox`: encryption of saved secrets, and the server key.
@@ -93,7 +95,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`.
 - `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook) that send only files the host is missing. `deploy_files` remembers what a bucket received.
 - `ai`: bring-your-own-key proposals. `egress` is the guard for every call to another server, and `names` looks up hosts for it: every feature has places of its own, a person has one at most, and a lookup keeps its place until it has really ended. The rule is at the top of `names.rs`. Whoever calls another server takes `ResolverFor::feature` for what the feature does by itself and `ResolverFor::person` for a host that somebody just chose, and never looks a name up another way. `EgressError::Busy` means that the host was not asked: say so, do not remember it, and do not count it as an attempt. `Feature::SignIn` is there for signing in with a provider: `feature` while somebody signs in, `person` while an owner sets it up.
-- `webhooks`: stored deliveries, signed and retried.
+- `webhooks`: stored deliveries, signed and retried. `message` words events for Slack and Discord.
 - `connect`: AI apps at `/mcp`, with keys and OAuth. `mcp` reads the messages of both protocol generations, checks token, limits, level and names, and calls a tool; `tools` says what a tool is and lists them; `oauth` has the endpoints for apps and `clients` fetches the documents they describe themselves with; `routes` is the part for signed-in people. It never sends the browser on without a click; `bridge` is `gesso mcp`. Every call loads the person and their rights anew. Nothing runs between calls: ended rows are removed when others are written. The tables are in `gesso_db::connections`. A level is offered only when a tool has it. `connections::Apps` says what happens to them where other sessions end.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches.
@@ -149,6 +151,7 @@ Users have a unique `name`, an optional unique `email` (password sign-in), and a
 | visitor | `/forms/{id}`, `POST /metrics/{site}` | public, origin-checked |
 | operator | `GET /metrics` | owner, loopback without forwarded-client headers, or `GESSO_METRICS_TOKEN` |
 | visitor | `/media/{name}` | cacheable files |
+| guest | `/_preview/{secret}/…` | a draft, for whoever has the link; writes origin-checked |
 | editor | `/editor` | embedded UI |
 | editor | `/api/editor/…`, `/api/auth/…` | session; writes CSRF-protected |
 

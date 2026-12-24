@@ -67,13 +67,25 @@ Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Revie
 
 The checklist also lists what the draft changes on the live page: each block that was added, removed, moved or edited, with its text, link, image and styles before and after, and the page settings such as the title, address and description. **Show both pages** puts the live page beside the draft. Everyone who opens the checklist or a review sees this list.
 
+### Share a draft
+
+**Share a preview**, in the **Menu** of a page and the **More** menu of an item, makes a link that shows the draft to somebody without an account.
+
+- **Only this page** shows one draft as it is at that moment, with its pictures. Lists on it show what is live, never other drafts. **The whole site, with every draft** lets guests follow the links. It is there for people who can publish.
+- The link works for 1 to 90 days. Search engines are told not to list it.
+- A **password** is optional. Send it by another way than the link.
+- **Who is it for?** is a note for your team, so that you withdraw the right link later. Guests do not see it.
+- With **Guests can comment**, guests write under a name of their choice. Their comments appear under **Comments** and in the inbox as “Cleo (guest)”. Everyone with the link reads that thread, your replies included. Other comments stay with the team. A link takes up to 30 comments in ten minutes and 200 in all. Each draft with comments of guests is one line under the bell. It shows the last comment and how many are new to you, and it counts once in the number. A first comment is mailed at once, and what follows within the hour comes in one mail after it. People who can publish can delete a conversation that a guest began: open it and choose **Delete**.
+
+Copy the link when it appears: Gesso does not show it again. **Links to this draft** lists what is out there. **Withdraw** ends a link at once, and offers to delete what guests wrote with it. Links also end when the person who made them loses the permission to, and when a [backup is restored](@/operations.md). An owner finds every link of the site under **Settings → Preview links**. A picture that a guest has opened keeps an address of its own, which works for whoever saved it.
+
 ### Comments and inbox
 
 Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone, and press Enter or Tab to take the highlighted suggestion. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
 On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. A review shows who sent it, or who asked for changes, and when. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
 
-The dashboard bell shows your latest 100 notifications. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
+The dashboard bell shows up to 100 notifications about your team and 20 about guests, unread ones first. When there are more, it says so, and they move up as you read these. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. What arrives after the list was loaded stays unread. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
 
 ### Editorial review
 

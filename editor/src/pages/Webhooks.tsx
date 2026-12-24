@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Dialog, Input, Table } from '../ui/controls';
+import { Button, Dialog, Input, Select, Table } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, mayLeave, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import {
@@ -8,6 +8,9 @@ import {
   deliveryLabel,
   EVENT_GROUPS,
   eventLabel,
+  FORMATS,
+  formatLabel,
+  usualFormat,
   getDelivery,
   listDeliveries,
   listWebhooks,
@@ -16,6 +19,7 @@ import {
   testWebhook,
   type Delivery,
   type DeliveryDetail,
+  type Format,
   type Webhook,
 } from './webhooksApi';
 
@@ -30,14 +34,16 @@ async function copyText(value: string): Promise<boolean> {
   }
 }
 
-type Edited = { id?: string; url: string; events: string[] };
-const blank: Edited = { url: '', events: ['page.published'] };
+type Edited = { id?: string; url: string; events: string[]; format: Format };
+const blank: Edited = { url: '', events: ['page.published'], format: 'gesso' };
 
-/** Address and events of a new or an existing webhook. */
+/** Address, format and events of a new or an existing webhook. */
 function WebhookForm({ initial, save, close }: {
   initial: Edited; save: (value: Edited) => Promise<void>; close: () => void;
 }) {
   const [value, setValue] = useState(initial);
+  // The address says what its receiver can read, until somebody says otherwise.
+  const [chosen, choose] = useState(initial.format !== usualFormat(initial.url));
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();
   const { mayClose } = useUnsaved(differs(value, initial));
@@ -63,9 +69,22 @@ function WebhookForm({ initial, save, close }: {
   return <form class="settings-card" onSubmit={submit}>
     <h2>{value.id ? 'Edit webhook' : 'New webhook'}</h2>
     <label>Endpoint URL
-      <Input required type="url" value={value.url} placeholder="https://" onInput={(e) => change({ ...value, url: e.currentTarget.value })}
+      <Input required type="url" value={value.url} placeholder="https://" onInput={(e) => {
+        const url = e.currentTarget.value;
+        change({ ...value, url, format: chosen ? value.format : usualFormat(url) });
+      }}
         {...errors.at('url')} />
       {errors.note('url')}
+    </label>
+    <label>What it sends
+      <Select value={value.format} onChange={(e) => {
+        choose(true);
+        change({ ...value, format: e.currentTarget.value as Format });
+      }} {...errors.at('format')}>
+        {FORMATS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </Select>
+      {errors.note('format')}
+      {value.id && value.format !== initial.format && <small>From the next event on. What is in the list of deliveries stays as it is, also when you send it again.</small>}
     </label>
     {EVENT_GROUPS.map((group) => {
       const ids = group.events.map(([id]) => id);
@@ -136,7 +155,7 @@ export function Webhooks() {
   }, [open, logs, moving]);
 
   async function save(value: Edited) {
-    const body = { url: value.url.trim(), events: value.events };
+    const body = { url: value.url.trim(), events: value.events, format: value.format };
     setNotice('');
     if (value.id) {
       const next = await patchWebhook(value.id, body);
@@ -184,7 +203,7 @@ export function Webhooks() {
         : <pre class="settings-payload" tabIndex={0}>{JSON.stringify(detail.payload, null, 2)}</pre>}
     </Dialog>}
     <header class="settings-toolbar">
-      <p>Send a signed HTTPS request when something happens on the site. A request that fails is tried again for about 15 hours.</p>
+      <p>Send a signed HTTPS request, or a message to Slack or Discord, when something happens on the site. A request that fails is tried again for about 15 hours.</p>
       {!edited && <Button variant="primary" disabled={busy || !hooks} onClick={() => startEdit(blank)}>New webhook</Button>}
     </header>
     {error && <p role="alert">{error} {!hooks && <Button onClick={() => void run(refresh)}>Retry</Button>}</p>}
@@ -206,7 +225,7 @@ export function Webhooks() {
         <div class="settings-row">
           <div>
             <h2>{hook.url}</h2>
-            <p>{hook.enabled ? 'Active' : 'Paused'} · {hook.events.map(eventLabel).join(', ')}</p>
+            <p>{hook.enabled ? 'Active' : 'Paused'}{hook.format !== 'gesso' && ' · ' + formatLabel(hook.format)} · {hook.events.map(eventLabel).join(', ')}</p>
           </div>
           <div class="settings-actions">
             <Button disabled={busy} onClick={() => void run(async () => {
@@ -222,7 +241,7 @@ export function Webhooks() {
             <Button disabled={busy} onClick={() => void run(() => showLogs(hook.id))}>
               {open === hook.id ? 'Hide deliveries' : 'Deliveries'}
             </Button>
-            <Button disabled={busy} onClick={() => startEdit({ id: hook.id, url: hook.url, events: hook.events })}>Edit</Button>
+            <Button disabled={busy} onClick={() => startEdit({ id: hook.id, url: hook.url, events: hook.events, format: hook.format })}>Edit</Button>
             <Button disabled={busy} onClick={() => setPending({
               title: 'Replace secret',
               message: 'Requests are signed with the new secret at once. Whoever checks the old one refuses them until it is replaced there too.',

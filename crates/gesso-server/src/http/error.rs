@@ -42,10 +42,15 @@ impl ApiError {
     }
 
     pub const fn unauthorized() -> Self {
+        Self::locked("sign in required")
+    }
+
+    /// 401 for something else than an account, such as a password of its own.
+    pub const fn locked(message: &'static str) -> Self {
         Self {
             status: StatusCode::UNAUTHORIZED,
             error: "unauthorized",
-            message: "sign in required",
+            message,
         }
     }
 
@@ -113,10 +118,15 @@ impl ApiError {
     }
 
     pub const fn not_found() -> Self {
+        Self::missing("This does not exist, or not any more. Reload to see what is there now.")
+    }
+
+    /// 404 with a message for people.
+    pub const fn missing(message: &'static str) -> Self {
         Self {
             status: StatusCode::NOT_FOUND,
             error: "not_found",
-            message: "not found",
+            message,
         }
     }
 

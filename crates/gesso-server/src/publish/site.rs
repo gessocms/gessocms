@@ -9,7 +9,7 @@ use crate::render::{self, LongText, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_template_slug, OnSite, Shape};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
-use gesso_db::{approvals, DbError};
+use gesso_db::{approvals, drafts, DbError};
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, At,
     CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, PageLinks,
@@ -104,6 +104,8 @@ pub(super) struct Ask<'a> {
     /// Show the drafts of a collection while nothing of it is online, like the
     /// canvas. Never for visitors.
     pub stand_ins: bool,
+    /// Every draft in the place of what is live. Never for visitors.
+    pub all_drafts: bool,
     /// Next to this folder, long texts can wait on the disk.
     pub out: Option<&'a Path>,
 }
@@ -232,7 +234,11 @@ impl Site {
                 let id = &shape.collection.id;
                 let shape = Arc::new(shape.clone());
                 let mut items;
-                (items, read) = items_of(published::all_rows(&mut conn, id), &shape, read).await?;
+                let rows = match ask.all_drafts {
+                    true => drafts::item_rows(&mut conn, id),
+                    false => published::all_rows(&mut conn, id),
+                };
+                (items, read) = items_of(rows, &shape, read).await?;
                 if items.is_empty() && ask.stand_ins {
                     let drafts = published::stand_ins(&mut conn, id);
                     (items, read) = items_of(drafts, &shape, read).await?;
@@ -245,7 +251,8 @@ impl Site {
         }
         // Where changes need approval, a collection can be set up without. So
         // its name and its feed wait for the first item that is approved.
-        let mut filled = match approvals::required(&mut conn, &site_id).await? {
+        let waits = !ask.all_drafts && approvals::required(&mut conn, &site_id).await?;
+        let mut filled = match waits {
             true => Some(published::filled_in(&mut conn, &site_id).await?),
             false => None,
         };
@@ -282,10 +289,13 @@ impl Site {
             .iter()
             .map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
         let paged = schema.iter().any(|s| s.collection.route.is_some());
-        let known = match paged {
+        let mut known = match paged {
             true => gesso_db::addresses::item_paths(pool, &site_id).await?,
             false => Vec::new(),
         };
+        if ask.all_drafts {
+            known.iter_mut().for_each(|(_, live)| *live = true);
+        }
         let mut paths: HashSet<&str> = rows.iter().map(|r| r.row.slug.as_str()).collect();
         paths.extend(known.iter().filter(|(_, live)| *live).map(|(p, _)| &**p));
         paths.extend(new_paths.iter().map(String::as_str));

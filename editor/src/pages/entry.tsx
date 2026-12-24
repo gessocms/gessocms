@@ -12,6 +12,7 @@ import { createAndSwitch, runPublish, showPublishButton, slugError, type Publish
 import { slugify } from '../slug';
 
 import { showPage } from '../nav';
+import { SHARE, sharePreview } from '../share/open';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { forgetUnsaved, mayLeave, useUnsaved } from '../ui/unsaved';
 
@@ -305,6 +306,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             {page && writer && <button type="button" onClick={() => void readdress(false)}>{template ? 'Rename' : 'Rename or change address'}</button>}
             {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>Make home page</button>}
             {page && <button type="button" onClick={() => toggleComments()}>Comments</button>}
+            {page && writer && !template && <button type="button" onClick={() => {
+              sharePreview({ kind: 'page', id: page.id, siteId: page.siteId ?? '', noun: 'page', save: () => h.flushPersist() }).catch(e => setNote(message(e)));
+            }}>{SHARE}</button>}
             <MediaButton />
             <VersionsButton />
           </>}

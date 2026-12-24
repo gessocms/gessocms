@@ -27,6 +27,8 @@
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
 # assets/versions.js, loaded by the Versions button on first click;
+# assets/share.js, loaded by "Share a preview" in the menus of pages and items,
+# and assets/links.js, loaded by Settings for every link of the site;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
@@ -91,8 +93,9 @@ declare -A ON_DEMAND=(
   # (also in itemPanels, review and imports),
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-49664}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
-  # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-55296}"
+  # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
+  # the way to a preview link (0.3 KB),
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-55552}"
   # its history, what to look at before publishing, schedule and review when their button is pressed,
   ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-35840}"
   # and the fields and settings of a collection. The three with a form know every
@@ -103,7 +106,13 @@ declare -A ON_DEMAND=(
   # Lists collections beside pages, with drafts of both and where everything stands.
   ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-7680}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
-  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
+  # Deletes what a guest began, after asking (0.2 KB).
+  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7424}"
+  # Preview links of a page or an item: making one, the address, and those that are out
+  # with whom they are for and what guests wrote with them.
+  ["${DIST}/assets/share.js"]="${SHARE_BUDGET_BYTES:-8704}"
+  # The same list for a whole site, in Settings.
+  ["${DIST}/assets/links.js"]="${LINKS_BUDGET_BYTES:-5888}"
   # Shares the few words about AI apps that other screens need (0.4 KB) with devices, password and twofactor.
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4480}"
   # One review request with everything it would change, and the list of decided ones.
@@ -212,7 +221,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-8064}"
   # Publishing asks for approval or a reason, and says when the draft changed.
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-11008}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9216}"
   # Pages in the trash: restore, delete forever, and the way there.

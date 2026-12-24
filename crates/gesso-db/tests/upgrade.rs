@@ -158,6 +158,52 @@ async fn schedules_that_were_over_stay_over() {
     assert_eq!(plan.unwrap().1, "stale");
 }
 
+/// A backup of an old version has no place for a reason until it is upgraded.
+#[tokio::test]
+async fn a_schedule_that_a_restore_ended_is_reported_after_the_upgrade() {
+    let db = old().await;
+    let mut conn = SqliteConnection::connect(&db.url).await.unwrap();
+    sqlx::query("UPDATE page_schedules SET status = 'pending', due_at = 1")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    conn.close().await.unwrap();
+    gesso_db::open::end_access(&db.dir.join("gesso.db"))
+        .await
+        .unwrap();
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    let ended = schedules::unreported(&pool).await.unwrap();
+    assert_eq!(ended.len(), 1);
+    assert_eq!(ended[0].status, "stale");
+    let why = ended[0].reason.as_deref().unwrap();
+    assert!(why.contains("backup was restored"), "{why}");
+}
+
+/// Marks of how far somebody has read are the numbers of messages.
+#[tokio::test]
+async fn a_message_never_gets_the_number_of_a_deleted_one() {
+    let db = old().await;
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    let mut numbers = Vec::new();
+    for id in ["one", "two"] {
+        let number: i64 = sqlx::query_scalar(
+            "INSERT INTO comment_messages (id, thread_id, body)
+             SELECT ?, id, 'Hello' FROM comment_threads LIMIT 1 RETURNING sequence",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM comment_messages WHERE id = ?")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        numbers.push(number);
+    }
+    assert!(numbers[1] > numbers[0], "{numbers:?}");
+}
+
 #[tokio::test]
 async fn work_goes_on_after_the_upgrade() {
     let db = old().await;

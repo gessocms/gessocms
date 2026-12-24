@@ -182,7 +182,9 @@ pub async fn csrf(req: Request, next: Next) -> Response {
             || (req.method() == Method::POST
                 && path
                     .strip_prefix("/metrics/")
-                    .is_some_and(|id| !id.is_empty() && !id.contains('/')));
+                    .is_some_and(|id| !id.is_empty() && !id.contains('/')))
+            // The address itself is the secret, and no session is read.
+            || (req.method() == Method::POST && path.starts_with("/_preview/"));
         if !public_submission && !csrf_ok(req.headers()) {
             return ApiError::forbidden("csrf token missing or invalid").into_response();
         }
