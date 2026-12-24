@@ -18,6 +18,21 @@ Geist Variable is bundled with the app and served locally. Its license ships in 
 
 Use relative font sizes, tabular numbers for changing metrics, and normal sentence case. Reserve the wordmark styling for the brand. Use 16px or larger for text entry on phones.
 
+## Colors
+
+All colors are in `src/tokens.css`, each with its light and its dark value. Other stylesheets use the names, never a value of their own; `checks/colours.test.mjs` looks for that and for a contrast of at least 4.5:1 in both looks.
+
+| Name | For |
+| --- | --- |
+| `--ink`, `--muted` | text, and text that matters less |
+| `--bg`, `--surface`, `--wash`, `--wash-strong` | around panels, panels, what is selected or pointed at |
+| `--line`, `--line-strong`, `--focus` | borders, borders of controls, the ring of the keyboard focus |
+| `--accent`, `--accent-wash`, `--accent-line` | what is chosen on the canvas, links |
+| `--good`, `--warn`, `--bad`, `--plan`, each with `-wash` | fine, look at this, wrong or gone for good, planned |
+| `--signal` | the dot of the wordmark, nothing else |
+
+People choose light, dark or the look of their device in Account. `src/ui/theme.ts` keeps the choice in the browser. The page on the canvas is the site, so it never changes with the editor.
+
 ## Layout and controls
 
 - Use the 4px spacing scale. Prefer 8px between related controls, 12px from icon to label, 16px between fields, 24px inside panels and 32px between sections.
@@ -34,7 +49,17 @@ Import from `src/ui/controls.tsx`. The editor loads `controls.css` once. Add lay
 - Mount `Dialog` only while open. Supply a title and an onDismiss handler that unmounts it. Escape and the close button dismiss it. Put the safe choice first in confirmations.
 - `Table` takes a required accessible caption and native table children. Supply column headings with scope. The focusable container scrolls horizontally on narrow screens.
 
+`src/ui/kit.tsx` has what several screens need besides: `Field` (label, help and error of a control), `TabList`, `Empty`, `Skeleton`, `Badge` and `Card`. `announce` in `notice.tsx` says what just happened. Run `npm run dev` and open `/editor/kit.html` to see all of them in both looks.
+
 See Team for role changes, Overview for the page picker, Workspace for form submission and ContentPanel for editable table rows.
+
+## Words
+
+Texts are in `src/words/en`; see [the architecture](../docs/ARCHITECTURE.md#editor). A label has one meaning, and a meaning has one label. `checks/labels.json` lists them:
+
+- `meanings`: each label with one sentence that says what it stands for. A new label goes here.
+- `retired`: words we no longer use in labels, and what to say instead.
+- `old` and `undescribed`: labels from before the list. They may only get fewer.
 
 ## The ring
 

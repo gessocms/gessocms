@@ -132,4 +132,4 @@ Search, filters and order are part of the address of the list, so you can send i
 
 ## Delete a collection
 
-**Delete** in the **⋯** menu of a collection deletes all its items for good. Gesso says how many there are, and how many of them are live, before it does. A collection that a page, the header, a component or another collection still uses cannot be deleted. The message names the places.
+**Delete** in the **⋯** menu of a collection deletes all its items for good. Gesso says how many there are, and how many of them are live, before it does. A collection that a page, the header, a shared part or another collection still uses cannot be deleted. The message names the places.
