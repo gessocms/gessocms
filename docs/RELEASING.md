@@ -32,7 +32,7 @@ API, webhook payloads, and the data folder.
 | File | What it is |
 | --- | --- |
 | `gesso-<target>` | The program, for Linux and macOS on x86_64 and aarch64, and Windows on x86_64 |
-| `SHA256SUMS` | Checksums of all files |
+| `SHA256SUMS` | Checksums of the programs and of `gesso.cdx.json` |
 | `SHA256SUMS.sigstore.json` | Signature of the checksums, made by the release workflow |
 | `gesso.cdx.json` | Everything that is inside the program (CycloneDX 1.6) |
 | `gesso.rb` | The Homebrew formula for this version |
@@ -70,7 +70,7 @@ the folder of the build out of the program. With the same commit, the
 Rust version in `rust-toolchain.toml`, the same `editor/dist` and the same
 system and C compiler, the result should have the same checksum.
 
-What was tried: see "Reproducible builds" at the end. A comparison between two
+What was tried is under "Reproducible builds" at the end. A comparison between two
 computers, and one with a file from the workflow, has not been made.
 
 ## Make a release
@@ -107,3 +107,10 @@ builds it and adds it later; the checksums are signed again.
 - Try the deploy files and note it in [deploy/README.md](../deploy/README.md).
 - Remove "Until the first tag" from `docs-site/content/install.md`, and the
   sentences in this file and in the changelog that say there is no release.
+
+## Reproducible builds
+
+| Tried | Result |
+| --- | --- |
+| Two folders on one Mac (Apple silicon), 23 December 2026 | The same file, bit for bit |
+| Linux, Windows, two computers, the image | Not tried |

@@ -25,6 +25,11 @@ case "$target" in
     name="$(tr 'a-z-' 'A-Z_' <<<"$target")"
     export "CARGO_TARGET_${name}_LINKER=musl-gcc"
     ;;
+  *-apple-darwin)
+    # The linker makes the ID of the program from a list of object files with
+    # their full paths, unless it leaves that list out.
+    flags+=(-Clink-arg=-Wl,-S)
+    ;;
   *-windows-msvc)
     # Paths there have two spellings. The linker writes the time otherwise.
     native="$(cygpath -w "$root")"

@@ -208,7 +208,11 @@ async fn furnish(state: &AppState, router: &Router) -> Result<String, Failure> {
         Some("ok" | "building") => {}
         other => return Err(format!("the public site is not there ({other:?})").into()),
     }
-    sqlx::query("DELETE FROM sessions").execute(pool).await?;
+    let mut turn = gesso_db::begin_immediate(pool).await?;
+    sqlx::query("DELETE FROM sessions")
+        .execute(&mut *turn)
+        .await?;
+    turn.commit().await?;
     Ok(owner)
 }
 

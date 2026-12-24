@@ -3,9 +3,10 @@ name: release
 # A pushed tag publishes. A manual run builds and checks everything the same
 # way and publishes nothing, so a release can be rehearsed first.
 #
-# Jobs that run code of other people (npm, cargo, Docker builds) have no right
-# to sign or to publish. The two jobs at the end that do run none of it. Nothing
-# comes from a build cache, which other workflows can write to.
+# Jobs that run code of dependencies (npm, cargo, Docker builds) cannot sign, and
+# cannot write to the release. The image job can push to the registry, which has
+# no smaller right than that. Nothing comes from a build cache, which other
+# workflows can write to.
 on:
   push:
     tags:
