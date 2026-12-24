@@ -116,7 +116,15 @@ impl Desk {
             target,
             id,
         };
-        let done = changes::undo(&self.pool, key, Base::default(), Some(ANA), None).await;
+        let done = changes::undo(
+            &self.pool,
+            Asked::Here,
+            key,
+            Base::default(),
+            Some(ANA),
+            None,
+        )
+        .await;
         done.unwrap();
     }
 
@@ -619,6 +627,7 @@ async fn suggestions_kept_in_a_row_have_one_copy() {
         };
         let kept = changes::keep(
             &desk.pool,
+            Asked::Here,
             key,
             Base::default(),
             Some(ANA),

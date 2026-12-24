@@ -280,7 +280,7 @@ async fn work_goes_on_after_the_upgrade() {
         target: &home,
         id: &change[0].id,
     };
-    changes::undo(&pool, key, Default::default(), None, None)
+    changes::undo(&pool, Asked::Here, key, Default::default(), None, None)
         .await
         .unwrap();
     let version = versions::list(&pool, SITE, &home, 1).await.unwrap();

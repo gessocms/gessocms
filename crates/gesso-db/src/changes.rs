@@ -4,7 +4,7 @@ use crate::revisions::{self, Author, Base, Clash};
 use crate::rights::{Because, Given, Right};
 use crate::sessions::Asked;
 use crate::targets::Doc;
-use crate::{audit, begin_immediate, clamp_limit, now_ms, versions, DbError};
+use crate::{audit, clamp_limit, now_ms, versions, DbError};
 use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Op, Patch, MAX_OPS};
 use gesso_core::content::{new_id, Target, ValidationError};
 use gesso_core::suggest::{self, Around, Suggestion};
@@ -319,26 +319,30 @@ pub struct Key<'a> {
 /// keeps it, whoever suggested it.
 pub async fn keep(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     key: Key<'_>,
     base: Base<'_>,
     actor: Option<&str>,
     ip: Option<&str>,
     right: Right<'_>,
 ) -> Result<Saved, SaveError> {
-    settle(pool, key, ChangeStatus::Kept, base, (actor, ip), right).await
+    let kept = ChangeStatus::Kept;
+    settle(pool, asked, key, kept, base, (actor, ip), right).await
 }
 
 /// Take a proposal or a kept change back. A kept one only while no later change
 /// builds on it, so its inverse still fits.
 pub async fn undo(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     key: Key<'_>,
     base: Base<'_>,
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<Saved, SaveError> {
     let right = Right::Allowed(Because::WasHere);
-    settle(pool, key, ChangeStatus::Undone, base, (actor, ip), right).await
+    let undone = ChangeStatus::Undone;
+    settle(pool, asked, key, undone, base, (actor, ip), right).await
 }
 
 /// Put what visitors see into the draft, as one kept change that can be undone.
@@ -439,6 +443,7 @@ pub async fn back_to_live(
 
 async fn settle(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     Key {
         site_id,
         target,
@@ -449,7 +454,7 @@ async fn settle(
     (actor, ip): (Option<&str>, Option<&str>),
     right: Right<'_>,
 ) -> Result<Saved, SaveError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     if let Some(done) = repeated_in(&mut tx, site_id, target, &base).await? {
         return Ok(done);
     }
@@ -830,7 +835,7 @@ pub async fn transition(
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<Change, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = crate::begin_immediate(pool).await?;
     let change = get_in(&mut tx, site_id, target, id)
         .await?
         .ok_or(DbError::NotFound)?;
@@ -2181,7 +2186,7 @@ mod tests {
             target: &Target::page(&page.id),
             id: &id,
         };
-        let keep = |base| super::keep(&pool, key, base, None, None, Right::Design);
+        let keep = |base| super::keep(&pool, Asked::Here, key, base, None, None, Right::Design);
         for loaded in [1, 2] {
             let refused = keep(base(loaded, "b")).await;
             assert!(matches!(refused, Err(SaveError::Clash(_))));
@@ -2230,6 +2235,7 @@ mod tests {
         let now = pages::draft(pool, &page.id).await.unwrap().unwrap();
         super::keep(
             pool,
+            Asked::Here,
             key,
             base(now.revision, "reviewer"),
             None,

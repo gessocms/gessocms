@@ -338,8 +338,8 @@ async fn a_write_that_gives_access_asks_again_who_wants_it() {
 }
 
 /// What page editing writes: sections and words, drafts that go back, styles,
-/// the look, shared parts, facts of a starter, and a page that is put back.
-/// Each one works after the one before.
+/// the look, shared parts, facts of a starter, suggestions that are taken or
+/// not, and a page that is put back. Each one works after the one before.
 async fn page_edits(owner: &Person) -> Vec<(Method, String, Value)> {
     let page = owner.get("/sites/s/start").await.expect(200).json();
     let page = page["pages"][0]["id"].as_str().unwrap().to_owned();
@@ -363,7 +363,17 @@ async fn page_edits(owner: &Person) -> Vec<(Method, String, Value)> {
         { "what": "mail", "was": "hello@example.com", "now": "rosa@flowers.test" }
     ] });
     let post = |path: String, body| (Method::POST, path, body);
+    let mut ideas = Vec::new();
+    for _ in 0..2 {
+        let mut idea = insert(id());
+        idea["keep"] = json!(false);
+        let made = owner.post(&format!("{history}/changes"), idea).await;
+        let made = made.expect(201).json();
+        ideas.push(made["id"].as_str().unwrap().to_owned());
+    }
     vec![
+        post(format!("{history}/changes/{}/keep", ideas[0]), json!({})),
+        post(format!("{history}/changes/{}/undo", ideas[1]), json!({})),
         post(format!("{history}/changes"), insert(id())),
         post(format!("/pages/{page}/back-to-live"), json!({})),
         post(format!("{history}/changes"), insert(id())),
