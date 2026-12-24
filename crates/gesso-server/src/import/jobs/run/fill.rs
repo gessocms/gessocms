@@ -22,7 +22,6 @@ impl Run<'_> {
         if !late.is_empty() {
             let mut before = self.files.clone();
             before.retain(|key, _| !late.contains(key.as_str()));
-            self.rights = rights(self.state, &self.job).await?;
             self.fill_items(&before).await?;
             self.fill_pages(&before).await?;
         }
@@ -129,6 +128,7 @@ impl Run<'_> {
                 continue;
             }
             let mut tx = self.begin().await?;
+            let e = &self.entries[at];
             let id = e.target_id.clone().unwrap_or_default();
             if approvals::is_open(&mut tx, &Target::page(&id)).await? {
                 leave(&mut self.entries[at], IN_REVIEW);
@@ -138,6 +138,7 @@ impl Run<'_> {
             }
             let now = imports::present_in(&mut tx, &id).await?;
             let is_ours = now.is_some_and(|now| Some(now.revision) == e.revision);
+            let is_public = now.is_some_and(|now| now.live);
             let Some(mut page) = pages::get_in(&mut tx, &id).await? else {
                 continue;
             };
@@ -149,7 +150,7 @@ impl Run<'_> {
                     page.tree.id.clone_from(&page.id);
                 }
                 templates::as_stored(&mut page.tree);
-                let is_live = e.live == Live::Yes && self.may_publish();
+                let is_live = is_public && self.may_publish();
                 stored = self.replace_page(&mut tx, &page, is_live).await;
             }
             let revision = imports::present_in(&mut tx, &id).await?.map(|p| p.revision);

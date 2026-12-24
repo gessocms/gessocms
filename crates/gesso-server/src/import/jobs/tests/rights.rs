@@ -219,3 +219,122 @@ async fn an_undo_is_made_with_the_rights_of_whoever_asked() {
     assert_eq!(show(&owner, &id).await["state"], "undone");
     assert_eq!(count(&app, "SELECT count(*) FROM items").await, 0);
 }
+
+async fn details(owner: &Person, id: &str, step: &str) -> String {
+    let path = format!("/imports/{id}/entries?detail=1&step={step}");
+    owner.get(&path).await.expect(200).text
+}
+
+/// An import that was stopped goes on with what was chosen when it began.
+/// What people chose for the whole site since is newer than that.
+#[tokio::test]
+async fn a_menu_and_a_start_page_that_were_chosen_since_stay() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    app.page("").await;
+    let own = app.page("welcome").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| {
+        c["start_page"] = json!(true);
+        c["menu"] = json!(true);
+    })
+    .await;
+    let path = |what: &str| format!("/imports/{id}/{what}");
+    owner.post(&path("run"), Value::Null).await.expect(200);
+    owner.post(&path("cancel"), Value::Null).await.expect(200);
+
+    let mut look = owner.get("/sites/s/appearance").await.expect(200).json();
+    look["links"] = json!([{ "label": "Welcome", "href": "/welcome/" }]);
+    owner
+        .put("/sites/s/appearance", look.clone())
+        .await
+        .expect(200);
+    owner.publish(&format!("/pages/{own}")).await.expect(200);
+    let home = format!("/pages/{own}/home");
+    owner.post(&home, json!({})).await.expect(200);
+
+    owner.post(&path("resume"), json!({})).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert_eq!(job["state"], "done", "{job:#}");
+    let now = owner.get("/sites/s/appearance").await.expect(200).json();
+    assert_eq!(now["links"][0]["label"], "Welcome", "{now:#}");
+    let front = "SELECT count(*) FROM pages WHERE published_slug = '' AND title = 'welcome'";
+    assert_eq!(count(&app, front).await, 1);
+    assert!(details(&owner, &id, "look").await.contains("it stays"));
+    assert!(details(&owner, &id, "front").await.contains("it stays"));
+}
+
+/// The last step of an import looks at what is public then, and asks what the
+/// site asks for then.
+#[tokio::test]
+async fn the_front_is_taken_only_by_what_is_public_and_allowed_then() {
+    for asks in [true, false] {
+        let (app, old) = (app().await, Old::start().await);
+        let owner = app.person("ada", "owner").await;
+        let first = app.page("").await;
+        owner.publish(&format!("/pages/{first}")).await.expect(200);
+        let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+        choose(&owner, &id, |c| c["start_page"] = json!(true)).await;
+        let stop = "CREATE TRIGGER stop BEFORE UPDATE OF slug ON pages WHEN NEW.slug = ''
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END";
+        sqlx::query(stop).execute(&app.pool).await.unwrap();
+        assert_eq!(go(&app, &owner, &id).await["state"], "failed");
+        let go_on = sqlx::query("DROP TRIGGER stop");
+        go_on.execute(&app.pool).await.unwrap();
+        let expected = if asks {
+            ask_for_approval(&owner).await;
+            "need approval now"
+        } else {
+            let new = "SELECT target_id FROM import_entries WHERE step = 'page' AND source = ''";
+            let new: String = sqlx::query_scalar(new).fetch_one(&app.pool).await.unwrap();
+            let off = format!("/pages/{new}/unpublish");
+            owner.post(&off, json!({})).await.expect(200);
+            "not online yet"
+        };
+        let resume = format!("/imports/{id}/resume");
+        owner.post(&resume, json!({})).await.expect(200);
+        work(&app).await;
+        let job = show(&owner, &id).await;
+        assert_eq!(job["state"], "done", "{job:#}");
+        let told = details(&owner, &id, "front").await;
+        assert!(told.contains(expected), "{told}");
+        let front = "SELECT id FROM pages WHERE published_slug = ''";
+        let front: String = sqlx::query_scalar(front)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        assert_eq!(front, first);
+    }
+}
+
+/// Pictures that come later are put into a page. That is no reason to show it
+/// again.
+#[tokio::test]
+async fn a_page_that_was_taken_off_the_site_stays_off_it_when_files_come() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    old.is_down.store(true, Ordering::SeqCst);
+    go(&app, &owner, &id).await;
+    let on = json!({ "skip_missing": true });
+    let path = |what: &str| format!("/imports/{id}/{what}");
+    owner.post(&path("resume"), on).await.expect(200);
+    work(&app).await;
+    let page =
+        "SELECT target_id FROM import_entries WHERE step = 'page' AND detail LIKE '%missing%'";
+    let page: String = sqlx::query_scalar(page).fetch_one(&app.pool).await.unwrap();
+    let off = format!("/pages/{page}/unpublish");
+    owner.post(&off, json!({})).await.expect(200);
+    old.is_down.store(false, Ordering::SeqCst);
+    owner.post(&path("files"), Value::Null).await.expect(200);
+    work(&app).await;
+    let (has_picture, is_public): (bool, bool) = sqlx::query_as(
+        "SELECT tree_json LIKE '%/media/%', published_at IS NOT NULL FROM pages WHERE id = ?",
+    )
+    .bind(&page)
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!((has_picture, is_public), (true, false));
+}

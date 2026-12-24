@@ -75,7 +75,7 @@ pub(crate) struct Appearance {
     /// The blocks of those parts, as visitors get them.
     #[serde(skip)]
     placed: (Vec<Value>, Vec<Value>),
-    links: Vec<MenuEntry>,
+    pub(crate) links: Vec<MenuEntry>,
     theme: Option<Theme>,
     /// Names and styles the site changed or added. What a client sends back
     /// here is ignored: it says in `own` when it means to change them.

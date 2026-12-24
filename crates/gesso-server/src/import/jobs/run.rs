@@ -18,8 +18,8 @@ use crate::http::AppState;
 use crate::import::migrate::{
     self, Action, BundleItem, BundlePage, Choices, CollectionKind, CollectionTarget, Dates,
     Download, FetchError, FetchOptions, FieldKind, FieldSpec, FieldTarget, ImportBundle,
-    ImportPlan, Limits, ListPlace, MaxFile, MediaSource, Publish, SiteSnapshot, Stored, EXCERPT,
-    IMAGE, TITLE,
+    ImportPlan, Limits, ListPlace, MaxFile, MediaSource, Publish, Replaces, SiteSnapshot, Stored,
+    EXCERPT, IMAGE, TITLE,
 };
 use crate::media::{self, MediaError};
 use crate::publish::{self, Owed};
@@ -51,6 +51,7 @@ const BATCH: usize = 25;
 const FILES: usize = 24;
 /// Files that are read, checked and made smaller at the same time.
 const WORKERS: usize = 4;
+const NEEDS_APPROVAL: &str = "Changes of the live site need approval now, so this was left out.";
 /// Begins the reason why something did not go online.
 const IS_DRAFT: &str = "It is a draft. ";
 /// Memo of a start page that went to the trash.
@@ -163,6 +164,7 @@ struct Run<'a> {
     bundle: Arc<ImportBundle>,
     plan: ImportPlan,
     choices: Choices,
+    replaces: Option<Replaces>,
     site: Site,
     rights: Rights,
     entries: Vec<Entry>,
@@ -204,11 +206,14 @@ pub(super) async fn run(state: &AppState, job: Job) -> Result<(), Stop> {
 
 impl<'a> Run<'a> {
     async fn load(state: &'a AppState, job: Job) -> Result<Self, Stop> {
-        let rights = rights(state, &job).await?;
+        let mut conn = state.pool.acquire().await?;
+        let rights = rights(&mut conn, &job).await?;
+        drop(conn);
         let user = job.user_id.clone().ok_or(Stop::Cancelled)?;
         let snapshot = job.snapshot.as_deref().ok_or(Stop::Cancelled)?;
         let snapshot: SiteSnapshot = serde_json::from_str(snapshot).map_err(DbError::from)?;
         let choices: Choices = serde_json::from_str(&job.choices).map_err(DbError::from)?;
+        let replaces = snapshot.replaces.clone();
         let bundle = bundle(state, &job).await?;
         let plan = plan(&bundle, snapshot, choices.clone()).await?;
         let entries = imports::entries(&state.pool, &job.id).await?;
@@ -228,6 +233,7 @@ impl<'a> Run<'a> {
             bundle,
             plan,
             choices,
+            replaces,
             site,
             rights,
             entries,
@@ -290,14 +296,22 @@ impl<'a> Run<'a> {
     }
 
     /// A transaction for the next piece of work, unless somebody cancelled.
-    async fn begin(&self) -> Result<Tx, Stop> {
-        super::begin(self.state, &self.job.id, State::Running).await
+    /// Rights and rules can change while a long import runs, or before it goes
+    /// on.
+    async fn begin(&mut self) -> Result<Tx, Stop> {
+        let mut tx = super::begin(self.state, &self.job.id, State::Running).await?;
+        self.rights = rights(&mut tx, &self.job).await?;
+        Ok(tx)
     }
 
     /// Go on with the piece of work, or store what is settled of it and let
     /// others write first.
-    async fn pass(&self, tx: Tx) -> Result<Tx, Stop> {
-        super::pass(self.state, &self.job.id, State::Running, tx).await
+    async fn pass(&mut self, tx: Tx) -> Result<Tx, Stop> {
+        if !tx.is_long() {
+            return Ok(tx);
+        }
+        tx.commit().await?;
+        self.begin().await
     }
 
     async fn settle(&self, tx: &mut Tx, at: usize) -> Result<(), Stop> {
@@ -683,15 +697,14 @@ impl<'a> Run<'a> {
         &mut self,
         files: Vec<(usize, Result<Stored, FetchError>)>,
     ) -> Result<(), Stop> {
-        let about: HashMap<&str, (&str, &str)> = self
-            .bundle
+        let bundle = Arc::clone(&self.bundle);
+        let about: HashMap<&str, (&str, &str)> = bundle
             .media
             .iter()
             .map(|m| (m.key.as_str(), (m.file_name.as_str(), m.alt.as_str())))
             .collect();
         let mut waiting = Vec::new();
         for (at, result) in files {
-            let entry = &self.entries[at];
             let stored = match result {
                 Ok(stored) => stored,
                 Err(FetchError::Total) => {
@@ -705,17 +718,16 @@ impl<'a> Run<'a> {
                     )))
                 }
                 Err(e) => {
-                    let (tx, mut entry) = (self.begin().await?, entry.clone());
-                    entry.outcome = Outcome::Failed;
-                    entry.detail = Some(e.to_string());
-                    self.entries[at] = entry;
-                    let mut tx = tx;
+                    let mut tx = self.begin().await?;
+                    self.entries[at].outcome = Outcome::Failed;
+                    self.entries[at].detail = Some(e.to_string());
                     self.settle(&mut tx, at).await?;
                     tx.commit().await?;
                     continue;
                 }
             };
             self.bytes += stored.size;
+            let entry = &self.entries[at];
             let (name, alt) = about
                 .get(entry.source.as_str())
                 .copied()
@@ -1343,8 +1355,6 @@ impl<'a> Run<'a> {
         if waiting.is_empty() {
             return Ok(());
         }
-        // Rights can change while a long import runs.
-        self.rights = rights(self.state, &self.job).await?;
         let bundle = Arc::clone(&self.bundle);
         let pairs = bundle.collections.iter().zip(&self.plan.collections);
         let items = pairs.flat_map(|(c, plan)| {
@@ -1485,7 +1495,6 @@ impl<'a> Run<'a> {
     /// Show the menu, on a site without one with a header and a footer.
     async fn make_look(&mut self) -> Result<(), Stop> {
         for at in self.pending(Step::Look) {
-            self.rights = rights(self.state, &self.job).await?;
             let mut tx = self.begin().await?;
             let mut e = self.entries[at].clone();
             let bundle = Arc::clone(&self.bundle);
@@ -1505,14 +1514,23 @@ impl<'a> Run<'a> {
                     links.push(link);
                 }
             }
-            if !self.rights.look || links.is_empty() {
-                e.outcome = Outcome::Skipped;
-                e.detail = Some(match self.rights.look {
-                    true => "There was nothing for a menu to lead to.".into(),
-                    false => "You may not change the menu of this site any more.".into(),
-                });
+            let was = crate::appearance::load_in(&mut tx, &self.site.id).await?;
+            let is_as_before = |then: &Replaces| then.menu == was.links;
+            let why_not = if self.rights.approval {
+                Some(NEEDS_APPROVAL)
+            } else if !self.rights.look {
+                Some("You may not change the menu of this site any more.")
+            } else if links.is_empty() {
+                Some("There was nothing for a menu to lead to.")
+            } else if !self.replaces.as_ref().is_none_or(is_as_before) {
+                Some("Somebody changed the menu since the import began, so it stays.")
             } else {
-                let was = crate::appearance::load_in(&mut tx, &self.site.id).await?;
+                None
+            };
+            if let Some(why) = why_not {
+                e.outcome = Outcome::Skipped;
+                e.detail = Some(why.to_owned());
+            } else {
                 let memo = to_json(&was)?;
                 let mut next = was;
                 let footer = match self.bundle.site.description.trim() {
@@ -1547,13 +1565,33 @@ impl<'a> Run<'a> {
                 Step::Page => p.source.is_empty(),
                 _ => false,
             };
-            let new = self
-                .entries
-                .iter()
-                .position(|p| is_it(p) && p.live == Live::Yes);
-            let id = new.and_then(|i| self.entries[i].target_id.clone());
-            if let (Some(new), Some(id)) = (new, id) {
-                let old = pages::front_in(&mut tx, &self.site.id).await?;
+            let mut new = None;
+            for (i, p) in self.entries.iter().enumerate().filter(|(_, p)| is_it(p)) {
+                let Some(id) = &p.target_id else { continue };
+                let now = imports::present_in(&mut tx, id).await?;
+                if now.is_some_and(|now| now.live && !now.trashed) {
+                    new = Some((i, id.clone()));
+                    break;
+                }
+            }
+            let old = pages::front_in(&mut tx, &self.site.id).await?;
+            let is_as_before = |then: &Replaces| {
+                let now = old.as_ref().map(|(id, _)| id);
+                now.is_none() || now == then.front.as_ref()
+            };
+            let why_not = if self.rights.approval {
+                Some(NEEDS_APPROVAL)
+            } else if !self.rights.publish {
+                Some("You may not publish any more.")
+            } else if !self.replaces.as_ref().is_none_or(is_as_before) {
+                Some("Somebody chose another start page since the import began, so it stays.")
+            } else {
+                None
+            };
+            if let Some(why) = why_not {
+                e.outcome = Outcome::Skipped;
+                e.detail = Some(why.to_owned());
+            } else if let Some((new, id)) = new {
                 let empty = match &old {
                     Some((id, false)) => is_placeholder(&mut tx, id, &self.site.name).await?,
                     _ => false,
@@ -1594,7 +1632,8 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    async fn finish(self) -> Result<(), Stop> {
+    async fn finish(mut self) -> Result<(), Stop> {
+        let mut tx = self.begin().await?;
         let report = report::report(&self.bundle, &self.plan, &self.entries, &self.choices, {
             match (self.rights.publish, self.rights.approval) {
                 (false, _) => Some("permission"),
@@ -1612,7 +1651,6 @@ impl<'a> Run<'a> {
             made(Step::Page) + made(Step::List) + made(Step::Home),
             made(Step::File)
         );
-        let mut tx = self.begin().await?;
         imports::set_report(&mut tx, &self.job.id, &to_json(&report)?).await?;
         if !imports::go(&mut tx, &self.job.id, &[State::Running], State::Done, None).await? {
             return Err(Stop::Cancelled);

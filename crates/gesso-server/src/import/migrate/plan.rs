@@ -10,6 +10,7 @@ use super::notes::{Note, NoteKind, Origin};
 use super::reading::{self, Reading};
 use super::slug::{is_path, percent_decode, slugify, Taken, MAX_PATH_LEN};
 use super::{dates, rewrite, Change};
+use crate::appearance::MenuEntry;
 use gesso_core::content::address::{served_name, Source, MAX_SOURCE_LEN};
 use gesso_core::content::Node;
 use gesso_core::zone::Zone;
@@ -43,6 +44,18 @@ pub struct SiteSnapshot {
     /// in the export.
     #[serde(default)]
     pub known: BTreeMap<String, BTreeMap<String, KnownEntry>>,
+    /// `None` in an import that began before this was kept.
+    #[serde(default)]
+    pub replaces: Option<Replaces>,
+}
+
+/// What an import may take the place of. What people chose after it began
+/// stays.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Replaces {
+    pub(crate) menu: Vec<MenuEntry>,
+    /// The id of the start page.
+    pub front: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

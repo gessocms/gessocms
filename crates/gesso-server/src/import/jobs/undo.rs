@@ -112,12 +112,13 @@ impl Undo<'_> {
     /// import back may do that. A site that begins to ask for approval stops
     /// the job itself, see `policy`.
     async fn begin(&self) -> Result<Tx, Stop> {
-        if !rights(self.state, self.job).await?.delete {
+        let mut tx = super::begin(self.state, &self.job.id, State::Undoing).await?;
+        if !rights(&mut tx, self.job).await?.delete {
             return Err(Stop::problem(
                 "The person who takes this import back may no longer delete content.",
             ));
         }
-        super::begin(self.state, &self.job.id, State::Undoing).await
+        Ok(tx)
     }
 
     async fn pass(&self, tx: Tx) -> Result<Tx, Stop> {
