@@ -168,13 +168,13 @@ export function pickItems(site: string, slug: string, q: string, after: string |
 export const getItem = (id: string, signal?: AbortSignal) => request<ItemDoc>(`/items/${at(id)}`, { signal });
 export const createItem = (collection: string, data: Data) => post<ItemDoc>(`/collections/${at(collection)}/items`, { data });
 export const duplicateItem = (id: string) => post<ItemDoc>(`/items/${at(id)}/duplicate`);
-/** Publish a draft, and the drafts in `also` in the same step. Without a revision, whatever the draft is now. */
 /** Ask for a review of the draft, exactly as the server has it now. */
-export async function sendForReview(id: string): Promise<ApprovalState> {
+export async function sendForReview(id: string, note = ''): Promise<ApprovalState> {
   const path = `/items/${at(id)}/approval`;
   const { revision } = await request<ApprovalState>(path);
-  return post<ApprovalState>(path, { action: 'submit', revision, note: '' });
+  return post<ApprovalState>(path, { action: 'submit', revision, note });
 }
+/** Publish a draft, and the drafts in `also` in the same step. Without a revision, whatever the draft is now. */
 export const publishItem = (id: string, revision: number | undefined, extra?: Extra, also: string[] = []) =>
   post<unknown>(`/items/${at(id)}/publish`, { revision, with: also }, extra);
 export const unpublishItem = (id: string, extra?: Extra) => post<unknown>(`/items/${at(id)}/unpublish`, {}, extra);

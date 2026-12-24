@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { messageOf, request, RequestError } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
@@ -24,7 +24,7 @@ import { describeItem, propName } from './words';
 import './itemPanels.css';
 
 export interface PanelProps {
-  what: 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
+  what: 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish' | 'note';
   thread?: string;
   /** What `confirm` and `schedule` ask about. */
   checks?: Checks;
@@ -39,6 +39,8 @@ export interface PanelProps {
   wait: (busy: boolean) => void;
   /** With these drafts. */
   publish: (also: string[]) => void;
+  /** Ask for a review. Gives the reason when that did not work. */
+  send: (note: string) => Promise<string | undefined>;
   /** Choose a time instead. */
   schedule: () => void;
   published: (before: boolean) => void;
@@ -62,6 +64,7 @@ export function ItemPanel(props: PanelProps) {
     case 'comments': return <ItemComments {...props} />;
     case 'trash': return <Trash {...props} />;
     case 'unpublish': return <Unpublish {...props} />;
+    case 'note': return <WithNote {...props} />;
   }
 }
 
@@ -532,6 +535,36 @@ function Trash({ item, trashed, close }: PanelProps) {
         <Button disabled={busy} onClick={close}>Keep it</Button>
         <Button variant="danger" disabled={busy || (!referrers && !unknown)} onClick={() => void remove()}>Move to trash</Button>
       </div>
+    </Dialog>
+  );
+}
+
+/** Tell whoever looks at the draft what to look for. */
+function WithNote({ item, busy, send, close }: PanelProps) {
+  const id = useId();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [note, write] = useState('');
+  const [error, fail] = useState('');
+  const { mayClose } = useUnsaved(!!note.trim());
+  const leave = () => void (!busy && mayClose() && close());
+  // Before anybody can type.
+  useLayoutEffect(() => input.current?.focus(), []);
+  return (
+    <Dialog title={`Send this ${lower(singular(item.collection))} for review`} onDismiss={leave}>
+      <form class="review-note" onSubmit={(event) => {
+        event.preventDefault();
+        fail('');
+        void send(note.trim()).then((why) => why && fail(why));
+      }}>
+        <label for={id}>Note for the reviewer</label>
+        <textarea id={id} ref={input} class="g-input" rows={4} maxLength={2000} required value={note} readOnly={busy}
+          placeholder="What is new, or what you are not sure about" onInput={(event) => write(event.currentTarget.value)} />
+        {error && <p class="field-error" role="alert">{error}</p>}
+        <div class="confirm-actions">
+          <Button disabled={busy} onClick={leave}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy || !note.trim()}>{busy ? 'Sending…' : 'Send for review'}</Button>
+        </div>
+      </form>
     </Dialog>
   );
 }
