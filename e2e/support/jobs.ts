@@ -2,6 +2,7 @@
 import type { Browser, Locator, Page } from 'playwright-core';
 import { call, withSite, type Site } from './parity.ts';
 import { button, focused } from './screens.ts';
+import { zipStore } from './zip.ts';
 
 /** A click, an entry or a choice. Going from one place to the next with the keyboard is part of what follows it. */
 interface Hands {
@@ -210,25 +211,41 @@ async function planPost({ base, editor }: Site, by: Hands) {
   return (await editor.getByRole('region', { name: 'Going live next' }).innerText()).replace(/\s+/g, ' ');
 }
 
-/** E5: what visitors see comes back into the draft, after a reload. */
-async function goBack({ base, editor, pages }: Site, by: Hands) {
-  const about = pages.find((page) => page.slug === 'about')!;
-  await call(editor, 'POST', `/api/editor/pages/${about.id}/publish`, {});
-  type Tree = { id: string; kind: string; props: { text?: string }; children: Tree[] };
+type Tree = { id: string; kind: string; props: { text?: string }; children: Tree[] };
+
+/** E5: what visitors see comes back into the draft of a page, after a reload. */
+async function goBack({ base, editor }: Site, by: Hands, id: string) {
+  await call(editor, 'POST', `/api/editor/pages/${id}/publish`, {});
   const heading = (at: Tree): Tree | undefined => (at.kind === 'heading' ? at : at.children.map(heading).find(Boolean));
-  const read = async () => heading((await call<{ root: Tree }>(editor, 'GET', `/api/editor/pages/${about.id}`)).root)!;
+  const read = async () => heading((await call<{ root: Tree }>(editor, 'GET', `/api/editor/pages/${id}`)).root)!;
   const { site } = await collectionsOf(editor);
   const before = await read();
-  await call(editor, 'POST', `/api/editor/sites/${site}/pages/${about.id}/changes`, {
+  await call(editor, 'POST', `/api/editor/sites/${site}/pages/${id}/changes`, {
     keep: true,
     patch: [{ op: 'set', id: before.id, prop: 'text', value: 'Not what I meant' }],
   });
-  await editor.goto(`${base}/editor/?page=${about.id}`);
+  await editor.goto(`${base}/editor/?page=${id}`);
   await editor.locator('.shell .quick-row').first().waitFor();
   await by.press(button(editor.locator('.topbar'), 'Menu'));
   await by.press(button(editor.locator('.action-list'), 'Back to what is live'));
   await editor.locator('.edit-status').getByText('Live', { exact: true }).waitFor();
   return (await read()).props.text === before.props.text;
+}
+const starterBack = (site: Site, by: Hands) => goBack(site, by, site.pages.find((page) => page.slug === 'about')!.id);
+async function ownBack(site: Site, by: Hands) {
+  const { id } = await call<{ id: string }>(site.editor, 'POST', '/api/editor/pages', { title: 'Mine', slug: 'mine', layout: 'article' });
+  return goBack(site, by, id);
+}
+async function importedBack(site: Site, by: Hands) {
+  const zip = zipStore([{ name: 'old.html', data: Buffer.from('<!doctype html><title>Old</title><h1>From the old site</h1>') }]);
+  const id = await site.editor.evaluate(async (zip) => {
+    const form = new FormData();
+    form.append('file', new File([Uint8Array.from(atob(zip), (char) => char.charCodeAt(0))], 'site.zip', { type: 'application/zip' }));
+    const csrf = /gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '';
+    const res = await fetch('/api/editor/import', { method: 'POST', headers: { 'x-csrf-token': csrf }, body: form });
+    return ((await res.json()) as { pages: { id: string }[] }).pages[0]!.id;
+  }, zip.toString('base64'));
+  return goBack(site, by, id);
 }
 
 /** E5 for a post: what was typed over it goes, and what visitors read is back. */
@@ -240,15 +257,19 @@ async function postBack(site: Site, by: Hands) {
   await editor.goto(`${base}/editor/?item=${items[0].id}`);
   const title = editor.locator('.item-title textarea');
   await title.waitFor();
-  const before = await title.inputValue();
+  const stored = async () => (await call<{ data: { title: string } }>(editor, 'GET', `/api/editor/items/${items[0].id}`)).data.title;
+  const before = await stored();
   await title.fill('Not what I meant');
-  await editor.locator('.save-state').getByText('Saved', { exact: true }).waitFor();
+  for (let tries = 0; (await stored()) === before; tries++) {
+    if (tries > 50) throw new Error('the change was never saved');
+    await editor.waitForTimeout(100);
+  }
   await editor.reload();
   await title.waitFor();
   await by.press(button(editor, 'More for this post'));
   await by.press(button(editor, 'Back to what is live'));
   await editor.waitForFunction((was) => document.querySelector<HTMLTextAreaElement>('.item-title textarea')?.value === was, before);
-  return true;
+  return (await stored()) === before;
 }
 
 /** E6: another picture for a post that visitors see. */
@@ -278,7 +299,9 @@ const JOBS = {
   typo: ['blog', fixTypo],
   page: ['blog', addPage],
   plan: ['blog', planPost],
-  back: ['blog', goBack],
+  starterBack: ['blog', starterBack],
+  ownBack: ['blog', ownBack],
+  importedBack: ['blog', importedBack],
   postBack: ['blog', postBack],
   picture: ['blog', swapPicture],
 } as const;

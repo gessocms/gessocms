@@ -88,7 +88,7 @@ Choose **Publish changes** before leaving these screens. The menu, header, foote
 
 ## Collect responses
 
-Open **Messages → New form** and add up to 30 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read, export or delete responses. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A static export alone cannot receive responses.
+Open **Messages** and choose **New form**. Before the site has a form, the menu leaves Messages out: find it with the search field at the top. Add up to 30 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read, export or delete responses. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A static export alone cannot receive responses.
 
 ## Check activity and connect apps
 

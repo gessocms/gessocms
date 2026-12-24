@@ -15,9 +15,11 @@ const JOBS: [string, Job, number, unknown][] = [
   ['a typo is corrected on a page that is live', 'typo', 5, 'A new first line'],
   ['a page of one’s own goes online and into the menu', 'page', 9, { text: 1, menu: 1 }],
   ['a post is planned for a day', 'plan', 6, /Summer weddings/],
-  ['a page goes back to what is live', 'back', 2, true],
+  ['a page of a starter goes back to what is live', 'starterBack', 2, true],
+  ['a page of one’s own goes back to what is live', 'ownBack', 2, true],
+  ['an imported page goes back to what is live', 'importedBack', 2, true],
   ['the draft of a post goes back to what is live', 'postBack', 2, true],
-  ['the picture of a post is changed', 'picture', 6, true],
+  ['the picture of a post is changed', 'picture', 5, true],
 ];
 
 for (const [name, job, most, result] of JOBS) {
