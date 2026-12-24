@@ -1,80 +1,81 @@
 //! Dashboard reads only summaries. Draft trees are loaded separately on demand.
 use crate::audit::SITTING_MS;
+use crate::listing::Counts;
+use crate::standing::{item_changed, page_changed, standing_columns, standing_joins, Standing};
 use crate::targets::{item_title, TARGETS};
 use crate::DbError;
-use sqlx::{AssertSqlSafe, SqlitePool};
+use sqlx::{AssertSqlSafe, FromRow, Row, SqlitePool};
 
-#[derive(sqlx::FromRow)]
 pub struct Card {
     pub id: String,
     pub name: String,
     pub slug: String,
     pub updated: i64,
-    pub state: String,
-    /// When a waiting schedule publishes it.
-    pub scheduled_for: Option<String>,
+    pub standing: Standing,
 }
 
-/// `filter` is a state, or `scheduled`: those pages are in no other list then.
+/// `filter` is `draft`, `live`, `changed` or `scheduled`. They overlap: see
+/// [`crate::listing::State`]. `published` is the older name of `live`.
 pub async fn pages(
     pool: &SqlitePool,
     search: &str,
     filter: &str,
     offset: i64,
 ) -> Result<Vec<Card>, DbError> {
-    Ok(sqlx::query_as(
+    let rows = sqlx::query(concat!(
         "WITH cards AS (
-            SELECT p.id, p.title, p.slug, p.updated_at, s.publish_at,
-              CASE WHEN p.published_at IS NULL THEN 'draft'
-                   WHEN p.updated_at > p.published_at THEN 'changed'
-                   ELSE 'published' END AS state
-            FROM pages p LEFT JOIN schedules s ON s.target_id = p.id AND s.status = 'pending'
-            WHERE p.deleted_at IS NULL AND p.page_kind = 'page'
+            SELECT p.id, p.title AS name, p.slug, p.updated_at AS updated, ",
+        standing_columns!("p", page_changed!()),
+        ", ",
+        page_changed!(),
+        " AS changed FROM pages p",
+        standing_joins!("p"),
+        "WHERE p.deleted_at IS NULL AND p.page_kind = 'page'
         )
-        SELECT id, title AS name, slug, updated_at AS updated, state, publish_at AS scheduled_for
-        FROM cards
-        WHERE (?1 = '' OR instr(lower(title || ' /' || slug), lower(?1)) > 0)
-          AND (?2 = '' OR iif(publish_at IS NULL, state, 'scheduled') = ?2)
-        ORDER BY updated_at DESC, id DESC LIMIT 13 OFFSET ?3",
-    )
+        SELECT * FROM cards
+        WHERE (?1 = '' OR instr(lower(name || ' /' || slug), lower(?1)) > 0)
+          AND CASE ?2 WHEN 'draft' THEN NOT public AND pending <> 'planned'
+                      WHEN 'live' THEN public WHEN 'published' THEN public
+                      WHEN 'changed' THEN changed WHEN 'scheduled' THEN pending = 'planned'
+                      ELSE 1 END
+        ORDER BY updated DESC, id DESC LIMIT 13 OFFSET ?3"
+    ))
     .bind(search)
     .bind(filter)
     .bind(offset)
     .fetch_all(pool)
-    .await?)
-}
-
-/// How many are where. Each is counted once.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, sqlx::FromRow, serde::Serialize)]
-pub struct Summary {
-    pub draft: i64,
-    pub published: i64,
-    pub changed: i64,
-    pub scheduled: i64,
-    /// On the site now, whatever its draft waits for.
-    pub live: i64,
-}
-
-impl Summary {
-    pub fn total(&self) -> i64 {
-        self.draft + self.published + self.changed + self.scheduled
-    }
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(Card {
+                id: row.try_get("id")?,
+                name: row.try_get("name")?,
+                slug: row.try_get("slug")?,
+                updated: row.try_get("updated")?,
+                standing: Standing::from_row(row)?,
+            })
+        })
+        .collect()
 }
 
 macro_rules! summary {
-    ($from:literal, $changed:literal) => {
+    ($from:literal, $t:literal, $changed:expr) => {
         concat!(
             "WITH planned AS (SELECT target_id FROM schedules WHERE status = 'pending')
-             SELECT count(*) FILTER (WHERE state = 'draft') AS draft,
-                    count(*) FILTER (WHERE state = 'published') AS published,
-                    count(*) FILTER (WHERE state = 'changed') AS changed,
-                    count(*) FILTER (WHERE state = 'scheduled') AS scheduled,
-                    count(published_at) AS live
-             FROM (SELECT published_at, CASE WHEN id IN planned THEN 'scheduled'
-                               WHEN published_at IS NULL THEN 'draft'
-                               WHEN ",
+             SELECT count(*) FILTER (WHERE NOT public AND NOT planned) AS draft,
+                    count(*) FILTER (WHERE public) AS live,
+                    count(*) FILTER (WHERE public AND NOT changed) AS published,
+                    count(*) FILTER (WHERE changed) AS changed,
+                    0 AS trashed,
+                    count(*) FILTER (WHERE planned) AS scheduled,
+                    count(*) AS total
+             FROM (SELECT ",
+            $t,
+            ".published_at IS NOT NULL AS public, ",
+            $t,
+            ".id IN planned AS planned, ",
             $changed,
-            " THEN 'changed' ELSE 'published' END AS state FROM ",
+            " AS changed FROM ",
             $from,
             " WHERE deleted_at IS NULL)"
         )
@@ -82,16 +83,17 @@ macro_rules! summary {
 }
 
 /// Every page and every item outside the trash.
-pub async fn summary(pool: &SqlitePool) -> Result<(Summary, Summary), DbError> {
+pub async fn summary(pool: &SqlitePool) -> Result<(Counts, Counts), DbError> {
     let pages = summary!(
-        "(SELECT * FROM pages WHERE page_kind = 'page')",
-        "updated_at > published_at"
+        "(SELECT * FROM pages WHERE page_kind = 'page') p",
+        "p",
+        page_changed!()
     );
     // The index has the times, so only what was edited since is compared.
     let items = summary!(
-        "items INDEXED BY items_standing_idx",
-        "updated_at > published_at AND (slug <> published_slug
-             OR data_json <> published_data_json OR seo_json <> published_seo_json)"
+        "items i INDEXED BY items_standing_idx",
+        "i",
+        item_changed!()
     );
     let pages = sqlx::query_as(pages).fetch_one(pool).await?;
     Ok((pages, sqlx::query_as(items).fetch_one(pool).await?))
@@ -210,9 +212,9 @@ async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Ve
               LEFT JOIN users u ON u.id = a.actor
          WHERE a.id < ?1 AND a.subject IS NOT NULL AND (?2 IS NULL OR a.subject = ?2)
            AND (a.event IN ('change_keep', 'change_undo', 'version_save', 'version_restore',
-                   'version_delete')
+                   'version_delete', 'back_to_live')
                 OR (substr(a.event, 1, 5) IN ('page.', 'item.') AND substr(a.event, 6) IN
-                   ('create', 'publish', 'unpublish', 'update', 'trash', 'restore', 'delete',
+                   ('create', 'publish', 'unpublish', 'put_back', 'update', 'trash', 'restore', 'delete',
                     'schedule', 'schedule.cancel', 'schedule.stale', 'schedule.failed',
                     'approval.submit', 'approval.approve', 'approval.request_changes',
                     'approval.withdraw')))
@@ -451,11 +453,12 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
-        let one = Summary {
+        let one = Counts {
             draft: 1,
-            ..Summary::default()
+            total: 1,
+            ..Counts::default()
         };
-        let none = Summary::default();
+        let none = Counts::default();
         assert_eq!(summary(&pool).await.unwrap(), (one, none));
         let listed = pages(&pool, "", "", 0).await.unwrap();
         assert_eq!(

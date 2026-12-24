@@ -752,6 +752,7 @@ mod queue {
                 payload: r#"{"id":"d"}"#,
                 due: 1,
                 redelivery_of: None,
+                held_for: None,
             },
         )
         .await

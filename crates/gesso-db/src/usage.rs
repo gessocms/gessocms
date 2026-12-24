@@ -149,7 +149,8 @@ const DOCUMENTS: &str = concat!(
       FROM site_extensions
     UNION ALL SELECT 'review', id, site_id, title, NULL, 0, 0, json_extract(payload, '$.after')
       FROM review_requests WHERE status = 'pending'
-    UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, snapshot_json FROM versions"
+    UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, snapshot_json FROM versions
+    UNION ALL SELECT 'version', id, site_id, '', NULL, 0, 0, document FROM appearance_versions"
 );
 
 #[derive(sqlx::FromRow)]

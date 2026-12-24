@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", target_kind AS \"target_kind!\",\n               target_id AS \"target_id!\", name AS \"name!\", snapshot_json AS \"snapshot_json!\",\n               author_id, created_at AS \"created_at!\"\n        FROM versions\n        WHERE id = ?\n        ",
+  "query": "\n        SELECT v.id AS \"id!\", v.site_id AS \"site_id!\", v.target_kind AS \"target_kind!\",\n               v.target_id AS \"target_id!\", v.kind AS \"kind!\", v.name AS \"name!\", v.author_id,\n               coalesce(u.display_name, u.name) AS \"author_name?: String\",\n               v.created_at AS \"created_at!\"\n        FROM versions v LEFT JOIN users u ON u.id = v.author_id\n        WHERE v.site_id = ? AND v.target_kind = ? AND v.target_id = ?\n        ORDER BY v.created_at DESC, v.id DESC\n        LIMIT ?\n        ",
   "describe": {
     "columns": [
       {
@@ -48,24 +48,24 @@
         }
       },
       {
-        "name": "name!",
+        "name": "kind!",
         "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "versions",
-            "name": "name"
+            "name": "kind"
           }
         }
       },
       {
-        "name": "snapshot_json!",
+        "name": "name!",
         "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "versions",
-            "name": "snapshot_json"
+            "name": "name"
           }
         }
       },
@@ -81,8 +81,14 @@
         }
       },
       {
-        "name": "created_at!",
+        "name": "author_name?: String",
         "ordinal": 7,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +99,7 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 4
     },
     "nullable": [
       true,
@@ -103,8 +109,9 @@
       false,
       false,
       true,
+      true,
       false
     ]
   },
-  "hash": "3ebc49f72bcf154a9da0b8e444fdce1e6a27397e2863de331c1e65c800538022"
+  "hash": "7fb864988edc0ab23b4b10c3ce8c75b2725a5b42729ee660c897aed0f0163e71"
 }

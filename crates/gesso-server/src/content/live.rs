@@ -12,6 +12,7 @@ use gesso_core::content::{Collection, Item, ItemStatus, OnSite, Shape, Target};
 use gesso_db::changes::{self, NewChange, SaveError, Saved};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
+use gesso_db::versions::Went;
 use gesso_db::{audit, collections, items, targets, usage, DbError};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -116,7 +117,12 @@ pub(crate) async fn create_item(
     let site_id = site_of(conn, &item.collection_id).await?;
     if item.status == ItemStatus::Published {
         let target = Target::item(&item.id);
-        gesso_db::versions::keep_in(conn, &site_id, &target, Some(actor.user), "").await?;
+        let went = Went {
+            by: Some(actor.user),
+            now: true,
+            ..Went::default()
+        };
+        gesso_db::versions::keep_live_in(conn, &site_id, &target, went).await?;
     }
     let event = event(ItemAction::Created, &item, &site_id, changed(None, &item));
     queue_in(conn, &event).await?;

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", target_kind AS \"target_kind!\",\n               target_id AS \"target_id!\", name AS \"name!\", snapshot_json AS \"snapshot_json!\",\n               author_id, created_at AS \"created_at!\"\n        FROM versions\n        WHERE id = ? AND site_id = ? AND target_id = ?\n        ",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", target_kind AS \"target_kind!\",\n               target_id AS \"target_id!\", kind AS \"kind!\", name AS \"name!\", snapshot_json AS \"snapshot_json!\",\n               author_id, created_at AS \"created_at!\"\n        FROM versions\n        WHERE id = ?\n        ",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,19 @@
         }
       },
       {
-        "name": "name!",
+        "name": "kind!",
         "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "versions",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "name!",
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "snapshot_json!",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +82,7 @@
       },
       {
         "name": "author_id",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +93,7 @@
       },
       {
         "name": "created_at!",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,10 +104,11 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 1
     },
     "nullable": [
       true,
+      false,
       false,
       false,
       false,
@@ -106,5 +118,5 @@
       false
     ]
   },
-  "hash": "b8ccf013e4a74dced78f19247154ff38754182dc6b15d9f03b9613949820c6c9"
+  "hash": "403aae26c190a2b43852bdf80a0daf1ce533939cc382d39533d930e8ba864652"
 }

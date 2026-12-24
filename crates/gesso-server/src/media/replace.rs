@@ -5,7 +5,8 @@ use crate::auth::AuthUser;
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
-use gesso_core::content::Node;
+use gesso_core::content::{Node, Target};
+use gesso_db::versions::{self, BEFORE_BULK};
 use gesso_db::{audit, items, media, pages, revisions::Author, usage, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -96,6 +97,7 @@ pub(super) async fn replace(
         .collect();
     candidates.sort_unstable();
 
+    let by = Some(user.user_id.as_str());
     let mut page_ids = Vec::new();
     let mut references_updated = 0;
     for page_id in candidates {
@@ -111,6 +113,8 @@ pub(super) async fn replace(
         };
         let count = swap.node(&mut page.tree) + swap.values(page.seo.values_mut());
         if count > 0 {
+            let target = Target::page(&page_id);
+            versions::safety_in(&mut tx, &page.site_id, &target, by, BEFORE_BULK).await?;
             pages::update_by(&mut tx, &page, &Author::user(&user.user_id)).await?;
             page_ids.push(page_id);
             references_updated += count;
@@ -129,6 +133,9 @@ pub(super) async fn replace(
         };
         let count = swap.values(item.data.values_mut()) + swap.values(item.seo.values_mut());
         if count > 0 {
+            let site = crate::content::live::site_of(&mut tx, &item.collection_id).await?;
+            let target = Target::item(&item.id);
+            versions::safety_in(&mut tx, &site, &target, by, BEFORE_BULK).await?;
             items::update_by(&mut tx, &item, &Author::user(&user.user_id)).await?;
             item_ids.push(item.id);
             references_updated += count;

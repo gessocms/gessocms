@@ -267,6 +267,9 @@ pub(crate) async fn run(state: AppState) {
         if let Err(error) = fire_due(&state, gesso_db::now_ms()).await {
             tracing::error!(%error, "scheduled publishing failed");
         }
+        if let Err(error) = crate::deploy::fire_due(&state, gesso_db::now_ms()).await {
+            tracing::error!(%error, "a waiting deploy could not be started");
+        }
     }
 }
 

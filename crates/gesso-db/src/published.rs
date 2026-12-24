@@ -13,10 +13,11 @@ use crate::addresses::{self, Look};
 use crate::changes::SaveError;
 use crate::revisions::{self, Clash};
 use crate::stop::Watch;
-use crate::targets::Doc;
+use crate::targets::{self, Doc};
+use crate::versions::{self, Went};
 use crate::{
-    approvals, begin_immediate, collections, items, map_db_err, now_ms, parse_object, parse_some,
-    redirects, schedules, DbError, MAX_PAGE_BYTES,
+    approvals, begin_immediate, collections, items, map_db_err, now_ms, pages, parse_object,
+    parse_some, pending, redirects, schedules, standing, DbError, MAX_PAGE_BYTES,
 };
 use futures_util::stream::BoxStream;
 use futures_util::TryStreamExt;
@@ -25,7 +26,7 @@ use gesso_core::content::{
     validate_field_key, validate_slug, Collection, Field, FieldType, FilterOp, Item, Shape, Target,
     TargetKind, ValidationError,
 };
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 use std::collections::{HashMap, HashSet};
 
@@ -113,8 +114,10 @@ fn to_published(row: PublishedRow) -> Result<PublishedPage, DbError> {
 /// Publish a page and end its schedule.
 pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedPage, DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let page = publish_page_in(&mut tx, page_id, Approval::Required).await?;
-    schedules::cancel_in(&mut tx, &Target::page(page_id)).await?;
+    let target = Target::page(page_id);
+    publish_in(&mut tx, &target, Approval::Required, None).await?;
+    let page = page_in(&mut tx, page_id).await?.ok_or(DbError::NotFound)?;
+    schedules::cancel_in(&mut tx, &target).await?;
     tx.commit().await?;
     Ok(page)
 }
@@ -122,8 +125,11 @@ pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedP
 /// Publish an item and end its schedule.
 pub async fn publish_item(pool: &SqlitePool, item_id: &str) -> Result<Item, DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let item = publish_item_in(&mut tx, item_id, Approval::Required).await?;
-    schedules::cancel_in(&mut tx, &Target::item(item_id)).await?;
+    let target = Target::item(item_id);
+    publish_in(&mut tx, &target, Approval::Required, None).await?;
+    let item = items::get_in(&mut tx, item_id).await?;
+    let item = item.ok_or(DbError::NotFound)?;
+    schedules::cancel_in(&mut tx, &target).await?;
     tx.commit().await?;
     Ok(item)
 }
@@ -155,16 +161,174 @@ pub enum Approval {
     Bypassed,
 }
 
-/// Make the current draft the live version, without touching schedules.
+/// Make the current draft the live version, without touching schedules. Keeps
+/// what visitors saw until now and what they see from now on, with everybody
+/// whose changes went along. Returns the version that is live.
 pub async fn publish_in(
     conn: &mut SqliteConnection,
     target: &Target,
     approval: Approval,
-) -> Result<(), DbError> {
+    by: Option<&str>,
+) -> Result<String, DbError> {
+    let info = targets::info_in(conn, target)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    versions::keep_live_in(conn, &info.site_id, target, Went::default()).await?;
+    let authors = pending::authors_in(conn, target).await?;
     match target.kind {
-        TargetKind::Page => publish_page_in(conn, &target.id, approval).await.map(drop),
-        TargetKind::Item => publish_item_in(conn, &target.id, approval).await.map(drop),
+        TargetKind::Page => drop(publish_page_in(conn, &target.id, approval).await?),
+        TargetKind::Item => drop(publish_item_in(conn, &target.id, approval).await?),
     }
+    let went = Went {
+        by,
+        authors,
+        now: true,
+    };
+    versions::keep_live_in(conn, &info.site_id, target, went)
+        .await?
+        .ok_or(DbError::NotFound)
+}
+
+/// What putting an old version back did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PutBack {
+    /// The version that left the site.
+    pub left: String,
+    /// The one that is live again.
+    pub now: String,
+}
+
+/// Make the version live that was public before the last publish. The draft
+/// stays as it is, and so does its review. Fails with [`DbError::Address`]
+/// when something else answers at its address now.
+pub async fn put_back_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    by: Option<&str>,
+) -> Result<PutBack, DbError> {
+    let info = targets::info_in(conn, target)
+        .await?
+        .filter(|info| !info.deleted)
+        .ok_or(DbError::NotFound)?;
+    if !info.published {
+        return Err(DbError::NotPublic);
+    }
+    let site = &info.site_id;
+    let left = versions::keep_live_in(conn, site, target, Went::default())
+        .await?
+        .ok_or(DbError::NotPublic)?;
+    let mut latest = versions::published_in(conn, target, 2).await?.into_iter();
+    let (Some(leaves), Some(old)) = (latest.next(), latest.next()) else {
+        return Err(DbError::NoEarlier);
+    };
+    let mut snapshot: Map<String, Value> = serde_json::from_str(&old.snapshot_json)?;
+    let mut take = |key: &str| snapshot.remove(key).unwrap_or_default();
+    let (slug, seo) = (take("slug"), take("seo"));
+    let slug = slug.as_str().unwrap_or(&info.slug).to_owned();
+    let seo = match seo {
+        Value::Object(seo) => seo,
+        _ => Map::new(),
+    };
+    let at = old.live_at.unwrap_or(old.created_at);
+    match target.kind {
+        TargetKind::Page => {
+            let title = take("title");
+            let title = title.as_str().unwrap_or(&info.title).to_owned();
+            let is_page = !gesso_core::content::is_template_slug(&info.slug);
+            if is_page {
+                page_ready(conn, target, site, &slug, &seo).await?;
+            }
+            // Through the page's own type, so that the text is written the same
+            // way as that of a draft.
+            let tree: gesso_core::content::Node = serde_json::from_value(take("tree"))?;
+            let tree = serde_json::to_string(&tree)?;
+            let was = items::live_path_in(conn, target).await?;
+            sqlx::query(
+                "UPDATE pages SET published_slug = ?, published_title = ?,
+                     published_tree_json = ?, published_seo_json = ?, published_at = ?
+                 WHERE id = ?",
+            )
+            .bind(&slug)
+            .bind(title)
+            .bind(tree)
+            .bind(serde_json::to_string(&seo)?)
+            .bind(at)
+            .bind(&target.id)
+            .execute(&mut *conn)
+            .await?;
+            // The draft may say the same, spelled differently.
+            if let Some(Doc::Page(page)) = Doc::get_in(conn, target).await? {
+                pages::respell_in(conn, &page).await?;
+            }
+            if is_page {
+                moved(conn, site, target, was, slug).await?;
+            }
+        }
+        TargetKind::Item => {
+            let id = info.collection_id.as_deref().unwrap_or_default();
+            let collection = collections::get_in(conn, id)
+                .await?
+                .ok_or(DbError::NotFound)?;
+            // A field may be gone or of another type since then.
+            let mut doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+            let data = json!({ "slug": slug, "data": take("data"), "seo": seo });
+            doc.load_in(conn, data).await?;
+            let Doc::Item { mut item, .. } = doc else {
+                return Err(DbError::NotFound);
+            };
+            item.slug.clone_from(&slug);
+            item_ready(conn, &collection, &item).await?;
+            let was = items::live_path_in(conn, target).await?;
+            sqlx::query(
+                "UPDATE items SET published_slug = ?1, published_data_json = ?2,
+                     published_seo_json = ?3, published_at = ?4,
+                     first_published_at = coalesce(?5, first_published_at)
+                 WHERE id = ?6",
+            )
+            .bind(&slug)
+            .bind(serde_json::to_string(&item.data)?)
+            .bind(serde_json::to_string(&item.seo)?)
+            .bind(at)
+            .bind(item.chosen_date())
+            .bind(&target.id)
+            .execute(&mut *conn)
+            .await?;
+            if let Some(path) = collection.path_of(&slug) {
+                moved(conn, site, target, was, path).await?;
+            }
+        }
+    }
+    let went = Went {
+        by,
+        authors: pending::parse(old.authors_json.as_deref())?,
+        now: true,
+    };
+    let now = versions::keep_live_in(conn, site, target, went)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    // Whoever publishes the draft next takes these changes along again.
+    if standing::settled_in(conn, target).await? {
+        pending::clear_in(conn, target).await?;
+    } else {
+        for who in pending::parse(leaves.authors_json.as_deref())? {
+            pending::put_in(conn, target, &who).await?;
+        }
+    }
+    Ok(PutBack { left, now })
+}
+
+/// Visitors find `target` at `path` now, and were sent to `was` before.
+async fn moved(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+    was: Option<String>,
+    path: String,
+) -> Result<(), DbError> {
+    if let Some(from) = was.filter(|from| *from != path) {
+        redirects::add_in(conn, site_id, &from, target).await?;
+    }
+    redirects::claim_in(conn, site_id, &path).await
 }
 
 /// Copy slug, title, tree and seo of the draft in one `UPDATE`. Fails with
@@ -375,16 +539,13 @@ pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbEr
     Ok(())
 }
 
-/// Remember where visitors find a page or an item, before it leaves the site.
+/// Remember what visitors see of a page or an item and where, before it leaves
+/// the site.
 /// It has no effect until it is back: at another address, the old one leads there.
 pub(crate) async fn keep_address_in(
     conn: &mut SqliteConnection,
     target: &Target,
 ) -> Result<(), DbError> {
-    let path = items::live_path_in(conn, target).await?;
-    let Some(path) = path.filter(|path| !path.is_empty()) else {
-        return Ok(());
-    };
     let site: Option<String> = sqlx::query_scalar(
         "SELECT site_id FROM pages WHERE id = ?1 UNION ALL
          SELECT c.site_id FROM items i JOIN collections c ON c.id = i.collection_id
@@ -393,8 +554,11 @@ pub(crate) async fn keep_address_in(
     .bind(&target.id)
     .fetch_optional(&mut *conn)
     .await?;
-    match site {
-        Some(site) => redirects::add_in(conn, &site, &path, target).await,
+    let Some(site) = site else { return Ok(()) };
+    versions::keep_live_in(conn, &site, target, Went::default()).await?;
+    let path = items::live_path_in(conn, target).await?;
+    match path.filter(|path| !path.is_empty()) {
+        Some(path) => redirects::add_in(conn, &site, &path, target).await,
         None => Ok(()),
     }
 }

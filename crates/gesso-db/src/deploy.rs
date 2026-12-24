@@ -1,7 +1,7 @@
 //! Owner-configured static deploy adapters. Ciphertext is opaque.
 
 use crate::{begin_immediate, now_ms, DbError};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{HashMap, HashSet};
 
 pub const KINDS: &[&str] = &["cloudflare", "netlify", "s3", "webhook"];
@@ -19,6 +19,8 @@ pub struct Target {
     pub last_deployed_at: Option<i64>,
     /// The live site changed since this host last got a copy.
     pub outdated: bool,
+    /// An automatic deploy waits until then.
+    pub due_at: Option<i64>,
     pub updated_at: i64,
 }
 
@@ -46,6 +48,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Target>, DbError> {
                last_status AS "last_status?", last_error AS "last_error?",
                last_deployed_at AS "last_deployed_at?",
                outdated AS "outdated!: bool",
+               due_at AS "due_at?",
                updated_at AS "updated_at!"
         FROM deploy_targets
         ORDER BY kind ASC
@@ -66,6 +69,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Target>, DbError> {
             last_error: r.last_error,
             last_deployed_at: r.last_deployed_at,
             outdated: r.outdated,
+            due_at: r.due_at,
             updated_at: r.updated_at,
         })
         .collect())
@@ -80,6 +84,7 @@ pub async fn get(pool: &SqlitePool, kind: &str) -> Result<Option<Target>, DbErro
                last_status AS "last_status?", last_error AS "last_error?",
                last_deployed_at AS "last_deployed_at?",
                outdated AS "outdated!: bool",
+               due_at AS "due_at?",
                updated_at AS "updated_at!"
         FROM deploy_targets
         WHERE kind = ?
@@ -99,6 +104,7 @@ pub async fn get(pool: &SqlitePool, kind: &str) -> Result<Option<Target>, DbErro
         last_error: r.last_error,
         last_deployed_at: r.last_deployed_at,
         outdated: r.outdated,
+        due_at: r.due_at,
         updated_at: r.updated_at,
     }))
 }
@@ -226,6 +232,55 @@ pub async fn fail_interrupted(pool: &SqlitePool) -> Result<(), DbError> {
     Ok(())
 }
 
+/// Let automatic deploys wait until `due`, so that a publish can be taken back
+/// before the hosts have it. Returns whether there is any.
+pub async fn hold_in(conn: &mut SqliteConnection, due: i64) -> Result<bool, DbError> {
+    let held = sqlx::query("UPDATE deploy_targets SET due_at = ? WHERE auto_deploy = 1")
+        .bind(due)
+        .execute(conn)
+        .await?;
+    Ok(held.rows_affected() > 0)
+}
+
+/// When the next waiting deploy is due.
+pub async fn next_due(pool: &SqlitePool) -> Result<Option<i64>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT min(due_at) FROM deploy_targets WHERE auto_deploy = 1")
+            .fetch_one(pool)
+            .await?,
+    )
+}
+
+/// End the waits that are over at `now`. Returns the hosts that lack something.
+pub async fn take_due(pool: &SqlitePool, now: i64) -> Result<Vec<String>, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let kinds = sqlx::query_scalar(
+        "SELECT kind FROM deploy_targets
+         WHERE auto_deploy = 1 AND due_at <= ?
+           AND (outdated = 1 OR last_status IS NULL OR last_status = 'failed')",
+    )
+    .bind(now)
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query("UPDATE deploy_targets SET due_at = NULL WHERE due_at <= ?")
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(kinds)
+}
+
+/// Whether a host may have got the site as it was at some time since `at`.
+pub async fn sent_since(conn: &mut SqliteConnection, at: i64) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM deploy_targets
+                        WHERE last_status = 'running' OR last_deployed_at >= ?)",
+    )
+    .bind(at)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// The live site changed: every host that ever got a copy is now behind.
 pub async fn mark_outdated(pool: &SqlitePool) -> Result<(), DbError> {
     sqlx::query("UPDATE deploy_targets SET outdated = 1 WHERE last_status IS NOT NULL")
@@ -251,12 +306,14 @@ pub async fn record_result(
         SET last_status = ?, last_error = ?,
             last_deployed_at = COALESCE(?, last_deployed_at),
             outdated = CASE WHEN ? THEN 0 ELSE outdated END,
+            due_at = CASE WHEN ? THEN NULL ELSE due_at END,
             updated_at = ?
         WHERE kind = ?
         "#,
         status,
         error,
         deployed,
+        started,
         started,
         now,
         kind

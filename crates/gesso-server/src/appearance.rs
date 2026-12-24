@@ -28,7 +28,11 @@ use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeMap, HashSet};
 use std::net::IpAddr;
 
+mod history;
+mod menu;
 mod overrides;
+
+pub(crate) use menu::{add_to_menu_in, in_menu};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -41,6 +45,8 @@ pub fn router() -> Router<AppState> {
             "/sites/{site_id}/analytics/providers",
             get(read_analytics).put(save_analytics),
         )
+        .merge(history::router())
+        .merge(menu::router())
         .merge(overrides::router())
 }
 
@@ -126,6 +132,19 @@ pub(crate) struct MenuEntry {
 }
 
 impl MenuEntry {
+    /// Why this cannot be in a menu.
+    fn problem(&self, first: bool) -> Option<&'static str> {
+        if !label(&self.label) {
+            Some("Give this entry a name of at most 60 characters.")
+        } else if !address(&self.href) {
+            Some("Choose a page, or enter an address that starts with https://.")
+        } else if self.depth > 1 || (first && self.depth > 0) {
+            Some("This entry has nothing above it to stand under.")
+        } else {
+            None
+        }
+    }
+
     /// A text from elsewhere as a label. Empty when nothing is left of it.
     pub fn label(raw: &str) -> String {
         let words = raw.split(|c: char| c.is_whitespace() || c.is_control());
@@ -325,15 +344,16 @@ impl Appearance {
                 return false;
             }
         }
-        self.links.iter().enumerate().all(|(i, l)| {
-            label(&l.label) && l.depth <= 1 && (i > 0 || l.depth == 0) && address(&l.href)
-        }) && self.theme.as_ref().is_none_or(|t| {
-            theme_font(&t.font).is_some()
-                && color(&t.ink)
-                && color(&t.paper)
-                && t.accent.as_deref().is_none_or(color)
-                && t.spacing <= 96
-        }) && self.look.is_none_or(|look| look <= CURRENT_LOOK)
+        let mut links = self.links.iter().enumerate();
+        links.all(|(i, link)| link.problem(i == 0).is_none())
+            && self.theme.as_ref().is_none_or(|t| {
+                theme_font(&t.font).is_some()
+                    && color(&t.ink)
+                    && color(&t.paper)
+                    && t.accent.as_deref().is_none_or(color)
+                    && t.spacing <= 96
+            })
+            && self.look.is_none_or(|look| look <= CURRENT_LOOK)
             && self
                 .header
                 .iter()
@@ -819,6 +839,9 @@ pub(crate) async fn write_in(
     .await
     .map_err(DbError::from)?;
     let changed = previous.changed(&doc);
+    if !changed.is_empty() {
+        history::keep_in(conn, id, &previous, &doc, actor.user).await?;
+    }
     gesso_db::audit::record(
         &mut *conn,
         "appearance.update",

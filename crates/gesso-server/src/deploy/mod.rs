@@ -25,10 +25,12 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
 use gesso_db::deploy::{self, Upsert};
+use gesso_db::DbError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const BODY: usize = 8 * 1024;
@@ -54,7 +56,12 @@ pub fn router() -> Router<AppState> {
 /// is running starts when that one ends, however often it was asked for, so
 /// two uploads never overlap and the newest site always gets out.
 #[derive(Default)]
-pub struct Deploys(Mutex<HashMap<String, Running>>);
+pub struct Deploys {
+    running: Mutex<HashMap<String, Running>>,
+    /// When the next waiting one is due, 0 without any. Says without a look
+    /// into the database that there is nothing to do.
+    due: AtomicI64,
+}
 
 #[derive(Default)]
 struct Running {
@@ -64,7 +71,12 @@ struct Running {
 
 impl Deploys {
     fn running(&self) -> MutexGuard<'_, HashMap<String, Running>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Automatic deploys wait until `at`.
+    pub(crate) fn wait_until(&self, at: i64) {
+        self.due.store(at, Ordering::Relaxed);
     }
 
     /// `None` when one is already running; it will then run once more.
@@ -118,12 +130,30 @@ pub fn auto_deploy(state: &AppState, changed: bool) {
                 return;
             }
         };
-        for t in targets.into_iter().filter(|t| t.auto_deploy) {
+        let now = gesso_db::now_ms();
+        let waits = |t: &deploy::Target| t.due_at.is_some_and(|due| due > now);
+        for t in (targets.into_iter()).filter(|t| t.auto_deploy && !waits(t)) {
             if changed || t.last_status.as_deref() == Some("failed") {
                 launch(&state, &t.kind);
             }
         }
     });
+}
+
+/// Start the deploys that waited for a publish to stand, once their time has
+/// come.
+pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> {
+    let due = state.deploys.due.load(Ordering::Relaxed);
+    if due == 0 || due > now {
+        return Ok(());
+    }
+    for kind in deploy::take_due(&state.pool, now).await? {
+        launch(state, &kind);
+    }
+    // One that was asked for in the meantime may wait longer.
+    let next = deploy::next_due(&state.pool).await?.unwrap_or(0);
+    let _ = (state.deploys.due).compare_exchange(due, next, Ordering::Relaxed, Ordering::Relaxed);
+    Ok(())
 }
 
 /// Run a deploy in the background, or once more after the running one.
@@ -148,6 +178,10 @@ pub async fn recover(state: &AppState) {
     if let Err(error) = deploy::fail_interrupted(&state.pool).await {
         tracing::error!(%error, "could not reset interrupted deploys");
     }
+    match deploy::next_due(&state.pool).await {
+        Ok(due) => state.deploys.wait_until(due.unwrap_or(0)),
+        Err(error) => tracing::error!(%error, "could not read waiting deploys"),
+    }
 }
 
 /// One line about all deploy targets for the publishing status.
@@ -164,6 +198,9 @@ pub struct Summary {
     at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     progress: Option<Sent>,
+    /// An automatic deploy starts then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due_at: Option<i64>,
 }
 
 /// `None` before the first deploy. Error texts are for the owner, who can act
@@ -186,6 +223,7 @@ pub async fn summary(state: &AppState, owner: bool) -> Result<Option<Summary>, A
             error: t.last_error.clone().filter(|_| owner),
             at: t.last_deployed_at,
             progress: state.deploys.progress(&t.kind),
+            due_at: targets.iter().filter_map(|t| t.due_at).max(),
         })
     }))
 }

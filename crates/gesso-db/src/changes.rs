@@ -2,7 +2,7 @@
 
 use crate::revisions::{self, Author, Base, Clash};
 use crate::targets::Doc;
-use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
+use crate::{audit, begin_immediate, clamp_limit, now_ms, versions, DbError};
 use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Patch, MAX_OPS};
 use gesso_core::content::{new_id, Target, ValidationError};
 use gesso_core::suggest::{self, Around, Suggestion};
@@ -324,6 +324,97 @@ pub async fn undo(
     settle(pool, key, ChangeStatus::Undone, base, actor, ip).await
 }
 
+/// Put what visitors see into the draft, as one kept change that can be undone.
+/// `change` is `None` when the draft says that already. This replaces
+/// everything, so it is refused when someone else has written after `base`.
+pub async fn back_to_live(
+    pool: &SqlitePool,
+    site_id: &str,
+    target: &Target,
+    base: Base<'_>,
+    actor: Option<&str>,
+    ip: Option<&str>,
+) -> Result<Saved, SaveError> {
+    let mut tx = begin_immediate(pool).await?;
+    if let Some(done) = repeated_in(&mut tx, site_id, target, &base).await? {
+        return Ok(done);
+    }
+    let doc = Doc::get_in_site(&mut tx, site_id, target)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let live = doc.live_in(&mut tx).await?.ok_or(DbError::NotPublic)?;
+    let seen = Base {
+        revision: base.accept.or(base.revision),
+        ..base
+    };
+    if revisions::behind_in(&mut tx, target, &seen).await? {
+        let head = revisions::head_in(&mut tx, target).await?;
+        return Err(SaveError::Clash(Clash {
+            by: head.name,
+            by_user: head.user,
+            ..Clash::default()
+        }));
+    }
+    let mut change = None;
+    if !crate::standing::settled_in(&mut tx, target).await? {
+        versions::safety_in(&mut tx, site_id, target, actor, versions::BEFORE_LIVE).await?;
+        let patch = doc.patch_to(&live);
+        let beside = doc.beside();
+        let by = Author {
+            user: actor,
+            client: base.client,
+            batch: base.batch,
+            ..Author::default()
+        };
+        // Blocks from an old release may not pass as an edit of today. They go
+        // back all the same, like a restored version.
+        match doc.clone().apply_inverse(&patch) {
+            Ok(inverse) if !patch.is_empty() || beside.is_some() => {
+                cap(&mut tx, site_id, target).await?;
+                let new = NewChange {
+                    site_id,
+                    target,
+                    source: ChangeSource::User,
+                    patch,
+                    created_by: actor,
+                    ip,
+                    keep: true,
+                };
+                let made = insert_change(&mut tx, new, inverse).await?;
+                let seq = next_kept_seq(&mut tx, site_id, target).await?;
+                sqlx::query(
+                    "UPDATE changes SET status = 'kept', kept_seq = ?, beside_json = ? WHERE id = ?",
+                )
+                .bind(seq)
+                .bind(beside.map(|value| value.to_string()))
+                .bind(&made.id)
+                .execute(&mut *tx)
+                .await?;
+                let by = Author {
+                    change: Some(&made.id),
+                    ..by
+                };
+                live.update_in(&mut tx, &by).await?;
+                change = get_in(&mut tx, site_id, target, &made.id).await?;
+            }
+            _ => {
+                live.update_in(&mut tx, &by).await?;
+                supersede_kept(&mut tx, site_id, target).await?;
+            }
+        }
+        let event = "back_to_live";
+        audit::record(&mut *tx, event, actor, Some(&target.id), ip, None).await?;
+    }
+    let revision = revisions::current_in(&mut tx, target).await?;
+    tx.commit().await?;
+    Ok(Saved {
+        change,
+        revision,
+        behind: false,
+        repeated: false,
+    })
+}
+
 async fn settle(
     pool: &SqlitePool,
     Key {
@@ -351,7 +442,7 @@ async fn settle(
         user: actor,
         client: base.client,
         batch: base.batch,
-        change: None,
+        ..Author::default()
     };
     let change = decide_in(&mut tx, change, to, &by, ip).await?;
     let revision = revisions::current_in(&mut tx, target).await?;
@@ -786,9 +877,22 @@ async fn transition_in(
             inverse = doc.apply(&change.patch)?;
         } else {
             doc.apply_inverse(&inverse)?;
+            let beside: Option<String> =
+                sqlx::query_scalar("SELECT beside_json FROM changes WHERE id = ?")
+                    .bind(id)
+                    .fetch_one(&mut *conn)
+                    .await?;
+            if let Some(beside) = beside {
+                doc.set_beside(serde_json::from_str(&beside)?);
+            }
+        }
+        let suggested = to == ChangeStatus::Kept && change.source == ChangeSource::Ai;
+        if suggested {
+            versions::before_suggestion_in(conn, site_id, target, by.user).await?;
         }
         let by = Author {
             change: Some(id),
+            suggestion: suggested.then_some(id),
             ..*by
         };
         doc.update_in(conn, &by).await?;
@@ -1367,7 +1471,7 @@ mod tests {
             target,
             id,
             ChangeStatus::Kept,
-            Some("actor"),
+            Some("01MAFBXSM8Z8RPHQB0YX3WWY50"),
             Some("10.0.0.1"),
         )
         .await

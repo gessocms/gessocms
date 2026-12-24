@@ -210,6 +210,15 @@ pub(crate) async fn rename_field_in(
         site_id,
         &change,
     )
+    .await?;
+    rewrite_rows(
+        conn,
+        "SELECT id, document FROM appearance_versions WHERE site_id = ?
+           AND instr(document, '\"binding\"') > 0",
+        "UPDATE appearance_versions SET document = ? WHERE id = ?",
+        site_id,
+        &change,
+    )
     .await
 }
 

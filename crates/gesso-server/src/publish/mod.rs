@@ -13,6 +13,7 @@
 
 mod approval;
 pub(crate) mod archive;
+mod back;
 mod build;
 mod draft;
 mod jobs;
@@ -36,7 +37,7 @@ use crate::http::wire::{parse_fail, Fail, Res};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use crate::subject::{Facts, Subject};
-use crate::webhooks::{Event, ItemAction};
+use crate::webhooks::{Event, Hold, ItemAction, HOLD_MS};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
@@ -272,6 +273,7 @@ pub fn editor_routes() -> Router<AppState> {
     let either = Router::new()
         .route("/{id}/publish", post(publish))
         .route("/{id}/unpublish", post(unpublish))
+        .route("/{id}/put-back", post(back::put_back))
         .route("/{id}/live", get(live_address))
         .route("/{id}/preview", get(draft::preview))
         .route("/{id}/checks", get(draft::checks));
@@ -403,10 +405,24 @@ async fn publish(
     for id in body.with.iter().filter(|id| **id != target.id) {
         publish_with(&mut tx, &state, &user, &bypass, actor, &about.site, id).await?;
     }
-    go_live(&mut tx, &state, actor, &target, approval).await?;
+    // What was public until now can go back online with one step.
+    let was_public = published_at(&mut tx, &target).await.is_ok();
+    let until = gesso_db::now_ms() + HOLD_MS;
+    let hold = (was_public && body.with.is_empty()).then_some(until);
+    let version = go_live_held(&mut tx, &state, actor, &target, approval, hold).await?;
+    // Whoever publishes it here has it on the screen.
+    gesso_db::pending::read_in(&mut tx, &target).await?;
+    let host = match hold {
+        Some(until) => gesso_db::deploy::hold_in(&mut tx, until).await?,
+        None => false,
+    };
     let at: i64 = published_at(&mut tx, &target).await?;
+    let standing = gesso_db::standing::of(&mut tx, &target).await?;
     let owed = owe(&state);
     tx.commit().await.map_err(DbError::from)?;
+    if host {
+        state.deploys.wait_until(until);
+    }
     crate::webhooks::wake(&state);
     let (exported, error) = owed.pay_and_tell().await;
     let missing = media::missing_images(&state, &draft).await?;
@@ -417,6 +433,11 @@ async fn publish(
         "slug": slug,
         "title": about.title,
         "publishedAt": at,
+        "version": version,
+        "standing": standing,
+        "canPutBack": was_public,
+        // When the host gets it, if somebody chose one.
+        "hostGetsItAt": host.then_some(until),
         "staticExport": exported,
         "error": error,
         "missingImages": missing,
@@ -501,15 +522,26 @@ pub(crate) async fn go_live(
     target: &Target,
     approval: Approval,
 ) -> Result<(), DbError> {
+    let version = go_live_held(conn, state, actor, target, approval, None);
+    version.await.map(drop)
+}
+
+/// [`go_live`], with notices that wait until `hold`. Returns the version that
+/// is live.
+async fn go_live_held(
+    conn: &mut sqlx::SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    target: &Target,
+    approval: Approval,
+    hold: Option<i64>,
+) -> Result<String, DbError> {
     let before = match target.kind {
         TargetKind::Page => None,
         TargetKind::Item => items::get_in(conn, &target.id).await?,
     };
-    published::publish_in(conn, target, approval).await?;
+    let version = published::publish_in(conn, target, approval, Some(actor.user)).await?;
     let about = Facts::of(conn, target).await?;
-    if target.kind == TargetKind::Item {
-        gesso_db::versions::keep_in(conn, &about.site, target, Some(actor.user), "").await?;
-    }
     gesso_db::audit::record(
         &mut *conn,
         &target.event("publish"),
@@ -524,7 +556,12 @@ pub(crate) async fn go_live(
     crate::notify::schedule_cancelled(conn, state, &about, schedule, (actor.user, actor.ip), &why)
         .await?;
     let event = live_event(conn, &about, before.as_ref()).await?;
-    crate::webhooks::queue_in(conn, &event).await
+    let hold = hold.map(|until| Hold {
+        version: &version,
+        until,
+    });
+    crate::webhooks::queue_held_in(conn, &event, hold).await?;
+    Ok(version)
 }
 
 /// Take a page or an item off the site, tell whoever had scheduled it, and

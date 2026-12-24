@@ -405,12 +405,14 @@ async fn what_was_published_can_be_brought_back() {
     let back = desk.owner.post(&undo, json!({})).await.expect(200).json();
     assert_eq!(back["data"]["title"], "Third");
 
-    // Only the latest stay, and they never use up what people may keep.
+    // Only the latest stay, and none of them uses up what people may keep.
     for n in 0..25 {
         write(&format!("Title {n}")).await;
         publish().await;
     }
-    assert_eq!(kept().await.len(), 20);
+    let online = kept().await;
+    let online = online.iter().filter(|v| v["kind"] == "published");
+    assert_eq!(online.count(), 20);
     for n in 0..50 {
         let body = json!({ "name": format!("Named {n}") });
         desk.owner.post(&versions, body).await.expect(201);
@@ -423,7 +425,8 @@ async fn what_was_published_can_be_brought_back() {
         .await
         .json();
     let names = list["versions"].as_array().unwrap();
-    assert!(names.iter().all(|v| v["name"] != ""), "{names:?}");
+    let named = names.iter().filter(|v| v["kind"] == "named");
+    assert_eq!(named.count(), 50);
     write("After all that").await;
     publish().await;
 }

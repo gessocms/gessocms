@@ -223,6 +223,16 @@ impl From<gesso_db::DbError> for ApiError {
             }
             gesso_db::DbError::ApprovalRequired => Self::approval_required(),
             gesso_db::DbError::Conflict => Self::conflict("conflict"),
+            gesso_db::DbError::NotPublic => Self {
+                status: StatusCode::CONFLICT,
+                error: "not_public",
+                message: "This is not live, so there is nothing to go back to.",
+            },
+            gesso_db::DbError::NoEarlier => Self {
+                status: StatusCode::CONFLICT,
+                error: "no_earlier",
+                message: "There is no earlier version to put back online.",
+            },
             gesso_db::DbError::SchemaInUse => {
                 Self::conflict("The values of this field cannot be converted to that type.")
             }

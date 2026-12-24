@@ -372,7 +372,10 @@ async fn the_table_searches_sorts_filters_and_pages() {
     assert_eq!(found["refs"][0]["title"], "Ann");
     assert_eq!(
         found["counts"],
-        json!({ "draft": 4, "published": 3, "changed": 0, "trashed": 0, "scheduled": 0 })
+        json!({
+            "draft": 4, "live": 3, "published": 3, "changed": 0, "trashed": 0, "scheduled": 0,
+            "total": 7,
+        })
     );
     let found = rows("state=published&sort=$title").await.expect(200).json();
     assert_eq!(

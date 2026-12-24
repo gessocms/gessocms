@@ -504,13 +504,14 @@ async fn dashboard_filters_states_and_shows_only_page_activity() {
         .await
         .unwrap();
     let published = send(&env.app, query(&format!("{base}?status=published&q=about"))).await;
-    assert_eq!(published.body["pages"][0]["status"], "published");
+    assert_eq!(published.body["pages"][0]["standing"]["public"], true);
     let mut page = gesso_db::pages::get(&env.pool, id).await.unwrap().unwrap();
     page.title = "Revised".into();
     tokio::time::sleep(std::time::Duration::from_millis(3)).await;
     gesso_db::pages::update(&env.pool, &page).await.unwrap();
     let changed = send(&env.app, query(&format!("{base}?status=changed"))).await;
     assert_eq!(changed.body["pages"][0]["name"], "Revised");
+    assert_eq!(changed.body["pages"][0]["standing"]["pending"], "changes");
     let link = changed.body["pages"][0]["live"].as_str().unwrap();
     assert!(link.ends_with("/about/"), "{link}");
     gesso_db::audit::record(

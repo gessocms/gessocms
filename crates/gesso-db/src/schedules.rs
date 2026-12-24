@@ -8,8 +8,8 @@
 
 use crate::published::{self, Approval};
 use crate::targets;
-use crate::{approvals, audit, begin_immediate, items, versions, DbError};
-use gesso_core::content::{Target, TargetKind, ValidationError};
+use crate::{approvals, audit, begin_immediate, items, DbError};
+use gesso_core::content::{Target, ValidationError};
 use gesso_core::roles::{Permission, Role};
 use sqlx::{Acquire, SqliteConnection, SqlitePool};
 
@@ -274,59 +274,51 @@ async fn run_one(
     };
     let role = role.as_deref().and_then(Role::parse);
     let may = |permission| role.is_some_and(|role| role.can(permission));
-    let (status, reason) = if !may(Permission::Publish)
-        || (bypass && !may(Permission::BypassApproval))
-    {
-        (
-            "failed",
-            Some("the person who scheduled it can no longer publish"),
-        )
-    } else {
-        let approval = if bypass {
-            Approval::Bypassed
+    let (status, reason) =
+        if !may(Permission::Publish) || (bypass && !may(Permission::BypassApproval)) {
+            (
+                "failed",
+                Some("the person who scheduled it can no longer publish"),
+            )
         } else {
-            Approval::Required
-        };
-        // A savepoint, so a refusal half way leaves nothing behind.
-        let mut attempt = tx.begin().await?;
-        match published::publish_in(&mut attempt, target, approval).await {
-            Ok(_) => {
-                // Like publishing by hand, so the history of an item has every live version.
-                if let (TargetKind::Item, Some(info)) =
-                    (target.kind, targets::info_in(&mut attempt, target).await?)
-                {
-                    versions::keep_in(&mut attempt, &info.site_id, target, actor.as_deref(), "")
-                        .await?;
+            let approval = if bypass {
+                Approval::Bypassed
+            } else {
+                Approval::Required
+            };
+            // A savepoint, so a refusal half way leaves nothing behind.
+            let mut attempt = tx.begin().await?;
+            match published::publish_in(&mut attempt, target, approval, actor.as_deref()).await {
+                Ok(_) => {
+                    audit::record(
+                        &mut *attempt,
+                        &target.event("publish"),
+                        actor.as_deref(),
+                        Some(&target.id),
+                        None,
+                        Some("scheduled"),
+                    )
+                    .await?;
+                    attempt.commit().await?;
+                    ("published", None)
                 }
-                audit::record(
-                    &mut *attempt,
-                    &target.event("publish"),
-                    actor.as_deref(),
-                    Some(&target.id),
-                    None,
-                    Some("scheduled"),
-                )
-                .await?;
-                attempt.commit().await?;
-                ("published", None)
-            }
-            Err(err @ (DbError::Sqlx(_) | DbError::Busy)) => return Err(err),
-            Err(err) => {
-                attempt.rollback().await?;
-                match err {
-                    DbError::ApprovalRequired => ("stale", Some("the draft is not approved")),
-                    DbError::Conflict | DbError::Address(_) => (
-                        "failed",
-                        Some("another published page or redirect uses its address"),
-                    ),
-                    DbError::Validation(ValidationError::Item(_)) => {
-                        ("failed", Some("some of its fields need attention"))
+                Err(err @ (DbError::Sqlx(_) | DbError::Busy)) => return Err(err),
+                Err(err) => {
+                    attempt.rollback().await?;
+                    match err {
+                        DbError::ApprovalRequired => ("stale", Some("the draft is not approved")),
+                        DbError::Conflict | DbError::Address(_) => (
+                            "failed",
+                            Some("another published page or redirect uses its address"),
+                        ),
+                        DbError::Validation(ValidationError::Item(_)) => {
+                            ("failed", Some("some of its fields need attention"))
+                        }
+                        _ => ("failed", Some("the draft cannot be published")),
                     }
-                    _ => ("failed", Some("the draft cannot be published")),
                 }
             }
-        }
-    };
+        };
     sqlx::query("UPDATE schedules SET status = ?, reason = ? WHERE target_id = ?")
         .bind(status)
         .bind(reason)

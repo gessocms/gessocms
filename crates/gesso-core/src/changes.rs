@@ -1285,6 +1285,85 @@ pub fn editor_page_tree(
     wrap_editor_root(page_id, from_content_tree_ex(node, &extras_from_seo(seo)))
 }
 
+/// Whether two stored forms of a page show and hold the same. An edit rewrites
+/// some of it on the way: the name of a style, where a level is kept. Undoing
+/// the edit does not bring the old spelling back.
+pub fn same_page(
+    page_id: &str,
+    a: (&crate::content::Node, &Map<String, Value>),
+    b: (&crate::content::Node, &Map<String, Value>),
+) -> bool {
+    fn settings(seo: &Map<String, Value>) -> Map<String, Value> {
+        let mut seo = seo.clone();
+        extras_into_seo(&mut seo, &NodeExtras::new());
+        seo
+    }
+    settings(a.1) == settings(b.1)
+        && editor_page_tree(page_id, a.0, a.1) == editor_page_tree(page_id, b.0, b.1)
+}
+
+/// The patch that turns the blocks of `from` into those of `to`: every block at
+/// the top that differs is put in whole, so its size does not depend on how
+/// much was written since.
+pub fn patch_to(from: &Node, to: &Node) -> Patch {
+    let mut patch = Patch::new();
+    let id = &from.id;
+    for (key, value) in &to.props {
+        if from.props.get(key) != Some(value) {
+            let (id, prop, value) = (id.clone(), key.clone(), value.clone());
+            patch.push(Op::Set { id, prop, value });
+        }
+    }
+    for key in from.props.keys().filter(|key| !to.props.contains_key(*key)) {
+        let (id, prop) = (id.clone(), key.clone());
+        patch.push(Op::Unset { id, prop });
+    }
+    for (key, value) in &to.style {
+        if from.style.get(key) != Some(value) {
+            let (id, prop, value) = (id.clone(), key.clone(), value.clone());
+            patch.push(Op::SetStyle { id, prop, value });
+        }
+    }
+    for key in from.style.keys().filter(|key| !to.style.contains_key(*key)) {
+        let (id, prop) = (id.clone(), key.clone());
+        patch.push(Op::UnsetStyle { id, prop });
+    }
+    if from.binding != to.binding {
+        let (id, binding) = (id.clone(), to.binding.clone());
+        patch.push(Op::SetBinding { id, binding });
+    }
+    let stays = |child: &&Node| to.children.contains(child);
+    let (stay, go): (Vec<&Node>, Vec<&Node>) = from.children.iter().partition(stays);
+    patch.extend(go.iter().map(|child| Op::Remove {
+        id: child.id.clone(),
+    }));
+    let mut there: Vec<&str> = stay.iter().map(|child| child.id.as_str()).collect();
+    for (at, child) in to.children.iter().enumerate() {
+        let (parent, index) = (id.clone(), at as u32);
+        match there.iter().position(|id| *id == child.id) {
+            Some(was) if was == at => {}
+            Some(was) => {
+                let moved = there.remove(was);
+                there.insert(at, moved);
+                patch.push(Op::Move {
+                    id: child.id.clone(),
+                    parent,
+                    index,
+                });
+            }
+            None => {
+                there.insert(at, &child.id);
+                patch.push(Op::Insert {
+                    parent,
+                    index,
+                    node: child.clone(),
+                });
+            }
+        }
+    }
+    patch
+}
+
 fn wrap_editor_root(page_id: &str, mut inner: Node) -> Node {
     if inner.kind == "page" {
         // Imports used to give the root an id of its own.

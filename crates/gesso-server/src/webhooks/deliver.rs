@@ -171,6 +171,7 @@ pub async fn deliver_test(state: &AppState, hook: &Webhook) -> Result<Delivery, 
             payload: &payload,
             due,
             redelivery_of: None,
+            held_for: None,
         },
     )
     .await?;

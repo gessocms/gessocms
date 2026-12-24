@@ -21,6 +21,10 @@ pub struct Author<'a> {
     pub client: Option<&'a str>,
     pub batch: Option<&'a str>,
     pub change: Option<&'a str>,
+    /// Name of the agent that writes by itself, for `user` or for nobody.
+    pub agent: Option<&'a str>,
+    /// The suggestion or change set that this write comes from.
+    pub suggestion: Option<&'a str>,
 }
 
 impl<'a> Author<'a> {
@@ -118,6 +122,11 @@ pub(crate) async fn sign_in(
     let revision = current_in(conn, target).await?;
     if revision == before.0 {
         return Ok(());
+    }
+    if crate::standing::settled_in(conn, target).await? {
+        crate::pending::clear_in(conn, target).await?;
+    } else {
+        crate::pending::note_in(conn, target, by).await?;
     }
     if let Some(user) = by.user {
         crate::approvals::note_editor(conn, target, user).await?;

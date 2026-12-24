@@ -1,0 +1,103 @@
+//! What the menu, header, footer and theme were before, and the way back.
+//! Every save goes online at once, so every save is a published version.
+
+use super::{commit, load_site, stale, Appearance};
+use crate::auth::AuthUser;
+use crate::http::wire::{Res, Wire, WireBody};
+use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
+use axum::extract::{Path, State};
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
+use gesso_core::content::VersionKind;
+use gesso_core::roles::Permission;
+use gesso_db::{appearances, DbError};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sqlx::SqliteConnection;
+
+pub(super) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/sites/{site_id}/appearance/versions", get(list))
+        .route("/sites/{site_id}/appearance/versions/{id}", get(one))
+        .route(
+            "/sites/{site_id}/appearance/versions/{id}/restore",
+            post(restore),
+        )
+}
+
+/// Keep a document that just went online. A site from before this gets the one
+/// it had until now as its first.
+pub(super) async fn keep_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    was: &Appearance,
+    now: &Appearance,
+    by: &str,
+) -> Result<(), DbError> {
+    let kind = VersionKind::Published;
+    if was.revision > 0 && !appearances::any_in(conn, site).await? {
+        appearances::keep_in(conn, site, kind, &serde_json::to_string(was)?, None).await?;
+    }
+    appearances::keep_in(conn, site, kind, &serde_json::to_string(now)?, Some(by)).await
+}
+
+async fn list(State(s): State<AppState>, Path(site): Path<String>) -> Res<Json<Value>> {
+    let versions = appearances::list(&s.pool, &site).await?;
+    Ok(Json(json!({ "versions": versions })))
+}
+
+#[derive(Deserialize)]
+struct In {
+    site_id: String,
+    id: String,
+}
+
+async fn stored(s: &AppState, at: &In) -> Res<Appearance> {
+    let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
+    let document = appearances::document(&mut conn, &at.site_id, &at.id).await?;
+    let document = document.ok_or_else(ApiError::not_found)?;
+    Ok(serde_json::from_str(&document).map_err(DbError::from)?)
+}
+
+async fn one(State(s): State<AppState>, Path(at): Path<In>) -> Res<Json<Appearance>> {
+    Ok(Json(stored(&s, &at).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Seen {
+    /// Revision of the document on the screen.
+    revision: u32,
+}
+
+impl WireBody for Seen {
+    const MAX_BYTES: usize = 256;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+/// Put an earlier look online again. Custom head tags and analytics stay as
+/// they are: only owners decide about those, on screens of their own.
+async fn restore(
+    State(s): State<AppState>,
+    Path(at): Path<In>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Wire(seen): Wire<Seen>,
+) -> Res<Json<Appearance>> {
+    user.require(Permission::ManageAppearance)?;
+    let was = stored(&s, &at).await?;
+    let now = load_site(&s, &at.site_id).await?;
+    if now.revision != seen.revision {
+        return Err(stale());
+    }
+    let mut next = now.back_to(was);
+    next.head_html = now.head_html;
+    next.analytics = now.analytics;
+    let (doc, owed) = commit(&s, &user, ip, Some(&bypass), &at.site_id, next).await?;
+    owed.pay().await;
+    Ok(Json(doc))
+}

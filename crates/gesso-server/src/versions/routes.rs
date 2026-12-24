@@ -6,7 +6,7 @@ use crate::content::presence::{save_fail, valid_token};
 use crate::content::{draft_body, live};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
-use crate::subject::{Named, Subject};
+use crate::subject::{Facts, Named, Subject};
 use crate::webhooks::{Event, ItemAction};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -14,11 +14,12 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch, MAX_OPS};
-use gesso_core::content::{validate_id, Target, Version, MAX_NAME_LEN};
+use gesso_core::content::{validate_id, Target, Version, VersionKind, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
 use gesso_db::changes::{self, Change, ChangeSummary, Key, NewChange, Saved};
 use gesso_db::revisions::Base;
 use gesso_db::sessions::SessionUser;
+use gesso_db::standing::{self, Standing};
 use gesso_db::targets::Doc;
 use gesso_db::versions::{self, NewNamed};
 use gesso_db::{items, DbError};
@@ -43,6 +44,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .nest("/sites/{site_id}/pages/{target}", history.clone())
         .nest("/sites/{site_id}/items/{target}", history)
+        .route("/pages/{id}/back-to-live", post(back_to_live))
+        .route("/items/{id}/back-to-live", post(back_to_live))
 }
 
 fn check_id(id: &str) -> Res<()> {
@@ -116,6 +119,8 @@ struct SavedOut {
     behind: bool,
     /// This batch was already saved by an earlier request.
     repeated: bool,
+    /// What visitors see now, and what waits.
+    standing: Option<Standing>,
 }
 
 #[derive(Serialize)]
@@ -144,6 +149,8 @@ struct VersionOut {
     of: Named,
     site_id: String,
     name: String,
+    /// `named`, `published` or `safety`.
+    kind: VersionKind,
     created_by: Option<String>,
     /// Absent when nobody is known. The account may be gone since.
     author: Option<String>,
@@ -176,19 +183,22 @@ fn version_out(v: Version, target: &Target, author: Option<String>) -> VersionOu
         of: Named::from(target),
         site_id: v.site_id,
         name: v.name,
+        kind: v.kind,
         created_by: v.author_id,
         author,
         created_at: v.created_at,
     }
 }
 
-fn saved_out(saved: Saved) -> SavedOut {
-    SavedOut {
+async fn saved_out(pool: &sqlx::SqlitePool, target: &Target, saved: Saved) -> Res<SavedOut> {
+    let mut conn = pool.acquire().await.map_err(DbError::from)?;
+    Ok(SavedOut {
+        standing: standing::of(&mut conn, target).await?,
         change: saved.change.map(change_out),
         revision: saved.revision,
         behind: saved.behind,
         repeated: saved.repeated,
-    }
+    })
 }
 
 fn summary_out(c: ChangeSummary) -> ChangeSummaryOut {
@@ -378,7 +388,7 @@ async fn record_change(
     } else {
         StatusCode::CREATED
     };
-    Ok((status, Json(saved_out(saved))).into_response())
+    Ok((status, Json(saved_out(&state.pool, &target, saved).await?)).into_response())
 }
 
 async fn keep_change(
@@ -410,7 +420,7 @@ async fn keep_change(
         Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
     };
     tell(&state, &before, &target).await?;
-    Ok(Json(saved_out(saved)))
+    Ok(Json(saved_out(&state.pool, &target, saved).await?))
 }
 
 async fn undo_change(
@@ -442,7 +452,7 @@ async fn undo_change(
         Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
     };
     tell(&state, &before, &target).await?;
-    Ok(Json(saved_out(saved)))
+    Ok(Json(saved_out(&state.pool, &target, saved).await?))
 }
 
 async fn list_versions(
@@ -461,6 +471,7 @@ async fn list_versions(
                 of: Named::from(&target),
                 site_id: v.site_id,
                 name: v.name,
+                kind: v.kind,
                 created_by: v.author_id,
                 author: v.author_name,
                 created_at: v.created_at,
@@ -545,6 +556,36 @@ async fn restore_version(
     let body = draft_body(&state.pool, &target).await?;
     tell(&state, &before, &target).await?;
     Ok(Json(body))
+}
+
+/// Put what visitors see into the draft, as one change that can be undone.
+/// `changeId` is absent when the draft said the same already.
+async fn back_to_live(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Subject(target): Subject,
+    Wire(seen): Wire<Seen>,
+) -> Res<Json<Value>> {
+    check_user(seen.user.as_deref(), &user)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let (before, about) = Facts::draft(&mut conn, &target).await?;
+    drop(conn);
+    let site_id = about.site;
+    let ip = ip.to_string();
+    let (by, ip) = (Some(user.user_id.as_str()), Some(ip.as_str()));
+    let done = changes::back_to_live(&state.pool, &site_id, &target, seen.base(), by, ip).await;
+    let saved = match done {
+        Ok(saved) => saved,
+        Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
+    };
+    if saved.change.is_some() {
+        tell(&state, &before, &target).await?;
+    }
+    Ok(Json(json!({
+        "changeId": saved.change.map(|change| change.id),
+        "draft": draft_body(&state.pool, &target).await?,
+    })))
 }
 
 /// Tell the webhooks about a draft that went back to an earlier state.

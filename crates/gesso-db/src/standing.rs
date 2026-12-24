@@ -1,0 +1,135 @@
+//! Where a page or an item stands: what visitors see of it, and what waits.
+//!
+//! This is the only place that decides it. The bar of an editor, the lists,
+//! Home and the calendar all get the same answer, in the same form.
+
+use crate::DbError;
+use gesso_core::content::{Target, TargetKind};
+use serde::{Deserialize, Serialize};
+use sqlx::SqliteConnection;
+
+/// SQL that is true when the draft of the page `p` says something else than
+/// what visitors see. Every write to a draft sets `updated_at`, so most rows
+/// are settled without reading their content.
+macro_rules! page_changed {
+    () => {
+        "(p.published_at IS NOT NULL AND p.updated_at >= p.published_at
+          AND (p.slug, p.title, p.seo_json, p.tree_json) IS NOT
+              (p.published_slug, p.published_title, p.published_seo_json, p.published_tree_json))"
+    };
+}
+/// [`page_changed`] for the item `i`.
+macro_rules! item_changed {
+    () => {
+        "(i.published_at IS NOT NULL AND i.updated_at >= i.published_at
+          AND (i.slug, i.seo_json, i.data_json) IS NOT
+              (i.published_slug, i.published_seo_json, i.published_data_json))"
+    };
+}
+
+/// Columns of a [`Standing`] for the row `$t`, with the joins of
+/// [`standing_joins`].
+macro_rules! standing_columns {
+    ($t:literal, $changed:expr) => {
+        concat!(
+            $t,
+            ".published_at IS NOT NULL AS public,
+             CASE WHEN s.publish_at IS NOT NULL THEN 'planned' WHEN ",
+            $changed,
+            " THEN 'changes' ELSE 'none' END AS pending,
+             s.publish_at AS goes_live_at,
+             CASE WHEN a.status = 'approved' AND s.publish_at IS NULL AND ",
+            $t,
+            ".published_at IS NOT NULL AND NOT ",
+            $changed,
+            " THEN NULL ELSE a.status END AS review,
+             n.agent AS unread_by"
+        )
+    };
+}
+macro_rules! standing_joins {
+    ($t:literal) => {
+        concat!(
+            " LEFT JOIN schedules s ON s.target_id = ",
+            $t,
+            ".id AND s.status = 'pending'
+              LEFT JOIN approvals a ON a.target_id = ",
+            $t,
+            ".id AND a.status <> 'draft'
+              LEFT JOIN unread_drafts n ON n.target_id = ",
+            $t,
+            ".id "
+        )
+    };
+}
+pub(crate) use {item_changed, page_changed, standing_columns, standing_joins};
+
+/// What the next publish would bring.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum Pending {
+    /// Nothing: visitors see the draft, or it is only a draft.
+    #[default]
+    None,
+    /// The draft and what visitors see differ.
+    Changes,
+    /// It goes live at a time that somebody chose.
+    Planned,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Standing {
+    /// Visitors see it, in whatever version.
+    pub public: bool,
+    pub pending: Pending,
+    pub goes_live_at: Option<String>,
+    /// `in_review`, `changes_requested` or `approved`. Never instead of the
+    /// others: a page that waits for a review can be live.
+    pub review: Option<String>,
+    /// The agent that made this draft, while no person has read it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unread_by: Option<String>,
+}
+
+/// `None` when it does not exist.
+pub async fn of(conn: &mut SqliteConnection, target: &Target) -> Result<Option<Standing>, DbError> {
+    let sql = match target.kind {
+        TargetKind::Page => concat!(
+            "SELECT ",
+            standing_columns!("p", page_changed!()),
+            " FROM pages p",
+            standing_joins!("p"),
+            "WHERE p.id = ?"
+        ),
+        TargetKind::Item => concat!(
+            "SELECT ",
+            standing_columns!("i", item_changed!()),
+            " FROM items i",
+            standing_joins!("i"),
+            "WHERE i.id = ?"
+        ),
+    };
+    Ok(sqlx::query_as(sql)
+        .bind(&target.id)
+        .fetch_optional(conn)
+        .await?)
+}
+
+/// Whether visitors see exactly what the draft says.
+pub(crate) async fn settled_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT EXISTS (SELECT 1 FROM pages p WHERE p.id = ?1 AND p.published_at IS NOT NULL AND NOT ",
+        page_changed!(),
+        " UNION ALL SELECT 1 FROM items i WHERE i.id = ?1 AND i.published_at IS NOT NULL AND NOT ",
+        item_changed!(),
+        ")"
+    ))
+    .bind(&target.id)
+    .fetch_one(conn)
+    .await?)
+}

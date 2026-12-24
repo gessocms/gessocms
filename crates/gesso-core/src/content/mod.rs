@@ -38,7 +38,7 @@ pub use page::{
 pub use site::Site;
 pub use value::Problem;
 pub use version::{
-    Change, ChangeSource, ChangeStatus, Target, TargetKind, Version, VersionSummary,
+    Change, ChangeSource, ChangeStatus, Target, TargetKind, Version, VersionKind, VersionSummary,
 };
 
 /// Domain validation failure. Repositories reject these before writing.

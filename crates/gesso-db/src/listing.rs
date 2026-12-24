@@ -4,6 +4,7 @@
 //! caller value, including the JSON path of a field, is a bound parameter.
 
 use crate::items::{self, ItemRow};
+use crate::standing::{item_changed, standing_columns, standing_joins, Standing};
 use crate::stop::Watch;
 use crate::targets::item_title;
 use crate::{map_db_err, DbError, MAX_PAGE_BYTES};
@@ -26,18 +27,22 @@ const SHORT: usize = 500;
 /// Most bytes of rows or free data in a table.
 const MAX_CELL: usize = 8 * 1024;
 
-/// Where an item stands. Each item is in exactly one state.
+/// One word for where an item stands, and the filters of a list. What visitors
+/// see and what waits are two facts ([`Standing`]), so the filters overlap: a
+/// live item with a planned change is live, changed and scheduled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
-    /// Not on the site.
+    /// Not on the site and not planned.
     Draft,
-    /// On the site as it is in the draft.
+    /// Everything that visitors see, whatever its draft says.
+    Live,
+    /// On the site as it is in the draft. As a filter the same as `Live`.
     Published,
-    /// On the site, with edits that are not.
+    /// On the site, with edits that are not, planned or not.
     Changed,
     Trashed,
-    /// Goes live at a time that somebody chose. Only lists and counts know it:
-    /// there such an item is not a draft or a changed one.
+    /// Goes live at a time that somebody chose, whether it is live already or
+    /// not.
     Scheduled,
 }
 
@@ -45,6 +50,7 @@ impl State {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Draft => "draft",
+            Self::Live => "live",
             Self::Published => "published",
             Self::Changed => "changed",
             Self::Trashed => "trashed",
@@ -66,24 +72,36 @@ impl State {
 
     pub fn parse(s: &str) -> Option<Self> {
         use State::*;
-        let mut all = [Draft, Published, Changed, Trashed, Scheduled].into_iter();
+        let mut all = [Draft, Live, Published, Changed, Trashed, Scheduled].into_iter();
         all.find(|state| state.as_str() == s)
     }
 }
 
-const STATE: &str = "CASE WHEN i.deleted_at IS NOT NULL THEN 'trashed'
-    WHEN i.published_at IS NULL THEN 'draft'
-    WHEN i.slug <> i.published_slug OR i.data_json <> i.published_data_json
-      OR i.seo_json <> i.published_seo_json THEN 'changed'
-    ELSE 'published' END";
+/// The word for one row: never `live` or `scheduled`, which are said beside it.
+const STATE: &str = concat!(
+    "CASE WHEN i.deleted_at IS NOT NULL THEN 'trashed' WHEN i.published_at IS NULL THEN 'draft' WHEN ",
+    item_changed!(),
+    " THEN 'changed' ELSE 'published' END"
+);
 
-/// [`STATE`] for a filter and for counts, with [`State::Scheduled`].
-fn push_state(qb: &mut QueryBuilder<Sqlite>) {
-    qb.push(
-        "CASE WHEN i.deleted_at IS NULL AND i.id IN
-             (SELECT target_id FROM schedules WHERE status = 'pending') THEN 'scheduled' ELSE ",
-    );
-    qb.push(STATE).push(" END");
+macro_rules! planned {
+    () => {
+        "(i.id IN (SELECT target_id FROM schedules WHERE status = 'pending'))"
+    };
+}
+
+/// SQL that picks the items of a filter.
+fn picks(state: State) -> &'static str {
+    match state {
+        State::Trashed => "i.deleted_at IS NOT NULL",
+        State::Live | State::Published => "i.deleted_at IS NULL AND i.published_at IS NOT NULL",
+        State::Changed => concat!("i.deleted_at IS NULL AND ", item_changed!()),
+        State::Scheduled => concat!("i.deleted_at IS NULL AND ", planned!()),
+        State::Draft => concat!(
+            "i.deleted_at IS NULL AND i.published_at IS NULL AND NOT ",
+            planned!()
+        ),
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -126,12 +144,9 @@ pub struct Listed {
     pub item: Item,
     pub title: String,
     pub state: String,
+    pub standing: Standing,
     /// Name of the person who made it.
     pub author: Option<String>,
-    /// When a waiting schedule publishes it.
-    pub scheduled_for: Option<String>,
-    /// `in_review`, `changes_requested` or `approved`.
-    pub review: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -298,9 +313,7 @@ fn push_where(
         .push_bind(query.collection_id.to_owned());
     match query.state {
         Some(state) => {
-            qb.push(" AND ");
-            push_state(qb);
-            qb.push(" = ").push_bind(state.as_str());
+            qb.push(" AND ").push(picks(state));
         }
         None => {
             qb.push(" AND i.deleted_at IS NULL");
@@ -494,16 +507,17 @@ pub async fn list_in(
         ") ",
         items::columns!("SELECT", ","),
         item_title!(),
-        " AS title, s.publish_at, a.status AS review,
-          coalesce(u.display_name, u.name) AS author, p.order_key, "
+        " AS title, ",
+        standing_columns!("i", item_changed!()),
+        ", coalesce(u.display_name, u.name) AS author, p.order_key, "
     ));
-    qb.push(STATE).push(
+    qb.push(STATE).push(concat!(
         " AS state FROM picked p JOIN items i ON i.id = p.id
           JOIN collections c ON c.id = i.collection_id
-          LEFT JOIN schedules s ON s.target_id = i.id AND s.status = 'pending'
-          LEFT JOIN approvals a ON a.target_id = i.id AND a.status <> 'draft'
-          LEFT JOIN users u ON u.id = i.created_by ORDER BY ",
-    );
+          LEFT JOIN users u ON u.id = i.created_by",
+        standing_joins!("i"),
+        "ORDER BY "
+    ));
     push_order_key(&mut qb, &by);
     qb.push(if down {
         " DESC, i.id DESC"
@@ -535,8 +549,7 @@ pub async fn list_in(
         items.push(Listed {
             title: row.try_get("title")?,
             state: row.try_get("state")?,
-            scheduled_for: row.try_get("publish_at")?,
-            review: row.try_get("review")?,
+            standing: Standing::from_row(&row)?,
             author: row.try_get("author")?,
             item,
         });
@@ -627,39 +640,45 @@ fn decode(raw: &str, sort: &SortKey) -> Option<(Value, String)> {
     (field == sort.field && dir == sort.dir).then_some((value, id))
 }
 
-/// Items of a collection by where they stand.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+/// Items of a collection by where they stand. The filters overlap, and so do
+/// their counts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, FromRow)]
 pub struct Counts {
     pub draft: i64,
+    pub live: i64,
+    /// Those of `live` whose draft says the same.
     pub published: i64,
     pub changed: i64,
     pub trashed: i64,
     pub scheduled: i64,
+    /// Everything outside the trash, once each.
+    pub total: i64,
 }
 
 pub async fn counts_in(
     conn: &mut SqliteConnection,
     collection_id: &str,
 ) -> Result<Counts, DbError> {
-    let mut qb = QueryBuilder::<Sqlite>::new("SELECT ");
-    push_state(&mut qb);
-    qb.push(" AS state, count(*) FROM items i WHERE i.collection_id = ")
-        .push_bind(collection_id)
-        .push(" GROUP BY state");
     let watch = Watch::over(conn).await?;
-    let rows: Vec<(String, i64)> = qb.build_query_as().fetch_all(&mut *conn).await?;
+    let counts = sqlx::query_as(concat!(
+        "SELECT count(*) FILTER (WHERE here AND NOT public AND NOT planned) AS draft,
+                count(*) FILTER (WHERE here AND public) AS live,
+                count(*) FILTER (WHERE here AND public AND NOT changed) AS published,
+                count(*) FILTER (WHERE here AND changed) AS changed,
+                count(*) FILTER (WHERE NOT here) AS trashed,
+                count(*) FILTER (WHERE here AND planned) AS scheduled,
+                count(*) FILTER (WHERE here) AS total
+         FROM (SELECT i.deleted_at IS NULL AS here, i.published_at IS NOT NULL AS public, ",
+        planned!(),
+        " AS planned, ",
+        item_changed!(),
+        " AS changed FROM items i WHERE i.collection_id = ?)"
+    ))
+    .bind(collection_id)
+    .fetch_one(&mut *conn)
+    .await?;
     watch.done(conn).await?;
-    let of = |state: State| {
-        let row = rows.iter().find(|(name, _)| name == state.as_str());
-        row.map_or(0, |(_, n)| *n)
-    };
-    Ok(Counts {
-        draft: of(State::Draft),
-        published: of(State::Published),
-        changed: of(State::Changed),
-        trashed: of(State::Trashed),
-        scheduled: of(State::Scheduled),
-    })
+    Ok(counts)
 }
 
 /// An item in a picker, or behind a reference.
@@ -1006,21 +1025,36 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn each_item_is_in_one_state() {
+    async fn a_filter_finds_everything_it_names() {
         let posts = world().await;
         let mut one = posts.get("one").await;
         one.data.insert("rank".into(), json!(4));
         posts.save(&one).await;
         let four = posts.get("four").await.id;
+        // Plan the change of a live item, and the first publish of a draft.
+        for id in [&one.id, &posts.get("two").await.id] {
+            sqlx::query(
+                "INSERT INTO schedules (target_kind, target_id, publish_at, due_at, revision, status)
+                 VALUES ('item', ?, '2099-01-01T00:00:00.000Z', 4070908800000, 1, 'pending')",
+            )
+            .bind(id)
+            .execute(&posts.pool)
+            .await
+            .unwrap();
+        }
+        posts
+            .add("five", ItemStatus::Draft, json!({ "title": "Fig" }))
+            .await;
         let mut tx = crate::begin_immediate(&posts.pool).await.unwrap();
         items::trash_in(&mut tx, &four).await.unwrap();
         tx.commit().await.unwrap();
         for (state, wanted) in [
-            (Some(State::Draft), vec!["two"]),
-            (Some(State::Published), vec!["three"]),
+            (Some(State::Draft), vec!["five"]),
+            (Some(State::Live), vec!["one", "three"]),
             (Some(State::Changed), vec!["one"]),
+            (Some(State::Scheduled), vec!["one", "two"]),
             (Some(State::Trashed), vec!["four"]),
-            (None, vec!["one", "three", "two"]),
+            (None, vec!["five", "one", "three", "two"]),
         ] {
             let query = Query {
                 state,
@@ -1029,6 +1063,19 @@ mod tests {
             };
             assert_eq!(slugs(&posts, query).await, wanted, "{state:?}");
         }
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let counts = counts_in(&mut conn, &posts.collection.id).await.unwrap();
+        let wanted = Counts {
+            draft: 1,
+            live: 2,
+            published: 1,
+            changed: 1,
+            trashed: 1,
+            scheduled: 2,
+            total: 4,
+        };
+        assert_eq!(counts, wanted);
+        drop(conn);
         published::publish_item(&posts.pool, &one.id).await.unwrap();
         let mut conn = posts.pool.acquire().await.unwrap();
         let ids = [one.id.clone(), "nothing".into()];

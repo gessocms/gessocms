@@ -351,8 +351,13 @@ pub async fn update_by(
     }
     let from = revisions::current_in(conn, &target).await?;
     let updated_at = now_ms();
-    let tree_json = serde_json::to_string(&page.tree)?;
-    let seo_json = serde_json::to_string(&page.seo)?;
+    let (tree_json, seo_json) = match live_text(conn, page).await? {
+        Some(live) => live,
+        None => (
+            serde_json::to_string(&page.tree)?,
+            serde_json::to_string(&page.seo)?,
+        ),
+    };
     sqlx::query!(
         r#"
         UPDATE pages
@@ -377,6 +382,42 @@ pub async fn update_by(
     Ok(saved)
 }
 
+/// The blocks and settings that visitors see, as they are stored, when `page`
+/// says the same. Written again letter by letter, they compare equal in SQL.
+async fn live_text(
+    conn: &mut SqliteConnection,
+    page: &Page,
+) -> Result<Option<(String, String)>, DbError> {
+    let live: Option<(String, String)> = sqlx::query_as(
+        "SELECT published_tree_json, published_seo_json FROM pages
+         WHERE id = ? AND published_at IS NOT NULL",
+    )
+    .bind(&page.id)
+    .fetch_optional(conn)
+    .await?;
+    let Some(live) = live else { return Ok(None) };
+    let (tree, seo) = (
+        serde_json::from_str(&live.0)?,
+        serde_json::from_str(&live.1)?,
+    );
+    let same = gesso_core::changes::same_page(&page.id, (&tree, &seo), (&page.tree, &page.seo));
+    Ok(same.then_some(live))
+}
+
+/// Spell what visitors see like the draft, when both say the same.
+pub(crate) async fn respell_in(conn: &mut SqliteConnection, page: &Page) -> Result<(), DbError> {
+    if live_text(conn, page).await?.is_some() {
+        sqlx::query(
+            "UPDATE pages SET published_tree_json = tree_json, published_seo_json = seo_json
+             WHERE id = ?",
+        )
+        .bind(&page.id)
+        .execute(conn)
+        .await?;
+    }
+    Ok(())
+}
+
 /// [`update_by`] for a page that is still being brought in from somewhere else:
 /// the time of its last change there stays.
 pub async fn complete_in(
@@ -385,7 +426,8 @@ pub async fn complete_in(
     by: &Author<'_>,
 ) -> Result<(), DbError> {
     update_by(conn, page, by).await?;
-    sqlx::query("UPDATE pages SET updated_at = ? WHERE id = ?")
+    // Never older than what visitors see, or its changes would not be noticed.
+    sqlx::query("UPDATE pages SET updated_at = max(?, coalesce(published_at, 0)) WHERE id = ?")
         .bind(page.updated_at)
         .bind(&page.id)
         .execute(conn)

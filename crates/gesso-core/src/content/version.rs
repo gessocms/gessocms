@@ -2,6 +2,40 @@ use super::id::validate_id;
 use super::ValidationError;
 use serde::{Deserialize, Serialize};
 
+/// Why a version is kept. Each kind has its own limit, so that none of them
+/// takes the place of another.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VersionKind {
+    /// Somebody gave it a name.
+    #[default]
+    Named,
+    /// Visitors saw it.
+    Published,
+    /// The draft that something was about to replace.
+    Safety,
+}
+
+impl VersionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Named => "named",
+            Self::Published => "published",
+            Self::Safety => "safety",
+        }
+    }
+}
+
+impl std::str::FromStr for VersionKind {
+    type Err = ValidationError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut all = [Self::Named, Self::Published, Self::Safety].into_iter();
+        all.find(|kind| kind.as_str() == s)
+            .ok_or(ValidationError::Empty("kind"))
+    }
+}
+
 /// Snapshot of a page tree or item, for restore.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Version {
@@ -9,7 +43,9 @@ pub struct Version {
     pub site_id: String,
     pub target_kind: TargetKind,
     pub target_id: String,
-    /// Display name. Empty for unnamed snapshots from the generic #2 table.
+    #[serde(default)]
+    pub kind: VersionKind,
+    /// Display name. Empty for what was published.
     #[serde(default)]
     pub name: String,
     pub snapshot: serde_json::Value,
@@ -39,6 +75,8 @@ pub struct VersionSummary {
     pub site_id: String,
     pub target_kind: TargetKind,
     pub target_id: String,
+    #[serde(default)]
+    pub kind: VersionKind,
     #[serde(default)]
     pub name: String,
     pub author_id: Option<String>,
@@ -198,6 +236,7 @@ mod tests {
             site_id: new_id(),
             target_kind: TargetKind::Page,
             target_id: new_id(),
+            kind: VersionKind::Named,
             name: "Before launch".into(),
             snapshot: serde_json::json!({"kind": "root"}),
             author_id: None,
