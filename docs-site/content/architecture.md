@@ -57,7 +57,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - Repositories: `sites`, `pages`, `collections`, `users`, `media`, `versions`, plus passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments.
 - `targets` reads and writes a draft whatever it is (page or item). `addresses` answers whether an address is free. `bindings` checks connections to collections. `listing` is the table of items.
-- `wake` tells workers in this process that a table they wait for has changed: SQLite names the table of every row that is written, and the end of the `turn` rings. Whoever writes need not know who waits.
+- `wake` tells workers in this process that a table they wait for has changed: SQLite names the table of every row that is written, and the end of the `turn` rings, once SQLite is done, also when the request was cut off. Whoever writes need not know who waits.
 - sqlx macros with checked-in `.sqlx/` offline data.
 - Rule: **one migration file per issue**, numbered so files never collide.
 
