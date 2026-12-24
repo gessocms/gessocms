@@ -121,7 +121,7 @@ If Gesso cannot start, it prints one line that begins with `gesso:` and exits wi
 | `--media-max-uploads` | 4 | Concurrent uploads. |
 | `--media-memory-mib` | 512 | Decode budget. A 24 MP image reserves on the order of 366 MiB. |
 | Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |
-| SQLite | WAL, 5 connections | Fine for a single editor team. Postgres is <span class="planned">planned</span>. |
+| SQLite | WAL, 5 connections | Fine for a single editor team. No other database is supported. |
 
 Put a cache in front of `/api/v1` and `/media` if you expose them. The public site from `gesso publish` should be files on a CDN; that path does not use these knobs.
 

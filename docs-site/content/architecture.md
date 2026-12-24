@@ -3,12 +3,12 @@ title = "Architecture"
 description = "Crate layout, module boundaries, and the data model for GessoCMS."
 +++
 
-This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` in the repository. That file is the source of truth for implementers; change it in a PR when reality disagrees. WASM plugins and Postgres are still <span class="planned">planned</span>.
+This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` in the repository. That file is the source of truth for implementers; change it in a PR when reality disagrees. WASM plugins are still <span class="planned">planned</span>.
 
 ## Goals that shape the design
 
 - **One binary.** Server, editor UI, migrations and publish engine ship as one `gesso` executable.
-- **Zero setup.** SQLite file by default. Postgres later, same code paths.
+- **Zero setup.** One SQLite file. No other database is supported or planned: one engine keeps the program small, and every query is tested against the only one there is.
 - **Fast for visitors.** Published sites are static HTML. The server is not in the request path for visitors unless they use the content API, hosted forms, or opt-in metrics.
 - **Safe by default.** Strict headers. Small attack surface. WASM plugins, when they exist, run in a sandbox.
 - **Parallel work.** Modules have clear owners so several people can build at once without merge conflicts.

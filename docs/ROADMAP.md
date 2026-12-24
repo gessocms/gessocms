@@ -1,6 +1,6 @@
 # Roadmap
 
-Target was a usable alpha in about four weeks. That core is on `main`. There is no tagged release yet. WASM plugins, Postgres, and a published image registry are not.
+Target was a usable alpha in about four weeks. That core is on `main`. There is no tagged release yet. WASM plugins and a published image registry are not.
 
 ## On `main` today
 
@@ -55,7 +55,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 
 ## After the alpha
 
-WASM plugins (wasmtime), Postgres, more importers, hosted cloud, multi-site for franchises.
+WASM plugins (wasmtime), more importers, hosted cloud, multi-site for franchises.
 
 ## Parallel work
 

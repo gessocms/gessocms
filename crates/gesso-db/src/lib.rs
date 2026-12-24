@@ -1,7 +1,6 @@
 //! Storage for GessoCMS.
 //!
-//! SQLite is the default and needs no setup. Postgres comes later behind the
-//! same repository functions.
+//! Everything is in one SQLite file. There is no second database to support.
 
 #![forbid(unsafe_code)]
 

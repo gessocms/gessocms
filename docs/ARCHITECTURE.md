@@ -2,12 +2,12 @@
 
 This is the map for people building GessoCMS. Change it in a PR when reality disagrees. The public docs site (`docs-site/`) tracks this file for readers; if they disagree, this file wins for implementers.
 
-WASM plugins and Postgres are still planned.
+WASM plugins are still planned.
 
 ## Goals that shape the design
 
 - **One binary.** Server, editor UI, migrations and publish engine ship as one `gesso` executable.
-- **Zero setup.** SQLite file by default. Postgres later, same code paths.
+- **Zero setup.** One SQLite file. No other database is supported or planned: one engine keeps the program small, and every query is tested against the only one there is.
 - **Fast for visitors.** Published sites are static HTML. The server is not in the request path for visitors unless they use the content API, hosted forms, or opt-in metrics.
 - **Safe by default.** Strict headers. Small attack surface. WASM plugins, when they exist, run in a sandbox.
 - **Parallel work.** Modules have clear owners so several people can build at once without merge conflicts.
