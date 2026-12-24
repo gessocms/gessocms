@@ -182,7 +182,7 @@ function LiveSite({ site }: { site: SiteRow }) {
     try {
       setStatus(await rebuild());
     } catch (cause) {
-      fail((cause as Error).message);
+      fail(messageOf(cause));
     } finally {
       wait(false);
     }
@@ -221,7 +221,7 @@ export function Site({ id, rename }: { id: string; rename: (name: string) => voi
   const [failed, fail] = useState('');
   const [Deploy, setDeploy] = useState<typeof import('./Deploy').Deploy | null>(null);
   useEffect(() => {
-    void readSite(id).then(setSite, e => fail(e.message));
+    void readSite(id).then(setSite, e => fail(messageOf(e)));
     if (!owner) return;
     const url = './deploy.js';
     void (import.meta.env.DEV ? import('./Deploy') : import(/* @vite-ignore */ url))

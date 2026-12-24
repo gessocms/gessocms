@@ -1,3 +1,4 @@
+import { messageOf as whyNot } from '../../api/request';
 import { useEffect, useState } from 'preact/hooks';
 import { can } from '../../state/role';
 import { csrfFromCookie } from '../../api/csrf';
@@ -170,7 +171,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
         setEditing(!data.configured);
       })
       .catch((e: unknown) => {
-        if (live) setError(e instanceof Error ? e.message : t('panels.ai.AiPanel.could_not_load_the_api'));
+        if (live) setError(whyNot(e));
       });
     return () => {
       live = false;
@@ -267,7 +268,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       setProposal(null);
       setConflict(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('panels.ai.AiPanel.could_not_remove_the_key'));
+      setError(whyNot(err));
     } finally {
       setBusy(false);
     }
@@ -298,7 +299,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       host().clearPreview();
       setProposal(null);
       setConflict(false);
-      setError(err instanceof Error ? err.message : t('panels.ai.AiPanel.the_request_failed'));
+      setError(whyNot(err));
     } finally {
       setBusy(false);
     }
@@ -338,7 +339,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
     } catch (err) {
       const found = isRecord(err) ? (err.clash as SuggestionClash | undefined) : undefined;
       if (found) setClash(found);
-      else setError(err instanceof Error ? err.message : t('panels.suggestion.failed'));
+      else setError(whyNot(err));
       // If someone changed the page, show the proposal on what it is now.
       void host().pullPage?.().catch(() => {});
     } finally {

@@ -1,8 +1,6 @@
 {
-  "Asks.the_upload_did_not_finish": "The upload did not finish.",
   "Canvas.close": "Close",
   "Canvas.connect": "Connect",
-  "Canvas.couldnt_save_your_edits": "Couldn’t save your edits.",
   "Canvas.gesso_not_booted": "gesso not booted",
   "Canvas.link": "Link",
   "Canvas.page_canvas": "Page canvas",
@@ -12,7 +10,6 @@
   "TemplateBar.choose_the_to_show_now": "Choose the {one} to show, now {value}",
   "TemplateBar.close": "Close",
   "TemplateBar.couldnt_load_the_list_try": "Couldn’t load the list. Try again.",
-  "TemplateBar.couldnt_save_your_edits": "Couldn’t save your edits.",
   "TemplateBar.draft": "Draft",
   "TemplateBar.edit": "Edit {one}",
   "TemplateBar.empty": "Empty",

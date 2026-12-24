@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import { Plugin, PluginKey, type EditorState } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { fileKind, mediaId } from './allow';
@@ -66,7 +67,7 @@ export class Uploads {
       })
       .catch((e: unknown) => {
         job.state = 'failed';
-        job.error = e instanceof Error && e.message ? e.message : t('richtext.uploads.the_upload_did_not_finish');
+        job.error = messageOf(e);
       })
       .finally(() => this.report(job));
   }

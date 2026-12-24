@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Table } from '../ui/controls';
 import {
@@ -36,7 +37,7 @@ export function Backups() {
     try {
       await action();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('pages.Backups.the_request_failed'));
+      setError(messageOf(cause));
     } finally {
       setBusy(false);
     }

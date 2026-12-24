@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie, isRecord } from '../auth/webauthn';
 import { Button, Dialog, Input } from '../ui/controls';
@@ -43,7 +44,7 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
       if (!isRecord(data) || typeof data.token !== 'string') throw new Error(t('pages.TeamAccess.unexpected_response_from_the_server'));
       setLink(resetLink(location.origin, data.token));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('pages.TeamAccess.that_didnt_work_reload_and'));
+      setError(messageOf(e));
     } finally {
       setBusy(false);
     }
@@ -87,7 +88,7 @@ export function TwoStepPolicy() {
       setRoles(data.roles.map(String));
       if (next) setNotice(t('pages.TeamAccess.saved'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('pages.TeamAccess.that_didnt_work_reload_and'));
+      setError(messageOf(e));
     } finally {
       setBusy(false);
     }

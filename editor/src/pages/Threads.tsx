@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { can } from '../state/role';
 import { headers } from './api';
@@ -195,7 +196,7 @@ export function Threads({
       setComposer(undefined);
       if (posting) setDraft('');
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t('pages.Threads.unable_to_update_comments_try'));
+      setError(messageOf(failure));
     } finally {
       setBusy(false);
     }

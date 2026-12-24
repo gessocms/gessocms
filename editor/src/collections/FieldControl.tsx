@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MediaItem } from '../media/api';
 import { RichTextField } from '../richtext/Lazy';
@@ -265,7 +266,7 @@ function JsonInput({ change, value, ...props }: Plain<Value | undefined>) {
             sent.current = parsed;
             change(parsed);
           } catch (cause) {
-            flag(cause instanceof Error ? cause.message : t('collections.FieldControl.this_is_not_json'));
+            flag(messageOf(cause));
           }
         }} />
       {wrong && <span class="field-error" role="status">{t('collections.FieldControl.not_saved_until_it_is', { wrong })}</span>}

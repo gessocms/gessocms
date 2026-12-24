@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { request } from '../api/request';
+import { messageOf, request } from '../api/request';
 import { anchorOf, type Anchor } from '../panels/design/anchor';
 import { knownCollections, loadCollections } from '../panels/design/collections';
 import { host } from '../panels/design/host';
@@ -105,7 +105,7 @@ function leave(e: MouseEvent) {
   if (e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   const { href } = e.currentTarget as HTMLAnchorElement;
-  void host().flushPersist().then(() => location.assign(href), (cause: unknown) => alert(cause instanceof Error ? cause.message : t('canvas.TemplateBar.couldnt_save_your_edits')));
+  void host().flushPersist().then(() => location.assign(href), (cause: unknown) => alert(messageOf(cause)));
 }
 
 function Chooser({ siteId, slug, one, anchor, current, first, choose, close }: {

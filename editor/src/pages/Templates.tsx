@@ -1,6 +1,6 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { request } from '../api/request';
+import { messageOf, request } from '../api/request';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import { can } from '../state/role';
 import type { Standing } from '../state/types';
@@ -186,7 +186,7 @@ function Actions({ collection, design, done }: { collection: Designed; design: T
       await act();
       done();
     } catch (cause) {
-      fail(cause instanceof Error ? cause.message : t('pages.Templates.that_didnt_work_try_again'));
+      fail(messageOf(cause));
     }
     wait(false);
   };

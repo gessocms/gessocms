@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import { useBuildMode, switchMode } from './mode';
 import { MediaButton } from '../media/Trigger';
 import { VersionsButton } from '../versions/Trigger';
@@ -33,7 +34,6 @@ function host(): GessoHost {
   return h;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : t('pages.entry.something_went_wrong'));
 
 /** Top-bar New and Publish. Loaded from assets/pages.js so the initial bundle stays small. */
 /** What people read for the parts of the editor, and for the layouts of a new page. */
@@ -220,7 +220,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       setNote('');
       if (checks !== null) await look(undefined, checks);
     } catch (e) {
-      setNote(message(e));
+      setNote(messageOf(e));
     }
   };
   const unpublish = async (plan?: string) => {
@@ -233,7 +233,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       setNote('');
       if (done) tell({ what: 'offline', subject: pageSubject(page), done: done.value });
     } catch (e) {
-      setNote(message(e));
+      setNote(messageOf(e));
     }
   };
   const backToLive = async () => {
@@ -243,7 +243,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       await pageBackToLive(h, page.id);
       setNote('');
     } catch (e) {
-      setNote(message(e));
+      setNote(messageOf(e));
     }
   };
   async function readdress(home: boolean) {
@@ -258,7 +258,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       if (!await (home ? m.makeHomePage(ref) : m.renamePage(ref))) return;
       await h.pullPage?.();
     } catch (e) {
-      setNote(message(e));
+      setNote(messageOf(e));
     }
   }
   // The second part has no room on a phone.
@@ -377,7 +377,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
               class="text-btn"
               disabled={!live || busy}
               aria-busy={unpublishing}
-              onClick={() => live!.leave(page!.id, 'unpublish', page!.siteId).then(go => go && void unpublish(go.plan), e => setNote(message(e)))}
+              onClick={() => live!.leave(page!.id, 'unpublish', page!.siteId).then(go => go && void unpublish(go.plan), e => setNote(messageOf(e)))}
             >
               {unpublishing ? t('pages.entry.unpublishing') : t('pages.entry.unpublish')}
             </button>

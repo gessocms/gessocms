@@ -1,3 +1,4 @@
+import { messageOf } from '../../api/request';
 import { useEffect, useState } from 'preact/hooks';
 import '../../nav';
 import { collectionUrl } from '../../collections/model';
@@ -127,7 +128,7 @@ export function ContentPanel() {
   const showErr = (e: unknown) => {
     const fe = errField(e);
     if (!fe) {
-      setErrors({ _: e instanceof Error && e.message ? e.message : t('panels.content.ContentPanel.couldnt_save') });
+      setErrors({ _: messageOf(e) });
       return;
     }
     if (fe.status === 403) setErrors({ _: t('panels.content.ContentPanel.you_cant_edit_this') });

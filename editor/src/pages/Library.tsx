@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import type { ComponentChildren } from 'preact';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -131,7 +132,7 @@ function CardMenu({ page, siteId, done, trashed }: { page: Card; siteId: string;
     try {
       if (await act()) then();
     } catch (cause) {
-      fail(cause instanceof TypeError ? t('pages.Library.couldnt_open_this_reload_and') : (cause as Error).message);
+      fail(cause instanceof TypeError ? t('pages.Library.couldnt_open_this_reload_and') : messageOf(cause));
       box.current!.open = true;
     }
   }

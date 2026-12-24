@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Dialog, Input, Table } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
@@ -118,7 +119,7 @@ export function Webhooks() {
     try {
       await action();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('pages.Webhooks.the_request_failed'));
+      setError(messageOf(cause));
     } finally {
       setBusy(false);
     }
@@ -131,7 +132,7 @@ export function Webhooks() {
   useEffect(() => {
     if (!open || !moving) return;
     const timer = setTimeout(() => {
-      listDeliveries(open).then(setLogs, (cause) => setError(cause instanceof Error ? cause.message : t('pages.Webhooks.the_request_failed')));
+      listDeliveries(open).then(setLogs, (cause) => setError(messageOf(cause)));
     }, 3000);
     return () => clearTimeout(timer);
   }, [open, logs, moving]);

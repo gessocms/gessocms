@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import { useEffect, useState } from 'preact/hooks';
 import { DEVICES, store, useDoc } from '../state';
 import { loadPages } from './lazyPages';
@@ -38,7 +39,7 @@ export function TopBar({ pageName }: { pageName: string }) {
           await globalThis.__gesso?.flushPersist();
           location.assign(location.pathname);
         } catch (e) {
-          alert(e instanceof Error ? e.message : e);
+          alert(messageOf(e));
         }
       }}>{t('shell.TopBar.gesso')}<i /></button>
       <span class="page-name">{pageName}</span>

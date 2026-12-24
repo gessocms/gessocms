@@ -82,7 +82,6 @@
   "FieldControl.row_was_removed_from": "Row {value} was removed from {name}.",
   "FieldControl.the_same_moment_on_the": "The same moment, on the clocks of {zone}.",
   "FieldControl.this_is_not_a_number": "This is not a number, so it was not saved.",
-  "FieldControl.this_is_not_json": "This is not JSON.",
   "FieldControl.time_zone_of": "Time zone of {name}",
   "FieldControl.to": "to {name}",
   "FieldControl.undo": "Undo",

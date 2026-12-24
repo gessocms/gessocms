@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { building } from '../pages/mode';
@@ -372,7 +373,7 @@ export function Canvas() {
         if (!section) return;
         void host().flushPersist().then(
           () => location.assign('?tab=' + section),
-          (e: unknown) => alert(e instanceof Error ? e.message : t('canvas.Canvas.couldnt_save_your_edits')),
+          (e: unknown) => alert(messageOf(e)),
         );
         return;
       }

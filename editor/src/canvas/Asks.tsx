@@ -1,8 +1,8 @@
+import { messageOf } from '../api/request';
 import type { VNode } from 'preact';
 import { uploadMedia, toPicked, type MediaItem } from '../media/api';
 import { isMediaKind } from '../media/formats';
 import { LinkPicker } from '../richtext/LinkPicker';
-import { t } from '../words';
 
 const named = (item: MediaItem) => ({ ...toPicked(item), name: item.name });
 
@@ -25,6 +25,6 @@ export async function answer(ask: { what?: unknown; file?: unknown; words?: unkn
       show(<MediaPicker kind={kind} onChoose={(item) => reply({ value: named(item) })} onClose={() => reply({})} />);
     } else reply({});
   } catch (cause) {
-    reply({ error: cause instanceof Error ? cause.message : t('canvas.Asks.the_upload_did_not_finish') });
+    reply({ error: messageOf(cause) });
   }
 }

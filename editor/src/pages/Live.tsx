@@ -107,7 +107,7 @@ export function Live() {
       setStatus(await rebuild());
       fix(true);
     } catch (cause) {
-      setStatus({ ...status!, state: 'failed', error: (cause as Error).message });
+      setStatus({ ...status!, state: 'failed', error: messageOf(cause) });
     } finally {
       wait(false);
     }
@@ -210,7 +210,7 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
       const on = !next || await withApproval('publish', change, headers => makeHome(next, headers));
       answer(on ? { plan: page.plan?.publishAt } : undefined);
     } catch (cause) {
-      fail((cause as Error).message);
+      fail(messageOf(cause));
       wait(false);
     }
   }

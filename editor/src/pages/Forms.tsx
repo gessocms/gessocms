@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { request } from '../api/request';
+import { messageOf, request } from '../api/request';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { mayLeave } from '../ui/unsaved';
@@ -47,7 +47,7 @@ function SiteForms({ siteId, writer }: { siteId: string; writer: boolean }) {
     try {
       await action();
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : t('pages.Forms.the_request_failed'));
+      if (!signal.aborted) setError(messageOf(cause));
     } finally {
       if (!signal.aborted) setBusy(false);
     }

@@ -1,3 +1,4 @@
+import { messageOf } from '../api/request';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
@@ -10,7 +11,6 @@ import { UploadList, useUploads } from './uploads';
 import './media.css';
 import { t } from '../words';
 
-const message = (error: unknown) => (error instanceof Error ? error.message : t('media.MediaPicker.something_went_wrong'));
 
 /** [filter, one, several] */
 const WORDS: Record<MediaKind | 'any', [string, string, string]> = {
@@ -239,7 +239,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       if (err instanceof MediaInUseError && !force) {
         setWarning(err.message);
       } else {
-        setError(message(err));
+        setError(messageOf(err));
       }
     } finally {
       setBusy(false);
@@ -278,7 +278,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
         ? t('media.MediaPicker.updated_across', { referencesUpdated: result.referencesUpdated, value: result.referencesUpdated === 1 ? t('media.MediaPicker.reference') : t('media.MediaPicker.references'), draftsUpdated: result.draftsUpdated, value2: result.draftsUpdated === 1 ? t('media.MediaPicker.draft') : t('media.MediaPicker.drafts') })
         : t('media.MediaPicker.no_saved_drafts_still_use'));
     } catch (err) {
-      setReplaceError(message(err));
+      setReplaceError(messageOf(err));
     } finally {
       if (!reloading) setReplacing(false);
     }
