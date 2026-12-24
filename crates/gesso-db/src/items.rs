@@ -6,7 +6,7 @@
 
 use crate::addresses::{self, InTheWay};
 use crate::collections::{self, list_fields_on};
-use crate::pending::Text;
+use crate::pending::{self, Text};
 use crate::revisions::{self, Author};
 use crate::stop::Watch;
 use crate::{
@@ -428,15 +428,22 @@ pub async fn create_in(conn: &mut SqliteConnection, mut item: Item) -> Result<It
     .execute(&mut *conn)
     .await?;
     let target = Target::item(&item.id);
-    crate::pending::made_by_in(conn, &target, item.created_by.as_deref()).await?;
+    let online = (item.status == ItemStatus::Published).then(|| match &item.live {
+        Some(live) => (live.published_at, live.first_published_at),
+        None => (item.updated_at, item.updated_at),
+    });
+    let made = item.created_by.iter().map(|user| pending::Who {
+        user_id: user.clone(),
+        edits: 1,
+        // What visitors have from the start was not written after it.
+        at: online.map_or(now, |(at, _)| at),
+        ..pending::Who::default()
+    });
+    pending::made_in(conn, &target, made.collect()).await?;
     if let Some(user) = &item.created_by {
         crate::approvals::note_editor(conn, &Target::item(&item.id), user).await?;
     }
-    if item.status == ItemStatus::Published {
-        let (at, first) = match &item.live {
-            Some(live) => (live.published_at, live.first_published_at),
-            None => (item.updated_at, item.updated_at),
-        };
+    if let Some((at, first)) = online {
         published::put_item_live(conn, &item, at, first).await?;
     }
     get_in(conn, &item.id).await?.ok_or(DbError::NotFound)

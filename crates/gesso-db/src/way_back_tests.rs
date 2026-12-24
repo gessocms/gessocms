@@ -15,7 +15,8 @@ use crate::Right;
 use crate::{appearances, begin_immediate, pages, sites, test_pool, DbError};
 use gesso_core::changes::{ChangeSource, Op, Patch};
 use gesso_core::content::{
-    new_id, FieldType, ItemStatus, Node, Page, Site, Target, ValidationError, VersionKind,
+    new_id, FieldType, Item, ItemStatus, LiveItem, Node, Page, Site, Target, ValidationError,
+    VersionKind,
 };
 use serde_json::{json, Map, Value};
 use sqlx::SqlitePool;
@@ -839,6 +840,38 @@ async fn a_person_is_named_for_a_draft_from_before_anybody_noted_places() {
 }
 
 /// Also of an item that nobody touched after it was made.
+/// An import, or an app that saves and publishes in one step: the text is
+/// online from the start, and with the date it had elsewhere.
+#[tokio::test]
+async fn whoever_made_an_item_that_was_online_at_once_is_no_news() {
+    let posts = posts(vec![field("title", FieldType::Text, json!({}))]).await;
+    let site = posts.collection.site_id.clone();
+    let desk = Desk::of(posts.pool.clone(), site).await;
+    let data = json!({ "title": "Soup" }).as_object().unwrap().clone();
+    let live = LiveItem {
+        slug: "soup".into(),
+        data: data.clone(),
+        published_at: 1_700_000_000_000,
+        first_published_at: 1_700_000_000_000,
+        ..LiveItem::default()
+    };
+    let item = Item {
+        id: new_id(),
+        collection_id: posts.collection.id.clone(),
+        slug: "soup".into(),
+        data,
+        status: ItemStatus::Published,
+        created_by: Some(ANA.into()),
+        live: Some(Box::new(live)),
+        ..Item::default()
+    };
+    let item = crate::items::create(&desk.pool, item).await.unwrap();
+    let target = Target::item(&item.id);
+    desk.save(&target, BO, vec![set(&item.id, "title", "Leek soup")])
+        .await;
+    assert_eq!(desk.authors(&target).await, [(BO.to_owned(), 1)]);
+}
+
 #[tokio::test]
 async fn whoever_made_an_item_is_named_after_the_upgrade() {
     let text = |key| field(key, FieldType::Text, json!({}));
