@@ -16,13 +16,13 @@ async fn of(starter: &str) -> (App, Person) {
     (app, owner)
 }
 
-/// `slug: what is made up` of every page. Promises are left out.
+/// `slug: made-up mail addresses` of every page.
 fn pages(start: &Value) -> Vec<String> {
     let pages = start["pages"].as_array().unwrap().iter();
     pages
         .map(|page| {
             let left = page["left"].as_array().unwrap().iter();
-            let left = left.filter(|left| left["what"] != "claim");
+            let left = left.filter(|left| left["what"] == "mail");
             let left: Vec<_> = left.map(|left| left["text"].as_str().unwrap()).collect();
             format!("{}: {}", page["slug"].as_str().unwrap(), left.join(", "))
         })
@@ -77,9 +77,10 @@ async fn own_facts_go_everywhere_and_come_back_as_one_change() {
 }
 
 /// Whoever types the telephone number, the hours and the address of a shop has
-/// a front page and a page to contact it, with a link to call and a map.
+/// them everywhere, with a link to call. What the example says about its flowers
+/// is still counted, and the map waits for a yes.
 #[tokio::test]
-async fn three_facts_make_a_local_business_ready() {
+async fn three_facts_go_everywhere_in_a_local_business() {
     let (app, owner) = of("local-business").await;
     let start = owner.get("/sites/s/start").await.expect(200).json();
     let what = |list: &Value| -> Vec<String> {
@@ -118,21 +119,36 @@ async fn three_facts_make_a_local_business_ready() {
         let pages = filled["pages"].as_array().unwrap();
         what(&pages.iter().find(|page| page["slug"] == slug).unwrap()["left"])
     };
-    assert_eq!(left(""), [""; 0]);
+    let count = |slug: &str, what: &str| left(slug).iter().filter(|one| *one == what).count();
+    assert_eq!((count("", "text"), count("", "picture")), (11, 4));
     assert_eq!(left("contact"), [""; 0]);
-    assert_eq!(left("prices"), ["price", "price", "price", "claim"]);
+    let of = ["price", "claim", "text", "picture"].map(|what| count("prices", what));
+    assert_eq!(of, [3, 1, 13, 3]);
 
     let now = text(&app, sql).await;
     for gone in ["0555", "Garden Street", "Tuesday to Saturday"] {
         assert!(!now.contains(gone), "{gone}");
     }
     assert_eq!(now.matches("tel:+351210000000").count(), 2);
-    let map = "https://maps.google.com/maps?q=Rua+do+Sol+7%2C+Porto&output=embed";
-    assert_eq!(now.matches(map).count(), 1);
+    // Nobody asked for a map from Google.
+    assert!(!now.contains("google"), "{now}");
 
     let undo = json!({ "id": filled["filled"]["id"] });
     owner.post("/sites/s/start/undo", undo).await.expect(200);
     assert_eq!(text(&app, sql).await, before);
+
+    assert_eq!(
+        (&start["map"], &filled["map"]),
+        (&json!(true), &json!(false))
+    );
+    let address =
+        json!({ "what": "address", "was": "12 Garden Street", "now": "Rua do Sol 7, Porto" });
+    let with_map = json!({ "facts": [address], "map": true });
+    let filled = owner.post("/sites/s/start/facts", with_map).await;
+    filled.expect(200);
+    let now = text(&app, sql).await;
+    let map = "https://maps.google.com/maps?q=Rua+do+Sol+7%2C+Porto&output=embed";
+    assert_eq!(now.matches(map).count(), 1);
 }
 
 /// What the check before publishing calls made up is what this list says.
@@ -147,6 +163,7 @@ async fn every_starter_says_what_is_made_up_on_its_pages() {
             let checks = checks.expect(200).json();
             let found = checks["findings"].as_array().unwrap().iter();
             let mut found: Vec<String> = found
+                .filter(|found| found["code"] == "sample_fact")
                 .filter_map(|found| found["samples"].as_array())
                 .flatten()
                 .map(|sample| sample["text"].as_str().unwrap().to_owned())
@@ -196,7 +213,7 @@ async fn what_stands_on_every_page_counts_for_every_page() {
     let everywhere = [
         ": hello@example.com",
         "about: hello@example.com",
-        "contact: hello@example.com",
+        "contact: hello@example.com, hello@example.com",
     ];
     assert_eq!(pages(&start), everywhere);
 

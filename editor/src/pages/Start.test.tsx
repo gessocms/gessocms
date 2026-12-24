@@ -4,7 +4,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../state';
 import { Start } from './Start';
-import { placeUrl, stillMadeUp, type Left, type StartState } from './startLogic';
+import { leftName, placeUrl, stillMadeUp, type Left, type StartState } from './startLogic';
 
 Element.prototype.scrollIntoView ??= () => {};
 vi.mock('./Thumbnail', () => ({ Thumbnail: () => null }));
@@ -16,6 +16,7 @@ const START: StartState = {
   online: false,
   facts: [{ what: 'phone', text: PHONE.text }],
   pages: [page('h', 'Home', '', PHONE), page('p', 'Prices', 'prices', left('price', '$8'), left('price', '$9')), page('a', 'About', 'about')],
+  map: true,
   more: false,
   exampleItems: 0,
   filled: null,
@@ -58,7 +59,7 @@ const ticked = () => [...host.querySelectorAll<HTMLInputElement>('[type=checkbox
 
 it('ticks no page with something made up, and says what it is', async () => {
   expect(ticked()).toEqual([false, false, true]);
-  expect(host.textContent).toContain('Still made up: 2 prices');
+  expect(host.textContent).toContain('Still from the example: 2 prices');
   expect(host.textContent).toContain('Visitors find nothing at the web address');
   // The fact that is typed will not be made up any more.
   await type('0912 345');
@@ -82,7 +83,7 @@ it('puts the facts in, and takes them back in one step', async () => {
   await type(' 0912 345 ');
   await click(button('Put them in'));
   await vi.waitFor(() => expect(host.textContent).toContain('stand in 2 places now'));
-  expect(asked[0]).toEqual(['POST /sites/s/start/facts', { facts: [{ what: 'phone', was: '0555 0100', now: '0912 345' }] }]);
+  expect(asked[0]).toEqual(['POST /sites/s/start/facts', { facts: [{ what: 'phone', was: '0555 0100', now: '0912 345' }], map: false }]);
   await click(button('Undo'));
   await vi.waitFor(() => expect(host.querySelector('form input')).not.toBeNull());
   expect(asked[1]).toEqual(['POST /sites/s/start/undo', { id: 'f' }]);
@@ -112,9 +113,30 @@ it('names the page that cannot go online, and the fact that was refused', async 
   expect(host.querySelector('form input')!.getAttribute('aria-invalid')).toBe('true');
 });
 
-it('leads to the place of a made-up text', () => {
+it('leads to every place that is still from the example', async () => {
+  const links = [...host.querySelectorAll<HTMLAnchorElement>('.start-pages details')[1].querySelectorAll('a')];
+  expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['$8', '?page=c&block=n'], ['$9', '?page=c&block=n']]);
+
   expect(placeUrl(PHONE)).toBe('?page=c&block=n');
-  expect(placeUrl({ ...PHONE, nodeId: null })).toBe('?page=c');
+  expect(placeUrl({ ...PHONE, nodeId: null })).toBe('?page=c&google=1');
   expect(placeUrl({ ...PHONE, pageId: null })).toBe('?tab=Navigation');
-  expect(stillMadeUp([PHONE, left('claim', 'a'), left('price', 'b'), left('price', 'c')])).toBe('the phone number, 1 promise, 2 prices');
+  expect(stillMadeUp([PHONE, left('claim', 'a'), left('price', 'b'), left('text', 'd'), left('price', 'c'), left('picture', 'e')])).toBe('the phone number, 2 prices, 2 texts, 1 picture');
+  expect(leftName(left('picture', 'A shop'))).toBe('Picture: A shop');
+});
+
+it('asks before visitors get a map from Google', async () => {
+  render(null, host);
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    asked.push([url, init?.body ? JSON.parse(init.body as string) : undefined]);
+    return Response.json({ ...START, facts: [{ what: 'address', text: '12 Garden Street' }] });
+  });
+  await act(() => render(<Start siteId="s" url={null} changed={changed} />, host));
+  await vi.waitFor(() => expect(host.querySelector('form input')).not.toBeNull());
+  expect(host.querySelector('.start-map')).toBeNull();
+  await type('3 Mill Lane');
+  const box = host.querySelector<HTMLInputElement>('.start-map input')!;
+  expect(box.checked).toBe(false);
+  await click(box);
+  await click(button('Put them in'));
+  expect(asked.at(-1)![1]).toMatchObject({ map: true });
 });

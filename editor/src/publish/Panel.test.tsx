@@ -150,7 +150,7 @@ it('keeps what asks for nothing in one closed line', async () => {
   const found = [finding('alt', 'warn', { known: true }), finding('description', 'note')];
   await show(checks(found));
   const passed = host.querySelector<HTMLDetailsElement>('.panel-passed')!;
-  expect([passed.open, passed.querySelector('summary')!.textContent]).toEqual([false, 'Everything is fine · 1 older problem on this page · 1 thing to know']);
+  expect([passed.open, passed.querySelector('summary')!.textContent]).toEqual([false, 'No new problems found · 1 older problem on this page · 1 thing to know']);
   expect(sorted({ findings: found }).look).toEqual([]);
 });
 
@@ -230,6 +230,16 @@ it.each(['sample_address', 'sample_fact'])('leaves a page with a %s of the start
   expect(goesAtOnce(checks([], [{ ...about, ready: true, findings: [] }], { atOnce: true }))).toBe(false);
 });
 
+it('leads to every text and picture that is still from the example', async () => {
+  const samples = [{ text: 'Flowers for you', what: 'text', at: 'title' }, { text: 'Ten roses', what: 'picture', at: 'image' }, { text: 'A flower shop', what: 'text' }];
+  await show(checks([finding('sample_fact', 'warn', { fields: ['title', 'image'], samples })]));
+  const list = [...host.querySelectorAll<HTMLElement>('.panel-samples li button')];
+  expect(list.map((one) => one.textContent)).toEqual(['Flowers for you', 'Picture: Ten roses', 'For Google: A flower shop']);
+  await click(list[1]);
+  expect(close).toHaveBeenCalled();
+  await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith(expect.objectContaining({ fields: ['image'] })));
+});
+
 it('does not publish with a draft that the server would refuse', async () => {
   await show(checks([], [{ ...ada, ready: false, findings: [finding('required', 'stop', { fields: ['title'] })] }]));
   expect(host.querySelector('.named-drafts li')!.textContent).toBe('About required.');
@@ -287,7 +297,7 @@ it('says what a page leads to while that stays offline', async () => {
   expect(rows()).toHaveLength(1);
   await click(host.querySelector<HTMLElement>('.named-drafts input')!);
   expect(rows()).toHaveLength(2);
-  expect(host.querySelector('.panel-passed')!.textContent).not.toContain('Everything is fine');
+  expect(host.querySelector('.panel-passed')!.textContent).not.toContain('No new problems found');
 });
 
 it('names whose text goes along, and what waits for a review', async () => {

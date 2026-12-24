@@ -863,6 +863,18 @@
     {
       "label": "YouTube or Vimeo",
       "means": "A film that plays from there."
+    },
+    {
+      "label": "What is your site for?",
+      "means": "Heading of the starters that a new site can begin with."
+    },
+    {
+      "label": "What does your business do?",
+      "means": "Heading of the trades that the starter for a shop has texts and pictures for."
+    },
+    {
+      "label": "Show what they are",
+      "means": "List every text and picture that is still from the example, with a link to each."
     }
   ],
   "retired": [
@@ -1040,7 +1052,6 @@
     "Choose",
     "Choose a file from the library",
     "Choose a new password",
-    "Choose a starting point",
     "Choose all",
     "Choose an order",
     "Choose another file",

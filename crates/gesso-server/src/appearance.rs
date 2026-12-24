@@ -266,6 +266,10 @@ impl StarterLook {
         self.document().valid()
     }
 
+    pub(crate) fn footer_text(&self) -> Option<&str> {
+        self.footer.as_ref().map(|footer| footer.text.as_str())
+    }
+
     /// Paths of the menu and the header button.
     #[cfg(test)]
     pub(crate) fn addresses(&self) -> Vec<&str> {

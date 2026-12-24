@@ -88,7 +88,7 @@ After that, edits wait in the draft until you choose **Publish** again. **Put th
 
 **⋯ → What changed** compares the draft with the site, field by field. **Back to what is live** drops the changes. There you can also ask for a review, or approve one, by the [same rules](@/editor.md#editorial-review) as for a page. Contributors see **Send for review** instead of **Publish**.
 
-The sample items of a starter are drafts. They go online when you publish them or a page that lists them, and Gesso names them first. A site whose first post is your own starts without them.
+The sample items of a starter are drafts. They go online when you publish them, or tick them while you publish a page that lists them. A site whose first post is your own starts without them.
 
 ### Publish later
 

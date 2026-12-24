@@ -92,16 +92,6 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     const thread = url.get('comment');
     if (thread && url.get('page') === page.id) void openComments(thread);
   }, [page?.id, dashboard]);
-  // A link to one place on the page, from a list of what is left to do.
-  useEffect(() => {
-    if (dashboard || !page) return;
-    const url = new URL(location.href);
-    const block = url.searchParams.get('block');
-    if (!block || url.searchParams.get('page') !== page.id) return;
-    url.searchParams.delete('block');
-    history.replaceState(history.state, '', url);
-    if (findNode(page.root, block)) h.store.select(block);
-  }, [page?.id, dashboard]);
   async function look(start?: 'day' | 'changes', known?: Checks) {
     if (!page) return;
     try {
@@ -131,14 +121,17 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     history.replaceState(history.state, '', url);
     void look();
   }, [page?.id, dashboard, writer]);
-  // The search leads to the block that has the words.
+  // The search, and the list of what is left to do, lead to the block that has
+  // the words, or to what search engines read.
   useEffect(() => {
     const url = new URL(location.href);
-    const block = url.searchParams.get('block');
-    if (dashboard || !page || !block || url.searchParams.get('page') !== page.id) return;
+    const block = url.searchParams.get('block'), google = url.searchParams.has('google');
+    if (dashboard || !page || !(block || google) || url.searchParams.get('page') !== page.id) return;
     url.searchParams.delete('block');
+    url.searchParams.delete('google');
     history.replaceState(history.state, '', url);
-    if (findNode(page.root, block)) h.store.select(block);
+    if (google) void openGoogle();
+    else if (findNode(page.root, block!)) h.store.select(block!);
   }, [page?.id, dashboard]);
   // A day that is planned is told on the clock of the site.
   const [, zoned] = useState(false);

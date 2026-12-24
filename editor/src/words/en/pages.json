@@ -128,7 +128,7 @@
   "Dashboard.blank": "Blank",
   "Dashboard.blog": "Blog",
   "Dashboard.changelog": "Changelog",
-  "Dashboard.choose_a_starting_point": "Choose a starting point",
+  "Dashboard.choose_a_starting_point": "What is your site for?",
   "Dashboard.couldnt_open_the_dashboard": "Couldn’t open the dashboard.",
   "Dashboard.create_site": "Create site",
   "Dashboard.create_your_first_site": "Create your first site",
@@ -139,6 +139,14 @@
   "Dashboard.gesso": "gesso",
   "Dashboard.import_your_content": "import your content",
   "Dashboard.journal": "Journal",
+  "Dashboard.kind": "What does your business do?",
+  "Dashboard.kind_flowers": "Flowers",
+  "Dashboard.kind_food": "Food and drink",
+  "Dashboard.kind_hair": "Hair and beauty",
+  "Dashboard.kind_hint": "Your pages begin with texts and pictures for it. You change them as you like.",
+  "Dashboard.kind_missing": "Choose what comes closest.",
+  "Dashboard.kind_other": "Something else",
+  "Dashboard.kind_repairs": "Repairs and trades",
   "Dashboard.local_business": "Local business",
   "Dashboard.metak_controlk": "Meta+K Control+K",
   "Dashboard.more_starters": "More starting points",
@@ -1348,10 +1356,6 @@
   "start.address": "Address",
   "start.busy": "Working…",
   "start.choose": "Choose at least one page.",
-  "start.claims": {
-    "one": "1 promise",
-    "other": "{count} promises"
-  },
   "start.dead": "Links on these pages lead to {list}, which visitors cannot open yet. Add it too, or change the links.",
   "start.done": "Your site is online",
   "start.done_hint": "Visitors can see it now.",
@@ -1368,23 +1372,28 @@
     "one": "Your details stand in one place now.",
     "other": "Your details stand in {count} places now."
   },
+  "start.footer": "Footer: {text}",
+  "start.google": "For Google: {text}",
   "start.hours": "Opening hours",
   "start.instead_of": "{name} instead of “{text}”",
   "start.later": "You can add the others later.",
   "start.later_one": "You can add {title} later.",
-  "start.links": {
-    "one": "1 web address",
-    "other": "{count} web addresses"
-  },
   "start.loading": "Loading what is left to do",
   "start.mail": "Mail address",
+  "start.map": "Show a map of this address on your site. Visitors then load it from Google.",
   "start.more": "Your site has more pages than these. Publish the others from Pages.",
   "start.no_home": "Visitors find nothing at the web address of your site until its home page is online.",
   "start.open_home": "Open the home page",
   "start.open_page": "Open the page",
-  "start.open_place": "Show the place",
   "start.pages": "The pages visitors will see",
+  "start.pages_hint": "A page that still has something of the example is not ticked. Change it there, or tick the page when it is right as it is.",
   "start.phone": "Phone",
+  "start.picture": "Picture: {text}",
+  "start.pictures": {
+    "one": "1 picture",
+    "other": "{count} pictures"
+  },
+  "start.places": "Show what they are",
   "start.prices": {
     "one": "1 price",
     "other": "{count} prices"
@@ -1393,11 +1402,11 @@
     "one": "Put 1 page online",
     "other": "Put {count} pages online"
   },
-  "start.ready": "No made-up details found",
-  "start.still": "Still made up: {list}",
+  "start.ready": "Nothing left from the example",
+  "start.still": "Still from the example: {list}",
   "start.texts": {
-    "one": "1 example text",
-    "other": "{count} example texts"
+    "one": "1 text",
+    "other": "{count} texts"
   },
   "start.the_address": "the address",
   "start.the_hours": "the opening hours",

@@ -24,6 +24,9 @@
     { "text": "Yes. Every week exports as a plain file that opens in any spreadsheet.", "what": "claim" },
     { "text": "A small team that got tired of its own planning tool. Write to us and one of us answers.", "what": "claim" }
   ],
+  "fits": [
+    "Good questions"
+  ],
   "pages": [
     {
       "slug": "",

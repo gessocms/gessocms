@@ -9,7 +9,7 @@ import { LoadError, useLoaded } from '../ui/loaded';
 import { announce } from '../ui/notice';
 import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
-import { factName, home, placeUrl, stillMadeUp, toFill, type Left, type Sample, type StartState } from './startLogic';
+import { factName, home, leftName, placeUrl, stillMadeUp, toFill, type Left, type Sample, type StartState } from './startLogic';
 import { Thumbnail } from './Thumbnail';
 import './start.css';
 import { t } from '../words';
@@ -43,6 +43,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const [blocked, block] = useState<{ id: string; message: string }>();
   const errors = useFieldErrors();
   const typed = toFill(start.facts, own);
+  const [map, showMap] = useState(false);
   const { done } = useUnsaved(typed.length > 0);
   /** What stays made up when the facts that are typed now are put in. */
   const left = (rows: Left[]) => rows.filter((row) => !typed.some((fact) => fact.was === row.text && fact.what === row.what));
@@ -52,7 +53,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const dead = missing.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(({ title, slug }) => title || slug);
 
   async function fill() {
-    const next = await request<StartState>(base + '/facts', { method: 'POST', body: { facts: typed.map(({ at: _, ...fact }) => fact) } });
+    const next = await request<StartState>(base + '/facts', { method: 'POST', body: { facts: typed.map(({ at: _, ...fact }) => fact), map } });
     write({});
     set(next);
     return next;
@@ -110,6 +111,9 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
                   </label>
                 ))}
               </div>
+              {start.map && typed.some((fact) => fact.what === 'address') && (
+                <label class="start-map"><input type="checkbox" checked={map} disabled={busy} onChange={(e) => showMap(e.currentTarget.checked)} /> {t('pages.start.map')}</label>
+              )}
               <Button type="submit" disabled={busy || !typed.length}>{t('pages.start.fill')}</Button>
             </>}
             {start.filled && (
@@ -121,10 +125,10 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
         )}
         <div class="start-step">
           <h3>{steps && <span aria-hidden="true">2</span>} {t('pages.start.pages')}</h3>
+          {start.pages.some((page) => left(page.left).length > 0) && <p>{t('pages.start.pages_hint')}</p>}
           <ul class="start-pages">
             {start.pages.map((page) => {
               const rest = left(page.left);
-              const place = placeUrl(rest[0] ?? page.left[0]);
               return (
                 <li key={page.id}>
                   <label>
@@ -135,7 +139,12 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
                       <small id={`start-${page.id}`}>{rest.length ? t('pages.start.still', { list: stillMadeUp(rest) }) : t('pages.start.ready')}</small>
                     </span>
                   </label>
-                  {rest.length > 0 && can('edit') && <a href={place} aria-label={`${t('pages.start.open_place')}: ${page.title}`}>{t('pages.start.open_place')}</a>}
+                  {rest.length > 0 && can('edit') && (
+                    <details>
+                      <summary aria-label={`${t('pages.start.places')}: ${page.title}`}>{t('pages.start.places')}</summary>
+                      <ul>{rest.map((one) => <li key={`${one.nodeId} ${one.what} ${one.text}`}><a href={placeUrl(one)}>{leftName(one)}</a></li>)}</ul>
+                    </details>
+                  )}
                 </li>
               );
             })}

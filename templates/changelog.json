@@ -13,6 +13,16 @@
     { "text": "example install", "what": "claim" },
     { "text": "example new my-project\ncd my-project\nexample run", "what": "claim" }
   ],
+  "fits": [
+    "What’s new in {site}",
+    "Every release, in plain words. New here? Begin with these few steps.",
+    "What changed in each release of {site}.",
+    "Install {site}, set it up, and find help.",
+    "Install",
+    "Start a project",
+    "Get help",
+    "Release notes, newest first."
+  ],
   "collections": [
     {
       "name": "Releases",

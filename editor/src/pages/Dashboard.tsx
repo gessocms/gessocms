@@ -30,6 +30,16 @@ const place = ({ id }: { id: string }) => FIRST.indexOf(id);
 const first = starters.filter((s) => place(s) >= 0).sort((a, b) => place(a) - place(b));
 const more = starters.filter((s) => place(s) < 0);
 
+/** The first one, in the words of one's own trade. Nobody begins with those of another trade by accident. */
+const SHOP = 'local-business', ANY = SHOP + '-other';
+export const kinds = [
+  { id: SHOP, name: t('pages.Dashboard.kind_flowers') },
+  { id: SHOP + '-hair', name: t('pages.Dashboard.kind_hair') },
+  { id: SHOP + '-food', name: t('pages.Dashboard.kind_food') },
+  { id: SHOP + '-repairs', name: t('pages.Dashboard.kind_repairs') },
+  { id: ANY, name: t('pages.Dashboard.kind_other') },
+];
+
 /** The home page of a starter with the name typed so far. It is only a picture: the card says what it is. */
 function Sample({ id, name }: { id: string; name: string }) {
   return (
@@ -60,6 +70,8 @@ function FirstSite() {
     return () => clearTimeout(timer);
   }, [name]);
   const [selected, select] = useState(first[0].id);
+  const [trade, setTrade] = useState('');
+  const kindOf = (id: string) => (id === SHOP ? trade || ANY : id);
   const [all, showAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();
@@ -69,10 +81,11 @@ function FirstSite() {
     if (busy) return;
     const invalid = titleError(name);
     if (invalid) return errors.fail(fieldProblem('title', invalid.replace(t('pages.Dashboard.title'), t('pages.Dashboard.site_name'))));
+    if (!moving && selected === SHOP && !trade) return errors.fail(fieldProblem('kind', t('pages.Dashboard.kind_missing')));
     setBusy(true);
     errors.clear();
     try {
-      await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected, undefined, HERE);
+      await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : kindOf(selected), undefined, HERE);
       unsaved.done();
       location.assign(tabUrl(moving ? 'Import' : 'Overview'));
     } catch (err) {
@@ -101,7 +114,7 @@ function FirstSite() {
           {[...first, ...(all ? more : [])].map(s => (
             <label key={s.id} class={'starter ' + s.id}>
               <input type="radio" name="starter" checked={selected === s.id} onChange={() => select(s.id)} />
-              <Sample id={s.id} name={shown} />
+              <Sample id={kindOf(s.id)} name={shown} />
               <strong>{s.name}</strong>
               <small>{s.detail}</small>
             </label>
@@ -109,6 +122,18 @@ function FirstSite() {
         </div>
         {!all && more.length > 0 && <button type="button" class="link" onClick={() => showAll(true)}>{t('pages.Dashboard.more_starters')}</button>}
       </fieldset>
+      {selected === SHOP && (
+        <fieldset disabled={busy}>
+          <legend>{t('pages.Dashboard.kind')}</legend>
+          <p id="kind-hint">{t('pages.Dashboard.kind_hint')}</p>
+          <div class="kinds">
+            {kinds.map(({ id, name }, at) => (
+              <label key={id}><input type="radio" name="kind" checked={trade === id} onChange={() => { setTrade(id); errors.clear(); }} {...(at ? {} : errors.at('kind', 'kind-hint'))} /> {name}</label>
+            ))}
+          </div>
+          {errors.note('kind')}
+        </fieldset>
+      )}
       {errors.rest()}
       <footer>
         <span>{t('pages.Dashboard.nobody_sees_it_yet')}</span>

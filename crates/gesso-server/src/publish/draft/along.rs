@@ -548,6 +548,10 @@ pub(super) fn written(
     let texts = marks.words.iter().map(|(_, text)| text.as_str());
     out.extend(sample_note(samples(texts)).map(|found| found.nodes(nodes)));
     let words = marks.words.iter().map(|(id, text)| (&**id, &**text));
+    // What search engines read has no block.
+    let told = seo.iter().filter(|(key, _)| *key != "import");
+    let told = told.filter_map(|(_, value)| Some(("", value.as_str()?)));
+    let words = words.chain(told);
     let (found, nodes) = samples::find(words);
     out.extend(found.map(|found| found.nodes(nodes)));
 }

@@ -55,10 +55,12 @@ pub enum Fact {
     Price,
     /// A promise, a number or a name that only the owner can vouch for.
     Claim,
-    /// An instruction in place of the text.
+    /// An instruction in place of the text, or what an example says about itself.
     Text,
     /// The address of a website that does not exist.
     Link,
+    /// A picture that came with a starter. The text is its description.
+    Picture,
 }
 
 impl Fact {

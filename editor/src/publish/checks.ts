@@ -18,6 +18,8 @@ export interface Finding {
   known?: boolean;
   /** Ids of drafts. It is settled once one of them goes out too. */
   drafts?: string[];
+  /** What is still as it came with an example, each with its block or field. */
+  samples?: { text: string; what: string; at?: string }[];
 }
 
 /** A draft that can go out in the same step. */

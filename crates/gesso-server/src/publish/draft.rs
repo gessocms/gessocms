@@ -313,9 +313,9 @@ struct Finding {
     /// Ids of drafts. It is settled once one of them goes out too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     drafts: Vec<String>,
-    /// The made-up texts it is about, as they came.
+    /// The texts and pictures of an example it is about, each with its place.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    samples: Vec<&'static gesso_core::sections::Sample>,
+    samples: Vec<samples::Left>,
     /// Visitors see the same now, at the same place.
     known: bool,
 }
@@ -424,7 +424,7 @@ pub(super) async fn checks(
         let named = named_drafts(&state, &live).await?;
         let live = examine(&state, live, named, number).await?.findings;
         for f in findings.iter_mut().filter(|f| asks(f)) {
-            f.known = f.is_in(&live);
+            f.known |= f.is_in(&live);
         }
     }
     findings.sort_by_key(|f| (f.level, f.known));
@@ -483,7 +483,7 @@ async fn examine(
     }
     let own = draft.path.as_deref();
     let paths = Paths::load(state, &draft.facts.site, &draft.rows, own).await?;
-    let (path, facts, rows, found, hidden) = blocking(move || {
+    let (path, facts, rows, found, hidden, frame) = blocking(move || {
         let mut found = Vec::new();
         let mut hidden = Hidden::default();
         template(&draft, &mut found);
@@ -511,12 +511,20 @@ async fn examine(
             Doc::Item { .. } => true,
             Doc::Page(page) => page.has_address(),
         };
+        let footer = draft.site.render.shell.footer.as_ref();
+        let frame = samples::around(footer.filter(|_| own).map(|footer| footer.text.as_str()));
         let path = draft.path.filter(|_| own);
-        Ok((path, draft.facts, draft.rows, found, hidden))
+        Ok((path, draft.facts, draft.rows, found, hidden, frame))
     })
     .await
     .map_err(broken)?;
     findings.extend(found);
+    // Visitors of the other pages see it already.
+    let first = !rows.iter().any(|row| row.row.id != facts.target.id);
+    findings.extend(frame.map(|mut found| {
+        found.known = !first;
+        found
+    }));
     Ok(Examined {
         path,
         facts,

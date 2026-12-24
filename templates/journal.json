@@ -13,6 +13,10 @@
     { "text": "{site} is a place for pieces that needed more than an afternoon. There is no schedule. Something appears when it is finished, and stays where it is.", "what": "claim" },
     { "text": "It is written at a kitchen table, mostly before breakfast. Everything here has been read aloud at least once, and shortened afterwards.", "what": "claim" }
   ],
+  "fits": [
+    "Write back",
+    "Who writes {site}, and how to reply."
+  ],
   "collections": [
     {
       "name": "Posts",

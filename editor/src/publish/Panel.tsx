@@ -279,6 +279,10 @@ function Findings({ title, rows, tone, mend, leave, mended }: {
 function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mending; leave: () => void; mended?: () => void }) {
   const picture = mended && mend.picture?.(finding);
   if (picture) return <Describe {...picture} mended={mended} />;
+  if (finding.samples) return <Samples finding={finding} mend={mend} after={(work) => { leave(); requestAnimationFrame(work); }} />;
+  if (finding.code === 'sample_frame') {
+    return can('publish') ? <a href="?tab=Navigation">{t('publish.problems.footer')}</a> : null;
+  }
   if (finding.code === 'site_links') {
     return can('publish') ? <a href="?tab=Navigation">{t('publish.problems.menu')}</a> : null;
   }
@@ -291,6 +295,21 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
     return <Button variant="ghost" onClick={after(mend.google)}>{t('publish.problems.google')}</Button>;
   }
   return mend.has(finding) ? <Button variant="ghost" onClick={after(() => mend.reveal(finding))}>{t('publish.problems.go')}</Button> : null;
+}
+
+/** Everything that is still from the example, with the way to each. */
+function Samples({ finding, mend, after }: { finding: Finding; mend: Mending; after: (work: () => void) => void }) {
+  return (
+    <details class="panel-samples">
+      <summary>{t('publish.problems.example')}</summary>
+      <ul>{finding.samples!.map(({ text, what, at }) => {
+        const one = { ...finding, nodes: at ? [at] : [], fields: at ? [at] : [] };
+        const go = at ? mend.has(one) && (() => mend.reveal(one)) : mend.google;
+        const name = what === 'picture' ? t('publish.problems.examplePicture', { text }) : at ? text : t('publish.problems.exampleGoogle', { text });
+        return <li key={`${at} ${text}`}>{go ? <Button variant="ghost" onClick={() => after(go)}>{name}</Button> : name}</li>;
+      })}</ul>
+    </details>
+  );
 }
 
 /** Says what a picture shows, right where it is missing. */

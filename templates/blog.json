@@ -15,6 +15,16 @@
     { "text": "hello@example.com", "what": "mail" },
     { "text": "We are not professionals. We repair our own things, make mistakes, and write down what worked so that you can skip the mistakes.", "what": "claim" }
   ],
+  "fits": [
+    "Latest posts",
+    "Browse by tag",
+    "All posts",
+    "Newest first.",
+    "Who writes here",
+    "Write to us",
+    "All posts on {site}, newest first.",
+    "Who writes {site}, and how to reach them."
+  ],
   "collections": [
     {
       "name": "Authors",

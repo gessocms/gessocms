@@ -35,6 +35,10 @@
 .sample iframe.ready { opacity: 1; }
 .dashboard footer { position: sticky; bottom: 0; z-index: 1; margin-inline: -16px; padding: 14px 16px; border-top: 1px solid var(--line); background: var(--paper); color: var(--muted); font-size: var(--text-body); }
 .dashboard fieldset > .link { margin-top: 18px; }
+.kinds { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.kinds label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 12px; border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; }
+.kinds label:has(:checked) { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.kinds input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
 .dashboard footer button {
   background: var(--ink); color: var(--on-ink); cursor: pointer; border: none; border-radius: 9px; padding: 10px 16px; white-space: nowrap;
 }
