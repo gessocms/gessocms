@@ -1,4 +1,4 @@
-.site-form{max-width:36rem;font-size:1.0625rem;line-height:1.5}
+:where(.site-form){max-width:36rem;font-size:1.0625rem;line-height:1.5}
 .site-form h1{margin:0 0 28px;font-size:clamp(1.75rem,5vw,2.75rem);line-height:1.15;overflow-wrap:anywhere}
 .site-form p{margin:0 0 20px}
 .site-form form>div{margin-bottom:22px}

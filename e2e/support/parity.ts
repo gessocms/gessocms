@@ -7,9 +7,11 @@ import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { payload, pdf, send, wav, webm } from './samples.ts';
 
-/** Starters that come with the app, and a page that uses every block inside a themed site. */
-export const SITES = ['blank', 'blog', 'changelog', 'journal', 'north-studio', 'portfolio', 'product-launch', 'every block'] as const;
+/** Starters that come with the app, a page that uses every block inside a themed site, and one with every ready-made section. */
+export const SITES = ['blank', 'blog', 'changelog', 'journal', 'local-business', 'north-studio', 'portfolio', 'product-launch', 'every block', 'every section'] as const;
 const WIDTHS = [390, 768, 1280];
+/** Widths at which nothing may scroll sideways either. */
+const EDGES = [320, 1440];
 const WEBFONT = 'https://fonts.googleapis.com/css2?family=Parity';
 
 /** What a visitor sees of one element: its place, colours and type. */
@@ -97,8 +99,8 @@ function differences(published: Drawn[], canvas: Drawn[]): string[] {
 type Json = Record<string, unknown>;
 type Block = { id: string; kind: string; props: Json; style: Record<string, string>; binding?: Json; children: Block[] };
 
-/** Addresses in the media library. */
-type Files = Record<'image' | 'film' | 'sound' | 'paper', string>;
+/** Addresses in the media library, and the id of a form. */
+type Files = Record<'image' | 'film' | 'sound' | 'paper' | 'form', string>;
 
 /** Rich text with each kind of block, saved the way the writing editor writes it. */
 const article = ({ image, film, sound, paper }: Files) =>
@@ -137,7 +139,7 @@ const PART = {
 
 /** A page that uses every block and most ways of styling one. */
 function everything(files: Files, shared?: Shared): Block {
-  const { image } = files;
+  const { image, film, form } = files;
   let n = 0;
   const block = (kind: string, props: Json, style: Record<string, string> = {}, children: Block[] = [], binding?: Json): Block => ({
     id: String(++n).padStart(26, '0'),
@@ -148,6 +150,24 @@ function everything(files: Files, shared?: Shared): Block {
     children,
   });
   const posts = (field?: string, more: Json = {}) => ({ collection: 'posts', ...(field ? { field } : {}), ...more });
+  const inBlocks = () => [
+    block('columns', { repeats: 'day' }, { display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', 'mobile:grid-template-columns': 'minmax(0, 1fr)', gap: '24px' }, [
+      block('container', {}, {}, [block('icon', { icon: 'clock' }, { 'font-size': '32px' }), block('text', { text: 'Every day, 9:00 to 18:00' })]),
+      block('gallery', {}, { display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', gap: '8px' }, [1, 2, 3].map(() => block('image', { src: image, alt: 'A photo' }, { width: '100%', 'aspect-ratio': '1 / 1', 'object-fit': 'cover' }))),
+    ]),
+    block('button-group', {}, { display: 'flex', 'flex-wrap': 'wrap', gap: '12px' }, [block('button', { label: 'Call', href: '/x', look: 'main' }), block('button', { label: 'Write', href: '/x', look: 'second' })]),
+    block('divider', {}),
+    block('divider', {}, { margin: '40px 0', 'border-top': '3px solid #cc8844' }),
+    block('accordion', { text: 'Closed until somebody asks' }, {}, [block('text', { text: 'Here is the answer.' })]),
+    block('accordion', { text: 'Open from the start', open: true, look: 'subheading' }, { 'border-color': '#cc8844' }, [block('text', { text: 'You see me at once.' }), block('button', { label: 'More', href: '/x' })]),
+    block('video', { src: film, text: 'The tour' }, { 'max-width': '480px', 'border-radius': '12px' }),
+    block('form', { form }, { 'max-width': '480px' }),
+    block('social-links', {}, { display: 'flex', gap: '16px' }, ['instagram', 'facebook'].map((icon) => block('icon', { icon, href: `https://www.${icon}.com/gesso` }))),
+    block('logo', {}, { 'font-weight': '700' }),
+    block('logo', { src: image }, { height: '40px' }),
+    block('menu', {}, { gap: '20px' }),
+    block('menu', { stacked: true }),
+  ];
   const row = { display: 'flex', gap: '24px', 'tablet:flex-wrap': 'wrap', 'mobile:flex-wrap': 'nowrap', 'mobile:flex-direction': 'column' };
   return block('section', { padding: 24 }, { 'font-family': 'Georgia, serif', color: '#20304a', 'background-color': '#fdfaf3' }, [
     // Browser defaults: nothing here has a style of its own.
@@ -182,6 +202,7 @@ function everything(files: Files, shared?: Shared): Block {
     ...['title', 'heading', 'subheading', 'lead', 'body', 'small'].map((look) => block('text', { text: `As ${look}`, look }, { margin: 'var(--site-space-s) 0' })),
     ...['main', 'second', 'quiet'].map((look) => block('button', { label: `As ${look}`, href: '/x', look }, { 'mobile:padding': 'var(--site-space-l)', 'hover:color': '#111111' })),
     ...(shared ? [block('part', { part: shared.id }), block('part', { part: shared.id, own: shared.own })] : []),
+    ...inBlocks(),
     block('embed', { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', text: 'A video' }, { 'max-width': '560px', margin: '24px 0' }),
     block('collection-list', {}, { ...row, 'flex-wrap': 'wrap' }, [
       block('container', {}, { flex: '1', 'min-width': '180px' }, [
@@ -278,8 +299,15 @@ export function upload(page: Page): Promise<{ id: string; src: string }> {
 }
 
 async function filesOf(page: Page, image: string): Promise<Files> {
+  const { sites } = await call<{ sites: { id: string }[] }>(page, 'GET', '/api/editor/sites');
+  const field = (label: string, kind: string, more: Json = {}) => ({ label, kind, required: true, ...more });
+  const form = await call<{ id: string }>(page, 'POST', `/api/editor/sites/${sites[0].id}/forms`, {
+    title: 'Order',
+    fields: [field('Your name', 'text'), field('Mail', 'email'), field('Size', 'select', { options: ['Small', 'Large'] }), field('Wishes', 'textarea', { required: false })],
+  });
   const put = async (name: string, type: string, data: string | Buffer) => (await send(page, payload(name, type, data))).src;
   return {
+    form: form.id,
     image,
     film: await put('Tour.webm', 'video/webm', await webm(page)),
     sound: await put('Bell.wav', 'audio/wav', wav()),
@@ -290,11 +318,16 @@ async function filesOf(page: Page, image: string): Promise<Files> {
 /** First-run setup, then a site made from a starter. */
 async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void> {
   const every = name === 'every block';
+  const sections = name === 'every section';
   await call(page, 'POST', '/api/auth/setup', { name: 'Parity', email: 'owner@gesso.test', password: 'e2e-owner-password' });
-  const home = await call<{ id: string }>(page, 'POST', '/api/editor/pages', { title: 'Home', slug: '', starter: every ? 'journal' : name });
-  if (!every && name !== 'journal') return;
+  const home = await call<{ id: string }>(page, 'POST', '/api/editor/pages', { title: 'Home', slug: '', starter: every || sections ? 'journal' : name });
   const { sites } = await call<{ sites: { id: string }[] }>(page, 'GET', '/api/editor/sites');
   const site = `/api/editor/sites/${sites[0].id}`;
+  if (name === 'local-business') {
+    const { pages } = await call<{ pages: { id: string }[] }>(page, 'GET', '/api/editor/pages');
+    for (const { id } of pages) await fillIn(page, site, id);
+  }
+  if (!every && !sections && name !== 'journal') return;
   const { collections } = await call<{ collections: { id: string; slug: string }[] }>(page, 'GET', `${site}/collections`);
   const posts = `/api/editor/collections/${collections.find((c) => c.slug === 'posts')!.id}`;
   const { fields } = await call<{ fields: { key: string }[] }>(page, 'GET', posts);
@@ -309,6 +342,7 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
     const more = photo ? { url: `/posts/${post.slug}`, ...(post.slug === 'alpha' ? { cover: photo.id } : {}) } : {};
     await call(page, 'POST', `${posts}/items`, { ...post, data: { ...post.data, ...more } });
   }
+  if (sections) await addSections(page, site, home.id);
   if (!photo) return;
   const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${home.id}`);
   const part = await call<{ id: string; root: Block }>(page, 'POST', `${site}/parts`, { name: 'Call', node: PART });
@@ -325,6 +359,36 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   const look = await call(page, 'GET', `${site}/appearance`);
   await call(page, 'PUT', `${site}/appearance`, { ...look, ...SITE_CHROME });
   await addGuide(page, site);
+}
+
+/** Every ready-made section below each other, as they come out of the list. */
+async function addSections(page: Page, site: string, home: string): Promise<void> {
+  const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${home}`);
+  await call(page, 'POST', `${site}/forms`, { title: 'Contact', fields: [{ label: 'Message', kind: 'textarea', required: true }] });
+  const all = await call(page, 'GET', '/api/editor/sections');
+  const { texts } = await call<{ texts: Record<string, Json> }>(page, 'GET', `${site}/sections`);
+  await call(page, 'POST', `${site}/pages/${home}/changes`, {
+    keep: true,
+    patch: [
+      ...root.children.map(({ id }) => ({ op: 'remove', id })),
+      ...Object.keys(all).map((section, index) => ({ op: 'insert_section', parent: root.id, index, section, texts: texts[section] ?? {} })),
+    ],
+  });
+  await fillIn(page, site, home);
+}
+
+/** Put a picture and a map where a page has none yet. The canvas shows such a place, and visitors do not see it. */
+async function fillIn(page: Page, site: string, id: string): Promise<void> {
+  const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${id}`);
+  const { src } = await upload(page);
+  const patch: Json[] = [];
+  const look = (node: Block) => {
+    if (node.kind === 'image' && !node.binding && !node.props.src) patch.push({ op: 'set', id: node.id, prop: 'src', value: src });
+    if (node.kind === 'embed' && !node.props.href) patch.push({ op: 'set', id: node.id, prop: 'href', value: 'https://maps.google.com/maps?q=12+Garden+Street&output=embed' });
+    node.children.forEach(look);
+  };
+  look(root);
+  if (patch.length) await call(page, 'POST', `${site}/pages/${id}/changes`, { keep: true, patch });
 }
 
 /** What plugins write into pages, and two pages long enough for all of it. */
@@ -483,6 +547,11 @@ async function compareOpen({ editor, visitor }: Site, path: string, found: Found
     problems.push(...differences(published, await drawn(canvas, '#page')).map((line) => `${at}: ${line}`));
     const wide = await visitor.evaluate(() => document.documentElement.scrollWidth);
     if (wide > width) problems.push(`${at}: the published page is ${wide}px wide`);
+  }
+  for (const width of EDGES) {
+    await visitor.setViewportSize({ width, height: 900 });
+    const wide = await visitor.evaluate(() => document.documentElement.scrollWidth);
+    if (wide > width) problems.push(`${path} at ${width}px: the published page is ${wide}px wide`);
   }
 }
 

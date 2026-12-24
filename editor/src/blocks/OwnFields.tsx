@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import type { MediaItem } from '../media/api';
 import { loadMediaPicker } from '../media/load';
+import { embedOf } from '../canvas/embed';
 import { hrefError } from '../panels/design/content';
 import { host } from '../panels/design/host';
 import { can } from '../state/role';
@@ -12,7 +13,7 @@ import './blocks.css';
 import { t } from '../words';
 
 /** The blocks with settings of their own. The others share the fields of ContentFields. */
-export type OwnNode = Extract<Node, { kind: 'icon' | 'video' | 'accordion' | 'form' | 'logo' | 'menu' }>;
+export type OwnNode = Extract<Node, { kind: 'icon' | 'video' | 'accordion' | 'form' | 'logo' | 'menu' | 'embed' }>;
 
 type Picker = typeof import('../media/MediaPicker').MediaPicker;
 type FormRow = { id: string; title: string; active: boolean };
@@ -117,6 +118,49 @@ function Icon({ node }: { node: Extract<OwnNode, { kind: 'icon' }> }) {
   );
 }
 
+/** The place that a map shows, or null when `href` is no map of a place. */
+export function placeOf(href: string): string | null {
+  if (!href) return '';
+  const url = URL.parse(href);
+  return url?.hostname === 'maps.google.com' ? url.searchParams.get('q') : null;
+}
+
+/** The address of a map. `words` is a place, or a link that somebody copied from Google Maps. */
+export function mapOf(words: string): string {
+  const url = /^https:\/\/(www\.|maps\.)*google\./.test(words) ? URL.parse(words) : null;
+  const inPath = /\/maps\/(?:place|search)\/([^/@]+)/.exec(url?.pathname ?? '')?.[1];
+  let place = url?.searchParams.get('q') ?? url?.searchParams.get('query') ?? inPath?.replace(/\+/g, ' ') ?? words;
+  if (inPath && place !== words) place = decodeURIComponent(place);
+  return `https://maps.google.com/maps?${new URLSearchParams({ q: place.trim(), output: 'embed' })}`;
+}
+
+function Place({ node }: { node: Extract<OwnNode, { kind: 'embed' }> }) {
+  const place = placeOf(node.props.href ?? '');
+  const [typed, type] = useState(place ?? '');
+  useEffect(() => type(place ?? ''), [node.id, place]);
+  const id = useId();
+  if (place === null) return null;
+  const wrong = !!typed.trim() && !embedOf(mapOf(typed));
+  return (
+    <details class="d-sec" open>
+      <summary>{t('blocks.OwnFields.map')}</summary>
+      <label class="d-row">
+        <span>{t('blocks.OwnFields.place')}</span>
+        <input class="g-input" data-doc-input maxLength={2048} value={typed} aria-invalid={wrong || undefined} aria-describedby={id}
+          onInput={(e) => type(e.currentTarget.value)}
+          onChange={(e) => {
+            const value = e.currentTarget.value.trim();
+            if (!value) set(node.id, 'href', undefined);
+            else if (embedOf(mapOf(value))) set(node.id, 'href', mapOf(value));
+          }} />
+      </label>
+      <p class={wrong ? 'd-hint' : 'd-note'} role={wrong ? 'alert' : undefined} id={id}>
+        {wrong ? t('blocks.OwnFields.write_only_the_street_and') : t('blocks.OwnFields.street_and_town_as_you')}
+      </p>
+    </details>
+  );
+}
+
 function Form({ node }: { node: Extract<OwnNode, { kind: 'form' }> }) {
   const site = host().useDoc((s) => s.page?.siteId) ?? '';
   const forms = useLoaded((signal) => request<{ forms: FormRow[] }>(`/sites/${encodeURIComponent(site)}/forms`, { signal }).then((r) => r.forms), [site]);
@@ -146,6 +190,7 @@ function Form({ node }: { node: Extract<OwnNode, { kind: 'form' }> }) {
 
 /** What somebody can say about such a block. Loaded on demand as `assets/ownFields.js`. */
 export function OwnFields({ node, canEdit }: { node: OwnNode; canEdit: boolean }) {
+  if (node.kind === 'embed') return <fieldset class="own-fields" disabled={!canEdit}><Place key={node.id} node={node} /></fieldset>;
   return (
     <details class="d-sec" open>
       <summary>{t('blocks.OwnFields.content')}</summary>

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { findNode, type Node } from '../state';
 import { createStore } from '../state/edits';
+import { embedOf } from '../canvas/embed';
+import { mapOf, placeOf } from './OwnFields';
 import { ContentFields } from '../panels/design/ContentFields';
 
 const s = createStore();
@@ -111,4 +113,38 @@ it('takes the picture of a video away again', async () => {
   await vi.waitFor(() => expect(button('Remove picture before it plays')).toBeTruthy());
   await act(() => button('Remove picture before it plays').click());
   expect(node().props).toEqual({ src: '/media/a.mp4' });
+});
+
+it('shows a place on a map from its address', async () => {
+  await show('embed', {});
+  await vi.waitFor(() => expect(field('Place')).toBeTruthy());
+  const place = async (value: string) => {
+    await act(() => {
+      const input = field('Place');
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await draw();
+  };
+  await place('Gartenstraße 12, Köln');
+  const { href } = node().props as { href: string };
+  expect(embedOf(href)?.provider).toBe('maps');
+  expect(field('Place').value).toBe('Gartenstraße 12, Köln');
+  await place('<b>');
+  expect(node().props).toEqual({ href });
+  expect(box.querySelector('[role=alert]')).not.toBeNull();
+  await place('');
+  expect(node().props).toEqual({});
+});
+
+it('reads the place from a link of Google Maps', () => {
+  for (const link of [
+    'https://www.google.com/maps/place/12+Garden+Street/@50.1,8.6,17z/data=!3m1',
+    'https://www.google.de/maps/search/12%20Garden%20Street',
+    'https://www.google.com/maps/search/?api=1&query=12+Garden+Street',
+    'https://maps.google.com/?q=12+Garden+Street',
+  ]) expect(placeOf(mapOf(link)), link).toBe('12 Garden Street');
+  // A film has no place.
+  expect(placeOf('https://vimeo.com/1')).toBeNull();
 });

@@ -324,7 +324,7 @@ async fn a_ready_made_section_is_built_by_the_server() {
     assert!(page.contains("Bread, every morning") && page.contains("href=\"/order\""));
     // The look comes from the theme by name, and the page has the names it uses.
     assert!(
-        page.contains("class=\"t-title\"") && page.contains("--site-space-section:"),
+        page.contains("class=\"t-title ") && page.contains("--site-space-section:"),
         "{page}"
     );
     let wrong = json!({ "op": "insert_section", "parent": home, "index": 0, "section": "nothing" });
