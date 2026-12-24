@@ -158,7 +158,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
   # The ready-made sections, which edit.js and quick.js had before.
   # Carries the registry with all 22 kinds of blocks, to give a new section words of the site and the room of the theme (0.7 KB).
-  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-13312}"
+  # Finds the column of a section that a new block belongs in (0.2 KB).
+  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-13568}"
   ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-8192}"
   # Every icon that can be chosen comes with it (10 KB).
   ["${DIST}/assets/iconPicker.js"]="${ICON_PICKER_BUDGET_BYTES:-12288}"
