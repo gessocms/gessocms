@@ -70,13 +70,15 @@ impl StillIn {
     }
 }
 
+type Asking = Pin<Box<dyn Future<Output = Result<(), ApiError>> + Send>>;
+
 struct Watched {
     body: Body,
     pool: SqlitePool,
     user: Arc<SessionUser>,
     refused: Refused,
     asked: Instant,
-    asking: Option<Pin<Box<dyn Future<Output = Result<(), ApiError>> + Send>>>,
+    asking: Option<Asking>,
     /// What came last, until the answer is there.
     held: Option<Frame<Bytes>>,
     over: bool,
