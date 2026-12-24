@@ -349,12 +349,12 @@ impl Media {
     }
 }
 
-/// What a picture takes at most while it is decoded and written in all sizes, in
-/// bytes for each of its pixels and once more for each byte of its file. What is
+/// What a picture takes while it is decoded and written in all sizes, in bytes
+/// for each of its pixels and once more for each byte of its file. What is
 /// written is about as long as the file and held several times. Measured on the
-/// whole server: 12 bytes for each pixel of a JPEG, 16 to 25 of a photo or a
-/// cut-out saved as PNG, and 33 to 40 of noise.
-const PER_PIXEL: u64 = 13;
+/// whole server: 12 bytes for each pixel of a JPEG, 15 to 25 of a photo or a
+/// cut-out saved as PNG, and 33 to 40 of noise, which is about all of it.
+const PER_PIXEL: u64 = 14;
 const PER_FILE_BYTE: u64 = 6;
 
 /// Memory-budget permits (MiB) that a picture of so many pixels takes, when its

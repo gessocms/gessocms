@@ -228,9 +228,9 @@ minutes (`--idle 600`): workers look once a minute, and 20 seconds can miss that
 
 A picture with much detail that is saved as PNG takes more for each pixel than a
 JPEG. Four cut-outs of 4 megapixels and 11 MB each, uploaded at once, add 390 to
-418 MB, and 267 MB with `--media-memory-mib 256`, which is what a server with
-512 MB of memory uses by itself. Before PNG files were written piece by piece it
-was 467 MB.
+432 MB (409 to 467 MB while only the pixels were counted). With
+`--media-memory-mib 256`, which a server with 512 MB of memory uses by itself,
+they add 260 MB instead of 413 MB, as fewer are decoded side by side.
 
 These did not change beyond the noise: a request of a visitor (0.2 ms), the list
 of the API with 1,000 posts (2 ms), sign-in (15 ms, and 19 MiB that a strong
