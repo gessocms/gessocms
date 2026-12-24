@@ -18,7 +18,7 @@ const button = (page: Live, name: string) => page.getByRole('button', { name, ex
 async function newPage(page: Live, title: string, slug: string) {
   await button(page, 'New page').click();
   await page.getByLabel('Page title').fill(title);
-  await page.getByLabel('Page slug').fill(slug);
+  await page.getByLabel('Page address').fill(slug);
   await button(page, 'Create').click();
   await canvas(page).getByRole('heading', { name: title, exact: true }).waitFor();
 }

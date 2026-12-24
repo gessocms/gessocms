@@ -15,7 +15,7 @@ import { loadZone } from '../publish/siteZone';
 import { besideIt, shortState, stateLine, tone, waits } from '../publish/standing';
 import type { Done, Mending, Subject, With } from '../publish/subject';
 import { putBack, tell, useOlder, type Went } from '../publish/went';
-import { entryOf, repeats } from '../layers/acts';
+import { repeating, repeats } from '../layers/repeating';
 import { emptyText } from '../layers/empty';
 import { findNode } from '../state/find';
 import { NEW } from '../state/standing';
@@ -24,7 +24,7 @@ import { slugify } from '../slug';
 
 import { signOut } from './signOut';
 import { showPage } from '../nav';
-import { Button, Close } from '../ui/controls';
+import { Button, Close, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { mayLeave, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
@@ -215,7 +215,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     return () => removeEventListener('gesso:writing', written);
   }, []);
   const selection = h.useDoc((s) => s.selection);
-  const box = writing && page && selection ? entryOf(page.root, selection)?.parent : undefined;
+  const box = writing && page && selection ? repeating(page.root, selection) : undefined;
   // The button that published is gone, and with it the place of the keyboard.
   const spent = useRef(false);
   useEffect(() => void (spent.current = false), [page?.id]);
@@ -608,7 +608,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
         <form class="page-form" onSubmit={submit}>
           <label>
             {t('pages.entry.title')}
-            <input
+            <Input
               aria-label={t('pages.entry.page_title')}
               value={title}
               onInput={(e) => { errors.clear(); setTitle(e.currentTarget.value); }}
@@ -617,8 +617,8 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
           </label>
           {errors.note('title')}
           <label>
-            {t('pages.entry.web_address')}
-            <input
+            {t('pages.entry.page_path')}
+            <Input
               aria-label={t('pages.entry.page_slug')}
               value={shown}
               onInput={(e) => {

@@ -3,7 +3,7 @@ import { request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { pageName } from '../pages/pageName';
 import type { Node } from '../state/types';
-import { Button, Select } from '../ui/controls';
+import { Select } from '../ui/controls';
 import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { listPages, mainPage } from './shown';
@@ -38,10 +38,12 @@ export function LookPreview({ page, choose, canvas, tries, changed, offline }: {
           {!list && <option value="">{t('look.LookPreview.loading_pages')}</option>}
           {list?.map((one) => <option key={one.id} value={one.id}>{pageName(one, list, (p) => p.name)}</option>)}
         </Select>
-        <Button aria-pressed={!phone} onClick={() => setPhone(false)}>{t('look.LookPreview.computer')}</Button>
-        <Button aria-pressed={phone} onClick={() => setPhone(true)}>{t('look.LookPreview.phone')}</Button>
+        <div class="view-toggle">
+          <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>{t('look.LookPreview.computer')}</button>
+          <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}>{t('look.LookPreview.phone')}</button>
+        </div>
       </div>
-      {failed ? <LoadError retry={failed.reload}>{t('look.LookPreview.could_not_load_this_page') + failed.error}</LoadError>
+      {failed ? <LoadError retry={failed.reload}>{t('look.LookPreview.could_not_load_this_page')}</LoadError>
         : tree.value && page && (canvas || !tries) ? (
           <div class={phone ? 'look-page is-phone' : 'look-page'}>
             <PagePreview key={page} pageId={page} root={tree.value} around={tries ? canvas : undefined} title={t('look.LookPreview.preview_of', { name: chosen?.name ?? '' })} />

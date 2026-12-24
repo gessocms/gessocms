@@ -32,7 +32,7 @@
 .workspace:focus { outline: none; }
 /* A screen: the title, always at the same place, the tabs under it, and what it shows. */
 .screen { position: relative; }
-.screen-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 var(--space-4); margin-bottom: var(--space-4); }
+.screen-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
 .dashboard .workspace .screen-title { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; min-height: 44px; margin: 0; font-size: var(--text-title); font-weight: var(--heading); line-height: var(--leading-title); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
 .screen-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 44px; margin-left: auto; }
 .screen-back { position: absolute; bottom: 100%; left: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0; border: 0; color: var(--muted); background: none; font-size: var(--text-ui); text-decoration: none; white-space: nowrap; cursor: pointer; }
@@ -51,6 +51,7 @@
 .parts--small a[aria-current] { background: var(--wash); }
 
 .studio .g-button { min-height: 40px; padding-inline: 14px; }
+.studio :is(.g-input, .g-select) { min-height: 40px; }
 
 /* One size and one look of a box to tick, with its words beside it. */
 .studio input:is([type=checkbox], [type=radio]) { flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--ink); cursor: pointer; }

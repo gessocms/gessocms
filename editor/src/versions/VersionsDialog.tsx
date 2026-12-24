@@ -10,6 +10,7 @@ import { deleteVersion, restoreVersion, saveVersion, versionsUrl } from './api';
 import { gistOf } from './describe';
 import { dyeTree } from './dye';
 import { History, type VersionRow } from './History';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 declare global {
@@ -40,7 +41,7 @@ function Shown({ siteId, pageId, before, after }: { siteId: string; pageId: stri
   const { value: placed, error } = useLoaded((signal) => placeParts(siteId, before ? [after, before] : [after], signal), [before, after]);
   const dyed = useMemo(() => placed?.[1] && dyeTree(placed[1], placed[0]!), [placed]);
   if (error) return <Problem>{t('versions.history.versionFailed')}</Problem>;
-  if (!placed) return <p role="status">{t('versions.history.loading')}</p>;
+  if (!placed) return <Skeleton label={t('versions.history.loading')} />;
   return (
     <>
       {dyed && !dyed.changed && <p class="muted">{t('versions.history.nothing')}</p>}

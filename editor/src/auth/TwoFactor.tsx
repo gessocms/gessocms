@@ -3,6 +3,7 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { csrfFromCookie, isRecord } from './webauthn';
 import { Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 interface State { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
@@ -167,7 +168,7 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
     </> : state && <p>{t('auth.TwoFactor.you_sign_in_with_a')}</p>}
     {errors.rest()}
     {notice && <p role="status">{notice}</p>}
-    {!state && busy && <p role="status">{t('auth.TwoFactor.loading')}</p>}
+    {!state && busy && <Skeleton label={t('auth.TwoFactor.loading')} />}
     {state?.enabled && !change ? <>
       <button type="button" onClick={() => { setNotice(''); setChange('codes'); }}>{t('auth.TwoFactor.get_new_recovery_codes')}</button>
       {!state.required && <button type="button" class="secondary" onClick={() => setChange('disable')}>{t('auth.TwoFactor.turn_off')}</button>}

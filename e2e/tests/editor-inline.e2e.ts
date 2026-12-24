@@ -10,7 +10,7 @@ test('inline heading edit persists through undo', async ({ app, screen, browser 
   const dialog = screen.getByRole('dialog', 'New page');
   await expect(dialog).toBeVisible();
   await screen.getByLabel('Page title').fill('Inline');
-  await screen.getByLabel('Page slug').fill('inline-qa');
+  await screen.getByLabel('Page address').fill('inline-qa');
   await screen.getByRole('button', 'Create').tap();
   await expect(dialog).toBeHidden();
 

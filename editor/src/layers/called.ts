@@ -1,10 +1,8 @@
 import { blockName } from '../blocks/registry';
 import type { Node } from '../state/types';
+import { repeats } from './repeating';
 
-/** What the entries of a box are called, as in "Add another price". */
-export function repeats(node: Node): string {
-  return 'repeats' in node.props ? node.props.repeats ?? '' : '';
-}
+export { repeats };
 
 /** What people call a block: `Price` for an entry of a price list, which is a box to us. */
 export function calledIn({ node, parent }: { node: Node; parent: Node }): string {

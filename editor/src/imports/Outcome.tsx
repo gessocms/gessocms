@@ -7,6 +7,7 @@ import { count, linkTo, listOf, ONE, results, STEPS } from './logic';
 import { NextSteps } from './NextSteps';
 import { Differences, Fold } from './parts';
 import { Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 const DRAFTS = {
@@ -39,7 +40,7 @@ function Remarks({ job, failed }: { job: Job; failed?: Step }) {
   if (error && !list.length) return <Problem retry={() => void load(0)}>{error}</Problem>;
   if (total === 0) return null;
   const all = <>
-    {!total && !error && <p role="status">{t('imports.Outcome.loading')}</p>}
+    {!total && !error && <Skeleton label={t('imports.Outcome.loading')} />}
     <ul class="import-list import-remarks">{list.map((entry) => {
       const href = linkTo(entry.step, entry.id);
       const name = entry.title || entry.source;

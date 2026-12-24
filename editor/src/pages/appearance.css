@@ -1,22 +1,23 @@
 .appearance section > p { color: var(--muted); }
 .ap-part { margin-bottom: var(--space-8); }
 .workspace .appearance .ap-part h2 { margin: 0 0 var(--space-3); font-size: var(--text-lead); }
-.ap-part > .check { margin-bottom: var(--space-3); }
+.studio .ap-part > .check { margin-bottom: var(--space-3); }
 .appearance .ap-field { display: grid; gap: 6px; margin: var(--space-4) 0; font-size: var(--text-ui); font-weight: var(--medium); }
 .ap-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--space-3); margin: var(--space-4) 0; }
-.ap-pair > * { display: grid; align-content: start; gap: 6px; margin: 0; font-size: var(--text-ui); font-weight: var(--medium); }
+.appearance .ap-pair > * { display: grid; align-content: start; gap: 6px; margin: 0; font-size: var(--text-ui); font-weight: var(--medium); }
 
 /* The entries of the menu, in the order of the site. */
 .menu-links { margin: 0 0 var(--space-4); padding: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); list-style: none; }
 .menu-links > li { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: end; gap: 4px var(--space-3); padding: var(--space-3) var(--space-2); }
 .menu-links > li + li { border-top: 1px solid var(--line); }
 .menu-links > .is-under { padding-left: var(--space-8); }
-.menu-links > li > :is(label, div) { display: grid; gap: 4px; margin: 0; }
-.menu-links > li > :is(label, div) > span:first-child { color: var(--muted); font-size: var(--text-caption); }
+.menu-links > li > :is(label, div:not(.menu)) { display: grid; gap: 4px; margin: 0; }
+.menu-links > li > :is(label, div:not(.menu)) > span:first-child { color: var(--muted); font-size: var(--text-caption); }
 /* The first row says what the fields are, and the others have it for those who cannot see. */
-.menu-links > li:not(:first-child) > :is(label, div) > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.menu-links > li:not(:first-child) > :is(label, div:not(.menu)) > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .menu-links > li > :is(.field-error, .ap-hint) { grid-column: 2 / -1; margin: 0; }
-.menu-links :is(.g-input, .g-select) { width: 100%; }
+.menu-links :is(.g-input, .g-select), .ap-pair .g-input { width: 100%; }
+.ap-part .ap-goal > .g-button { min-height: 40px; }
 @media (max-width: 640px) {
   .menu-links > li { grid-template-columns: auto minmax(0, 1fr) auto; }
   .menu-links > li > .sort-handle { grid-row: 1 / 3; align-self: center; }
@@ -91,7 +92,7 @@
   bottom: var(--foot, 0px);
   background: var(--surface);
   border-top: 1px solid var(--line);
-  padding: 14px;
+  padding: 14px 0;
   display: flex;
   justify-content: space-between;
   align-items: center;

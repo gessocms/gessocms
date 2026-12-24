@@ -14,7 +14,7 @@ test('adding a block with the page selected saves and survives reload', async ({
   const dialog = screen.getByRole('dialog', 'New page');
   await expect(dialog).toBeVisible();
   await screen.getByLabel('Page title').fill('Notes');
-  await screen.getByLabel('Page slug').fill('notes');
+  await screen.getByLabel('Page address').fill('notes');
   await screen.getByRole('button', 'Create').tap();
   await expect(dialog).toBeHidden();
   await screen.getByRole('button', 'Build').tap();

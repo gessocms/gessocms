@@ -21,7 +21,7 @@ test('discuss a block with another editor and follow a notification back to its 
     await click('New page');
     await owner.locator('.layout-options .article').click();
     await owner.getByLabel('Page title').fill('Launch brief');
-    await owner.getByLabel('Page slug').fill('collaboration-brief');
+    await owner.getByLabel('Page address').fill('collaboration-brief');
     await click('Create');
     await owner.getByRole('button', { name: 'Comments', exact: true }).waitFor();
     const pageURL = owner.url();

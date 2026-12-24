@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { checkDays, firstRun, menus, oldAddresses } from '../support/frame.ts';
+import { checkDays, firstRun, measureFrame, menus, oldAddresses } from '../support/frame.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -50,7 +50,7 @@ test('every old address leads to where the screen is now', { timeout: 120_000 },
     Backups: ['Backups', 'Settings'],
     Team: ['People', 'Settings'],
     Calendar: ['Calendar', 'Posts'],
-    Analytics: ['Publishing analytics', 'Home'],
+    Analytics: ['Statistics', 'Home'],
     'a list': ['Posts', 'Posts'],
     'a post': ['How to stop a chair from wobbling', 'Posts'],
   });
@@ -73,4 +73,11 @@ test('the screens of a working day are readable and named at 390, 768 and 1440 p
   const { opened, problems } = await checkDays(browser(), BIN);
   expect(opened).toBeGreaterThan(50);
   expect(problems).toEqual([]);
+});
+
+test('every screen has its title at the same place and one of two widths', { timeout: 300_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const { titles, wrong } = await measureFrame(browser(), BIN);
+  expect(wrong).toEqual([]);
+  for (const places of Object.values(titles)) expect(places).toHaveLength(1);
 });

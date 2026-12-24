@@ -249,6 +249,10 @@
       "means": "The way from a list on a page to a new kind of content for it."
     },
     {
+      "label": "Create and download",
+      "means": "Makes a copy of the whole site and saves it on this computer."
+    },
+    {
       "label": "Decline",
       "means": "Do not agree to a change. Nothing happens."
     },
@@ -1019,88 +1023,88 @@
   ],
   "retired": [
     {
-      "words": "request(ed)? changes|changes requested",
-      "say": "Ask for changes"
-    },
-    {
-      "words": "request (editorial )?review|submit for review",
-      "say": "Send for review"
-    },
-    {
-      "words": "marketplace|plugins?|extensions?",
-      "say": "Add-ons"
-    },
-    {
-      "words": "(un)?nest",
-      "say": "Put under the entry above"
-    },
-    {
-      "words": "alt text",
-      "say": "Describe the picture"
-    },
-    {
-      "words": "submissions?",
-      "say": "Messages"
-    },
-    {
-      "words": "patterns?|kits?",
-      "say": "Ready-made section"
-    },
-    {
-      "words": "meta description",
-      "say": "Short description"
-    },
-    {
-      "words": "slug|path",
-      "say": "Web address"
-    },
-    {
       "words": "restore|revert|roll back",
       "say": "Back to what is live"
-    },
-    {
-      "words": "collections?|items?|collection lists?",
-      "say": "Content type, or post"
-    },
-    {
-      "words": "image assets?",
-      "say": "Picture"
     },
     {
       "words": "versions",
       "say": "History"
     },
     {
-      "words": "components?|globals?|synced",
-      "say": "Shared part"
-    },
-    {
-      "words": "proposals?|change sets?|patch",
-      "say": "Suggestion"
-    },
-    {
-      "words": "themes?|appearance",
-      "say": "Colours and fonts, or Design in the menu"
-    },
-    {
-      "words": "overview|dashboard",
-      "say": "Home"
-    },
-    {
-      "words": "navigation",
-      "say": "Menu"
-    },
-    {
-      "words": "item templates?",
-      "say": "Post layout"
+      "words": "alt text",
+      "say": "Describe the picture"
     },
     {
       "words": "seo",
       "say": "Google and sharing"
     },
     {
+      "words": "request(ed)? changes|changes requested",
+      "say": "Ask for changes"
+    },
+    {
+      "words": "overview|dashboard",
+      "say": "Home"
+    },
+    {
+      "words": "submissions?",
+      "say": "Messages"
+    },
+    {
+      "words": "themes?|appearance",
+      "say": "Colours and fonts, or Design in the menu"
+    },
+    {
+      "words": "request (editorial )?review|submit for review",
+      "say": "Send for review"
+    },
+    {
+      "words": "meta description",
+      "say": "Short description"
+    },
+    {
+      "words": "image assets?",
+      "say": "Picture"
+    },
+    {
+      "words": "patterns?|kits?",
+      "say": "Ready-made section"
+    },
+    {
+      "words": "proposals?|change sets?|patch",
+      "say": "Suggestion"
+    },
+    {
+      "words": "(un)?nest",
+      "say": "Put under the entry above"
+    },
+    {
+      "words": "item templates?",
+      "say": "Post layout"
+    },
+    {
+      "words": "components?|globals?|synced",
+      "say": "Shared part"
+    },
+    {
+      "words": "collections?|items?|collection lists?",
+      "say": "Content type, or post"
+    },
+    {
+      "words": "navigation",
+      "say": "Menu"
+    },
+    {
       "words": "integrations?",
       "say": "Connections"
+    },
+    {
+      "words": "marketplace|plugins?|extensions?",
+      "say": "Add-ons"
+    },
+    {
+      "words": "slug|path",
+      "say": "Web address"
     }
   ],
   "old": [
@@ -1220,7 +1224,6 @@
     "Copy secret",
     "Copy the address",
     "Create",
-    "Create & Download Backup",
     "Create account",
     "Create and edit",
     "Create form",

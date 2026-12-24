@@ -10,6 +10,8 @@
 .report-stats > div + div { border-left: 1px solid var(--line); }
 .report-stats strong { display: block; font-size: var(--text-title); font-weight: var(--medium); font-variant-numeric: tabular-nums; }
 .report-stats small { color: var(--muted); }
+.studio .analytics th > .g-button { min-height: 0; padding: 0; text-align: left; }
+.studio .analytics th > .g-button:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
 .view-count { display: block; font-size: var(--text-title); font-weight: var(--medium); }
 .traffic-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .workspace .traffic-head h2 { margin: 0; }

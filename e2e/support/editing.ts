@@ -237,11 +237,11 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     await editor.keyboard.press('ArrowDown');
     await editor.keyboard.press('Enter');
     await picker.waitFor({ state: 'detached' });
-    const row = editor.locator('.ap-row').filter({ has: editor.getByLabel('Link label') }).last();
+    const row = editor.locator('.menu-links > li').last();
     steps.chosen = await row.getByRole('textbox').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
     await button(editor, 'Add an entry').click();
     await button(editor, 'Type an address').click();
-    const link = editor.locator('.ap-row').filter({ has: editor.getByLabel('Link label') }).last();
+    const link = editor.locator('.menu-links > li').last();
     const [label, address] = [link.getByRole('textbox').first(), link.getByRole('textbox').last()];
     await label.fill('Nowhere');
     await address.fill('/nope');

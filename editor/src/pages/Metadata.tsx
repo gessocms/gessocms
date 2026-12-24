@@ -256,7 +256,6 @@ export function Metadata({
           </label>
         </fieldset>
         <div class="seo-preview">
-          <h3>{t('pages.google.search')}</h3>
           <div class="seo-search-result">
             <div class="seo-preview-url">{previewUrl}</div>
             <div class="seo-search-title">{title}</div>
@@ -274,7 +273,6 @@ export function Metadata({
           {field('social_image', t('pages.google.socialImage'), 2048, false, 'https://')}
         </fieldset>
         <div class="seo-preview">
-          <h3>{t('pages.google.sharing')}</h3>
           <div class="seo-social-card">
             {image && image === socialImage && !badImage ? (
               <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setBadImage(true)} />

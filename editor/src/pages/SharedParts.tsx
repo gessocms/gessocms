@@ -107,7 +107,7 @@ function Uses({ siteId, part }: { siteId: string; part: SharedPart }) {
 function UsesOf({ siteId, id }: { siteId: string; id: string }) {
   const { value, error, reload } = useLoaded((signal) => loadUses(siteId, id, signal), [siteId, id]);
   if (error) return <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_this_list')}</LoadError>;
-  if (!value) return <p role="status">{t('pages.SharedParts.loading')}</p>;
+  if (!value) return <Skeleton label={t('pages.SharedParts.loading')} />;
   if (!value.length) return <p>{t('pages.SharedParts.nowhere_yet')}</p>;
   return <Places places={value} />;
 }
