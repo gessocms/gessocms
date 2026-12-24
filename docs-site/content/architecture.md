@@ -57,6 +57,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - Repositories: `sites`, `pages`, `collections`, `users`, `media`, `versions`, plus passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments.
 - `targets` reads and writes a draft whatever it is (page or item). `addresses` answers whether an address is free. `bindings` checks connections to collections. `listing` is the table of items.
+- `wake` tells workers in this process that a table they wait for has changed: SQLite names the table of every row that is written, and the end of the `turn` rings. Whoever writes need not know who waits.
 - sqlx macros with checked-in `.sqlx/` offline data.
 - Rule: **one migration file per issue**, numbered so files never collide.
 
@@ -99,6 +100,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `import::migrate`: readers and planner for exports of WordPress, Ghost, Webflow, CSV, JSON, Markdown folders and feeds.
 - `import::jobs`: imports as jobs, in the tables `import_jobs` and `import_entries`. An upload only stores the file; one loop reads files, one writes to sites. `entries` lists what a plan makes before `run` begins, and each batch of work commits together with the entries it settles, so a job goes on after a restart and `undo` knows what to delete. Background work begins once the server accepts connections. A job that was cut off by a crash is started once more, after 20 seconds, and then ends as failed; a normal stop does not count. `layout` makes the templates and lists of new collections, `look` the menu and header. The files of a job are in `{data_dir}/imports/{id}`; they stay up to 30 days while files are missing or public entries are still drafts, so that `run` can go another round and `run/fill.rs` can put late files in. A removed import that was carried out is only hidden: its entries tell the next plan what is here already.
 - `editor_assets`: `/editor`.
+- `alarm`: how a worker sleeps. It asks the database when the next thing is due and waits in `Alarm::wait`, which also ends when one of its tables changes. Once a minute, all workers at the same moment, it asks again, because the clock can be set, the computer can sleep and a script can write to the database. A new worker uses this and never an interval of its own; `scripts/footprint.py` shows when something runs while nothing is due.
+- `room`: how much memory the server or its container has, for defaults that fit a small one.
 - Later: `plugins` (wasmtime). <span class="planned">planned</span>
 
 `GET /` serves the published site when `index.html` exists in the public directory; otherwise it redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages, then rebuilds the public directory.

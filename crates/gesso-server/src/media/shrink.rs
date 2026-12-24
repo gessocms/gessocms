@@ -87,15 +87,15 @@ fn rows<P: Pixel<Subpixel = u8>, const N: usize>(
 }
 
 fn narrow_into<const N: usize>(row: &[u8], across: &[Mix], out: &mut [f32]) {
-    for (mix, out) in across.iter().zip(out.chunks_exact_mut(N)) {
+    for (mix, out) in across.iter().zip(out.as_chunks_mut::<N>().0) {
         let mut sum = [0f32; N];
         let from = &row[mix.first * N..];
-        for (pixel, weight) in from.chunks_exact(N).zip(&mix.weights) {
+        for (pixel, weight) in from.as_chunks::<N>().0.iter().zip(&mix.weights) {
             for (sum, value) in sum.iter_mut().zip(pixel) {
                 *sum += f32::from(*value) * weight;
             }
         }
-        out.copy_from_slice(&sum);
+        *out = sum;
     }
 }
 

@@ -459,9 +459,11 @@ fn encode_webp(kind: Kind, img: DynamicImage) -> Option<Vec<u8>> {
 fn yuv420(width: usize, rgb: &[u8]) -> [Vec<u8>; 3] {
     // Shares of red, green and blue, times 2^16.
     let mix = |[r, g, b]: [i32; 3], p: [i32; 3]| r * p[0] + g * p[1] + b * p[2];
-    let pixel = |p: &[u8]| [i32::from(p[0]), i32::from(p[1]), i32::from(p[2])];
-    let light = |p: &[u8]| (mix([16_829, 33_039, 6_416], pixel(p)) + (16 << 16) + (1 << 15)) >> 16;
-    let y = rgb.chunks_exact(3).map(|p| light(p) as u8).collect();
+    let light = |p: &[u8; 3]| {
+        let sum = mix([16_829, 33_039, 6_416], p.map(i32::from));
+        ((sum + (16 << 16) + (1 << 15)) >> 16) as u8
+    };
+    let y = rgb.as_chunks().0.iter().map(light).collect();
     let rows: Vec<&[u8]> = rgb.chunks_exact(width * 3).collect();
     let size = width.div_ceil(2) * rows.len().div_ceil(2);
     let (mut u, mut v) = (Vec::with_capacity(size), Vec::with_capacity(size));

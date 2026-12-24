@@ -52,6 +52,42 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  footprint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+      - name: Build
+        run: |
+          (cd editor && npm ci && npm run build)
+          cargo build --release --locked -p gesso-server
+      - name: Processor time, memory and size
+        # Named, so that the result of the script counts and not that of tee.
+        shell: bash
+        run: |
+          python3 scripts/footprint.py target/release/gesso --sizes 3,1000 --idle 60 \
+            --browser "$(command -v google-chrome)" --budgets scripts/footprint-budgets.json \
+            --out target/footprint.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload numbers
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: footprint
+          path: target/footprint.json
+          if-no-files-found: warn
+          retention-days: 30
+
   full:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest

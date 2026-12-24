@@ -59,6 +59,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, `revisions`, `redirects`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`, `approvals`, `webhooks`.
 - `usage` answers where a media file or a collection is used: pages, live copies, saved versions, items, appearance, forms, plugins and waiting reviews. Deletion checks, the "used in" list and the "unused" filter all ask it. A new column that can hold such a reference belongs in its `DOCUMENTS`.
 - `targets` reads and writes a draft whatever it is (`Doc::Page` or `Doc::Item`), and names it for lists and messages. `addresses` answers whether an address is free, and if not, what is there. `bindings` checks connections against the collections of the site. `listing` is the table of items: search, filter, sort, pages of results.
+- `wake` tells workers in this process that a table they wait for has changed: SQLite names the table of every row that is written, and the end of the `turn` rings. Whoever writes need not know who waits.
 - sqlx macros with checked-in `.sqlx/` offline data.
 - Rule: **one migration file per issue**, numbered so files never collide.
 
@@ -103,6 +104,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `editor_assets`: `/editor`.
 - `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it.
 - `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`. Restore keeps what it replaces and finishes after a crash from a journal.
+- `alarm`: how a worker sleeps. It asks the database when the next thing is due and waits in `Alarm::wait`, which also ends when one of its tables changes. Once a minute, all workers at the same moment, it asks again, because the clock can be set, the computer can sleep and a script can write to the database. A new worker uses this and never an interval of its own; `scripts/footprint.py` shows when something runs while nothing is due.
+- `room`: how much memory the server or its container has, for defaults that fit a small one.
 - `datadir`: the lock that keeps one process per data directory, file modes, and flushing.
 - `startup`: opens and upgrades the database (with a copy first), and turns startup errors into one line of advice.
 - Later: `plugins` (wasmtime).
