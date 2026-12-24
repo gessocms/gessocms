@@ -2,6 +2,7 @@
 //!
 //! Callers pass SHA-256 hashes; plaintext tokens never reach the database.
 
+use crate::lifetimes::Lifetimes;
 use crate::users::parse_role;
 use crate::DbError;
 use gesso_core::roles::Role;
@@ -39,15 +40,26 @@ pub async fn create(
     Ok(())
 }
 
-/// Hot path: one indexed query joining the user. Expired sessions miss.
 pub async fn lookup(
     pool: &SqlitePool,
     token_hash: &[u8],
     now: i64,
 ) -> Result<Option<SessionUser>, DbError> {
+    Ok(find(pool, token_hash, now).await?.map(|(user, _)| user))
+}
+
+/// Hot path: one indexed query joining the user. Expired sessions miss, and
+/// those nobody used for too long. Also says whether it is time to [`touch`].
+pub async fn find(
+    pool: &SqlitePool,
+    token_hash: &[u8],
+    now: i64,
+) -> Result<Option<(SessionUser, bool)>, DbError> {
     let row = sqlx::query!(
         r#"SELECT u.id AS "id!", u.name AS "name!", u.role AS "role!",
                   s.strong AS "strong!: bool",
+                  COALESCE(s.seen_at, s.created_at) AS "seen!: i64",
+                  (SELECT value FROM meta WHERE key = 'session_idle_ms') AS "idle?: String",
                   (SELECT value FROM meta WHERE key = 'two_factor_roles') AS "policy?: String"
            FROM sessions s JOIN users u ON u.id = s.user_id
            WHERE s.token_hash = ? AND s.expires_at > ?"#,
@@ -58,14 +70,29 @@ pub async fn lookup(
     .await?;
     Ok(row.and_then(|r| {
         let role = parse_role(&r.role)?;
-        Some(SessionUser {
+        let limits = Lifetimes::with_idle(r.idle);
+        if r.seen <= limits.unused_since(now) {
+            return None;
+        }
+        let user = SessionUser {
             user_id: r.id,
             name: r.name,
             role,
             strong: r.strong,
             needs_two_factor: !r.strong && crate::two_factor::covers(r.policy.as_deref(), role),
-        })
+        };
+        Some((user, now - r.seen >= limits.grain()))
     }))
+}
+
+/// Note that a person used this session just now.
+pub async fn touch(pool: &SqlitePool, token_hash: &[u8], now: i64) -> Result<(), DbError> {
+    sqlx::query("UPDATE sessions SET seen_at = ?1 WHERE token_hash = ?2 AND expires_at > ?1")
+        .bind(now)
+        .bind(token_hash)
+        .execute(&mut *crate::turn(pool).await?)
+        .await?;
+    Ok(())
 }
 
 pub async fn revoke_others(pool: &SqlitePool, id: &str, current: &[u8]) -> Result<(), DbError> {
@@ -86,27 +113,43 @@ pub async fn revoke(pool: &SqlitePool, token_hash: &[u8]) -> Result<(), DbError>
     Ok(())
 }
 
-pub async fn revoke_all_for_user(pool: &SqlitePool, user_id: &str) -> Result<(), DbError> {
-    sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
-        .execute(&mut *crate::turn(pool).await?)
-        .await?;
-    Ok(())
+/// Returns how many there were.
+pub async fn revoke_all_for_user(pool: &SqlitePool, user_id: &str) -> Result<u64, DbError> {
+    Ok(
+        sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
+            .execute(&mut *crate::turn(pool).await?)
+            .await?
+            .rows_affected(),
+    )
 }
 
-/// Unexpired sessions, for operational metrics.
+/// Sessions that still work, for operational metrics.
 pub async fn count_unexpired(pool: &SqlitePool, now: i64) -> Result<i64, DbError> {
+    let used = crate::lifetimes::get(pool).await?.unused_since(now);
     Ok(sqlx::query_scalar!(
-        r#"SELECT COUNT(*) AS "n!: i64" FROM sessions WHERE expires_at > ?"#,
-        now
+        r#"SELECT COUNT(*) AS "n!: i64" FROM sessions
+           WHERE expires_at > ? AND COALESCE(seen_at, created_at) > ?"#,
+        now,
+        used
     )
     .fetch_one(pool)
     .await?)
 }
 
-/// Drop expired sessions, challenges and resets, and used or expired invites.
+/// Drop sessions that have ended, expired challenges and resets, used or
+/// expired invites, and browsers nobody signed in with for a year.
 pub async fn purge_expired(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
+    let used = crate::lifetimes::get(pool).await?.unused_since(now);
     let mut tx = crate::begin_immediate(pool).await?;
-    sqlx::query!("DELETE FROM sessions WHERE expires_at <= ?", now)
+    sqlx::query!(
+        "DELETE FROM sessions WHERE expires_at <= ? OR COALESCE(seen_at, created_at) <= ?",
+        now,
+        used
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM browsers WHERE last_at <= ?")
+        .bind(now - crate::browsers::REMEMBERED_MS)
         .execute(&mut *tx)
         .await?;
     sqlx::query!("DELETE FROM challenges WHERE expires_at <= ?", now)
@@ -234,6 +277,60 @@ mod tests {
         assert!(lookup(&pool, &[2u8; 32], 50).await.unwrap().is_none());
         revoke(&pool, &h).await.unwrap();
         assert!(lookup(&pool, &h, 50).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_session_nobody_uses_ends_and_use_keeps_it() {
+        let pool = pool_with_user().await;
+        let idle = Lifetimes::default().idle;
+        let (used, left) = ([1u8; 32], [2u8; 32]);
+        for h in [&used, &left] {
+            create(&pool, h, "u1", 0, 10 * idle).await.unwrap();
+        }
+        let due = |found: Option<(SessionUser, bool)>| found.unwrap().1;
+        assert!(!due(find(&pool, &used, 1000).await.unwrap()));
+        assert!(due(find(&pool, &used, idle - 1).await.unwrap()));
+        touch(&pool, &used, idle - 1).await.unwrap();
+        assert!(!due(find(&pool, &used, idle).await.unwrap()));
+        assert!(lookup(&pool, &left, idle).await.unwrap().is_none());
+        assert_eq!(count_unexpired(&pool, idle).await.unwrap(), 1);
+        purge_expired(&pool, idle).await.unwrap();
+        // Use does not extend it past its end, and nothing revives one.
+        touch(&pool, &left, idle).await.unwrap();
+        assert!(lookup(&pool, &left, 1).await.unwrap().is_none());
+        touch(&pool, &used, 10 * idle - 1).await.unwrap();
+        assert!(lookup(&pool, &used, 10 * idle).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn new_limits_hold_for_sessions_that_exist() {
+        let pool = pool_with_user().await;
+        const HOUR: i64 = 3_600_000;
+        let (me, old, young) = ([1u8; 32], [2u8; 32], [3u8; 32]);
+        for (h, at) in [(&me, 0), (&old, 0), (&young, 9 * HOUR)] {
+            create(&pool, h, "u1", at, at + 100 * HOUR).await.unwrap();
+        }
+        let short = Lifetimes {
+            idle: 2 * HOUR,
+            longest: 8 * HOUR,
+        };
+        crate::lifetimes::set(&pool, short, &me, "u1", None, 10 * HOUR)
+            .await
+            .unwrap();
+        let works = async |h: &[u8], at: i64| lookup(&pool, h, at).await.unwrap().is_some();
+        assert!(works(&me, 11 * HOUR).await, "whoever asked stays signed in");
+        assert!(!works(&old, 10 * HOUR + 1).await);
+        assert!(works(&young, 10 * HOUR + 1).await);
+        assert!(!works(&young, 11 * HOUR + 1).await);
+        touch(&pool, &me, 17 * HOUR).await.unwrap();
+        assert!(works(&me, 18 * HOUR - 1).await);
+        assert!(!works(&me, 18 * HOUR).await, "and no longer than others");
+        // Longer limits are for later sign-ins.
+        crate::lifetimes::set(&pool, Lifetimes::default(), &old, "u1", None, 11 * HOUR)
+            .await
+            .unwrap();
+        touch(&pool, &young, 16 * HOUR).await.unwrap();
+        assert!(!works(&young, 17 * HOUR).await);
     }
 
     const CAPS: ChallengeCaps = ChallengeCaps {

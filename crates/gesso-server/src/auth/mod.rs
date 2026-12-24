@@ -3,12 +3,14 @@
 //! - `webauthn`: ceremony verification (ES256 and RS256, attestation none).
 //! - `lockout`: per-account and per-IP exponential back-off.
 //! - `session`: token generation, hashing and the cookie.
+//! - `arrival`: the cookies of a new session, and the notice of a new browser.
 //! - `guard`: 401/403 middleware.
 //! - `setup`: who may create the first owner.
 //! - `reset`: `gesso reset-owner`.
 //! - `totp`: authenticator app and recovery codes.
 //! - `handlers`: the `/api/auth/*` routes.
 
+mod arrival;
 mod guard;
 mod handlers;
 mod lockout;
@@ -51,7 +53,7 @@ pub(crate) async fn test_session(pool: &sqlx::SqlitePool, name: &str, role: &str
         &session::hash_token(&token),
         &id,
         now,
-        now + session::TTL_MS,
+        now + gesso_db::lifetimes::Lifetimes::default().longest,
     )
     .await
     .unwrap();
@@ -73,6 +75,8 @@ pub struct Auth {
     pub(crate) max_pending_challenges: i64,
     pub(crate) ip_lock: Lockout<IpAddr>,
     pub(crate) setup: setup::SetupGate,
+    /// Set while the last use of a session is being written down.
+    pub(crate) touching: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Auth {
@@ -84,6 +88,7 @@ impl Auth {
             max_pending_challenges: handlers::MAX_PENDING_CHALLENGES,
             ip_lock: Lockout::new(Policy::IP),
             setup: setup::SetupGate::new(config),
+            touching: Default::default(),
         }
     }
 }

@@ -5,8 +5,10 @@
 
 mod devices;
 mod password;
+mod session_rules;
 mod two_factor;
 
+use super::arrival::{self, Cookies, Method};
 use super::guard::{self, AuthUser};
 use super::session;
 use super::setup::Requester;
@@ -63,6 +65,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/two-factor/codes", post(two_factor::codes))
         .route("/me", get(me))
         .route("/logout/others", post(logout_others))
+        .route(
+            "/browsers",
+            get(session_rules::strangers).post(session_rules::answer),
+        )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             guard::any_user,
@@ -72,6 +78,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/two-factor/begin", post(two_factor::begin))
         .route("/two-factor/enable", post(two_factor::enable))
         .route("/logout", post(logout))
+        .route("/logout/everywhere", post(session_rules::logout_everywhere))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             guard::enrolling,
@@ -82,6 +89,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/users", get(list_users))
         .route("/users/{id}", patch(set_role).delete(remove_user))
         .route("/users/{id}/reset", post(password::issue_reset))
+        .route("/users/{id}/logout", post(session_rules::end_for_member))
+        .route(
+            "/sessions/policy",
+            get(session_rules::limits).put(session_rules::set_limits),
+        )
         .route(
             "/two-factor/policy",
             get(two_factor::policy).put(two_factor::set_policy),
@@ -275,6 +287,11 @@ fn with_cookie(mut res: Response, cookie: &str) -> Response {
     res
 }
 
+/// The coarse name of the browser a request came from.
+pub(super) fn device_label(headers: &axum::http::HeaderMap) -> String {
+    devices::label(headers)
+}
+
 /// Store a fresh challenge; returns its raw bytes for the client.
 async fn issue_challenge(
     state: &AppState,
@@ -349,10 +366,12 @@ async fn start_session(
     state: &AppState,
     user_id: &str,
     credential_id: &str,
+    ip: IpAddr,
     headers: &axum::http::HeaderMap,
-) -> Res<String> {
+) -> Res<Cookies> {
     let token = session::new_token().map_err(internal)?;
     let t = now();
+    let limits = gesso_db::lifetimes::get(&state.pool).await?;
     sessions::purge_expired(&state.pool, t).await?;
     if !gesso_db::account::issue(
         &state.pool,
@@ -361,13 +380,14 @@ async fn start_session(
         &session::hash_token(&token),
         &devices::label(headers),
         t,
-        t + session::TTL_MS,
+        t + limits.longest,
     )
     .await?
     {
         return Err(ApiError::unauthorized().into());
     }
-    Ok(session::set_cookie(&token))
+    let from = (ip, headers);
+    Ok(arrival::arrive(state, user_id, &token, Method::Passkey, limits, from).await)
 }
 
 async fn audit_event(
@@ -719,12 +739,9 @@ async fn setup_finish(
         Some(&ip_s),
     )
     .await?;
-    let cookie = start_session(&state, user_id, &cred_id, &headers).await?;
+    let cookies = start_session(&state, user_id, &cred_id, ip, &headers).await?;
     let user = json!({ "id": user_id, "name": name, "role": Role::Owner });
-    Ok(with_cookie(
-        Json(json!({ "user": user })).into_response(),
-        &cookie,
-    ))
+    Ok(cookies.set(Json(json!({ "user": user })).into_response()))
 }
 
 // ------------------------------------------------------------------- login
@@ -753,12 +770,9 @@ async fn login_finish(
 ) -> Res<Response> {
     let cred_id = body.id.clone();
     let user = verify_login(&state, ip, body, json!({})).await?;
-    let cookie = start_session(&state, &user.id, &cred_id, &headers).await?;
+    let cookies = start_session(&state, &user.id, &cred_id, ip, &headers).await?;
     audit_event(&state, "login", Some(&user.id), ip, None).await;
-    Ok(with_cookie(
-        Json(json!({ "user": user_json(&user) })).into_response(),
-        &cookie,
-    ))
+    Ok(cookies.set(Json(json!({ "user": user_json(&user) })).into_response()))
 }
 
 async fn verify_login(
@@ -950,11 +964,8 @@ async fn invite_finish(
         Some(&ip_s),
     )
     .await?;
-    let cookie = start_session(&state, &user.id, &cred_id, &headers).await?;
-    Ok(with_cookie(
-        Json(json!({ "user": user_json(&user) })).into_response(),
-        &cookie,
-    ))
+    let cookies = start_session(&state, &user.id, &cred_id, ip, &headers).await?;
+    Ok(cookies.set(Json(json!({ "user": user_json(&user) })).into_response()))
 }
 
 // ------------------------------------------------------------ user admin

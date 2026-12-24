@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!\", u.name AS \"name!\", u.role AS \"role!\",\n                  s.strong AS \"strong!: bool\",\n                  (SELECT value FROM meta WHERE key = 'two_factor_roles') AS \"policy?: String\"\n           FROM sessions s JOIN users u ON u.id = s.user_id\n           WHERE s.token_hash = ? AND s.expires_at > ?",
+  "query": "SELECT u.id AS \"id!\", u.name AS \"name!\", u.role AS \"role!\",\n                  s.strong AS \"strong!: bool\",\n                  COALESCE(s.seen_at, s.created_at) AS \"seen!: i64\",\n                  (SELECT value FROM meta WHERE key = 'session_idle_ms') AS \"idle?: String\",\n                  (SELECT value FROM meta WHERE key = 'two_factor_roles') AS \"policy?: String\"\n           FROM sessions s JOIN users u ON u.id = s.user_id\n           WHERE s.token_hash = ? AND s.expires_at > ?",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,25 @@
         }
       },
       {
-        "name": "policy?: String",
+        "name": "seen!: i64",
         "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "idle?: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "meta",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "name": "policy?: String",
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -67,8 +84,10 @@
       false,
       false,
       false,
+      false,
+      true,
       true
     ]
   },
-  "hash": "f46c1caaf40f1d572da3cfacab088cb508cde4f8069bef38b5934d9a6c84ce90"
+  "hash": "d1bfd42a6907b5970910036134eed113560d3ea1a77b6b2a5d7674bcb6c94a2d"
 }

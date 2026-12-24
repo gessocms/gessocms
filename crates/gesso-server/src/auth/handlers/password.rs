@@ -191,15 +191,12 @@ pub(super) async fn login(
             }
         };
     }
-    let cookie = password_cookie(&state, &id, &hash, two_factor, &headers).await?;
+    let cookies = password_cookie(&state, &id, &hash, two_factor, ip, &headers).await?;
     audit_event(&state, "password_login", Some(&id), ip, detail).await;
     let user = users::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::unauthorized)?;
-    Ok(with_cookie(
-        Json(json!({ "user": user_json(&user) })).into_response(),
-        &cookie,
-    ))
+    Ok(cookies.set(Json(json!({ "user": user_json(&user) })).into_response()))
 }
 
 pub(super) async fn status(
@@ -502,10 +499,12 @@ async fn password_cookie(
     user_id: &str,
     hash: &str,
     strong: bool,
+    ip: IpAddr,
     headers: &axum::http::HeaderMap,
-) -> Res<String> {
+) -> Res<Cookies> {
     let token = session::new_token().map_err(internal)?;
     let t = now();
+    let limits = gesso_db::lifetimes::get(&state.pool).await?;
     sessions::purge_expired(&state.pool, t).await?;
     if !passwords::issue(
         &state.pool,
@@ -516,24 +515,24 @@ async fn password_cookie(
             device: &super::devices::label(headers),
             strong,
             now: t,
-            expires: t + session::TTL_MS,
+            expires: t + limits.longest,
         },
     )
     .await?
     {
         return Err(ApiError::unauthorized().into());
     }
-    Ok(session::set_cookie(&token))
+    let from = (ip, headers);
+    Ok(arrival::arrive(state, user_id, &token, Method::Password, limits, from).await)
 }
 
-fn created_account(user: Value, recovery: String, cookie: String) -> Response {
-    with_cookie(
+fn created_account(user: Value, recovery: String, cookies: Cookies) -> Response {
+    cookies.set(
         (
             [(header::CACHE_CONTROL, "no-store")],
             Json(json!({ "user": user, "recoveryKey": recovery })),
         )
             .into_response(),
-        &cookie,
     )
 }
 
@@ -577,9 +576,9 @@ pub(super) async fn setup(
         Some(&ip_s),
     )
     .await?;
-    let cookie = password_cookie(&state, &user_id, &password_hash, false, &headers).await?;
+    let cookies = password_cookie(&state, &user_id, &password_hash, false, ip, &headers).await?;
     let user = json!({ "id": user_id, "name": name, "role": Role::Owner });
-    Ok(created_account(user, recovery, cookie))
+    Ok(created_account(user, recovery, cookies))
 }
 
 pub(super) async fn invite_accept(
@@ -617,6 +616,6 @@ pub(super) async fn invite_accept(
         Some(&ip_s),
     )
     .await?;
-    let cookie = password_cookie(&state, &user.id, &password_hash, false, &headers).await?;
-    Ok(created_account(user_json(&user), recovery, cookie))
+    let cookies = password_cookie(&state, &user.id, &password_hash, false, ip, &headers).await?;
+    Ok(created_account(user_json(&user), recovery, cookies))
 }

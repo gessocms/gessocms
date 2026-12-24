@@ -11,6 +11,7 @@ pub mod ai;
 pub mod approvals;
 pub mod audit;
 pub mod bindings;
+pub mod browsers;
 pub mod changes;
 pub mod collections;
 #[cfg(test)]
@@ -20,6 +21,7 @@ pub mod deploy;
 pub mod extensions;
 pub mod imports;
 pub mod items;
+pub mod lifetimes;
 pub mod listing;
 pub mod media;
 pub mod meta;
