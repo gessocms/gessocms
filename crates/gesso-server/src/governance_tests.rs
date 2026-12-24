@@ -984,6 +984,40 @@ async fn whoever_scheduled_a_page_hears_how_it_ended() {
 }
 
 #[tokio::test]
+async fn nobody_is_named_for_a_schedule_that_a_restore_ended() {
+    let app = App::new().await;
+    let ann = app.person("ann", "editor").await;
+    let cora = app.person("cora", "contributor").await;
+    for (title, reason) in [
+        ("Edited", None),
+        ("Restored", Some("a backup was restored")),
+    ] {
+        let page = app.page(&title.to_lowercase()).await;
+        rename(&cora, &page, title).await.expect(200);
+        let schedule = format!("/pages/{page}/schedule");
+        let body = later(&ann, &page).await;
+        ann.post(&schedule, body).await.expect(200);
+        sqlx::query("UPDATE schedules SET status = 'stale', reason = ? WHERE target_id = ?")
+            .bind(reason)
+            .bind(&page)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        crate::publish::schedule::fire_due(&app.state, 0)
+            .await
+            .unwrap();
+    }
+    let actors: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT u.name FROM audit_log a LEFT JOIN users u ON u.id = a.actor
+         WHERE a.event = 'page.schedule.stale' ORDER BY a.id",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(actors, [Some("cora".to_owned()), None]);
+}
+
+#[tokio::test]
 async fn a_policy_switched_on_later_still_binds_a_waiting_schedule() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;

@@ -304,7 +304,10 @@ async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
     } else {
         let stale = outcome.status == "stale";
         let (kind, name) = if stale {
-            cause = approvals::last_editor(&mut tx, target).await?;
+            // Without a reason an edit ended it, and somebody made that edit.
+            if outcome.reason.is_none() {
+                cause = approvals::last_editor(&mut tx, target).await?;
+            }
             (Kind::ScheduleStale, "schedule.stale")
         } else {
             (Kind::ScheduleFailed, "schedule.failed")
