@@ -14,9 +14,12 @@ use crate::{wake, DbError};
 use sqlx::pool::PoolConnection;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::{SqlSafeStr, Sqlite, SqliteConnection, SqlitePool, Transaction};
+use std::future::Future;
 use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{ready, Context, Poll};
 use std::time::{Duration, Instant};
 use tokio::sync::OwnedMutexGuard;
 
@@ -127,7 +130,8 @@ async fn is_shared(pool: &SqlitePool) -> bool {
 }
 
 /// The place at the front of the line. Dropping it lets the next one in, and
-/// tells those who wait for what was written.
+/// tells those who wait for what was written. So it goes only when SQLite is
+/// done, which is later than a request that was cut off.
 struct Place(OwnedMutexGuard<Stretch>, Arc<wake::Board>);
 
 impl Drop for Place {
@@ -143,21 +147,75 @@ impl Drop for Place {
 /// A connection that may write until this is dropped, one statement after the
 /// other. For several that belong together there is [`crate::begin_immediate`].
 pub struct Turn {
-    conn: PoolConnection<Sqlite>,
-    place: Place,
+    /// Taken only by what ends the turn.
+    open: Option<(PoolConnection<Sqlite>, Place)>,
 }
+
+const OPEN: &str = "it is open until it is consumed";
 
 impl Deref for Turn {
     type Target = SqliteConnection;
 
     fn deref(&self) -> &SqliteConnection {
-        &self.conn
+        &self.open.as_ref().expect(OPEN).0
     }
 }
 
 impl DerefMut for Turn {
     fn deref_mut(&mut self) -> &mut SqliteConnection {
-        &mut self.conn
+        &mut self.open.as_mut().expect(OPEN).0
+    }
+}
+
+impl Drop for Turn {
+    /// Also when a request is cut off in the middle of a statement. SQLite
+    /// works on that to its end.
+    fn drop(&mut self) {
+        let Some((mut conn, place)) = self.open.take() else {
+            return;
+        };
+        go_on(async move {
+            // It answers when what it was asked before is done.
+            conn.return_to_pool().await;
+            drop(place);
+        });
+    }
+}
+
+/// Run this although nobody waits for it.
+fn go_on(work: impl Future<Output = ()> + Send + 'static) {
+    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(work);
+    }
+}
+
+/// Work that goes on by itself when whoever waits for it is cut off.
+struct ToTheEnd<T: Send + 'static>(Option<Pin<Box<dyn Future<Output = T> + Send>>>);
+
+impl<T: Send + 'static> ToTheEnd<T> {
+    fn of(work: impl Future<Output = T> + Send + 'static) -> Self {
+        Self(Some(Box::pin(work)))
+    }
+}
+
+impl<T: Send + 'static> Future for ToTheEnd<T> {
+    type Output = T;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T> {
+        let work = self.0.as_mut().expect("it ends once");
+        let done = ready!(work.as_mut().poll(cx));
+        self.0 = None;
+        Poll::Ready(done)
+    }
+}
+
+impl<T: Send + 'static> Drop for ToTheEnd<T> {
+    fn drop(&mut self) {
+        if let Some(work) = self.0.take() {
+            go_on(async move {
+                work.await;
+            });
+        }
     }
 }
 
@@ -187,7 +245,8 @@ async fn take_within(pool: &SqlitePool, patience: Duration) -> Result<Turn, DbEr
         Err(_) if has_more => spare(pool, &place.1).await?,
         Err(_) => pool.acquire().await?,
     };
-    Ok(Turn { conn, place })
+    let open = Some((conn, place));
+    Ok(Turn { open })
 }
 
 /// One connection more than the pool may have. There is never more than one,
@@ -215,7 +274,8 @@ pub struct Tx {
 
 impl Tx {
     pub(crate) async fn begin(pool: &SqlitePool) -> Result<Self, DbError> {
-        let Turn { conn, place } = take(pool).await?;
+        let mut turn = take(pool).await?;
+        let (conn, place) = turn.open.take().expect(OPEN);
         let begin = "BEGIN IMMEDIATE".into_sql_str();
         let tx = Transaction::begin(conn, Some(begin)).await?;
         Ok(Self {
@@ -224,26 +284,25 @@ impl Tx {
         })
     }
 
+    /// What was asked for happens also when nobody waits for the answer.
     pub async fn commit(mut self) -> Result<(), sqlx::Error> {
-        match self.open.take() {
-            Some((tx, place)) => {
-                let stored = tx.commit().await;
-                if stored.is_err() {
-                    place.1.undone();
-                }
-                stored
+        let Some((tx, place)) = self.open.take() else {
+            return Ok(());
+        };
+        ToTheEnd::of(async move {
+            let stored = tx.commit().await;
+            if stored.is_err() {
+                place.1.undone();
             }
-            None => Ok(()),
-        }
+            drop(place);
+            stored
+        })
+        .await
     }
 
     pub async fn rollback(mut self) -> Result<(), sqlx::Error> {
         match self.open.take() {
-            Some((tx, place)) => {
-                let undone = tx.rollback().await;
-                place.1.undone();
-                undone
-            }
+            Some((tx, place)) => ToTheEnd::of(undo(tx, place)).await,
             None => Ok(()),
         }
     }
@@ -271,7 +330,12 @@ impl Tx {
     }
 }
 
-const OPEN: &str = "the transaction is open until it is consumed";
+async fn undo(tx: Transaction<'static, Sqlite>, place: Place) -> Result<(), sqlx::Error> {
+    let undone = tx.rollback().await;
+    place.1.undone();
+    drop(place);
+    undone
+}
 
 impl Deref for Tx {
     type Target = SqliteConnection;
@@ -291,18 +355,12 @@ impl Drop for Tx {
     /// Also when a request is cut off in the middle of a statement. SQLite
     /// works on that to its end, so the next one waits for the end as well.
     fn drop(&mut self) {
-        let Some((tx, place)) = self.open.take() else {
-            return;
-        };
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        runtime.spawn(async move {
-            // The connection says so itself when it cannot go on.
-            let _ = tx.rollback().await;
-            place.1.undone();
-            drop(place);
-        });
+        if let Some((tx, place)) = self.open.take() {
+            go_on(async move {
+                // The connection says so itself when it cannot go on.
+                let _ = undo(tx, place).await;
+            });
+        }
     }
 }
 
@@ -515,6 +573,52 @@ mod tests {
         assert!(waited.is_err());
         db.write("next", SHORT).await.unwrap();
         assert_eq!(db.who().await, ["next"]);
+    }
+
+    /// Ask once and go away, as a request does whose client is gone. Whether it
+    /// was cut off.
+    fn cut<T>(work: impl Future<Output = T>) -> bool {
+        futures_util::FutureExt::now_or_never(work).is_none()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn what_was_cut_off_wakes_those_who_wait_when_it_is_stored() {
+        const MANY: &str = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n)
+            INSERT INTO t SELECT 'row' FROM n LIMIT ?";
+        let db = Db::new().await;
+        let signal = wake::on(&db.pool, &["t"]);
+        let (mut wanted, mut cuts) = (0, 0);
+        for (rows, whole) in [
+            (1, true),
+            (5000, true),
+            (1, false),
+            (200, false),
+            (5000, false),
+        ] {
+            for _ in 0..8 {
+                let was_cut = if whole {
+                    let mut tx = begin_immediate(&db.pool).await.unwrap();
+                    let work = sqlx::query(MANY).bind(rows);
+                    work.execute(&mut *tx).await.unwrap();
+                    cut(tx.commit())
+                } else {
+                    let mut turn = take(&db.pool).await.unwrap();
+                    cut(sqlx::query(MANY).bind(rows).execute(&mut *turn))
+                };
+                cuts += u32::from(was_cut);
+                wanted += rows;
+                // A worker looks when it is woken, and not again.
+                let woken = tokio::time::timeout(Duration::from_secs(5), signal.notified());
+                assert!(woken.await.is_ok(), "nobody was told of {rows} rows");
+                let seen: i64 = sqlx::query_scalar("SELECT count(*) FROM t")
+                    .fetch_one(&db.pool)
+                    .await
+                    .unwrap();
+                assert_eq!(seen, wanted, "{rows} rows, in a transaction: {whole}");
+            }
+        }
+        // SQLite works in a thread of its own, so nearly all of them are.
+        assert!(cuts > 20, "{cuts} of 40 were cut off");
     }
 
     #[tokio::test]
