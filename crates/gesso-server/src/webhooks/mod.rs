@@ -260,8 +260,9 @@ impl Event {
 
 /// Queue `event` for every enabled webhook subscribed to it, in the caller's
 /// transaction: either both the change and its deliveries are stored, or
-/// neither. The worker picks them up within a second of the commit; call
-/// [`wake`] to skip the wait.
+/// neither. The end of the [`gesso_db::turn`] that stores them wakes the worker,
+/// so nobody has to call [`wake`]. It finds rows that were written without a
+/// turn when it looks at the next full minute.
 pub async fn queue_in(conn: &mut SqliteConnection, event: &Event) -> Result<(), DbError> {
     for (hook, subscribed) in gesso_db::webhooks::subscriptions(conn).await? {
         let Some(name) = event.name_for(&subscribed) else {
