@@ -575,7 +575,7 @@ async fn create_item(
             .await?;
     }
     let actor = Actor::of(&user, &ip);
-    let item = live::create_item(&mut tx, actor, item).await?;
+    let item = live::create_item(&mut tx, &state, actor, item).await?;
     let body = body_of(&mut tx, &item.id).await?;
     let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
@@ -951,7 +951,7 @@ async fn duplicate_item(
         ..Item::default()
     };
     let actor = Actor::of(&user, &ip);
-    let item = live::create_item(&mut tx, actor, copy).await?;
+    let item = live::create_item(&mut tx, &state, actor, copy).await?;
     let body = body_of(&mut tx, &item.id).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);

@@ -191,7 +191,8 @@ pub(super) async fn look(
     for read in all {
         let offer = &mut offers[read.at];
         let keeps = |f: &Finding| f.level == Level::Stop || f.code == "sample_address";
-        offer.ready = !read.found.iter().any(keeps);
+        offer.unread_by = gesso_db::pending::unread_in(&mut conn, &read.doc.target()).await?;
+        offer.ready = offer.unread_by.is_none() && !read.found.iter().any(keeps);
         offer.findings = read.found;
     }
     Ok(())
@@ -379,86 +380,130 @@ async fn others(
 }
 
 /// What the blocks and the search settings of a page say by themselves.
-/// `inspectPage` in the editor says the same of the page that is open, and
-/// `pageChecks.json` holds both to it.
-fn written(
+pub(super) fn written(
     tree: &Value,
     title: &str,
     seo: &Map<String, Value>,
     template: bool,
     out: &mut Vec<Finding>,
 ) {
-    let mut add = |level, code, title, message: String| {
-        out.push(Finding::new(level, code, title, message));
+    let mut add = |level, code, title, message: String, nodes: Vec<String>| {
+        out.push(Finding::new(level, code, title, message).nodes(nodes));
     };
+    let google = "Google and sharing";
     if !template {
         let text = |key: &str| seo.get(key).and_then(Value::as_str).unwrap_or("").trim();
         let name = Some(text("title")).filter(|t| !t.is_empty());
         let name = name.unwrap_or(title.trim());
-        let long = name.encode_utf16().count() > MAX_TITLE;
-        if name.is_empty() || long {
-            let message = if long {
-                "Consider a shorter title."
-            } else {
-                "Add a title."
-            };
-            add(Level::Note, "title", "Search title", message.into());
+        let long = name.encode_utf16().count();
+        if name.is_empty() {
+            let message = "This page has no name yet.".to_owned();
+            add(Level::Note, "title", google, message, vec![]);
+        } else if long > MAX_TITLE {
+            let message =
+                format!("The name of this page has {long} characters. Google shows about 60.");
+            add(Level::Note, "title", google, message, vec![]);
         }
         if text("description").is_empty() {
-            let message = "Add a search summary.".to_owned();
-            add(Level::Note, "description", "Meta description", message);
+            let message = "Write a short description. Google shows it below the name.".to_owned();
+            add(Level::Note, "description", google, message, vec![]);
         }
         if seo.get("noindex") == Some(&Value::Bool(true)) {
-            let message = "This page asks search engines to exclude it.".to_owned();
-            add(Level::Note, "noindex", "Search visibility", message);
+            let message = "This page asks Google not to show it.".to_owned();
+            add(Level::Note, "noindex", google, message, vec![]);
         }
     }
     let marks = render::marks(tree);
-    let one = |n: usize, one: &'static str, many: &'static str| if n == 1 { one } else { many };
-    if marks.headings != 1 {
-        let message = match marks.headings {
-            0 => "Add one descriptive H1.",
-            _ => "Review multiple H1 headings.",
+    let one = |of: &[String], one: &'static str, many: &'static str| match of.len() {
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    };
+    if marks.headings.len() != 1 {
+        let message = match marks.headings.len() {
+            0 => "This page has no main heading.".to_owned(),
+            n => format!("This page has {n} main headings. One is enough."),
         };
-        add(Level::Note, "heading", "Main heading", message.into());
+        let title = "Main heading";
+        add(Level::Note, "heading", title, message, marks.headings);
     }
-    if marks.no_image > 0 {
-        let n = marks.no_image;
-        let message = format!("{n} {} a source.", one(n, "image needs", "images need"));
-        add(Level::Warn, "image_missing", "Images", message);
-    } else if marks.no_alt > 0 {
-        let n = marks.no_alt;
-        let message = format!(
-            "Review missing alt text on {n} {}. Decorative images may stay blank.",
-            one(n, "image", "images")
+    if !marks.no_image.is_empty() {
+        let message = one(
+            &marks.no_image,
+            "picture has no file yet, so visitors do not see it.",
+            "pictures have no file yet, so visitors do not see them.",
         );
-        add(Level::Warn, "alt", "Images", message);
+        add(
+            Level::Warn,
+            "image_missing",
+            "Pictures",
+            message,
+            marks.no_image,
+        );
     }
-    if marks.no_link > 0 {
-        let n = marks.no_link;
-        let are = one(n, "destination is", "destinations are");
-        let message = format!("{n} {are} missing or set to #.");
-        add(Level::Warn, "link_empty", "Links and buttons", message);
+    if !marks.no_alt.is_empty() {
+        let message = format!(
+            "{} People who cannot see it miss what it shows. Pictures that only decorate need none.",
+            one(&marks.no_alt, "picture has no description.", "pictures have no description.")
+        );
+        add(
+            Level::Warn,
+            "alt",
+            "Describe the picture",
+            message,
+            marks.no_alt,
+        );
     }
-    let mut embeds = Vec::new();
-    if marks.no_embed > 0 {
-        let n = marks.no_embed;
-        embeds.push(format!(
-            "{n} {} no link yet and will not be published.",
-            one(n, "embed has", "embeds have")
-        ));
+    if !marks.no_link.is_empty() {
+        let message = one(
+            &marks.no_link,
+            "link or button leads nowhere yet.",
+            "links or buttons lead nowhere yet.",
+        );
+        let title = "Links and buttons";
+        add(Level::Warn, "link_empty", title, message, marks.no_link);
     }
-    if marks.bad_embed > 0 {
-        let n = marks.bad_embed;
-        embeds.push(format!(
-            "{n} {} that cannot be shown and will not be published. Use a YouTube, Vimeo, Google Maps or Calendly link.",
-            one(n, "embed has a link", "embeds have links")
-        ));
+    if !marks.no_list.is_empty() {
+        let message = one(
+            &marks.no_list,
+            "list does not say what it shows yet, so visitors do not see it.",
+            "lists do not say what they show yet, so visitors do not see them.",
+        );
+        add(Level::Warn, "list_unset", "Lists", message, marks.no_list);
     }
-    if !embeds.is_empty() {
-        add(Level::Warn, "embed", "Embeds", embeds.join(" "));
+    if !marks.no_embed.is_empty() {
+        let message = one(
+            &marks.no_embed,
+            "embed has no address yet, so visitors do not see it.",
+            "embeds have no address yet, so visitors do not see them.",
+        );
+        add(
+            Level::Warn,
+            "embed_empty",
+            "Embeds",
+            message,
+            marks.no_embed,
+        );
     }
-    out.extend(sample_note(samples(marks.words.iter().map(String::as_str))));
+    if !marks.bad_embed.is_empty() {
+        let message = format!(
+            "{} Use a link of YouTube, Vimeo, Google Maps or Calendly.",
+            one(
+                &marks.bad_embed,
+                "embed has an address that cannot be shown.",
+                "embeds have an address that cannot be shown.",
+            )
+        );
+        add(Level::Warn, "embed", "Embeds", message, marks.bad_embed);
+    }
+    let holds = |text: &str| !samples(std::iter::once(text)).is_empty();
+    let mut nodes: Vec<String> = Vec::new();
+    for (id, _) in marks.words.iter().filter(|(_, text)| holds(text)) {
+        if !nodes.contains(id) {
+            nodes.push(id.clone());
+        }
+    }
+    let texts = marks.words.iter().map(|(_, text)| text.as_str());
+    out.extend(sample_note(samples(texts)).map(|found| found.nodes(nodes)));
 }
 
 /// Addresses in `texts` that came with a starter, once each.
@@ -494,11 +539,9 @@ fn sample_note(found: Vec<String>) -> Option<Finding> {
 mod tests {
     use super::*;
 
-    /// The editor reads the same file: what is said about a page does not
-    /// depend on whether it is the one that is open.
     #[test]
-    fn a_page_is_checked_as_in_the_editor() {
-        let cases = include_str!("../../../../../editor/src/pages/pageChecks.json");
+    fn a_page_is_checked_by_itself() {
+        let cases = include_str!("pageChecks.json");
         let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
         for case in cases {
             let mut out = Vec::new();

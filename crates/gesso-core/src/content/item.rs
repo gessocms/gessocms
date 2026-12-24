@@ -124,6 +124,12 @@ impl Item {
         value::ms_from_utc(self.seo.get(PUBLISHED_AT)?.as_str()?)
     }
 
+    /// The chosen date while it is still to come: publishing the item now puts
+    /// it online then.
+    pub fn planned_date(&self) -> Option<i64> {
+        (self.chosen_date()).filter(|at| *at > now_ms() + CLOCK_DRIFT_MS)
+    }
+
     /// The draft differs from what visitors see.
     pub fn has_unpublished_edits(&self) -> bool {
         self.live
@@ -229,9 +235,6 @@ pub fn check_seo(seo: &Map<String, Value>) -> Vec<value::Problem> {
             }
             PUBLISHED_AT => match text.and_then(value::ms_from_utc) {
                 None => Some("This has to be a date and time like 2026-12-31T09:30:00Z."),
-                Some(at) if at > now_ms() + CLOCK_DRIFT_MS => Some(
-                    "The publication date cannot be in the future. Schedule the item to publish it later.",
-                ),
                 Some(_) => None,
             },
             _ if !SEO_KEYS.contains(&key.as_str()) => Some("There is no such setting."),
@@ -326,23 +329,20 @@ mod tests {
     }
 
     #[test]
-    fn a_publication_date_is_a_moment_that_has_passed() {
+    fn a_publication_date_that_is_to_come_is_a_plan() {
         let seo = |date: Value| json!({ PUBLISHED_AT: date }).as_object().unwrap().clone();
         let mut item = item();
         assert_eq!(item.chosen_date(), None);
         item.seo = seo(json!("2019-05-04T09:30:00Z"));
         assert!(check_seo(&item.seo).is_empty());
         assert_eq!(item.chosen_date(), Some(1_556_962_200_000));
-        let soon = value::utc_from_ms(now_ms() + 60_000);
-        assert!(
-            check_seo(&seo(json!(soon))).is_empty(),
-            "a clock that is a little ahead"
-        );
-        for wrong in [
-            json!("2019-05-04"),
-            json!(1_556_962_200),
-            json!("2999-01-01T00:00:00Z"),
-        ] {
+        assert_eq!(item.planned_date(), None);
+        item.seo = seo(json!(value::utc_from_ms(now_ms() + 60_000)));
+        assert_eq!(item.planned_date(), None, "a clock that is a little ahead");
+        item.seo = seo(json!("2999-01-01T00:00:00Z"));
+        assert!(check_seo(&item.seo).is_empty());
+        assert_eq!(item.planned_date(), item.chosen_date());
+        for wrong in [json!("2019-05-04"), json!(1_556_962_200)] {
             let found = check_seo(&seo(wrong.clone()));
             assert_eq!(found[0].field, "$seo.published_at", "{wrong}");
         }

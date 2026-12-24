@@ -65,6 +65,7 @@ async fn save(
     if doc.revision != menu.revision {
         return Err(stale());
     }
+    doc.start_current();
     doc.links = menu.links;
     let (doc, owed) = commit(&s, &user, ip, Some(&bypass), &id, doc).await?;
     owed.pay().await;
@@ -87,13 +88,13 @@ pub(crate) async fn in_menu(
 }
 
 /// Add a page at the end of the menu, unless it is in there. Visitors see the
-/// entry once the page is public.
+/// entry once the page is public. `later` when it is not public after this.
 pub(crate) async fn add_to_menu_in(
     conn: &mut SqliteConnection,
     actor: Actor<'_>,
     site: &str,
-    title: &str,
-    slug: &str,
+    (title, slug): (&str, &str),
+    later: bool,
 ) -> Res<()> {
     if in_menu(conn, site, slug).await? == Some(true) {
         return Ok(());
@@ -103,6 +104,13 @@ pub(crate) async fn add_to_menu_in(
         return Err(Fail::field(
             "menu",
             "The menu is full. Remove an entry first.",
+        ));
+    }
+    doc.start_current();
+    if later && !doc.is_current() {
+        return Err(Fail::field(
+            "menu",
+            "The menu of this site shows an entry at once. Add this page when it is online.",
         ));
     }
     let href = address::url_path(slug);

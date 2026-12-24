@@ -375,6 +375,14 @@ impl Appearance {
         self.look.is_some_and(|look| look >= CURRENT_LOOK)
     }
 
+    /// A site that shows nothing yet gets the menu of new sites with its first
+    /// entry.
+    fn start_current(&mut self) {
+        if self.is_blank() {
+            self.look = Some(CURRENT_LOOK);
+        }
+    }
+
     /// Nothing visitors would notice has been set yet.
     fn is_blank(&self) -> bool {
         self.theme.is_none()

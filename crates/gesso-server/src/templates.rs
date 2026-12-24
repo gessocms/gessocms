@@ -1364,7 +1364,11 @@ mod tests {
                 let checks = owner.get(&format!("/pages/{page}/checks")).await;
                 let checks = checks.expect(200).json();
                 let codes: Vec<&Value> = checks["findings"].as_array().unwrap().iter().collect();
-                let bad = |f: &&&Value| f["code"] != "link_draft" && f["code"] != "list_drafts";
+                // The addresses of the starter are for its owner to replace.
+                let expected = ["link_draft", "list_drafts", "sample_address"];
+                let bad = |f: &&&Value| {
+                    f["level"] != "note" && !expected.contains(&f["code"].as_str().unwrap())
+                };
                 assert_eq!(codes.iter().find(bad), None, "{starter}");
                 // The samples of its lists are offered, with whoever wrote them.
                 let with = offered(&checks);

@@ -138,11 +138,12 @@ impl Palette {
     }
 }
 
-/// `:root{…}` with every token.
-pub(crate) fn tokens(theme: &SiteTheme) -> String {
+/// Every colour of a theme as `#rrggbb`, by the name blocks use:
+/// `on-accent` is `var(--site-on-accent)`.
+#[must_use]
+pub fn theme_colors(theme: &SiteTheme) -> [(&'static str, String); 8] {
     let p = Palette::of(theme);
-    let mut out = String::from(":root{");
-    for (name, color) in [
+    [
         ("ink", p.ink),
         ("paper", p.paper),
         ("surface", p.surface),
@@ -151,11 +152,24 @@ pub(crate) fn tokens(theme: &SiteTheme) -> String {
         ("accent", p.accent),
         ("on-accent", p.on_accent),
         ("link", p.link),
-    ] {
+    ]
+    .map(|(name, color)| (name, hex(color)))
+}
+
+/// WCAG contrast of two `#rrggbb` colours.
+#[must_use]
+pub fn contrast_between(a: &str, b: &str) -> Option<f64> {
+    Some(contrast(parse(a)?, parse(b)?))
+}
+
+/// `:root{…}` with every token.
+pub(crate) fn tokens(theme: &SiteTheme) -> String {
+    let mut out = String::from(":root{");
+    for (name, color) in theme_colors(theme) {
         out.push_str("--site-");
         out.push_str(name);
         out.push(':');
-        out.push_str(&hex(color));
+        out.push_str(&color);
         out.push(';');
     }
     out.push_str("--site-gutter:");

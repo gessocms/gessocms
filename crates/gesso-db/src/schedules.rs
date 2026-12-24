@@ -9,7 +9,8 @@
 use crate::published::{self, Approval};
 use crate::targets;
 use crate::{approvals, audit, begin_immediate, items, DbError};
-use gesso_core::content::{Target, ValidationError};
+use gesso_core::content::value::utc_from_ms;
+use gesso_core::content::{Target, TargetKind, ValidationError};
 use gesso_core::roles::{Permission, Role};
 use sqlx::{Acquire, SqliteConnection, SqlitePool};
 
@@ -191,9 +192,33 @@ pub(crate) async fn follow_in(
     )
     .bind(now)
     .bind(&target.id)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    // An item does not go online before the day it names.
+    let item = match target.kind {
+        TargetKind::Item => items::get_in(conn, &target.id).await?,
+        TargetKind::Page => None,
+    };
+    if let Some(day) = item.and_then(|item| item.planned_date()) {
+        sqlx::query(
+            "UPDATE schedules SET publish_at = ?1, due_at = ?2
+             WHERE target_id = ?3 AND due_at < ?2",
+        )
+        .bind(moment(day))
+        .bind(day)
+        .bind(&target.id)
+        .execute(conn)
+        .await?;
+    }
     Ok(())
+}
+
+/// A moment as schedules keep it: `2026-12-31T09:30:00.000Z`.
+#[must_use]
+pub fn moment(ms: i64) -> String {
+    let text = utc_from_ms(ms);
+    let whole = text.trim_end_matches('Z');
+    format!("{whole}.{:03}Z", ms.rem_euclid(1000))
 }
 
 /// A pending schedule that was called off.

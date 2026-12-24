@@ -4,6 +4,7 @@
 
 use super::site::{Ask, Filled, Row, Site, Uses, What};
 use super::{blocking, parallel, PublishError};
+use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState, Turn};
 use crate::render::{self, bound};
@@ -11,7 +12,7 @@ use crate::subject::{Facts, Subject};
 use axum::extract::{Query, State};
 use axum::http::{header, HeaderName, HeaderValue};
 use axum::response::Html;
-use axum::Json;
+use axum::{Extension, Json};
 use gesso_core::content::value::references;
 use gesso_core::content::{address, Collection, Shape, Target, TargetKind};
 use gesso_db::listing::{self, Choice};
@@ -25,6 +26,8 @@ use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod along;
+mod readable;
+mod waiting;
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -82,11 +85,26 @@ fn as_row(page: &gesso_core::content::Page) -> Result<PublishedRow, DbError> {
     })
 }
 
+/// Which version of a page or an item is put together.
+#[derive(Clone, Copy, PartialEq)]
+enum Of {
+    Draft,
+    /// What visitors see now.
+    Live,
+}
+
 impl Draft {
-    async fn load(state: &AppState, target: &Target, sample: Option<&str>) -> Res<Self> {
+    async fn load(state: &AppState, target: &Target, sample: Option<&str>, of: Of) -> Res<Self> {
         let pool = &state.pool;
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
-        let (doc, facts) = Facts::draft(&mut conn, target).await?;
+        let (mut doc, mut facts) = Facts::draft(&mut conn, target).await?;
+        if of == Of::Live {
+            doc = (doc.live_in(&mut conn).await?).ok_or_else(ApiError::not_found)?;
+            facts.slug = match &doc {
+                Doc::Page(page) => page.slug.clone(),
+                Doc::Item { item, .. } => item.slug.clone(),
+            };
+        }
         let site = gesso_db::sites::get_in(&mut conn, &facts.site)
             .await?
             .ok_or_else(ApiError::not_found)?;
@@ -106,7 +124,11 @@ impl Draft {
             }
             (None, None) => None,
         };
-        let item = item.map(|(item, _)| item);
+        let mut item = item.map(|(item, _)| item);
+        let own_item = matches!(doc, Doc::Item { .. });
+        if let Some(item) = item.as_mut().filter(|_| own_item) {
+            item.slug.clone_from(&facts.slug);
+        }
         drop(conn);
 
         let mut rows = published::list_rows(pool, &facts.site).await?;
@@ -154,7 +176,9 @@ impl Draft {
             pretty: false,
             media_dir: Some(&state.media_dir),
             only: Some(&only),
+            // The live version of an item is among the live items.
             drafts: (facts.collection.clone().zip(item.clone()))
+                .filter(|_| of == Of::Draft || !own_item)
                 .into_iter()
                 .collect(),
             // An item is shown with what visitors get around it.
@@ -202,7 +226,7 @@ pub(super) async fn preview(
     Subject(target): Subject,
     Query(look): Query<Look>,
 ) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
-    let draft = Draft::load(&state, &target, look.item.as_deref()).await?;
+    let draft = Draft::load(&state, &target, look.item.as_deref(), Of::Draft).await?;
     if draft.path.is_none() {
         let why = match (&draft.item, draft.shape()) {
             (None, Some(_)) => "This collection has no items yet. Add one to see it in the template.",
@@ -268,6 +292,8 @@ struct Finding {
     /// Ids of drafts. It is settled once one of them goes out too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     drafts: Vec<String>,
+    /// Visitors see the same now, at the same place.
+    known: bool,
 }
 
 impl Finding {
@@ -281,7 +307,29 @@ impl Finding {
             nodes: Vec::new(),
             links: Vec::new(),
             drafts: Vec::new(),
+            known: false,
         }
+    }
+
+    /// Whether `live`, the findings of what visitors see now, say this too.
+    fn is_in(&self, live: &[Finding]) -> bool {
+        let places = |f: &Self| -> BTreeSet<String> {
+            [&f.nodes, &f.links, &f.fields]
+                .into_iter()
+                .flatten()
+                .cloned()
+                .collect()
+        };
+        let own = places(self);
+        let same = live.iter().filter(|f| f.code == self.code);
+        if own.is_empty() || self.code == "binding" {
+            return same
+                .into_iter()
+                .any(|f| f.message == self.message && places(f).is_superset(&own));
+        }
+        same.flat_map(places)
+            .collect::<BTreeSet<_>>()
+            .is_superset(&own)
     }
 
     fn fields(mut self, fields: Vec<String>) -> Self {
@@ -305,31 +353,104 @@ impl Finding {
     }
 }
 
-/// Everything to look at before this draft goes live, the worst first.
+/// Everything to look at before this draft goes live, the worst first, and
+/// whether it can go out without another question.
 pub(super) async fn checks(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
     _turn: Turn,
     Subject(target): Subject,
     Query(look): Query<Look>,
 ) -> Res<Json<Value>> {
-    let draft = Draft::load(&state, &target, look.item.as_deref()).await?;
-    let mut findings = refusals(&state, &draft.doc).await?;
-    if matches!(draft.doc, Doc::Item { .. }) {
-        findings.extend(deleted_files(&state, &draft.doc).await?);
-    }
-    let own = draft.path.as_deref();
-    let paths = Paths::load(&state, &draft.facts.site, &draft.rows, own).await?;
+    let sample = look.item.as_deref();
+    let number = look.page.unwrap_or(1).max(1);
+    let draft = Draft::load(&state, &target, sample, Of::Draft).await?;
     let drafts = named_drafts(&state, &draft).await?;
     let mut with = Offers::default();
     with.first(&state, &draft, &drafts).await?;
+    let Examined {
+        path,
+        facts,
+        rows,
+        mut findings,
+        hidden,
+    } = examine(&state, draft, drafts, number).await?;
+    with.linked(&state, &facts, &hidden).await?;
+    let going = along::Going {
+        site: &facts.site,
+        ids: std::slice::from_ref(&facts.target.id),
+        collection: (facts.collection.as_deref()).filter(|_| facts.target.kind == TargetKind::Item),
+    };
+    along::look(&state, going, Some(rows), &mut with.0).await?;
+    let waiting = waiting::of(&state, &user, &facts).await?;
+    // Reading the site once more is only worth it when there is something to
+    // compare.
+    let asks = |f: &Finding| f.level != Level::Stop;
+    if waiting.standing.public && findings.iter().any(asks) {
+        let live = Draft::load(&state, &target, sample, Of::Live).await?;
+        let named = named_drafts(&state, &live).await?;
+        let live = examine(&state, live, named, number).await?.findings;
+        for f in findings.iter_mut().filter(|f| asks(f)) {
+            f.known = f.is_in(&live);
+        }
+    }
+    findings.sort_by_key(|f| (f.level, f.known));
+    let clear = |f: &Finding| f.level == Level::Note || (f.level == Level::Warn && f.known);
+    let at_once = waiting.plain && findings.iter().all(clear);
+    let (live, _) = super::address_of(&state, &facts).await?;
+    Ok(Json(json!({
+        "path": path.as_deref().map(address::url_path),
+        "live": live,
+        "findings": findings,
+        "drafts": with.0,
+        "standing": waiting.standing,
+        "waiting": waiting.others,
+        "review": waiting.review,
+        "menu": waiting.menu,
+        "atOnce": at_once,
+    })))
+}
+
+struct Examined {
+    path: Option<String>,
+    facts: Facts,
+    rows: Vec<Row>,
+    findings: Vec<Finding>,
+    hidden: Hidden,
+}
+
+/// What one version of a page or an item says about itself, and its finished
+/// page about the site.
+async fn examine(
+    state: &AppState,
+    draft: Draft,
+    drafts: Vec<Choice>,
+    number: u32,
+) -> Res<Examined> {
+    let mut findings = refusals(state, &draft.doc).await?;
+    findings.extend(deleted_files(state, &draft.doc).await?);
+    if matches!(draft.doc, Doc::Page(_)) {
+        let lost = crate::seo::lost_addresses(state, &draft.facts.target.id).await?;
+        findings.extend(old_addresses(&lost));
+    }
+    let own = draft.path.as_deref();
+    let paths = Paths::load(state, &draft.facts.site, &draft.rows, own).await?;
     let (path, facts, rows, found, hidden) = blocking(move || {
         let mut found = Vec::new();
         let mut hidden = Hidden::default();
         template(&draft, &mut found);
+        if let Doc::Page(page) = &draft.doc {
+            let row = as_row(page)?.parse()?;
+            let tree = render::tree_with_props(&row);
+            let design = draft.shape.is_some();
+            along::written(&tree, &page.title, &page.seo, design, &mut found);
+            let theme = draft.site.render.shell.theme.clone();
+            found.extend(readable::hard_to_read(&draft.doc.node(), theme));
+        }
         bindings(&draft, &mut found);
         content(&draft, &drafts, &mut found);
         empty_lists(&draft, &mut found);
-        if let Some(filled) = draft.fill(look.page.unwrap_or(1).max(1))? {
+        if let Some(filled) = draft.fill(number)? {
             lists(&draft.site.schema, &filled, &mut found);
             let html = draft.site.html(&filled.page)?;
             hidden = links(&draft, &paths, &html, &mut found);
@@ -342,22 +463,32 @@ pub(super) async fn checks(
     })
     .await
     .map_err(broken)?;
-    with.linked(&state, &facts, &hidden).await?;
-    let going = along::Going {
-        site: &facts.site,
-        ids: std::slice::from_ref(&facts.target.id),
-        collection: (facts.collection.as_deref()).filter(|_| facts.target.kind == TargetKind::Item),
-    };
-    along::look(&state, going, Some(rows), &mut with.0).await?;
     findings.extend(found);
-    findings.sort_by_key(|f| f.level);
-    let (live, _) = super::address_of(&state, &facts).await?;
-    Ok(Json(json!({
-        "path": path.as_deref().map(address::url_path),
-        "live": live,
-        "findings": findings,
-        "drafts": with.0,
-    })))
+    Ok(Examined {
+        path,
+        facts,
+        rows,
+        findings,
+        hidden,
+    })
+}
+
+/// Old addresses that a host cannot forward.
+fn old_addresses(lost: &[(String, Vec<String>)]) -> Vec<Finding> {
+    let one = |(host, sources): &(String, Vec<String>)| {
+        let host = match host.as_str() {
+            "cloudflare" => "Cloudflare Pages",
+            "netlify" => "Netlify",
+            "s3" => "S3",
+            _ => "your host",
+        };
+        let message = format!(
+            "{host} does not forward {}. Links to them find no page there.",
+            some(sources)
+        );
+        Finding::new(Level::Note, "old_address", "Old addresses", message).links(sources.clone())
+    };
+    lost.iter().map(one).collect()
 }
 
 /// Files of the library that a draft still shows, but nobody gets.
@@ -417,6 +548,10 @@ struct Offer {
     /// Not while it still has contact data of the starter, or while publishing
     /// would refuse it. Somebody has to choose it then.
     ready: bool,
+    /// The agent that made it, while nobody has read it. Somebody has to choose
+    /// it then.
+    #[serde(rename = "unreadBy", skip_serializing_if = "Option::is_none")]
+    unread_by: Option<String>,
     /// Came with the starter, and nobody has changed it.
     sample: bool,
     /// The menu, the header or the footer leads there.
@@ -466,6 +601,7 @@ impl Offers {
             of: None,
             suggested: suggested && !was_public,
             ready: true,
+            unread_by: None,
             sample: false,
             in_menu: false,
             scheduled_for,
@@ -500,6 +636,7 @@ impl Offers {
             of: Some(choice.collection_id.clone()),
             suggested: !was_public,
             ready: true,
+            unread_by: None,
             sample,
             in_menu: false,
             scheduled_for,

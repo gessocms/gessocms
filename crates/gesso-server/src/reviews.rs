@@ -561,7 +561,7 @@ async fn apply(
         Kind::ItemCreate => {
             let mut item = restored(&proposal.after, target)?;
             item.created_by = Some(writer.to_owned());
-            live::create_item(conn, actor, item).await?;
+            live::create_item(conn, state, actor, item).await?;
         }
         Kind::ItemUpdate => {
             let item = restored(&proposal.after, target)?;

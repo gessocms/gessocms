@@ -63,6 +63,7 @@ pub(crate) use origin::{
     configured, language, parse_language, public_url, searchable, LANG_KEY, SEARCH_KEY, URL_KEY,
 };
 pub(crate) use redirects::{redirect, redirects_of, Old, MAX_ALIASES};
+pub(crate) use schedule::plan_in;
 
 /// Flags for `gesso publish`.
 #[derive(Debug, Clone, clap::Args)]
@@ -312,6 +313,9 @@ struct PublishBody {
     /// Drafts of the same site to publish in the same step.
     #[serde(default)]
     with: Vec<String>,
+    /// Put the page at the end of the menu, unless it is there.
+    #[serde(default)]
+    menu: bool,
 }
 
 /// Most drafts that go out together with another.
@@ -405,6 +409,9 @@ async fn publish(
     for id in body.with.iter().filter(|id| **id != target.id) {
         publish_with(&mut tx, &state, &user, &bypass, actor, &about.site, id).await?;
     }
+    if body.menu {
+        menu_too(&mut tx, &user, &bypass, actor, &about).await?;
+    }
     // What was public until now can go back online with one step.
     let was_public = published_at(&mut tx, &target).await.is_ok();
     let until = gesso_db::now_ms() + HOLD_MS;
@@ -413,12 +420,13 @@ async fn publish(
     // Whoever publishes it here has it on the screen.
     gesso_db::pending::read_in(&mut tx, &target).await?;
     let host = match hold {
-        Some(until) => gesso_db::deploy::hold_in(&mut tx, until).await?,
-        None => false,
+        Some(until) if version.is_some() => gesso_db::deploy::hold_in(&mut tx, until).await?,
+        _ => false,
     };
-    let at: i64 = published_at(&mut tx, &target).await?;
+    let at = published_at(&mut tx, &target).await.ok();
     let standing = gesso_db::standing::of(&mut tx, &target).await?;
-    let owed = owe(&state);
+    let live = version.is_some() || body.menu || !body.with.is_empty();
+    let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
     if host {
         state.deploys.wait_until(until);
@@ -435,7 +443,7 @@ async fn publish(
         "publishedAt": at,
         "version": version,
         "standing": standing,
-        "canPutBack": was_public,
+        "canPutBack": was_public && version.is_some(),
         // When the host gets it, if somebody chose one.
         "hostGetsItAt": host.then_some(until),
         "staticExport": exported,
@@ -514,7 +522,29 @@ async fn live_event(
     })
 }
 
-/// Publish a draft, end its schedule, record it and tell the webhooks.
+/// Lead to a page from the menu in the same step.
+async fn menu_too(
+    conn: &mut sqlx::SqliteConnection,
+    user: &AuthUser,
+    bypass: &Bypass,
+    actor: Actor<'_>,
+    about: &Facts,
+) -> Res<()> {
+    if about.target.kind != TargetKind::Page || is_template_slug(&about.slug) {
+        return Err(Fail::field("menu", "Only a page can be put into the menu."));
+    }
+    if gesso_db::approvals::required(conn, &about.site).await? {
+        bypass
+            .admit(conn, user, &about.site, "appearance.update")
+            .await?;
+    }
+    let later = published_at(conn, &about.target).await.is_err();
+    let page = (about.title.as_str(), about.slug.as_str());
+    crate::appearance::add_to_menu_in(conn, actor, &about.site, page, later).await
+}
+
+/// Publish a draft, end its schedule, record it and tell the webhooks. An item
+/// whose publication date is still to come is planned for that moment.
 pub(crate) async fn go_live(
     conn: &mut sqlx::SqliteConnection,
     state: &AppState,
@@ -527,7 +557,7 @@ pub(crate) async fn go_live(
 }
 
 /// [`go_live`], with notices that wait until `hold`. Returns the version that
-/// is live.
+/// is live, or nothing when it is planned.
 async fn go_live_held(
     conn: &mut sqlx::SqliteConnection,
     state: &AppState,
@@ -535,11 +565,15 @@ async fn go_live_held(
     target: &Target,
     approval: Approval,
     hold: Option<i64>,
-) -> Result<String, DbError> {
+) -> Result<Option<String>, DbError> {
     let before = match target.kind {
         TargetKind::Page => None,
         TargetKind::Item => items::get_in(conn, &target.id).await?,
     };
+    if let Some(due) = before.as_ref().and_then(Item::planned_date) {
+        plan_in(conn, state, actor, target, approval, due).await?;
+        return Ok(None);
+    }
     let version = published::publish_in(conn, target, approval, Some(actor.user)).await?;
     let about = Facts::of(conn, target).await?;
     gesso_db::audit::record(
@@ -561,7 +595,7 @@ async fn go_live_held(
         until,
     });
     crate::webhooks::queue_held_in(conn, &event, hold).await?;
-    Ok(version)
+    Ok(Some(version))
 }
 
 /// Take a page or an item off the site, tell whoever had scheduled it, and

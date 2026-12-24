@@ -22,6 +22,7 @@ use crate::{
 use futures_util::stream::BoxStream;
 use futures_util::TryStreamExt;
 use gesso_core::content::address::Source;
+use gesso_core::content::value::Problem;
 use gesso_core::content::{
     validate_field_key, validate_slug, Collection, Field, FieldType, FilterOp, Item, Shape, Target,
     TargetKind, ValidationError,
@@ -508,6 +509,11 @@ pub(crate) async fn put_item_live(
     let collection = collections::get_in(conn, &item.collection_id)
         .await?
         .ok_or(DbError::NotFound)?;
+    if item.planned_date().is_some() {
+        let message = "This day is still to come. Schedule it instead.";
+        let problem = Problem::new("$seo.published_at", "too_early", message);
+        return Err(DbError::Validation(ValidationError::Item(vec![problem])));
+    }
     item_ready(conn, &collection, item).await?;
     sqlx::query(
         "UPDATE items SET published_slug = slug, published_data_json = data_json,

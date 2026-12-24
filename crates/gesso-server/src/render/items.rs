@@ -341,56 +341,70 @@ pub(crate) fn hrefs(tree: &Value) -> (Vec<String>, Vec<String>) {
     (hrefs, texts)
 }
 
-/// What somebody who made a page may have left open, counted.
+/// What somebody who made a page may have left open: the ids of the blocks.
 #[derive(Default)]
 pub(crate) struct Marks {
     /// Headings of the first level with something in them.
-    pub headings: usize,
-    pub no_image: usize,
-    pub no_alt: usize,
+    pub headings: Vec<String>,
+    pub no_image: Vec<String>,
+    pub no_alt: Vec<String>,
     /// Links and buttons that lead nowhere.
-    pub no_link: usize,
-    pub no_embed: usize,
+    pub no_link: Vec<String>,
+    pub no_embed: Vec<String>,
+    /// Lists of nothing.
+    pub no_list: Vec<String>,
     /// Embeds of an address that is not shown.
-    pub bad_embed: usize,
+    pub bad_embed: Vec<String>,
     /// Every text in the blocks, addresses included.
-    pub words: Vec<String>,
+    pub words: Vec<(String, String)>,
 }
 
 pub(crate) fn marks(tree: &Value) -> Marks {
     let mut out = Marks::default();
     walk(tree, 0, &mut |n| {
+        let id = || {
+            n.get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
         let bound = super::binding(n).unwrap_or_default();
         let filled = |key: &str| attr_str(n, key).is_some_and(|text| !text.trim().is_empty());
         match super::kind_of(n) {
             RenderNodeKind::Heading => {
                 let first = super::attr(n, "level").and_then(Value::as_u64).unwrap_or(1) == 1;
                 let says = super::text_of(n).is_some_and(|text| !text.trim().is_empty());
-                out.headings += usize::from(first && (bound.field.is_some() || says));
+                if first && (bound.field.is_some() || says) {
+                    out.headings.push(id());
+                }
             }
             // An image from a collection gets its source and description from each item.
             RenderNodeKind::Image if bound.field.is_none() && bound.prop("src").is_none() => {
                 if !filled("src") {
-                    out.no_image += 1;
+                    out.no_image.push(id());
                 } else if bound.prop("alt").is_none() && !filled("alt") {
-                    out.no_alt += 1;
+                    out.no_alt.push(id());
                 }
             }
+            RenderNodeKind::CollectionList if bound.collection.trim().is_empty() => {
+                out.no_list.push(id());
+            }
             RenderNodeKind::Embed => match attr_str(n, "href").map(str::trim) {
-                None | Some("") => out.no_embed += 1,
-                Some(href) if gesso_render::parse_embed(href).is_none() => out.bad_embed += 1,
+                None | Some("") => out.no_embed.push(id()),
+                Some(href) if gesso_render::parse_embed(href).is_none() => out.bad_embed.push(id()),
                 Some(_) => {}
             },
             RenderNodeKind::Link | RenderNodeKind::Button if bound.prop("href").is_none() => {
-                let href = attr_str(n, "href").map_or("", str::trim);
-                out.no_link += usize::from(matches!(href, "" | "#"));
+                if matches!(attr_str(n, "href").map_or("", str::trim), "" | "#") {
+                    out.no_link.push(id());
+                }
             }
             _ => {}
         }
         let props = n.get("props").and_then(Value::as_object);
         let props = props.into_iter().flat_map(Map::values);
         let words = props.filter_map(Value::as_str).chain(super::text_of(n));
-        out.words.extend(words.map(str::to_owned));
+        out.words.extend(words.map(|text| (id(), text.to_owned())));
     });
     out
 }

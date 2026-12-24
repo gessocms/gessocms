@@ -19,6 +19,7 @@ mod incremental;
 mod items;
 mod linked_files;
 mod live;
+mod panel;
 
 async fn pool() -> SqlitePool {
     crate::http::test_pool().await

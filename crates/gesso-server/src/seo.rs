@@ -273,6 +273,42 @@ async fn link_targets(
     _turn: Turn,
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
+    let found = targets(&state, &id).await?;
+    let lost = found.lost.iter();
+    let lost = lost.map(|(host, sources)| json!({ "host": host, "sources": sources }));
+    let missing = crate::publish::count_deleted(&state.pool, &state.media.dir, &id).await?;
+    Ok(Json(json!({
+        "current": found.current,
+        "published": found.published,
+        "drafts": found.drafts,
+        "redirects": found.redirects,
+        "unsupported": lost.collect::<Vec<_>>(),
+        "missingImages": missing,
+    })))
+}
+
+/// Old addresses that a host in use cannot forward once this page is public.
+pub(crate) async fn lost_addresses(state: &AppState, id: &str) -> Res<Vec<(String, Vec<String>)>> {
+    Ok(
+        match gesso_db::deploy::list(&state.pool).await?.is_empty() {
+            true => Vec::new(),
+            false => targets(state, id).await?.lost,
+        },
+    )
+}
+
+/// Everything a link of this site can lead to, and what leads there.
+struct Targets {
+    /// `None` for a template.
+    current: Option<String>,
+    published: BTreeSet<String>,
+    drafts: BTreeSet<String>,
+    redirects: BTreeSet<String>,
+    /// By host, the old addresses it does not forward.
+    lost: Vec<(String, Vec<String>)>,
+}
+
+async fn targets(state: &AppState, id: &str) -> Res<Targets> {
     #[derive(sqlx::FromRow)]
     struct Row {
         current: bool,
@@ -290,11 +326,11 @@ async fn link_targets(
          WHERE source.id=? AND (p.id=source.id OR p.page_kind='page')
            AND p.deleted_at IS NULL",
     )
-    .bind(&id)
+    .bind(id)
     .fetch_all(&state.pool)
     .await
     .map_err(DbError::from)?;
-    let page = pages::get(&state.pool, &id)
+    let page = pages::get(&state.pool, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
     let current = (!page.is_template()).then_some(page.slug);
@@ -331,25 +367,23 @@ async fn link_targets(
         !published.contains(slug) && !redirects.contains(slug) && Some(slug) != current.as_ref()
     });
     let hosts = gesso_db::deploy::list(&state.pool).await?;
-    let unsupported: Vec<_> = hosts
+    let lost: Vec<_> = hosts
         .iter()
         .filter_map(|host| {
             let lost = old
                 .iter()
                 .filter(|old| !crate::deploy::follows(&host.kind, old));
             let lost: Vec<String> = lost.map(|old| format!("/{}", old.source.text())).collect();
-            (!lost.is_empty()).then(|| json!({ "host": host.kind, "sources": lost }))
+            (!lost.is_empty()).then(|| (host.kind.clone(), lost))
         })
         .collect();
-    let missing = crate::publish::count_deleted(&state.pool, &state.media.dir, &id).await?;
-    Ok(Json(json!({
-        "current": current,
-        "published": published,
-        "drafts": drafts,
-        "redirects": redirects,
-        "unsupported": unsupported,
-        "missingImages": missing,
-    })))
+    Ok(Targets {
+        current,
+        published,
+        drafts,
+        redirects,
+        lost,
+    })
 }
 
 /// The draft beside what visitors see now, both in the form the editor uses.
