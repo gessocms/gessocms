@@ -54,7 +54,7 @@ struct Draft {
     path: Option<String>,
 }
 
-fn broken(err: PublishError) -> Fail {
+pub(super) fn broken(err: PublishError) -> Fail {
     match err {
         PublishError::Db(err) => err.into(),
         err => {

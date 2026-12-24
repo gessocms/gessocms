@@ -6,7 +6,7 @@
 //! `editor/src/sections/build.ts`; `sections.cases.json` holds both to it.
 
 use crate::changes::{Node, Op, Patch, MAX_OPS};
-use crate::content::new_id;
+use crate::content::{new_id, Binding};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
@@ -30,7 +30,33 @@ pub struct Section {
     pub search: String,
     /// The words, links and pictures that an edit can give, by name.
     pub texts: BTreeMap<String, Text>,
+    /// What nobody should publish as it is: prices, times and instructions.
+    #[serde(default)]
+    pub samples: Vec<Sample>,
     pub tree: Blueprint,
+}
+
+/// A text that somebody made up, so that a check can ask for the real one.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sample {
+    pub text: String,
+    pub what: Fact,
+}
+
+/// What a made-up text stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fact {
+    Phone,
+    Hours,
+    Address,
+    Mail,
+    Price,
+    /// A promise, a number or a name that only the owner can vouch for.
+    Claim,
+    /// An instruction in place of the text.
+    Text,
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,6 +88,10 @@ pub struct Blueprint {
     /// Property → name of the text it shows.
     #[serde(default)]
     pub says: BTreeMap<String, String>,
+    /// What it takes from a list of posts. The name of the list may be `{text}`,
+    /// which stands for a text of the section.
+    #[serde(default)]
+    pub binding: Option<Binding>,
     /// Name of a text with entries: the children are there once for each.
     #[serde(default)]
     pub each: Option<String>,
@@ -190,6 +220,13 @@ impl<'a, I: Iterator<Item = String>> Builder<'a, I> {
                 props.insert(prop.clone(), Value::String(words.to_owned()));
             }
         }
+        let mut binding = from.binding.clone();
+        if let Some(binding) = &mut binding {
+            let name = binding.collection.strip_prefix('{');
+            if let Some(name) = name.and_then(|name| name.strip_suffix('}')) {
+                binding.collection = self.words(name, entry)?.to_owned();
+            }
+        }
         let mut children = Vec::new();
         match &from.each {
             None => {
@@ -218,7 +255,7 @@ impl<'a, I: Iterator<Item = String>> Builder<'a, I> {
             props,
             style: from.style.clone(),
             content: None,
-            binding: None,
+            binding,
             children,
         })
     }
@@ -323,7 +360,7 @@ mod tests {
     #[test]
     fn every_section_can_be_stored_and_names_what_the_theme_has() {
         let sections: BTreeMap<String, Section> = serde_json::from_str(SOURCE).unwrap();
-        assert!(!sections.is_empty());
+        assert_eq!(sections.len(), 15);
         for (id, section) in &sections {
             assert!(
                 !section.name.is_empty() && !section.about.is_empty(),
@@ -338,12 +375,25 @@ mod tests {
             for name in section.texts.keys() {
                 assert!(used.contains(name), "{id}: nothing shows {name}");
             }
+            let mut words = Vec::new();
+            for text in section.texts.values() {
+                match &text.default {
+                    Said::Words(text) => words.push(text),
+                    Said::Entries(entries) => words.extend(entries.iter().flat_map(|e| e.values())),
+                }
+            }
+            for sample in &section.samples {
+                assert!(words.contains(&&sample.text), "{id}: {}", sample.text);
+            }
         }
     }
 
     fn names(from: &Blueprint, out: &mut Vec<String>) {
         out.extend(from.says.values().cloned());
         out.extend(from.each.clone());
+        let list = from.binding.as_ref().map(|b| b.collection.as_str());
+        let list = list.and_then(|list| list.strip_prefix('{')?.strip_suffix('}'));
+        out.extend(list.map(str::to_owned));
         for child in &from.children {
             names(child, out);
         }

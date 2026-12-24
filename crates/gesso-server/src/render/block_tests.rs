@@ -145,7 +145,9 @@ async fn a_film_and_an_icon_are_shown_as_published() {
     assert!(live.contains(&format!(
         "<video class=\"gesso-video\" src=\"{film}\" poster=\"{still}\""
     )));
-    assert!(live.contains("<a class=\"gesso-icon\" href=\"tel:+15550100\" aria-label=\"Telephone\">"));
+    assert!(
+        live.contains("<a class=\"gesso-icon\" href=\"tel:+15550100\" aria-label=\"Telephone\">")
+    );
     // A film of another host would not load, so nothing is shown for it.
     assert_eq!(drawn.get(elsewhere.as_str()), None);
     assert!(!live.contains("films.example"));

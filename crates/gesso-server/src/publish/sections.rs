@@ -1,0 +1,281 @@
+//! The ready-made sections in the look of a site, to choose one from:
+//! `GET /sites/{id}/sections` says what the site fills in by itself, and
+//! `/sites/{id}/sections/{name}/preview` shows one before it is on a page.
+
+use super::blocking;
+use super::draft::broken;
+use super::site::{Ask, Row, Site, What};
+use crate::http::wire::Res;
+use crate::http::{ApiError, AppState, Turn};
+use axum::extract::{Path, State};
+use axum::http::{header, HeaderName, HeaderValue};
+use axum::response::Html;
+use axum::routing::get;
+use axum::{Json, Router};
+use gesso_core::changes::{to_stored, Node};
+use gesso_core::content::Shape;
+use gesso_core::sections::{self, Said, Section, Texts};
+use gesso_db::published::{self, PublishedRow};
+use gesso_db::DbError;
+use gesso_render::Resolver;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+/// Stands for a form while the site has none.
+const SAMPLE_FORM: &str = "sample";
+
+pub(super) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/sites/{id}/sections", get(own_texts))
+        .route("/sites/{id}/sections/{name}/preview", get(preview))
+}
+
+#[derive(Serialize)]
+struct Own {
+    /// By section: what to send with it.
+    texts: BTreeMap<&'static str, Texts>,
+    /// Sections that show nothing on this site until it has what they list.
+    missing: Vec<&'static str>,
+}
+
+/// What the site has for a section that shows posts or a form.
+#[derive(Default)]
+struct Has {
+    /// Slug of the list of posts.
+    posts: Option<String>,
+    /// Id of a form that takes messages.
+    form: Option<String>,
+}
+
+impl Has {
+    async fn of(conn: &mut sqlx::SqliteConnection, site: &str) -> Result<Self, DbError> {
+        let schema = published::site_schema_in(conn, site).await?;
+        let form =
+            "SELECT id FROM forms WHERE site_id = ? AND active = 1 ORDER BY created_at, id LIMIT 1";
+        let form = sqlx::query_scalar(form).bind(site);
+        Ok(Self {
+            posts: posts(&schema),
+            form: form.fetch_optional(conn).await?,
+        })
+    }
+
+    fn texts(&self, section: &Section) -> Texts {
+        let own = [("posts", &self.posts), ("form", &self.form)];
+        let own = own
+            .into_iter()
+            .filter(|(name, _)| section.texts.contains_key(*name));
+        own.filter_map(|(name, value)| Some((name.to_owned(), Said::Words(value.clone()?))))
+            .collect()
+    }
+}
+
+/// The list that is most likely the blog: one called so, or else the first
+/// whose entries have pages.
+fn posts(schema: &[Shape]) -> Option<String> {
+    let paged = || schema.iter().filter(|s| s.collection.route.is_some());
+    let named = |s: &&Shape| matches!(s.collection.slug.as_str(), "posts" | "blog" | "news");
+    let found = paged().find(named).or_else(|| paged().next());
+    found.map(|shape| shape.collection.slug.clone())
+}
+
+async fn own_texts(State(state): State<AppState>, Path(site): Path<String>) -> Res<Json<Own>> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    gesso_db::sites::get_in(&mut conn, &site)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let has = Has::of(&mut conn, &site).await?;
+    let mut own = Own {
+        texts: BTreeMap::new(),
+        missing: Vec::new(),
+    };
+    for (name, section) in sections::all() {
+        let texts = has.texts(section);
+        if section.texts.contains_key("posts") && has.posts.is_none() {
+            own.missing.push(name);
+        } else if !texts.is_empty() {
+            own.texts.insert(name, texts);
+        }
+    }
+    Ok(Json(own))
+}
+
+async fn preview(
+    State(state): State<AppState>,
+    _turn: Turn,
+    Path((site, name)): Path<(String, String)>,
+) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
+    let section = sections::section(&name).ok_or_else(ApiError::not_found)?;
+    let pool = &state.pool;
+    let mut conn = pool.acquire().await.map_err(DbError::from)?;
+    let found = gesso_db::sites::get_in(&mut conn, &site)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let has = Has::of(&mut conn, &site).await?;
+    drop(conn);
+    let mut node = section
+        .build(&has.texts(section), std::iter::empty())
+        .map_err(|_| ApiError::internal())?;
+    fill_in(&mut node, has.posts.is_some());
+    let (tree, seo) = to_stored(&node);
+    let row = Row::new(PublishedRow {
+        id: node.id.clone(),
+        site_id: site,
+        slug: String::new(),
+        title: section.name.clone(),
+        tree_json: serde_json::to_string(&tree).map_err(DbError::from)?,
+        seo_json: serde_json::to_string(&seo).map_err(DbError::from)?,
+        published_at: 0,
+    })
+    .map_err(broken)?;
+    let only = [&row.uses];
+    let ask = Ask {
+        base_url: None,
+        default_url: state.config.site_url.as_deref(),
+        pretty: false,
+        media_dir: Some(&state.media_dir),
+        only: Some(&only),
+        drafts: Vec::new(),
+        stand_ins: true,
+        out: None,
+    };
+    let site = Site::load(pool, found, &[], &[], ask)
+        .await
+        .map_err(broken)?;
+    let mut site = site.without_shell();
+    let form = crate::forms::sample(&site.render.lang);
+    site.media.forms.insert(SAMPLE_FORM.to_owned(), form);
+    let shown = blocking(move || {
+        let resolver =
+            Resolver::new(&site.render.collections, &site.render.lang).in_zone(&site.render.zone);
+        let page = site.page(&What::Page(&row), "", 1, &resolver)?.page;
+        Ok((site.html(&page)?, site.preview_policy(&page)))
+    });
+    let (html, policy) = shown.await.map_err(broken)?;
+    let policy = HeaderValue::from_str(&policy).map_err(|_| ApiError::internal())?;
+    let headers = [
+        (header::CONTENT_SECURITY_POLICY, policy),
+        (
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("SAMEORIGIN"),
+        ),
+        // Scrolling through the sections again should not make them again.
+        (
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, max-age=60"),
+        ),
+    ];
+    Ok((headers, Html(html)))
+}
+
+/// Put something in the places that somebody fills later: a tinted box for a
+/// picture and for a map, a form, and posts when there are none.
+fn fill_in(node: &mut Node, has_posts: bool) {
+    let empty = |prop: &str| !node.props.contains_key(prop);
+    match node.kind.as_str() {
+        "image" if empty("src") => stand_in(node, "auto"),
+        "embed" if empty("href") => stand_in(node, "16 / 9"),
+        "form" if empty("form") => {
+            node.props.insert("form".into(), json!(SAMPLE_FORM));
+        }
+        "collection-list" if !has_posts => {
+            node.kind = "columns".into();
+            node.binding = None;
+            let entry = std::mem::take(&mut node.children);
+            for _ in 0..3 {
+                node.children.extend(entry.iter().map(unbound));
+            }
+        }
+        _ => {}
+    }
+    for child in &mut node.children {
+        fill_in(child, has_posts);
+    }
+}
+
+fn stand_in(node: &mut Node, ratio: &str) {
+    node.kind = "container".into();
+    node.props.clear();
+    let style = &mut node.style;
+    // Only a picture has a width of its own.
+    if style.get("width") == Some(&json!("auto")) {
+        style.insert("width".into(), json!("120px"));
+    }
+    style.entry("aspect-ratio".into()).or_insert(json!(ratio));
+    let tint = json!("var(--site-line)");
+    style.insert("background-color".into(), tint);
+}
+
+/// `node` as it looks with a post in it.
+fn unbound(node: &Node) -> Node {
+    let mut node = node.clone();
+    node.id = gesso_core::content::new_id();
+    let bound = node.binding.take();
+    if let Some(field) = bound.and_then(|binding| binding.field) {
+        let words = match field.as_str() {
+            "$title" => "The title of a post",
+            _ => "4 March 2027",
+        };
+        node.props.remove("format");
+        node.props.insert("text".into(), Value::from(words));
+    }
+    node.children = node.children.iter().map(unbound).collect();
+    node
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::App;
+
+    #[tokio::test]
+    async fn every_section_is_shown_in_the_look_of_the_site() {
+        let app = App::new().await;
+        let person = app.person("edna", "editor").await;
+        let own = person.get("/sites/s/sections").await.expect(200).json();
+        assert_eq!(own["missing"], json!(["latest"]));
+        for name in sections::all().keys() {
+            let url = format!("/sites/s/sections/{name}/preview");
+            let shown = person.get(&url).await.expect(200);
+            let policy = shown.headers[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap();
+            assert!(policy.contains("sandbox allow-same-origin"), "{policy}");
+            let html = shown.text;
+            assert!(!html.contains("<script"), "{name}");
+            assert!(!html.contains("<header"), "{name}");
+            assert!(html.contains("--site-gutter"), "{name}");
+            let pictures = sections::section(name)
+                .unwrap()
+                .texts
+                .contains_key("picture");
+            assert!(!pictures || html.contains("var(--site-line)"), "{name}");
+        }
+        let form = person.get("/sites/s/sections/contact/preview").await;
+        assert!(form.text.contains("action=\"/forms/sample\""));
+        let latest = person.get("/sites/s/sections/latest/preview").await;
+        assert_eq!(latest.text.matches("The title of a post").count(), 3);
+        person
+            .get("/sites/s/sections/nothing/preview")
+            .await
+            .expect(404);
+        person.get("/sites/other/sections").await.expect(404);
+    }
+
+    #[tokio::test]
+    async fn a_section_takes_the_posts_and_the_form_of_the_site() {
+        let app = App::new().await;
+        let owner = app.person("olive", "owner").await;
+        let list = json!({ "name": "Blog", "slug": "blog", "route": "blog" });
+        owner.post("/sites/s/collections", list).await.expect(201);
+        let form = json!({ "title": "Orders", "fields": [
+            { "label": "Which cake", "kind": "text", "required": true },
+        ] });
+        let form = owner.post("/sites/s/forms", form).await.expect(201).json();
+        let own = owner.get("/sites/s/sections").await.expect(200).json();
+        let texts = json!({ "latest": { "posts": "blog" }, "contact": { "form": form["id"] } });
+        assert_eq!(own, json!({ "texts": texts, "missing": [] }));
+        let shown = owner.get("/sites/s/sections/contact/preview").await;
+        assert!(shown.text.contains("Which cake"));
+    }
+}

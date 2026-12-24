@@ -401,6 +401,16 @@ impl Site {
         .await
     }
 
+    /// Without a menu, a header and a footer, to show a piece of a page.
+    pub(super) fn without_shell(mut self) -> Self {
+        let shell = &mut self.render.shell;
+        shell.menu.clear();
+        shell.header = None;
+        shell.footer = None;
+        self.globals = <_>::default();
+        self
+    }
+
     /// Hash what every page shares, without the collections.
     fn fingerprint(&mut self, globals: &Uses) -> Result<(), PublishError> {
         let json = |v: Result<Vec<u8>, serde_json::Error>| v.map_err(DbError::from);

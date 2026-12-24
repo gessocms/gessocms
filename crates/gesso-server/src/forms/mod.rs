@@ -18,7 +18,7 @@ use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Form, Json, Router};
-use fields::{validate_answers, Field, Problems, MAX_FIELDS};
+use fields::{validate_answers, Field, Kind, Problems, MAX_FIELDS};
 use gesso_core::{content::new_id, roles::Permission};
 use gesso_db::{audit, DbError};
 use page::Frame;
@@ -280,6 +280,22 @@ pub(crate) async fn embedded(
         Ok((id, html))
     })
     .collect()
+}
+
+/// The form that a page shows before the site has one of its own.
+pub(crate) fn sample(lang: &str) -> String {
+    let field = |label: &str, kind| Field {
+        label: label.to_owned(),
+        kind,
+        required: true,
+        options: Vec::new(),
+    };
+    let fields = [
+        field("Name", Kind::Text),
+        field("Email", Kind::Email),
+        field("Message", Kind::Textarea),
+    ];
+    page::fields_of(Some(("sample", "Contact", &fields)), lang)
 }
 
 /// Start or stop accepting responses.
