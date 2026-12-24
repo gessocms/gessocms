@@ -35,8 +35,8 @@ There is no release yet. This is what the first one will contain.
   content, and an AI tab that uses your own key.
 - Email and password accounts, two-step sign-in, passkeys, roles, an audit log,
   and signing in with an identity provider (OpenID Connect).
-- AI apps such as Claude and ChatGPT can read and change drafts, as far as the
-  person who connected them may.
+- AI apps such as Claude and ChatGPT can be connected, as far as the person who
+  connects them may go. For now they read an overview of the site.
 - Links to a draft for people without an account, who can comment if you want.
 - `gesso backup` and `gesso restore`.
 - `gesso --demo`: a site anybody can try, which starts over every hour and
