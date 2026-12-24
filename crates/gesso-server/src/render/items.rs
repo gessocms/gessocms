@@ -358,6 +358,8 @@ pub(crate) struct Marks {
     pub no_form: Vec<String>,
     /// Embeds of an address that is not shown.
     pub bad_embed: Vec<String>,
+    /// Texts that wait in an entry which has others.
+    pub no_words: Vec<Unwritten>,
     /// Every text in the blocks, addresses included.
     pub words: Vec<(String, String)>,
 }
@@ -373,6 +375,9 @@ pub(crate) fn marks(tree: &Value) -> Marks {
         };
         let bound = super::binding(n).unwrap_or_default();
         let filled = |key: &str| attr_str(n, key).is_some_and(|text| !text.trim().is_empty());
+        if filled("repeats") {
+            unwritten(super::children(n), &mut out.no_words);
+        }
         match super::kind_of(n) {
             RenderNodeKind::Heading => {
                 let first = super::attr(n, "level").and_then(Value::as_u64).unwrap_or(1) == 1;
@@ -422,6 +427,67 @@ pub(crate) fn marks(tree: &Value) -> Marks {
         out.words.extend(words.map(|text| (id(), text.to_owned())));
     });
     out
+}
+
+/// A text that somebody has not written, such as the amount of a new price.
+pub(crate) struct Unwritten {
+    pub id: String,
+    /// The first words of its entry.
+    pub entry: String,
+    /// What another entry has in its place.
+    pub like: String,
+}
+
+/// The words of a heading or a text, without their formatting.
+fn words_of(n: &Value) -> Option<String> {
+    let kind = super::kind_of(n);
+    let own = matches!(kind, RenderNodeKind::Heading | RenderNodeKind::Text);
+    let text = super::text_of(n).filter(|_| own)?;
+    let text = gesso_render::rich_text_plain(text);
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// Find what is missing in `entries`, which are built alike. An entry without a
+/// single word is not on the site yet, and a text that no other entry has may
+/// be left out on purpose.
+fn unwritten(entries: &[Value], out: &mut Vec<Unwritten>) {
+    fn first(n: &Value, depth: usize) -> Option<String> {
+        if depth >= super::MAX_DEPTH {
+            return None;
+        }
+        let mut below = super::children(n).iter();
+        words_of(n).or_else(|| below.find_map(|child| first(child, depth + 1)))
+    }
+    fn look(n: &Value, others: &[&Value], entry: &str, depth: usize, out: &mut Vec<Unwritten>) {
+        if depth >= super::MAX_DEPTH {
+            return;
+        }
+        if let Some(like) = others.iter().find_map(|other| words_of(other)) {
+            if super::waits(n) {
+                let id = n.get("id").and_then(Value::as_str).unwrap_or_default();
+                out.push(Unwritten {
+                    id: id.to_owned(),
+                    entry: entry.to_owned(),
+                    like,
+                });
+            }
+        }
+        for (i, child) in super::children(n).iter().enumerate() {
+            let others: Vec<&Value> = (others.iter())
+                .filter_map(|other| super::children(other).get(i))
+                .filter(|other| super::kind_of(other) == super::kind_of(child))
+                .collect();
+            look(child, &others, entry, depth + 1, out);
+        }
+    }
+    for entry in entries {
+        let Some(name) = first(entry, 0) else {
+            continue;
+        };
+        let others = entries.iter().filter(|other| !std::ptr::eq(*other, entry));
+        look(entry, &others.collect::<Vec<_>>(), &name, 0, out);
+    }
 }
 
 /// The forms that `tree` shows, by id.

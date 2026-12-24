@@ -466,6 +466,18 @@ pub(super) fn written(
             marks.no_image,
         );
     }
+    if let Some(first) = marks.no_words.first() {
+        let short = |text: &str| samples::shown(text, 40);
+        let (entry, like) = (short(&first.entry), short(&first.like));
+        let mut message = format!("“{entry}” has nothing where others say “{like}”.");
+        match marks.no_words.len() - 1 {
+            0 => {}
+            1 => message += " 1 more text is empty.",
+            n => message += &format!(" {n} more texts are empty."),
+        }
+        let nodes = marks.no_words.into_iter().map(|text| text.id).collect();
+        add(Level::Warn, "text_empty", "Empty text", message, nodes);
+    }
     if !marks.no_alt.is_empty() {
         let message = format!(
             "{} People who cannot see it miss what it shows. Pictures that only decorate need none.",

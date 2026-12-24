@@ -233,7 +233,7 @@ pub(crate) fn places<'a>(
     let of = |(place, text, at): (&'a str, &'a str, usize)| {
         let Sample { text: known, what } = &book.known[at].sample;
         let text = match what {
-            Fact::Claim | Fact::Text => shown(text),
+            Fact::Claim | Fact::Text => shown(text, SHOWN),
             _ => known.clone(),
         };
         (place, Sample { text, what: *what })
@@ -313,13 +313,13 @@ pub(super) fn around(text: Option<&str>) -> Option<Finding> {
 }
 
 /// The words of `text` in one line.
-fn shown(text: &str) -> String {
+pub(super) fn shown(text: &str, most: usize) -> String {
     let plain = match text.trim_start().starts_with('<') {
         true => plain_text(text),
         false => text.to_owned(),
     };
     let line = plain.split_whitespace().collect::<Vec<_>>().join(" ");
-    match line.char_indices().nth(SHOWN) {
+    match line.char_indices().nth(most) {
         // At the end of a word.
         Some((end, _)) => {
             let cut = line[..end]
