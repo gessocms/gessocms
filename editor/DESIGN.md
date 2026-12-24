@@ -43,8 +43,8 @@ Gesso is the white coat that a painter brushes on a canvas before the first colo
 | When | What happens |
 | --- | --- |
 | The page opens | The brush comes in, paints its stroke, and touches down in the dot. Under two seconds, once for each time the page opens, and the form is usable all along. |
-| The pointer is over the panel | The tip follows it with some weight, and the bristles bend and spring back. A stroke stays behind and dries away: narrow and full when slow, wide and dry when fast. Pressed down, the brush paints in color. Let go, and it returns to the dot. |
-| A name or an email is typed | A small dab, and orange runs through the bristles, once for each key and the same for every key. |
+| The pointer is over the panel | The tip follows it with some weight, and the bristles bend and spring back. On its way to a pointer that has just come in, the brush is lifted; from there on a stroke stays behind and dries away: narrow and full when slow, wide and dry when fast. Pressed down, the brush paints in color. Let go, and it returns to the dot. |
+| A name or an email is typed | A small dab: the hand goes down, the dot gives a little, and orange runs through the bristles, once for each key and the same for every key. |
 | A field with a secret has the focus | The brush covers the dot and turns away from the form. This is every field but the name and the email. |
 | A sign-in is refused | The brush shakes and all lines turn orange for a moment. The message at the field says why. |
 | The sign-in worked | One sweep uncovers the wordmark, and the dot becomes its full stop, on top of a workspace that is loading already. |
@@ -55,7 +55,9 @@ Rules for changes:
 - It is decoration. It stays hidden from screen readers and out of the tab order, never takes the focus, and never says something that the form does not say in words.
 - `brush.ts` is told that something happened, never what was typed. A test looks for ways around this.
 - The still picture is what people see before the brush is loaded, if it does not load, and when they ask for reduced motion. A brush at rest looks exactly like it.
-- Lines only, in one ink. The dot is the only filled shape. What the brush hides is taken away from the canvas, not painted over, because the panel is not the same color everywhere.
+- Lines only, in one ink. The dot is the only filled shape. What the brush hides is taken away from the canvas, not painted over, because the panel is not the same color everywhere. The brush hides everything, also the dot. Only while its tip rests in the dot does the color show between the bristles.
+- The bristles are what people see first, so they are its widest and darkest part. Bristles, metal and handle meet without a gap. At rest at least 30 units stay free on both sides.
+- A stroke is never turned back on itself. After a sharp turn the brush begins a new one.
 - What moves rests within two seconds, the arrival within three. After that nothing is drawn. The same goes for a hidden tab or a panel out of view. The trail has a fixed longest length.
 - Nobody waits for it. It loads after the form, and after a sign-in it is gone within 600 ms, or sooner if the workspace is ready. Until then a click does nothing, because the workspace below it cannot be seen yet.
 - The shape comes from `shapeOf`. Four values with eight steps each are kept in a range where every combination looks good and nothing leaves the picture. If you change a range, look at many names on one sheet.

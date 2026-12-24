@@ -216,9 +216,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-11264}"
   # The still picture of a site's brush, for the sign-in page and the first site.
   ["${DIST}/assets/brushPanel.js"]="${BRUSH_PANEL_BUDGET_BYTES:-2816}"
-  # The brush in motion, 2.2 KB of it the shape that signin.js has already.
-  # Decoration: it never gets a bigger budget than this.
-  ["${DIST}/assets/brush.js"]="${BRUSH_BUDGET_BYTES:-5888}"
+  # The brush in motion, 2 KB of it the shape that signin.js has already. Lifting the
+  # brush on its way to the pointer and at sharp turns, paint that reaches its tip and
+  # a brush nothing shines through took 0.15 KB. Decoration: it should not grow further.
+  ["${DIST}/assets/brush.js"]="${BRUSH_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6656}"

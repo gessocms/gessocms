@@ -1,5 +1,5 @@
-import { dries, FLICK, hurry, INTRO, motion, painted, step, TRAIL, typed, type Motion } from './brushMotion';
-import { brush, chance, DOT, HAIRS, HEIGHT, LINE_WIDTH, shapeOf, SIGNAL, stroke, trace, TURN, WIDTH, type Line } from './brushShape';
+import { clamp, dries, FLICK, hurry, INTRO, motion, painted, PAUSE, step, TRAIL, typed, type Mark, type Motion } from './brushMotion';
+import { brush, chance, DOT, HAIRS, HEIGHT, LINE_WIDTH, mix, shapeOf, SIGNAL, stroke, trace, TURN, WIDTH, type Line } from './brushShape';
 
 /**
  * What the picture can be told about the form next to it. It gets no field and
@@ -18,8 +18,6 @@ export interface Live {
   stop(): void;
 }
 
-const clamp = (v: number) => Math.max(0, Math.min(1, v));
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const smooth = (v: number) => (v < 0.5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2);
 /** Lands a little too large and settles. */
 const land = (v: number) => 1 + 2.7 * (v - 1) ** 3 + 1.7 * (v - 1) ** 2;
@@ -30,10 +28,13 @@ const INKS = Array.from({ length: 33 }, (_, i) =>
 /** The lines the brush left behind: `lines[1]` in color. Each dries at its own time, and breaks where the brush was fast. */
 function trail(m: Motion): [Line[], Line[]] {
   const lines: [Line[], Line[]] = [[], []];
-  // Where the stroke of each mark begins and ends.
-  const from: number[] = [], to: number[] = [];
-  m.trail.forEach((p, i) => { from[i] = p.first || !i ? p.way : from[i - 1]; });
-  for (let i = m.trail.length - 1; i >= 0; i--) to[i] = m.trail[i + 1]?.first === false ? to[i + 1] : m.trail[i].way;
+  // `to` is the last mark of the stroke that each mark belongs to.
+  const marks = [...m.trail], to: Mark[] = [], tip = marks.at(-1);
+  // The paint comes out of the tip.
+  if (tip && m.down && m.now - tip.at < PAUSE) {
+    marks.push({ ...tip, x: m.x, y: m.y, way: tip.way + Math.hypot(m.x - tip.x, m.y - tip.y) });
+  }
+  for (let i = marks.length - 1; i >= 0; i--) to[i] = marks[i + 1]?.way ? to[i + 1] : marks[i];
   for (let i = 0; i < TRAIL; i++) {
     const o = (i / (TRAIL - 1)) * 2 - 1, life = dries(i);
     let line: Line = [], color = false;
@@ -41,9 +42,11 @@ function trail(m: Motion): [Line[], Line[]] {
       if (line.length > 1) lines[+color].push(line);
       line = [];
     };
-    m.trail.forEach((p, k) => {
-      if (p.first) end();
-      const bare = p.way - from[k] < 16 * chance(i + 5) || to[k] - p.way < 17 * o * o + 6 * chance(i);
+    marks.forEach((p, k) => {
+      if (!p.way) end();
+      // Round where the brush is, and uneven soon after it was lifted.
+      const old = 0.4 + 0.6 * clamp((m.now - to[k].at) / PAUSE);
+      const bare = p.way < 16 * chance(i + 5) || to[k].way - p.way < (17 * o * o + 6 * chance(i)) * old;
       if (bare || m.now - p.at > life || chance(i * 7 + ((p.id + i * 5) >> 3) * 3) < p.dry) return end();
       const at: Line[number] = [p.x + p.nx * p.wide * o, p.y + p.ny * p.wide * o];
       line.push(at);
@@ -71,13 +74,9 @@ export function draw(g: CanvasRenderingContext2D, m: Motion): void {
     g.lineWidth = LINE_WIDTH + hot * 0.5;
     g.stroke();
   };
-  const dot = (x: number, y: number, r: number) => {
-    g.beginPath();
-    g.arc(x, y, Math.max(0, r), 0, TURN);
-    g.fillStyle = SIGNAL;
-    g.fill();
-  };
-  const radius = DOT[2] * land(clamp((m.age - INTRO + 0.5) / 0.4)) * (1 - 0.16 * m.veil - 0.1 * hurt);
+  const radius = DOT[2] * land(clamp((m.age - INTRO + 0.5) / 0.4)) * (1 - 0.16 * m.veil - 0.1 * hurt)
+    // The dot gives a little with every dab.
+    * (1 + 0.07 * Math.sin(Math.PI * clamp((m.now - (m.flicks.at(-1) ?? -9)) / 0.16)));
 
   // The last animation: to the left of the wordmark, over it, and away.
   const s = m.done, ends = s >= 0;
@@ -102,14 +101,13 @@ export function draw(g: CanvasRenderingContext2D, m: Motion): void {
 
   if (ends && over) {
     // Uncovered bristle by bristle.
-    const strips = 14, high = 8;
     const sweep: Line[] = [];
     g.save();
     g.beginPath();
-    for (let i = 0; i < strips; i++) {
-      const y = base - 76 + i * high, x = mix(left - 40, left + width + 90, over) - 12 - 50 * chance(i);
-      g.rect(left - 20, y, Math.max(0, x - left + 20), high + 0.5);
-      if (over < 1) sweep.push([[x, y], [x + 30, y], [mix(x, tipX, 0.9), y]]);
+    for (let i = 0; i < 11; i++) {
+      const y = base - 60 + i * 8, x = mix(left - 40, left + width + 90, over) - 12 - 50 * chance(i);
+      g.rect(left - 20, y, Math.max(0, x - left + 20), 8.5);
+      if (over < 1 && x > left) sweep.push([[x, y], [mix(x, tipX, 0.4 + 0.5 * chance(i + 50)), y]]);
     }
     g.clip();
     g.fillStyle = INKS[0];
@@ -121,21 +119,27 @@ export function draw(g: CanvasRenderingContext2D, m: Motion): void {
     g.restore();
     ink(sweep, 0);
   }
-  if (ends) {
-    const k = smooth(clamp((s - 0.2) / 0.6));
-    dot(mix(DOT[0], left + width + 0.11 * em + stop, k), mix(DOT[1], base - stop, k), mix(radius, stop, k));
-  }
-  if (s === 1 || m.age === 0) return;
+  const k = ends ? smooth(clamp((s - 0.32) / 0.6)) : 0;
+  const dotX = mix(DOT[0], left + width + 0.11 * em + stop, k), dotY = mix(DOT[1], base - stop, k ** 3);
+  const paint = () => {
+    g.beginPath();
+    g.arc(dotX, dotY, Math.max(0, mix(radius, stop, k)), 0, TURN);
+    g.fillStyle = SIGNAL;
+    g.fill();
+  };
+  if (s === 1 || m.age === 0) return paint();
 
   const { hairs, metal, handle } = brush(m, {
     x: tipX, y: tipY, angle: mix(m.angle, m.lean + 0.2, go), size: mix(m.size, 1, go),
     aheadX: mix(m.aheadX, 45 * (1 - away), go), aheadY: mix(m.aheadY, 8, go), press: mix(m.press, 1 - away, go),
   });
+  /** One side of the brush, the first or the last line of each part, from the tip to the end. */
+  const edge = (i: 0 | -1) => [...hairs.at(i)!].reverse().concat(metal.at(-2 - i)!, handle.at(i)!);
   // Takes away what is behind the brush. The panel has no color of its own to paint with.
   const hide = (much: number) => {
+    if (!much) return;
     g.beginPath();
-    const round = [...hairs[0]].reverse().concat(handle[0], [...handle[handle.length - 1]].reverse(), hairs[HAIRS - 1]);
-    round.forEach(([x, y]) => g.lineTo(x, y));
+    [...edge(0), ...edge(-1).reverse()].forEach(([x, y]) => g.lineTo(x, y));
     g.globalCompositeOperation = 'destination-out';
     g.globalAlpha = much;
     g.fill();
@@ -143,10 +147,9 @@ export function draw(g: CanvasRenderingContext2D, m: Motion): void {
     g.globalCompositeOperation = 'source-over';
   };
   hide(1);
-  if (!ends) {
-    dot(DOT[0], DOT[1], radius);
-    if (m.veil) hide(m.veil);
-  }
+  paint();
+  // The paint shines through the bristles only while the tip rests in it.
+  hide(clamp(Math.max(2 * m.veil, (Math.hypot(tipX - dotX, tipY - dotY) - 15) / 25)));
   if (!m.flicks.length) ink(hairs, hurt);
   else {
     // A key runs from one side of the bristles to the other.
@@ -222,8 +225,8 @@ export function start(canvas: HTMLCanvasElement, { code, intro, secret }: { code
     m.pointer = {
       x: x / fit(),
       y: y / fit(),
-      across: Math.max(-1, Math.min(1, (x / wide) * 2)),
-      down: Math.max(-1, Math.min(1, (y / high) * 2)),
+      across: clamp((x / wide) * 2, -1),
+      down: clamp((y / high) * 2, -1),
     };
     wake();
   };
