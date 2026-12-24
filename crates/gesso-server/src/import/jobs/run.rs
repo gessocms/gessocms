@@ -36,7 +36,8 @@ use gesso_db::published::{self, Approval};
 use gesso_db::revisions::Author;
 use gesso_db::targets::Doc;
 use gesso_db::{
-    addresses, approvals, audit, collections, items, pages, redirects, schedules, sites, DbError,
+    addresses, approvals, audit, collections, items, pages, pending, redirects, schedules, sites,
+    DbError,
 };
 use sqlx::{Acquire, SqliteConnection};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1379,6 +1380,11 @@ impl<'a> Run<'a> {
                 };
                 let of = known.copied().unwrap_or_default();
                 let day = of.scheduled.filter(|day| *day > now + SOON);
+                let target = match e.step {
+                    Step::Item => Target::item(&id),
+                    _ => Target::page(&id),
+                };
+                let others = self.written_since(&mut tx, &e, &target).await?;
                 let mut part = tx.begin().await?;
                 let done = if !self.rights.publish {
                     Err(DbError::Refused {
@@ -1387,11 +1393,15 @@ impl<'a> Run<'a> {
                     })
                 } else if self.rights.approval {
                     Err(DbError::ApprovalRequired)
+                } else if !others.is_empty() {
+                    let others = others.join(", ");
+                    Err(DbError::Refused {
+                        field: "status",
+                        message: format!(
+                            "It also holds changes by {others}. Look at them and publish it there."
+                        ),
+                    })
                 } else if let Some(day) = day {
-                    let target = match e.step {
-                        Step::Item => Target::item(&id),
-                        _ => Target::page(&id),
-                    };
                     self.schedule(&mut part, &target, day).await
                 } else if e.step == Step::Item {
                     let first = first_day(&of, is_public(&e)).unwrap_or(now).min(now);
@@ -1432,6 +1442,26 @@ impl<'a> Run<'a> {
             tx.commit().await?;
         }
         Ok(())
+    }
+
+    /// Who has written in this since the import made it, besides the person who
+    /// publishes the import: nobody has shown that text to them.
+    async fn written_since(
+        &self,
+        conn: &mut SqliteConnection,
+        e: &Entry,
+        target: &Target,
+    ) -> Result<Vec<String>, DbError> {
+        let now = imports::present_in(conn, &target.id).await?;
+        if now.is_none_or(|now| Some(now.revision) == e.revision) {
+            return Ok(Vec::new());
+        }
+        let all = pending::authors_in(conn, target).await?;
+        let others = publish::but_me_in(conn, &self.user, all).await?;
+        let names = others.into_iter().map(|who| who.name);
+        Ok(names
+            .map(|name| name.unwrap_or_else(|| "somebody else".to_owned()))
+            .collect())
     }
 
     /// Publish something on the day the old site would have.

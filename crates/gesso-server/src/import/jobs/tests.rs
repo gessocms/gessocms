@@ -1216,6 +1216,56 @@ async fn drafts_go_online_later_with_their_dates() {
     app.same_as_a_full_build().await;
 }
 
+/// Between the import and the button that puts the rest online, a colleague may
+/// have begun to write in one of the drafts. That one waits.
+#[tokio::test]
+async fn what_somebody_wrote_since_does_not_go_online_with_the_rest() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let ben = app.person("ben", "editor").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| c["publish"] = json!("drafts")).await;
+    let before = go(&app, &owner, &id).await["next"]["drafts"]
+        .as_i64()
+        .unwrap();
+    // Topics are items of another collection. This is a post.
+    let (theirs, mine): (String, String) = sqlx::query_as(
+        "SELECT min(i.id), max(i.id) FROM items i JOIN import_entries e ON e.target_id = i.id
+         WHERE e.memo = 'public' AND i.published_at IS NULL",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_ne!(theirs, mine);
+    for (who, item) in [(&ben, &theirs), (&owner, &mine)] {
+        let half = json!({ "set": { "title": "Half a sen" } });
+        let path = format!("/items/{item}");
+        who.patch(&path, half).await.expect(200);
+    }
+    let put_online = format!("/imports/{id}/publish");
+    owner.post(&put_online, Value::Null).await.expect(200);
+    work(&app).await;
+    let job = show(&owner, &id).await;
+    assert!(before > 1);
+    assert_eq!(job["next"]["drafts"], 1, "{job:#}");
+    let online: Vec<bool> = sqlx::query_scalar(
+        "SELECT published_at IS NOT NULL FROM items WHERE id IN (?, ?) ORDER BY id",
+    )
+    .bind(&theirs)
+    .bind(&mine)
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(online, [false, true]);
+    let why = "SELECT detail FROM import_entries WHERE target_id = ? AND step = 'item'";
+    let why: String = sqlx::query_scalar(why)
+        .bind(&theirs)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert!(why.contains("changes by ben"), "{why}");
+}
+
 /// The button of the report is not the only way to publish what came in.
 #[tokio::test]
 async fn an_entry_keeps_its_old_date_however_it_is_published() {
