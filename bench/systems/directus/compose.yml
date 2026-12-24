@@ -1,0 +1,52 @@
+# Directus with PostgreSQL and the Redis cache its deployment guide sets up.
+name: bench-directus
+services:
+  web:
+    image: directus/directus:12.8.0@sha256:6bb943bdbcbce928bde9e58c7c66c93e939f2178b4731eba3e6ca2d1aeae5365
+    cpuset: "0,1"
+    mem_limit: 1152m
+    memswap_limit: 1152m
+    environment:
+      SECRET: only-for-this-benchmark-only-for-this-benchmark
+      PUBLIC_URL: http://localhost:4906
+      ADMIN_EMAIL: bench@example.com
+      ADMIN_PASSWORD: only-for-this-benchmark
+      ADMIN_TOKEN: only-for-this-benchmark
+      DB_CLIENT: pg
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_DATABASE: bench
+      DB_USER: bench
+      DB_PASSWORD: bench
+      CACHE_ENABLED: "true"
+      CACHE_AUTO_PURGE: "true"
+      CACHE_STORE: redis
+      REDIS: redis://cache:6379
+      # Its terms may not let you turn this off. Read them before you publish.
+      TELEMETRY: "false"
+      PROJECT_OWNER_ENABLED: "false"
+    ports: ["127.0.0.1:4906:8055"]
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_started }
+  cache:
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    cpuset: "0,1"
+    mem_limit: 128m
+    memswap_limit: 128m
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    cpuset: "0,1"
+    mem_limit: 768m
+    memswap_limit: 768m
+    environment:
+      POSTGRES_DB: bench
+      POSTGRES_USER: bench
+      POSTGRES_PASSWORD: bench
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bench"]
+      interval: 2s
+      retries: 60
+volumes:
+  data:

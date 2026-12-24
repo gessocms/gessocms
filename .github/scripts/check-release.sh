@@ -48,6 +48,11 @@ echo "== notes"
 version="$(awk -F'"' '/^\[/ { section = $0 } section == "[workspace.package]" && /^version/ { print $2 }' Cargo.toml)"
 bash .github/scripts/release-notes.sh "${version}-check" | grep -q 'gh attestation verify'
 
+echo "== benchmark scripts"
+if command -v node >/dev/null; then
+  while IFS= read -r file; do node --check "$file"; done < <(git ls-files 'bench/*.mjs')
+fi
+
 echo "== compose files"
 if docker compose version >/dev/null 2>&1; then
   # Reads the files. Starts nothing and loads nothing.

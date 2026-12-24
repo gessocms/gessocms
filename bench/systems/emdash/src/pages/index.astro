@@ -1,0 +1,14 @@
+---
+import { getEmDashCollection } from "emdash";
+import Base from "../layouts/Base.astro";
+
+const { entries } = await getEmDashCollection("posts", { limit: 10, orderBy: { date: "desc" } });
+---
+<Base title="Bench">
+  {entries.map((post) => (
+    <article>
+      <h2><a href={`/${post.id}/`}>{post.data.title}</a></h2>
+      <p>{post.data.summary}</p>
+    </article>
+  ))}
+</Base>

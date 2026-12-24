@@ -20,6 +20,9 @@ export function inContainers(id, system) {
     resume: () => docker([...compose, "start"], false),
     remove: () => docker([...compose, "down", "--volumes", "--timeout", "5"], false),
     exec: (service, ...command) => docker([...compose, "exec", "--no-TTY", service, ...command]),
+    /** A command in a new container, for tools that only the setup needs. */
+    run: (service, ...command) => docker([...compose, "run", "--rm", "--no-TTY", service, ...command]),
+    logs: (service) => docker([...compose, "logs", "--no-log-prefix", service]),
     /** Memory without the file cache the kernel could drop, and processor time. */
     async usage() {
       const all = await Promise.all(ids().map((container) => engine(`/containers/${container}/stats?stream=false&one-shot=true`)));

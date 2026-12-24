@@ -1,0 +1,30 @@
+# Ghost with MySQL, the only database it supports for production.
+name: bench-ghost
+services:
+  web:
+    image: ghost:6.85.0-alpine@sha256:da2b390ea846189117828a85531ce9720ae25823e179815c1e2dbe6241945ceb
+    cpuset: "0,1"
+    mem_limit: 1280m
+    memswap_limit: 1280m
+    environment:
+      url: http://localhost:4903
+      database__client: mysql
+      database__connection__host: db
+      database__connection__user: bench
+      database__connection__password: bench
+      database__connection__database: bench
+      # Would send a code by mail at the first sign-in.
+      security__staffDeviceVerification: "false"
+      # Nothing leaves the computer.
+      privacy__useUpdateCheck: "false"
+      privacy__useGravatar: "false"
+      privacy__useRpcPing: "false"
+    volumes: [content:/var/lib/ghost/content]
+    ports: ["127.0.0.1:4903:2368"]
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    extends: { file: ../wordpress/compose.yml, service: db }
+volumes:
+  content:
+  data:

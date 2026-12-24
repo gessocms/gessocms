@@ -1,0 +1,19 @@
+# The WordPress of ../wordpress with a page cache: the plugin Cache Enabler
+# writes finished pages, and nginx sends them without starting PHP.
+name: bench-wordpress-cache
+services:
+  web:
+    extends: { file: ../wordpress/compose.yml, service: web }
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - files:/var/www/html:ro
+    ports: !override ["127.0.0.1:4902:80"]
+  php:
+    extends: { file: ../wordpress/compose.yml, service: php }
+  cli:
+    extends: { file: ../wordpress/compose.yml, service: cli }
+  db:
+    extends: { file: ../wordpress/compose.yml, service: db }
+volumes:
+  files:
+  data:

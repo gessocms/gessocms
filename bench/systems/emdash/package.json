@@ -1,0 +1,17 @@
+{
+  "name": "bench-emdash",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "astro build"
+  },
+  "dependencies": {
+    "@astrojs/node": "11.2.2",
+    "@astrojs/react": "7.1.11",
+    "astro": "7.5.3",
+    "emdash": "1.8.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

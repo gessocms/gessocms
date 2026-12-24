@@ -81,9 +81,10 @@ try {
 
 try {
   say(`${system.name}: start and fill with ${POSTS} posts`);
+  await system.prepare?.({ posts });
   await place.start();
   await until(url + (system.ready ?? "/healthz"), undefined, { limit: 600_000 });
-  await system.setup({ url, posts, exec: place.exec, folder: `${here}systems/${id}` });
+  await system.setup({ url, posts, exec: place.exec, run: place.run, logs: place.logs });
   const newest = posts.at(-1);
   await until(url + seen.post(newest), (text) => text.includes(newest.title));
   result.place = place.describe();
@@ -139,17 +140,17 @@ try {
   }
   result.afterLoad = { memoryMiB: Number(((await place.usage()).memory / 2 ** 20).toFixed(1)) };
 
-  say(`change a title ${plan.edits} times until visitors see it`);
   const edits = [];
-  for (let i = 0; i < plan.edits; i++) {
+  if (system.retitle) say(`change a title ${plan.edits} times until visitors see it`);
+  for (let i = 0; system.retitle && i < plan.edits; i++) {
     const post = posts[(i * 37) % POSTS];
     const title = `Edited ${i} ${post.title}`;
     const from = performance.now();
-    await system.retitle({ url, post, title, exec: place.exec, folder: `${here}systems/${id}` });
+    await system.retitle({ url, post, title, exec: place.exec });
     await until(url + seen.post(post), (text) => text.includes(title), { every: 5 });
     edits.push(performance.now() - from);
   }
-  result.editMs = { median: Math.round(median(edits)), all: edits.map(Math.round) };
+  result.editMs = edits.length ? { median: Math.round(median(edits)), all: edits.map(Math.round) } : null;
 
   mkdirSync(`${here}results`, { recursive: true });
   const file = `${here}results/${id}${flags.binary ? "-program" : ""}${flags.quick ? "-quick" : ""}.json`;
