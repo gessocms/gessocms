@@ -104,10 +104,13 @@ pub(super) mod refused {
 pub(super) mod bridge {
     pub(crate) const NOT_LOCAL: &str = "--url has to be an http address on this computer, such as http://127.0.0.1:4848/mcp. For a site elsewhere, give its address to the app itself";
     pub(crate) const NO_KEY: &str =
-        "GESSO_MCP_KEY is empty. Make a key in the editor under AI apps";
+        "gesso mcp needs a key in the environment variable GESSO_MCP_KEY. Make one in the editor under AI apps";
     pub(crate) const KEY_ENDED: &str =
         "The key is not valid. Make a new one in the editor under AI apps.";
     pub(crate) const SILENT: &str = "Gesso does not answer. Is it running on this computer?";
+    pub(crate) const TOO_MANY: &str =
+        "Too many requests at once. Wait a few seconds, then ask again.";
+    pub(crate) const BUSY: &str = "Gesso is busy. Try again in a moment.";
     pub(crate) const ODD: &str = "Something other than Gesso answered at this address.";
 }
 
