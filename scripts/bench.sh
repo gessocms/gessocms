@@ -48,6 +48,8 @@ if [[ "$MODE" == "full" ]]; then
 fi
 
 mkdir -p "$OUT"
+# Each suite runs in the folder of its crate.
+OUT="$(cd "$OUT" && pwd)"
 HOST="$(uname -srm 2>/dev/null || echo unknown)"
 RUSTC="$(rustc -V 2>/dev/null || echo rustc-unknown)"
 STARTED_UNIX="$(date +%s)"
