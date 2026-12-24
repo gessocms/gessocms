@@ -48,14 +48,15 @@ test('blocks move, copy and go with the pointer and with the keyboard', { timeou
     dragged: [1, 2, 0],
     undone: [0, 1, 2],
     keys: [1, 0, 2],
-    said: 'Box. 2 of 3',
+    // Three of a kind have a name of their own, which people hear and see.
+    said: 'Feature, “One shared page”. 2 of 3',
     toolbar: 'Move right',
     leaves: true,
     pasted: [4, true],
     cut: 3,
     removed: 2,
     back: 3,
-    writer: ['Drag to move', 'Move down', 'Add something below', 'Remove'],
+    writer: ['Whole feature', 'Drag to move', 'Move down', 'Add something below', 'Remove'],
   });
 });
 

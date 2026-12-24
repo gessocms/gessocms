@@ -709,6 +709,10 @@
       "means": "Take it out of here. The thing itself stays."
     },
     {
+      "label": "Remove this",
+      "means": "Take away one whole entry of a list, such as a price with its picture."
+    },
+    {
       "label": "Remove this style",
       "means": "Take away a text or button style of this site."
     },

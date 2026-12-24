@@ -3,8 +3,8 @@
  * end of what repeats, moving with the pointer, and the keyboard. Loaded into the sandbox of the
  * canvas as `assets/hands.js`. It lies over the page and never changes how the page looks.
  */
-import { blockName, blockOf } from '../blocks/registry';
-import { entryOf, mayRemove, mayRepeat, placeOf, repeats, shiftOp, type Place } from '../layers/acts';
+import { blockOf } from '../blocks/registry';
+import { calledIn, entryOf, firstWords, mayRemove, mayRepeat, placeOf, repeats, shiftOp, type Place } from '../layers/acts';
 import { extraText } from '../layers/label';
 import type { Node } from '../state/types';
 import tokens from '../tokens.css?inline';
@@ -16,7 +16,8 @@ import type { Act, Hands, Stage } from './stage';
 const ICONS = {
   grip: 'M6 3.5h.01M10 3.5h.01M6 8h.01M10 8h.01M6 12.5h.01M10 12.5h.01',
   add: 'M8 3v10M3 8h10',
-  again: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
+  copy: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
+  whole: 'M2.5 2.5h11v11h-11zM5.5 6.5h5M5.5 9.5h3',
   up: 'M8 13V3M4 7l4-4 4 4',
   down: 'M8 3v10M4 9l4 4 4-4',
   left: 'M13 8H3M7 4 3 8l4 4',
@@ -161,14 +162,15 @@ export function hands(stage: Stage): Hands {
 
   function button(name: string, label: string, sign: keyof typeof ICONS, act: () => void, words = ''): HTMLButtonElement {
     const b = make('button', name, { type: 'button', 'aria-label': label, title: label });
-    b.append(icon(sign), words);
+    b.append(icon(sign));
+    if (words) b.appendChild(make('span', '')).textContent = words;
     b.addEventListener('click', act);
     return b;
   }
 
   /** What can be done with the selected block, drawn again only when that changes. */
   function fill(at: Place, design: boolean, folded: boolean): void {
-    const { tree } = stage.now();
+    const { tree, direct } = stage.now();
     const { id, kind } = at.node;
     const wide = innerWidth;
     const from = stage.from();
@@ -182,23 +184,31 @@ export function hands(stage: Stage): Hands {
     const here = stage.find(id)?.getBoundingClientRect();
     if (folded) {
       drawn = 'folded' + id;
-      return bar.replaceChildren(button('tools', t('canvas.hands.tools_for', { kind: blockName(kind) }), 'tools', () => ((unfolded = id), paint())));
+      return bar.replaceChildren(button('tools', t('canvas.hands.tools_for', { kind: calledIn(at) }), 'tools', () => ((unfolded = id), paint())));
     }
     const beside = [-1, 1].some((step) => {
       const other = at.parent.children[at.index + step];
       const r = other && stage.find(other.id)?.getBoundingClientRect();
       return !!r && !!here && r.top < here.bottom && r.bottom > here.top && (r.left >= here.right || r.right <= here.left);
     });
-    const word = repeats(at.parent) || kindLabel(kind);
-    const key = JSON.stringify([id, kind, !!up, !!down, again, away, beside, word, kind === 'image' && !!at.node.props.src, from]);
+    const entry = repeats(at.parent);
+    const word = entry || kindLabel(kind);
+    // In Edit nobody knows of boxes: a price has tools of its own, and every text in it leads to them.
+    const whole = direct && !!entry;
+    const around = direct ? entryOf(tree!, at.parent.id) : undefined;
+    const key = JSON.stringify([id, kind, direct, around?.node.id, around && repeats(around.parent), !!up, !!down, again, away, beside, word, kind === 'image' && !!at.node.props.src, from]);
     if (key === drawn) return;
     drawn = key;
     const focused = bar.contains(root.activeElement) && root.activeElement!.className;
-    bar.setAttribute('aria-label', t('canvas.hands.tools_for', { kind: blockName(kind) }));
+    bar.setAttribute('aria-label', t('canvas.hands.tools_for', { kind: calledIn(at) }));
+    const name = make('span', 'says', { 'aria-hidden': 'true' });
+    name.textContent = calledIn(at);
     const grip = button('grip', t('canvas.hands.move_by_dragging'), 'grip', () => {});
     grip.tabIndex = -1;
     grip.addEventListener('pointerdown', (e) => begin(e, grip));
     bar.replaceChildren(
+      ...(around ? [button('whole', t('canvas.hands.whole', { word: repeats(around.parent) }), 'whole', () => (stage.pick(around.node.id), keys.focus()), t('canvas.hands.whole', { word: repeats(around.parent) }))] : []),
+      ...(whole ? [name] : []),
       ...(from ? [button('open', t('canvas.hands.this_comes_from_each', { one: from.one.toLowerCase() }), 'open', () => send({ what: 'post', item: from.item }), t('canvas.hands.open_this', { one: from.one.toLowerCase() }))] : []),
       ...(kind === 'part' ? [button('open', t('canvas.hands.edit_the_shared_part'), 'open', () => send({ what: 'part', id }), t('canvas.hands.edit_the_shared_part'))] : []),
       ...(up || down || design ? [grip] : []),
@@ -207,9 +217,10 @@ export function hands(stage: Stage): Hands {
         : []),
       ...(up ? [button('up', beside ? t('canvas.hands.move_left') : t('canvas.hands.move_up'), beside ? 'left' : 'up', () => send({ what: 'up', id }))] : []),
       ...(down ? [button('down', beside ? t('canvas.hands.move_right') : t('canvas.hands.move_down'), beside ? 'right' : 'down', () => send({ what: 'down', id }))] : []),
-      button('add', t('canvas.hands.add_something_below'), 'add', () => send({ what: 'add', id })),
-      ...(again ? [button('again', t('canvas.hands.add_another', { word }), 'again', () => send({ what: 'again', id }))] : []),
-      button('remove', t('canvas.hands.remove'), 'remove', () => (away ? send({ what: 'remove', id }) : refuse())),
+      ...(whole
+        ? [button('again', t('canvas.hands.add_another', { word }), 'add', () => send({ what: 'again', id })), button('copy', t('canvas.hands.copy_this', { word }), 'copy', () => send({ what: 'copy', id }))]
+        : [button('add', t('canvas.hands.add_something_below'), 'add', () => send({ what: 'add', id })), ...(again ? [button('again', t('canvas.hands.add_another', { word }), 'copy', () => send({ what: 'again', id }))] : [])]),
+      button('remove', whole ? t('canvas.hands.remove_this', { word }) : t('canvas.hands.remove'), 'remove', () => (away ? send({ what: 'remove', id }) : refuse())),
     );
     if (!away) bar.querySelector('.remove')!.setAttribute('aria-disabled', 'true');
     if (focused) (bar.querySelector<HTMLElement>('.' + focused) ?? bar.querySelector<HTMLElement>('button:not([tabindex])'))?.focus();
@@ -235,10 +246,12 @@ export function hands(stage: Stage): Hands {
     // Whoever writes sees the words. One small button beside them has the tools.
     const folded = direct && writing === 'line' && !unfolded;
     bar.classList.toggle('folded', folded);
+    bar.classList.remove('narrow');
     fill(at, design, folded);
     const z = zoom();
     const r = stage.framed(el);
-    const [width, height] = [bar.offsetWidth * z, bar.offsetHeight * z];
+    let width = bar.offsetWidth * z;
+    const height = bar.offsetHeight * z;
     const wide = document.documentElement.clientWidth;
     let x: number;
     let y: number;
@@ -258,7 +271,13 @@ export function hands(stage: Stage): Hands {
       const middle = r.top + r.height / 2;
       const line = [...el.parentElement!.children].filter((each) => each !== el).map((each) => stage.framed(each as HTMLElement)).filter((each) => each.width && each.top < middle && each.bottom > middle);
       const end = Math.max(r.right, ...line.map((each) => each.right)) + 6 * z;
-      if (direct && !el.firstElementChild && el.textContent && end + width <= Math.min(around, wide)) [x, y] = [end, Math.max(middle - height / 2, 4 * z)];
+      const room = Math.min(around, wide) - end;
+      if (direct && !el.firstElementChild && el.textContent) {
+        // Without its words the way to the whole entry may leave room enough.
+        const words = (bar.querySelector<HTMLElement>('.whole > span')?.offsetWidth ?? 0) * z;
+        if (words && width > room && width - words <= room) bar.classList.add('narrow'), (width -= words);
+        if (width <= room) [x, y] = [end, Math.max(middle - height / 2, 4 * z)];
+      }
     }
     if (y < 4 * z) y = r.bottom + height + 8 * z < innerHeight ? r.bottom + 4 * z : Math.min(Math.max(r.top + 4 * z, 4 * z), innerHeight - height - 4 * z);
     const out = r.bottom < 0 || r.top > innerHeight ? 'hidden' : '';
@@ -422,8 +441,9 @@ export function hands(stage: Stage): Hands {
     const { tree } = stage.now();
     const at = tree && placeOf(tree, node.id);
     if (!at) return;
-    const words = extraText(node);
-    const name = blockName(node.kind) + (words ? `, “${words}”` : '');
+    const first = repeats(at.parent) ? firstWords(node) : undefined;
+    const words = extraText(node) || (first && extraText(first));
+    const name = calledIn(at) + (words ? `, “${words}”` : '');
     say(t('canvas.hands.which_of', { name, place: at.index + 1, count: at.parent.children.length }));
   }
 

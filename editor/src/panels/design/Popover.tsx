@@ -8,14 +8,16 @@ const WIDTH = 320;
 /**
  * A menu of `.bind-option` buttons beside its anchor, or at the bottom of a phone. The arrow keys
  * move through the options; Escape and a click outside close it. `filled` says that they are there.
+ * With `beside` everything around it stays in use, and it closes when somebody goes on there.
  */
-export function Popover({ label, anchor, filled, close, children }: {
-  label: string; anchor: Anchor; filled: boolean; close: () => void; children: ComponentChildren;
+export function Popover({ label, anchor, filled, beside, close, children }: {
+  label: string; anchor: Anchor; filled: boolean; beside?: boolean; close: () => void; children: ComponentChildren;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const el = dialog.current!;
-    el.showModal();
+    if (beside) el.show();
+    else el.showModal();
     // Closed, and not only removed, it gives the focus back.
     return () => el.close();
   }, []);
@@ -39,7 +41,18 @@ export function Popover({ label, anchor, filled, close, children }: {
     if (filled) (find('.bind-option[aria-current]') ?? find('.bind-option'))?.focus();
   }, [filled]);
 
+  /** A click in the page moves the focus into its frame. Another window does not count. */
+  const left = () => setTimeout(() => {
+    const el = dialog.current;
+    if (el?.open && !el.contains(document.activeElement)) close();
+  });
+
   const move = (e: KeyboardEvent) => {
+    if (beside && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      return close();
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const at = document.activeElement as HTMLElement | null;
     if (at?.tagName === 'SELECT') return;
@@ -56,6 +69,8 @@ export function Popover({ label, anchor, filled, close, children }: {
       ref={dialog}
       class="bind"
       aria-label={label}
+      tabIndex={beside ? -1 : undefined}
+      onFocusOut={beside ? left : undefined}
       onCancel={(e) => { e.preventDefault(); close(); }}
       onKeyDown={move}
       onPointerDown={(e) => {

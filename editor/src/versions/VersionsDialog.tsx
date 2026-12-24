@@ -27,9 +27,9 @@ function host(): GessoHost {
 export async function restoreInto(h: GessoHost, siteId: string, pageId: string, versionId: string): Promise<boolean> {
   let undoable = false;
   await h.enqueuePersist(async (seen) => {
-    const { root, ...page } = await restoreVersion(siteId, pageId, versionId, seen);
+    const { root, changeId, ...page } = await restoreVersion(siteId, pageId, versionId, seen);
     if (!h.isNode(root)) throw new Error(t('versions.VersionsDialog.unexpected_response_from_the_server'));
-    undoable = h.store.replace({ ...page, root });
+    undoable = h.store.replace({ ...page, root }, changeId ?? undefined);
     return page;
   });
   return undoable;

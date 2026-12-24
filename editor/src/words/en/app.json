@@ -1,6 +1,5 @@
 {
-  "App.couldnt_load_the_page": "Couldn't load the page.",
-  "App.opening_dashboard": "Opening dashboard…",
+  "App.couldnt_load_the_page": "This page did not open. Nothing is lost.",
   "main.gesso_failed_to_load": "Gesso failed to load.",
   "nav.no_host": "no host"
 }

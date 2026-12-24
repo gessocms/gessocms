@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { cssOk } from '../canvas/css';
-import { findNode } from '../state';
+import { findNode, type Node } from '../state';
 import { createStore } from '../state/edits';
 import { applyPatch } from '../state/patch';
 import { BLOCK_KINDS } from '../blocks/registry';
@@ -85,6 +85,29 @@ describe('insertOp / removeOp', () => {
     const root = { id: 'root', kind: 'page' as const, props: {}, children: [box] };
     expect(insertOp(root, 'box', makeBlock('heading'), true)).toMatchObject({ parent: 'inner', index: 1 });
     expect(insertOp(root, 'inner', makeBlock('heading'), true)).toMatchObject({ parent: 'box', index: 1 });
+  });
+
+  it('goes under the first words of a section, never beside them or into its list', () => {
+    const box = (id: string, children: Node[], style = {}, props = {}) => ({ id, kind: 'container', props, style, children }) as unknown as Node;
+    const words = (id: string, kind: 'heading' | 'text' = 'heading') => makeBlock(kind, id);
+    const row = { display: 'flex' }, grid = { display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' }, column = { display: 'flex', 'flex-direction': 'column' };
+    const into = (style: object, ...children: Node[]) => {
+      const section = { ...box('s', children, style), kind: 'section' } as Node;
+      const root = { id: 'root', kind: 'page', props: {}, children: [section] } as unknown as Node;
+      const [chosen, end] = [insertOp(root, 's', makeBlock('text'), true), insertOp(root, null, makeBlock('text'))];
+      expect([end?.parent, end?.index]).toEqual([chosen?.parent, chosen?.index]);
+      return [chosen?.parent, chosen?.index];
+    };
+    const list = () => box('list', [box('card', [words('name')], column)], column, { repeats: 'price' });
+    expect(into(row, box('words', [words('h')], column), makeBlock('button', 'b'))).toEqual(['words', 1]);
+    expect(into(grid, makeBlock('image', 'i'), box('words', [words('h'), words('t', 'text')], column))).toEqual(['words', 2]);
+    expect(into(column, words('h'), list())).toEqual(['s', 2]);
+    expect(into({}, box('words', [words('h')]), list())).toEqual(['words', 1]);
+    expect(into({}, list())).toEqual(['s', 1]);
+    // Beside a price stands a price. What is none comes after them all.
+    const root = { id: 'root', kind: 'page', props: {}, children: [{ ...box('s', [words('h'), list()], column), kind: 'section' }] } as unknown as Node;
+    expect(insertOp(root, 'card', makeBlock('text'), true)).toMatchObject({ parent: 's', index: 2 });
+    expect(insertOp(root, 'card', makeBlock('container'), true)).toMatchObject({ parent: 'list', index: 1 });
   });
 
   it('wraps a block in a section when the page has no section', () => {

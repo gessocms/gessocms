@@ -31,13 +31,18 @@
 .quick .quick-add { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 7px 12px; border-radius: var(--radius-control); color: var(--muted); font-size: var(--text-ui); text-align: left; }
 .quick .quick-add:hover { background: var(--wash); color: var(--ink); }
 .quick-inside { margin: 0 0 6px 19px; border-inline-start: 1px solid var(--line); }
+.quick-list .quick-whole { padding-block: 6px; }
+.quick-list .quick-whole strong { font-weight: var(--medium); }
+.quick-list .quick-inside .quick-row { padding-block: 5px; }
+.quick-inside > .quick-order { margin: 2px 4px 0; }
+.quick .quick-inside > .quick-order .is-away { margin-left: 0; }
 .quick-inside summary { padding: 6px 12px; color: var(--muted); font-size: var(--text-ui); cursor: pointer; }
 .quick-item fieldset { min-width: 0; border: 0; margin: 0; padding: 4px 12px 14px; }
 /* One field below the other: beside its name there is no room to write. */
 .quick .d-row { grid-template-columns: minmax(0,1fr); gap: 4px; }
 .quick .d-sec { padding: 0; border: 0; }
 .quick .d-sec[open]:first-child > summary { display: none; }
-.quick-order { display: flex; gap: 4px; margin: 6px -8px 0; }
+.quick-order { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px -8px 0; }
 .quick-list > .quick-order { margin: 2px 4px 0; }
 .quick .quick-order button { min-height: 32px; padding: 0 8px; border-radius: var(--radius-sm); font-size: var(--text-caption); color: var(--muted); }
 .quick .quick-order button:not(:disabled):hover { background: var(--wash); color: var(--ink); }

@@ -43,6 +43,9 @@ export function tell(went: Went | undefined): void {
   watchers.forEach((watcher) => watcher());
 }
 
+/** The card that shows now. */
+export const showing = (): Went | undefined => current;
+
 function useNews<T>(read: () => T): T {
   const [, draw] = useState(0);
   useEffect(() => {

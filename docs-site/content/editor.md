@@ -25,9 +25,9 @@ The same field opens screens and starts something new: type `new post`, `menu`, 
 
 ## Add or change content
 
-The panel **On this page** lists the sections from top to bottom, each by its first heading. A click on the page marks its section there. Choose a section to see its words, links and pictures.
+The panel **On this page** lists the sections from top to bottom, each by its first heading. A click on the page marks its section there. Choose a section to see its words, links and pictures. The lines of a price, a question or a person stay together under its name.
 
-Choose **Add a section** for a new one below the section you are in, or **Add something here** in an open section for a text, a picture or another block in it. New text gets the spacing of your theme.
+Choose **Add a section** for a new one below the section you are in, or **Add something here** in an open section for a text, a picture or another block below its words. New text gets the spacing of your theme.
 
 ### One more of something
 
@@ -43,7 +43,9 @@ Choose a picture, drop a file on it or paste one. It is uploaded and stands in i
 
 ### Move, copy and remove
 
-Click a block to get its tools. Drag it by the handle: a line shows where it lands. Or use the arrows. Cut, copy and paste work with Ctrl/Cmd+X, C and V, also between pages. **Undo** brings back what you removed.
+Click a block to get its tools. For a whole price, question or person, click beside its words, or choose **Whole price** in the tools of any text in it. It moves, copies and goes with its picture and all its words.
+
+Drag it by the handle: a line shows where it lands. Or use the arrows. Cut, copy and paste work with Ctrl/Cmd+X, C and V, also between pages. **Undo** brings back what you removed.
 
 With the keyboard, press Tab until the page has the focus.
 
@@ -189,7 +191,7 @@ After publishing, Gesso tells you whether visitors see it and where, and offers 
 
 Gesso keeps a version each time the page is published, the latest 20, and a copy before a big change: a restore, a change to many pages, a suggestion you keep, going back to what is live. Of those it keeps the latest 10. The live version and the one before it are never dropped. A version that somebody put back online says **Put back online**. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
 
-**Restore this version** makes it the draft again. Visitors see it once you publish, and **Undo** brings back what you had. Restoring waits for pending edits, and refuses to run while edits cannot be saved. If someone else changed the page since you loaded it, Gesso shows their version first. For single steps, use undo and redo in the top bar.
+**Restore this version** makes it the draft again. Visitors see it once you publish, and **Undo** brings back what you had, with the title and the search settings. What you or others wrote since then stays. Restoring waits for pending edits, and refuses to run while edits cannot be saved. If someone else changed the page since you loaded it, Gesso shows their version first. For single steps, use undo and redo in the top bar.
 
 ## Design
 

@@ -10,6 +10,7 @@ import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
+import { store, stored } from '../collections/remember';
 import './dashboard.css';
 import { LoadError, startAgain } from '../ui/loaded';
 import { t } from '../words';
@@ -147,11 +148,20 @@ function FirstSite() {
   );
 }
 
-type Site = { id: string; name: string; domain?: string };
+type Site = { id: string; name: string; domain?: string; timeZone?: string | null };
+
+/** The site and the name of the last visit. The frame stands there with them until the server has answered. */
+const FRAME = 'gesso:frame';
+type Frame = { user: string; name: string; site: Site };
+function lastFrame(): Frame | undefined {
+  const last = stored(FRAME) as Frame | null;
+  return last?.user && last.user === globalThis.__gesso?.user && last.site?.name ? last : undefined;
+}
 
 export function Dashboard() {
   const [Library, setLibrary] = useState<typeof import('./Library').Library | null>(null);
-  const [site, setSite] = useState<Site>();
+  const [last] = useState(lastFrame);
+  const [site, setSite] = useState(last?.site);
   const [tab, setTab] = useState(() => tabOf(location.search));
   const current = useRef(tab);
   current.current = tab;
@@ -164,11 +174,20 @@ export function Dashboard() {
   useEffect(() => onRoute(() => setTab(tabOf(location.search))), []);
   // Posts and their lists have names of their own.
   useEffect(() => { if (!['Collections', 'More'].includes(tab)) document.title = tabLabel(tab) + ' · gesso.'; }, [tab]);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(last?.name ?? '');
   const [layout, setLayout] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const url = './library.js?v=6';
+    const frame = async () => {
+      const mod = import.meta.env.DEV ? await import('./Library') : await import(/* @vite-ignore */ url);
+      setLibrary(() => mod.Library);
+    };
+    if (last) {
+      knowZone(last.site.timeZone ?? null);
+      // Asked for again below.
+      frame().catch(() => {});
+    }
     void fetch('/api/auth/account').then(res => res.json()).then(user => {
       if (typeof user.displayName === 'string') setName(user.displayName.trim().split(/\s+/)[0]);
     }).catch(() => {});
@@ -176,16 +195,17 @@ export function Dashboard() {
       if (!res.ok) throw new Error();
       const body = await res.json();
       if (!Array.isArray(body.sites)) throw new Error();
-      const first: Site & { timeZone?: string | null } | undefined = body.sites[0];
+      const first: Site | undefined = body.sites[0];
       // Whatever is planned is told on the clock of the site.
       knowZone(first?.timeZone ?? null);
-      if (first?.name || !canEdit()) {
-        const mod = import.meta.env.DEV ? await import('./Library') : await import(/* @vite-ignore */ url);
-        setLibrary(() => mod.Library);
-      }
+      if (first?.name || !canEdit()) await frame();
       setSite(first ?? { id: '', name: '' });
-    }).catch(() => setFailed(true));
+    }).catch(() => (setSite(undefined), setFailed(true)));
   }, []);
+  useEffect(() => {
+    const user = globalThis.__gesso?.user;
+    if (user && Library && site?.name && name) store(FRAME, { user, name, site });
+  }, [Library, name, site]);
   const [Palette, setPalette] = useState<typeof import('../collections/Palette').Palette | null>(null);
   const [searching, search] = useState(false);
   function openSearch() {
@@ -211,10 +231,13 @@ export function Dashboard() {
     return () => window.removeEventListener('keydown', keydown);
   }, [Library]);
   const firstSite = site?.name === '' && canEdit();
+  // Until then the page that brought this says that Gesso opens.
+  const ready = Library && !firstSite;
+  if (!(ready && site) && !failed && !firstSite) return null;
   return (
-    <div class={Library ? 'dashboard studio' : 'dashboard'}>
-      {Library && site ? (
-        <Library select={select} name={name} search={openSearch} site={site} rename={name => setSite({ ...site, name })} useLayout={setLayout} />
+    <div class={ready ? 'dashboard studio' : 'dashboard'}>
+      {ready && site ? (
+        <Library key={site.id} select={select} name={name} search={openSearch} site={site} rename={name => setSite({ ...site, name })} useLayout={setLayout} />
       ) : <>
         <header class="dash-bar onboarding">
           <span class="wordmark">{t('pages.Dashboard.gesso')}<i /></span>
@@ -222,7 +245,7 @@ export function Dashboard() {
         </header>
         <main>
           {failed ? <LoadError retry={startAgain}>{t('pages.Dashboard.couldnt_open_the_dashboard')}</LoadError>
-            : firstSite ? <FirstSite /> : <p role="status">{t('pages.Dashboard.opening_dashboard')}</p>}
+            : <FirstSite />}
         </main>
       </>}
       {searching && Palette && site && <Palette siteId={site.id} close={() => search(false)} newPage={() => setLayout('blank')} />}

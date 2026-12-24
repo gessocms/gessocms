@@ -1,12 +1,12 @@
 import { tone } from '../publish/standing';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { messageOf, request } from '../api/request';
+import { messageOf, request, RequestError } from '../api/request';
 import { thumbnail } from '../media/api';
 import { can } from '../state/role';
 import { withApproval } from '../pages/approvals';
 import { Button } from '../ui/controls';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
 import { StillOpen } from '../pages/StillOpen';
 import { Screen } from '../ui/Screen';
@@ -43,8 +43,11 @@ function noneText(state: string, one: string): string {
 }
 
 export function ItemList({ siteId, id }: { siteId: string; id: string }) {
-  const { value: collection, error, reload } = useLoaded((signal) => getCollection(id, signal), [id]);
-  if (error) return <LoadError retry={reload}>{t('collections.ItemList.couldnt_open_this_collection_it')}</LoadError>;
+  // Only the answer that there is none means that it is gone.
+  const missing = (cause: unknown) => { if (cause instanceof RequestError && cause.status === 404) return null; throw cause; };
+  const { value: collection, error, reload } = useLoaded((signal) => getCollection(id, signal).catch(missing), [id]);
+  if (collection === null) return <Problem>{t('collections.ItemList.couldnt_open_this_collection_it')}</Problem>;
+  if (error) return <LoadError retry={reload}>{t('collections.ItemList.list_did_not_load')}</LoadError>;
   if (!collection) return <p role="status">{t('collections.ItemList.opening')}</p>;
   return <List siteId={siteId} collection={collection} />;
 }

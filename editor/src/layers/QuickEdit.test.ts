@@ -16,6 +16,15 @@ it('keeps what the items of a list show with the list', () => {
   expect(told(block('empty', 'text'), 'Paragraph')).toBe('Paragraph');
 });
 
+it('keeps the lines of one price together', () => {
+  const card = (n: number) => block(`card${n}`, 'container', [block(`photo${n}`, 'image'), block(`words${n}`, 'container', [block(`name${n}`, 'heading'), block(`cost${n}`, 'text')])]);
+  const prices = { ...block('plans', 'container', [card(1), card(2)]), props: { repeats: 'price' } } as Node;
+  const faq = { ...block('faq', 'container', [block('q', 'accordion', [block('answer', 'text')]), block('line', 'container')]), props: { repeats: 'question' } } as Node;
+  const lines = entries(block('page', 'page', [block('title', 'heading'), prices, faq]));
+  const seen = (all: typeof lines): unknown[] => all.map(({ node, inside, word }) => (word ? { [word]: node.id, has: seen(inside) } : node.id));
+  expect(seen(lines)).toEqual(['title', { price: 'card1', has: ['photo1', 'name1', 'cost1'] }, { price: 'card2', has: ['photo2', 'name2', 'cost2'] }, { question: 'q', has: ['answer'] }]);
+});
+
 it('lists a page by its sections, by what each one says first', () => {
   const words = (id: string, kind: string, text: string) => ({ ...block(id, kind), props: { text } }) as Node;
   const prices = { ...block('plans', 'container', [block('a', 'container'), block('b', 'container')]), props: { repeats: 'price' } } as Node;
