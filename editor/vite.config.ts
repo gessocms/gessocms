@@ -82,6 +82,7 @@ const ENTRIES = {
   ring: 'src/auth/ring.ts',
   site: 'src/pages/Site.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
+  zoneOffer: 'src/publish/ZoneOffer.tsx',
   lookHistory: 'src/pages/LookHistory.tsx',
 } satisfies Record<string, string>;
 

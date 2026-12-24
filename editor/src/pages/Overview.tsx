@@ -1,5 +1,4 @@
 import { HERE } from '../collections/zones';
-import { ZoneOffer } from '../publish/ZoneOffer';
 import { besideIt, stateLine } from '../publish/standing';
 import type { Standing } from '../state/types';
 import { states } from '../words/states';
@@ -124,7 +123,7 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
   const [data, setData] = useState<{ events: Change[]; drafts: Draft[]; summary: Summary; collections: Collection[]; homeless: boolean }>();
   const [recent, showRecent] = useState(true);
   const [error, fail] = useState(false);
-  const [unzoned, offerZone] = useState(false);
+  const [Offer, offerZone] = useState<typeof import('../publish/ZoneOffer').ZoneOffer>();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -138,7 +137,10 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
       can('manageSettings') ? read<{ sites: { effectiveUrl: string | null; timeZone: string | null }[] }>('sites', signal, '') : { sites: [] },
     ]).then(([activity, drafts, summary, { collections }, { items }, { sites }]) => {
       setData({ events: activity.events.slice(0, 6), drafts: draftsOf(drafts.pages, items, collections), summary, collections, homeless: sites[0]?.effectiveUrl === null });
-      offerZone(sites[0]?.timeZone === null && HERE !== 'UTC');
+      if (sites[0]?.timeZone !== null || HERE === 'UTC') return;
+      const url = './zoneOffer.js';
+      // Nobody misses it: the settings have the same choice.
+      void (import.meta.env.DEV ? import('../publish/ZoneOffer') : import(/* @vite-ignore */ url)).then(mod => offerZone(() => mod.ZoneOffer), () => {});
     }).catch(() => { if (!signal.aborted) fail(true); });
     return () => controller.abort();
   }, [siteId]);
@@ -154,7 +156,7 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
     {error ? <p role="alert">Couldn’t load the overview. <a href="">Reload</a></p> :
       !data || !counts ? <p role="status">Loading site activity…</p> :
       <div class="overview-grid">
-        {unzoned && <ZoneOffer siteId={siteId} answered={() => offerZone(false)} />}
+        {Offer && <Offer siteId={siteId} answered={() => offerZone(undefined)} />}
         <section class="overview-card">
           <header><h2>Recent activity</h2><button onClick={() => select(recent ? 'Activity' : 'Pages')}>View all ↗</button></header>
           <nav class="overview-tabs">
