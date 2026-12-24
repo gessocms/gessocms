@@ -94,6 +94,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook) that send only files the host is missing. `deploy_files` remembers what a bucket received.
 - `ai`: bring-your-own-key proposals.
 - `webhooks`: stored deliveries, signed and retried.
+- `connect`: AI apps at `/mcp`, with keys and OAuth. `mcp` reads the messages of both protocol generations, checks token, limits, level and names, and calls a tool; `tools` says what a tool is and lists them; `oauth` has the endpoints for apps and `clients` fetches the documents they describe themselves with; `routes` is the part for signed-in people. It never sends the browser on without a click; `bridge` is `gesso mcp`. Every call loads the person and their rights anew. Nothing runs between calls: ended rows are removed when others are written. The tables are in `gesso_db::connections`. A level is offered only when a tool has it. `connections::Apps` says what happens to them where other sessions end.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches.
 - `import::migrate`: readers and planner for exports of WordPress, Ghost, Webflow, CSV, JSON, Markdown folders and feeds.

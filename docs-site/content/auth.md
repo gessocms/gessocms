@@ -81,7 +81,7 @@ It prints a link that works once, for one hour. Making a link, using it, and eve
 
 The session cookie is `__Host-gesso_session`: 256-bit token, SHA-256 stored, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, 7-day absolute lifetime (no sliding renewal). HTTPS is required except on localhost.
 
-**Account → Devices** lists sessions with a coarse browser/OS label from the User-Agent at sign-in. Labels are hints, never proof of identity. **Sign out session** revokes one device. **Sign out other sessions** (and `POST /api/auth/logout/others`) keeps the current cookie. Changing or disabling a password, recovering with a key, or removing a passkey also revokes other sessions.
+**Account → Devices** lists sessions with a coarse browser/OS label from the User-Agent at sign-in. Labels are hints, never proof of identity. **Sign out session** revokes one device. **Sign out other sessions** (and `POST /api/auth/logout/others`) keeps the current cookie. Changing or disabling a password, recovering with a key, or removing a passkey also revokes other sessions. [AI apps and keys](@/ai-apps.md#disconnect) are not sessions: the same screens offer to disconnect them, and recovering with a key always does.
 
 `POST /api/auth/logout` revokes the current session and clears the cookie.
 

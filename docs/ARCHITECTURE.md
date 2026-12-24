@@ -96,7 +96,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`.
 - `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook) that send only files the host is missing. `deploy_files` remembers what a bucket received.
 - `ai`: bring-your-own-key proposals. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
-- `connect`: AI apps at `/mcp`, with keys and OAuth. `mcp` reads the messages of both protocol generations, checks token, limits, level and names, and calls a tool; `tools` says what a tool is and lists them; `oauth` has the endpoints for apps and `clients` fetches the documents they describe themselves with; `routes` is the part for signed-in people; `bridge` is `gesso mcp`. Every call loads the person and their rights anew. Nothing runs between calls: ended rows are removed when others are written. The tables are in `gesso_db::connections`. A level is offered only when a tool has it.
+- `connect`: AI apps at `/mcp`, with keys and OAuth. `mcp` reads the messages of both protocol generations, checks token, limits, level and names, and calls a tool; `tools` says what a tool is and lists them; `oauth` has the endpoints for apps and `clients` fetches the documents they describe themselves with; `routes` is the part for signed-in people. It never sends the browser on without a click; `bridge` is `gesso mcp`. Every call loads the person and their rights anew. Nothing runs between calls: ended rows are removed when others are written. The tables are in `gesso_db::connections`. A level is offered only when a tool has it. `connections::Apps` says what happens to them where other sessions end.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `import::migrate`: exports of other systems (WordPress, Ghost, Webflow, CSV, JSON, Markdown folders, RSS/Atom). `parse` streams a file into an `ImportBundle`, `plan` compares it with a `SiteSnapshot` and touches nothing, `fetch` downloads approved media through the guarded egress.
@@ -164,7 +164,7 @@ An approval stores a hash of the draft it was given for. Publishing compares it 
 | visitor | `/api/v1/…`, `/graphql` | read-only published content |
 | visitor | `/forms/{id}`, `POST /metrics/{site}` | public, origin-checked |
 | AI app | `POST /mcp` | bearer token of a connection; cookies are ignored |
-| AI app | `/oauth/…`, `/.well-known/oauth-…` | public; codes and tokens for `/mcp` |
+| AI app | `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/.well-known/oauth-…` | public; codes and tokens for `/mcp` |
 | operator | `GET /metrics` | owner, loopback without forwarded-client headers, or `GESSO_METRICS_TOKEN` |
 | visitor | `/media/{name}` | cacheable files |
 | editor | `/editor` | embedded UI |

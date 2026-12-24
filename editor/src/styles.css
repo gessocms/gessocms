@@ -230,7 +230,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account .security-link { width: 100%; text-align: left; padding: 13px 14px; margin-top: 18px; font-weight: var(--medium); }
 .credentials h2 { font-size: 21px; letter-spacing: -.035em; margin: 0; }
 .account .credentials { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
-:is(.credentials, .signin form) small { display: block; margin-top: 6px; color: #60606b; }
+:is(.credentials, .signin form, .access-panel) small { display: block; margin-top: 6px; color: #60606b; }
 .credentials button, .signin .credentials button { width: 100%; padding: 12px; margin-top: 16px; font-weight: var(--medium); border-radius: 9px; }
 .credentials button:not(.secondary) { color: white; background: var(--ink); }
 .credentials button.secondary, .signin button.secondary { color: var(--ink); background: transparent; border: 0; padding: 8px; margin-top: 8px; }

@@ -36,6 +36,10 @@ Open **AI apps** in the menu. Everybody with an account on the site can connect 
 
 The name on that page is what the app calls itself. The address under it is where its description came from, and that part is checked. Any program on your computer can use any name, so the page warns you when the app runs there.
 
+If you have connected the same app before, the page offers to replace that connection. For an app on the web this is preselected. For one on a computer it is not, because the app on your other computer would lose access.
+
+When an app asks in a way Gesso cannot answer, the page says so and stays open. It shows where the app wants you to go, and you decide whether to go there.
+
 ### A site on your own computer
 
 Claude on the web and ChatGPT run on other computers and cannot reach `localhost`. Use an app on the same computer, such as Claude Code. Do not open a port on your router for this.
@@ -56,11 +60,13 @@ A desktop app that starts a program instead of opening an address can use `gesso
 
 ### Keys
 
-Some apps and scripts cannot sign in through a browser. Make a key under **AI apps** and let them send it as `Authorization: Bearer gso_...`. A key has a level and ends after 30 days, 90 days, a year, or never. It is shown once. Treat it like a password.
+Some apps and scripts cannot sign in through a browser. Make a key under **AI apps** and let them send it as `Authorization: Bearer gso_...`. A key has a level and ends after 30 days, 90 days, a year, or never. It is shown once. Treat it like a password. You get a notification for a new key as for a new app, so that you hear of one that somebody else made with your account.
 
 ## Disconnect
 
-**AI apps** lists your connections with the level and the day of the last call. **Disconnect** works at once. People who may manage the team see and end the connections of everybody.
+**AI apps** lists your connections with where the app signed in and was described, when it was connected, its level and the day of the last call. **Disconnect** works at once. People who may manage the team see and end the connections of everybody.
+
+Apps and keys have access of their own, so they do not stop by themselves when your other sessions end. Changing or turning off your password, turning on two-step sign-in, removing a passkey and **Sign out other sessions** therefore offer to disconnect them too. The box is ticked until you clear it. Leave it ticked if you think that somebody else used your account.
 
 A connection also ends when:
 
@@ -69,19 +75,27 @@ A connection also ends when:
 - a refresh token is used a second time, which can mean that somebody copied it;
 - a backup is restored.
 
-If a person gets a smaller role, their apps can do less from the next call on. You get a notification, and a mail when [mail is set up](@/governance.md#email), when an app is connected to your account.
+If a person gets a smaller role, their apps can do less from the next call on. You get a notification, and a mail when [mail is set up](@/governance.md#email), when an app is connected to your account or a key is made.
 
 ## Limits
 
 Each connection may make 60 calls in a minute and 1,000 in a day, with requests of up to 256 KB. Owners change this under **AI apps**. An app that reaches a limit is told how long to wait.
 
+One person can have 50 connections that work, apps and keys together. The page that asks you says when the list is full.
+
 ## Behind a proxy
 
-Pass `/mcp`, `/oauth/` and `/.well-known/` on to Gesso together with `/editor/` and `/api/`, and set `GESSO_ORIGIN` to the public https address. Do not put a password or a login page of the proxy in front of `/mcp`: the app cannot get past it.
+Pass `/mcp`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` and `/.well-known/` on to Gesso together with `/editor/` and `/api/`, and set `GESSO_ORIGIN` to the public https address. Do not put a password or a login page of the proxy in front of `/mcp`: the app cannot get past it.
+
+Your site may still have pages at `/mcp/` or below `/oauth/`. Gesso takes only the addresses above, and shows a browser that opens `/mcp` the page of that name.
 
 ## For developers
 
-`POST /mcp` answers in plain JSON, without a stream and without sessions. It speaks the revisions `2026-07-28` (with `server/discover`) and `2025-11-25`, `2025-06-18` and `2025-03-26` (with `initialize`). Methods: `ping`, `tools/list`, `tools/call`.
+`POST /mcp` answers in plain JSON, without a stream and without sessions. It speaks the revisions `2026-07-28` (with `server/discover`) and `2025-11-25`, `2025-06-18` and `2025-03-26` (with `initialize`). Methods: `ping`, `tools/list`, `tools/call`. `GET /mcp` with `Accept: text/event-stream` answers 405, because there is no stream to open.
+
+Several messages in one request are for the revision `2025-03-26` only, the one that had them: up to 50, without `initialize`, and each call counts against the limits. A request without the `MCP-Protocol-Version` header is read as that revision. The later ones answer 400.
+
+`gesso mcp` waits once, for up to 10 seconds, when the site answers that there were too many requests.
 
 Sign-in is OAuth 2.1 with PKCE (S256). An app identifies itself with the https address of a [client metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/); there is no registration endpoint and no client secret.
 

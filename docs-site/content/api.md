@@ -143,22 +143,22 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/invite/finish` | public | same as setup finish | `{ "user" }` + cookie |
 | `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role", "permissions" }` |
 | `POST` | `/api/auth/logout` | session | — | `{ "ok": true }`, cookie cleared |
-| `POST` | `/api/auth/logout/others` | session | — | `{ "ok": true }` |
-| `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "email", "role", "passwordEnabled", "keys", "devices" }` |
+| `POST` | `/api/auth/logout/others` | session | `{ "endConnections"? }` or nothing | `{ "ok": true }` |
+| `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "email", "role", "passwordEnabled", "connections", "keys", "devices" }`. `connections` counts AI apps and keys. |
 | `POST` | `/api/auth/account` | session | `{ "name" }` | `{ "ok": true }` (display name) |
 | `POST` | `/api/auth/devices/revoke` | session | `{ "id" }` | `{ "ok": true }` |
 | `POST` | `/api/auth/keys/rename` | session | `{ "id", "name" }` | `{ "ok": true }` |
 | `POST` | `/api/auth/keys/verify` | session | `{ "id" }` (empty id = enroll begin when a passkey already exists) | WebAuthn options |
 | `POST` | `/api/auth/keys/enroll` | session | `{ "name" }` | first-passkey creation options (password account, live session) |
-| `POST` | `/api/auth/keys/remove` | session | `{ "id" }` | drop last passkey when password sign-in remains |
-| `POST` | `/api/auth/keys/change` | session | `{ "id", "name", "assertion" }` | remove or enrollment challenge |
+| `POST` | `/api/auth/keys/remove` | session | `{ "id", "endConnections"? }` | drop last passkey when password sign-in remains |
+| `POST` | `/api/auth/keys/change` | session | `{ "id", "name", "assertion", "endConnections"? }` | remove or enrollment challenge |
 | `POST` | `/api/auth/keys/finish` | session | setup-finish body | `{ "ok": true }` |
-| `GET` | `/api/auth/password` | session | — | `{ "enabled", "passkeys" }` |
+| `GET` | `/api/auth/password` | session | — | `{ "enabled", "passkeys", "connections" }` |
 | `POST` | `/api/auth/password/begin` | session | — | WebAuthn assertion options |
-| `POST` | `/api/auth/password` | session | `{ "assertion"?, "currentPassword"?, "password", "disable" }` | `{ "recoveryKey" }` when setting. Assertion or current password required. Cannot disable with zero passkeys. |
-| `GET` | `/api/auth/two-factor` | session | — | `{ "enabled", "codesLeft", "required", "password" }` |
+| `POST` | `/api/auth/password` | session | `{ "assertion"?, "currentPassword"?, "password", "disable", "endConnections"? }` | `{ "recoveryKey" }` when setting. Assertion or current password required. Cannot disable with zero passkeys. |
+| `GET` | `/api/auth/two-factor` | session | — | `{ "enabled", "codesLeft", "required", "password", "connections" }` |
 | `POST` | `/api/auth/two-factor/begin` | session | `{ "currentPassword" }` | `{ "secret", "uri", "qr": { "size", "path" } }`. `path` is SVG path data. |
-| `POST` | `/api/auth/two-factor/enable` | session | `{ "code" }` | `{ "recoveryCodes" }`, shown once. Signs out other sessions. |
+| `POST` | `/api/auth/two-factor/enable` | session | `{ "code", "endConnections"? }` | `{ "recoveryCodes" }`, shown once. Signs out other sessions. |
 | `POST` | `/api/auth/two-factor/codes` | session | `{ "currentPassword", "code" }` | `{ "recoveryCodes" }`, replaces the old ones |
 | `POST` | `/api/auth/two-factor/disable` | session | `{ "currentPassword", "code" }` | `{ "ok": true }`. 409 when the role requires it. |
 | `GET` | `/api/auth/two-factor/policy` | owner | — | `{ "roles" }` that must use two-step sign-in |
@@ -170,6 +170,8 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `GET` | `/api/auth/invites` | owner | `offset` | `{ "invites", "more" }` |
 | `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, `contributor`, `reviewer`, or `viewer`. `ttl_hours` 1–336, default 72. |
 | `DELETE` | `/api/auth/invites/{id}` | owner | — | `{ "ok": true }` |
+
+`endConnections` also ends the AI apps and keys of the account, which otherwise go on working.
 
 Invitees open `/editor/?invite=<token>` and create an email/password account. Passkey setup/invite routes remain for optional WebAuthn.
 
@@ -530,7 +532,10 @@ What the screen **AI apps** uses. The interface for the apps themselves is `/mcp
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/connect` | `{ "address", "levels": [{ "level", "allowed", "tools" }], "connections": [{ "id", "kind", "name", "host", "level", "may", "mine", "person", "createdAt", "lastUsedAt", "endsAt" }], "limits" }`. `level` is `look`, `suggest` or `publish`. People who may manage the team get everybody's connections. `limits` is `null` without the right to change settings. |
+| `GET` | `/connect` | `{ "address", "levels": [{ "level", "allowed", "tools" }], "connections": [{ "id", "kind", "name", "host", "source", "level", "may", "mine", "person", "createdAt", "lastUsedAt", "endsAt" }], "next", "limits" }`. `host` is where the app signed in, `source` the host of its description. `level` is `look`, `suggest` or `publish`. Your own come first and complete. People who may manage the team also get those of others, 100 at a time; `next` is `null` or where the list goes on. `limits` is `null` without the right to change settings. |
+| `GET` | `/connect/others?after=` | The next part: `{ "connections", "next" }`. `after` is `next` from before. Needs the right to manage the team. |
+| `POST` | `/connect/request` | `{ "query" }`, what an app put into its link. `{ "app", "from", "returnTo", "local", "site", "person", "levels", "same", "full" }`. `same` is `null` or `{ "count", "createdAt", "lastUsedAt" }` of your connections with this app. For a request that cannot be granted: `{ "app", "from", "returnTo", "local", "problem", "back" }`, where `back` takes the error to the app if the person wants that. |
+| `POST` | `/connect/decision` | `{ "query", "level"?, "replace"? }` → `{ "redirect" }`. Without `level` the answer is no. `replace` ends the connections in `same` when the app picks up the new one. **422** when you have 50. |
 | `POST` | `/connect/check` | Asks the public address once whether it answers. `{ "reach": "ok" \| "computer" \| "network" \| "notHttps" \| "dns" \| "tls" \| "silent" \| "other" }` |
 | `POST` | `/connect/keys` | `{ "name", "level", "days": 30 \| 90 \| 365 \| null }` → **201** `{ "id", "key" }`. The key is shown once. |
 | `PUT` | `/connect/limits` | `{ "perMinute", "perDay", "kilobytes" }`. Needs the right to change settings. |
