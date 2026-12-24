@@ -101,9 +101,21 @@ export function wholePriceByFinger(browser: Browser, bin: string) {
         const { left, right, height } = each.getBoundingClientRect();
         return left >= 0 && right <= innerWidth && height >= 40;
       }));
+      // The words around the price, and not only its own, can still be read.
+      const hidden = await canvasOf(phone).locator('#hands').evaluate((host) => {
+        const bar = host.shadowRoot!.querySelector('.bar')!.getBoundingClientRect();
+        const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const under: string[] = [];
+        while (texts.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(texts.currentNode);
+          if ([...range.getClientRects()].some((r) => r.width && r.left < bar.right && r.right > bar.left && r.top < bar.bottom - 1 && r.bottom > bar.top + 1)) under.push(range.toString());
+        }
+        return under;
+      });
       await bar.getByRole('button', { name: 'Remove this price' }).tap();
       await rest(phone);
-      return { fits: tools.length > 4 && tools.every(Boolean), removed: (await names(phone)).join() === start.slice(1).join() };
+      return { hidden, fits: tools.length > 4 && tools.every(Boolean), removed: (await names(phone)).join() === start.slice(1).join() };
     } finally {
       await context.close();
     }

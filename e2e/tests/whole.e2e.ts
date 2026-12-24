@@ -33,7 +33,7 @@ test('a whole price is chosen, copied, moved and removed, from its edge, its wor
 });
 
 test('a finger removes a whole price', { timeout: 120_000 }, async ({ app }) => {
-  expect(await wholePriceByFinger(await browserOf(app), BIN)).toEqual({ fits: true, removed: true });
+  expect(await wholePriceByFinger(await browserOf(app), BIN)).toEqual({ hidden: [], fits: true, removed: true });
 });
 
 test('Undo after an old version came back gives back the page and its title', { timeout: 120_000 }, async ({ app }) => {

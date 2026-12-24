@@ -155,6 +155,7 @@ export function hands(stage: Stage): Hands {
   let moved = '';
 
   const zoom = () => parseFloat(stage.ui.style.getPropertyValue('--z')) || 1;
+  const rectOf = (id: string) => stage.find(id)?.getBoundingClientRect();
   const send = (act: Act) => stage.send(act);
   const say = (text: string) => {
     said.textContent = text;
@@ -163,7 +164,7 @@ export function hands(stage: Stage): Hands {
   function button(name: string, label: string, sign: keyof typeof ICONS, act: () => void, words = ''): HTMLButtonElement {
     const b = make('button', name, { type: 'button', 'aria-label': label, title: label });
     b.append(icon(sign));
-    if (words) b.appendChild(make('span', '')).textContent = words;
+    if (words) b.appendChild(make('span')).textContent = words;
     b.addEventListener('click', act);
     return b;
   }
@@ -181,14 +182,14 @@ export function hands(stage: Stage): Hands {
     const down = shiftOp(tree!, id, 'down');
     const again = mayRepeat(at);
     const away = mayRemove(at, design);
-    const here = stage.find(id)?.getBoundingClientRect();
+    const here = rectOf(id);
     if (folded) {
       drawn = 'folded' + id;
       return bar.replaceChildren(button('tools', t('canvas.hands.tools_for', { kind: calledIn(at) }), 'tools', () => ((unfolded = id), paint())));
     }
     const beside = [-1, 1].some((step) => {
       const other = at.parent.children[at.index + step];
-      const r = other && stage.find(other.id)?.getBoundingClientRect();
+      const r = other && rectOf(other.id);
       return !!r && !!here && r.top < here.bottom && r.bottom > here.top && (r.left >= here.right || r.right <= here.left);
     });
     const entry = repeats(at.parent);
@@ -277,6 +278,10 @@ export function hands(stage: Stage): Hands {
         const words = (bar.querySelector<HTMLElement>('.whole > span')?.offsetWidth ?? 0) * z;
         if (words && width > room && width - words <= room) bar.classList.add('narrow'), (width -= words);
         if (width <= room) [x, y] = [end, Math.max(middle - height / 2, 4 * z)];
+      } else if (direct && repeats(at.parent)) {
+        // A whole entry leaves the words around it readable, and its own where it can.
+        const words = order.map((each) => /^(heading|text|link|button)$/.test(each.kind) && stage.find(each.id)).filter((each) => !!each).map((each) => stage.framed(each));
+        y = [y, r.bottom + 4 * z, r.top + 4 * z].find((top) => top > 0 && top + height < innerHeight && !words.some((each) => meet(each, new DOMRect(x, top, width, height)))) ?? y;
       }
     }
     if (y < 4 * z) y = r.bottom + height + 8 * z < innerHeight ? r.bottom + 4 * z : Math.min(Math.max(r.top + 4 * z, 4 * z), innerHeight - height - 4 * z);
@@ -331,7 +336,7 @@ export function hands(stage: Stage): Hands {
   function boxAt(x: number, y: number): Node | null {
     const z = zoom();
     const found = boxes.filter(({ box, button: b }) => {
-      const r = stage.find(box.id)?.getBoundingClientRect();
+      const r = rectOf(box.id);
       return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom + (box === over ? (GAP + 8) * z + b.offsetHeight * z : 0);
     });
     return found.at(-1)?.box ?? null;
@@ -385,8 +390,7 @@ export function hands(stage: Stage): Hands {
       const found = hit && hit !== place.node.id && !placeOf(place.node, hit) ? placeOf(tree, hit) : undefined;
       if (found) {
         const chain = [...found.around, found.node];
-        const el = stage.find(found.node.id);
-        const r = el?.getBoundingClientRect();
+        const r = rectOf(found.node.id);
         const rim = 10 * zoom();
         // Close to the edge of a box means beside the box.
         if (r && fits(found.node, found.around, place.node) && (y < r.top + rim || y > r.bottom - rim) && !!found.parent.children.length) chain.pop();
@@ -399,7 +403,7 @@ export function hands(stage: Stage): Hands {
     }
     const shown = box.children.map((child) => ({ child, el: stage.find(child.id) })).filter((each) => each.el);
     if (!shown.length || (shown.length === 1 && shown[0].child === place.node)) {
-      const r = box !== place.parent && stage.find(box.id)?.getBoundingClientRect();
+      const r = box !== place.parent && rectOf(box.id);
       return r ? { parent: box.id, index: 0, line: { x: r.left + 8, y: (r.top + r.bottom) / 2 - 1.5, width: r.width - 16, height: 3 } } : null;
     }
     const gap = gapAt(shown.map(({ el }) => stage.box(el!)), x, y);
@@ -416,9 +420,8 @@ export function hands(stage: Stage): Hands {
     if (!drop) return;
     const { x, y, width, height } = drop.line;
     Object.assign(line.style, { transform: `translate(${x}px,${y}px)`, width: width + 'px', height: height + 'px' });
-    const el = stage.find(drop.parent);
-    into.hidden = !el;
-    const r = el?.getBoundingClientRect();
+    const r = rectOf(drop.parent);
+    into.hidden = !r;
     if (r) Object.assign(into.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   }
 
