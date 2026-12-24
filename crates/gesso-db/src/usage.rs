@@ -3,8 +3,10 @@
 
 use crate::targets::item_title;
 use crate::DbError;
+use futures_util::TryStreamExt;
 use gesso_core::content::{is_address, is_part_slug};
 use gesso_core::design::variables;
+use serde::Serialize;
 use serde_json::Value;
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -278,6 +280,74 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
         places: found,
         versions: versions.len(),
     })
+}
+
+/// How much of a site shows a shared part.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+pub struct Spread {
+    pub pages: usize,
+    /// Layouts of items: every item of the collection shows it.
+    pub templates: usize,
+    pub header: bool,
+    pub footer: bool,
+}
+
+/// Every shared part that something shows, drafts included and the trash not.
+/// One pass over the pages, however many parts there are.
+pub async fn parts_shown(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<BTreeMap<String, Spread>, DbError> {
+    let mut all: BTreeMap<String, Spread> = BTreeMap::new();
+    let mut seen = HashSet::new();
+    let mut rows = sqlx::query_as::<_, (String, bool, String)>(
+        "SELECT id, page_kind = 'item_template', seo_json FROM pages
+           WHERE site_id = ?1 AND deleted_at IS NULL AND instr(seo_json, '\"part\"') > 0
+         UNION ALL SELECT id, page_kind = 'item_template', published_seo_json FROM pages
+           WHERE site_id = ?1 AND deleted_at IS NULL AND published_at IS NOT NULL
+             AND instr(published_seo_json, '\"part\"') > 0",
+    )
+    .bind(site)
+    .fetch(&mut *conn);
+    while let Some((page, template, body)) = rows.try_next().await? {
+        let mut found = BTreeSet::new();
+        walk(&serde_json::from_str(&body)?, &mut |key, text| {
+            if key == "part" {
+                found.insert(text.to_owned());
+            }
+            false
+        });
+        for part in found {
+            if seen.insert((part.clone(), page.clone())) {
+                let spread = all.entry(part).or_default();
+                if template {
+                    spread.templates += 1;
+                } else {
+                    spread.pages += 1;
+                }
+            }
+        }
+    }
+    drop(rows);
+    let around: Option<String> = sqlx::query_scalar(
+        "SELECT json_extract(document, '$.around') FROM site_appearance WHERE site_id = ?",
+    )
+    .bind(site)
+    .fetch_optional(conn)
+    .await?
+    .flatten();
+    let around: Value = serde_json::from_str(around.as_deref().unwrap_or("null"))?;
+    for place in ["header", "footer"] {
+        for part in around[place].as_array().into_iter().flatten() {
+            let Some(part) = part.as_str() else { continue };
+            let spread = all.entry(part.to_owned()).or_default();
+            match place {
+                "header" => spread.header = true,
+                _ => spread.footer = true,
+            }
+        }
+    }
+    Ok(all)
 }
 
 /// Whether visitors get pages that name one of these files. Reads only what is

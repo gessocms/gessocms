@@ -1,18 +1,19 @@
 //! The names of the theme and the text and button styles of a site, as the
 //! editor reads and changes them.
 
-use super::{load_in, load_site, stale, write_in, Appearance};
+use super::{around::blocks, load_in, load_site, stale, write_in, Appearance};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::{
     wire::{Fail, Res, Wire, WireBody},
-    AppState, ClientIp,
+    AppState, ClientIp, Turn,
 };
 use crate::policy::Bypass;
 use crate::publish::owe;
+use crate::render::canvas::{self, Canvas};
 use axum::{
     extract::{Path, State},
-    routing::get,
+    routing::{get, post},
     Extension, Json, Router,
 };
 use gesso_core::blocks::Looks;
@@ -26,7 +27,9 @@ use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, HashSet};
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/sites/{site_id}/design", get(read).put(save))
+    Router::new()
+        .route("/sites/{site_id}/design", get(read).put(save))
+        .route("/sites/{site_id}/design/preview", post(preview))
 }
 
 #[derive(Serialize)]
@@ -156,9 +159,6 @@ async fn save(
         .own
         .check(&doc.design)
         .map_err(|message| Fail::field("own", message))?;
-    for gone in doc.design.dropped(&change.own) {
-        check_unused(&mut tx, &id, &gone).await?;
-    }
     if approvals::required(&mut tx, &id).await? {
         let admitted = bypass.admit(&mut tx, &user, &id, "appearance.update");
         admitted.await.map_err(Fail::from)?;
@@ -171,6 +171,60 @@ async fn save(
     crate::webhooks::wake(&s);
     owed.pay().await;
     Ok(Json(offer(doc)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Trial {
+    /// The page to show it with.
+    page: Option<String>,
+    /// The document that `PUT /appearance` would take.
+    look: Appearance,
+}
+
+impl WireBody for Trial {
+    const MAX_BYTES: usize = <Appearance as WireBody>::MAX_BYTES + 256;
+    fn validate(&self) -> Res<()> {
+        self.look.validate()
+    }
+}
+
+#[derive(Serialize)]
+struct Tried {
+    design: Offer,
+    /// What `GET /pages/{id}/canvas` would answer with this look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    canvas: Option<Canvas>,
+}
+
+/// What a look comes to, before visitors get it. Stores nothing.
+async fn preview(
+    State(s): State<AppState>,
+    _turn: Turn,
+    Path(id): Path<String>,
+    Extension(user): Extension<AuthUser>,
+    Wire(trial): Wire<Trial>,
+) -> Res<Json<Tried>> {
+    user.require(Permission::ManageAppearance)?;
+    let previous = load_site(&s, &id).await?;
+    let mut look = trial.look;
+    look.clean(&previous, user.can(Permission::ManageSettings))?;
+    if look.webfont_url != previous.webfont_url {
+        // Nobody asks a font service for anything before it is published.
+        look.webfont_url = None;
+    }
+    let canvas = match trial.page {
+        Some(page) => {
+            if let Some(around) = &look.around {
+                let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
+                look.placed = blocks(&mut conn, &id, around).await?;
+            }
+            Some(canvas::with_look(&s, &id, &page, &look).await?)
+        }
+        None => None,
+    };
+    let design = offer(look);
+    Ok(Json(Tried { design, canvas }))
 }
 
 async fn uses(conn: &mut SqliteConnection, site: &str, of: &Used) -> Result<Usage, DbError> {
@@ -200,7 +254,7 @@ pub(super) async fn keep_used(
 }
 
 /// Refuse to take away what a page still refers to: it would lose its look.
-async fn check_unused(conn: &mut SqliteConnection, site: &str, gone: &Used) -> Res<()> {
+pub(super) async fn check_unused(conn: &mut SqliteConnection, site: &str, gone: &Used) -> Res<()> {
     let (Used::Variable(_, name) | Used::Look(_, _, name)) = gone;
     let used = uses(conn, site, gone).await?;
     if used.is_empty() {
@@ -299,6 +353,60 @@ mod tests {
         app.rebuilt(0).await;
         let html = std::fs::read_to_string(&public).unwrap();
         assert!(html.contains("--site-space-wide:200px"), "{html}");
+    }
+
+    #[tokio::test]
+    async fn colors_and_names_go_live_together_and_can_be_tried_first() {
+        let app = App::new().await;
+        let owner = app.person("olga", "owner").await;
+        let writer = app.person("wim", "contributor").await;
+        let page = app.page("offer").await;
+        let look = format!("/sites/{SITE}/appearance");
+        let mut doc = owner.get(&look).await.json();
+        doc["theme"] =
+            json!({"font": "system", "ink": "#101010", "paper": "#fafafa", "accent": null});
+        doc["own"] = json!({
+            "colors": [{"id": "sand", "name": "Sand", "value": "#eeddcc"}],
+            "buttons": [{"id": "soft", "name": "Soft", "style":
+                {"color": "#ffffff", "background-color": "#000000",
+                 "hover:background-color": "var(--site-c-sand)"}}],
+        });
+        // Trying it out stores nothing.
+        let path = format!("{PATH}/preview");
+        let trial = json!({"page": page, "look": doc});
+        writer.post(&path, trial.clone()).await.expect(403);
+        let tried = owner.post(&path, trial).await.expect(200).json();
+        assert_eq!(find(&tried["design"]["colors"], "sand")["value"], "#eeddcc");
+        assert_eq!(tried["design"]["warnings"][0]["state"], "hover");
+        assert!(tried["canvas"]
+            .to_string()
+            .contains("--site-c-sand:#eeddcc"));
+        assert_eq!(owner.get(PATH).await.json()["own"], json!({}));
+        let other = json!({"page": gesso_core::content::new_id(), "look": doc});
+        owner.post(&path, other).await.expect(404);
+
+        let saved = owner.put(&look, doc.clone()).await.expect(200).json();
+        assert_eq!(saved["design"], doc["own"]);
+        assert_eq!(saved["own"], Value::Null);
+        assert_eq!(saved["theme"]["ink"], "#101010");
+
+        // The same rules as for the names alone: nothing used can go, and a
+        // bad value stops everything.
+        let patch = json!([{"op": "insert", "parent": page, "index": 0, "node":
+            {"id": "01HSTVD10BTTN0AAAAAAAAAAAA", "kind": "button", "children": [],
+             "props": {"text": "Go", "href": "/x", "look": "soft"}}}]);
+        let changes = format!("/sites/{SITE}/pages/{page}/changes");
+        let change = json!({"keep": true, "patch": patch});
+        owner.post(&changes, change).await.expect(201);
+        let mut next = saved.clone();
+        next["own"] = json!({});
+        let refused = owner.put(&look, next.clone()).await.expect(409).json();
+        assert_eq!(refused["error"], "in_use");
+        next["own"] = json!({"colors": [{"id": "sand", "name": "Sand", "value": "red;}"}]});
+        next["theme"]["ink"] = json!("#222222");
+        let refused = owner.put(&look, next).await.expect(422).json();
+        assert_eq!(refused["field"], "own");
+        assert_eq!(owner.get(&look).await.json()["theme"]["ink"], "#101010");
     }
 
     #[tokio::test]

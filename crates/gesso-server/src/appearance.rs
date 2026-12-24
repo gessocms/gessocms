@@ -77,9 +77,14 @@ pub(crate) struct Appearance {
     placed: (Vec<Value>, Vec<Value>),
     links: Vec<MenuEntry>,
     theme: Option<Theme>,
-    /// Names and styles the site changed or added. Only [`design`] writes it.
+    /// Names and styles the site changed or added. What a client sends back
+    /// here is ignored: it says in `own` when it means to change them.
     #[serde(default, skip_serializing_if = "Design::is_empty")]
     design: Design,
+    /// Names and styles to store with this change, as in [`design`]. On write
+    /// only.
+    #[serde(default, skip_serializing)]
+    own: Option<Design>,
     /// [`CURRENT_LOOK`], or absent on a site from before. Absent keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<u8>,
@@ -843,7 +848,14 @@ impl Appearance {
             return Err(ApiError::forbidden("Only an owner can turn on plugins.").into());
         }
         let current = previous.is_blank().then_some(CURRENT_LOOK);
-        self.design = previous.design.clone();
+        self.design = match self.own.take() {
+            Some(own) => {
+                own.check(&previous.design)
+                    .map_err(|message| Fail::field("own", message))?;
+                own
+            }
+            None => previous.design.clone(),
+        };
         self.around = self.around.take().or_else(|| previous.around.clone());
         self.look = self.look.or(previous.look).or(current);
         self.header = self.header.take().or_else(|| previous.header.clone());
@@ -889,6 +901,9 @@ pub(crate) async fn write_in(
     }
     if doc.revision != previous.revision {
         return Err(stale());
+    }
+    for gone in previous.design.dropped(&doc.design) {
+        design::check_unused(conn, id, &gone).await?;
     }
     around::settle(conn, id, &previous, &mut doc).await?;
     doc.revision = doc.revision.checked_add(1).ok_or_else(ApiError::internal)?;
@@ -936,10 +951,10 @@ pub(crate) async fn prepare(
     doc: &mut Appearance,
 ) -> Res<Vec<RemovedTag>> {
     let previous = load_site(s, id).await?;
-    let removed = doc.clean(&previous, user.can(Permission::ManageSettings))?;
     if doc.revision != previous.revision {
         return Err(stale());
     }
+    let removed = doc.clean(&previous, user.can(Permission::ManageSettings))?;
     if doc.webfont.is_none() {
         fetch_webfont(s, doc).await;
     }
