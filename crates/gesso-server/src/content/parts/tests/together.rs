@@ -1,7 +1,7 @@
 //! Shared parts with states, reviews, plans and the ways back: a part is a page
 //! to all of them, and the pages that show it are not touched.
 
-use super::tests::{parts, Desk};
+use super::{parts, Desk};
 use crate::testkit::SITE;
 use serde_json::{json, Value};
 

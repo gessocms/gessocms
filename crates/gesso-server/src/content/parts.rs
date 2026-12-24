@@ -215,5 +215,3 @@ pub(crate) async fn check_unused(conn: &mut SqliteConnection, target: &Target) -
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod together;

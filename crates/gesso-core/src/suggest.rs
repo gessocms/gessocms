@@ -592,7 +592,7 @@ mod tests {
             json!("Better")
         );
         // Others are free to change everything else.
-        let elsewhere = [set("title", "text", "Hi"), set("lead", "level", 2)];
+        let elsewhere = [set("title", "text", "Hi"), set("lead", "look", "small")];
         let kept = keep(&elsewhere, ours(), false).unwrap();
         assert_eq!(
             (text(&kept, "title"), text(&kept, "lead")),
