@@ -169,7 +169,9 @@ async fn rename_page(data: &Path, title: &str) {
         .execute(&pool)
         .await
         .unwrap();
-    gesso_db::published::publish_page(&pool, PAGE).await.unwrap();
+    gesso_db::published::publish_page(&pool, PAGE)
+        .await
+        .unwrap();
     pool.close().await;
 }
 
