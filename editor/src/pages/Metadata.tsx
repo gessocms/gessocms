@@ -1,3 +1,4 @@
+import { google as words } from '../words/google';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
@@ -122,7 +123,7 @@ export function Metadata({
         if (!controller.signal.aborted) accept(data);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setIssue('Couldn’t load SEO settings.');
+        if (!controller.signal.aborted) setIssue(words.failed);
       });
     return () => controller.abort();
   }, [endpoint, retry]);
@@ -154,7 +155,7 @@ export function Metadata({
         {issue} <Button onClick={reload}>Retry</Button>
       </p>
     ) : (
-      <p role="status">Loading SEO settings…</p>
+      <p role="status">{words.loading}</p>
     );
   }
 
@@ -213,7 +214,7 @@ export function Metadata({
       }
       if (!response.ok) {
         const detail = await response.json().catch(() => null);
-        throw fieldProblem(detail?.field ?? '', detail?.message || 'Couldn’t save SEO settings. Try again.');
+        throw fieldProblem(detail?.field ?? '', detail?.message || words.saveFailed);
       }
       accept(await response.json());
       setSaved(true);
@@ -234,18 +235,14 @@ export function Metadata({
       }}
     >
       <header>
-        <h2>Search and social settings</h2>
-        <p>
-          Save the draft, then publish the page. Publishing updates its metadata, its redirects and
-          sitemap.xml. Previews are estimates.
-        </p>
+        <p>{words.intro}</p>
       </header>
       <div class="seo-metadata-layout">
         <fieldset disabled={!writer || saving}>
-          <legend>Search metadata</legend>
-          {field('title', 'SEO title', 160, false, snapshot.title)}
-          {field('description', 'Meta description', 500, true)}
-          {field('canonical', 'Canonical URL', 2048, false, (snapshot.public_url && snapshot.url) || '')}
+          <legend>{words.search}</legend>
+          {field('title', words.title, 160, false, snapshot.title)}
+          {field('description', words.description, 500, true)}
+          {field('canonical', words.canonical, 2048, false, (snapshot.public_url && snapshot.url) || '')}
           <label class="seo-noindex">
             <input
               type="checkbox"
@@ -255,11 +252,11 @@ export function Metadata({
                 setDraft({ ...draft, noindex: event.currentTarget.checked });
               }}
             />
-            Ask search engines to exclude this page
+            {words.hide}
           </label>
         </fieldset>
         <div class="seo-preview">
-          <h3>Google search preview</h3>
+          <h3>{words.search}</h3>
           <div class="seo-search-result">
             <div class="seo-preview-url">{previewUrl}</div>
             <div class="seo-search-title">{title}</div>
@@ -267,17 +264,17 @@ export function Metadata({
               <div class="seo-preview-description">{draft.description.trim()}</div>
             )}
           </div>
-          {draft.noindex && <p>This draft asks search engines to exclude the page.</p>}
+          {draft.noindex && <p>{words.hidden}</p>}
         </div>
 
         <fieldset disabled={!writer || saving}>
-          <legend>Social metadata</legend>
-          {field('social_title', 'Social title', 160, false, title)}
-          {field('social_description', 'Social description', 500, true, draft.description)}
-          {field('social_image', 'Social image URL', 2048, false, 'https://')}
+          <legend>{words.sharing}</legend>
+          {field('social_title', words.socialTitle, 160, false, title)}
+          {field('social_description', words.socialDescription, 500, true, draft.description)}
+          {field('social_image', words.socialImage, 2048, false, 'https://')}
         </fieldset>
         <div class="seo-preview">
-          <h3>Social preview</h3>
+          <h3>{words.sharing}</h3>
           <div class="seo-social-card">
             {image && image === socialImage && !badImage ? (
               <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setBadImage(true)} />
@@ -289,11 +286,11 @@ export function Metadata({
                     setImage(socialImage);
                   }}
                 >
-                  {badImage && image === socialImage ? 'Retry image preview' : 'Load image preview'}
+                  {badImage && image === socialImage ? words.retry : words.show}
                 </Button>
               </div>
             ) : webUrl(socialImage) ? (
-              <div class="seo-social-image">External image · {webUrl(socialImage)?.hostname}</div>
+              <div class="seo-social-image">{words.outside(webUrl(socialImage)!.hostname)}</div>
             ) : null}
             <div class="seo-social-copy">
               {host && <div class="seo-preview-url">{host}</div>}
@@ -309,9 +306,9 @@ export function Metadata({
       </div>
 
       <fieldset disabled={!writer || saving}>
-        <legend>Redirects</legend>
+        <legend>{words.old}</legend>
         <label class="seo-field">
-          <span>Old addresses</span>
+          <span>{words.oldLabel}</span>
           <textarea
             class="g-input"
             rows={2}
@@ -325,15 +322,15 @@ export function Metadata({
           />
           {errors.note('redirects')}
         </label>
-        <small id="redirect-help">One per line, as visitors know it: a path, with a query such as /?p=12 if the old site used one. Up to 25.</small>
+        <small id="redirect-help">{words.oldHint}</small>
       </fieldset>
       {writer && (
         <div class="seo-metadata-actions">
           <Button type="submit" variant="primary" disabled={!dirty || saving || conflict}>
-            {saving ? 'Saving…' : 'Save SEO draft'}
+            {saving ? words.saving : words.save}
           </Button>
-          {conflict && <Button onClick={reload}>Discard edits and reload</Button>}
-          {saved && <span role="status">SEO draft saved.</span>}
+          {conflict && <Button onClick={reload}>{words.reload}</Button>}
+          {saved && <span role="status">{words.saved}</span>}
           {errors.rest()}
         </div>
       )}

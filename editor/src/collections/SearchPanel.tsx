@@ -3,6 +3,7 @@ import { thumbnail } from '../media/api';
 import { Input } from '../ui/controls';
 import { TextArea } from './FieldControl';
 import { titleField, valueText, type Collection, type Content, type Names, type Value } from './model';
+import { google as words } from '../words/google';
 import { SEO } from './wire';
 
 export interface SiteInfo {
@@ -111,8 +112,8 @@ export function SearchPanel({ content, collection, names, site, path, set, disab
   return (
     <div class="search-panel">
       <figure class="search-result">
-        <figcaption>In a search</figcaption>
-        {hidden ? <p class="muted">Search engines are asked to leave it out.</p> : (
+        <figcaption>{words.search}</figcaption>
+        {hidden ? <p class="muted">{words.hidden}</p> : (
           <>
             <small>{host}{path.replace(/\/$/, '').replace(/\//g, ' › ')}</small>
             <strong>{cut(shown.title, LIMIT.title) || 'Untitled'}</strong>
@@ -121,7 +122,7 @@ export function SearchPanel({ content, collection, names, site, path, set, disab
         )}
       </figure>
       <figure class="social-card">
-        <figcaption>When somebody shares it</figcaption>
+        <figcaption>{words.sharing}</figcaption>
         <div>
           {shown.image ? <img src={thumbnail(shown.image)} alt="" />
             : <span class="social-blank">{shown.otherImage ? 'Your own image' : 'No image'}</span>}
@@ -130,20 +131,20 @@ export function SearchPanel({ content, collection, names, site, path, set, disab
           {shown.socialDescription && <span>{cut(shown.socialDescription, 120)}</span>}
         </div>
       </figure>
-      {field('title', 'Search title', usual.title, LIMIT.title, `Empty: ${usual.titleField?.name ?? 'the title'} is used.`)}
-      {field('description', 'Search description', usual.description, LIMIT.description,
+      {field('title', words.title, usual.title, LIMIT.title, `Empty: ${usual.titleField?.name ?? 'the title'} is used.`)}
+      {field('description', words.description, usual.description, LIMIT.description,
         usual.descriptionField ? `Empty: ${usual.descriptionField.name} is used.` : 'One or two sentences that make people want to read it.')}
       <label class="check">
         <input type="checkbox" disabled={disabled} checked={hidden} onChange={(e) => set('noindex', e.currentTarget.checked || undefined)} />
-        <span>Hide from search engines<small>People with the address can still open it.</small></span>
+        <span>{words.hide}<small>People with the address can still open it.</small></span>
       </label>
       <details class="more-fields">
         <summary>Social networks and original address</summary>
-        {field('social_title', 'Social title', shown.title, undefined, 'Empty: the search title is used.')}
-        {field('social_description', 'Social description', shown.description, undefined, 'Empty: the search description is used.')}
-        <WebAddress id="social_image" name="Social image" value={text('social_image')} disabled={disabled} set={(value) => set('social_image', value)}
+        {field('social_title', words.socialTitle, shown.title, undefined, 'Empty: the name in search results is used.')}
+        {field('social_description', words.socialDescription, shown.description, undefined, 'Empty: the short description is used.')}
+        <WebAddress id="social_image" name={words.socialImage} value={text('social_image')} disabled={disabled} set={(value) => set('social_image', value)}
           help={usual.imageField ? `Empty: ${usual.imageField.name} is used. Or the full address of another image.` : 'The full address of an image. An editor can choose an image field for all of them in the collection settings.'} />
-        <WebAddress id="canonical" name="Original address" value={text('canonical')} disabled={disabled} set={(value) => set('canonical', value)}
+        <WebAddress id="canonical" name={words.canonical} value={text('canonical')} disabled={disabled} set={(value) => set('canonical', value)}
           help="Only if the same text was published somewhere else first." />
       </details>
     </div>

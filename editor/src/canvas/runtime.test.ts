@@ -304,3 +304,20 @@ describe('formatted text on the canvas', () => {
     await expect(link).resolves.toEqual({ href: '/about', label: 'About' });
   });
 });
+
+describe('an earlier version', () => {
+  const [CAME, WENT, END] = ['\uE000', '\uE001', '\uE002'];
+  it('marks the words that came and went, and only when it was asked to', () => {
+    title = `Hello ${WENT}old${END}${CAME}new${END} world`;
+    body = `<p>One <strong>${CAME}two${END}</strong></p>`;
+    draw(null, { editable: false, preview: true, dyed: true });
+    expect(at('h').innerHTML).toBe('Hello <del data-dye="">old</del><ins data-dye="">new</ins> world');
+    expect(at('t').innerHTML).toBe('<p>One <strong><ins data-dye="">two</ins></strong></p>');
+    expect(at('u').querySelector('[data-dye]')).toBeNull();
+  });
+  it('leaves a page that is edited alone', () => {
+    title = `Hello ${CAME}new${END}`;
+    draw(null, { dyed: true });
+    expect(at('h').querySelector('ins')).toBeNull();
+  });
+});
