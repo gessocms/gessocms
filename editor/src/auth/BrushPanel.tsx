@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { Live } from './ring';
-import { still } from './ringShape';
+import type { Live } from './brush';
+import { still } from './brushShape';
 
-export { ringCode } from './ringShape';
+export { brushCode } from './brushShape';
 
 /** How long the panel stays empty for the intro. Later than this the picture is there, and simply comes to life. */
 const PATIENCE = 400;
@@ -10,7 +10,7 @@ const PATIENCE = 400;
 interface Props {
   /** The live picture, while there is one, to tell it what happens in the form. */
   live?: { current: Live | null };
-  /** Twelve bits of the site's name. Without them it is the ring of Gesso itself. */
+  /** Twelve bits of the site's name. Without them it is the brush of Gesso itself. */
   code?: number;
   /** Whether a field with a secret has the focus. */
   secret?: boolean;
@@ -19,10 +19,10 @@ interface Props {
 }
 
 /**
- * The ring beside a form. It is decoration: the still picture is all there is
- * without `ring.js`, or for people who asked their device for less motion.
+ * The brush beside a form. It is decoration: the still picture is all there is
+ * without `brush.js`, or for people who asked their device for less motion.
  */
-export function RingPanel({ live: outside, code, secret = false, wait = false }: Props) {
+export function BrushPanel({ live: outside, code, secret = false, wait = false }: Props) {
   const own = useRef<Live | null>(null);
   const live = outside ?? own;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -49,8 +49,8 @@ export function RingPanel({ live: outside, code, secret = false, wait = false }:
       const mine = turn;
       if (empty) late = window.setTimeout(picture, PATIENCE);
       try {
-        const url = './ring.js';
-        const { start } = import.meta.env.DEV ? await import('./ring') : await import(/* @vite-ignore */ url) as typeof import('./ring');
+        const url = './brush.js';
+        const { start } = import.meta.env.DEV ? await import('./brush') : await import(/* @vite-ignore */ url) as typeof import('./brush');
         if (mine !== turn) return;
         clearTimeout(late);
         live.current = start(canvas.current!, { ...latest.current, intro: empty });
@@ -72,7 +72,7 @@ export function RingPanel({ live: outside, code, secret = false, wait = false }:
 
   const drawing = useMemo(() => (shown === 'still' ? { __html: still(code) } : undefined), [shown, code]);
   return (
-    <div class={'ring ' + shown} aria-hidden="true">
+    <div class={'brush ' + shown} aria-hidden="true">
       {drawing && <div dangerouslySetInnerHTML={drawing} />}
       <canvas ref={canvas} />
     </div>

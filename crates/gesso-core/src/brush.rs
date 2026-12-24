@@ -1,9 +1,9 @@
-//! The ring on the sign-in page. Every site has one of its own.
+//! The brush on the sign-in page. Every site has one of its own.
 
-/// Twelve bits of a site's name: three each for the proportion, tilt, twist and
-/// line spacing of its ring. The sign-in page gets these instead of the name,
-/// which nobody outside may know before the site is published. `ringCode` in
-/// `editor/src/auth/ringShape.ts` gives the same number.
+/// Twelve bits of a site's name: three each for the bristles, the handle, the
+/// lean and the stroke of its brush. The sign-in page gets these instead of the name,
+/// which nobody outside may know before the site is published. `brushCode` in
+/// `editor/src/auth/brushShape.ts` gives the same number.
 #[must_use]
 pub fn code(name: &str) -> u16 {
     // FNV-1a, folded so that every bit of the hash counts.
@@ -25,8 +25,8 @@ mod tests {
 
     // The editor's tests read the same file.
     #[test]
-    fn gives_the_same_ring_as_the_editor() {
-        let cases: Vec<Case> = serde_json::from_str(include_str!("ring_cases.json")).unwrap();
+    fn gives_the_same_brush_as_the_editor() {
+        let cases: Vec<Case> = serde_json::from_str(include_str!("brush_cases.json")).unwrap();
         assert!(cases.len() > 10);
         for case in cases {
             assert_eq!(code(&case.name), case.code, "{:?}", case.name);

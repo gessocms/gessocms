@@ -449,15 +449,15 @@ async fn setup_login_logout_and_protected_route() {
 }
 
 #[tokio::test]
-async fn status_gives_the_shape_of_the_ring_and_not_the_name_of_the_site() {
+async fn status_gives_the_shape_of_the_brush_and_not_the_name_of_the_site() {
     let env = env().await;
     let mut c = Client::new(&env);
     assert_eq!(c.setup(&Authenticator::new(1)).await.status, StatusCode::OK);
     let mut visitor = Client::new(&env);
     assert_eq!(
-        visitor.get("/api/auth/status").await.body.get("ring"),
+        visitor.get("/api/auth/status").await.body.get("brush"),
         None,
-        "without a site it is the ring of Gesso itself"
+        "without a site it is the brush of Gesso itself"
     );
 
     let site = gesso_core::content::Site {
@@ -471,7 +471,7 @@ async fn status_gives_the_shape_of_the_ring_and_not_the_name_of_the_site() {
         .await
         .unwrap();
     let body = visitor.get("/api/auth/status").await.body;
-    assert_eq!(body["ring"], gesso_core::ring::code("Secret Launch"));
+    assert_eq!(body["brush"], gesso_core::brush::code("Secret Launch"));
     let text = body.to_string().to_lowercase();
     assert!(
         !text.contains("secret") && !text.contains("launch"),

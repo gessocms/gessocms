@@ -3,9 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { RecoveryKey } from './RecoveryKey';
-import type { Live } from './ring';
-import { isSecret, overhear } from './ringEvents';
-import { RingPanel } from './RingPanel';
+import type { Live } from './brush';
+import { isSecret, overhear } from './brushEvents';
+import { BrushPanel } from './BrushPanel';
 import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, type Status } from './api';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
@@ -53,7 +53,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [RecoverForm, setRecoverForm] = useState<typeof import('./Password').Password | null>(null);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
 
-  const ring = useRef<Live | null>(null);
+  const brush = useRef<Live | null>(null);
   const [secret, hide] = useState(false);
   // The page as it was when the sign-in succeeded: it stays for the last
   // animation, on top of the workspace, which is loading already.
@@ -65,7 +65,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   useLayoutEffect(() => {
     if (!entered) return;
     scrollTo(0, 0);
-    if (!ring.current) return setLeaving('gone');
+    if (!brush.current) return setLeaving('gone');
     let timer = 0;
     const gone = () => setLeaving('gone');
     const fade = () => {
@@ -75,7 +75,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     };
     // Frames can be late or stop. Nobody waits longer than this.
     timer = window.setTimeout(gone, 600);
-    ring.current.done(workspaceOpen, fade);
+    brush.current.done(workspaceOpen, fade);
     return () => clearTimeout(timer);
   }, [entered]);
 
@@ -109,12 +109,12 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     );
   }, [mustEnrol]);
 
-  const refused = () => ring.current?.refused();
-  const feel = (e: Event) => overhear(e, ring.current, hide, busy);
+  const refused = () => brush.current?.refused();
+  const feel = (e: Event) => overhear(e, brush.current, hide, busy);
   const signin = () => (
     <main class={`signin ${entered ? 'leaving ' + leaving : ''}`} inert={entered}
       style={entered ? { top: `${top.current}px` } : undefined} onFocusIn={feel} onFocusOut={feel} onInput={feel}>
-      <RingPanel live={ring} code={status?.ring} secret={secret} wait={!status && !error} />
+      <BrushPanel live={brush} code={status?.brush} secret={secret} wait={!status && !error} />
       {page.current}
     </main>
   );
