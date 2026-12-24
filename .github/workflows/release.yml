@@ -36,15 +36,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The tag must name the version in Cargo.toml
+          # All of main, to see whether the tagged commit is on it.
+          fetch-depth: 0
+      - name: The tag must name the version in Cargo.toml, on a commit of main
         id: version
         run: |
           set -euo pipefail
           version="$(awk -F'"' '/^\[/ { section = $0 } section == "[workspace.package]" && /^version/ { print $2 }' Cargo.toml)"
           test -n "$version"
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "v${version}" ]]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match version ${version} in Cargo.toml. Change the version first, then tag that commit."
-            exit 1
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            bash .github/scripts/check-tag.sh "$GITHUB_REF_NAME" "$version"
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
@@ -174,16 +175,10 @@ jobs:
           merge-multiple: true
       - name: List of what is inside
         run: python3 .github/scripts/sbom.py > dist/gesso.cdx.json
-      - name: Combined checksums
-        run: bash .github/scripts/release-files.sh dist
-      - name: Homebrew formula
+      - name: Homebrew formula and combined checksums
         run: |
-          if ! bash .github/scripts/homebrew-formula.sh dist/SHA256SUMS "$VERSION" > gesso.rb; then
-            echo "::warning::No formula: a macOS or Linux binary is missing."
-            exit 0
-          fi
-          ruby -c gesso.rb
-          mv gesso.rb dist/
+          bash .github/scripts/release-files.sh dist "$VERSION"
+          if [[ -f dist/gesso.rb ]]; then ruby -c dist/gesso.rb; fi
       - name: Notes
         run: bash .github/scripts/release-notes.sh "$VERSION" > notes.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -202,50 +197,43 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'push' && needs.files.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Waits for the approval of the maintainer: see docs/RELEASING.md.
+    environment: release
     permissions:
       contents: write
       # Proves to the public signing service which workflow this is.
       id-token: write
       attestations: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-files
+          path: files
+      # Before anything is signed.
+      - name: Nothing that is published may change
+        run: bash .github/scripts/publish-release.sh check "$GITHUB_REF_NAME" files/dist
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.5
       - name: Sign the checksums
-        run: cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
+        run: cosign sign-blob --yes --bundle files/dist/SHA256SUMS.sigstore.json files/dist/SHA256SUMS
       - name: Attest where the files were built
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-checksums: dist/SHA256SUMS
+          subject-checksums: files/dist/SHA256SUMS
       - name: Attest what is inside
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-checksums: dist/SHA256SUMS
-          sbom-path: dist/gesso.cdx.json
+          subject-checksums: files/dist/SHA256SUMS
+          sbom-path: files/dist/gesso.cdx.json
       - name: Publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          rm -f dist/gesso-*.sha256
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/* --clobber
-            exit 0
-          fi
-          # Semver prereleases contain a hyphen (v1.2.0-rc.1). The installer
-          # follows "latest", which skips prereleases.
-          kind=()
-          [[ "$tag" != *-* ]] || kind=(--prerelease)
-          gh release create "$tag" dist/* \
-            --title "$tag" \
-            --notes-file notes.md \
-            --verify-tag \
-            "${kind[@]}"
+        run: bash .github/scripts/publish-release.sh upload "$GITHUB_REF_NAME" files/dist files/notes.md
 
   # One native job per architecture. Emulating arm64 takes about as long as
   # the job may run.
@@ -327,11 +315,16 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'push' && needs.files.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: release
     permissions:
+      contents: read
       packages: write
       id-token: write
       attestations: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: digest-*
@@ -351,25 +344,7 @@ jobs:
         id: tag
         run: |
           set -euo pipefail
-          images=()
-          for arch in amd64 arm64; do
-            if [[ -s "digests/${arch}" ]]; then
-              images+=("${IMAGE}@$(cat "digests/${arch}")")
-            else
-              echo "::warning::No ${arch} image was built."
-            fi
-          done
-          if ((${#images[@]} == 0)); then
-            echo "::error::No image was built."
-            exit 1
-          fi
-          tags=(--tag "${IMAGE}:${GITHUB_REF_NAME}")
-          # "latest" only moves to a stable version that has every architecture.
-          if [[ "$GITHUB_REF_NAME" != *-* ]] && ((${#images[@]} == 2)); then
-            tags+=(--tag "${IMAGE}:latest")
-          fi
-          docker buildx imagetools create "${tags[@]}" "${images[@]}"
-          digest="$(docker buildx imagetools inspect "${IMAGE}:${GITHUB_REF_NAME}" --format '{{json .Manifest}}' | jq -er .digest)"
+          digest="$(bash .github/scripts/tag-image.sh "$IMAGE" "$GITHUB_REF_NAME" digests)"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:

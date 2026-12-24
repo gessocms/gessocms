@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-#
 # Multi-stage image: editor (Vite) + statically linked `gesso` on
 # distroless/static. No shell, non-root, ready for a read-only rootfs.
 #

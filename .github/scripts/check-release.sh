@@ -37,12 +37,16 @@ for name in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-d
   echo "$name" > "$work/dist/gesso-$name"
   (cd "$work/dist" && if command -v sha256sum >/dev/null; then sha256sum "gesso-$name"; else shasum -a 256 "gesso-$name"; fi > "gesso-$name.sha256")
 done
-warnings="$(bash .github/scripts/release-files.sh "$work/dist" | grep '::warning::' || true)"
+warnings="$(bash .github/scripts/release-files.sh "$work/dist" 1.2.3 | grep '::warning::' || true)"
 [[ -z "$warnings" ]] || { echo "$warnings"; exit 1; }
 grep -q ' gesso.cdx.json$' "$work/dist/SHA256SUMS"
-bash .github/scripts/homebrew-formula.sh "$work/dist/SHA256SUMS" 1.2.3 > "$work/gesso.rb"
-[[ "$(grep -c 'sha256 "' "$work/gesso.rb")" == 4 ]]
-if command -v ruby >/dev/null; then ruby -c "$work/gesso.rb"; fi
+# Only what is listed here is signed.
+grep -q ' gesso.rb$' "$work/dist/SHA256SUMS"
+[[ "$(grep -c 'sha256 "' "$work/dist/gesso.rb")" == 4 ]]
+if command -v ruby >/dev/null; then ruby -c "$work/dist/gesso.rb"; fi
+
+echo "== tag, publishing, image"
+bash .github/scripts/test-release.sh
 
 echo "== notes"
 version="$(awk -F'"' '/^\[/ { section = $0 } section == "[workspace.package]" && /^version/ { print $2 }' Cargo.toml)"
