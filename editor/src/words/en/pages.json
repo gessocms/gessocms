@@ -1372,7 +1372,7 @@
   "review.noteToAuthor": "What should change",
   "review.noteToReviewer": "What is new, or what you are not sure about",
   "review.open": "Open the review",
-  "review.optional": "A day that is planned is called off, and somebody else has to approve it before it goes online.",
+  "review.optional": "Somebody else then has to approve it before it goes online, also on a day that is planned.",
   "review.required": "On this site, somebody else approves a {one} before it goes online.",
   "review.send": "Send for review",
   "review.sentBy": "Sent by {name}",

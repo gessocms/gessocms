@@ -67,7 +67,11 @@ A change goes online at once when all of this is true:
 
 Problems that visitors saw before are not asked about again. The card says "1 older problem on this page" and leads to it.
 
-Otherwise the publish panel opens. From top to bottom it has one sentence about what will happen, changes by others that go online with yours (**Also goes online: 3 changes by Ana**), the problems, each with the button that solves it, the drafts that can go out in the same step, **Show in the menu** for a page that the menu does not lead to, and **When**: now or on a day you choose. The button says **Publish** or **Schedule**.
+Otherwise the publish panel opens. From top to bottom it has one sentence about what will happen, changes by others that go online with yours (**Also goes online: 3 changes by Ana**), a plan that ends with it, the problems, each with the button that solves it, the drafts that can go out in the same step, **Show in the menu** for a page that the menu does not lead to, and **When**: now or on a day you choose. The button says **Publish** or **Schedule**.
+
+Exactly what the panel shows goes online. When somebody changes one of these drafts while you read, Gesso puts nothing online, names the draft and shows it again. That holds for every way to publish, also for [scripts](@/api.md#what-you-were-shown).
+
+A text keeps the names of those who wrote it until it is public, also when undo or an older version brings it back.
 
 Drafts that an agent such as Claude made, and that nobody has read, say so in the panel and in the lists. They are never ticked for you.
 
@@ -75,7 +79,7 @@ Visitors only see what is published. When a list on the page would be empty, a l
 
 Gesso looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **See the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
 
-**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A page that still has contact data of a starter, such as `hello@example.com`, is on the list but not ticked: tick it when it is ready. Colors that make a text hard to read are only checked on the page you have open.
+**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A draft is on the list but not ticked when somebody has to look at it first: it holds changes by others, waits for a review, or still has contact data of a starter, such as `hello@example.com`. A shared part of the page with changes that are not online is on the list too. Colors that make a text hard to read are only checked on the page you have open.
 
 ## Public address and language
 
