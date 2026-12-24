@@ -96,7 +96,7 @@ Open the arrow beside **Publish** and choose **On a day you choose…**. Pick a 
 
 ### History
 
-**⋯ → History** lists the versions that were kept: one for each time the item was published, by hand or on a schedule, and those you keep under a name yourself. Choose one to see what was new in it or what has changed since, and **Restore this version** to bring it back as the draft. The site does not change until you publish. Before a restore, the draft is kept as a version called *Before a restore*. Gesso keeps the latest 20 published versions and the latest 10 copies from before a restore, an import or a change to many items, and room for 50 with a name of yours.
+**⋯ → History** lists the versions that were kept: one for each time the item was published, by hand or on a schedule, and those you keep under a name yourself. Choose one to see what was new in it or what has changed since, and **Restore this version** to bring it back as the draft. The site does not change until you publish. Before a restore, the draft is kept as a version called *Before a restore*. Gesso keeps the latest 20 published versions and the latest 10 copies from before a restore or a change to many items, and room for 50 with a name of yours.
 
 ### Trash
 

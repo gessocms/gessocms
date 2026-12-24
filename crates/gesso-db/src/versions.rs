@@ -311,7 +311,6 @@ pub async fn save_named_in(
 /// Names of safety copies. The editor shows them as they are.
 pub const BEFORE_BULK: &str = "Before a bulk change";
 pub const BEFORE_RESTORE: &str = "Before a restore";
-pub const BEFORE_IMPORT: &str = "Before an import";
 pub const BEFORE_SUGGESTION: &str = "Before a suggestion was kept";
 pub const BEFORE_LIVE: &str = "Before going back to what is live";
 

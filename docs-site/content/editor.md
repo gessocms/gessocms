@@ -93,7 +93,7 @@ After publishing, Gesso tells you whether visitors see it and where, and offers 
 
 **Menu → History** shows the page as it was. Choose a version in the list, with the mouse or the arrow keys: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
 
-Gesso keeps a version each time the page is published, the latest 20, and a copy before a big change: a restore, an import, a change to many pages, a suggestion you keep. Of those it keeps the latest 10. The live version and the one before it are never dropped. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
+Gesso keeps a version each time the page is published, the latest 20, and a copy before a big change: a restore, a change to many pages, a suggestion you keep, going back to what is live. Of those it keeps the latest 10. The live version and the one before it are never dropped. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
 
 **Restore this version** makes it the draft again. Visitors see it once you publish. Restoring waits for pending edits, and refuses to run while edits cannot be saved. If someone else changed the page since you loaded it, Gesso shows their version first. For single steps, use undo and redo in the top bar.
 
