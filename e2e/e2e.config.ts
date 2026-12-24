@@ -36,6 +36,8 @@ export default {
             'e2e-ai-secret-01',
             '--ai-test-base-url',
             'http://127.0.0.1:48741',
+            // Two workers with two people each come from one address.
+            '--rate-limit-burst', '400',
             // support/provider.ts, for sign-in with an identity provider.
             '--allow-local-sso',
           ],

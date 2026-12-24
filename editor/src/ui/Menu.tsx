@@ -68,7 +68,8 @@ export function Menu({
           requestAnimationFrame(() => {
             if (!box.current?.isConnected) return;
             place();
-            inside()[0]?.focus();
+            // Whoever is quicker than the frame is in the list already, and stays where they went.
+            if (!box.current.contains(document.activeElement)) inside()[0]?.focus();
           });
         }}
         onClick={(event) => {
