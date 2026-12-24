@@ -247,7 +247,7 @@ async fn the_panel_names_the_address_that_visitors_will_type() {
     let desk = Desk::new().await;
     let checks = desk.checks(&desk.ana).await;
     assert_eq!(checks["path"], "/prices/");
-    assert_eq!(checks["url"], Value::Null, "the site has no address yet");
+    assert_eq!(checks["url"], "https://studio.test/prices/");
     let site = json!({ "publicUrl": "https://coffee.test" });
     desk.ana.patch("/sites/s", site).await.expect(200);
     let checks = desk.checks(&desk.ana).await;
