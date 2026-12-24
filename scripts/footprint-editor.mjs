@@ -74,10 +74,11 @@ async function run() {
     browser.once('exit', () => no(new Error(`the browser did not start: ${text}`)));
   });
   const send = await connect(address);
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank', width: 1440, height: 900 });
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const tab = (method, params) => send(method, params, sessionId);
   for (const part of ['Page', 'Runtime', 'Performance', 'Network']) await tab(`${part}.enable`);
+  await tab('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   for (const [name, value] of Object.entries(cookies)) {
     // A name with this prefix has to come from https, which localhost counts as.
     const secure = name.startsWith('__Host-');
@@ -135,7 +136,8 @@ async function run() {
   await show(`page=${page}`, "document.querySelector('iframe, .canvas')");
   const turn = async () => {
     for (const id of [other, page]) {
-      await read(`__gesso.openPage(${JSON.stringify(id)})`);
+      // Held by the window, or the browser may collect what only this script waits for.
+      await read(`window.opening = __gesso.openPage(${JSON.stringify(id)}).then(() => true)`);
       await nap(150);
     }
   };
