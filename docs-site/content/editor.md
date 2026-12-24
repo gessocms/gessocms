@@ -5,7 +5,11 @@ description = "The canvas, Design and Pages tabs, new pages, publish, history, a
 
 Open `/editor/` after you [sign in](@/first-site.md). The workspace is [Home and the menu](@/first-site.md#work-with-pages) plus the visual editor. This page is the editor itself: canvas, layers, Design, Pages, history, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
 
-Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter to finish, or Escape to go back to the text you started with. On a phone, choose **Page content** to use the same fields in a list.
+Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter or Escape to finish. A frame shows what you are writing in, and a small **…** beside it has the tools for it.
+
+The top bar has **Undo**, **Redo**, **Edit** and **Build**, **View** and **Publish**. Everything else is in the **Menu**: the width of a tablet or a phone, the history, comments, search and sharing, the address, new pages, media and your account. Ctrl/Cmd+Enter leads from the page to **Publish**.
+
+On a phone the page has the whole width. **Undo** and **Redo** are at the bottom, and **Page** and **List** switch between the page and the list of what is on it. While you write, **Done** stands there, with **Add another …** where one is possible.
 
 ### Get there from the public page
 
@@ -21,14 +25,14 @@ The same field opens screens and starts something new: type `new post`, `menu`, 
 
 ## Add or change content
 
-The panel **On this page** lists the sections from top to bottom, each by its first heading. Open one to see its words, links and pictures. The section you are working on opens by itself.
+The panel **On this page** lists the sections from top to bottom, each by its first heading. A click on the page marks its section there. Choose a section to see its words, links and pictures.
 
-Choose **+ Add** to insert a block or a ready-made section after the selected one. New text gets the spacing of your theme.
+Choose **Add a section** for a new one below the section you are in, or **Add something here** in an open section for a text, a picture or another block in it. New text gets the spacing of your theme.
 
 ### One more of something
 
 - **A line in a list:** press Enter at the end of a line. Enter on an empty line stops.
-- **A card, a price, a person:** choose **Add another …** at the end of the box. The button names what comes. The box needs that name: people who may change the design give it in **Build**, under **Design**, and ready-made sections can bring it.
+- **A card, a price, a person:** choose **Add another …** at the end of the box. The button comes up when you point at the box or write in it, and on a touch screen it is always there. It names what comes. The box needs that name: people who may change the design give it in **Build**, under **Design**, and ready-made sections can bring it.
 - **Anything with a like neighbour:** the same button is in the tools at the block, or press Ctrl/Cmd+D.
 
 The copy has the look of its neighbour and empty words. Places that are still empty are shown to you only, not to visitors. Everywhere else Enter just ends the text, so nothing is added by accident.
@@ -59,7 +63,7 @@ Without the permission to [change the design](@/governance.md#may-change-the-des
 
 Some of what you see on a page is stored in another place, and the tools lead there. A post in a list offers **Open this post**. The header offers **Edit the menu**. A shared part offers **Edit the shared part**, and there Gesso says on how many pages it changes.
 
-On desktop, choose **Focus** to hide the side panels. Choose **Exit focus** or press Escape to bring them back. When typing on the canvas, Escape cancels the edit first.
+On a wide screen, **Menu → Hide panels** leaves only the page. **Show the panels** or Escape brings them back.
 
 Switch to **Build** for the full layer tree, design controls, collections and AI tools. Select **Edit** to return to writing.
 
@@ -114,7 +118,7 @@ A part has the same states, [history](#history) and way back as a page: **Put th
 
 ## Blocks
 
-**Add** in **Build** and **+ Add** in **Edit** offer them by name. The files behind them, and what each may hold, are in `crates/gesso-core/src/blocks.json`.
+**Add** in **Build** and **Add something here** in **Edit** offer them by name. The files behind them, and what each may hold, are in `crates/gesso-core/src/blocks.json`.
 
 | Block | What to know |
 | --- | --- |
@@ -153,7 +157,7 @@ The first page on an empty database also creates a site named Site with domain `
 
 ## Publish
 
-Choose **Google and sharing** in the top bar or in the **Menu** on a narrow screen. See how the page looks in search results and when it is shared, set the name, the short description and the original address, and manage old web addresses. Choose **Save** before leaving. On a live page such a change waits like any other until you publish.
+Choose **Menu → Google and sharing**. See how the page looks in search results and when it is shared, set the name, the short description and the original address, and manage old web addresses. Choose **Save** before leaving. On a live page such a change waits like any other until you publish.
 
 The top bar says [where the page stands](@/publish.md#where-it-stands). **Publish** puts the draft online, at once when [nothing is new to look at](@/publish.md#check-before-you-publish) and through a panel otherwise. Gesso waits for pending edits and checks the name, the description, the main heading, pictures, links and lists. A link to `/` or `/about` is compared with the page being published, live pages and redirects. **Go there** closes the panel and shows the block. A picture without words is described right in the panel.
 
@@ -161,7 +165,7 @@ The top bar says [where the page stands](@/publish.md#where-it-stands). **Publis
 
 ### Comments and what waits for you
 
-Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone, and press Enter or Tab to take the highlighted suggestion. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
+Open **Menu → Comments** to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone, and press Enter or Tab to take the highlighted suggestion. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
 **Home** lists what waits for you: reviews you can decide, changes somebody asked you for, answers to your comments, and what came of your own reviews. The bell at the top of every screen of the workspace shows the same list. A review stays until it is decided. **Mark as read** takes news off the list, for you alone. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. The list refreshes when you open the bell, go to another screen, return to the tab or stay for a minute.
 
@@ -177,15 +181,15 @@ To publish later, choose **On a day you choose** in the publish panel, pick the 
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. The draft goes live as it is then, so a person who can publish may go on editing it. Two kinds of change stop the schedule: any edit while the page needs approval, and an edit by a person who cannot publish. The person who scheduled the page is told why. Read the new draft and choose **Keep the time**, or another time. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
-After publishing, Gesso tells you whether visitors see it and where, and offers [the way back](@/publish.md#put-the-old-version-back). Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** takes it off the site and keeps the draft. For the home page it first offers another page for the front of the site. Set the public address, language and time zone, download a zip or configure deploys under **Settings**.
+After publishing, Gesso tells you whether visitors see it and where, and offers [the way back](@/publish.md#put-the-old-version-back). Failed saves block publication. **View** opens the page as visitors see it, or the finished draft while nobody can see the page. **Menu → Unpublish** takes it off the site and keeps the draft. For the home page it first offers another page for the front of the site. Set the public address, language and time zone, download a zip or configure deploys under **Settings**.
 
 ## History
 
-**Menu → History** shows the page as it was. The list has a heading for each day, and **Visitors see now** beside the version that is live. Choose a version, with the mouse or the arrow keys: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
+**Menu → History** shows the page as it was. The list has a heading for each day, and **Visitors see now** beside the version that is live. A line under each version says what was new in it, such as **“€4” is now “€48”**. Choose a version, with the mouse or the arrow keys, and the first change comes into view: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
 
-Gesso keeps a version each time the page is published, the latest 20, and a copy before a big change: a restore, a change to many pages, a suggestion you keep, going back to what is live. Of those it keeps the latest 10. The live version and the one before it are never dropped. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
+Gesso keeps a version each time the page is published, the latest 20, and a copy before a big change: a restore, a change to many pages, a suggestion you keep, going back to what is live. Of those it keeps the latest 10. The live version and the one before it are never dropped. A version that somebody put back online says **Put back online**. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
 
-**Restore this version** makes it the draft again. Visitors see it once you publish. Restoring waits for pending edits, and refuses to run while edits cannot be saved. If someone else changed the page since you loaded it, Gesso shows their version first. For single steps, use undo and redo in the top bar.
+**Restore this version** makes it the draft again. Visitors see it once you publish, and **Undo** brings back what you had. Restoring waits for pending edits, and refuses to run while edits cannot be saved. If someone else changed the page since you loaded it, Gesso shows their version first. For single steps, use undo and redo in the top bar.
 
 ## Design
 
@@ -218,7 +222,7 @@ A paragraph is plain until you format it. Double-click it on the canvas and use 
 
 ### Tablet and phone styles
 
-The device buttons choose which screens a style change applies to. They are in the top bar, or in the **Menu** on a narrow screen:
+The device buttons choose which screens a style change applies to. They are at the top of the **Menu**:
 
 | Device | Applies to |
 | --- | --- |

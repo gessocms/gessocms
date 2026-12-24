@@ -58,7 +58,7 @@ export function moveIn(browser: Browser, bin: string) {
 
     // The address of the old site is suggested. With it there is a sitemap.
     await editor.getByRole('button', { name: 'Save address' }).click();
-    await editor.getByRole('heading', { name: 'The public address is set' }).waitFor();
+    await editor.getByRole('heading', { name: 'The web address is set' }).waitFor();
     const sitemap = await seen('/sitemap.xml');
 
     // The same export again: all of it is here.

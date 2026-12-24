@@ -49,6 +49,19 @@ Every screen of the workspace stands in the frame of `src/pages/Library.tsx`: th
 - A list that is empty says what will stand there. While it loads there is a `Skeleton`, and a failure names what did not load and offers to try again.
 - `e2e/support/frame.ts` checks the screens of a working day with axe, and `e2e/support/jobs.ts` counts the actions of each everyday job, with a mouse and with the keyboard.
 
+## The page editor
+
+The page is what people came for. Everything around it stays quiet until it is of use.
+
+- One thing is marked at a time: a frame of 2 px that fits the words in Edit, with a light edge so that it shows on every color. Names of blocks and a second frame belong to Build.
+- Whoever writes sees the words. The tools fold into one small button beside them, and come back when the writing ends. No tool may cover another, or come up where the second click of a double one lands.
+- "Add another" is a small button below the group it belongs to. It shows while the pointer or the cursor is there, and on a touch screen for each group of the page.
+- The top bar holds the way back, the name and state of the page, Undo and Redo, Edit and Build, View, Publish and the menu. Anything new goes into the menu.
+- "On this page" is a table of contents: the title of each section and a line on what it holds. Fields show in the section that somebody opens.
+- On a phone there is one bar at the top and one at the bottom. The state shortens instead of wrapping, so nothing moves under the finger.
+- After writing, and after publishing, the keyboard is where the work goes on, never back at the start of the document.
+- `e2e/support/hands.ts` hits every tool at its own center, for every block and at three widths.
+
 ## Shared controls
 
 Import from `src/ui/controls.tsx`. The editor loads `controls.css` once. Add layout rules to the feature stylesheet and keep visual states in the shared stylesheet.

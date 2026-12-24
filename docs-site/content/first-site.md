@@ -42,7 +42,7 @@ Gesso is the white primer that painters lay on a canvas in many thin coats befor
 
 ## Work with pages
 
-Choose **New page**, give it a title, then pick **Blank**, **Article**, or **Offer**. Its web address is made from the title unless you write another. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
+Choose **New page**, give it a title, then pick **Blank**, **Article**, or **Offer**. Its web address is made from the title unless you write another. In **Edit**, click text on the page, or choose **List** on a phone. **Add something here** in the panel inserts text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
 
 **Home** says what waits for you, such as a page to review or an answer to a comment, lists your own drafts, and shows what goes live next. Start a page or a post there. Use the search field at the top or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
 
