@@ -42,6 +42,9 @@ pub enum Because {
     WasHere,
     /// The server made the blocks, from a layout of ours or a page of the site.
     ServerMade,
+    /// It belongs to the header, the footer and the theme, which ask for
+    /// [`Permission::ManageAppearance`].
+    Appearance,
     /// Tests, and data that a new installation starts with.
     Setup,
 }

@@ -12,6 +12,7 @@ use gesso_core::content::{
 };
 use gesso_db::audit;
 use gesso_db::collections::MAX_PER_SITE;
+use gesso_db::Right;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
@@ -74,13 +75,13 @@ pub async fn run(
     state: &AppState,
     zip_bytes: Bytes,
     site_id: Option<&str>,
-    user_id: &str,
+    (user_id, right): (&str, Right<'_>),
     ip: IpAddr,
 ) -> Result<Report, ImportError> {
     let prepared = tokio::task::spawn_blocking(move || prepare(zip_bytes))
         .await
         .map_err(|_| ImportError::Invalid)??;
-    apply_prepared(state, prepared, site_id, user_id, ip).await
+    apply_prepared(state, prepared, site_id, (user_id, right), ip).await
 }
 
 fn prepare(zip_bytes: Bytes) -> Result<Prepared, ImportError> {
@@ -222,7 +223,7 @@ async fn apply_prepared(
     state: &AppState,
     prepared: Prepared,
     site_id: Option<&str>,
-    user_id: &str,
+    (user_id, right): (&str, Right<'_>),
     ip: IpAddr,
 ) -> Result<Report, ImportError> {
     let (site_id, create_site) = resolve_site_plan(&state.pool, site_id).await?;
@@ -284,7 +285,7 @@ async fn apply_prepared(
     match persist(
         &state.pool,
         &site_id,
-        (user_id, &ip.to_string()),
+        (user_id, &ip.to_string(), right),
         create_site,
         &pages,
         &mut collections,
@@ -464,7 +465,7 @@ async fn resolve_site_plan(
 async fn persist(
     pool: &sqlx::SqlitePool,
     site_id: &str,
-    (user_id, ip): (&str, &str),
+    (user_id, ip, right): (&str, &str, Right<'_>),
     create_site: bool,
     pages: &[Page],
     collections: &mut Vec<MappedCollection>,
@@ -558,7 +559,7 @@ async fn persist(
         }
     }
     for page in pages {
-        gesso_db::pages::create_in(&mut tx, page.clone())
+        gesso_db::pages::create_in(&mut tx, page.clone(), right)
             .await
             .map_err(map_db)?;
         gesso_db::approvals::note_editor(&mut tx, &Target::page(&page.id), user_id)

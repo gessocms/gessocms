@@ -27,6 +27,7 @@ import {
   type HeadingLevel,
   type PageChoice,
 } from './content';
+import { can as may } from '../../state/role';
 import { host } from './host';
 import { partSource } from './bind';
 import { knownCollections, loadCollections } from './collections';
@@ -64,8 +65,9 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit
   const siteId = page?.siteId;
   const isList = node.kind === 'collection-list';
   const broken = host().useDoc((s) => s.bound?.problems[node.id]);
+  const designer = may('design');
   /** Somewhere this block can show an item, or it already does. */
-  const can = !!page && canPlug(page, node);
+  const can = designer && !!page && canPlug(page, node);
   const [List, setList] = useState<ListSettings | null>(null);
   const [collections, setCollections] = useState(() => knownCollections(siteId));
   const [listError, setListError] = useState('');
@@ -116,7 +118,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit
   }, [siteId, kind]);
 
   useEffect(() => {
-    if (!isList) return;
+    if (!isList || !designer) return;
     loadListFields().then((m) => setList(() => m.ListFields), () => setListError(t('panels.design.ContentFields.couldnt_load_the_settings_of')));
   }, [isList]);
 
@@ -142,14 +144,15 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit
   const showLabel = !showsText && node.kind === 'button';
   const hasHref = node.kind === 'link' || node.kind === 'button' || node.kind === 'embed';
   if (!kind && node.kind !== 'text' && !isList) return null;
-  const plug = { node, collections, canEdit, can };
+  const plug = { node, collections, canEdit: canEdit && designer, can };
 
   return (
     <details class="d-sec" open>
       <summary>{t('panels.design.ContentFields.content')}</summary>
       {listError && <p class="d-hint" role="alert">{listError}</p>}
       {broken && <p class="d-hint" role="status">{broken}</p>}
-      {isList && page && (List ? <List key={id} node={node} page={page} collections={collections} canEdit={canEdit} /> : !listError && <p class="d-note">{t('panels.design.ContentFields.loading_the_settings_of_this')}</p>)}
+      {isList && !designer && <p class="d-note">{t('panels.design.ContentFields.what_this_list_shows_is')}</p>}
+      {isList && designer && page && (List ? <List key={id} node={node} page={page} collections={collections} canEdit={canEdit} /> : !listError && <p class="d-note">{t('panels.design.ContentFields.loading_the_settings_of_this')}</p>)}
       {(showsText || showText || showLabel) && (
         <Plug {...plug} part="text">
           {rich && (
@@ -190,7 +193,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit
       {showText && !rich && node.kind === 'text' && canEdit && (
         <button type="button" class="d-link d-go" onClick={() => startRich(node)}>{t('panels.design.ContentFields.add_formatting')}</button>
       )}
-      {node.kind === 'heading' && isHeadingLevel(node.props.level) && (
+      {designer && node.kind === 'heading' && isHeadingLevel(node.props.level) && (
         <SelectField
           label={t('panels.design.ContentFields.level')}
           value={String(node.props.level)}

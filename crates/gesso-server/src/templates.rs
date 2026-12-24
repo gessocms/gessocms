@@ -27,6 +27,7 @@ use gesso_core::content::{
     PUBLISHED_AT,
 };
 use gesso_db::published::{Approval, PublishedItem, PublishedPage};
+use gesso_db::rights::{Because, Right};
 use gesso_render::{render_page, RenderOptions, RenderSite};
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
@@ -282,11 +283,12 @@ pub async fn apply(
         return Err(LoadError::Conflict);
     }
 
-    insert_collections(&mut tx, &instance)
+    let right = Right::Allowed(Because::ServerMade);
+    insert_collections(&mut tx, &instance, right)
         .await
         .map_err(map_db)?;
     for page in &instance.pages {
-        create_page_in(&mut tx, page.clone())
+        create_page_in(&mut tx, page.clone(), right)
             .await
             .map_err(map_db)?;
     }
@@ -299,9 +301,10 @@ pub async fn apply(
 pub(crate) async fn create_page_in(
     conn: &mut sqlx::SqliteConnection,
     mut page: Page,
+    right: Right<'_>,
 ) -> Result<Page, gesso_db::DbError> {
     as_stored(&mut page.tree);
-    gesso_db::pages::create_in(conn, page).await
+    gesso_db::pages::create_in(conn, page, right).await
 }
 
 pub(crate) fn as_stored(tree: &mut Node) {
@@ -313,6 +316,7 @@ pub(crate) fn as_stored(tree: &mut Node) {
 pub(crate) async fn insert_collections(
     conn: &mut sqlx::SqliteConnection,
     instance: &Instance,
+    right: Right<'_>,
 ) -> Result<(), gesso_db::DbError> {
     for (collection, fields) in &instance.collections {
         gesso_db::collections::create_in(conn, collection.clone()).await?;
@@ -325,7 +329,8 @@ pub(crate) async fn insert_collections(
         gesso_db::items::mark_sample_in(conn, &item.id).await?;
     }
     for (collection, page) in &instance.templates {
-        let page = gesso_db::pages::create_template_in(conn, collection, page.clone()).await?;
+        let page = page.clone();
+        let page = gesso_db::pages::create_template_in(conn, collection, page, right).await?;
         // Ready for the first item somebody publishes. Until then nobody sees it.
         gesso_db::published::publish_page_in(conn, &page.id, Approval::Bypassed).await?;
     }

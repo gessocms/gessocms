@@ -166,8 +166,9 @@ async fn create(
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let (title, right) = (&start.title, user.design());
     let part =
-        gesso_db::parts::create_in(&mut tx, &site, &start.title, start.tree, start.seo).await?;
+        gesso_db::parts::create_in(&mut tx, &site, title, start.tree, start.seo, right).await?;
     let who = Some(actor.user);
     audit::record(&mut *tx, "part.create", who, Some(&part.id), actor.ip, None).await?;
     tx.commit().await.map_err(DbError::from)?;

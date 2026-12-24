@@ -138,6 +138,7 @@
   "design.ContentFields.this_heading_has_formatting_typing": "This heading has formatting. Typing here removes it; on the page it stays.",
   "design.ContentFields.title": "Title",
   "design.ContentFields.url": "URL",
+  "design.ContentFields.what_this_list_shows_is": "What this list shows is part of the design.",
   "design.ContentFields.youtube_vimeo_maps_or_calendly": "YouTube, Vimeo, Maps, or Calendly URL",
   "design.DesignPanel.align": "Align",
   "design.DesignPanel.alignment": "Alignment",

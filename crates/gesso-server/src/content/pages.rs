@@ -10,6 +10,7 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use gesso_core::content::{validate_id, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
+use gesso_db::rights::{Because, Right};
 use gesso_db::{audit, pages, revisions::Author, DbError};
 use serde::Deserialize;
 
@@ -76,7 +77,8 @@ pub(crate) async fn patch_page(
     let actor = user.0.user_id.as_str();
     let title = body.title.as_deref().map(str::trim);
     let slug = body.slug.as_deref().map(str::trim);
-    let (before, saved) = pages::rename_in(&mut tx, &id, title, slug, &Author::user(actor)).await?;
+    let (by, right) = (Author::user(actor), Right::Allowed(Because::NoLook));
+    let (before, saved) = pages::rename_in(&mut tx, &id, title, slug, &by, right).await?;
     let path = |slug: &str| format!("/{slug}");
     let detail = audit::changes(&[
         ("title", &before.title, &saved.title),

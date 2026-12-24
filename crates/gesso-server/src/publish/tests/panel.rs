@@ -156,7 +156,9 @@ async fn what_an_agent_wrote_asks_until_a_person_keeps_it() {
         suggestion: Some(&change),
         ..Author::default()
     };
-    pages::update_by(&mut conn, &page, &by).await.unwrap();
+    pages::update_by(&mut conn, &page, &by, gesso_db::Right::Design)
+        .await
+        .unwrap();
     drop(conn);
     let checks = desk.checks(&desk.ana).await;
     assert_eq!(checks["atOnce"], false);

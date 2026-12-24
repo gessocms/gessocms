@@ -6,7 +6,9 @@ import type { PickedImage } from '../media/api';
 import menu from 'virtual:blocks/menu';
 import { blockName, OFFERED, blockOf, type BlockKind } from '../blocks/registry';
 import { sectionOp, SECTIONS } from '../sections/catalogue';
-import { insertOp, makeBlock } from './blocks';
+import { can } from '../state/role';
+import { mayRemove } from './allowed';
+import { insertOp, makeBlock, parentOf } from './blocks';
 import { extraText, nodeLabel } from './label';
 import { t } from '../words';
 
@@ -60,6 +62,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
   const active = useRef<HTMLDivElement>(null);
   /** The block that was just added, until somebody writes in it. */
   const added = useRef<string | null>(null);
+  const designer = can('design');
   const items = entries(root);
   const selected = everyNode(items).find(item => item.id === selection);
 
@@ -118,7 +121,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
     if (kind === 'image' && !image) return void choose();
     const node = makeBlock(kind);
     if (node.kind === 'image' && image) node.props = { src: image.src, alt: image.alt };
-    const op = insertOp(root, selection, node, !!selected);
+    const op = insertOp(root, selection, node, !!selected, !designer);
     if (!op) return setError(t('layers.QuickEdit.choose_a_different_place_to'));
     added.current = node.id;
     store.apply([op]);
@@ -152,12 +155,12 @@ export function QuickEdit({ root, selection, writer }: Props) {
             const op = move?.siblingMoveOp(root, node.id, dir) ?? null;
             return <button key={dir} disabled={!op} onClick={() => op && store.apply([op])}>{t('layers.QuickEdit.move', { dir })}</button>;
           })}
-          <button onClick={() => {
+          {(designer || mayRemove(parentOf(root, node.id) ?? root, node)) && <button onClick={() => {
             if (confirm(t('layers.QuickEdit.remove_this') + label.toLowerCase() + '?')) {
               store.apply([{ op: 'remove', id: node.id }]);
               store.select(null);
             }
-          }}>{t('layers.QuickEdit.remove')}</button>
+          }}>{t('layers.QuickEdit.remove')}</button>}
         </div>
       </fieldset>}
       {inside.length > 0 && <details class="quick-inside" open={everyNode(inside).some((each) => each.id === selection) || undefined}>
@@ -180,7 +183,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
       <header><h2>{t('layers.QuickEdit.add_content')}</h2><button aria-label={t('layers.QuickEdit.close')} onClick={() => dialog.current?.close()}>×</button></header>
       <p>{selected ? t('layers.QuickEdit.insert_after') + (extraText(selected) || blockName(selected.kind)) + '”' :
         selection && selection !== root.id ? t('layers.QuickEdit.add_to_the_selected_section') : t('layers.QuickEdit.add_to_the_end_of')}</p>
-      {CHOICES.map((kind) =>
+      {CHOICES.filter((kind) => designer || blockOf(kind)?.plain).map((kind) =>
         <button class="quick-row" key={kind} onClick={() => add(kind)}>
           <i aria-hidden="true">{SIGNS[kind] ?? '▫'}</i><span><strong>{blockName(kind)}</strong><small>{menu[kind].about}</small></span>
         </button>)}

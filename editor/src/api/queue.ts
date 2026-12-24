@@ -192,7 +192,8 @@ async function readOutcome<D>(
     problem: { reason, message, field, clash },
   });
   if (status === 401) return stop('signin', t('api.queue.youre_signed_out_sign_in'));
-  if (status === 403) return stop('denied', t('api.queue.you_dont_have_permission_to', { noun }));
+  const design = isRecord(body) && body.error === 'needs_design';
+  if (status === 403 && !design) return stop('denied', t('api.queue.you_dont_have_permission_to', { noun }));
   if (status === 404 || status === 410) return stop('gone', t('api.queue.this_was_deleted', { noun }));
   if (isRecord(body) && body.error === 'other_account') return stop('signin', OTHER_ACCOUNT);
   const clash = status === 409 && isRecord(body) ? readClash(body, theirs) : null;

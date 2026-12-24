@@ -239,6 +239,12 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::ProtectedField => {
                 Self::conflict("cannot delete or rename the title field")
             }
+            // `Fail` also says which block it is.
+            gesso_db::DbError::NeedsDesign(_) => Self {
+                status: StatusCode::FORBIDDEN,
+                error: "needs_design",
+                message: "Only people who may change the design can do this.",
+            },
             gesso_db::DbError::Address(_) => Self::conflict("this address is already in use"),
             gesso_db::DbError::Refused { .. } => Self::unprocessable("validation"),
             gesso_db::DbError::Referenced(_) => Self::conflict("other items point at this one"),

@@ -8,6 +8,7 @@ use crate::render::layout::{self, Layout};
 use gesso_core::changes::{extras_into_seo, Node as EditorNode};
 use gesso_core::content::{new_id, Collection, Page, Shape, Target, TargetKind};
 use gesso_db::published::Approval;
+use gesso_db::Right;
 use gesso_db::{approvals, audit, pages, published, DbError};
 use serde_json::Map;
 use sqlx::SqliteConnection;
@@ -64,9 +65,9 @@ pub(super) async fn create_in(
     conn: &mut SqliteConnection,
     state: &AppState,
     actor: Actor<'_>,
-    collection: &str,
-    groups: &[String],
+    (collection, groups): (&str, &[String]),
     publish: bool,
+    right: Right<'_>,
 ) -> Res<()> {
     let Some(site) = gesso_db::collections::get_in(conn, collection).await? else {
         return Err(ApiError::not_found().into());
@@ -84,7 +85,7 @@ pub(super) async fn create_in(
             false => of.group_tree(&main, &mut new_id),
         };
         let page = page_of(about, template_title(about), &tree);
-        let page = pages::create_template_in(conn, id, page).await?;
+        let page = pages::create_template_in(conn, id, page, right).await?;
         record(conn, actor, "template.create", &page.id, Some(id)).await?;
         let target = Target {
             kind: TargetKind::Page,
@@ -101,7 +102,7 @@ pub(super) async fn create_in(
             slug: route.clone(),
             ..page_of(about, about.name.clone(), &tree)
         };
-        match pages::create_in(conn, page).await {
+        match pages::create_in(conn, page, right).await {
             Ok(page) => record(conn, actor, "page.create", &page.id, None).await?,
             // Another page is there already.
             Err(DbError::Address(_)) => {}

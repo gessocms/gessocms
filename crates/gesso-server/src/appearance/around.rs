@@ -7,6 +7,7 @@ use gesso_core::content::{new_id, part_slug, Page};
 use gesso_core::parts::{self, KIND};
 use gesso_db::parts::Version;
 use gesso_db::published::{self, Approval};
+use gesso_db::rights::{Because, Right};
 use gesso_db::DbError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -68,6 +69,7 @@ pub(super) async fn from_components(
     site: &str,
     doc: &mut Appearance,
 ) -> Result<(), DbError> {
+    let right = Right::Allowed(Because::Appearance);
     if doc.components.is_empty() {
         return Ok(());
     }
@@ -85,7 +87,10 @@ pub(super) async fn from_components(
             updated_at: 0,
         };
         let page = page.with_new_ids();
-        let part = gesso_db::parts::create_in(conn, site, &page.title, page.tree, page.seo).await?;
+        let Page {
+            title, tree, seo, ..
+        } = page;
+        let part = gesso_db::parts::create_in(conn, site, &title, tree, seo, right).await?;
         let place = match component.placement.as_str() {
             "header" => &mut around.header,
             "footer" => &mut around.footer,

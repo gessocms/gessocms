@@ -793,6 +793,8 @@ async fn proposed_cap_does_not_call_the_provider() {
                 created_by: None,
                 ip: None,
                 keep: false,
+                built: &[],
+                right: gesso_db::Right::Design,
             },
         )
         .await

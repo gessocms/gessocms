@@ -36,10 +36,11 @@ type Insert = Extract<Op, { op: 'insert' }>;
 
 /**
  * Insert as the next sibling, or inside a selected container. Page / no selection uses the last section.
- * With `after` a selected container keeps its content, and the block goes after it.
+ * With `after` a selected container keeps its content, and the block goes after it. A page without a
+ * section gets one around the block, unless it is `bare`: a new section changes the design.
  */
-export function insertOp(root: Node, selection: NodeId | null, node: Node, after = false): Insert | null {
-  const op = placeOp(root, selection, node, after);
+export function insertOp(root: Node, selection: NodeId | null, node: Node, after = false, bare = false): Insert | null {
+  const op = placeOp(root, selection, node, after, bare);
   const parent = op && findIn(root, op.parent);
   return parent ? { ...op, node: spaced(parent, op.index, op.node) } : op;
 }
@@ -62,9 +63,9 @@ function spaced(parent: Node, index: number, node: Node): Node {
   return { ...node, style: { ...node.style, ...box, margin } };
 }
 
-function placeOp(root: Node, selection: NodeId | null, node: Node, after: boolean): Insert | null {
+function placeOp(root: Node, selection: NodeId | null, node: Node, after: boolean, bare: boolean): Insert | null {
   if (!selection || selection === root.id) {
-    return insertAtPage(root, node);
+    return insertAtPage(root, node, bare);
   }
   const selected = findIn(root, selection);
   if (!selected) return null;
@@ -75,7 +76,7 @@ function placeOp(root: Node, selection: NodeId | null, node: Node, after: boolea
     if (parent) return { op: 'insert', parent: parent.id, index: parent.children.indexOf(outer) + 1, node };
   }
   if (selected.kind === 'page') {
-    return insertAtPage(root, node);
+    return insertAtPage(root, node, bare);
   }
   if (!after && blockOf(selected.kind)?.box) {
     return { op: 'insert', parent: selection, index: selected.children.length, node };
@@ -92,7 +93,7 @@ export function removeOp(root: Node, id: NodeId): Op | null {
   return { op: 'remove', id };
 }
 
-function insertAtPage(root: Node, node: Node): Insert {
+function insertAtPage(root: Node, node: Node, bare: boolean): Insert {
   if (node.kind !== 'section') {
     for (let i = root.children.length - 1; i >= 0; i--) {
       const c = root.children[i];
@@ -100,9 +101,11 @@ function insertAtPage(root: Node, node: Node): Insert {
         return { op: 'insert', parent: c.id, index: c.children.length, node };
       }
     }
-    const wrap = makeBlock('section');
-    wrap.children = [node];
-    return { op: 'insert', parent: root.id, index: root.children.length, node: wrap };
+    if (!bare) {
+      const wrap = makeBlock('section');
+      wrap.children = [node];
+      node = wrap;
+    }
   }
   return { op: 'insert', parent: root.id, index: root.children.length, node };
 }
@@ -125,7 +128,7 @@ function pathTo(root: Node, id: NodeId): Node[] {
   return [];
 }
 
-function parentOf(root: Node, id: NodeId): Node | undefined {
+export function parentOf(root: Node, id: NodeId): Node | undefined {
   for (const c of root.children) {
     if (c.id === id) return root;
     const p = parentOf(c, id);

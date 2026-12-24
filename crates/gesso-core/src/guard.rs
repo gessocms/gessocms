@@ -455,7 +455,9 @@ pub fn taken_away(inverse: &[Op]) -> Vec<(String, Node)> {
             | Op::SetBinding { id, .. } => id,
         };
         let holds = |id: &str, found: &[(String, Node)]| {
-            found.iter().position(|(_, node)| changes::find(node, id).is_some())
+            found
+                .iter()
+                .position(|(_, node)| changes::find(node, id).is_some())
         };
         // What is moved, when this knows it.
         let mut op = op.clone();
@@ -477,7 +479,11 @@ pub fn taken_away(inverse: &[Op]) -> Vec<(String, Node)> {
                 continue;
             };
             let (parent, index) = (parent.clone(), *index);
-            op = Op::Insert { parent, index, node };
+            op = Op::Insert {
+                parent,
+                index,
+                node,
+            };
         }
         match (holds(into, &found), &op) {
             (None, Op::Insert { parent, node, .. }) => found.push((parent.clone(), node.clone())),
@@ -783,6 +789,20 @@ mod tests {
         refused(gone(&["posts"]), What::Removed, "List of posts");
     }
 
+    /// The editor shows its button by the same rule.
+    #[test]
+    fn the_editor_knows_what_can_be_taken_away() {
+        let cases: Value = serde_json::from_str(include_str!("removal.cases.json")).unwrap();
+        let page = node(cases["page"].clone());
+        for (list, may) in [("may", true), ("not", false)] {
+            for id in cases[list].as_array().unwrap() {
+                let (after, _) = then(&page, json!([{"op": "remove", "id": id}]));
+                let is_free = needs_design(&page, &after, &Past::default()).is_none();
+                assert_eq!(is_free, may, "{id}");
+            }
+        }
+    }
+
     #[test]
     fn several_steps_in_one_save_are_judged_one_by_one() {
         // A copy, and then its first line is taken out: the copy alone has a
@@ -854,7 +874,8 @@ mod tests {
         };
         let section = page().children[0].clone();
         let red = json!({"op": "set_style", "id": "s1", "prop": "color", "value": "#ff0000"});
-        let red_title = json!({"op": "set_style", "id": "title", "prop": "color", "value": "#ff0000"});
+        let red_title =
+            json!({"op": "set_style", "id": "title", "prop": "color", "value": "#ff0000"});
         let away = json!({"op": "remove", "id": "s1"});
         let as_it_was = vec![("p".to_owned(), section.clone())];
         assert_eq!(gone(json!([away])), as_it_was);
@@ -862,7 +883,10 @@ mod tests {
         let out = json!({"op": "move", "id": "a", "parent": "s2", "index": 0});
         let more = json!({"op": "insert", "parent": "s1", "index": 0,
                           "node": {"id": "n", "kind": "text"}});
-        assert_eq!(gone(json!([{"op": "remove", "id": "lead"}, more, away])), as_it_was);
+        assert_eq!(
+            gone(json!([{"op": "remove", "id": "lead"}, more, away])),
+            as_it_was
+        );
         // One that came in from elsewhere is not known here, so nothing is told.
         assert_eq!(gone(json!([out, away])), []);
         let within = json!({"op": "move", "id": "a", "parent": "s1", "index": 0});
@@ -872,7 +896,10 @@ mod tests {
         // Moved, then taken away: it stood where it was moved from.
         let moved = gone(json!([out, {"op": "remove", "id": "a"}]));
         assert_eq!(moved.len(), 1);
-        assert_eq!((moved[0].0.as_str(), moved[0].1.id.as_str()), ("cards", "a"));
+        assert_eq!(
+            (moved[0].0.as_str(), moved[0].1.id.as_str()),
+            ("cards", "a")
+        );
     }
 
     #[test]

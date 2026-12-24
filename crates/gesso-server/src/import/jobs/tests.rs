@@ -93,10 +93,8 @@ async fn app() -> App {
     App::with(|config| config.import_test_allow_loopback = true).await
 }
 
-/// Do all the work that waits, as the loops of the server would.
 async fn work(app: &App) {
-    let states = [State::Reading, State::Running, State::Undoing];
-    while super::step(&app.state, &states).await.unwrap() {}
+    finish_all(&app.state).await;
 }
 
 /// Upload a file and wait until its plan can be looked at.

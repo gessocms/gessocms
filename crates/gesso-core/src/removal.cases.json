@@ -1,0 +1,231 @@
+{
+ "about": "What somebody may take away who may not change the design. Read by guard.rs and allowed.test.ts.",
+ "page": {
+  "id": "page",
+  "kind": "page",
+  "props": {},
+  "children": [
+   {
+    "id": "hero",
+    "kind": "section",
+    "props": {
+     "anchor": "top"
+    },
+    "style": {
+     "padding": "64px"
+    },
+    "children": [
+     {
+      "id": "styled-heading",
+      "kind": "heading",
+      "props": {
+       "text": "Hi",
+       "level": 1
+      },
+      "style": {
+       "font-size": "56px"
+      },
+      "children": []
+     },
+     {
+      "id": "text",
+      "kind": "text",
+      "props": {
+       "text": "Fresh bread"
+      },
+      "children": []
+     },
+     {
+      "id": "large-text",
+      "kind": "text",
+      "props": {
+       "text": "Fresh bread",
+       "look": "lead"
+      },
+      "children": []
+     },
+     {
+      "id": "new-button",
+      "kind": "button",
+      "props": {
+       "label": "Go",
+       "href": "/"
+      },
+      "style": {
+       "display": "inline-block",
+       "align-self": "flex-start",
+       "padding": "12px 20px",
+       "background-color": "var(--site-accent)",
+       "color": "var(--site-on-accent)",
+       "border-radius": "8px",
+       "text-decoration": "none",
+       "margin": "16px 12px 0 0"
+      },
+      "children": []
+     },
+     {
+      "id": "other-button",
+      "kind": "button",
+      "props": {
+       "label": "Go",
+       "href": "/"
+      },
+      "style": {
+       "padding": "4px"
+      },
+      "children": []
+     },
+     {
+      "id": "picture",
+      "kind": "image",
+      "props": {
+       "src": "/media/a.png",
+       "alt": "Us"
+      },
+      "children": []
+     },
+     {
+      "id": "field",
+      "kind": "text",
+      "props": {
+       "text": "x"
+      },
+      "binding": {
+       "collection": "posts",
+       "field": "title"
+      },
+      "children": []
+     }
+    ]
+   },
+   {
+    "id": "row",
+    "kind": "container",
+    "props": {},
+    "style": {
+     "display": "flex"
+    },
+    "children": [
+     {
+      "id": "one",
+      "kind": "container",
+      "props": {},
+      "style": {
+       "padding": "16px"
+      },
+      "children": [
+       {
+        "id": "one-title",
+        "kind": "heading",
+        "props": {
+         "text": "one",
+         "level": 3
+        },
+        "style": {
+         "color": "#112233"
+        },
+        "children": []
+       }
+      ]
+     },
+     {
+      "id": "two",
+      "kind": "container",
+      "props": {},
+      "style": {
+       "padding": "16px"
+      },
+      "children": [
+       {
+        "id": "two-title",
+        "kind": "heading",
+        "props": {
+         "text": "two",
+         "level": 3
+        },
+        "style": {
+         "color": "#112233"
+        },
+        "children": []
+       },
+       {
+        "id": "more-words",
+        "kind": "text",
+        "props": {
+         "text": "More"
+        },
+        "children": []
+       }
+      ]
+     },
+     {
+      "id": "other-card",
+      "kind": "container",
+      "props": {},
+      "style": {
+       "padding": "8px"
+      },
+      "children": []
+     }
+    ]
+   },
+   {
+    "id": "links",
+    "kind": "container",
+    "props": {},
+    "children": [
+     {
+      "id": "link",
+      "kind": "link",
+      "props": {
+       "text": "A",
+       "href": "/a"
+      },
+      "children": []
+     },
+     {
+      "id": "same-link",
+      "kind": "link",
+      "props": {
+       "text": "B",
+       "href": "/b"
+      },
+      "children": []
+     },
+     {
+      "id": "list",
+      "kind": "collection-list",
+      "props": {},
+      "binding": {
+       "collection": "posts"
+      },
+      "children": []
+     }
+    ]
+   }
+  ]
+ },
+ "may": [
+  "hero",
+  "text",
+  "large-text",
+  "new-button",
+  "picture",
+  "one",
+  "two",
+  "more-words",
+  "link",
+  "same-link"
+ ],
+ "not": [
+  "styled-heading",
+  "other-button",
+  "field",
+  "row",
+  "other-card",
+  "links",
+  "list",
+  "one-title",
+  "two-title"
+ ]
+}

@@ -126,6 +126,14 @@ impl From<DbError> for Fail {
                 },
                 "conversion": change,
             })),
+            DbError::NeedsDesign(why) => Self::Body(
+                StatusCode::FORBIDDEN,
+                Box::new(json!({
+                    "error": "needs_design",
+                    "message": why.message(),
+                    "block": { "id": why.block, "kind": why.kind, "name": why.name() },
+                })),
+            ),
             other => Self::Api(other.into()),
         }
     }
