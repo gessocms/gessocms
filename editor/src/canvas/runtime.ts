@@ -1044,7 +1044,8 @@ export function bootCanvas(
     render();
     if (moved) bringIn();
     // Nobody has to look for what changed.
-    if (dyed) firstChange()?.scrollIntoView({ block: 'center' });
+    const change = dyed && firstChange()?.getBoundingClientRect();
+    if (change) scrollTo(0, scrollY + change.top - innerHeight / 3);
     reach();
   }
 

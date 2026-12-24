@@ -29,6 +29,12 @@ const TOLD = 8;
 
 const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
+/** What a version is compared with: one that went online with the one that was online before it. */
+export const beforeIt = (list: VersionRow[], row: VersionRow): VersionRow | undefined => {
+  const older = list.slice(list.indexOf(row) + 1);
+  return (row.kind === 'published' && older.find(({ kind }) => kind === 'published')) || older[0];
+};
+
 /** Rows of one day together, newest first as they come. */
 export function byDay(rows: VersionRow[], now = Date.now()): { day: string; rows: VersionRow[] }[] {
   const days: { day: string; rows: VersionRow[] }[] = [];
@@ -101,8 +107,8 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
     let gone = false;
     void (async () => {
       // One after the other: nobody waits for these.
-      for (const [i, of] of list.slice(0, TOLD).entries()) {
-        const older = list[i + 1];
+      for (const of of list.slice(0, TOLD)) {
+        const older = beforeIt(list, of);
         if (!older) return;
         const [after, before] = [await read(of), await read(older)];
         if (gone) return;
@@ -126,7 +132,7 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
     if (!row) return;
     let gone = false;
     // The one that was there before it, for what was new in it.
-    const older = list![list!.indexOf(row) + 1];
+    const older = beforeIt(list!, row);
     // Arrow keys pass over many of them.
     const timer = setTimeout(() => {
       Promise.all([read(row), older && read(older)]).then(

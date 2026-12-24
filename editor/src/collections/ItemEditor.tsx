@@ -10,7 +10,7 @@ import { besideIt, stateLine, tone, waits } from '../publish/standing';
 import { plannedText } from '../publish/siteZone';
 import { knowZone } from '../publish/siteZone';
 import type { Mending, Subject } from '../publish/subject';
-import { tell } from '../publish/went';
+import { putBack, tell, useOlder } from '../publish/went';
 import { STATE } from '../pages/reviewStates';
 import { readSite } from '../pages/liveApi';
 import { isAhead, keepTime, type Plan } from '../pages/plans';
@@ -261,7 +261,23 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       insist(false);
       return done;
     },
+    async backToLive() {
+      tell(undefined);
+      await backToLive();
+    },
   };
+  const older = useOlder(item.id);
+  async function putOld() {
+    if (busy || !older) return;
+    wait(true);
+    try {
+      await putBack(older);
+    } catch (cause) {
+      announce(messageOf(cause));
+    } finally {
+      wait(false);
+    }
+  }
   const mend: Mending = {
     has: ({ fields: at = [] }) => at.length > 0,
     reveal: ({ fields: at = [] }) => reveal(at[0]!),
@@ -479,6 +495,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">{t('collections.ItemEditor.view_it_on_the_site')}</a>}
               {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{t('publish.others.own')}</button>}
               {doc.live && !clean && !readOnly && <button type="button" onClick={() => void backToLive()}>{t('versions.history.back')}</button>}
+              {older && publisher && <button type="button" onClick={() => void putOld()}>{t('publish.said.back')}</button>}
               <button type="button" onClick={() => show({ what: 'history' })}>{t('versions.history.title')}</button>
               {can('edit') && <button type="button" onClick={() => void duplicate()}>{t('collections.ItemEditor.duplicate')}</button>}
               {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>{t('collections.ItemEditor.new', { one })}</button>}

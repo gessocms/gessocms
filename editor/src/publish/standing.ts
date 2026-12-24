@@ -18,6 +18,10 @@ export function stateLine({ public: live, pending, goesLiveAt }: Standing): stri
   return pending === 'changes' ? `${t('publish.states.live')}. ${t('publish.states.changes')}` : t('publish.states.live');
 }
 
+/** The same where there is little room: that it is live goes without saying when its changes wait. */
+export const shortState = (standing: Standing): string =>
+  standing.public && standing.pending === 'changes' ? t('publish.states.changes') : stateLine(standing);
+
 /** What stands beside the sentence, never instead of it. */
 export function besideIt({ review, unreadBy }: Standing): string[] {
   return [...(review ? [REVIEW[review]] : []), ...(unreadBy ? [t('publish.states.unread', { agent: unreadBy })] : [])];

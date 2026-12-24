@@ -12,7 +12,7 @@ import { pageBackToLive, tellReplaced } from '../publish/back';
 import { begin } from '../publish/begin';
 import { isMoved, type Checks, type Finding } from '../publish/checks';
 import { loadZone } from '../publish/siteZone';
-import { besideIt, stateLine, tone, waits } from '../publish/standing';
+import { besideIt, shortState, stateLine, tone, waits } from '../publish/standing';
 import type { Done, Mending, Subject, With } from '../publish/subject';
 import { putBack, tell, useOlder, type Went } from '../publish/went';
 import { entryOf, repeats } from '../layers/acts';
@@ -214,6 +214,16 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   }, []);
   const selection = h.useDoc((s) => s.selection);
   const box = writing && page && selection ? entryOf(page.root, selection)?.parent : undefined;
+  // The button that published is gone, and with it the place of the keyboard.
+  const spent = useRef(false);
+  useEffect(() => void (spent.current = false), [page?.id]);
+  useEffect(() => {
+    if (open || panel) spent.current = true;
+    else if (spent.current) {
+      spent.current = false;
+      if (document.activeElement === document.body) [...menu.current!.parentElement!.querySelectorAll<HTMLElement>('.view-page, .menu-toggle')].find((el) => el.offsetParent)?.focus();
+    }
+  }, [open, !!panel, page?.id]);
   const [note, setNote] = useState('');
   const [creating, setCreating] = useState(false);
   useEffect(() => {
@@ -266,7 +276,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     setNote('back');
     tell(undefined);
     try {
-      await pageBackToLive(h, pageSubject(page));
+      await pageSubject(page).backToLive!();
       setNote('');
     } catch (e) {
       setNote(messageOf(e));
@@ -312,7 +322,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           ))}
         </nav>
         {page && <span class="edit-status">
-          <span class={'state ' + tone(standing)}>{stateLine(standing)}</span>
+          <span class={'state ' + tone(standing)}>{shortState(standing) === stateLine(standing) ? stateLine(standing) : <><span class="wide-state">{stateLine(standing)}</span><span class="short-state">{shortState(standing)}</span></>}</span>
           {besideIt(standing).map(label => <span class="state beside" key={label}>{label}</span>)}
         </span>}
         {/* Whoever hid the panels finds the way back where it cannot be missed. */}
@@ -337,6 +347,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         <button
           type="button"
           class="publish"
+          aria-keyshortcuts={t('canvas.hands.controlenter_metaenter')}
           aria-busy={publishing}
           aria-disabled={busy || undefined}
           data-err={err ? '1' : undefined}
@@ -483,6 +494,7 @@ function pageSubject({ id, name, kind, siteId }: Page): Subject {
       if (isMoved(cause)) void h.pullPage?.();
       throw cause;
     }),
+    backToLive() { return pageBackToLive(h, this); },
   };
 }
 

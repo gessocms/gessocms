@@ -95,6 +95,7 @@ div.shell {
   .shell .topbar { grid-template-columns: 44px fit-content(100%) minmax(0,1fr) auto auto; height: 68px; padding: 0 8px 0 12px; }
   .shell .home-link { width: 44px; height: 44px; }
   .shell .topbar > :is(.editor-mode, .view-page, .actions-soon) { display: none; }
+  .edit-status .wide-state { display: none; }
   .shell .topbar > .publish { min-height: 44px; }
   .shell .topbar .menu-toggle { width: 44px; height: 44px; }
   .shell .save-state:is([data-state=saved], [data-state=saving], [data-state=loading]) { display: none; }
@@ -140,7 +141,8 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
   background: transparent; border-radius: 9px; cursor: pointer;
 }
 .menu-toggle:hover, .menu-toggle[aria-expanded=true] { background: var(--wash); }
-.menu-toggle[aria-expanded=false] + .action-list { display: none; }
+/* The media library and the history are opened by an entry and stay beside it. */
+.menu-toggle[aria-expanded=false] + .action-list > :not(dialog) { display: none; }
 .menu-toggle[aria-expanded=true] + .action-list {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 256px; max-height: calc(100dvh - 90px); overflow-y: auto;
   background: var(--surface); border-radius: var(--radius-control); border: 1px solid var(--line);
@@ -195,6 +197,7 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .shell .devices .icon-btn[aria-pressed=true] { background: var(--wash-strong); box-shadow: none; }
 .shell .topbar .page-name { letter-spacing: -.025em; font-size: var(--text-body); }
 /* Gives way to the save status when both are long. */
+@media (min-width: 761px) { .edit-status .short-state { display: none; } }
 .shell .edit-status { flex: 0 9999 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--text-ui); margin-inline: 4px; }
 .shell .editor-switch button[aria-pressed=true], .shell .tab[aria-selected=true] { border-radius: 0; background: transparent; box-shadow: inset 0 -2px var(--ink); }
 .shell .tabs { padding: 0 12px; }

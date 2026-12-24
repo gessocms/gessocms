@@ -84,6 +84,16 @@ export function Live() {
     return () => clearInterval(timer);
   }, [done, went]);
 
+  // On a phone the card lies over the end of every menu.
+  useEffect(() => {
+    if (!went || failed || !matchMedia('(max-width: 760px)').matches) return;
+    const opens = ({ target }: Event) => {
+      if (!card.current?.contains(target as Element) && (target as Element).closest?.('[aria-expanded], [aria-haspopup]')) dismiss();
+    };
+    document.addEventListener('click', opens);
+    return () => document.removeEventListener('click', opens);
+  }, [went, failed]);
+
   function dismiss() {
     fix(false);
     if (failed || deployFailed) {
@@ -92,11 +102,11 @@ export function Live() {
     }
     tell(undefined);
   }
-  async function back() {
+  async function back(work: () => Promise<void>) {
     setBacking(true);
     refuse('');
     try {
-      await putBack(went!);
+      await work();
     } catch (cause) {
       refuse(messageOf(cause));
     } finally {
@@ -133,6 +143,7 @@ export function Live() {
     : went.what === 'online' && went.subject.lays ? t('publish.said.design')
     : went.what === 'online' && went.subject.part ? t('publish.said.part')
     : went.what === 'back' ? [
+      t('publish.said.inDraft'),
       went.plan?.again && t('publish.said.again', { when: plannedText(went.plan.publishAt, true) }),
       went.plan && !went.plan.again && t('publish.said.planOver', { when: plannedText(went.plan.publishAt, true) }),
       went.noticesLeft && t('publish.said.left'),
@@ -156,7 +167,7 @@ export function Live() {
           ? <p>{t('pages.Live.you_can_keep_working_this')}</p>
           : line && <p>{line}</p>}
       {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{t('publish.problems.older', { count: went.older })}</Button></p>}
-      {homeless && <p>{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
+      {homeless && <p class="live-address">{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
       {!!went?.list && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
       {refused && <Problem>{refused}</Problem>}
@@ -165,15 +176,19 @@ export function Live() {
         {went?.undo && <Button onClick={() => { went.undo!(); dismiss(); }}>{t('pages.Live.undo')}</Button>}
         {!failed && link && <a class="g-button" href={link} target="_blank" rel="noopener">{t('publish.said.view')}</a>}
         {!failed && link && went?.what === 'online' && (
-          <Button variant="ghost" onClick={() => navigator.clipboard.writeText(link).then(() => copy(t('pages.Live.copied')), () => copy(t('pages.Live.copy_it_from_the_page')))}>
+          <Button variant="ghost" class="live-copy" onClick={() => navigator.clipboard.writeText(link).then(() => copy(t('pages.Live.copied')), () => copy(t('pages.Live.copy_it_from_the_page')))}>
             {copied || t('pages.Live.copy_link')}
           </Button>
         )}
         {!failed && went?.what === 'online' && result?.canPutBack && (
-          <Button disabled={backing} onClick={() => void back()}>{backing ? t('publish.said.backing') : t('publish.said.back')}</Button>
+          <Button class="live-back" disabled={backing} onClick={() => void back(() => putBack(went))}>{backing ? t('publish.said.backing') : t('publish.said.back')}</Button>
+        )}
+        {!failed && went?.what === 'back' && went.subject.backToLive && can('edit') && (
+          <Button disabled={backing} onClick={() => void back(() => went.subject.backToLive!())}>{t('versions.history.back')}</Button>
         )}
       </div>
-      {!failed && link && went?.what === 'online' && <EditorAddress label={t('pages.Live.to_change_it_again')} />}
+      {/* The first time, when nobody has come back to it yet. */}
+      {!failed && link && went?.what === 'online' && !result.canPutBack && <EditorAddress label={t('pages.Live.to_change_it_again')} />}
     </div>
     <Close label={t('pages.Live.dismiss')} onClick={dismiss} />
   </div>;

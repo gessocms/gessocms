@@ -296,8 +296,8 @@ export function hands(stage: Stage): Hands {
       if (b.hidden) continue;
       const height = b.offsetHeight * z;
       const free = below(el!) - r!.bottom - height;
-      // The lines within an entry are close together. Rather over the last one than over what follows.
-      const gap = each.outer ? Math.max(Math.min(GAP * z, free - 4 * z), 4 * z) : free >= 0 ? Math.min(GAP * z, free / 2) : -8 * z;
+      // Rather over the edge of the last entry than over what follows.
+      const gap = each.outer ? Math.min(GAP * z, Math.max(free - 4 * z, -height / 2)) : free >= 0 ? Math.min(GAP * z, free / 2) : -8 * z;
       b.style.transform = `translate(${r!.left + (r!.width - b.offsetWidth * z) / 2}px,${r!.bottom + gap}px) scale(${z})`;
       const own = b.getBoundingClientRect();
       b.hidden = (at > 1 && free < GAP * z) || taken.some((other) => meet(own, other));

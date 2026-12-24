@@ -433,15 +433,17 @@ describe('an earlier version', () => {
     expect(at('u').querySelector('[data-dye]')).toBeNull();
   });
   it('goes to the first change by itself', () => {
-    const seen: string[] = [];
-    const real = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent!); };
+    const top = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return new DOMRect(0, this.nodeName === 'INS' ? 900 : 0, 10, 10);
+    });
+    const went = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     title = `Hello ${CAME}new${END}`;
     draw(null, { editable: false, preview: true, dyed: true });
     title = 'Hello';
     draw(null, { editable: false, preview: true });
-    Element.prototype.scrollIntoView = real;
-    expect(seen).toEqual(['new']);
+    expect(went.mock.calls).toEqual([[0, 900 - innerHeight / 3]]);
+    top.mockRestore();
+    went.mockRestore();
   });
   it('leaves a page that is edited alone', () => {
     title = `Hello ${CAME}new${END}`;

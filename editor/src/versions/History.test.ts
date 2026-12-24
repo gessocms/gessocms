@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { shortDay } from '../ui/time';
-import { byDay, titleOf, type VersionRow } from './History';
+import { beforeIt, byDay, titleOf, type VersionRow } from './History';
 
 it('puts the versions of a day together, newest first', () => {
   const noon = new Date(2027, 2, 20, 12).getTime(), hour = 36e5;
@@ -14,4 +14,9 @@ it('tells a version that was put back from one that was published', () => {
   expect(titleOf(row)).toBe('Published');
   expect(titleOf({ ...row, put_back: true })).toBe('Put back online');
   expect(titleOf({ ...row, name: 'Before the fair', put_back: true })).toBe('Before the fair');
+});
+
+it('compares what went online with what was online before it, not with a copy of the draft', () => {
+  const list = (['safety', 'published', 'safety', 'published', 'named'] as const).map((kind, i): VersionRow => ({ id: `${i}`, name: '', kind, author: null, created_at: -i }));
+  expect(list.map((row) => beforeIt(list, row)?.id)).toEqual(['1', '3', '3', '4', undefined]);
 });
