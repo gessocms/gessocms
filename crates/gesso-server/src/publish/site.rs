@@ -1,5 +1,6 @@
 //! A site as it is read for a build: its settings, its published pages and
-//! items, and how each page of the new site is put together from them.
+//! items, and how each page of the new site is put together from them. A single
+//! page is put together the same way, from only what it shows.
 
 use super::media::MediaFiles;
 use super::nearby::Nearby;

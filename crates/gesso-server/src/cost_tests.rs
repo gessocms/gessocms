@@ -147,6 +147,16 @@ async fn blog(n: usize) -> (tempfile::TempDir, App, Steps, Person, [String; 2]) 
                  'page' || i, 'P', '{{}}', p.tree_json
              FROM n, pages p WHERE p.id = '{page}'"
         ),
+        "INSERT INTO deploy_targets (kind, config, auto_deploy, updated_at)
+         VALUES ('webhook', '{}', 0, 1)"
+            .into(),
+        format!(
+            "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
+             VALUES ('r', '{SITE}', 'before', 'page', '{page}', 1)"
+        ),
+        "UPDATE pages SET published_seo_json = '{\"gesso_redirects\":[\"earlier\"]}'
+         WHERE slug = 'page9'"
+            .into(),
     ] {
         sqlx::query(AssertSqlSafe(sql)).execute(&app.pool).await.unwrap();
     }

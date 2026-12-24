@@ -322,6 +322,25 @@ pub async fn item_paths(pool: &SqlitePool, site_id: &str) -> Result<Vec<(String,
     Ok(out)
 }
 
+/// Every old address that somebody wrote down, in a draft too, whether or not
+/// it leads anywhere.
+pub async fn old(pool: &SqlitePool, site_id: &str) -> Result<Vec<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT source FROM redirects WHERE site_id = ?1
+         UNION
+         SELECT a.value FROM pages p INDEXED BY pages_old_addresses_idx
+         CROSS JOIN json_each(json_array(p.seo_json, p.published_seo_json)) side
+         CROSS JOIN json_each(side.value, '$.gesso_redirects') a
+         WHERE p.site_id = ?1 AND p.page_kind = 'page' AND p.deleted_at IS NULL
+           AND (instr(p.seo_json, '\"gesso_redirects\"') > 0
+                OR instr(p.published_seo_json, '\"gesso_redirects\"') > 0)
+           AND a.type = 'text'",
+    )
+    .bind(site_id)
+    .fetch_all(pool)
+    .await?)
+}
+
 /// A page at an address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageThere {

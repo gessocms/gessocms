@@ -158,7 +158,7 @@ pub(super) fn decide(
         },
         // Only pages on the same host send these.
         Budget::Views => foreign,
-        // A draft reads the whole site.
+        // The page of a draft can take long to put together.
         Budget::Site if share::is_path(path) => source == Source::Elsewhere,
         Budget::Site | Budget::Assets | Budget::Forms | Budget::Public => false,
     };

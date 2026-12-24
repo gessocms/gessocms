@@ -2155,9 +2155,10 @@ mod tests {
         assert_eq!(slugs(&found.items).concat(), "s3s4s5s6");
 
         let mut tx = crate::begin_immediate(&pool).await.unwrap();
-        for id in &ids[..3] {
+        for (n, id) in ids[..3].iter().enumerate() {
             let mut item = items::get_in(&mut tx, id).await.unwrap().unwrap();
-            item.data.insert("title".into(), json!("Other"));
+            item.data
+                .insert("title".into(), json!(format!("Other {n}")));
             let by = crate::revisions::Author::default();
             items::update_by(&mut tx, &item, &by).await.unwrap();
             publish_item_in(&mut tx, id, Approval::Required)
