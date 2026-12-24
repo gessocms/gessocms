@@ -2,7 +2,7 @@
 // (CI does), then `npx e2e run --config e2e.config.ts` from here.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { ensureOwner } from '../support/owner.ts';
+import { ensureWorkspace } from '../support/workspace.ts';
 
 async function createPage(
   screen: {
@@ -22,7 +22,7 @@ async function createPage(
 }
 
 test('switch pages from Content, keep the page across reload and back', async ({ app, screen, browser }) => {
-  await ensureOwner(app, screen, 'Pages Tester');
+  await ensureWorkspace(app, screen, 'Pages Tester');
 
   await createPage(screen, 'Switch One', 'switch-one');
   await screen.getByRole('button', 'Build').tap();

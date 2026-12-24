@@ -1,14 +1,13 @@
 import { surfaceOf, test } from '@e2e-dev/web';
-import { ensureOwner } from '../support/owner.ts';
+import { ensureWorkspace, openScreen } from '../support/workspace.ts';
 import { engine } from '../support/engine.ts';
-import { openScreen } from '../support/workspace.ts';
 
 test('discuss a block with another editor and follow a notification back to its thread', async ({
   app,
   screen,
   browser: web,
 }) => {
-  await ensureOwner(app, screen, 'Discussion Owner');
+  await ensureWorkspace(app, screen, 'Discussion Owner');
   const live = surfaceOf(engine);
   if (!live) throw new Error('no live browser surface');
   const owner = live.page();

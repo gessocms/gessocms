@@ -1,12 +1,12 @@
 // Needs the editor embedded in the server: run `npm run build` in editor/ first.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { ensureOwner } from '../support/owner.ts';
+import { ensureWorkspace } from '../support/workspace.ts';
 
 test('inline heading edit persists through undo', async ({ app, screen, browser }) => {
-  await ensureOwner(app, screen, 'Inline Tester');
+  await ensureWorkspace(app, screen, 'Inline Tester');
 
-  await browser.locator('button[aria-label="New page"]').click();
+  await screen.getByRole('button', 'New page').tap();
   const dialog = screen.getByRole('dialog', 'New page');
   await expect(dialog).toBeVisible();
   await screen.getByLabel('Page title').fill('Inline');

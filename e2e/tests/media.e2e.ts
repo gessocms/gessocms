@@ -11,8 +11,7 @@ import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { ensureOwner } from '../support/owner.ts';
-import { openScreen } from '../support/workspace.ts';
+import { ensureWorkspace, openScreen } from '../support/workspace.ts';
 
 /** A valid, wide-enough RGB PNG so the server generates resized variants. */
 function pngFile(width: number, height: number, name = 'red-door.png'): string {
@@ -48,7 +47,7 @@ function pngFile(width: number, height: number, name = 'red-door.png'): string {
 }
 
 test('filter unused images and replace a saved draft image from the media library', async ({ app, screen, browser }) => {
-  await ensureOwner(app, screen, 'Media Tester');
+  await ensureWorkspace(app, screen, 'Media Tester');
 
   // The library of the site (loads assets/media.js on demand).
   await openScreen('Media');
@@ -90,7 +89,7 @@ test('filter unused images and replace a saved draft image from the media librar
   await expect(image).toBeVisible();
   await screen.getByRole('button', 'Dashboard').tap();
   await screen.getByRole('link', 'Pages').tap();
-  await browser.locator('.page-card:has-text("gallery-qa") a').click();
+  await browser.locator('.page-card:has-text("gallery-qa") a[href^="?page="]').click();
   await expect(image).toBeVisible();
   await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Media').tap();

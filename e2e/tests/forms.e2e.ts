@@ -35,7 +35,7 @@ test('submit a hosted form and see the response in the workspace', async ({ app,
   if (await ui.locator('.shell').isVisible().catch(() => false)) {
     await screen.getByRole('button', 'Dashboard').tap();
   }
-  await screen.getByRole('link', 'Messages').tap();
+  await browser.locator('.site-nav a:has-text("Messages")').click();
   await browser.locator('.site-forms-row:has-text("Studio enquiry") button:text-is("View submissions")').click();
   await expect(browser.locator('table')).toContainText('Please send a quiet homepage.');
 });

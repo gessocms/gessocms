@@ -52,16 +52,7 @@ export async function ensureWorkspace(
   if (await visible(ui.locator('.shell'), 1_000)) {
     await screen.getByRole('button', 'Dashboard').tap();
   }
-  await ui.locator('.dashboard').waitFor();
-  if (!(await visible(ui.locator('.site-nav'), 2_000))) {
-    await ui.getByRole('button', { name: 'New page', exact: true }).click();
-    await screen.getByLabel('Page title').fill('Workspace Home');
-    await screen.getByLabel('Page slug').fill(uniqueSlug('workspace-home'));
-    await ui.locator('dialog[aria-label="New page"] button[type="submit"]').click();
-    await ui.getByRole('button', { name: 'Dashboard', exact: true }).waitFor();
-    await screen.getByRole('button', 'Dashboard').tap();
-    await ui.locator('.site-nav').waitFor();
-  }
+  await ui.locator('.site-nav').waitFor();
 }
 
 /** Opens a screen of the workspace by its name in addresses; see editor/src/pages/tabs.ts. */

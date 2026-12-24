@@ -83,7 +83,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Phone').tap();
   await browser.locator('.phone-preview iframe').waitFor();
   await screen.getByRole('button', 'Close').tap();
-  await screen.getByRole('button', 'History').tap();
+  await screen.getByRole('link', 'History: About').tap();
   await browser.locator('.event-row:has-text("published")').waitFor();
 
   await openScreen('Marketplace');

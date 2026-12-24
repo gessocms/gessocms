@@ -2,7 +2,7 @@
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { ensureOwner } from '../support/owner.ts';
+import { ensureWorkspace } from '../support/workspace.ts';
 
 type Live = ReturnType<NonNullable<ReturnType<typeof surfaceOf>>['page']>;
 
@@ -32,7 +32,7 @@ async function until(what: string, ok: () => Promise<boolean>) {
 }
 
 test('what is added or selected comes into view on the canvas and in Layers', async ({ app, screen }) => {
-  await ensureOwner(app, screen, 'View Tester');
+  await ensureWorkspace(app, screen, 'View Tester');
   const page = livePage();
   await newPage(page, 'Long page', 'long-page-qa');
   await button(page, 'Build').click();
@@ -84,7 +84,7 @@ test('what is added or selected comes into view on the canvas and in Layers', as
 });
 
 test('versions open from the keyboard, say when and by whom, and give focus back', async ({ app, screen }) => {
-  await ensureOwner(app, screen, 'Version Tester');
+  await ensureWorkspace(app, screen, 'Version Tester');
   const page = livePage();
   await newPage(page, 'Versioned', 'versioned-qa');
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent);
@@ -131,7 +131,7 @@ test('versions open from the keyboard, say when and by whom, and give focus back
 });
 
 test('the editor bar keeps its shape on a phone, and its buttons keep their place', async ({ app, screen }) => {
-  await ensureOwner(app, screen, 'Bar Tester');
+  await ensureWorkspace(app, screen, 'Bar Tester');
   const page = livePage();
   await page.setViewportSize({ width: 1280, height: 800 });
   await newPage(page, 'Bar', 'bar-qa');
@@ -158,8 +158,13 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
     await page.setViewportSize({ width, height: 800 });
     const names = ['Dashboard', 'Undo', 'Edit', 'Build', 'Publish', 'Menu'];
     const boxes = await Promise.all(names.map((n) => button(page, n).boundingBox()));
-    const middles = boxes.map((b) => b!.y + b!.height / 2);
-    expect(Math.max(...middles) - Math.min(...middles) < 8).toBe(true);
+    // Two rows: the way out and what goes on with the page, and below them the tools.
+    const rows = new Map<number, string[]>();
+    boxes.forEach((b, i) => {
+      const row = Math.round((b!.y + b!.height / 2) / 16);
+      rows.set(row, [...(rows.get(row) ?? []), names[i]!]);
+    });
+    expect([...rows.values()]).toEqual([]);
     expect(Math.max(...boxes.map((b) => b!.x + b!.width)) <= width).toBe(true);
   }
 
@@ -180,7 +185,7 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
 });
 
 test('the fields of a block look the same in Edit and Build', async ({ app, screen }) => {
-  await ensureOwner(app, screen, 'Field Tester');
+  await ensureWorkspace(app, screen, 'Field Tester');
   const page = livePage();
   await newPage(page, 'Fields', 'fields-qa');
   await button(page, 'Build').click();

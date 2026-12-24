@@ -6,7 +6,7 @@ import { crc32 } from 'node:zlib';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { ensureOwner } from '../support/owner.ts';
+import { ensureWorkspace } from '../support/workspace.ts';
 
 const HTML = `<!DOCTYPE html>
 <html>
@@ -105,7 +105,7 @@ function mockProvider(): Promise<Server> {
 test('prompt previews a change, Keep applies it, and Discard drops the next one', async ({ app, screen, browser }) => {
   const mock = await mockProvider();
   try {
-    await ensureOwner(app, screen, 'AI Tester');
+    await ensureWorkspace(app, screen, 'AI Tester');
     const live = surfaceOf(engine);
     if (!live) throw new Error('no live browser surface');
 

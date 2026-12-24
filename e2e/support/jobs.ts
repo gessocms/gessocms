@@ -171,6 +171,8 @@ async function addPage(site: Site, by: Hands) {
   else {
     await by.press(button(editor.locator('.quick'), '+ Add'));
     await by.press(editor.locator('.insert-sheet').getByRole('button', { name: /^Text/ }));
+    // The cursor goes into the new text once its field has loaded.
+    await editor.waitForFunction(() => document.activeElement?.matches('.quick textarea'));
     await by.write('Open every day', editor.locator('.quick textarea').first());
   }
   await by.press(button(editor.locator('.topbar'), 'Publish'));

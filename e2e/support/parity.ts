@@ -543,8 +543,8 @@ export function compareTemplate(browser: Browser, bin: string): Promise<Found> {
 export function designItems(browser: Browser, bin: string) {
   return withSite(browser, bin, 'journal', async ({ base, editor }) => {
     await addNotes(editor);
-    await editor.goto(`${base}/editor/?tab=Pages`);
-    await editor.getByRole('region', { name: 'Item templates' }).getByRole('button', { name: 'Design the note page' }).click();
+    await editor.goto(`${base}/editor/?tab=Templates`);
+    await editor.locator('.item-designs').getByRole('button', { name: 'Design the note page' }).click();
     await editor.getByRole('dialog', { name: 'Design the note page' }).getByRole('button', { name: 'Start designing' }).click();
     const bar = editor.getByRole('toolbar', { name: 'Preview of the note page' });
     await bar.waitFor();
