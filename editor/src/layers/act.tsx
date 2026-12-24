@@ -127,7 +127,7 @@ function Describe({ id, anchor }: { id: string; anchor: Anchor }) {
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => input.current?.focus(), []);
   return (
-    <Popover label={t('layers.act.describe_the_picture')} anchor={anchor} filled={false} close={close}>
+    <Popover label={t('layers.act.describe_the_picture')} anchor={anchor} filled={false} beside close={close}>
       <form class="describe" onSubmit={(e) => (e.preventDefault(), close())}>
         <label>
           {t('layers.act.describe_the_picture')}

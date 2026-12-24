@@ -170,20 +170,21 @@ export function QuickEdit({ root, selection, writer }: Props) {
     {order(node, word)}
   </fieldset>;
 
-  /** One of several: its first words, and in it the lines and the tools for all of it. */
+  /** One of several: its first words, and in it the lines and the tools for all of it. A single line opens at once. */
   const group = ({ node, inside, word }: Entry): VNode => {
     const own = written(node.kind) ? [node] : [];
     const all = [...own, ...lines(inside)];
     const texts = all.filter((each) => each.kind !== 'image').map(extraText).filter(Boolean);
     const says = texts.length ? texts : all.map(extraText).filter(Boolean);
     const shown = node.id === selection || everyNode(inside).some((each) => each.id === selection);
+    const only = all.length === 1 ? all[0]! : undefined;
     return <div key={node.id} class="quick-item" ref={node.id === selection ? (el) => void (active.current = el) : undefined}>
-      <button type="button" class="quick-row quick-whole" aria-expanded={shown} onClick={() => store.select(shown ? null : node.id)}>
+      <button type="button" class="quick-row quick-whole" aria-expanded={shown} onClick={() => store.select(shown ? null : (only ?? node).id)}>
         <span><strong>{says[0] ?? called(word!)}</strong><small>{says.slice(1).join(' · ') || called(word!)}</small><span class="sr-only">, {word}</span></span>
       </button>
       {shown && <div class="quick-inside">
-        {own.length > 0 && <fieldset disabled={!writer}>{Fields && <Fields node={node} canEdit={writer} />}</fieldset>}
-        {inside.map((each) => row(each, node.id))}
+        {[...own, ...(only && !own.length ? [only] : [])].map((each) => <fieldset key={each.id} disabled={!writer}>{Fields && <Fields node={each} canEdit={writer} />}</fieldset>)}
+        {!only && inside.map((each) => row(each, node.id))}
         {order(node, word)}
       </div>}
     </div>;
