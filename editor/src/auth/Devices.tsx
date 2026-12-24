@@ -85,7 +85,7 @@ export function Devices({ view, user, refresh, back }: Props) {
 
   return (
     <section class="access-panel">
-      <h3>{{ profile: t('auth.Devices.edit_profile'), keys: 'Passkeys', devices: t('auth.Devices.devices') }[view]}</h3>
+      <h3>{{ profile: t('auth.Devices.edit_profile'), keys: t('auth.Devices.passkeys'), devices: t('auth.Devices.devices') }[view]}</h3>
       {profile && <p>{t('auth.Devices.you_sign_in_as_your', { strong: <strong>{user.email || user.name}</strong> })}</p>}
       {view === 'keys' && editing === null && <>
         <p>{user.keys.length === 0

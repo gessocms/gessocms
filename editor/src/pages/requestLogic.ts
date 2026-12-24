@@ -43,7 +43,7 @@ const ROWS: Record<string, string> = {
   '': t('pages.requestLogic.everything'),
   title: t('pages.requestLogic.title'),
   name: t('pages.requestLogic.name'),
-  slug: 'Address',
+  slug: t('pages.requestLogic.address'),
   status: t('pages.requestLogic.status'),
   live: t('pages.requestLogic.on_the_live_site'),
   publishedAt: t('pages.requestLogic.published'),

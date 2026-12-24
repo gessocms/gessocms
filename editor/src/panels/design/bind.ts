@@ -8,7 +8,7 @@ import { t } from '../../words';
 /** A part of a block that can show a field. */
 export type Part = 'text' | 'image' | 'href' | 'alt';
 
-export const PART_NAMES: Record<Part, string> = { text: t('panels.design.bind.text'), image: t('panels.design.bind.image'), href: 'Address', alt: t('panels.design.bind.image_description') };
+export const PART_NAMES: Record<Part, string> = { text: t('panels.design.bind.text'), image: t('panels.design.bind.image'), href: t('panels.design.bind.address'), alt: t('panels.design.bind.image_description') };
 
 /** An item that the blocks at some place can read. */
 export interface Scope {

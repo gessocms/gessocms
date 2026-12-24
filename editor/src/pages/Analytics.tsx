@@ -59,7 +59,7 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
   return (
     <section class="extension-view">
       <div class="analysis-tabs">
-        {Object.entries<string>({ publishing: t('pages.Analytics.publishing'), traffic: 'Traffic & vitals', ...PANEL_LABELS }).map(([name, label]) => (
+        {Object.entries<string>({ publishing: t('pages.Analytics.publishing'), traffic: t('pages.Analytics.traffic_vitals'), ...PANEL_LABELS }).map(([name, label]) => (
           <Button
             variant={section === name ? 'primary' : undefined}
             aria-pressed={section === name}

@@ -52,7 +52,7 @@ export function Collections({ siteId }: { siteId: string }) {
   const collection = params.get('collection');
   const show = params.get('show');
   useEffect(() => {
-    if (!item && !collection) document.title = 'Collections · gesso.';
+    if (!item && !collection) document.title = t('collections.Collections.collections_gesso');
   }, [item, collection]);
   return (
     <div class="collections">

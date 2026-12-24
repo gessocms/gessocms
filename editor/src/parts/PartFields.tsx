@@ -10,7 +10,7 @@ import { ownFields, withOwn, type OwnField } from './own';
 import './parts.css';
 import { t } from '../words';
 
-const LABELS = { text: t('parts.PartFields.words'), href: 'Link', src: 'Picture', alt: t('parts.PartFields.describe_the_picture') };
+const LABELS = { text: t('parts.PartFields.words'), href: t('parts.PartFields.link'), src: t('parts.PartFields.picture'), alt: t('parts.PartFields.describe_the_picture') };
 const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** What a page says itself in a shared part, and the way out of it. */

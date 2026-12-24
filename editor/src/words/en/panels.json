@@ -261,6 +261,7 @@
   "design.Plug.shows_change": "{name} shows {label}. Change",
   "design.bind.4_mar_2027": "4 Mar 2027",
   "design.bind.4_march_2027": "4 March 2027",
+  "design.bind.address": "Address",
   "design.bind.address_of_its_page": "Address of its page",
   "design.bind.date_changed": "Date changed",
   "design.bind.date_published": "Date published",

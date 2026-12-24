@@ -41,7 +41,7 @@ function reads(text) {
   if (/^(https?:|\/|\.\/|#|data:|\.[a-z]|--|@|\[|<)/.test(bare) || /[{};=]|=>|::|^var\(|^calc\(|px\b.*[;)]|\b(rgba?|minmax|repeat|translate)\(/.test(bare)) return false;
   if (/^[A-Z][a-z]+(?:[A-Z][a-z]*)+$/.test(bare)) return false; // ArrowDown
   if (/^[A-Z][\p{Ll}’']+\S*$/u.test(bare)) return true;
-  return /\p{L}[\p{L}’']*[,.:;!?]?\s+[\p{L}\d“"(‘’{]/u.test(bare);
+  return /\p{L}[\p{L}’']*[,.:;!?]?\s+([·&–—]\s+)?[\p{L}\d“"(‘’{]/u.test(bare);
 }
 
 const child = (node) => Object.entries(node).filter(([key, value]) => key !== 'type' && value && typeof value === 'object');
@@ -143,6 +143,7 @@ export function texts(file, code) {
     if (name === 'Error' && /^\p{Ll}/u.test(text)) return false; // For whoever reads the code.
     if (place === 'child') return context.direct || reads(text);
     if (/^(name|value|step)$/.test(name) && place !== 'call' && /^\p{Lu}\S* \S|^(\S+ ){2}/u.test(text)) return reads(text);
+    if (place === 'prop' && /^(url|href|src|style|slug|path|tab|content|keys)$/.test(name) && /^\p{Lu}\p{Ll}+( |$)/u.test(text)) return reads(text); // What a table calls them.
     if (place !== 'call' && NEVER.test(name) && !(name === 'name' && (place === 'prop' || /^[A-Z]/.test(context.element ?? '')))) return false;
     if (place === 'call' && LOOKUP.test(name)) return false;
     if (place === 'attr' && /^aria-(label|description|valuetext)$|^(title|placeholder|alt|label|help)$/.test(name)) return true;
