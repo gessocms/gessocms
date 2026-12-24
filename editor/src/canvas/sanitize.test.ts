@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { NODE_KINDS } from './kinds';
 import { sanitizeInline } from './sanitize';
 
 describe('sanitizeInline', () => {
@@ -27,21 +26,5 @@ describe('sanitizeInline', () => {
     expect(sanitizeInline('<a href="javascript:alert(1)">x</a>')).toBe('<a>x</a>');
     expect(sanitizeInline('<div>para</div>')).toBe('para');
     expect(sanitizeInline('a < b & c')).toBe('a &lt; b &amp; c');
-  });
-});
-
-describe('NODE_KINDS', () => {
-  it('lists the alpha kinds', () => {
-    expect([...NODE_KINDS]).toEqual([
-      'section',
-      'container',
-      'heading',
-      'text',
-      'image',
-      'button',
-      'link',
-      'embed',
-      'collection-list',
-    ]);
   });
 });

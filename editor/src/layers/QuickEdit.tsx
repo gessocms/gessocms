@@ -3,20 +3,22 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { host } from '../panels/design/host';
 import type { Node } from '../state';
 import type { PickedImage } from '../media/api';
-import { insertOp, makeBlock, type BlockKind } from './blocks';
+import menu from 'virtual:blocks/menu';
+import { BLOCK_KINDS, blockName, blockOf, type BlockKind } from '../blocks/registry';
+import { insertOp, makeBlock } from './blocks';
 import { extraText } from './label';
 
-const choices = [
-  ['heading', 'Heading', 'H', 'Introduce a new topic'],
-  ['text', 'Paragraph', 'T', 'Write a passage of text'],
-  ['button', 'Button', '▭', 'Add a call to action'],
-  ['link', 'Link', '↗', 'Point to another page'],
-  ['image', 'Image', '▧', 'Upload or choose a photo'],
-  ['embed', 'Embed', '▣', 'YouTube, Vimeo, Maps, or Calendly'],
-  ['collection-list', 'Collection list', '☰', 'Show the items of a collection'],
-] as const;
-
-const name = (node: Node) => choices.find(([kind]) => kind === node.kind)![1];
+const SIGNS: Partial<Record<BlockKind, string>> = {
+  heading: 'H',
+  text: 'T',
+  button: '▭',
+  link: '↗',
+  image: '▧',
+  embed: '▣',
+  'collection-list': '☰',
+};
+/** What a writer adds. Boxes are for building the page. */
+const CHOICES = BLOCK_KINDS.filter((kind) => kind === 'collection-list' || !blockOf(kind)?.box);
 
 /** A block somebody can edit. A list holds those that every one of its items shows. */
 interface Entry {
@@ -27,7 +29,7 @@ interface Entry {
 export function entries(node: Node): Entry[] {
   const inside = node.children.flatMap(entries);
   if (node.kind === 'collection-list') return [{ node, inside }];
-  return choices.some(([kind]) => kind === node.kind) ? [{ node, inside: [] }, ...inside] : inside;
+  return CHOICES.some((kind) => kind === node.kind) ? [{ node, inside: [] }, ...inside] : inside;
 }
 
 const everyNode = (list: Entry[]): Node[] => list.flatMap(({ node, inside }) => [node, ...everyNode(inside)]);
@@ -119,11 +121,11 @@ export function QuickEdit({ root, selection, writer }: Props) {
   };
 
   const row = ({ node, inside }: Entry): VNode => {
-    const [, label, icon] = choices.find(([kind]) => kind === node.kind)!;
+    const label = blockName(node.kind);
     const open = node.id === selection;
     return <div key={node.id} class="quick-item" ref={open ? active : undefined} onInput={() => (added.current = null)}>
       <button class="quick-row" aria-expanded={open} onClick={() => store.select(open ? null : node.id)}>
-        <i aria-hidden="true">{icon}</i>
+        <i aria-hidden="true">{SIGNS[node.kind as BlockKind] ?? '▫'}</i>
         <span><small>{label}</small><strong>{told(node, label)}</strong></span>
       </button>
       {open && <fieldset disabled={!writer}>
@@ -160,11 +162,11 @@ export function QuickEdit({ root, selection, writer }: Props) {
     {items.map(row)}
     <dialog ref={dialog} class="insert-sheet" aria-label="Add content">
       <header><h2>Add content</h2><button aria-label="Close" onClick={() => dialog.current?.close()}>×</button></header>
-      <p>{selected ? 'Insert after “' + (extraText(selected) || name(selected)) + '”' :
+      <p>{selected ? 'Insert after “' + (extraText(selected) || blockName(selected.kind)) + '”' :
         selection && selection !== root.id ? 'Add to the selected section' : 'Add to the end of the page'}</p>
-      {choices.map(([kind, label, icon, detail]) =>
+      {CHOICES.map((kind) =>
         <button class="quick-row" key={kind} onClick={() => add(kind)}>
-          <i aria-hidden="true">{icon}</i><span><strong>{label}</strong><small>{detail}</small></span>
+          <i aria-hidden="true">{SIGNS[kind] ?? '▫'}</i><span><strong>{blockName(kind)}</strong><small>{menu[kind].about}</small></span>
         </button>)}
     </dialog>
     {picker && <picker.View onClose={() => setPicker(undefined)} onPick={image => {

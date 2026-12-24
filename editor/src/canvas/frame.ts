@@ -3,8 +3,10 @@ import embed from '../../../crates/gesso-render/src/embed.css?raw';
 import files from '../../../crates/gesso-render/src/files.css?raw';
 import pager from '../../../crates/gesso-render/src/pager.css?raw';
 import rich from '../../../crates/gesso-render/src/richtext.css?raw';
+import { BLOCK_KINDS } from '../blocks/registry';
 import { cssOk } from './css';
 import { embedOf } from './embed';
+import { kindLabel } from './kinds';
 import { sourceName } from './names';
 import { BLOCKS, richNodes, RULES } from './rich';
 import { bootCanvas } from './runtime';
@@ -64,8 +66,10 @@ export const published = (css: string) =>
 /** Exact bytes of the canvas `<style>` element. The editor build hashes this for CSP. */
 export const FRAME_STYLE = base.trim() + embed.trim() + published(rich) + published(files) + published(pager) + CHROME;
 
+const NAMES = Object.fromEntries(BLOCK_KINDS.map((kind) => [kind, kindLabel(kind)]));
+
 /** Exact bytes of the canvas `<script>` element. The editor build hashes this for CSP. */
-export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS, sourceName].join(',') + ')';
+export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS, sourceName, JSON.stringify(NAMES)].join(',') + ')';
 
 /** Static document. User content is never interpolated here; the tree arrives later as JSON. */
 export const FRAME_HTML =

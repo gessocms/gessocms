@@ -108,15 +108,16 @@ type Len = number | string;
 /** How a bound date or number is written. */
 export type Format = 'date:iso' | 'date:long' | 'date:medium' | 'number:0' | 'number:2';
 
+/** Every block of the registry, with its properties. `blocks/registry.test.ts` compares the two. */
 export type Node =
   | NodeBase<'page', {}>
-  | NodeBase<'section', { padding?: Len; anchor?: string }>
-  | NodeBase<'container', { padding?: Len; gap?: Len; anchor?: string }>
-  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean; format?: Format }>
-  | NodeBase<'text', { text: string; rich?: boolean; format?: Format }>
+  | NodeBase<'section', { padding?: Len; anchor?: string; repeats?: string }>
+  | NodeBase<'container', { padding?: Len; gap?: Len; anchor?: string; repeats?: string }>
+  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean; format?: Format; look?: string }>
+  | NodeBase<'text', { text: string; rich?: boolean; format?: Format; look?: string }>
   | NodeBase<'image', { src?: string; alt?: string }>
-  | NodeBase<'button', { label: string; href?: string; format?: Format }>
-  | NodeBase<'link', { href?: string; text?: string; format?: Format }>
+  | NodeBase<'button', { label: string; href?: string; format?: Format; look?: string }>
+  | NodeBase<'link', { href?: string; text?: string; format?: Format; look?: string }>
   | NodeBase<'embed', { href?: string; text?: string }>
   | NodeBase<'collection-list', {}>;
 

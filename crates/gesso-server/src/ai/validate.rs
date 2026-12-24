@@ -5,64 +5,12 @@
 //! the patch is stored. `apply_to_page` then checks ids, ranges, and size caps.
 //! A failure here writes nothing.
 
+use gesso_core::blocks;
 use gesso_core::changes::{apply_mut, apply_to_editor_page, Node, Op, Patch, MAX_OPS};
 use gesso_core::content::{new_id, validate_id, Binding, Page, Schema};
-use gesso_core::css::split_breakpoint;
+use gesso_core::css::{normalize_style_key, style_prop, Key};
 use serde_json::Value;
 use std::collections::HashMap;
-
-const KINDS: &[&str] = &[
-    "section",
-    "container",
-    "heading",
-    "text",
-    "image",
-    "button",
-    "link",
-    "embed",
-    "collection-list",
-];
-
-const STYLES: &[&str] = &[
-    "align-items",
-    "background-color",
-    "border-color",
-    "border-radius",
-    "border-style",
-    "border-width",
-    "box-shadow",
-    "color",
-    "column-gap",
-    "display",
-    "flex-direction",
-    "flex-wrap",
-    "font-family",
-    "font-size",
-    "font-weight",
-    "gap",
-    "height",
-    "justify-content",
-    "letter-spacing",
-    "line-height",
-    "margin",
-    "margin-bottom",
-    "margin-left",
-    "margin-right",
-    "margin-top",
-    "max-height",
-    "max-width",
-    "min-height",
-    "min-width",
-    "opacity",
-    "padding",
-    "padding-bottom",
-    "padding-left",
-    "padding-right",
-    "padding-top",
-    "row-gap",
-    "text-align",
-    "width",
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProposalError {
@@ -264,7 +212,8 @@ fn check_node(value: &Value) -> Result<(), ProposalError> {
 }
 
 fn style_ok(key: &str) -> bool {
-    STYLES.contains(&split_breakpoint(key).1)
+    let known = normalize_style_key(key).is_some_and(|known| known == key);
+    known && style_prop(Key::split(key).prop).is_some_and(|prop| prop.agent)
 }
 
 /// A binding must name a collection of this site and fields it has: a wrong
@@ -306,7 +255,7 @@ fn check_ops(
             }
             Op::Unset { id, prop } => {
                 let kind = find(tree, id).ok_or(ProposalError::Rejected)?.kind.clone();
-                if !prop_names(&kind).is_some_and(|names| names.contains(&prop.as_str())) {
+                if agent_prop(&kind, prop).is_none() {
                     return Err(ProposalError::Rejected);
                 }
             }
@@ -332,7 +281,7 @@ fn check_inserted(
     schema: &Schema,
     template: Option<&str>,
 ) -> Result<(), ProposalError> {
-    if !KINDS.contains(&node.kind.as_str()) {
+    if !blocks::block(&node.kind).is_some_and(|block| block.agent) {
         return Err(ProposalError::Unsafe);
     }
     for (prop, value) in &node.props {
@@ -349,48 +298,12 @@ fn check_inserted(
 }
 
 fn require_prop(kind: &str, prop: &str, value: &Value) -> Result<(), ProposalError> {
-    let Some(names) = prop_names(kind) else {
-        return Err(ProposalError::Rejected);
-    };
-    if !names.contains(&prop) || !value_ok(prop, value) {
-        return Err(ProposalError::Rejected);
-    }
-    Ok(())
+    let accepted = agent_prop(kind, prop).is_some_and(|prop| prop.accepts(value));
+    accepted.then_some(()).ok_or(ProposalError::Rejected)
 }
 
-fn prop_names(kind: &str) -> Option<&'static [&'static str]> {
-    const SECTION: &[&str] = &["padding"];
-    const CONTAINER: &[&str] = &["padding", "gap"];
-    const HEADING: &[&str] = &["text", "level"];
-    const TEXT: &[&str] = &["text"];
-    const IMAGE: &[&str] = &["src", "alt"];
-    const BUTTON: &[&str] = &["label", "href"];
-    const LINK: &[&str] = &["href", "text"];
-    const LIST: &[&str] = &[];
-    const EMBED: &[&str] = &["href", "text"];
-    Some(match kind {
-        "section" => SECTION,
-        "container" => CONTAINER,
-        "heading" => HEADING,
-        "text" => TEXT,
-        "image" => IMAGE,
-        "button" => BUTTON,
-        "link" => LINK,
-        "embed" => EMBED,
-        "collection-list" => LIST,
-        _ => return None,
-    })
-}
-
-fn value_ok(prop: &str, value: &Value) -> bool {
-    match prop {
-        "text" | "label" | "alt" | "href" | "src" => value.is_string(),
-        "level" => matches!(value.as_u64(), Some(1..=6)),
-        "padding" | "gap" => {
-            value.is_string() || value.as_u64().is_some() || value.as_i64().is_some()
-        }
-        _ => false,
-    }
+fn agent_prop(kind: &str, prop: &str) -> Option<&'static blocks::Prop> {
+    blocks::prop(kind, prop).filter(|prop| prop.agent)
 }
 
 fn scan_strings(value: &Value) -> Result<(), ProposalError> {

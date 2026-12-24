@@ -1,33 +1,10 @@
+import { blockOf, type BlockKind } from '../blocks/registry';
 import type { Node, NodeId, Op } from '../state/types';
 
 const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-export type BlockKind = Exclude<Node['kind'], 'page'>;
-
-export const BLOCK_KINDS: readonly { kind: BlockKind; label: string }[] = [
-  { kind: 'heading', label: 'Heading' },
-  { kind: 'text', label: 'Paragraph' },
-  { kind: 'button', label: 'Button' },
-  { kind: 'link', label: 'Link' },
-  { kind: 'image', label: 'Image' },
-  { kind: 'embed', label: 'Embed' },
-  { kind: 'section', label: 'Section' },
-  { kind: 'container', label: 'Container' },
-  { kind: 'collection-list', label: 'Collection list' },
-];
-
-const BUTTON = {
-  display: 'inline-block',
-  'align-self': 'flex-start',
-  padding: '12px 20px',
-  'background-color': 'var(--site-accent)',
-  color: 'var(--site-on-accent)',
-  'border-radius': '8px',
-  'text-decoration': 'none',
-};
 /** Browsers keep headings and paragraphs apart, and a section has its padding. These would touch. */
 const TIGHT: readonly string[] = ['button', 'link', 'image', 'embed', 'container', 'collection-list'];
-const COLUMN = { display: 'flex', 'flex-direction': 'column' } as const;
 
 /** 26-character Crockford id, same alphabet as server ULIDs. */
 export function newNodeId(): string {
@@ -40,30 +17,8 @@ export function newNodeId(): string {
 
 /** A new block carries the look it starts with, so the canvas and the published page agree on it. */
 export function makeBlock(kind: BlockKind, id = newNodeId()): Node {
-  switch (kind) {
-    case 'heading':
-      return { id, kind: 'heading', props: { text: 'Heading', level: 2 }, children: [] };
-    case 'text':
-      return { id, kind: 'text', props: { text: 'Paragraph' }, children: [] };
-    case 'button':
-      return { id, kind: 'button', props: { label: 'Button', href: '/' }, style: { ...BUTTON }, children: [] };
-    case 'link':
-      return { id, kind: 'link', props: { text: 'Link', href: '/' }, children: [] };
-    case 'image':
-      return { id, kind: 'image', props: { alt: '' }, children: [] };
-    case 'embed':
-      return { id, kind: 'embed', props: {}, children: [] };
-    case 'section':
-      return { id, kind: 'section', props: {}, style: { padding: '64px 24px', 'mobile:padding': '40px 20px' }, children: [] };
-    case 'container':
-      return { id, kind: 'container', props: {}, style: { ...COLUMN, gap: '16px' }, children: [] };
-    case 'collection-list':
-      return { id, kind: 'collection-list', props: {}, style: { ...COLUMN, gap: '32px' }, children: [] };
-  }
-}
-
-export function isBlockKind(v: string): v is BlockKind {
-  return BLOCK_KINDS.some((k) => k.kind === v);
+  const { props = {}, style } = blockOf(kind)?.start ?? {};
+  return { id, kind, props: { ...props }, ...(style && { style: { ...style } }), children: [] } as unknown as Node;
 }
 
 const MAX_TEXT_BYTES = 32 * 1024;
@@ -122,7 +77,7 @@ function placeOp(root: Node, selection: NodeId | null, node: Node, after: boolea
   if (selected.kind === 'page') {
     return insertAtPage(root, node);
   }
-  if (!after && (selected.kind === 'section' || selected.kind === 'container' || selected.kind === 'collection-list')) {
+  if (!after && blockOf(selected.kind)?.box) {
     return { op: 'insert', parent: selection, index: selected.children.length, node };
   }
   const parent = parentOf(root, selection);

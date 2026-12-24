@@ -13,6 +13,7 @@ use axum::{
     routing::{get, post},
     Extension, Json, Router,
 };
+use gesso_core::blocks;
 use gesso_core::changes::{apply_mut, looks_like_href, Node, Op};
 use gesso_core::roles::Permission;
 use gesso_db::{approvals, DbError};
@@ -263,18 +264,7 @@ fn color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 fn valid_node(n: &Node) -> bool {
-    matches!(
-        n.kind.as_str(),
-        "section"
-            | "container"
-            | "heading"
-            | "text"
-            | "button"
-            | "link"
-            | "image"
-            | "collection-list"
-            | "embed"
-    ) && n.children.iter().all(valid_node)
+    blocks::block(&n.kind).is_some() && n.children.iter().all(valid_node)
 }
 impl Appearance {
     fn valid(&self) -> bool {

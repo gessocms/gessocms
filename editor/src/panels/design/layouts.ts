@@ -1,3 +1,4 @@
+import type { BlockKind } from '../../blocks/registry';
 import { makeBlock } from '../../layers/blocks';
 import type { Node, Op, StyleKey } from '../../state';
 import { bindPart, sourcesFor, type Part, type Scope, type Source } from './bind';
@@ -49,7 +50,7 @@ function pick(scope: Scope) {
 }
 
 function block(kind: Node['kind'], style: Style, children: Node[] = [], props?: object): Node {
-  const made = makeBlock(kind as Exclude<Node['kind'], 'page'>);
+  const made = makeBlock(kind as BlockKind);
   return { ...made, props: props ?? made.props, style, children } as Node;
 }
 

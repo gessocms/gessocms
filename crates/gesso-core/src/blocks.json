@@ -1,0 +1,129 @@
+{
+  "heading": {
+    "name": "Heading",
+    "about": "A title for the page or for a part of it.",
+    "search": "title headline h1 h2",
+    "plain": true,
+    "text": "text",
+    "looks": "text",
+    "props": {
+      "text": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
+      "level": { "type": "level", "name": "Level", "agent": true, "required": true, "default": 1 },
+      "rich": { "type": "flag" },
+      "format": { "type": "format", "name": "Written as" },
+      "look": { "type": "look", "name": "Text style" }
+    },
+    "start": { "props": { "text": "Heading", "level": 2 } }
+  },
+  "text": {
+    "name": "Text",
+    "about": "One or more paragraphs.",
+    "search": "paragraph words write",
+    "plain": true,
+    "text": "text",
+    "looks": "text",
+    "props": {
+      "text": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
+      "rich": { "type": "flag" },
+      "format": { "type": "format", "name": "Written as" },
+      "look": { "type": "look", "name": "Text style" }
+    },
+    "start": { "props": { "text": "Paragraph" } }
+  },
+  "button": {
+    "name": "Button",
+    "about": "A link that stands out, for the one thing visitors should do next.",
+    "search": "call to action cta",
+    "plain": true,
+    "text": "label",
+    "looks": "button",
+    "states": true,
+    "props": {
+      "label": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
+      "href": { "type": "url", "name": "Leads to", "content": true, "agent": true },
+      "format": { "type": "format", "name": "Written as" },
+      "look": { "type": "look", "name": "Button style" }
+    },
+    "start": {
+      "props": { "label": "Button", "href": "/" },
+      "style": {
+        "display": "inline-block",
+        "align-self": "flex-start",
+        "padding": "12px 20px",
+        "background-color": "var(--site-accent)",
+        "color": "var(--site-on-accent)",
+        "border-radius": "8px",
+        "text-decoration": "none"
+      }
+    }
+  },
+  "link": {
+    "name": "Link",
+    "about": "Words that lead to another page.",
+    "search": "address url",
+    "text": "text",
+    "looks": "text",
+    "states": true,
+    "props": {
+      "text": { "type": "text", "name": "Words", "content": true, "agent": true, "default": "" },
+      "href": { "type": "url", "name": "Leads to", "content": true, "agent": true },
+      "format": { "type": "format", "name": "Written as" },
+      "look": { "type": "look", "name": "Text style" }
+    },
+    "start": { "props": { "text": "Link", "href": "/" } }
+  },
+  "image": {
+    "name": "Picture",
+    "about": "A photo or drawing from your library.",
+    "search": "image photo",
+    "plain": true,
+    "props": {
+      "src": { "type": "picture", "name": "Picture", "content": true, "agent": true },
+      "alt": { "type": "text", "name": "What it shows", "content": true, "agent": true }
+    },
+    "start": { "props": { "alt": "" } }
+  },
+  "embed": {
+    "name": "Map or video",
+    "about": "Something from YouTube, Vimeo, Google Maps or Calendly.",
+    "search": "embed youtube vimeo google maps calendly calendar",
+    "text": "text",
+    "props": {
+      "href": { "type": "url", "name": "Address", "content": true, "agent": true },
+      "text": { "type": "text", "name": "Words", "content": true, "agent": true }
+    }
+  },
+  "section": {
+    "name": "Section",
+    "about": "A part of the page, as wide as the window.",
+    "search": "band row part",
+    "box": true,
+    "props": {
+      "padding": { "type": "length", "name": "Space inside", "agent": true, "max": 256 },
+      "anchor": { "type": "anchor", "name": "Name for links to this place" },
+      "repeats": { "type": "word", "name": "What its entries are called" }
+    },
+    "start": { "style": { "padding": "64px 24px", "mobile:padding": "40px 20px" } }
+  },
+  "container": {
+    "name": "Box",
+    "about": "Holds other blocks, side by side or below each other.",
+    "search": "container group columns row card",
+    "box": true,
+    "props": {
+      "padding": { "type": "length", "name": "Space inside", "agent": true, "max": 256 },
+      "gap": { "type": "length", "name": "Space between", "agent": true, "max": 128 },
+      "anchor": { "type": "anchor", "name": "Name for links to this place" },
+      "repeats": { "type": "word", "name": "What its entries are called" }
+    },
+    "start": { "style": { "display": "flex", "flex-direction": "column", "gap": "16px" } }
+  },
+  "collection-list": {
+    "name": "List of posts",
+    "about": "Shows posts by themselves, for example the newest three.",
+    "search": "collection list items blog news",
+    "box": true,
+    "props": {},
+    "start": { "style": { "display": "flex", "flex-direction": "column", "gap": "32px" } }
+  }
+}

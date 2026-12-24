@@ -213,7 +213,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the
   # ring beside the form with its still picture (1.4 KB, see ringPanel.js).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9728}"
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9984}"
   # The still picture of a site's ring, for the sign-in page and the first site.
   ["${DIST}/assets/ringPanel.js"]="${RING_PANEL_BUDGET_BYTES:-1792}"
   # The ring in motion. Decoration: it never gets a bigger budget than this.

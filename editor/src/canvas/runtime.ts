@@ -17,6 +17,8 @@ export function bootCanvas(
   rules: typeof import('./rich').RULES,
   blocks: RegExp,
   sourceName: (raw: string) => string,
+  /** What people call each kind of block. */
+  names: Record<string, string>,
 ): void {
   const byId = (id: string) => document.getElementById(id);
   const pageEl = byId('page');
@@ -342,7 +344,7 @@ export function bootCanvas(
     const free = textual && !main && !to && !v.children.length && !place.region && !v.attrs['data-copy'];
     if (free) v.attrs['data-text'] = kind === 'text' && rich ? 'rich' : '';
     if (main && !place.region) v.attrs['data-bound'] = '';
-    if (!v.children.length && !v.text && !words) v.hollow = 'Empty ' + kind.replace('-', ' ');
+    if (!v.children.length && !v.text && !words) v.hollow = 'Empty ' + (names[kind] ?? kind);
     const day = str(shown?.datetime);
     if (v.text && (day || to || v.children.length)) {
       let run = day
@@ -505,7 +507,7 @@ export function bootCanvas(
   }
 
   function findKind(n: CanvasNode, id: string): string | null {
-    if (n.id === id) return n.kind === 'collection-list' ? 'collection list' : n.kind;
+    if (n.id === id) return names[n.kind] ?? n.kind;
     for (const c of n.children) {
       const k = findKind(c, id);
       if (k) return k;

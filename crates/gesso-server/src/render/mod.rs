@@ -29,6 +29,7 @@ mod items;
 pub(crate) mod layout;
 
 use gesso_core::content::Binding;
+use gesso_core::css::{normalize_prop, style_prop};
 use gesso_db::published::PublishedPage;
 use gesso_render::{FileAsset, ImageAsset, RenderNode, RenderNodeKind, RenderPage, Seo, Style};
 use items::rich_images;
@@ -86,38 +87,6 @@ const ATTR_KEYS: &[&str] = &[
     "rich",
     "src",
     "text",
-];
-
-/// CSS properties whose bare numbers mean pixels.
-const PX_PROPS: &[&str] = &[
-    "border-radius",
-    "border-width",
-    "bottom",
-    "column-gap",
-    "flex-basis",
-    "font-size",
-    "gap",
-    "height",
-    "left",
-    "letter-spacing",
-    "margin",
-    "margin-bottom",
-    "margin-left",
-    "margin-right",
-    "margin-top",
-    "max-height",
-    "max-width",
-    "min-height",
-    "min-width",
-    "padding",
-    "padding-bottom",
-    "padding-left",
-    "padding-right",
-    "padding-top",
-    "right",
-    "row-gap",
-    "top",
-    "width",
 ];
 
 /// JSON tree the renderer and public API should see: stored extras (`href`,
@@ -392,24 +361,12 @@ pub(crate) fn css_value(prop: &str, value: &Value) -> Option<String> {
             } else {
                 format!("{f}")
             };
-            let px = PX_PROPS.contains(&prop) || PX_PROPS.contains(&kebab(prop).as_str());
+            let px =
+                normalize_prop(prop).is_some_and(|prop| style_prop(&prop).is_some_and(|p| p.px));
             Some(if px && f != 0.0 { num + "px" } else { num })
         }
         _ => None,
     }
-}
-
-fn kebab(prop: &str) -> String {
-    let mut out = String::with_capacity(prop.len() + 4);
-    for c in prop.chars() {
-        if c.is_ascii_uppercase() {
-            out.push('-');
-            out.push(c.to_ascii_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 fn seo(map: &Map<String, Value>) -> Seo {

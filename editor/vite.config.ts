@@ -1,5 +1,6 @@
 import preact from '@preact/preset-vite';
 import { defineConfig, type Plugin } from 'vite';
+import { blockRegistry } from './plugins/blocks.ts';
 
 type Hash = { update(data: string): { digest(encoding: 'base64'): string } };
 
@@ -196,7 +197,7 @@ function canvasDocument(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [preact(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
+  plugins: [preact(), blockRegistry(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {
@@ -223,5 +224,5 @@ export default defineConfig({
     },
   },
   // The allowlist and the published look of rich text belong to the renderer.
-  server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4848' }, fs: { allow: ['.', '../crates/gesso-render/src'] } },
+  server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4848' }, fs: { allow: ['.', '../crates/gesso-core/src', '../crates/gesso-render/src'] } },
 });

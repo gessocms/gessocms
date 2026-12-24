@@ -1,4 +1,4 @@
-import { isContainerKind, isNodeKind } from '../canvas/kinds';
+import { isContainerKind, isNodeKind, kindLabel } from '../canvas/kinds';
 import type { Node, NodeId, Op } from '../state';
 
 export type DropWhere = 'before' | 'after' | 'inside';
@@ -49,7 +49,7 @@ export function siblingMoveOp(root: Node, id: NodeId, dir: 'up' | 'down'): Op | 
 }
 
 export function dropAnnounce(where: DropWhere, kind: string): string {
-  const label = kind === 'collection-list' ? 'collection list' : kind || 'block';
+  const label = kind ? kindLabel(kind) : 'block';
   if (where === 'inside') return 'Drop inside ' + label;
   if (where === 'before') return 'Drop before ' + label;
   return 'Drop after ' + label;

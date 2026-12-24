@@ -173,9 +173,7 @@ impl Node {
                 return Err(ValidationError::TooLong("style"));
             }
             let ok = match value {
-                Value::String(s) => {
-                    s.len() <= MAX_STYLE_VALUE_LEN && crate::css::sanitize_style(key, s).is_some()
-                }
+                Value::String(s) => s.len() <= MAX_STYLE_VALUE_LEN && crate::css::may_store(key, s),
                 Value::Number(_) | Value::Bool(_) => true,
                 _ => false,
             };

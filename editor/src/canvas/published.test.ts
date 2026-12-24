@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import cases from '../../../crates/gesso-render/tests/canvas_cases.json';
+import styles from '../../../crates/gesso-core/src/styles.json';
 import cssSource from '../../../crates/gesso-core/src/css.rs?raw';
 import { cssOk } from './css';
 import { embedOf } from './embed';
@@ -23,12 +24,13 @@ describe('the canvas follows gesso-render', () => {
   });
 
   it('accepts every style property that publishes, at every width', () => {
-    const list = /CSS_PROPS: &\[&str\] = &\[([^\]]+)\]/.exec(cssSource)?.[1].match(/[a-z-]+/g) ?? [];
-    expect(list.length).toBeGreaterThan(70);
-    for (const prop of list) {
-      for (const at of ['', 'tablet:', 'mobile:']) expect(cssOk(at + prop, '0'), at + prop).toBe(true);
+    for (const [prop, about] of Object.entries(styles)) {
+      for (const at of ['', 'tablet:', 'mobile:']) {
+        expect(cssOk(at + prop, '0'), at + prop).toBe(true);
+        for (const state of ['hover:', 'focus:']) expect(cssOk(at + state + prop, '0'), at + state + prop).toBe('states' in about);
+      }
     }
-    for (const key of ['content', 'behavior', 'desktop:color', 'tablet:mobile:color', 'mobile:', '-color']) {
+    for (const key of ['content', 'behavior', 'desktop:color', 'tablet:mobile:color', 'mobile:', '-color', 'dark:color', 'hover:mobile:color']) {
       expect(cssOk(key, '0'), key).toBe(false);
     }
   });

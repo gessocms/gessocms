@@ -541,7 +541,7 @@ export function designItems(browser: Browser, bin: string) {
     await canvas.locator('body').press('ControlOrMeta+z');
     await title.getByText('Alpha', { exact: true }).waitFor();
 
-    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Collection list' });
+    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'List of posts' });
     await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
     const names = canvas.getByRole('heading', { level: 3 });
     await names.nth(1).waitFor();
@@ -570,7 +570,7 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     const canvas = editor.frameLocator('iframe[title="Page canvas"]');
     await canvas.getByRole('heading', { name: 'Written slowly.' }).waitFor();
     const add = (label: string) => editor.locator('select[aria-label="Add block"]').selectOption({ label });
-    await add('Collection list');
+    await add('List of posts');
     await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
     // It starts with a layout made from the fields.
     await canvas.getByRole('heading', { name: 'Alpha' }).waitFor();
@@ -620,7 +620,7 @@ export function writeOnPage(browser: Browser, bin: string) {
     await editor.goto(`${base}/editor/?page=${home.id}#design`);
     const canvas = editor.frameLocator('iframe[title="Page canvas"]');
     await canvas.locator('[data-node-id]').first().waitFor();
-    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Paragraph' });
+    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Text' });
     await editor.locator('textarea[aria-label="Text"]').fill('Fish & chips');
     await editor.getByRole('button', { name: 'Add formatting' }).click();
     await editor.getByRole('textbox', { name: 'Text', exact: true }).waitFor();

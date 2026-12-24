@@ -3,7 +3,8 @@ import { can } from '../state/role';
 import { useBuildMode } from '../pages/mode';
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
-import { BLOCK_KINDS, newNodeId, insertOp, isBlockKind, makeBlock, removeOp } from './blocks';
+import { BLOCK_KINDS, blockName, isBlockKind } from '../blocks/registry';
+import { newNodeId, insertOp, makeBlock, removeOp } from './blocks';
 
 function copyBlock(n:Node):Node {
   return {...n,id:newNodeId(),children:n.children.map(copyBlock)};
@@ -67,8 +68,8 @@ export function EditTools() {
         >
           <option value="">Block</option>
           {BLOCK_KINDS.map((k) => (
-            <option key={k.kind} value={k.kind}>
-              {k.label}
+            <option key={k} value={k}>
+              {blockName(k)}
             </option>
           ))}
           {blocks.length>0 && <optgroup label="Components">{blocks.map((c,i)=><option value={'saved-'+i}>{c.name}</option>)}</optgroup>}

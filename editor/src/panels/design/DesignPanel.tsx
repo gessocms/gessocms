@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { kindLabel } from '../../canvas/kinds';
 import type { StyleName } from '../../state';
 import { can } from '../../state/role';
 import { applyStyles } from './apply';
@@ -195,7 +196,7 @@ export function DesignPanel() {
 
   return (
     <fieldset key={id} class="d" disabled={!canEdit}>
-      <p class="d-kind">{node.kind === 'collection-list' ? 'collection list' : node.kind}</p>
+      <p class="d-kind">{kindLabel(node.kind)}</p>
       {Fields && <Fields node={node} canEdit={canEdit} />}
       <div class="d-at">
         <p>{WHERE[at]}</p>
