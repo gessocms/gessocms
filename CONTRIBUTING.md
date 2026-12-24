@@ -33,7 +33,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Performance: [docs/BENCHMARKS.md](docs/BENCHMARKS.md). Pull requests run `scripts/bench.sh --mode ci`.
+Performance: [docs/BENCHMARKS.md](docs/BENCHMARKS.md). Pull requests run `scripts/bench.sh --mode ci` and `scripts/footprint.py`.
 
 ## AI agents
 
