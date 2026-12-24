@@ -37,6 +37,7 @@ pub mod render;
 mod reviews;
 mod secretbox;
 mod seo;
+mod share;
 pub mod site;
 pub mod startup;
 mod subject;

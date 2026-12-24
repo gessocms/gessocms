@@ -51,6 +51,8 @@ struct Thread {
     status: String,
     created_at: String,
     resolved_at: Option<String>,
+    /// A guest began it through a link that still exists, and reads the answers.
+    shared: bool,
     #[sqlx(skip)]
     messages: Vec<Message>,
 }
@@ -63,6 +65,8 @@ struct Message {
     thread_id: String,
     author_id: Option<String>,
     author_name: Option<String>,
+    /// Wrote through a preview link, under a name nobody has checked.
+    guest: bool,
     body: String,
     created_at: String,
 }
@@ -80,6 +84,7 @@ async fn load_threads(
     let mut threads: Vec<Thread> = sqlx::query_as(
         "SELECT id, iif(target_kind = 'page', target_id, NULL) AS page_id,
           iif(target_kind = 'item', target_id, NULL) AS item_id, node_id, created_at, resolved_at,
+          link_id IS NOT NULL AS shared,
           CASE WHEN resolved_at IS NULL THEN 'open' ELSE 'resolved' END AS status
          FROM comment_threads WHERE target_id = ? AND target_kind = ? AND (? IS NULL OR id = ?)
          ORDER BY created_at, id",
@@ -92,7 +97,9 @@ async fn load_threads(
     .await
     .map_err(DbError::from)?;
     let messages: Vec<Message> = sqlx::query_as(
-        "SELECT m.id, m.thread_id, m.author_id, coalesce(u.display_name, u.name) AS author_name, m.body, m.created_at
+        "SELECT m.id, m.thread_id, m.author_id,
+          coalesce(m.guest_name, u.display_name, u.name) AS author_name,
+          m.guest_name IS NOT NULL AS guest, m.body, m.created_at
          FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
          LEFT JOIN users u ON u.id = m.author_id
          WHERE t.target_id = ? AND t.target_kind = ? AND (? IS NULL OR t.id = ?)
@@ -234,6 +241,36 @@ async fn announce(
     if kind != Kind::Resolved && kind != Kind::Reopened {
         tell(conn, "comment.created", about, thread, author, Some(body)).await?;
     }
+    Ok(())
+}
+
+/// Tell the team what a guest wrote through a preview link. Names in it are not
+/// looked for: a guest does not know who there is.
+pub(crate) async fn guest_wrote(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    about: &Facts,
+    thread: &str,
+    (name, body): (&str, &str),
+    is_reply: bool,
+) -> Res<()> {
+    let notice = Notice {
+        kind: if is_reply { Kind::Reply } else { Kind::Comment },
+        site: &about.site,
+        title: &about.title,
+        about: About::Draft {
+            target: &about.target,
+            thread: Some(thread),
+        },
+        actor: None,
+        detail: name,
+        quote: body,
+    };
+    notify::send(conn, state, &notice, To::Holding(Permission::Comment, &[])).await?;
+    let data = json!({ "threadId": thread, "by": name, "guest": true, "body": body });
+    let data = about.data_with(data);
+    let name = "comment.created";
+    crate::webhooks::queue_in(conn, &Event::Named { name, data }).await?;
     Ok(())
 }
 
@@ -460,6 +497,7 @@ struct InboxComment {
     node_id: Option<String>,
     body: String,
     author_name: Option<String>,
+    guest: bool,
     created_at: String,
 }
 
@@ -504,7 +542,8 @@ async fn inbox(
     let comments = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH targets AS ({TARGETS})
          SELECT t.id, {NAMED}, t.node_id, t.created_at,
-          m.body, coalesce(u.display_name, u.name) AS author_name
+          m.body, coalesce(m.guest_name, u.display_name, u.name) AS author_name,
+          m.guest_name IS NOT NULL AS guest
          FROM comment_threads t JOIN targets p ON p.id = t.target_id
          JOIN comment_messages m ON m.sequence = (
              SELECT sequence FROM comment_messages WHERE thread_id = t.id ORDER BY sequence LIMIT 1
@@ -559,6 +598,8 @@ struct Notification {
     review_id: Option<String>,
     detail: String,
     actor_name: Option<String>,
+    /// The name is one that a guest gave.
+    guest: bool,
     created_at: String,
     read_at: Option<String>,
 }
@@ -587,12 +628,16 @@ async fn notifications(
          SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id,
           iif(p.kind = 'page', p.id, NULL) AS page_id, iif(p.kind = 'item', p.id, NULL) AS item_id,
           p.collection_id, coalesce(p.title, r.title) AS page_title,
-          n.thread_id, n.review_id, n.detail,
-          coalesce(u.display_name, u.name) AS actor_name, n.created_at, n.read_at
+          n.thread_id, n.review_id, iif(g.name IS NULL, n.detail, '') AS detail,
+          coalesce(u.display_name, u.name, g.name) AS actor_name, g.name IS NOT NULL AS guest,
+          n.created_at, n.read_at
          FROM editorial_notifications n LEFT JOIN targets p ON p.id = n.target_id
          LEFT JOIN review_requests r ON r.id = n.review_id
          LEFT JOIN users u ON u.id = n.actor_id
-         WHERE n.recipient_id = ?
+         LEFT JOIN (SELECT id, detail AS name FROM editorial_notifications
+                    WHERE recipient_id = ?1 AND actor_id IS NULL AND detail <> ''
+                      AND kind IN ('comment', 'reply')) g ON g.id = n.id
+         WHERE n.recipient_id = ?1
          ORDER BY n.created_at DESC, n.rowid DESC LIMIT 100"
     )))
     .bind(&user.0.user_id)

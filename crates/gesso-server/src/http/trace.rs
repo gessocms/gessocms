@@ -3,11 +3,23 @@
 use axum::extract::Request;
 use axum::middleware::Next;
 use axum::response::Response;
+use std::borrow::Cow;
 use std::time::Instant;
+
+/// The path without the secret of a preview link.
+fn shown(path: &str) -> Cow<'_, str> {
+    match path.strip_prefix("/_preview/") {
+        Some(rest) => {
+            let page = rest.split_once('/').map_or("", |(_, page)| page);
+            format!("/_preview/…/{page}").into()
+        }
+        None => path.into(),
+    }
+}
 
 pub async fn layer(req: Request, next: Next) -> Response {
     let method = req.method().clone();
-    let path = req.uri().path().to_owned();
+    let path = shown(req.uri().path()).into_owned();
     let start = Instant::now();
     let res = next.run(req).await;
     tracing::info!(
@@ -18,4 +30,17 @@ pub async fn layer(req: Request, next: Next) -> Response {
         "request"
     );
     res
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_log_does_not_open_a_preview() {
+        assert_eq!(
+            super::shown("/_preview/secret/about/"),
+            "/_preview/…/about/"
+        );
+        assert_eq!(super::shown("/_preview/secret"), "/_preview/…/");
+        assert_eq!(super::shown("/about/"), "/about/");
+    }
 }

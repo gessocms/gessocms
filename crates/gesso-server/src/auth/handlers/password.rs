@@ -102,6 +102,26 @@ async fn guess(
     Ok(true)
 }
 
+/// Hash the password of a preview link.
+pub(crate) async fn hash_for_link(password: String) -> Result<String, Response> {
+    let hash = derive(password, None).await;
+    let hash = hash.map_err(IntoResponse::into_response)?;
+    hash.ok_or_else(|| ApiError::internal().into_response())
+}
+
+/// Whether `typed` opens the link. Guesses of one address are limited for each
+/// link, like those at an account.
+pub(crate) async fn opens_link(
+    state: &AppState,
+    (link, ip): (&str, IpAddr),
+    typed: String,
+    stored: String,
+) -> Result<bool, Response> {
+    let bucket = (format!("link:{link}"), ip);
+    let right = guess(state, bucket, typed, Some(stored)).await;
+    right.map_err(IntoResponse::into_response)
+}
+
 fn validate_password(password: &str) -> Res<()> {
     if password.chars().count() < 15 || password.len() > 512 || password.trim().is_empty() {
         return Err(bad_request());

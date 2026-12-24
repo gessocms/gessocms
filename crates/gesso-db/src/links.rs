@@ -11,10 +11,8 @@ use sqlx::SqliteConnection;
 
 /// Links of one site that work at the same time.
 pub const MAX_LINKS: i64 = 200;
-/// Threads that guests can begin through one link.
-pub const MAX_THREADS: i64 = 200;
-/// Messages in one of them.
-pub const MAX_MESSAGES: i64 = 100;
+/// Messages that guests can leave through one link. The team hears of each.
+pub const MAX_MESSAGES: i64 = 500;
 /// How long a link that has ended stays in the list.
 const KEEP_MS: i64 = 30 * 86_400_000;
 
@@ -155,12 +153,13 @@ pub async fn create_in(conn: &mut SqliteConnection, new: NewLink<'_>) -> Result<
         .bind(now - KEEP_MS)
         .execute(&mut *conn)
         .await?;
-    let working: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM preview_links WHERE site_id = ? AND expires_at > ?")
-            .bind(new.site_id)
-            .bind(now)
-            .fetch_one(&mut *conn)
-            .await?;
+    let working: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM preview_links WHERE site_id = ? AND expires_at > ?",
+    )
+    .bind(new.site_id)
+    .bind(now)
+    .fetch_one(&mut *conn)
+    .await?;
     if working >= MAX_LINKS {
         return Err(DbError::Conflict);
     }
@@ -184,7 +183,15 @@ pub async fn create_in(conn: &mut SqliteConnection, new: NewLink<'_>) -> Result<
     .await?;
     let subject = new.target.map_or(new.site_id, |t| &t.id);
     let (actor, ip) = (Some(new.created_by), new.ip);
-    audit::record(&mut *conn, "preview_link.create", actor, Some(subject), ip, None).await?;
+    audit::record(
+        &mut *conn,
+        "preview_link.create",
+        actor,
+        Some(subject),
+        ip,
+        None,
+    )
+    .await?;
     get_in(conn, &id).await?.ok_or(DbError::NotFound)
 }
 
@@ -200,7 +207,15 @@ pub async fn delete_in(
         .execute(&mut *conn)
         .await?;
     let subject = link.target.as_ref().map_or(&link.site_id, |t| &t.id);
-    audit::record(conn, "preview_link.delete", Some(actor), Some(subject), ip, None).await
+    audit::record(
+        conn,
+        "preview_link.delete",
+        Some(actor),
+        Some(subject),
+        ip,
+        None,
+    )
+    .await
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -239,8 +254,8 @@ pub async fn talks_in(
 
 /// Store what a guest wrote, and say in which thread. `thread` is one to answer
 /// in; without it a new one begins. [`DbError::NotFound`] for a thread that this
-/// link does not show or that is resolved, [`DbError::Conflict`] when there are
-/// too many.
+/// link does not show or that is resolved, [`DbError::Conflict`] after
+/// [`MAX_MESSAGES`].
 pub async fn say_in(
     conn: &mut SqliteConnection,
     link_id: &str,
@@ -249,34 +264,35 @@ pub async fn say_in(
     name: &str,
     body: &str,
 ) -> Result<String, DbError> {
+    let written: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
+         WHERE t.link_id = ? AND m.guest_name IS NOT NULL",
+    )
+    .bind(link_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if written >= MAX_MESSAGES {
+        return Err(DbError::Conflict);
+    }
     let thread = match thread {
         Some(id) => {
-            let messages: Option<i64> = sqlx::query_scalar(
-                "SELECT (SELECT count(*) FROM comment_messages WHERE thread_id = t.id)
-                 FROM comment_threads t
-                 WHERE t.id = ? AND t.link_id = ? AND t.target_kind = ? AND t.target_id = ?
-                   AND t.resolved_at IS NULL",
+            let open: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM comment_threads
+                 WHERE id = ? AND link_id = ? AND target_kind = ? AND target_id = ?
+                   AND resolved_at IS NULL)",
             )
             .bind(id)
             .bind(link_id)
             .bind(target.kind.as_str())
             .bind(&target.id)
-            .fetch_optional(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?;
-            if messages.ok_or(DbError::NotFound)? >= MAX_MESSAGES {
-                return Err(DbError::Conflict);
+            if !open {
+                return Err(DbError::NotFound);
             }
             id.to_owned()
         }
         None => {
-            let threads: i64 =
-                sqlx::query_scalar("SELECT count(*) FROM comment_threads WHERE link_id = ?")
-                    .bind(link_id)
-                    .fetch_one(&mut *conn)
-                    .await?;
-            if threads >= MAX_THREADS {
-                return Err(DbError::Conflict);
-            }
             let id = new_id();
             sqlx::query(
                 "INSERT INTO comment_threads (id, target_kind, target_id, link_id)

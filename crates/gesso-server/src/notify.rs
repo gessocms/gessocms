@@ -141,10 +141,18 @@ pub(crate) struct Notice<'a> {
     pub about: About<'a>,
     /// Who caused it. That person is never told.
     pub actor: Option<&'a str>,
-    /// A short fact stored with the notification: a time, or a reason.
+    /// A short fact stored with the notification: a time, or a reason. For a
+    /// comment without an actor, the name a guest gave.
     pub detail: &'a str,
     /// What somebody wrote. Mailed, and never stored twice.
     pub quote: &'a str,
+}
+
+impl<'a> Notice<'a> {
+    fn guest(&self) -> Option<&'a str> {
+        let wrote = matches!(self.kind, Kind::Comment | Kind::Reply);
+        (wrote && self.actor.is_none() && !self.detail.is_empty()).then_some(self.detail)
+    }
 }
 
 pub(crate) enum To<'a> {
@@ -205,9 +213,10 @@ pub(crate) async fn send(
     if addresses.is_empty() {
         return Ok(());
     }
+    let guest = notice.guest();
     let who = match notice.actor {
         Some(actor) => name_of(conn, actor).await?,
-        None => None,
+        None => guest.map(|name| format!("{name} (guest)")),
     };
     let subject = notice
         .kind
@@ -223,7 +232,7 @@ pub(crate) async fn send(
         About::Request(id) => format!("?request={id}"),
     };
     let mut body = format!("{subject}.\n");
-    if !notice.detail.is_empty() {
+    if !notice.detail.is_empty() && guest.is_none() {
         body.push_str(&format!("\n{}\n", notice.detail));
     }
     if !notice.quote.trim().is_empty() {

@@ -148,6 +148,7 @@ pub(super) async fn look(
         only: Some(&only),
         drafts: items,
         stand_ins: false,
+        all_drafts: false,
         out: None,
     };
     let site = Site::load(pool, site, &rows, &designs, ask)

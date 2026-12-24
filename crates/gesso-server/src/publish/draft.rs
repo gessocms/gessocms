@@ -17,7 +17,7 @@ use gesso_core::content::{address, Collection, Shape, Target, TargetKind};
 use gesso_db::listing::{self, Choice};
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::targets::Doc;
-use gesso_db::{addresses, items, DbError};
+use gesso_db::{addresses, drafts, items, DbError};
 use gesso_render::{FieldValue, Resolver};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -25,6 +25,9 @@ use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod along;
+mod guests;
+
+pub(crate) use guests::shown;
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +36,17 @@ pub(super) struct Look {
     item: Option<String>,
     /// Page of the list that is spread over pages.
     page: Option<u32>,
+}
+
+/// What is around a draft, and who looks at it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Around {
+    /// The live site, with drafts in the lists that would be empty.
+    Editor,
+    /// The live site, for somebody without an account.
+    Live,
+    /// Every other draft too.
+    Drafts,
 }
 
 /// The site as it would be if one draft went live now.
@@ -84,6 +98,15 @@ fn as_row(page: &gesso_core::content::Page) -> Result<PublishedRow, DbError> {
 
 impl Draft {
     async fn load(state: &AppState, target: &Target, sample: Option<&str>) -> Res<Self> {
+        Self::within(state, target, sample, Around::Editor).await
+    }
+
+    async fn within(
+        state: &AppState,
+        target: &Target,
+        sample: Option<&str>,
+        around: Around,
+    ) -> Res<Self> {
         let pool = &state.pool;
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         let (doc, facts) = Facts::draft(&mut conn, target).await?;
@@ -109,8 +132,17 @@ impl Draft {
         let item = item.map(|(item, _)| item);
         drop(conn);
 
-        let mut rows = published::list_rows(pool, &facts.site).await?;
-        let mut templates = published::template_rows(pool, &facts.site).await?;
+        let all_drafts = around == Around::Drafts;
+        let (mut rows, mut templates) = match all_drafts {
+            true => (
+                drafts::page_rows(pool, &facts.site).await?,
+                drafts::template_rows(pool, &facts.site).await?,
+            ),
+            false => (
+                published::list_rows(pool, &facts.site).await?,
+                published::template_rows(pool, &facts.site).await?,
+            ),
+        };
         if let Doc::Page(page) = &doc {
             let row = as_row(page)?;
             match &facts.collection {
@@ -158,8 +190,9 @@ impl Draft {
                 .into_iter()
                 .collect(),
             // An item is shown with what visitors get around it.
-            stand_ins: matches!(doc, Doc::Page(_)),
-            out: None,
+            stand_ins: around == Around::Editor && matches!(doc, Doc::Page(_)),
+            all_drafts,
+            out: all_drafts.then_some(&*state.public_dir),
         };
         let site = Site::load(pool, site, &rows, &templates, ask)
             .await

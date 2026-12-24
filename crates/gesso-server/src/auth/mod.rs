@@ -25,8 +25,14 @@ pub(crate) use guard::any_user as signed_in_guard;
 pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
 pub use handlers::router;
+pub(crate) use handlers::{hash_for_link, opens_link};
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
 pub(crate) use webauthn::ct_eq;
+
+/// 256 random bits for an address that only some people know.
+pub(crate) fn new_secret() -> Result<String, getrandom::Error> {
+    session::new_token()
+}
 
 pub(crate) fn hash_secret(raw: &str) -> [u8; 32] {
     session::hash_token(raw)

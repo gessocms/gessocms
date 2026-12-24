@@ -189,6 +189,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .merge(crate::media::public_router())
         .merge(crate::forms::public_router())
         .merge(crate::metrics::public_router())
+        .merge(crate::share::public_router())
         .merge(
             crate::api_rest::router(state.public.clone())
                 .layer(middleware::from_fn(encoding::compress_public_api)),
@@ -267,6 +268,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::versions::router())
         .merge(crate::ai::router())
         .merge(crate::extensions::router())
+        .merge(crate::share::router())
         .merge(crate::webhooks::router())
         .merge(crate::deploy::router())
         .merge(crate::mail::router())

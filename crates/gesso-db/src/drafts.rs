@@ -128,3 +128,24 @@ pub async fn front(conn: &mut SqliteConnection, site_id: &str) -> Result<Option<
     .fetch_optional(conn)
     .await?)
 }
+
+/// Where the draft would be on the site, without the outer slashes. `None` for
+/// what has no page of its own and what is in the trash.
+pub async fn path_of(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<String>, DbError> {
+    let sql = match target.kind {
+        TargetKind::Page => {
+            "SELECT slug FROM pages WHERE id = ? AND page_kind = 'page' AND deleted_at IS NULL"
+        }
+        TargetKind::Item => {
+            "SELECT c.route || '/' || i.slug FROM items i JOIN collections c ON c.id = i.collection_id
+             WHERE i.id = ? AND i.deleted_at IS NULL AND c.route IS NOT NULL"
+        }
+    };
+    Ok(sqlx::query_scalar(sql)
+        .bind(&target.id)
+        .fetch_optional(conn)
+        .await?)
+}

@@ -1,0 +1,239 @@
+:root {
+  color-scheme: light dark;
+  --back: light-dark(#fff, #18181b);
+  --soft: light-dark(#f4f4f5, #27272a);
+  --line: light-dark(#e4e4e7, #3f3f46);
+  --text: light-dark(#18181b, #fafafa);
+  --quiet: light-dark(#52525b, #a1a1aa);
+  --bad: light-dark(#b91c1c, #fca5a5);
+  font: 14px/1.5 system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: var(--back);
+  color: var(--text);
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--back);
+  cursor: pointer;
+}
+button:hover {
+  background: var(--soft);
+}
+button.primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--back);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid light-dark(#2563eb, #60a5fa);
+  outline-offset: 2px;
+}
+label {
+  display: grid;
+  gap: 4px;
+  font-weight: 500;
+}
+input,
+textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid light-dark(#8a8a93, #71717a);
+  border-radius: 8px;
+  background: var(--back);
+  font-weight: 400;
+}
+textarea {
+  resize: vertical;
+}
+p {
+  margin: 0;
+}
+.hint {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.problem {
+  color: var(--bad);
+}
+
+/* The bar and the draft */
+.around {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+.around header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.around header strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--soft);
+  font-size: 12px;
+}
+.until {
+  flex: none;
+  margin-left: auto;
+  color: var(--quiet);
+  font-size: 13px;
+}
+#toggle {
+  flex: none;
+}
+#count:not(:empty) {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--soft);
+  font-size: 12px;
+}
+.around main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+iframe {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: #fff;
+  color-scheme: normal;
+}
+
+/* Comments */
+#comments {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 340px;
+  padding: 12px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+h2 {
+  margin: 0;
+  font-size: 16px;
+}
+h2:focus {
+  outline: none;
+}
+#threads {
+  display: grid;
+  gap: 12px;
+}
+.thread {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.resolved .body {
+  color: var(--quiet);
+}
+.by {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.by strong {
+  color: var(--text);
+  font-size: 13px;
+}
+.body {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.reply {
+  justify-self: start;
+}
+#write {
+  display: grid;
+  gap: 10px;
+}
+
+/* A page with one thing to say */
+.note main {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 20vh 20px 40px;
+}
+.note h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.3;
+}
+.note form {
+  display: grid;
+  gap: 12px;
+}
+.note a {
+  color: inherit;
+}
+
+@media (max-width: 720px) {
+  button,
+  input,
+  textarea {
+    min-height: 44px;
+  }
+  input,
+  textarea {
+    font-size: 16px;
+  }
+  .until {
+    display: none;
+  }
+  #toggle {
+    margin-left: auto;
+  }
+  .talking iframe {
+    display: none;
+  }
+  #comments {
+    width: 100%;
+    border-left: 0;
+  }
+}

@@ -7,6 +7,8 @@ mod devices;
 mod password;
 mod two_factor;
 
+pub(crate) use password::{hash_for_link, opens_link};
+
 use super::guard::{self, AuthUser};
 use super::session;
 use super::setup::Requester;
