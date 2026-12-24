@@ -834,27 +834,45 @@ async fn a_whole_item_does_not_replace_the_words_of_others_unnoticed() {
     let live = json!({ "status": "published" });
     owner.patch(&path, live).await.expect(200);
     let read = owner.get(&path).await.expect(200).json();
-    let by_ben = json!({ "set": { "title": "Ben was here" }, "slug": "ben" });
-    ben.patch(&path, by_ben).await.expect(200);
-
     let mut data = read["data"].clone();
     data["author"] = json!("Olga");
-    let stale = [
+
+    let title = &read["data"]["title"];
+    let (whole, moved) = (
         json!({ "data": data }),
-        json!({ "slug": read["slug"], "data": { "title": "Ben was here", "author": "Olga" } }),
-    ];
-    for body in &stale {
+        json!({ "slug": read["slug"], "data": data }),
+    );
+    for (by_ben, body, back) in [
+        (
+            json!({ "set": { "title": "Ben was here" } }),
+            &whole,
+            json!({ "set": { "title": title } }),
+        ),
+        (
+            json!({ "slug": "ben", "set": {} }),
+            &moved,
+            json!({ "slug": read["slug"], "set": {} }),
+        ),
+    ] {
+        ben.patch(&path, by_ben).await.expect(200);
+        let now = owner.get(&path).await.json();
         let refused = owner.patch(&path, body.clone()).await;
         let refused = refused.expect(409).json();
         assert_eq!(
             (&refused["error"], &refused["by"]),
             (&json!("look_first"), &json!(["ben"]))
         );
+        let after = owner.get(&path).await.json();
+        assert_eq!(
+            (&after["data"], &after["slug"]),
+            (&now["data"], &now["slug"])
+        );
+        ben.patch(&path, back).await.expect(200);
     }
-    let now = owner.get(&path).await.json();
-    assert_eq!(now["data"], json!({ "title": "Ben was here" }));
     // Whoever was told may, and he may drop his own.
-    let mut told = stale[0].clone();
+    let by_ben = json!({ "set": { "title": "Ben was here" } });
+    ben.patch(&path, by_ben).await.expect(200);
+    let mut told = whole;
     let checks = owner.get(&format!("{path}/checks")).await.json();
     told["seen"] = checks["seen"].clone();
     owner.patch(&path, told).await.expect(200);
