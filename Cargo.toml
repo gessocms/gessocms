@@ -49,6 +49,9 @@ brotli = "9"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 getrandom = "0.4"
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
+# In the tree through regex and sqlx already. The search in all texts.
+memchr = "2"
+unicode-normalization = "0.1"
 p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 sha1 = "0.11"
 sha2 = "0.11"
