@@ -180,9 +180,9 @@
       "text": { "type": "text", "name": "Words", "content": true, "agent": true }
     },
     "choices": [
-      { "id": "map", "name": "Map", "about": "A place on Google Maps.", "search": "google maps location address directions where" },
+      { "id": "map", "name": "Map", "about": "A place on Google Maps.", "search": "google maps location address directions where", "start": { "style": { "background-color": "var(--site-surface)" } } },
       { "id": "film", "name": "YouTube or Vimeo", "about": "A film that plays from there.", "search": "video film embed" },
-      { "id": "booking", "name": "Booking calendar", "about": "Your Calendly page, where visitors choose a time.", "search": "calendly appointment calendar" }
+      { "id": "booking", "name": "Booking calendar", "about": "Your Calendly page, where visitors choose a time.", "search": "calendly appointment calendar", "start": { "style": { "background-color": "var(--site-surface)" } } }
     ]
   },
   "divider": {

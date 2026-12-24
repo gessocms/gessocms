@@ -2,7 +2,7 @@
 import { SETTINGS_TABS, SITE_TABS, tabLabel, tabUrl } from '../pages/settingsTabs';
 import type { Permission } from '../state/role';
 import { newItemId } from './ids';
-import { collectionUrl, lower, singular, type Collection } from './model';
+import { collectionUrl, lacksPosts, lower, singular, type Collection } from './model';
 import { t } from '../words';
 
 export interface Command {
@@ -17,6 +17,8 @@ export interface Command {
   /** Where it leads. `page` leaves the dashboard. */
   url?: string;
   page?: string;
+  /** Makes a place for posts, and opens an empty one. */
+  posts?: boolean;
   /** Opens the dialog for a new page. */
   newPage?: boolean;
   /** Of an item: the collection it is in. */
@@ -61,6 +63,7 @@ export function commands(collections: Collection[], may: (permission: Permission
       const one = lower(singular(c));
       out.push({ id: 'new:' + c.id, kind: 'do', name: t('collections.commands.new', { one }), note: c.name, words: t('collections.commands.create_add_write', { name: c.name }), url: `${collectionUrl(c.id)}&new=${newItemId()}` });
     }
+    if (lacksPosts(collections) && may('manageSchema')) out.push({ id: 'new-posts', kind: 'do', name: t('collections.posts.start'), words: t('collections.posts.words'), posts: true });
     out.push({ id: 'new-page', kind: 'do', name: t('collections.commands.new_page'), words: t('collections.commands.create_add'), newPage: true });
   }
   for (const c of collections) {

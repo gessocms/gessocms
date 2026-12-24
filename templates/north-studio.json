@@ -25,6 +25,15 @@
     { "text": "Thirty square metres of larch, built with the owners over two summers.", "what": "claim" },
     { "text": "Cork, wool and curtains instead of glass walls for a team of twelve.", "what": "claim" }
   ],
+  "fits": [
+    "Selected work",
+    "Work",
+    "How a project goes",
+    "Listen",
+    "Draw",
+    "Build",
+    "Who {site} is, how a project goes, and how to get in touch."
+  ],
   "collections": [
     {
       "name": "Projects",
@@ -482,7 +491,7 @@
               {
                 "id": "projects",
                 "kind": "collection-list",
-                "binding": { "collection": "projects", "list": { "hide_empty": true } },
+                "binding": { "collection": "projects", "list": { "empty": "The first project is on its way." } },
                 "style": { "border-bottom": "1px solid var(--site-line)" },
                 "children": [
                   {

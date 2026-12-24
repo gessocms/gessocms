@@ -38,6 +38,13 @@ describe('what a reviewer reads', () => {
     ]);
   });
 
+  it('names an entry of a list by what it is', () => {
+    const prices = (...rows: Node[]): Node => ({ id: 'list', kind: 'container', props: { repeats: 'price' }, children: rows });
+    const row = (id: string, name: string, amount: string): Node => ({ id, kind: 'container', props: {}, children: [text(id + '1', name), text(id + '2', amount)] });
+    const [change] = describeBlocks(page(prices(row('a', 'Cut', '€40'))), page(prices(row('a', 'Cut', '€40'), row('b', 'Balayage', '€90'))));
+    expect(change).toMatchObject({ kind: 'added', title: 'Price · Balayage' });
+  });
+
   it('cuts a long title between two words', () => {
     const long = 'North Studio is a small practice for books, and it sets type for sites too';
     const [change] = describeBlocks(page(text('t', 'Old')), page(text('t', long)));
@@ -77,7 +84,7 @@ describe('what a reviewer reads', () => {
     ]);
     // The same connection, read from another answer of the server.
     expect(describeBlocks(page(old), page(structuredClone(old)))).toEqual([]);
-    expect(describeBlocks(page(), page(before))[0].details).toContainEqual({ what: 'Collection', before: '', after: 'posts' });
+    expect(describeBlocks(page(), page(before))[0].details).toContainEqual({ what: 'Content type', before: '', after: 'posts' });
   });
 
   it('compares the settings that visitors and search engines see', () => {

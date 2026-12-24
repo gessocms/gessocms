@@ -72,6 +72,37 @@ async function write() {
   await vi.waitFor(() => expect(place).not.toBeNull());
 }
 
+describe('an entry that waits for its words', () => {
+  const card = (id: string, name: string, price: string) => node(id, 'container', {}, [
+    node(id + '-name', 'heading', { text: name, optional: true }), node(id + '-price', 'text', { text: price, optional: true })]);
+  const prices = (...cards: unknown[]) =>
+    draw(null, { tree: node('page', 'section', {}, [node('list', 'container', { repeats: 'price' }, cards), node('after', 'text', { text: 'More' })]) });
+
+  it('says what fits there, also beside another empty one', () => {
+    prices(card('a', 'Colour', ''), card('b', '', ''), card('c', 'Cut', '€26'));
+    expect(at('b-price').dataset.ghost).toBe('Like “€26”');
+    expect(at('a-price').dataset.ghost).toBe('Like “€26”');
+    expect(at('b-name').dataset.ghost).toBe('Like “Colour”');
+  });
+
+  it.each(['Tab', 'Enter'])('goes from the name to the amount with %s, and no further', (key) => {
+    prices(card('a', 'Balayage', ''), card('b', 'Cut', '€26'));
+    double(at('a-name'));
+    expect(at('a-name').isContentEditable || at('a-name').getAttribute('contenteditable')).toBeTruthy();
+    getSelection()!.selectAllChildren(at('a-name'));
+    getSelection()!.collapseToEnd();
+    expect(press(key, {}, at('a-name')).defaultPrevented).toBe(true);
+    expect(at('a-price').hasAttribute('contenteditable')).toBe(true);
+    expect(said('gesso:select').at(-1)!.id).toBe('a-price');
+    press('Escape', {}, at('a-price'));
+    // Nothing is empty in the next one.
+    double(at('b-name'));
+    press(key, {}, at('b-name'));
+    expect(at('b-price').hasAttribute('contenteditable')).toBe(false);
+    press('Escape', {}, at('b-name'));
+  });
+});
+
 describe('undo from the canvas', () => {
   it('takes the keys to the history of the page, wherever the focus is', () => {
     expect(press('z', { metaKey: true }).defaultPrevented).toBe(true);

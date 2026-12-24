@@ -18,6 +18,8 @@ export interface Finding {
   known?: boolean;
   /** Ids of drafts. It is settled once one of them goes out too. */
   drafts?: string[];
+  /** What is still as it came with an example, each with its block or field. */
+  samples?: { text: string; what: string; at?: string }[];
 }
 
 /** A draft that can go out in the same step. */
@@ -114,6 +116,10 @@ export const along = (drafts: readonly NamedDraft[], chosen: ReadonlySet<string>
 /** What stays chosen when the server was asked again: the drafts that are what they were. */
 export const stillChosen = (before: readonly NamedDraft[], now: readonly NamedDraft[], chosen: ReadonlySet<string>): Set<string> =>
   new Set(along(now, chosen).filter(({ id, seen }) => before.some((old) => old.id === id && old.seen === seen)).map(({ id }) => id));
+
+/** Whether a shared part stays out of sight: no page that visitors see has it, and none goes out with it. */
+export const isUnseen = ({ shownOn, drafts }: Checks, going?: ReadonlySet<string>): boolean =>
+  !!shownOn && !shownOn.everywhere && !shownOn.pages && !drafts.some(({ id, kind }) => kind !== 'part' && going?.has(id));
 
 /** Drafts that somebody left out before. They stay on the list, but nobody is asked about them again. */
 const LEFT = 'gesso.left-out';

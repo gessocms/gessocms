@@ -466,6 +466,18 @@ pub(super) fn written(
             marks.no_image,
         );
     }
+    if let Some(first) = marks.no_words.first() {
+        let short = |text: &str| samples::shown(text, 40);
+        let (entry, like) = (short(&first.entry), short(&first.like));
+        let mut message = format!("“{entry}” has nothing where others say “{like}”.");
+        match marks.no_words.len() - 1 {
+            0 => {}
+            1 => message += " 1 more text is empty.",
+            n => message += &format!(" {n} more texts are empty."),
+        }
+        let nodes = marks.no_words.into_iter().map(|text| text.id).collect();
+        add(Level::Warn, "text_empty", "Empty text", message, nodes);
+    }
     if !marks.no_alt.is_empty() {
         let message = format!(
             "{} People who cannot see it miss what it shows. Pictures that only decorate need none.",
@@ -548,6 +560,10 @@ pub(super) fn written(
     let texts = marks.words.iter().map(|(_, text)| text.as_str());
     out.extend(sample_note(samples(texts)).map(|found| found.nodes(nodes)));
     let words = marks.words.iter().map(|(id, text)| (&**id, &**text));
+    // What search engines read has no block.
+    let told = seo.iter().filter(|(key, _)| *key != "import");
+    let told = told.filter_map(|(_, value)| Some(("", value.as_str()?)));
+    let words = words.chain(told);
     let (found, nodes) = samples::find(words);
     out.extend(found.map(|found| found.nodes(nodes)));
 }

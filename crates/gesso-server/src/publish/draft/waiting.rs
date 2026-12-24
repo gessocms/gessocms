@@ -47,7 +47,8 @@ pub(super) struct Waiting {
     /// Where visitors see this shared part. Absent for everything else.
     pub shown_on: Option<ShownOn>,
     /// It is public, needs no review, is not planned for a date, and holds only
-    /// what this person wrote or kept. Whether it can go out at once is then up to the findings.
+    /// what this person wrote or kept. A shared part has to stand where visitors
+    /// see it. Whether it can go out at once is then up to the findings.
     pub plain: bool,
 }
 
@@ -72,10 +73,12 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
         }
         _ => None,
     };
+    let mut unseen = false;
     let shown_on = match facts.is_part() {
         true => {
             let used = gesso_db::parts::uses(&mut conn, &facts.site, &target.id).await?;
             let live = || used.places.iter().filter(|place| place.live);
+            unseen = live().next().is_none() && !used.places.is_empty();
             Some(ShownOn {
                 pages: live().filter(|place| place.kind == "page").count(),
                 everywhere: live().any(|place| matches!(place.kind, "header" | "footer")),
@@ -84,7 +87,7 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
         false => None,
     };
     let nobody = others.is_empty() && standing.unread_by.is_none();
-    let plain = standing.public && !review && nobody && plan.is_none();
+    let plain = standing.public && !review && nobody && plan.is_none() && !unseen;
     Ok(Waiting {
         standing,
         others,

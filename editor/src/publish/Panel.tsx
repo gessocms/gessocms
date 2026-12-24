@@ -9,7 +9,7 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsavedInside } from '../ui/unsaved';
 import { AlsoDrafts } from './AlsoDrafts';
-import { along, checksOf, chosenAtFirst, isMoved, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
+import { along, checksOf, chosenAtFirst, isMoved, isUnseen, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
 import { othersText } from './others';
 import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
@@ -104,15 +104,15 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     }
   }
   const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: menu || undefined });
+  /** A list that goes out too and that nothing leads to: nobody would find it. */
+  const lost = () => (kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id))?.title : undefined);
   const publish = (headers?: Record<string, string>) => run('go', async () => {
     const done = await subject.publish(taken(), headers);
     rememberLeft(found!.checks.drafts, chosen);
     close();
     const at = plannedFor(done);
-    if (at) tell({ what: 'planned', subject, at });
-    // A list that nothing leads to is found by nobody.
-    const list = kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id)) : undefined;
-    if (!at) tell({ what: 'online', subject, done, list: list?.title });
+    if (at) tell({ what: 'planned', subject, at, list: lost() });
+    if (!at) tell({ what: 'online', subject, done, list: lost(), menu, unseen: isUnseen(found!.checks, chosen) });
     changed?.();
   });
   const schedule = () => run('go', async () => {
@@ -126,7 +126,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     rememberLeft(found!.checks.drafts, chosen);
     await subject.refresh();
     close();
-    tell({ what: 'planned', subject, at: planned.publish_at });
+    tell({ what: 'planned', subject, at: planned.publish_at, list: lost() });
     changed?.();
   });
   const callOff = (all: boolean) => run('other', async () => {
@@ -283,6 +283,10 @@ function Findings({ title, rows, tone, mend, leave, mended }: {
 function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mending; leave: () => void; mended?: () => void }) {
   const picture = mended && mend.picture?.(finding);
   if (picture) return <Describe {...picture} mended={mended} />;
+  if (finding.samples) return <Samples finding={finding} mend={mend} after={(work) => { leave(); requestAnimationFrame(work); }} />;
+  if (finding.code === 'sample_frame') {
+    return can('publish') ? <a href="?tab=Navigation">{t('publish.problems.footer')}</a> : null;
+  }
   if (finding.code === 'site_links') {
     return can('publish') ? <a href="?tab=Navigation">{t('publish.problems.menu')}</a> : null;
   }
@@ -295,6 +299,21 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
     return <Button variant="ghost" onClick={after(mend.google)}>{t('publish.problems.google')}</Button>;
   }
   return mend.has(finding) ? <Button variant="ghost" onClick={after(() => mend.reveal(finding))}>{t('publish.problems.go')}</Button> : null;
+}
+
+/** Everything that is still from the example, with the way to each. */
+function Samples({ finding, mend, after }: { finding: Finding; mend: Mending; after: (work: () => void) => void }) {
+  return (
+    <details class="panel-samples">
+      <summary>{t('publish.problems.example')}</summary>
+      <ul>{finding.samples!.map(({ text, what, at }) => {
+        const one = { ...finding, nodes: at ? [at] : [], fields: at ? [at] : [] };
+        const go = at ? mend.has(one) && (() => mend.reveal(one)) : mend.google;
+        const name = what === 'picture' ? t('publish.problems.examplePicture', { text }) : at ? text : t('publish.problems.exampleGoogle', { text });
+        return <li key={`${at} ${text}`}>{go ? <Button variant="ghost" onClick={() => after(go)}>{name}</Button> : name}</li>;
+      })}</ul>
+    </details>
+  );
 }
 
 /** Says what a picture shows, right where it is missing. */

@@ -346,7 +346,15 @@ async fn write(
         page.tree.children.push(intro);
     } else if blank {
         let mut text = empty_text(&mut page.seo);
-        (text.style).insert("margin".into(), "var(--site-space-l) 0 0".into());
+        for (key, value) in [
+            ("margin", "var(--site-space-l) 0 0"),
+            ("font-size", "var(--site-text-normal)"),
+            ("line-height", "1.65"),
+            // About 65 characters.
+            ("max-width", "34em"),
+        ] {
+            text.style.insert(key.into(), value.into());
+        }
         page.tree.children.push(text);
     }
     page.slug = match slug {

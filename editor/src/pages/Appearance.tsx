@@ -47,6 +47,8 @@ export type Data = {
   webfont?: Webfont | null;
   /** Head tags the last save left out. */
   removed?: { tag: string; reason: string }[];
+  /** Nobody sees any of it yet, because no page is online. */
+  offline?: boolean;
 };
 type Webfont = { css?: string; files: number; bytes: number; reason?: string };
 const blank: Data = { revision: 0, links: [], theme: null };
@@ -114,6 +116,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [known, setKnown] = useState<Addresses>(),
     [typing, type] = useState(''),
     [notice, say] = useState(''),
+    [offline, setOffline] = useState(false),
     [Look, openLook] = useState<typeof import('./LookHistory').LookHistory | null>(null);
   const errors = useFieldErrors();
   useUnsaved(dirty);
@@ -131,6 +134,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       })
       .then((d: Data) => {
         setReady(true);
+        setOffline(!!d.offline);
         setDraft(withLook(d));
       })
       .catch(() => fail(true));
@@ -212,7 +216,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         setReady(true);
         setDraft(saved.value);
         setDirty(false);
-        say(t('pages.look.published'));
+        say(offline ? t('pages.look.ready') : t('pages.look.published'));
       }
     } catch (e) {
       const status = e instanceof RequestError && !['other_account', 'in_use'].includes(e.code) ? e.status : 0;
@@ -345,7 +349,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         : !ready || !part ? <Skeleton rows label={t('pages.look.loading')} />
         : <>
           {View && tab === 'Themes' && (
-            <View siteId={siteId} draft={draft} dirty={dirty} current={current} may={!locked} designer={designer} change={change} errors={errors}>{more()}</View>
+            <View siteId={siteId} draft={draft} dirty={dirty} offline={offline} current={current} may={!locked} designer={designer} change={change} errors={errors}>{more()}</View>
           )}
           {SharedParts && tab === 'Components' && (
             <fieldset disabled={locked}><SharedParts siteId={siteId} writer={writer} draft={draft} change={change} /></fieldset>
@@ -359,7 +363,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
           )}
           <div class="ap-save">
             {errors.rest()}
-            <span role="status">{dirty ? t('pages.look.open') : notice || t('pages.look.live')}</span>
+            <span role="status">{dirty ? t('pages.look.open') : notice || (offline || tab === 'Components' ? '' : t('pages.look.live'))}</span>
             {designer && <Button disabled={busy || dirty} title={dirty ? t('pages.look.historyFirst') : undefined} onClick={() => void loadHistory()}>{t('pages.look.history')}</Button>}
             {may && <Button variant="primary" disabled={!dirty || busy} onClick={save}>
               {busy ? t('pages.look.publishing') : t('pages.look.publish')}

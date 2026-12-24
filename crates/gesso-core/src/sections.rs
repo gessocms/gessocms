@@ -55,10 +55,12 @@ pub enum Fact {
     Price,
     /// A promise, a number or a name that only the owner can vouch for.
     Claim,
-    /// An instruction in place of the text.
+    /// An instruction in place of the text, or what an example says about itself.
     Text,
     /// The address of a website that does not exist.
     Link,
+    /// A picture that came with a starter. The text is its description.
+    Picture,
 }
 
 impl Fact {
@@ -379,6 +381,14 @@ mod tests {
             stored(node.clone()).unwrap_or_else(|err| panic!("{id}: {err}"));
             assert_eq!(node.kind, "section", "{id}");
             look_known(id, &node);
+            for part in &node.children {
+                if let Some(list) = part.binding.as_ref().and_then(|b| b.list.as_ref()) {
+                    assert!(list.empty.is_some(), "{id}: an empty list says nothing");
+                }
+                // The box of a map is black without it until the map is there.
+                let map = part.kind == "embed";
+                assert!(!map || part.style.contains_key("background-color"), "{id}");
+            }
             let mut used = Vec::new();
             names(&section.tree, &mut used);
             for name in section.texts.keys() {

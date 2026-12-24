@@ -1,3 +1,4 @@
+import { calledIn, repeats } from '../layers/called';
 import { nodeLabel } from '../layers/label';
 import { ownText } from '../parts/ownText';
 import type { Node, OwnWords } from '../state/types';
@@ -139,6 +140,15 @@ function details(before: Node, after: Node): Detail[] {
   return out;
 }
 
+const everyNode = (node: Node): Node[] => [node, ...node.children.flatMap(everyNode)];
+
+/** A price is known as `Price · Balayage` and not as a box. */
+function called(node: Node, box?: Node): string {
+  if (!box || !repeats(box)) return nodeLabel(node);
+  const words = everyNode(node).map(wording).find(Boolean) ?? '';
+  return calledIn({ node, parent: box }) + (words && ` · ${words.replace(/\s+/g, ' ')}`);
+}
+
 const more = (node: Node) => {
   const count = size(node);
   return count ? t('versions.describe.with_inside', { count, value: count === 1 ? t('versions.describe.block') : t('versions.describe.blocks') }) : '';
@@ -154,9 +164,11 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
     found.filter(({ kind }) => kind === 'added' || kind === 'removed').map(({ before, after }) => (after ?? before)!.id),
   );
   const blocks = new Map<string, BlockChange>();
+  const boxes = new Map([...everyNode(live), ...everyNode(draft)].map((node) => [node.id, node]));
   for (const { kind, before, after, parent } of found) {
     const node = (after ?? before)!;
-    const title = node.kind === 'page' ? t('versions.describe.the_whole_page') : sentence(short(nodeLabel(node)));
+    const box = parent === null ? undefined : boxes.get(parent);
+    const title = node.kind === 'page' ? t('versions.describe.the_whole_page') : sentence(short(called(node, box)));
     if (kind === 'added' || kind === 'removed') {
       if (parent !== null && whole.has(parent)) continue;
       const text = allText(node);
@@ -171,7 +183,7 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
       blocks.set(node.id, {
         id: node.id,
         kind,
-        title: title + more(node),
+        title: box && repeats(box) ? title : title + more(node),
         details: [
           ...(picture ? [one(t('versions.describe.image'), picture, true)] : []),
           ...(text ? [one(t('versions.describe.text'), text)] : []),

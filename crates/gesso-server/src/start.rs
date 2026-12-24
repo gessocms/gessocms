@@ -36,7 +36,7 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/sites/{site}/start/undo", post(undo))
 }
 
-/// A made-up text that is still there.
+/// A text or picture of the example that is still there.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Left {
@@ -45,6 +45,7 @@ struct Left {
     /// The page or the shared part it stands in, to open it there. `None` for
     /// what stands above and below every page.
     page_id: Option<String>,
+    /// `None` for what search engines read about the page.
     node_id: Option<String>,
 }
 
@@ -71,6 +72,8 @@ struct Start {
     online: bool,
     /// What has one right answer, in the order of the pages.
     facts: Vec<Sample>,
+    /// A page has an empty place for a map of the address.
+    map: bool,
     pages: Vec<Ready>,
     /// There are more pages than these.
     more: bool,
@@ -169,15 +172,17 @@ async fn read(conn: &mut SqliteConnection, site: &str) -> Res<Start> {
     };
     let mut frame = appearance::load_in(conn, site).await?;
     let around = frame.parts_around();
-    let words: Vec<Sample> = (frame.own_words().into_iter())
-        .flat_map(|text| samples::found(&known, text))
+    let words: Vec<&str> = (frame.own_words().into_iter())
+        .map(|text| text.as_str())
         .collect();
+    let words = samples::in_frame(&known, &words);
 
     let mut all = ids(conn, site, "page").await?;
     let more = all.len() as i64 > MOST;
     all.truncate(MOST as usize);
     let mut pages = Vec::with_capacity(all.len());
     let mut hrefs = HashMap::new();
+    let mut map = false;
     for id in all {
         let Some(page) = gesso_db::pages::get_in(conn, &id).await? else {
             continue;
@@ -190,11 +195,9 @@ async fn read(conn: &mut SqliteConnection, site: &str) -> Res<Start> {
             page_id: None,
             node_id: None,
         }));
-        let mut seen: Vec<Sample> = Vec::new();
-        left.retain(|left| {
-            let new = !seen.contains(&left.sample);
-            seen.push(left.sample.clone());
-            new
+        map |= left.iter().any(|left| {
+            let address = left.sample.what == Fact::Address;
+            address && samples::empty_map(&page, &left.sample).is_some()
         });
         let tree = gesso_core::changes::editor_tree(&page.tree, &page.seo);
         let tree = serde_json::to_value(&tree).map_err(DbError::from)?;
@@ -249,6 +252,7 @@ async fn read(conn: &mut SqliteConnection, site: &str) -> Res<Start> {
     Ok(Start {
         online: online(conn, site).await?,
         facts,
+        map,
         pages,
         more,
         example_items,
@@ -307,6 +311,9 @@ struct Own {
 #[serde(deny_unknown_fields)]
 struct Facts {
     facts: Vec<Own>,
+    /// Show the address on a map, which visitors get from Google.
+    #[serde(default)]
+    map: bool,
 }
 
 impl WireBody for Facts {
@@ -380,7 +387,7 @@ async fn fill(
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path(site): Path<String>,
-    Wire(Facts { facts }): Wire<Facts>,
+    Wire(Facts { facts, map }): Wire<Facts>,
 ) -> Res<Json<Start>> {
     publisher(&user, &site)?;
     let ip = ip.to_string();
@@ -395,7 +402,7 @@ async fn fill(
         let mut count = 0;
         for (sample, own) in &facts {
             count += match &mut doc {
-                Doc::Page(page) => samples::put_page(page, sample, own),
+                Doc::Page(page) => samples::put_page(page, sample, own, map),
                 Doc::Item { item, .. } => {
                     samples::put_map(&mut item.data, sample, own)
                         + samples::put_map(&mut item.seo, sample, own)

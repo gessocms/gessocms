@@ -75,11 +75,11 @@ Visitors only see what is published. When a list on the page would be empty, a l
 
 Gesso looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **See the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
 
-**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A page that still says something a starter made up is on the list but not ticked, and says what it is: `hello@example.com`, a telephone number, opening hours, a price or a promise. Change it, or tick the page when it is right as it is. Colors that make a text hard to read are only checked on the page you have open.
+**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A page that still says something a starter made up is on the list but not ticked, and counts what it is: a telephone number, opening hours, prices, texts and pictures. On the page you have open, **Show what they are** leads to each. Change it, or tick the page when it is right as it is. Colors that make a text hard to read are only checked on the page you have open.
 
-## Public address and language
+## Web address and language
 
-Set the **Public address** of the site under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The card after publishing and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
+Set the **Web address of the site** under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The card after publishing and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
 
 **Language** sets the `lang` attribute of every page, and `dir="rtl"` for languages written from right to left.
 

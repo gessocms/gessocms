@@ -113,7 +113,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
   # The way of a new site to its first visitors: own facts, pages, one button. Loads only
   # until the site is online. 4 KB are its own.
-  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-13312}"
+  # Names every text and picture that is still from the example, page by page (0.2 KB).
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-13568}"
+  # Makes the place for posts on a site that has none, for Home and the search. All but 0.5 KB is shared.
+  ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-8192}"
   # The list behind the bell, with what came before and what was decided. Its own part is
   # 1 KB, the rest is shared with the first screen and with requests.js.
   ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-15872}"

@@ -46,9 +46,9 @@ const MODES = {
   build: { name: t('pages.design.modes.build.name'), hint: t('pages.design.modes.build.hint') },
   ai: { name: t('pages.design.modes.ai.name'), hint: t('pages.design.modes.ai.hint') },
 };
-const LAYOUTS: Record<string, string> = { blank: t('pages.entry.layout_blank'), article: t('pages.entry.layout_article'), landing: t('pages.entry.layout_landing') };
+const LAYOUTS: Record<string, string> = { blank: t('pages.layouts.blank'), article: t('pages.layouts.article'), landing: t('pages.Workspace.landing_page') };
 /** What each of them begins with, as a small drawing. */
-const DRAWN: Record<string, string[]> = { blank: [], article: ['title', 'line', t('pages.entry.line_two'), t('pages.entry.line_three'), 'short'], landing: ['title', 'short', 'button', 'picture'] };
+const DRAWN: Record<string, string[]> = { blank: [], article: ['title', 'line', 'second', 'third', 'short'], landing: ['title', 'short', 'button', 'picture'] };
 
 export function PageActions({ dashboard = false }: { dashboard?: boolean } = {}) {
   const h = host();
@@ -95,16 +95,6 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     const thread = url.get('comment');
     if (thread && url.get('page') === page.id) void openComments(thread);
   }, [page?.id, dashboard]);
-  // A link to one place on the page, from the search or a list of what is left to do.
-  useEffect(() => {
-    if (dashboard || !page) return;
-    const url = new URL(location.href);
-    const block = url.searchParams.get('block');
-    if (!block || url.searchParams.get('page') !== page.id) return;
-    url.searchParams.delete('block');
-    history.replaceState(history.state, '', url);
-    if (findNode(page.root, block)) h.store.select(block);
-  }, [page?.id, dashboard]);
   async function look(start?: 'day' | 'changes', known?: Checks) {
     if (!page) return;
     try {
@@ -134,6 +124,18 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     history.replaceState(history.state, '', url);
     void look();
   }, [page?.id, dashboard, writer]);
+  // The search, and the list of what is left to do, lead to the block that has
+  // the words, or to what search engines read.
+  useEffect(() => {
+    const url = new URL(location.href);
+    const block = url.searchParams.get('block'), google = url.searchParams.has('google');
+    if (dashboard || !page || !(block || google) || url.searchParams.get('page') !== page.id) return;
+    url.searchParams.delete('block');
+    url.searchParams.delete('google');
+    history.replaceState(history.state, '', url);
+    if (google) void openGoogle();
+    else if (findNode(page.root, block!)) h.store.select(block!);
+  }, [page?.id, dashboard]);
   // A day that is planned is told on the clock of the site.
   const [, zoned] = useState(false);
   useEffect(() => {
@@ -615,7 +617,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
           </label>
           {errors.note('title')}
           <label>
-            {t('pages.entry.page_path')}
+            {t('pages.entry.web_address')}
             <input
               aria-label={t('pages.entry.page_slug')}
               value={shown}
@@ -628,7 +630,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
             />
           </label>
           {errors.note('slug') ?? <small id="new-page-path" class={slugProblem ? 'field-error' : 'content-muted'}>
-            {slugProblem ?? (spelled ? t('pages.entry.made_from_the_title') : shown ? '/' + shown : title.trim() ? t('pages.entry.homepage') : t('pages.entry.follows_the_title'))}
+            {slugProblem ?? (shown ? '/' + shown : title.trim() || edited ? t('pages.entry.homepage') : t('pages.entry.follows_the_title'))}
           </small>}
           <fieldset class="layout-options" disabled={busy}>
             <legend>{t('pages.entry.starting_layout')}</legend>

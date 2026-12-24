@@ -1,6 +1,7 @@
-//! Made-up facts that a starter comes with: a phone number, opening hours, a
-//! price. Nothing in a page says that a text is a sample. It is one as long as
-//! it still reads like the starter wrote it, on every site there is.
+//! What a page still has of the example it began as: made-up facts such as a
+//! phone number, and whole texts and pictures. Nothing in a page says that a
+//! text is a sample. It is one as long as it still reads like the starter wrote
+//! it, on every site there is.
 
 use crate::publish::whole;
 use crate::templates::{self, LoadError};
@@ -10,6 +11,7 @@ use gesso_core::sections::{Fact, Sample};
 use regex::Regex;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// Domains reserved for examples, and one account that an earlier starter
@@ -204,27 +206,41 @@ fn each<'v>(value: &'v Value, see: &mut impl FnMut(&'v str)) {
     }
 }
 
-/// What is made up on a page or in a shared part, with the block it stands in.
-/// Facts are found wherever they are written. Everything else is what the
-/// check before publishing asks for.
-pub(crate) fn in_page(known: &[Sample], page: &Page) -> Vec<(Sample, Option<String>)> {
-    fn walk<'n>(node: &'n Node, see: &mut impl FnMut(&'n str, &'n str)) {
-        if let Some(text) = &node.text {
-            see(&node.id, text);
-        }
-        for child in &node.children {
-            walk(child, see);
+fn each_block<'n>(node: &'n Node, see: &mut impl FnMut(&'n Node)) {
+    see(node);
+    for child in &node.children {
+        each_block(child, see);
+    }
+}
+
+/// What is made up in the footer and on the button of the header.
+pub(crate) fn in_frame(known: &[Sample], words: &[&str]) -> Vec<Sample> {
+    let mut out: Vec<Sample> = Vec::new();
+    let rest = whole::places(words.iter().map(|text| ("", *text)));
+    let facts = words.iter().flat_map(|text| found(known, text));
+    for sample in facts.chain(rest.into_iter().map(|(_, sample)| sample)) {
+        if !out.contains(&sample) {
+            out.push(sample);
         }
     }
+    out
+}
+
+/// What is made up on a page or in a shared part, from top to bottom, each with
+/// the block it stands in. Facts are found wherever they are written.
+/// Everything else is what the check before publishing asks for.
+pub(crate) fn in_page(known: &[Sample], page: &Page) -> Vec<(Sample, Option<String>)> {
     let blocks = extras_from_seo(&page.seo);
     // With no block for the title and what search engines read.
     let mut texts: Vec<(&str, &str)> = Vec::new();
-    walk(&page.tree, &mut |id, text| texts.push((id, text)));
-    for (id, extras) in &blocks {
-        for value in extras.values() {
-            each(value, &mut |text| texts.push((id, text)));
+    let mut order: Vec<&str> = Vec::new();
+    each_block(&page.tree, &mut |node| {
+        order.push(&node.id);
+        texts.extend(node.text.as_ref().map(|text| (&*node.id, &**text)));
+        for value in blocks.get(&node.id).into_iter().flat_map(Map::values) {
+            each(value, &mut |text| texts.push((&node.id, text)));
         }
-    }
+    });
     for (_, value) in page.seo.iter().filter(|(key, _)| *key != "import") {
         each(value, &mut |text| texts.push(("", text)));
     }
@@ -232,13 +248,18 @@ pub(crate) fn in_page(known: &[Sample], page: &Page) -> Vec<(Sample, Option<Stri
         .flat_map(|(id, text)| found(known, text).into_iter().map(move |s| (*id, s)))
         .collect::<Vec<_>>();
     let rest = whole::places(texts.iter().copied()).into_iter();
-    let rest = rest.map(|(id, sample)| (id, sample.clone()));
     let mut out: Vec<(Sample, Option<String>)> = Vec::new();
     for (id, sample) in facts.into_iter().chain(rest) {
-        if !out.iter().any(|(seen, _)| *seen == sample) {
-            out.push((sample, (!id.is_empty()).then(|| id.to_owned())));
+        let one = (sample, (!id.is_empty()).then(|| id.to_owned()));
+        if !out.contains(&one) {
+            out.push(one);
         }
     }
+    let order: HashMap<&str, usize> = order.into_iter().zip(0..).collect();
+    out.sort_by_key(|(_, id)| {
+        let at = id.as_deref().and_then(|id| order.get(id));
+        at.copied().unwrap_or(usize::MAX)
+    });
     out
 }
 
@@ -265,7 +286,9 @@ pub(crate) fn put_map(map: &mut Map<String, Value>, sample: &Sample, own: &str) 
     map.values_mut().map(|value| put(value, sample, own)).sum()
 }
 
-pub(crate) fn put_page(page: &mut Page, sample: &Sample, own: &str) -> usize {
+/// The same on a page. `map` says whether an empty place for a map shows the
+/// address: whoever opens the page then gets the map from Google.
+pub(crate) fn put_page(page: &mut Page, sample: &Sample, own: &str, map: bool) -> usize {
     fn walk(node: &mut Node, sample: &Sample, own: &str) -> usize {
         let here = (node.text.as_mut()).map_or(0, |text| put_text(text, sample, own));
         let below = node
@@ -275,7 +298,7 @@ pub(crate) fn put_page(page: &mut Page, sample: &Sample, own: &str) -> usize {
         here + below.sum::<usize>()
     }
     let map = match sample.what {
-        Fact::Address => empty_map(page, sample),
+        Fact::Address if map => empty_map(page, sample),
         _ => None,
     };
     let count = walk(&mut page.tree, sample, own) + put_map(&mut page.seo, sample, own);
@@ -300,7 +323,7 @@ fn map_of(place: &str) -> Option<String> {
 
 /// The place that a starter leaves for a map: the first embed without an
 /// address after the made-up one.
-fn empty_map(page: &Page, sample: &Sample) -> Option<String> {
+pub(crate) fn empty_map(page: &Page, sample: &Sample) -> Option<String> {
     fn walk<'n>(
         node: &'n Node,
         sample: &Sample,

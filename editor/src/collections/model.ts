@@ -348,3 +348,6 @@ export const itemUrl = (id: string) => '?item=' + encodeURIComponent(id);
 export const designUrl = (page: string) => '?page=' + encodeURIComponent(page) + '#design';
 export const collectionUrl = (id: string, show?: 'fields' | 'settings') =>
   '?collection=' + encodeURIComponent(id) + (show ? '&show=' + show : '');
+
+/** Whether nothing on the site can be written and gets a page of its own, as news and posts do. */
+export const lacksPosts = (collections: Collection[]): boolean => !collections.some((c) => c.route);

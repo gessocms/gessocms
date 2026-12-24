@@ -29,6 +29,10 @@
 .panel-findings li:last-child { padding-bottom: 0; }
 .panel-findings li strong { font-weight: var(--medium); }
 .panel-findings li > span { color: var(--ink); }
+.panel-samples { width: 100%; }
+.panel-samples summary { cursor: pointer; }
+.panel-samples ul { margin: 6px 0 0; }
+.panel-findings .panel-samples li { padding: 6px 0; border: 0; }
 .panel-describe { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 6px var(--space-2); align-items: center; width: 100%; margin-top: 4px; }
 .panel-describe img { grid-row: 1 / span 2; width: 56px; height: 56px; object-fit: cover; border-radius: 6px; background: var(--wash); }
 .panel-describe label { grid-column: 2 / -1; font-size: var(--text-ui); }

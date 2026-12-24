@@ -313,9 +313,9 @@ struct Finding {
     /// Ids of drafts. It is settled once one of them goes out too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     drafts: Vec<String>,
-    /// The made-up texts it is about, as they came.
+    /// The texts and pictures of an example it is about, each with its place.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    samples: Vec<&'static gesso_core::sections::Sample>,
+    samples: Vec<samples::Left>,
     /// Visitors see the same now, at the same place.
     known: bool,
 }
@@ -424,7 +424,7 @@ pub(super) async fn checks(
         let named = named_drafts(&state, &live).await?;
         let live = examine(&state, live, named, number).await?.findings;
         for f in findings.iter_mut().filter(|f| asks(f)) {
-            f.known = f.is_in(&live);
+            f.known |= f.is_in(&live);
         }
     }
     findings.sort_by_key(|f| (f.level, f.known));
@@ -483,7 +483,7 @@ async fn examine(
     }
     let own = draft.path.as_deref();
     let paths = Paths::load(state, &draft.facts.site, &draft.rows, own).await?;
-    let (path, facts, rows, found, hidden) = blocking(move || {
+    let (path, facts, rows, found, hidden, frame) = blocking(move || {
         let mut found = Vec::new();
         let mut hidden = Hidden::default();
         template(&draft, &mut found);
@@ -511,12 +511,20 @@ async fn examine(
             Doc::Item { .. } => true,
             Doc::Page(page) => page.has_address(),
         };
+        let footer = draft.site.render.shell.footer.as_ref();
+        let frame = samples::around(footer.filter(|_| own).map(|footer| footer.text.as_str()));
         let path = draft.path.filter(|_| own);
-        Ok((path, draft.facts, draft.rows, found, hidden))
+        Ok((path, draft.facts, draft.rows, found, hidden, frame))
     })
     .await
     .map_err(broken)?;
     findings.extend(found);
+    // Visitors of the other pages see it already.
+    let first = !rows.iter().any(|row| row.row.id != facts.target.id);
+    findings.extend(frame.map(|mut found| {
+        found.known = !first;
+        found
+    }));
     Ok(Examined {
         path,
         facts,
@@ -669,6 +677,31 @@ impl Offers {
 
     /// Add a page of the site, or a design.
     async fn page(&mut self, conn: &mut SqliteConnection, id: &str, suggested: bool) -> Res<()> {
+        self.page_or(conn, id, suggested, false).await
+    }
+
+    /// The pages whose drafts show this shared part while visitors see them
+    /// without it. Nobody meets the part before one of them goes out too, and
+    /// that may bring more along, so somebody has to choose it.
+    async fn shows(&mut self, conn: &mut SqliteConnection, site: &str, part: &str) -> Res<()> {
+        let used = gesso_db::parts::uses(conn, site, part).await?;
+        for place in used.places {
+            let waits = place.draft && !place.live && !place.trashed;
+            if waits && matches!(place.kind, "page" | "part") {
+                self.page_or(conn, &place.id, false, true).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `older`: also when visitors have an older version of it.
+    async fn page_or(
+        &mut self,
+        conn: &mut SqliteConnection,
+        id: &str,
+        suggested: bool,
+        older: bool,
+    ) -> Res<()> {
         let seen = seen::token(conn, &Target::page(id)).await;
         type Found = (String, String, String, bool, Option<String>, bool);
         let page: Option<Found> = sqlx::query_as(
@@ -676,10 +709,11 @@ impl Offers {
                     EXISTS (SELECT 1 FROM redirects WHERE target_id = ?1 AND source = slug),
                     (SELECT publish_at FROM schedules WHERE target_id = ?1 AND status = 'pending'),
                     published_at IS NOT NULL
-             FROM pages WHERE id = ?1 AND (published_at IS NULL OR page_kind = 'part')
+             FROM pages WHERE id = ?1 AND (published_at IS NULL OR page_kind = 'part' OR ?2)
                AND deleted_at IS NULL",
         )
         .bind(id)
+        .bind(older)
         .fetch_optional(conn)
         .await
         .map_err(DbError::from)?;
@@ -765,7 +799,7 @@ impl Offers {
         }
         if let Doc::Page(page) = &draft.doc {
             if page.is_part() {
-                return Ok(());
+                return self.shows(&mut conn, &page.site_id, &page.id).await;
             }
             for (id, _) in part_drafts(&mut conn, page).await? {
                 self.page(&mut conn, &id, true).await?;

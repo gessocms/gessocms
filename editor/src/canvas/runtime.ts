@@ -115,7 +115,7 @@ export function bootCanvas(
   };
   /** Where a node is drawn: in a list, with which values, or in which part of the site. */
   type At = import('../richtext/inPlace').Place['at'];
-  type Place = { inList: boolean; values: Fields; region: string; drawn: Fields; like?: () => CanvasNode | undefined };
+  type Place = { inList: boolean; values: Fields; region: string; drawn: Fields; like?: () => CanvasNode[] };
   /** One element of the published page. */
   type View = {
     key: string;
@@ -393,7 +393,7 @@ export function bootCanvas(
     const outer = [hides, fills];
     if (kind === 'section') hides = fills = false;
     v.children = node.children.flatMap((c, i) => {
-      const like = () => place.like?.()?.children[i] ?? node.children.find((o) => o !== c && o.kind === c.kind && !vacant(o));
+      const like = () => [...(place.like?.() ?? []).flatMap((o) => o.children[i] ?? []), ...node.children.filter((o) => o !== c && o.kind === c.kind)];
       return draw(c, { ...at, like }, seen) ?? [];
     });
     if (kind === 'section') {
@@ -424,7 +424,8 @@ export function bootCanvas(
     const awaited = waits(node);
     if (awaited) {
       // As tall as it will be, with what stands in the same place next to it as an example.
-      const like = place.like?.();
+      // Another one next to it may wait for its words as well.
+      const like = place.like?.().find((o) => !waits(o) && plain(o));
       const words = like ? plain(like) : '';
       v.text = '';
       v.attrs['data-ghost'] = words ? t('canvas.runtime.like_words', { words: words.length > 40 ? words.slice(0, 40) + '…' : words }) : t('canvas.runtime.write_here');
@@ -856,6 +857,19 @@ export function bootCanvas(
     return !!tree && walk(tree);
   }
 
+  /** The next text of the same entry, such as the amount of a price, that still waits for its words. */
+  function nextEmpty(id: string): string | undefined {
+    const entryOf = (n: CanvasNode, entry?: CanvasNode): CanvasNode | undefined => {
+      if (n.id === id) return entry;
+      const child = n.children.find((c) => within(c, id));
+      return child && entryOf(child, str(n.props.repeats) ? child : entry);
+    };
+    const flat = (n: CanvasNode): CanvasNode[] => [n, ...n.children.flatMap(flat)];
+    const entry = tree && entryOf(tree);
+    const all = entry ? flat(entry) : [];
+    return all.slice(all.findIndex((n) => n.id === id) + 1).find((n) => /^(heading|text|link)$/.test(n.kind) && waits(n))?.id;
+  }
+
   /** Whether the focus, or a click, is still about the text that is being written. */
   const writingAt = (at: EventTarget | null) =>
     !!editing?.writer && at instanceof Element && (editing.el.contains(at) || at.id === 'tools');
@@ -1215,8 +1229,15 @@ export function bootCanvas(
         // The browser would fold the text instead of writing a space.
         e.preventDefault();
         document.execCommand('insertText', false, ' ');
-      } else if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
-        // Only a list of lines goes on with Enter. Anywhere else the cursor stays where it is.
+      } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+        // From the name of a new price to its amount. Then a list of lines goes on with Enter.
+        const goOn = !e.isComposing && !!(editing.el.textContent ?? '').trim() && atEnd(editing.el) && nextEmpty(editing.id);
+        if (goOn) {
+          e.preventDefault();
+          begin(goOn);
+          return;
+        }
+        if (e.key === 'Tab') return;
         e.preventDefault();
         if (!e.isComposing && atEnd(editing.el) && (editing.el.textContent ?? '').trim() && inLines(editing.id)) {
           parent.postMessage({ type: 'gesso:act', what: 'again', id: editing.id }, '*');

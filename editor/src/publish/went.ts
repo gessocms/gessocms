@@ -16,6 +16,10 @@ export interface Went {
   done?: Done;
   /** Problems that visitors saw before as well. */
   older?: number;
+  /** The menu leads there from now on. */
+  menu?: boolean;
+  /** A shared part that no page shows to visitors yet. */
+  unseen?: boolean;
   /** Opens the list of them. */
   look?: () => void;
   /** A list that went online with it, and that the menu does not lead to. */
@@ -34,6 +38,8 @@ const watchers = new Set<() => void>();
 export function tell(went: Went | undefined): void {
   current = went;
   if (went) last = went.what === 'online' && went.done?.canPutBack ? went : undefined;
+  // The menu around the page on the canvas may have a new entry, or one less.
+  if (went?.done) globalThis.dispatchEvent?.(new Event('gesso:went'));
   watchers.forEach((watcher) => watcher());
 }
 

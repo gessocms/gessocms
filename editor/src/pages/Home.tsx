@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
-import { newItemUrl } from '../collections/newItem';
+import { firstPost, newItemUrl } from '../collections/newItem';
 import { Icon, PLUS } from '../collections/Icon';
 import { lower, sinceText, singular, type Collection } from '../collections/model';
 import { HERE } from '../collections/zones';
@@ -139,10 +139,12 @@ function Asked({ id, decided }: { id: string; decided: () => void }) {
   return screen ? <screen.RequestDialog id={id} close={() => go(tabUrl('Overview'))} decided={decided} /> : null;
 }
 
-export function Home({ siteId, main, collections, state, asked, newPage }: {
+export function Home({ siteId, main, lacksPosts, collections, state, asked, newPage }: {
   siteId: string;
   /** The collection that "New post" is for. */
   main?: Collection;
+  /** There is no place for news and posts yet. */
+  lacksPosts?: boolean;
   collections: Collection[];
   state: DeskState;
   /** The request to show. */
@@ -168,6 +170,7 @@ export function Home({ siteId, main, collections, state, asked, newPage }: {
   }, [siteId]);
   const waits = desk?.waiting.length ?? 0;
   const [starting, start] = useState(false);
+  const [making, make] = useState(false);
   useEffect(() => {
     if (desk && !desk.url && can('publish')) start(true);
   }, [desk]);
@@ -177,6 +180,7 @@ export function Home({ siteId, main, collections, state, asked, newPage }: {
       actions={writer && <>
         <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>
         {main && <Button variant={starting && !desk?.url ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
+        {lacksPosts && can('manageSchema') && <Button variant="secondary" disabled={making} onClick={() => { make(true); void firstPost(siteId).finally(() => make(false)); }}><Icon path={PLUS} /> {t('collections.posts.start')}</Button>}
       </>}>
       {asked && <Asked key={asked} id={asked} decided={reload} />}
       {failed && !desk && <LoadError retry={reload}>{t('pages.waiting.failed')}</LoadError>}

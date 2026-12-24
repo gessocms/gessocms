@@ -21,6 +21,13 @@
     { "text": "I work alone, and with printers, photographers and developers I trust. Most of my clients run something small and good: a shop, a workshop, a festival, a press.", "what": "claim" },
     { "text": "Tell me what you are making, who it is for, and when it has to be ready. I answer within two working days.", "what": "claim" }
   ],
+  "fits": [
+    "Say hello.",
+    "About {site}: what I do and how a project goes.",
+    "How to reach {site}.",
+    "Websites",
+    "Identities"
+  ],
   "pages": [
     {
       "slug": "",

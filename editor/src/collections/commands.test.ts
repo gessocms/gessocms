@@ -3,7 +3,7 @@ import { commands, matching, score } from './commands';
 import type { Collection } from './model';
 
 const collection = (id: string, name: string, singular_name: string, items = 2) =>
-  ({ id, name, singular_name, slug: name.toLowerCase(), items, fields: [] }) as unknown as Collection;
+  ({ id, name, singular_name, slug: name.toLowerCase(), route: name.toLowerCase(), items, fields: [] }) as unknown as Collection;
 const all = [collection('c1', 'Posts', 'Post'), collection('c2', 'Team', 'Person')];
 const everything = () => true;
 
@@ -13,6 +13,13 @@ it('puts a new item of each collection one step away', () => {
   expect(found[0].url).toMatch(/^\?collection=c1&new=/);
   expect(matching(commands(all, everything), 'new po')[0].name).toBe('New post');
   expect(matching(commands(all, everything), 'write post')[0].name).toBe('New post');
+});
+
+it('leads to the first post on a site that has none', () => {
+  const shop = commands([], everything);
+  for (const search of ['blog', 'news', 'post', 'posts', 'write']) expect(matching(shop, search).find(({ kind }) => kind === 'do'), search).toMatchObject({ name: 'Write news or posts', posts: true });
+  expect(commands([], (permission) => permission !== 'manageSchema').some((c) => c.posts)).toBe(false);
+  expect(commands(all, everything).some((c) => c.posts)).toBe(false);
 });
 
 it('offers only what somebody may do', () => {
