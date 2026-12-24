@@ -212,15 +212,18 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   # Every section of a page by its first words, or by what is in it, and what repeats in it (0.3 KB).
   # The list of the page reads like a table of contents, one part open at a time (0.7 KB).
-  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-8192}"
+  # Keeps the lines of one entry together, with tools for all of it (0.4 KB).
+  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-8704}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas,
   # and the ready-made sections (1 KB).
   # With 22 kinds of blocks and what each starts with.
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-9216}"
+  # Finds the column of a section that a new block belongs in (0.4 KB).
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-9728}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-17920}"
+  # Takes a restored version back on the server, with its title and settings, and says when that is refused (0.2 KB).
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-18176}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
@@ -231,13 +234,15 @@ declare -A ON_DEMAND=(
   # editor (2 KB) and the registry of blocks (1.5 KB) with it.
   # Finds a free place for "Add another price" below the last one, and lets Tab leave the page (0.6 KB).
   # Finds a place for its tools where they cover neither the page nor each other (0.6 KB).
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-13312}"
+  # Has tools for a whole entry, such as a price, and the way there from its words (0.4 KB).
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-13824}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
   # What a writer pastes keeps its words and takes the look of the place, by the registry (0.7 KB).
   # Marks what it added and brings it into view (0.4 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-22528}"
+  # Copies a whole entry, and finds the column of a section that a new block belongs in (0.4 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-23040}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-8704}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
