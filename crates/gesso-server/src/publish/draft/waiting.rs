@@ -102,8 +102,18 @@ pub(crate) async fn others_in(
     me: &str,
     target: &Target,
 ) -> Result<Vec<Others>, DbError> {
+    let all = pending::authors_in(conn, target).await?;
+    but_me_in(conn, me, all).await
+}
+
+/// These authors by name, without this person.
+pub(crate) async fn but_me_in(
+    conn: &mut SqliteConnection,
+    me: &str,
+    all: Vec<pending::Who>,
+) -> Result<Vec<Others>, DbError> {
     let mut others: Vec<Others> = Vec::new();
-    for who in pending::authors_in(conn, target).await? {
+    for who in all {
         if who.agent.is_empty() && who.user_id == me {
             continue;
         }

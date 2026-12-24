@@ -681,6 +681,44 @@ async fn a_request_goes_live_as_approved_or_not_at_all() {
         ["review.submit", "review.approve"]
     );
 
+    // Words of others that wait in the draft would go online with it. Whoever
+    // decides is told whose they are.
+    let theirs = json!({ "data": { "title": "One and only" } });
+    owner
+        .call_with(Method::PATCH, &format!("/items/{item}"), theirs, &[BYPASS])
+        .await
+        .expect(200);
+    let made = cora
+        .post("/sites/s/reviews", ask(json!({ "slug": "zwei" })))
+        .await
+        .expect(201)
+        .json();
+    assert_eq!(made["waiting"], json!([]), "{made}");
+    let draft = json!({ "set": { "title": "Not yet" } });
+    eddie
+        .patch(&format!("/items/{item}"), draft)
+        .await
+        .expect(200);
+    let made = cora
+        .post("/sites/s/reviews", ask(json!({ "slug": "zwei" })))
+        .await
+        .expect(201)
+        .json();
+    let path = format!("/reviews/{}", made["id"].as_str().unwrap());
+    let seen = rita.get(&path).await.expect(200).json();
+    let one = &seen["waiting"][0];
+    assert_eq!(
+        (&one["name"], &one["edits"]),
+        (&json!("eddie"), &json!(1)),
+        "{seen}"
+    );
+    // What the request says itself is by whoever asks.
+    let all = json!({ "slug": "zwei", "data": { "title": "Mine" } });
+    let made = cora.post("/sites/s/reviews", ask(all)).await.expect(201);
+    assert_eq!(made.json()["waiting"], json!([]));
+    let back = format!("/items/{item}/back-to-live");
+    eddie.post(&back, json!({})).await.expect(200);
+
     // Somebody else changes the item while a request waits.
     let made = eddie
         .post("/sites/s/reviews", ask(json!({ "slug": "eins" })))

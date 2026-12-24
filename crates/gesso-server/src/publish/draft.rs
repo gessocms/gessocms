@@ -33,7 +33,8 @@ mod along;
 mod readable;
 mod waiting;
 
-pub(super) use waiting::{others_in, Others};
+pub(super) use waiting::others_in;
+pub(crate) use waiting::{but_me_in, Others};
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]

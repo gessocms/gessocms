@@ -1,4 +1,5 @@
 import { readable } from '../ui/time';
+import type { Others } from '../publish/checks';
 import { KIND_OPTIONS, type Field } from './formFields';
 import { t } from '../words';
 
@@ -23,6 +24,8 @@ export interface RequestView extends RequestSummary {
   digest: string;
   changes: { path: string; before: unknown; after: unknown }[];
   moreChanges: number;
+  /** Text by others that goes online with it, though whoever asks did not write it. */
+  waiting: Others[];
   /** The target changed since, so it can no longer be approved. */
   outdated: boolean;
   canApprove: boolean;

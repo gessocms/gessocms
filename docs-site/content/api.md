@@ -561,7 +561,7 @@ Pages are approved through `/pages/{id}/approval`. Changes without a draft are p
 | --- | --- | --- |
 | `GET` | `/sites/{site}/reviews` | Needs `comment`. Query `status` = `pending` \| `decided`, `before`. `{ "requests", "nextBefore" }` |
 | `POST` | `/sites/{site}/reviews` | Needs `edit`. `{ "kind", "targetId"?, "change"?, "message"? }` → **201**. `change` is the body the direct route takes, with the same limits. `changes` in the answer shows the values as they will be saved, with rich text already cleaned, and as `planned` the date of a plan that ends with it. |
-| `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
+| `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `waiting` (changes by others in the draft that go online with it, as in `checks`), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
 | `POST` | `/reviews/{id}` | `{ "action": "approve" \| "decline" \| "withdraw", "digest", "note"? }`. Approving applies the change. `digest` must match what you read, or 409. |
 
 `kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`, `form.create` (no `targetId`, and `change` without `settings`), `form.open`, `form.close`, `media.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
