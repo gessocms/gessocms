@@ -2,6 +2,7 @@
 //! a real app: the documents apps describe themselves with come from a small
 //! server on this computer.
 
+mod addresses;
 mod oauth;
 mod people;
 mod protocol;

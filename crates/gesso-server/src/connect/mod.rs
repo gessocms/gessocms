@@ -27,6 +27,9 @@ pub(crate) mod tools;
 mod words;
 
 use crate::http::AppState;
+use axum::extract::{Request, State};
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use tools::Tool;
@@ -59,18 +62,48 @@ pub(crate) fn without_cookies(path: &str) -> bool {
     matches!(path, "/mcp" | "/oauth/token" | "/oauth/revoke")
 }
 
-/// Every path of this module outside the editor's API.
+/// Every path of this module outside the editor's API. Exactly these: anything
+/// else below `/oauth/` belongs to the site.
 pub(crate) fn is_path(path: &str) -> bool {
-    path == "/mcp" || path.starts_with("/oauth/") || path.starts_with("/.well-known/oauth-")
+    could_be_page(path)
+        || matches!(
+            path,
+            "/.well-known/oauth-protected-resource"
+                | "/.well-known/oauth-protected-resource/mcp"
+                | "/.well-known/oauth-authorization-server"
+        )
+}
+
+/// Those of them that a page of the site can have as well. Visitors who read
+/// one get the page.
+pub(crate) fn could_be_page(path: &str) -> bool {
+    path == "/oauth/authorize" || without_cookies(path)
+}
+
+/// Reading an address that apps only send to: the page of the site that has
+/// it, if there is one. Older apps open a stream this way, and have to hear
+/// that there is none.
+async fn read(State(state): State<AppState>, req: Request) -> Response {
+    let accept = req.headers().get(header::ACCEPT);
+    let stream = accept
+        .and_then(|accept| accept.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/event-stream"));
+    if !stream {
+        let page = crate::site::fallback(State(state), req).await;
+        if page.status() != StatusCode::NOT_FOUND {
+            return page;
+        }
+    }
+    (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "POST")]).into_response()
 }
 
 /// What apps call. Merged beside the editor's own routes.
 pub(crate) fn public_router() -> Router<AppState> {
     Router::new()
-        .route("/mcp", post(mcp::call))
+        .route("/mcp", post(mcp::call).get(read))
         .route("/oauth/authorize", get(oauth::authorize))
-        .route("/oauth/token", post(oauth::token))
-        .route("/oauth/revoke", post(oauth::revoke))
+        .route("/oauth/token", post(oauth::token).get(read))
+        .route("/oauth/revoke", post(oauth::revoke).get(read))
         .route(
             "/.well-known/oauth-protected-resource",
             get(oauth::resource),

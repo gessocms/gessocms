@@ -101,6 +101,10 @@ pub async fn known_host(State(state): State<AppState>, req: Request, next: Next)
     if !guarded || host_allowed(&req, &state.origin) {
         return next.run(req).await;
     }
+    if req.method().is_safe() && crate::connect::could_be_page(path) {
+        // The site can have a page there, and nothing of the editor answers.
+        return crate::site::fallback(State(state), req).await;
+    }
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         tracing::warn!(

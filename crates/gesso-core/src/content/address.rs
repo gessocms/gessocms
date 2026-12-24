@@ -24,9 +24,7 @@ const NEVER: &[&str] = &[
 const FOLDERS: &[&str] = &["media"];
 /// Paths `gesso` answers itself. A page may be exported under them, but it
 /// would never be reached on the built-in server.
-const SERVER: &[&str] = &[
-    "api", "editor", "graphql", "healthz", "mcp", "metrics", "oauth",
-];
+const SERVER: &[&str] = &["api", "editor", "graphql", "healthz", "metrics"];
 /// Files every published site may have.
 const FILES: &[&str] = &[
     "404.html",
