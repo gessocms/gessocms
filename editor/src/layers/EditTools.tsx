@@ -78,7 +78,7 @@ export function EditTools() {
           )}
         </select>
       </label>
-      {writer && site && <AddSection class="text-btn" root={page.root} selection={selection} site={site} onAdded={() => {}} />}
+      {writer && site && <AddSection class="text-btn" root={page.root} selection={selection} site={site} />}
       <button type="button" class="text-btn" aria-label={t('layers.EditTools.remove_block')} disabled={!canRemove} onClick={() => {
         const id = h.store.getState().selection;
         const root = h.store.getState().page?.root;

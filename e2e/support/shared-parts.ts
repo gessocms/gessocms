@@ -2,6 +2,7 @@
 import type { Browser, Page } from 'playwright-core';
 import { call, publishAndVisit, withSite } from './parity.ts';
 import { button, type Editor } from './screens.ts';
+import { addSection } from './sections.ts';
 
 type Saved = { id: string; slug: string; root: { id: string; children: Saved['root'][]; kind: string } };
 
@@ -26,7 +27,7 @@ export function shareSection(browser: Browser, bin: string) {
     // A section with a heading and a button, then the same from the list of shared parts.
     await open(editor, base, home.id);
     const add = editor.getByRole('combobox', { name: 'Add block' });
-    await add.selectOption({ label: 'Opening' });
+    await addSection(editor, 'Opening');
     await button(editor, 'Make a shared part').click();
     const dialog = editor.getByRole('dialog', { name: 'Make a shared part' });
     await dialog.getByLabel('Name').fill('Call us');

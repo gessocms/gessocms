@@ -68,3 +68,9 @@ it('adds the section with what the site has for it, and goes to its first words'
   expect(s.getState().selection).toBe(title.id);
   expect(close).toHaveBeenCalled();
 });
+
+it('leaves the whole section selected for whoever builds with it', async () => {
+  await act(() => render(<Chooser root={root()} selection={null} site="site" close={() => {}} />, box));
+  await act(() => card('Prices')!.click());
+  expect(s.getState().selection).toBe(root().children.at(-1)!.id);
+});

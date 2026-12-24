@@ -23,7 +23,7 @@ const firstWords = (node: Node): Node | undefined => {
 
 /** The ready-made sections in the look of the site. Loaded on demand as `assets/sections.js`. */
 export function Chooser({ root, selection, site, onAdded, close }: {
-  root: Node; selection: NodeId | null; site: string; onAdded: (id: NodeId) => void; close: () => void;
+  root: Node; selection: NodeId | null; site: string; onAdded?: (id: NodeId) => void; close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, search] = useState('');
@@ -38,9 +38,9 @@ export function Chooser({ root, selection, site, onAdded, close }: {
     const op = sectionOp(root, selection, id, own?.texts[id]);
     if (!op) return refuse(true);
     const { store } = host();
-    const first = (firstWords(op.node) ?? op.node).id;
+    const first = ((onAdded && firstWords(op.node)) || op.node).id;
     close();
-    onAdded(first);
+    onAdded?.(first);
     store.apply([op]);
     store.select(first);
   };

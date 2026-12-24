@@ -7,8 +7,8 @@ interface Props {
   root: Node;
   selection: NodeId | null;
   site: string;
-  /** The first block of it that has words. */
-  onAdded: (id: NodeId) => void;
+  /** For writing: goes to the first block of it that has words. Without this the section itself is selected. */
+  onAdded?: (id: NodeId) => void;
   class?: string;
 }
 

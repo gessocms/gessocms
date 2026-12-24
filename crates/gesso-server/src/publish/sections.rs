@@ -214,7 +214,7 @@ fn unbound(node: &Node) -> Node {
     if let Some(field) = bound.and_then(|binding| binding.field) {
         let words = match field.as_str() {
             "$title" => "The title of a post",
-            _ => "4 March 2027",
+            _ => "4 March 2026",
         };
         node.props.remove("format");
         node.props.insert("text".into(), Value::from(words));
