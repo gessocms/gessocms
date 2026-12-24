@@ -167,6 +167,8 @@ it('says whose work would go online unseen, and leaves that page out of the next
   render(null, host);
   first = { ...START, facts: [], pages: [page('h', 'Rosa', ''), page('c', 'Contact', 'contact')] };
   await show();
+  await click(host.querySelectorAll<HTMLInputElement>('.start-pages [type=checkbox]')[1]);
+  await click(host.querySelectorAll<HTMLInputElement>('.start-pages [type=checkbox]')[1]);
   expect(ticked()).toEqual([true, true]);
   const message = '“Contact” also holds changes by Ben that nobody has published. Look at them before it goes online.';
   refuse = { error: 'look_first', message, id: 'c', title: 'Contact', by: ['Ben'], plan: null };

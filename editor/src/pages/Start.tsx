@@ -5,7 +5,7 @@ import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { Skeleton } from '../ui/kit';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { announce } from '../ui/notice';
 import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
@@ -112,8 +112,10 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
     } catch (cause) {
       // The one of several pages that cannot go online yet.
       if (cause instanceof RequestError && typeof cause.body.id === 'string') {
-        block({ id: cause.body.id, message: cause.message });
-        // A colleague may have written there since this was loaded: then nobody ticked it.
+        const { id } = cause.body;
+        block({ id, message: cause.message });
+        // Somebody looks at it on its own page and publishes it there. The others can go now.
+        if (cause.code === 'look_first') pick((was) => ({ ...was, [id]: false }));
         await request<StartState>(base).then(set, () => {});
       } else errors.fail(cause);
     }
@@ -208,7 +210,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
           {around.map((one) => <p key={one.text}>{t('pages.start.every_page', { text: one.text })} {can('manageAppearance') && <a href={placeUrl(one)}>{t('pages.start.change')}</a>}</p>)}
           {start.more && <p>{t('pages.start.more')}</p>}
           {start.exampleItems > 0 && <p>{t('pages.start.examples', { count: start.exampleItems })}</p>}
-          {blocked && <p role="alert" class="field-error">{blocked.message} <a href={`?page=${encodeURIComponent(blocked.id)}`}>{t('pages.start.open_page')}</a></p>}
+          {blocked && <Problem>{blocked.message} <a href={`?page=${encodeURIComponent(blocked.id)}`}>{t('pages.start.open_page')}</a></Problem>}
           {errors.rest()}
           {ours.length > 0 && (
             <p class="start-ours">
