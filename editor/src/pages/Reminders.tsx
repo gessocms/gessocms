@@ -92,7 +92,7 @@ export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
   ];
   if (!rows.length) return null;
   return (
-    <section class="home-asks" aria-labelledby="reminders">
+    <section class={list === undefined ? 'home-asks' : 'home-asks home-asks--line'} aria-labelledby="reminders">
       <h2 id="reminders" class={list === undefined ? undefined : 'sr-only'}>{t('pages.reminders.title')}</h2>
       {rows}
       {error && <Problem>{error} <a href={tabUrl('Navigation')} onClick={follow}>{t('publish.problems.menu')}</a></Problem>}

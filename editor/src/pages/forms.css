@@ -16,6 +16,7 @@
 
 /* Messages stand like the rows of a list of posts. */
 .dashboard .messages-mail { margin: 0 0 10px; color: var(--muted); font-size: var(--text-ui); }
+.dashboard .g-empty + .messages-mail { margin-top: var(--space-3); }
 .messages-mail a { color: inherit; font-weight: var(--medium); text-underline-offset: 3px; }
 .messages-tools { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding-left: 14px; font-size: var(--text-ui); }
 .messages-tools label { display: flex; align-items: center; gap: 14px; color: var(--muted); cursor: pointer; }

@@ -79,6 +79,12 @@ export function checkScreens(browser: Browser, bin: string): Promise<{ opened: n
   return withSite(browser, bin, 'every block', async (site) => {
     const { base, editor, pages } = site;
     await publishAndVisit(site, pages.find((page) => !page.slug)!);
+    // With a row that has a menu of its own.
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const id = (from: string) => '01J' + from.repeat(23);
+    await call(editor, 'POST', `/api/editor/sites/${sites[0].id}/parts`, {
+      name: 'Book now', node: { id: id('A'), kind: 'section', props: {}, children: [{ id: id('B'), kind: 'text', props: { text: 'Book a visit' }, children: [] }] },
+    });
     const found = new Map<string, number[]>();
     let errors: string[] = [];
     editor.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
@@ -93,6 +99,9 @@ export function checkScreens(browser: Browser, bin: string): Promise<{ opened: n
         await editor.locator('h1').first().waitFor();
         await editor.waitForLoadState('networkidle');
         const problems = await inspect(editor, { headings: true });
+        const shown = await editor.evaluate(() => [...document.querySelectorAll('[popover]')]
+          .filter((menu) => !menu.matches(':popover-open') && getComputedStyle(menu).display !== 'none').length);
+        if (shown) problems.push(`${shown} closed menus are displayed`);
         for (const problem of [...problems, ...errors.map((text) => `console: ${text}`)]) {
           const line = `${tab}: ${problem}`;
           found.set(line, [...(found.get(line) ?? []), width]);
