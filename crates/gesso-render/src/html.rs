@@ -1,5 +1,6 @@
 //! Page tree → HTML document. No executable JavaScript. Inline critical CSS.
 
+use crate::blocks::{self, Special};
 use crate::css::{look_class, CssIntern};
 use crate::error::RenderError;
 use crate::escape::{escape_attr_into, escape_text_into};
@@ -148,7 +149,7 @@ pub fn fallback_home(site: &RenderSite, pages: &[PageMeta]) -> Option<RenderPage
 }
 
 /// The style of the site that a node wears.
-fn look<'a>(node: &RenderNode, design: &'a Design) -> Option<(Looks, &'a Look)> {
+pub(crate) fn look<'a>(node: &RenderNode, design: &'a Design) -> Option<(Looks, &'a Look)> {
     let family = node.looks()?;
     Some((family, design.look(family, node.look.as_deref()?)?))
 }
@@ -426,9 +427,7 @@ fn write_head(
     }
     let has = |kind| shell::has(tree, kind);
     let mut ext_css = ext::stylesheet(ext);
-    if has(RenderNodeKind::Slot) {
-        ext_css.extend(shell::FORM_CSS.lines());
-    }
+    ext_css.push_str(&blocks::stylesheet(tree));
     let mut shell_css = shell::stylesheet(
         site,
         site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
@@ -527,6 +526,10 @@ fn uses_webfont(site: &RenderSite, tree: &RenderNode) -> bool {
                 | RenderNodeKind::SiteHeader
                 | RenderNodeKind::SiteFooter
                 | RenderNodeKind::Slot
+                | RenderNodeKind::Accordion
+                | RenderNodeKind::Form
+                | RenderNodeKind::Logo
+                | RenderNodeKind::Menu
         );
         (here && words) || node.children.iter().any(|c| walk(c, here, family, worn))
     }
@@ -631,6 +634,20 @@ fn write_node(
             shell::write_footer(out, site, slug, ext);
             return Ok(());
         }
+        RenderNodeKind::Icon
+        | RenderNodeKind::Video
+        | RenderNodeKind::Divider
+        | RenderNodeKind::Form
+        | RenderNodeKind::Logo
+        | RenderNodeKind::Menu => {
+            indent(out, opts, depth);
+            let look = look(node, &site.shell.design);
+            let look = look.map(|(family, look)| look_class(family, &look.id));
+            let own = intern.class_attr(&node.style);
+            let classes = [look.as_deref().unwrap_or(""), &own].join(" ");
+            blocks::write(out, site, slug, node, classes.trim(), ext);
+            return Ok(());
+        }
         RenderNodeKind::Slot => {
             out.push_str(shell::SLOT);
             return Ok(());
@@ -687,8 +704,14 @@ fn write_node(
     out.push_str(tag);
     let styled = rich_html(node).is_some_and(richtext::has_blocks);
     let look = look(node, &site.shell.design).map(|(family, look)| look_class(family, &look.id));
-    let extra = if styled { richtext::CLASS } else { "" };
-    write_class(out, intern, node, look.as_deref().unwrap_or(""), extra);
+    let look = look.as_deref().unwrap_or("");
+    let folds = node.kind == RenderNodeKind::Accordion;
+    match (folds, styled) {
+        // The style of its words belongs to the line that opens it.
+        (true, _) => write_class(out, intern, node, "", "gesso-fold"),
+        (_, true) => write_class(out, intern, node, look, richtext::CLASS),
+        _ => write_class(out, intern, node, look, ""),
+    }
     if let Some(id) = html_id(node, headings) {
         out.push_str(" id=\"");
         escape_attr_into(id, out);
@@ -700,6 +723,9 @@ fn write_node(
     if tag == "button" {
         out.push_str(" type=\"button\"");
     }
+    if folds && node.special == Some(Special::On) {
+        out.push_str(" open");
+    }
     out.push('>');
 
     let inner_depth = depth.saturating_add(usize::from(opts.pretty));
@@ -708,6 +734,15 @@ fn write_node(
         out.push('\n');
     }
     match inner_href.as_deref() {
+        _ if folds => {
+            out.push_str("<summary");
+            if !look.is_empty() {
+                let _ = write!(out, " class=\"{look}\"");
+            }
+            out.push('>');
+            write_inner_text(out, node, first_image);
+            out.push_str("</summary>");
+        }
         Some(href) if node.text.as_deref().is_some_and(|t| !t.is_empty()) => {
             out.push_str("<a style=\"color:inherit;text-decoration:inherit\"");
             write_href(out, site, ext, href);
@@ -756,7 +791,7 @@ fn write_node(
     Ok(())
 }
 
-fn write_href(out: &mut String, site: &RenderSite, ext: &ExtensionRuntime, href: &str) {
+pub(crate) fn write_href(out: &mut String, site: &RenderSite, ext: &ExtensionRuntime, href: &str) {
     out.push_str(" href=\"");
     escape_attr_into(href, out);
     out.push('"');
@@ -1084,7 +1119,10 @@ pub(crate) enum Shown<'a> {
 /// as `write_node`.
 pub(crate) fn each_shown<'a>(node: &'a RenderNode, visit: &mut dyn FnMut(Shown<'a>)) {
     match node.kind {
-        RenderNodeKind::Image => node.image.iter().for_each(|img| visit(Shown::Image(img))),
+        // The logo as a picture, and what stands for a film until it plays.
+        RenderNodeKind::Image | RenderNodeKind::Logo | RenderNodeKind::Video => {
+            node.image.iter().for_each(|img| visit(Shown::Image(img)));
+        }
         RenderNodeKind::Embed => {
             let href = node.href.as_deref();
             href.into_iter().for_each(|href| visit(Shown::Embed(href)));
@@ -1132,7 +1170,14 @@ fn semantic_tag(node: &RenderNode, has_href: bool) -> &'static str {
         | RenderNodeKind::CollectionList
         | RenderNodeKind::Content
         | RenderNodeKind::Slot
+        | RenderNodeKind::Icon
+        | RenderNodeKind::Video
+        | RenderNodeKind::Divider
+        | RenderNodeKind::Form
+        | RenderNodeKind::Logo
+        | RenderNodeKind::Menu
         | RenderNodeKind::Embed => "div",
+        RenderNodeKind::Accordion => "details",
         RenderNodeKind::SiteHeader => "header",
         RenderNodeKind::SiteFooter => "footer",
         RenderNodeKind::Heading => match node.level.unwrap_or(2).clamp(1, 6) {

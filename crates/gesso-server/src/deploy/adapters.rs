@@ -36,7 +36,7 @@ pub(super) async fn run(
     let secret = secret
         .filter(|s| !s.bytes().any(|b| b == b'\r' || b == b'\n'))
         .ok_or_else(secret_problem)?;
-    let site = archive::snapshot(&state.public_dir)
+    let site = archive::snapshot(&state.public_dir, &state.config.origin)
         .await
         .map_err(|e| match e {
             PublishError::Busy(_) => problem("The site is being published. Try again in a moment."),

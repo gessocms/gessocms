@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { host } from '../panels/design/host';
 import type { Node } from '../state';
 import type { PickedImage } from '../media/api';
-import menu from 'virtual:blocks/menu';
-import { blockName, OFFERED, blockOf, type BlockKind } from '../blocks/registry';
+import { CHOICES, type Choice } from '../blocks/menu';
+import { blockName, blockOf, type BlockKind } from '../blocks/registry';
 import { sectionOp, SECTIONS } from '../sections/catalogue';
 import { insertOp, makeBlock } from './blocks';
 import { extraText, nodeLabel } from './label';
@@ -17,11 +17,21 @@ const SIGNS: Partial<Record<BlockKind, string>> = {
   link: '↗',
   image: '▧',
   embed: '▣',
+  icon: '★',
+  video: '▶',
+  divider: '—',
+  accordion: '⌄',
+  form: '▤',
   'collection-list': '☰',
   part: '◫',
 };
-/** What a writer adds. Boxes are for building the page. */
-const CHOICES = OFFERED.filter((kind) => kind === 'collection-list' || !blockOf(kind)?.box);
+/** What a writer works with. Most boxes are for building the page. */
+function written(kind: string): boolean {
+  const block = blockOf(kind);
+  return kind === 'collection-list' || (!!block && (!block.box || !!block.plain));
+}
+/** The logo and the menu belong to the header and the footer. */
+const OFFERED = CHOICES.filter(({ kind }) => written(kind) && kind !== 'logo' && kind !== 'menu');
 
 /** A block somebody can edit. A list holds those that every one of its items shows. */
 interface Entry {
@@ -33,7 +43,7 @@ export function entries(node: Node): Entry[] {
   const inside = node.children.flatMap(entries);
   if (node.kind === 'collection-list') return [{ node, inside }];
   if (node.kind === 'part') return [{ node, inside: [] }];
-  return CHOICES.some((kind) => kind === node.kind) ? [{ node, inside: [] }, ...inside] : inside;
+  return written(node.kind) ? [{ node, inside: [] }, ...inside] : inside;
 }
 
 const everyNode = (list: Entry[]): Node[] => list.flatMap(({ node, inside }) => [node, ...everyNode(inside)]);
@@ -113,10 +123,10 @@ export function QuickEdit({ root, selection, writer }: Props) {
     }
   };
 
-  const add = (kind: BlockKind, image?: PickedImage) => {
+  const add = ({ kind, start }: Pick<Choice, 'kind' | 'start'>, image?: PickedImage) => {
     dialog.current?.close();
     if (kind === 'image' && !image) return void choose();
-    const node = makeBlock(kind);
+    const node = makeBlock(kind, undefined, start);
     if (node.kind === 'image' && image) node.props = { src: image.src, alt: image.alt };
     const op = insertOp(root, selection, node, !!selected);
     if (!op) return setError(t('layers.QuickEdit.choose_a_different_place_to'));
@@ -180,9 +190,9 @@ export function QuickEdit({ root, selection, writer }: Props) {
       <header><h2>{t('layers.QuickEdit.add_content')}</h2><button aria-label={t('layers.QuickEdit.close')} onClick={() => dialog.current?.close()}>×</button></header>
       <p>{selected ? t('layers.QuickEdit.insert_after') + (extraText(selected) || blockName(selected.kind)) + '”' :
         selection && selection !== root.id ? t('layers.QuickEdit.add_to_the_selected_section') : t('layers.QuickEdit.add_to_the_end_of')}</p>
-      {CHOICES.map((kind) =>
-        <button class="quick-row" key={kind} onClick={() => add(kind)}>
-          <i aria-hidden="true">{SIGNS[kind] ?? '▫'}</i><span><strong>{blockName(kind)}</strong><small>{menu[kind].about}</small></span>
+      {OFFERED.map((choice) =>
+        <button class="quick-row" key={choice.id} onClick={() => add(choice)}>
+          <i aria-hidden="true">{SIGNS[choice.kind] ?? '▫'}</i><span><strong>{choice.name}</strong><small>{choice.about}</small></span>
         </button>)}
       <h3>{t('layers.QuickEdit.ready_made_sections')}</h3>
       {SECTIONS.map(({ id, name, about }) =>
@@ -193,7 +203,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
     {picker && <picker.View onClose={() => setPicker(undefined)} onPick={image => {
       setPicker(undefined);
       const id = picker.replace;
-      if (!id) return add('image', image);
+      if (!id) return add({ kind: 'image' }, image);
       store.apply([{ op: 'set', id, prop: 'src', value: image.src }, { op: 'set', id, prop: 'alt', value: image.alt }]);
     }} />}
   </div>;

@@ -42,7 +42,7 @@ export function bootCanvas(
   let tree: CanvasNode | null = null;
   let site: Site | null = null;
   /** What the bindings show, and why some of them show nothing. */
-  let bound: { nodes: Fields; problems: Fields; pager: Fields | null; drafts?: unknown } = { nodes: {}, problems: {}, pager: null };
+  let bound: { nodes: Fields; problems: Fields; pager: Fields | null; drafts?: unknown; drawn?: Fields } = { nodes: {}, problems: {}, pager: null };
   /** What the lists of a section came to: one of them is not to be seen while it is empty, or shows something. */
   let hides = false;
   let fills = false;
@@ -51,6 +51,8 @@ export function bootCanvas(
   let reveal = '';
   /** Lists without items that show their text for that, and the blocks in them. */
   let closed = new Set<string>();
+  /** Some text folds out. It is open while it, or something in it, is selected. */
+  let folds = false;
   let selId: string | null = null;
   let hovered: Element | null = null;
   let locked: Element | null = null;
@@ -93,7 +95,7 @@ export function bootCanvas(
     children: CanvasNode[];
   };
   /** `html` is the site header or footer as published, one element. */
-  type Region = { region: string; node: CanvasNode | null; html: string; nodes: Fields };
+  type Region = { region: string; node: CanvasNode | null; html: string; nodes: Fields; drawn: Fields };
   type Site = {
     root: Fields | null;
     before: Region[];
@@ -101,7 +103,7 @@ export function bootCanvas(
     extras: Fields | null;
   };
   /** Where a node is drawn: in a list, with which values, or in which part of the site. */
-  type Place = { inList: boolean; values: Fields; region: string };
+  type Place = { inList: boolean; values: Fields; region: string; drawn: Fields };
   /** One element of the published page. */
   type View = {
     key: string;
@@ -167,7 +169,7 @@ export function bootCanvas(
       const r = rec(v);
       const node = r && readNode(r.node);
       const html = str(r?.html);
-      return node || html ? { region: str(r?.region), node, html, nodes: rec(r?.nodes) ?? {} } : null;
+      return node || html ? { region: str(r?.region), node, html, nodes: rec(r?.nodes) ?? {}, drawn: rec(r?.drawn) ?? {} } : null;
     };
     return {
       root: rec(s.root),
@@ -287,6 +289,23 @@ export function bootCanvas(
       const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
       return { ...v, attrs: { ...v.attrs, ...attrs }, children: children! };
     }
+    if (/^(icon|video|form|logo|menu)$/.test(kind)) {
+      const own = drawHtml(node.id, str(place.drawn[node.id]));
+      v.style = styleOf(node);
+      if (!own) {
+        // It was chosen, and its HTML is on the way or the file is gone.
+        const set = kind === 'logo' || str(props.icon ?? props.src ?? props.form);
+        return missing(v, set ? names[kind]
+          : kind === 'icon' ? t('canvas.runtime.choose_an_icon')
+          : kind === 'video' ? t('canvas.runtime.choose_a_video')
+          : kind === 'form' ? t('canvas.runtime.choose_a_form')
+          : t('canvas.runtime.the_menu_has_no_links'));
+      }
+      // Without its buttons a click picks the block instead of playing it.
+      delete own.attrs.controls;
+      return { ...own, kind, attrs: { ...own.attrs, ...v.attrs }, style: v.style };
+    }
+    if (kind === 'divider') return { ...v, tag: 'hr', style: styleOf(node), attrs: { ...v.attrs, class: 'gesso-line' } };
     if (isList) {
       const list = rec(place.values[node.id]);
       if (place.inList && !list && problem) return missing(v, problem);
@@ -362,6 +381,18 @@ export function bootCanvas(
     const textual = /^(heading|text|button|link)$/.test(kind);
     const long = rich && blocks.test(v.text);
     const look = str(props.look).replace(/[^\w-]/g, '');
+    if (kind === 'accordion') {
+      folds = true;
+      const { 'data-state': _, ...head } = v.attrs;
+      if (look) head.class = 't-' + look;
+      if (!place.region && !head['data-copy']) head['data-text'] = '';
+      v.tag = 'details';
+      v.attrs.class = 'gesso-fold';
+      if (props.open === true || (!preview && !place.region && !!selId && within(node, selId))) v.attrs.open = '';
+      v.children.unshift(el('#', 'summary', { attrs: head, text: v.text }));
+      v.text = '';
+      return v;
+    }
     const classes = (long ? 'gesso-rich ' : '') + (look && (kind === 'button' ? 'b-' : 't-') + look);
     if (classes) v.attrs.class = classes.trim();
     // The title of an item can lead to its page.
@@ -387,7 +418,7 @@ export function bootCanvas(
 
   function drawPage(root: CanvasNode): View | null {
     const seen = new Set<string>();
-    const pass = () => draw(root, { inList: false, values: bound.nodes, region: '' }, seen);
+    const pass = () => draw(root, { inList: false, values: bound.nodes, region: '', drawn: bound.drawn ?? {} }, seen);
     veiled = new Set();
     closed = new Set();
     reveal = '';
@@ -409,11 +440,11 @@ export function bootCanvas(
     const holder = document.createElement('template');
     holder.innerHTML = html;
     const top = holder.content.firstElementChild;
-    return top && { ...el(key, top.localName, { attrs: { class: top.className } }), text: top.innerHTML, as: 'raw' };
+    return top && { ...el(key, top.localName, { attrs: Object.fromEntries(Array.from(top.attributes, (a) => [a.name, a.value])) }), text: top.innerHTML, as: 'raw' };
   }
 
-  function drawRegion({ region, node, html, nodes }: Region): View[] {
-    const v = node ? draw(node, { inList: false, values: nodes, region }, new Set()) : drawHtml(region, html);
+  function drawRegion({ region, node, html, nodes, drawn }: Region): View[] {
+    const v = node ? draw(node, { inList: false, values: nodes, region, drawn }, new Set()) : drawHtml(region, html);
     return v ? [{ ...v, key: 'site-' + v.key, attrs: { ...v.attrs, 'data-region': region } }] : [];
   }
 
@@ -442,6 +473,7 @@ export function bootCanvas(
 
   function render(): void {
     states = [];
+    folds = false;
     const body = tree ? drawPage(tree) : null;
     // Plugin output stands around and in the page, not around the site.
     const own = body ? [body] : [];
@@ -467,7 +499,7 @@ export function bootCanvas(
     const id = CSS.escape(selId);
     const at = selected();
     page.querySelectorAll(`[data-copy="${id}"],[data-node-id="${id}"]`).forEach((el) => {
-      if (el !== at) el.setAttribute('data-twin', '');
+      if (whole(el) !== at) el.setAttribute('data-twin', '');
     });
   }
 
@@ -574,12 +606,15 @@ export function bootCanvas(
     return el?.getAttribute('data-node-id') ?? el?.getAttribute('data-copy') ?? null;
   }
 
+  /** The line that opens a text stands for all of it. */
+  const whole = (el: Element | null) => (el?.localName === 'summary' ? el.parentElement : el);
+
   function find(id: string | null): Element | null {
     return id ? page.querySelector('[data-node-id="' + CSS.escape(id) + '"]') : null;
   }
 
   function selected(): Element | null {
-    return selId && picked?.isConnected && nodeAt(picked) === selId ? picked : find(selId);
+    return selId && picked?.isConnected && nodeAt(picked) === selId ? whole(picked) : find(selId);
   }
 
   function box(el: Element): DOMRect {
@@ -886,7 +921,7 @@ export function bootCanvas(
       heard = num(d.heard) ?? 0;
       echo = d.echo === true;
       const values = rec(msg.bound);
-      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager), drafts: values?.drafts };
+      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager), drafts: values?.drafts, drawn: rec(values?.drawn) ?? {} };
       setPlug(msg.plug);
       setTree(msg.tree, chosen(d, msg.selection), msg.marks, msg.editable);
     }
@@ -896,7 +931,7 @@ export function bootCanvas(
     else if (type === 'gesso:sel') {
       const moved = select(chosen(d, d.id));
       setPlug((d as { plug?: unknown }).plug);
-      if (reveal || (selId && veiled.has(selId))) render();
+      if (reveal || folds || (selId && veiled.has(selId))) render();
       else twins(), paint();
       if (moved) bringIn();
     } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
@@ -909,7 +944,7 @@ export function bootCanvas(
 
   page.addEventListener('mousemove', (e) => {
     if (preview) return;
-    const el = hit(e.target);
+    const el = whole(hit(e.target));
     if (el === hovered) return;
     hovered = el;
     paint();

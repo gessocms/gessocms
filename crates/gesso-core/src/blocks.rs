@@ -51,7 +51,28 @@ pub struct Block {
     /// Whether agents may add it.
     #[serde(default = "yes")]
     pub agent: bool,
+    /// Whether the server writes the HTML of it, also for the canvas, because
+    /// it shows something that is not in the page: a form, the menu, a file.
+    #[serde(default)]
+    pub drawn: bool,
     pub props: BTreeMap<String, Prop>,
+    #[serde(default)]
+    pub start: Start,
+    /// What the menus offer in place of the block itself, when one block is
+    /// several things to people, such as a map and a film.
+    #[serde(default)]
+    pub choices: Vec<Choice>,
+}
+
+/// A block under a name of its own, with something in it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Choice {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    #[serde(default)]
+    pub search: String,
     #[serde(default)]
     pub start: Start,
 }
@@ -72,6 +93,18 @@ pub enum Looks {
 #[serde(deny_unknown_fields, default)]
 pub struct Start {
     pub props: Map<String, Value>,
+    pub style: Map<String, Value>,
+    pub children: Vec<Seed>,
+}
+
+/// A block inside a new one.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Seed {
+    pub kind: String,
+    #[serde(default)]
+    pub props: Map<String, Value>,
+    #[serde(default)]
     pub style: Map<String, Value>,
 }
 
@@ -129,6 +162,10 @@ pub enum PropType {
     Look,
     /// A short plain word for a button of the editor.
     Word,
+    /// The name of a drawing in `icons.json`.
+    Icon,
+    /// Id of a form of the site.
+    Form,
     /// Id of a shared part.
     Part,
     /// What a page says differently in a shared part.
@@ -153,7 +190,10 @@ impl Prop {
             PropType::Format => text.is_some_and(|s| FORMATS.contains(&s)),
             PropType::Look => text.is_some_and(is_name),
             PropType::Word => text.is_some_and(is_word),
-            PropType::Part => text.is_some_and(|s| crate::content::validate_id(s).is_ok()),
+            PropType::Icon => text.is_some_and(|s| crate::icons::icon(s).is_some()),
+            PropType::Part | PropType::Form => {
+                text.is_some_and(|s| crate::content::validate_id(s).is_ok())
+            }
             PropType::Own => crate::parts::is_own(value),
         }
     }
@@ -277,14 +317,34 @@ mod tests {
                 assert_eq!(prop.kind == PropType::Choice, !prop.options.is_empty());
                 assert!(!prop.content || !prop.name.is_empty(), "{kind} {name}");
             }
-            for (name, value) in &block.start.props {
-                assert!(block.props[name].accepts(value), "{kind} {name}");
+            can_start(kind, &block.start.props, &block.start.style);
+            let choices = block.choices.iter().map(|choice| &choice.start);
+            for start in choices.chain([&block.start]) {
+                can_start(kind, &start.props, &start.style);
+                assert!(start.children.is_empty() || block.holds, "{kind}");
+                for child in &start.children {
+                    can_start(&child.kind, &child.props, &child.style);
+                }
             }
-            for (key, value) in &block.start.style {
-                let value = value.as_str().unwrap();
-                assert!(sanitize_style(key, value).is_some(), "{kind} {key}");
-                assert!(block.states || Key::split(key).state.is_empty());
+            for choice in &block.choices {
+                assert!(
+                    !choice.name.is_empty() && choice.about.ends_with('.'),
+                    "{kind}"
+                );
+                assert!(choice.id == kind || super::block(&choice.id).is_none());
             }
+        }
+    }
+
+    fn can_start(kind: &str, props: &Map<String, Value>, style: &Map<String, Value>) {
+        let block = block(kind).unwrap();
+        for (name, value) in props {
+            assert!(block.props[name].accepts(value), "{kind} {name}");
+        }
+        for (key, value) in style {
+            let value = value.as_str().unwrap();
+            assert!(sanitize_style(key, value).is_some(), "{kind} {key}");
+            assert!(block.states || Key::split(key).state.is_empty());
         }
     }
 

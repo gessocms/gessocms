@@ -28,7 +28,17 @@
       "format": { "type": "format", "name": "Written as" },
       "look": { "type": "look", "name": "Text style" }
     },
-    "start": { "props": { "text": "Paragraph" } }
+    "start": { "props": { "text": "Paragraph" } },
+    "choices": [
+      { "id": "text", "name": "Text", "about": "One or more paragraphs.", "search": "paragraph words write", "start": { "props": { "text": "Paragraph" } } },
+      {
+        "id": "rich-text",
+        "name": "Formatted text",
+        "about": "Text with headings, lists, links, quotes, tables and pictures.",
+        "search": "rich text list bullet quote table code bold article",
+        "start": { "props": { "text": "<p>Paragraph</p>", "rich": true } }
+      }
+    ]
   },
   "button": {
     "name": "Button",
@@ -57,6 +67,24 @@
       }
     }
   },
+  "button-group": {
+    "name": "Buttons",
+    "about": "Two or more buttons in a row.",
+    "search": "button group row call to action",
+    "box": true,
+    "props": {
+      "anchor": { "type": "anchor", "name": "Name for links to this place" },
+      "repeats": { "type": "word", "name": "What its entries are called" }
+    },
+    "start": {
+      "props": { "repeats": "button" },
+      "style": { "display": "flex", "flex-wrap": "wrap", "align-items": "center", "gap": "var(--site-space-s)" },
+      "children": [
+        { "kind": "button", "props": { "label": "First button", "href": "/", "look": "main" } },
+        { "kind": "button", "props": { "label": "Second button", "href": "/", "look": "second" } }
+      ]
+    }
+  },
   "link": {
     "name": "Link",
     "about": "Words that lead to another page.",
@@ -83,6 +111,58 @@
     },
     "start": { "props": { "alt": "" } }
   },
+  "gallery": {
+    "name": "Gallery",
+    "about": "Several pictures in a grid.",
+    "search": "pictures photos images grid album",
+    "box": true,
+    "props": {
+      "anchor": { "type": "anchor", "name": "Name for links to this place" },
+      "repeats": { "type": "word", "name": "What its entries are called" }
+    },
+    "start": {
+      "props": { "repeats": "picture" },
+      "style": {
+        "display": "grid",
+        "grid-template-columns": "repeat(3, minmax(0, 1fr))",
+        "mobile:grid-template-columns": "repeat(2, minmax(0, 1fr))",
+        "gap": "var(--site-space-s)"
+      },
+      "children": [
+        { "kind": "image", "props": { "alt": "" }, "style": { "width": "100%", "aspect-ratio": "1", "object-fit": "cover", "border-radius": "var(--site-radius-m)" } },
+        { "kind": "image", "props": { "alt": "" }, "style": { "width": "100%", "aspect-ratio": "1", "object-fit": "cover", "border-radius": "var(--site-radius-m)" } },
+        { "kind": "image", "props": { "alt": "" }, "style": { "width": "100%", "aspect-ratio": "1", "object-fit": "cover", "border-radius": "var(--site-radius-m)" } }
+      ]
+    }
+  },
+  "icon": {
+    "name": "Icon",
+    "about": "A small drawing, such as a telephone or a clock.",
+    "search": "symbol pictogram sign",
+    "plain": true,
+    "text": "text",
+    "states": true,
+    "drawn": true,
+    "props": {
+      "icon": { "type": "icon", "name": "Icon", "agent": true, "required": true, "default": "star" },
+      "text": { "type": "text", "name": "What it says to people who cannot see it", "content": true, "agent": true },
+      "href": { "type": "url", "name": "Leads to", "content": true, "agent": true }
+    },
+    "start": { "props": { "icon": "star" }, "style": { "font-size": "32px" } }
+  },
+  "video": {
+    "name": "Video",
+    "about": "A film from your library.",
+    "search": "film movie clip mp4 play",
+    "plain": true,
+    "text": "text",
+    "drawn": true,
+    "props": {
+      "src": { "type": "picture", "name": "Video", "content": true, "agent": true },
+      "poster": { "type": "picture", "name": "Picture before it plays", "content": true, "agent": true },
+      "text": { "type": "text", "name": "What it shows", "content": true, "agent": true }
+    }
+  },
   "embed": {
     "name": "Map or video",
     "about": "Something from YouTube, Vimeo, Google Maps or Calendly.",
@@ -91,6 +171,83 @@
     "props": {
       "href": { "type": "url", "name": "Address", "content": true, "agent": true },
       "text": { "type": "text", "name": "Words", "content": true, "agent": true }
+    },
+    "choices": [
+      { "id": "map", "name": "Map", "about": "A place on Google Maps.", "search": "google maps location address directions where" },
+      { "id": "film", "name": "YouTube or Vimeo", "about": "A film that plays from there.", "search": "video film embed" },
+      { "id": "booking", "name": "Booking calendar", "about": "Your Calendly page, where visitors choose a time.", "search": "calendly appointment calendar" }
+    ]
+  },
+  "divider": {
+    "name": "Dividing line",
+    "about": "A thin line between two things.",
+    "search": "divider rule separator hr",
+    "plain": true,
+    "props": {}
+  },
+  "accordion": {
+    "name": "Fold-out text",
+    "about": "A line that opens when visitors click it, for example a question with its answer.",
+    "search": "accordion question answer faq details toggle",
+    "plain": true,
+    "box": true,
+    "text": "text",
+    "looks": "text",
+    "props": {
+      "text": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
+      "open": { "type": "flag", "name": "Open from the start", "agent": true },
+      "look": { "type": "look", "name": "Text style" }
+    },
+    "start": { "props": { "text": "Question" }, "children": [{ "kind": "text", "props": { "text": "Answer" } }] }
+  },
+  "form": {
+    "name": "Form",
+    "about": "One of your forms. What visitors send arrives in Messages.",
+    "search": "contact message fields mail",
+    "plain": true,
+    "drawn": true,
+    "props": {
+      "form": { "type": "form", "name": "Form", "content": true, "agent": true }
+    }
+  },
+  "social-links": {
+    "name": "Social links",
+    "about": "Icons that lead to your pages on other sites.",
+    "search": "facebook instagram youtube linkedin whatsapp follow profile",
+    "box": true,
+    "props": {
+      "anchor": { "type": "anchor", "name": "Name for links to this place" },
+      "repeats": { "type": "word", "name": "What its entries are called" }
+    },
+    "start": {
+      "props": { "repeats": "link" },
+      "style": { "display": "flex", "flex-wrap": "wrap", "gap": "var(--site-space-m)", "font-size": "24px" },
+      "children": [
+        { "kind": "icon", "props": { "icon": "instagram", "text": "Instagram" } },
+        { "kind": "icon", "props": { "icon": "facebook", "text": "Facebook" } }
+      ]
+    }
+  },
+  "logo": {
+    "name": "Logo",
+    "about": "The name of your site or a picture of it. It leads to the home page.",
+    "search": "site name brand",
+    "drawn": true,
+    "looks": "text",
+    "states": true,
+    "props": {
+      "src": { "type": "picture", "name": "Picture", "content": true, "agent": true },
+      "look": { "type": "look", "name": "Text style" }
+    },
+    "start": { "style": { "font-size": "var(--site-text-lead)", "font-weight": "700" } }
+  },
+  "menu": {
+    "name": "Menu",
+    "about": "The links of the site menu.",
+    "search": "navigation links nav",
+    "drawn": true,
+    "props": {
+      "stacked": { "type": "flag", "name": "Below each other", "agent": true }
     }
   },
   "section": {
@@ -117,6 +274,28 @@
       "repeats": { "type": "word", "name": "What its entries are called" }
     },
     "start": { "style": { "display": "flex", "flex-direction": "column", "gap": "16px" } }
+  },
+  "columns": {
+    "name": "Columns",
+    "about": "Boxes next to each other, and below each other on a phone.",
+    "search": "grid side by side two three row",
+    "box": true,
+    "props": {
+      "anchor": { "type": "anchor", "name": "Name for links to this place" },
+      "repeats": { "type": "word", "name": "What its entries are called" }
+    },
+    "start": {
+      "style": {
+        "display": "grid",
+        "grid-template-columns": "repeat(2, minmax(0, 1fr))",
+        "mobile:grid-template-columns": "minmax(0, 1fr)",
+        "gap": "var(--site-space-l)"
+      },
+      "children": [
+        { "kind": "container", "style": { "display": "flex", "flex-direction": "column", "gap": "16px" } },
+        { "kind": "container", "style": { "display": "flex", "flex-direction": "column", "gap": "16px" } }
+      ]
+    }
   },
   "collection-list": {
     "name": "List of posts",

@@ -2,7 +2,7 @@ import { can } from '../state/role';
 import { useBuildMode } from '../pages/mode';
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
-import { blockName, isBlockKind, OFFERED } from '../blocks/registry';
+import { choiceOf, CHOICES } from '../blocks/menu';
 import { partNode } from '../parts/ops';
 import { loadParts, type SharedPart } from '../parts/parts';
 import { sectionOp, SECTIONS } from '../sections/catalogue';
@@ -62,7 +62,8 @@ export function EditTools() {
             const { page: now, selection: at } = h.store.getState();
             const root = now?.root ?? page.root;
             const ready = v.startsWith('section:') ? sectionOp(root, at, v.slice(8)) : null;
-            const node = v.startsWith('part:') ? partNode(v.slice(5)) : isBlockKind(v) ? makeBlock(v) : null;
+            const choice = choiceOf(v);
+            const node = v.startsWith('part:') ? partNode(v.slice(5)) : choice ? makeBlock(choice.kind, undefined, choice.start) : null;
             const op = ready ?? (node && insertOp(root, at, node));
             if (!op) return;
             h.store.apply([op]);
@@ -70,11 +71,7 @@ export function EditTools() {
           }}
         >
           <option value="">{t('layers.EditTools.block')}</option>
-          {OFFERED.map((k) => (
-            <option key={k} value={k}>
-              {blockName(k)}
-            </option>
-          ))}
+          {CHOICES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           <optgroup label={t('layers.EditTools.ready_made_sections')}>
             {SECTIONS.map(({ id, name }) => <option key={id} value={'section:' + id}>{name}</option>)}
           </optgroup>

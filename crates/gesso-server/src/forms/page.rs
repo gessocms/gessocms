@@ -177,7 +177,7 @@ impl Frame {
             });
             let problem = problems.get(&index).map(|p| explain(*p, words));
             let focus = first == Some(&index);
-            write_field(&mut out, index, field, &value, problem, focus, words);
+            write_field(&mut out, "", index, field, &value, problem, focus, words);
         }
         if check {
             let key = escape(form.settings.turnstile_site_key.trim());
@@ -196,6 +196,32 @@ impl Frame {
     }
 }
 
+/// The fields of a form inside a page of the site. It works without a script:
+/// the answer is a page of its own, with what was typed when something is
+/// wrong. `None` is a form that takes no messages now.
+pub(super) fn fields_of(form: Option<(&str, &str, &[Field])>, lang: &str) -> String {
+    let words = words(lang);
+    let Some((id, title, fields)) = form else {
+        return format!("<p>{}</p>", escape(&words.closed_text));
+    };
+    let mut out = format!(
+        r#"<form method="post" action="/forms/{id}" aria-label="{}"><div class="hp" aria-hidden="true"><label>{}<input type="text" name="{HONEYPOT}" tabindex="-1" autocomplete="off"></label></div>"#,
+        escape(title),
+        escape(&words.leave_blank)
+    );
+    // A page can have more than one form.
+    let prefix = format!("{}-", id.to_ascii_lowercase());
+    for (index, field) in fields.iter().enumerate() {
+        write_field(&mut out, &prefix, index, field, "", None, false, words);
+    }
+    let _ = write!(
+        out,
+        "<button type=\"submit\">{}</button></form>",
+        escape(&words.send)
+    );
+    out
+}
+
 fn explain(problem: Problem, words: &Words) -> &str {
     match problem {
         Problem::Required => &words.required,
@@ -208,9 +234,11 @@ fn explain(problem: Problem, words: &Words) -> &str {
     }
 }
 
-/// `value` is escaped.
+/// `value` is escaped. `prefix` goes before the ids.
+#[allow(clippy::too_many_arguments)]
 fn write_field(
     out: &mut String,
+    prefix: &str,
     index: usize,
     field: &Field,
     value: &str,
@@ -218,9 +246,10 @@ fn write_field(
     focus: bool,
     words: &Words,
 ) {
-    let id = format!("field{index}");
+    let name = format!("field{index}");
+    let id = format!("{prefix}{name}");
     let label = escape(&field.label);
-    let mut attrs = format!(r#" id="{id}" name="{id}""#);
+    let mut attrs = format!(r#" id="{id}" name="{name}""#);
     if field.required {
         attrs.push_str(" required");
     }

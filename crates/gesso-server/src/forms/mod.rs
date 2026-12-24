@@ -29,7 +29,7 @@ use protect::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use settings::{Secrets, Settings, SettingsPatch};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::IpAddr;
 
 // Allow thirty full textarea answers even when UTF-8 is percent-encoded.
@@ -256,6 +256,32 @@ pub(crate) async fn shown(
     .transpose()
 }
 
+/// The fields of these forms as pages of the site show them, by id. One that is
+/// closed says so, and one that is gone shows nothing.
+pub(crate) async fn embedded(
+    pool: &sqlx::SqlitePool,
+    site: &str,
+    lang: &str,
+    ids: std::collections::BTreeSet<String>,
+) -> Result<HashMap<String, String>, DbError> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<(String, String, String, bool)> =
+        sqlx::query_as("SELECT id, title, fields, active FROM forms WHERE site_id = ?")
+            .bind(site)
+            .fetch_all(pool)
+            .await?;
+    let rows = rows.into_iter().filter(|(id, ..)| ids.contains(id));
+    rows.map(|(id, title, fields, active)| {
+        let fields: Vec<Field> = decode(&fields)?;
+        let form = active.then_some((id.as_str(), title.as_str(), fields.as_slice()));
+        let html = page::fields_of(form, lang);
+        Ok((id, html))
+    })
+    .collect()
+}
+
 /// Start or stop accepting responses.
 pub(crate) async fn set_open(
     conn: &mut sqlx::SqliteConnection,
@@ -342,6 +368,7 @@ async fn update(
     if body.settings.is_some() {
         user.require(Permission::ManageSettings)?;
     }
+    let owed = crate::publish::owe_if(&state, false);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let row: Option<(bool, String)> =
         sqlx::query_as("SELECT active, settings FROM forms WHERE id = ? AND site_id = ?")
@@ -378,8 +405,10 @@ async fn update(
         let action = if active { "form.open" } else { "form.close" };
         bypass.live(&mut tx, &user, &site, &form, action).await?;
         set_open(&mut tx, Actor::of(&user, &ip), &form, active).await?;
+        owed.note();
     }
     tx.commit().await.map_err(DbError::from)?;
+    owed.pay().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -426,6 +455,7 @@ async fn remove(
     Path((site, form)): Path<(String, String)>,
 ) -> Res<StatusCode> {
     user.require(Permission::ManageSettings)?;
+    let owed = crate::publish::owe(&state);
     let mut tx = begin_erase(&state).await?;
     let before = shown(&mut tx, &site, &form)
         .await?
@@ -451,6 +481,7 @@ async fn remove(
         .await
         .map_err(DbError::from)?;
     tx.commit().await.map_err(DbError::from)?;
+    owed.pay().await;
     Ok(StatusCode::NO_CONTENT)
 }
 

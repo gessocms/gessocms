@@ -37,6 +37,8 @@ describe('what is asked about bindings', () => {
 
   it('is nothing on a page without bindings', () => {
     expect(boundTree(node('page', 'page', undefined, [node('a', 'text')]))).toBeNull();
+    // The server draws an icon, wherever it is.
+    expect(boundTree(node('page', 'page', undefined, [node('a', 'icon'), node('b', 'text')]))?.children.map((c) => c.id)).toEqual(['a']);
   });
 });
 

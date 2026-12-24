@@ -13,7 +13,7 @@ export function cssOk(k: unknown, v: unknown): v is string {
     !/[\\\x00-\x1f\x7f@<>{};]|\/\*/.test(v) &&
     /^[a-zA-Z0-9#.,%+\-*/()!\s'"_]+$/.test(v) &&
     [...v.matchAll(/([a-z0-9_-]*)\(/gi)].every((m) =>
-      /^(calc|clamp|hsla?|rgba?|var|min|max|(linear|radial)-gradient)$/i.test(m[1] ?? ''),
+      /^(calc|clamp|hsla?|rgba?|var|min|max|minmax|repeat|(linear|radial)-gradient)$/i.test(m[1] ?? ''),
     )
   );
 }

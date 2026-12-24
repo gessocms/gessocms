@@ -33,6 +33,7 @@
 #![forbid(unsafe_code)]
 
 mod analytics;
+mod blocks;
 mod csp;
 mod css;
 mod data;
@@ -62,6 +63,7 @@ mod words;
 mod writer;
 
 pub use analytics::{AnalyticsProvider, AnalyticsTag, MetricsTag, Sources, MAX_ANALYTICS_TAGS};
+pub use blocks::{draw_block, Special};
 pub use csp::{Outside, SitePolicy, HOST_PLACEHOLDER};
 pub use embed::{parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;

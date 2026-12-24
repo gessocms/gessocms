@@ -52,9 +52,9 @@ function isOwn(v: unknown): boolean {
   );
 }
 
-/** A look and a word are checked by the server, which knows what the site has. */
-const VALID: Record<Prop['type'], (v: unknown, prop: Prop) => boolean> = {
-  text: (v) => typeof v === 'string',
+const isStr = (v: unknown) => typeof v === 'string';
+/** The rest are words. A look, an icon or a form is checked by the server, which knows what there is. */
+const VALID: Partial<Record<Prop['type'], (v: unknown, prop: Prop) => boolean>> = {
   url: isHref,
   picture: isImgSrc,
   flag: (v) => typeof v === 'boolean',
@@ -63,10 +63,6 @@ const VALID: Record<Prop['type'], (v: unknown, prop: Prop) => boolean> = {
   level: (v) => typeof v === 'number' && v > 0 && v < 7,
   length: isLen,
   anchor: isAnchor,
-  format: (v) => typeof v === 'string',
-  look: (v) => typeof v === 'string',
-  word: (v) => typeof v === 'string',
-  part: (v) => typeof v === 'string',
   own: isOwn,
 };
 
@@ -95,7 +91,7 @@ export function hasValidProps(v: unknown): v is Node {
   const { props } = v;
   return (
     Object.keys(props).every((key) => Object.hasOwn(known, key)) &&
-    Object.entries(known).every(([key, prop]) => (props[key] === undefined ? !prop.required : VALID[prop.type](props[key], prop)))
+    Object.entries(known).every(([key, prop]) => (props[key] === undefined ? !prop.required : (VALID[prop.type] ?? isStr)(props[key], prop)))
   );
 }
 

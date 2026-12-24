@@ -57,6 +57,10 @@
       "means": "Kept by itself before something large was changed."
     },
     {
+      "label": "Booking calendar",
+      "means": "Where visitors choose a time."
+    },
+    {
       "label": "Box",
       "means": "Holds blocks together, beside or below one another."
     },
@@ -67,6 +71,10 @@
     {
       "label": "Button",
       "means": "A link that looks like a button."
+    },
+    {
+      "label": "Buttons",
+      "means": "Two or more buttons in a row, as one block."
     },
     {
       "label": "Calendar",
@@ -95,6 +103,10 @@
     {
       "label": "Close",
       "means": "Close this window."
+    },
+    {
+      "label": "Columns",
+      "means": "Boxes next to each other."
     },
     {
       "label": "Comments",
@@ -133,6 +145,10 @@
       "means": "Throw a suggestion away."
     },
     {
+      "label": "Dividing line",
+      "means": "A thin line between two things."
+    },
+    {
       "label": "Done",
       "means": "Finished here. Everything is saved already."
     },
@@ -145,8 +161,24 @@
       "means": "Change what is there: texts, links and pictures."
     },
     {
+      "label": "Fold-out text",
+      "means": "A line that opens to show more, such as a question."
+    },
+    {
+      "label": "Form",
+      "means": "The fields of a form, on the page."
+    },
+    {
+      "label": "Formatted text",
+      "means": "Text with headings, lists, links and tables."
+    },
+    {
       "label": "Forms",
       "means": "The forms of the site and what people sent with them."
+    },
+    {
+      "label": "Gallery",
+      "means": "Several pictures in a grid."
     },
     {
       "label": "Google and sharing",
@@ -171,6 +203,10 @@
     {
       "label": "History",
       "means": "What was changed, by whom and when."
+    },
+    {
+      "label": "Icon",
+      "means": "A small drawing, such as a telephone."
     },
     {
       "label": "In Google",
@@ -213,8 +249,16 @@
       "means": "A filter: what visitors can open now, whether or not its draft is newer."
     },
     {
+      "label": "Logo",
+      "means": "The name or the picture of the site, which leads to the home page."
+    },
+    {
       "label": "Make a shared part",
       "means": "Turn this section into one that can stand on several pages."
+    },
+    {
+      "label": "Map",
+      "means": "A place on Google Maps."
     },
     {
       "label": "Map or video",
@@ -425,6 +469,10 @@
       "means": "Leave this site on this browser."
     },
     {
+      "label": "Social links",
+      "means": "Icons that lead to pages on other sites."
+    },
+    {
       "label": "Take all off the schedule",
       "means": "None of what was planned together goes live by itself."
     },
@@ -485,6 +533,10 @@
       "means": "Take back what this page says itself."
     },
     {
+      "label": "Video",
+      "means": "A film from the library."
+    },
+    {
       "label": "View live page",
       "means": "See what visitors see now."
     },
@@ -523,6 +575,10 @@
     {
       "label": "Yes, do that",
       "means": "Agree to what was just asked about."
+    },
+    {
+      "label": "YouTube or Vimeo",
+      "means": "A film that plays from there."
     }
   ],
   "retired": [
@@ -867,7 +923,6 @@
     "Folder in the bucket",
     "Footer",
     "For readers and programs",
-    "Formatted text",
     "From a feed",
     "From a file",
     "Full width",

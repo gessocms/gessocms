@@ -237,7 +237,8 @@ fn props_for(
     text: Option<&str>,
     extra: Option<&Map<String, Value>>,
 ) -> Map<String, Value> {
-    let Some(block) = blocks::block(editor_kind(kind)) else {
+    let kind = editor_kind(kind);
+    let Some(block) = blocks::block(kind) else {
         return Map::new();
     };
     let text = text.filter(|s| !s.is_empty()).map(Value::from);
@@ -246,7 +247,7 @@ fn props_for(
             // The words of a block are in its text, and so is the address of
             // some imported pictures.
             _ if block.text.as_ref() == Some(name) => text.as_ref(),
-            None if prop.kind == PropType::Picture => text.as_ref(),
+            None if kind == "image" && prop.kind == PropType::Picture => text.as_ref(),
             stored => stored,
         };
         let value = stored.and_then(|value| prop.in_editor(value));

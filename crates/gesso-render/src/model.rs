@@ -373,6 +373,8 @@ pub struct RenderNode {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     /// One without `src` was deleted, and nothing is shown in its place.
     pub text_images: BTreeMap<String, ImageAsset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub special: Option<crate::Special>,
     #[serde(default)]
     pub children: Vec<RenderNode>,
 }
@@ -382,9 +384,11 @@ impl RenderNode {
     #[must_use]
     pub fn looks(&self) -> Option<Looks> {
         match self.kind {
-            RenderNodeKind::Heading | RenderNodeKind::Text | RenderNodeKind::Link => {
-                Some(Looks::Text)
-            }
+            RenderNodeKind::Heading
+            | RenderNodeKind::Text
+            | RenderNodeKind::Link
+            | RenderNodeKind::Accordion
+            | RenderNodeKind::Logo => Some(Looks::Text),
             RenderNodeKind::Button => Some(Looks::Button),
             _ => None,
         }
@@ -407,6 +411,7 @@ impl RenderNode {
             level: None,
             image: None,
             text_images: BTreeMap::new(),
+            special: None,
             children: Vec::new(),
         }
     }
@@ -469,6 +474,12 @@ impl RenderNode {
         self
     }
 
+    #[must_use]
+    pub fn with_special(mut self, special: crate::Special) -> Self {
+        self.special = Some(special);
+        self
+    }
+
     /// Repeat the children for the items of a collection.
     #[must_use]
     pub fn with_collection(self, slug: impl Into<String>) -> Self {
@@ -516,6 +527,14 @@ pub enum RenderNodeKind {
     Link,
     CollectionList,
     Embed,
+    Icon,
+    Video,
+    Divider,
+    /// Its text is the line that opens it.
+    Accordion,
+    Form,
+    Logo,
+    Menu,
     /// Drawn from [`RenderSite::shell`]. The site puts them around a page;
     /// they are never part of a stored one.
     SiteHeader,

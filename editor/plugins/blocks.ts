@@ -1,40 +1,57 @@
 import type { Plugin } from 'vite';
 import source from '../../crates/gesso-core/src/blocks.json' with { type: 'json' };
+import icons from '../../crates/gesso-core/src/icons.json' with { type: 'json' };
 
-type Block = {
-  name: string;
-  about: string;
-  search?: string;
+type Prop = { type: string; required?: boolean; options?: string[]; min?: number; max?: number };
+type Named = { name: string; about: string; search?: string; start?: object };
+type Block = Named & {
   plain?: boolean;
   box?: boolean;
   text?: string;
   looks?: string;
   states?: boolean;
-  props: Record<string, { type: string; required?: boolean; options?: string[]; min?: number; max?: number }>;
-  start?: object;
+  drawn?: boolean;
+  props: Record<string, Prop>;
+  choices?: (Named & { id: string })[];
 };
 
+const blocks = Object.entries(source as Record<string, Block>);
+
+/** One prop name means the same on every block, so what it takes is written once. */
+function props(): Record<string, Omit<Prop, 'required'>> {
+  const all = blocks.flatMap(([, block]) => Object.entries(block.props));
+  return Object.fromEntries(all.map(([key, { type, options, min, max }]) => [key, { type, options, min, max }]));
+}
+
+/** What the menus offer, in their order. A shared part is chosen by its own name. */
+function menu(): object[] {
+  return blocks
+    .filter(([kind]) => kind !== 'part')
+    .flatMap(([kind, block]) =>
+      (block.choices ?? [{ id: kind, ...block }]).map(({ id, name, about, search, start }) => ({ id, kind, name, about, search, start: start ?? block.start })),
+    );
+}
+
 // The registry of blocks belongs to gesso-core. The part that every page needs
-// is small: what an agent may do and the sentences of the menu stay out of it.
+// is small: what a new block starts with, what an agent may do and the
+// sentences of the menu stay out of it.
 export function blockRegistry(): Plugin {
-  const blocks = Object.entries(source as Record<string, Block>);
-  const pick = (of: (block: Block) => object) =>
-    `export default ${JSON.stringify(Object.fromEntries(blocks.map(([kind, block]) => [kind, of(block)])))}`;
+  const json = (name: string, value: object) => `export const ${name} = ${JSON.stringify(value)};`;
   const modules: Record<string, () => string> = {
     'virtual:blocks': () =>
-      pick(({ name, box, text, looks, states, plain, props, start }) => ({
-        name,
-        box,
-        text,
-        looks,
-        states,
-        plain,
-        start,
-        props: Object.fromEntries(
-          Object.entries(props).map(([key, { type, required, options, min, max }]) => [key, { type, required, options, min, max }]),
+      json('props', props()) +
+      json(
+        'blocks',
+        Object.fromEntries(
+          blocks.map(([kind, { name, box, text, looks, states, plain, drawn, props }]) => [
+            kind,
+            { name, box, text, looks, states, plain, drawn, props: Object.entries(props).map(([key, { required }]) => key + (required ? '!' : '')).join(' ') },
+          ]),
         ),
-      })),
-    'virtual:blocks/menu': () => pick(({ about, search }) => ({ about, search })),
+      ),
+    'virtual:blocks/menu': () => json('menu', menu()),
+    'virtual:blocks/start': () => json('start', Object.fromEntries(blocks.map(([kind, { start }]) => [kind, start]))),
+    'virtual:icons': () => json('icons', icons),
   };
   return {
     name: 'block-registry',

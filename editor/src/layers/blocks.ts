@@ -1,10 +1,12 @@
+import { start as STARTS } from 'virtual:blocks/start';
+import type { Start } from '../blocks/menu';
 import { blockOf, type BlockKind } from '../blocks/registry';
 import type { Node, NodeId, Op } from '../state/types';
 
 const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-/** Browsers keep headings and paragraphs apart, and a section has its padding. These would touch. */
-const TIGHT: readonly string[] = ['button', 'link', 'image', 'embed', 'container', 'collection-list'];
+/** Browsers keep headings and paragraphs apart, and a section has its padding. Others would touch. */
+const LOOSE: readonly string[] = ['heading', 'text', 'section', 'part'];
 
 /** 26-character Crockford id, same alphabet as server ULIDs. */
 export function newNodeId(): string {
@@ -16,9 +18,14 @@ export function newNodeId(): string {
 }
 
 /** A new block carries the look it starts with, so the canvas and the published page agree on it. */
-export function makeBlock(kind: BlockKind, id = newNodeId()): Node {
-  const { props = {}, style } = blockOf(kind)?.start ?? {};
-  return { id, kind, props: { ...props }, ...(style && { style: { ...style } }), children: [] } as unknown as Node;
+export function makeBlock(kind: BlockKind, id = newNodeId(), { props, style, children = [] }: Start = STARTS[kind] ?? {}): Node {
+  return {
+    id,
+    kind,
+    props: { ...props },
+    ...(style && { style: { ...style } }),
+    children: children.map((child) => makeBlock(child.kind, newNodeId(), child)),
+  } as unknown as Node;
 }
 
 const MAX_TEXT_BYTES = 32 * 1024;
@@ -48,7 +55,7 @@ export function insertOp(root: Node, selection: NodeId | null, node: Node, after
 function spaced(parent: Node, index: number, node: Node): Node {
   const around = parent.style ?? {};
   const own = Object.keys(node.style ?? {}).some((key) => key.includes('margin'));
-  if (own || !TIGHT.includes(node.kind) || 'gap' in around || 'gap' in parent.props) return node;
+  if (own || LOOSE.includes(node.kind) || 'gap' in around || 'gap' in parent.props) return node;
   const before = index > 0;
   const after = index < parent.children.length;
   if (!before && !after) return node;

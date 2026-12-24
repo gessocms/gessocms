@@ -2,7 +2,7 @@
  * The blocks a page is made of. The list is crates/gesso-core/src/blocks.json, which the server
  * checks edits with, so a block is described once.
  */
-import blocks from 'virtual:blocks';
+import { blocks, props } from 'virtual:blocks';
 import type { Node } from '../state/types';
 
 export type PropType =
@@ -18,6 +18,8 @@ export type PropType =
   | 'format'
   | 'look'
   | 'word'
+  | 'icon'
+  | 'form'
   | 'part'
   | 'own';
 
@@ -41,24 +43,35 @@ export interface Block {
   states?: boolean;
   /** A bare one may be added without the permission to change the design. */
   plain?: boolean;
+  /** The server writes its HTML, also for the canvas. */
+  drawn?: boolean;
   props: Record<string, Prop>;
-  start?: { props?: Record<string, unknown>; style?: Record<string, string> };
 }
 
 export type BlockKind = Exclude<Node['kind'], 'page'>;
 
+const BLOCKS = new Map(
+  Object.entries(blocks).map(([kind, block]): [string, Block] => [
+    kind,
+    {
+      ...block,
+      props: Object.fromEntries(
+        block.props.split(' ').filter(Boolean).map((name) => {
+          const key = name.replace('!', '');
+          return [key, { ...props[key], required: key !== name }];
+        }),
+      ),
+    },
+  ]),
+);
+
 /** In the order they are offered: what is written most often first. */
-export const BLOCK_KINDS = Object.keys(blocks) as BlockKind[];
+export const BLOCK_KINDS = [...BLOCKS.keys()] as BlockKind[];
 
-/** Those of the menus. A shared part is chosen by its own name. */
-export const OFFERED = BLOCK_KINDS.filter((kind) => kind !== 'part');
-
-export function blockOf(kind: string): Block | undefined {
-  return Object.hasOwn(blocks, kind) ? blocks[kind] : undefined;
-}
+export const blockOf = (kind: string): Block | undefined => BLOCKS.get(kind);
 
 export function isBlockKind(kind: string): kind is BlockKind {
-  return Object.hasOwn(blocks, kind);
+  return BLOCKS.has(kind);
 }
 
 /** What people call it, as at the start of a sentence. */

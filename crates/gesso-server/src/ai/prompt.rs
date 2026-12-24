@@ -5,7 +5,7 @@ use gesso_core::blocks::{self, PropType};
 use gesso_core::changes::Node;
 use gesso_core::content::Shape;
 use gesso_core::css::style_props;
-use gesso_core::sections;
+use gesso_core::{icons, sections};
 use std::sync::LazyLock;
 
 pub const MAX_INSTRUCTION: usize = 4000;
@@ -55,6 +55,10 @@ static SYSTEM: LazyLock<String> = LazyLock::new(|| {
             .map(|(name, prop)| match prop.kind {
                 PropType::Level => format!("{name} (1 through 6)"),
                 PropType::Length => format!("{name} (pixels)"),
+                PropType::Icon => {
+                    let names: Vec<&str> = icons::all().map(|(name, _)| name).collect();
+                    format!("{name} (one of {})", names.join(", "))
+                }
                 PropType::Choice => format!("{name} ({})", prop.options.join(", ")),
                 _ => name.clone(),
             })
@@ -183,8 +187,11 @@ mod tests {
         assert!(built.user.contains("Make it shorter."));
         assert!(built.user.contains("\"id\":\"heading1\""));
         assert!(!built.user.starts_with(' '));
-        assert!(built.system.contains("props each one takes:\n- button: "));
+        assert!(built
+            .system
+            .contains("props each one takes:\n- accordion: "));
         assert!(built.system.contains("Props: level (1 through 6), text."));
+        assert!(built.system.contains("icon (one of "));
         assert!(built
             .system
             .contains("Style props: align-items, background-color, "));

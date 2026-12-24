@@ -10,6 +10,7 @@ pub mod changes;
 pub mod content;
 pub mod css;
 pub mod design;
+pub mod icons;
 pub mod merge;
 pub mod parts;
 pub mod ring;

@@ -41,6 +41,9 @@ struct Region {
     /// Node id → what it shows from a collection, as in [`super::bound`].
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     nodes: BTreeMap<String, View>,
+    /// Node id → its HTML, as in [`super::bound`].
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    drawn: super::bound::Drawn,
 }
 
 #[derive(Serialize)]
@@ -97,10 +100,11 @@ async fn read(
     let mut before = regions(&globals.0, "header")?;
     let mut after = regions(&globals.1, "footer")?;
     let trees: Vec<&Value> = globals.0.iter().chain(&globals.1).collect();
-    if trees.iter().any(|tree| is_bound(tree)) {
-        let shown = super::bound::around(&state, &page.site_id, &trees).await?;
-        for (region, nodes) in before.iter_mut().chain(&mut after).zip(shown) {
+    if trees.iter().any(|tree| asks(tree)) {
+        let shown = super::bound::around(&state, &page.site_id, &page.slug, &trees).await?;
+        for (region, (nodes, drawn)) in before.iter_mut().chain(&mut after).zip(shown) {
             region.nodes = nodes;
+            region.drawn = drawn;
         }
     }
     let html = |region, html: String| {
@@ -108,6 +112,7 @@ async fn read(
             region,
             content: Content::Html(html),
             nodes: BTreeMap::new(),
+            drawn: BTreeMap::new(),
         })
     };
     before.extend(html("site-header", drawn.header));
@@ -139,23 +144,37 @@ async fn drawn(
     shell: SiteShell,
     runtime: &ExtensionRuntime,
 ) -> Result<(DrawnShell, String), ApiError> {
+    let site = with_shell(state, site_id, shell).await?;
+    Ok((draw_shell(&site, slug, runtime), site.lang))
+}
+
+/// The name, the menu and the look of a site, for one block of it.
+pub(super) async fn site_of(state: &AppState, site_id: &str) -> Result<RenderSite, ApiError> {
+    let appearance = crate::appearance::load(&state.pool, site_id).await?;
+    with_shell(state, site_id, appearance.shell(&HashSet::new())).await
+}
+
+async fn with_shell(
+    state: &AppState,
+    site_id: &str,
+    shell: SiteShell,
+) -> Result<RenderSite, ApiError> {
     let found = gesso_db::sites::get(&state.pool, site_id)
         .await?
         .ok_or_else(ApiError::not_found)?;
     let default_url = state.config.site_url.as_deref();
-    let site = RenderSite {
+    Ok(RenderSite {
         base_url: crate::publish::public_url(&found, None, default_url),
         lang: crate::publish::language(&found),
         name: found.name,
         shell,
         ..RenderSite::single(RenderPage::new(
             "",
-            slug,
+            "",
             "",
             RenderNode::new("", RenderNodeKind::Unknown),
         ))
-    };
-    Ok((draw_shell(&site, slug, runtime), site.lang))
+    })
 }
 
 /// The stylesheet pages use: the site's own when it has the files, as
@@ -186,12 +205,14 @@ pub(super) fn as_published(page: &Page) -> Result<PublishedPage, ApiError> {
     Ok(draft)
 }
 
-fn is_bound(tree: &Value) -> bool {
+/// Whether something in `tree` comes from [`super::bound`].
+fn asks(tree: &Value) -> bool {
     let mut found = false;
     super::walk(tree, 0, &mut |n| {
         found |= super::list_binding(n)
             .or_else(|| super::binding(n))
-            .is_some();
+            .is_some()
+            || super::bound::is_drawn(super::kind_of(n));
     });
     found
 }
@@ -205,6 +226,7 @@ fn regions(blocks: &[Value], region: &'static str) -> Result<Vec<Region>, ApiErr
                 region: if node.id == "site-nav" { "nav" } else { region },
                 content: Content::Node(Box::new(node)),
                 nodes: BTreeMap::new(),
+                drawn: BTreeMap::new(),
             })
         })
         .collect()

@@ -41,6 +41,8 @@ pub(crate) struct MediaFiles {
     downloads: BTreeMap<String, String>,
     files: Vec<Source>,
     variant_dimensions: HashMap<String, (u32, u32)>,
+    /// Fields of the forms on the pages, by id.
+    pub(crate) forms: HashMap<String, String>,
 }
 
 impl MediaSource for MediaFiles {
@@ -56,6 +58,10 @@ impl MediaSource for MediaFiles {
 
     fn deleted(&self, src: &str) -> bool {
         self.deleted.contains(src)
+    }
+
+    fn form(&self, id: &str) -> Option<String> {
+        self.forms.get(id).cloned()
     }
 }
 

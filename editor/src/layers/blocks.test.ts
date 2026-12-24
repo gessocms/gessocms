@@ -4,7 +4,7 @@ import { cssOk } from '../canvas/css';
 import { findNode } from '../state';
 import { createStore } from '../state/edits';
 import { applyPatch } from '../state/patch';
-import { OFFERED } from '../blocks/registry';
+import { BLOCK_KINDS } from '../blocks/registry';
 import { clipUtf8, insertOp, makeBlock, newNodeId, removeOp } from './blocks';
 
 const fresh = () => structuredClone(fixturePage.root);
@@ -114,7 +114,7 @@ describe('insertOp / removeOp', () => {
 
 describe('makeBlock', () => {
   it('gives every block a style the server publishes, and no made-up address', () => {
-    for (const kind of OFFERED) {
+    for (const kind of BLOCK_KINDS.filter((each) => each !== 'part')) {
       const node = makeBlock(kind);
       const root = { id: 'root', kind: 'page' as const, props: {}, children: [] };
       expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node }])).not.toThrow();
