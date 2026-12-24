@@ -778,6 +778,38 @@ async fn a_person_is_named_for_a_draft_from_before_anybody_noted_places() {
     );
 }
 
+/// Also of an item that nobody touched after it was made.
+#[tokio::test]
+async fn whoever_made_an_item_is_named_after_the_upgrade() {
+    let text = |key| field(key, FieldType::Text, json!({}));
+    let posts = posts(vec![text("title"), text("body")]).await;
+    let site = posts.collection.site_id.clone();
+    let desk = Desk::of(posts.pool.clone(), site).await;
+    let data = json!({ "title": "Soup", "body": "With leeks" });
+    let item = posts.add("soup", ItemStatus::Draft, data).await;
+    let target = Target::item(&item.id);
+    for sql in [
+        "UPDATE items SET created_by = ?",
+        // As it was before anybody noted authors.
+        "DELETE FROM text_authors WHERE ? <> ''",
+    ] {
+        sqlx::query(sql)
+            .bind(ANA)
+            .execute(&desk.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(desk.authors(&target).await, [(ANA.to_owned(), 1)]);
+    desk.save(&target, BO, vec![set(&item.id, "title", "Leek soup")])
+        .await;
+    let both = [(ANA.to_owned(), 1), (BO.to_owned(), 1)];
+    assert_eq!(desk.authors(&target).await, both);
+    desk.publish(&target, BO).await;
+    desk.save(&target, BO, vec![set(&item.id, "title", "Soup of leeks")])
+        .await;
+    assert_eq!(desk.authors(&target).await, [(BO.to_owned(), 1)]);
+}
+
 /// The version before is the one that this publish replaced, not any older one.
 #[tokio::test]
 async fn nothing_goes_back_online_after_a_page_was_taken_down() {

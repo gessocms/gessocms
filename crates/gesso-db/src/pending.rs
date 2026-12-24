@@ -298,7 +298,12 @@ async fn rest_in(conn: &mut SqliteConnection, target: &Target) -> Result<Vec<Han
         return Ok(hands);
     }
     let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(
-        "SELECT actor, count(*), max(at), max(revision) FROM edits
+        // The log does not say who made an item. A draft of today does.
+        "SELECT created_by, 1, created_at, 0 FROM items
+         WHERE id = ?1 AND created_by IS NOT NULL AND published_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM text_authors WHERE target_id = ?1 AND field = '$made')
+         UNION ALL
+         SELECT actor, count(*), max(at), max(revision) FROM edits
          WHERE target_id = ?1 AND actor IS NOT NULL
            AND at > coalesce((SELECT published_at FROM pages WHERE id = ?1),
                              (SELECT published_at FROM items WHERE id = ?1), 0)
