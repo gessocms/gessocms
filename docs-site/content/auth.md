@@ -152,10 +152,10 @@ The group decides again at every sign-in with the provider, and only then. Someb
 
 Removing a member under **Team** ends their sessions and deletes the account. They stay out, also with an identity provider, until an owner invites them or lets them in again. It does not matter whether their group gives a role, whether they disconnected the provider before, or whether you set one up later.
 
-- Gesso recognizes them by the ID they had at a provider and by their email addresses here and there, checked or not. So it also keeps out somebody else who gets one of these addresses later, until you let them in.
+- Gesso recognizes them by the ID they had at a provider and by their email addresses here and there, checked or not. A name for signing in there (`preferred_username`, `upn`) counts too when it looks like an address. So it also keeps out somebody else who gets one of these addresses later, until you let them in.
 - It keeps their name, these IDs and these addresses for that, and nothing else. For members it remembers an ID or address they had at a provider before, and deletes it with the account or when they are let in again.
 - Open invitations end, because one of them could be theirs. Invite the others again.
-- It cannot recognize somebody who comes with another account at the provider and an address it has never seen. Close their account at the provider as well.
+- It cannot recognize somebody who comes with another account at the provider and an address it has never seen. If it knows no address of somebody at all, the dialog says so before you remove them. Close their account at the provider as well.
 
 **Sessions and identity provider** under **Team** lists them as **Removed people**. **Let in again** deletes everything Gesso kept about them. So does an invitation they accept with the provider. An invitation they accept with a password gives them an account, which they can connect to the provider after you let them in again.
 

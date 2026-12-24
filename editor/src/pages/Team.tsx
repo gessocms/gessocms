@@ -7,7 +7,7 @@ import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { MEMBER, removal } from './memberSessionsWords';
 import { MoreRules, ResetLink, TwoStepPolicy } from './TeamAccess';
 
-interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean }
+interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean; hasAddress?: boolean }
 interface Invite { id: string; role: string; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 

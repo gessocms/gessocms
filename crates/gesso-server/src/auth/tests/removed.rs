@@ -156,6 +156,72 @@ async fn somebody_who_never_used_the_provider_is_known_by_the_address() {
     assert_eq!(s.sign_in(pia).await.1, OUT);
 }
 
+/// A provider can leave the address out and give a name for signing in, or give
+/// an address that nobody could choose for an account here.
+#[tokio::test]
+async fn every_address_the_provider_names_is_remembered() {
+    let mut s = scene(open()).await;
+    let named = |sub: &str, claim: &str, address: &str| {
+        let mut who = staff(sub);
+        who.as_object_mut().unwrap().remove("email");
+        who[claim] = json!(address);
+        who
+    };
+    for (name, claim, address, again) in [
+        ("una", "preferred_username", "una@x.test", "Una@X.test"),
+        ("ulf", "upn", "ulf@x.test", "ulf@x.test"),
+        ("ob", "email", "O'Brien@x.test", "o'brien@x.test"),
+        ("jo", "email", "j\u{f6}rg@x.test", "J\u{d6}RG@x.test"),
+    ] {
+        let first = named(&format!("{name}-1"), claim, address);
+        assert_eq!(s.sign_in(first.clone()).await.1, IN, "{name}");
+        let users = s.owner.get("/api/auth/users").await.body;
+        let all = users["users"].as_array().unwrap().iter();
+        let user = all.clone().find(|u| u["name"] == format!("{name}-1"));
+        assert_eq!(user.unwrap()["hasAddress"], true, "{name}");
+        let id = s.id_of(&format!("{name}-1")).await;
+        s.remove(&id).await;
+        assert_eq!(s.sign_in(first).await.1, OUT, "{name}");
+        for claim in ["email", "preferred_username", "upn"] {
+            let other = named(&format!("{name}-2"), claim, again);
+            assert_eq!(s.sign_in(other).await.1, OUT, "{name} by {claim}");
+        }
+        let shown = &s.removed().await[0]["email"];
+        assert_eq!(*shown, again.to_lowercase(), "{name}");
+    }
+    // A name that is no address says nothing: another provider has another Kim.
+    let kim = named("kim-1", "preferred_username", "kim");
+    assert_eq!(s.sign_in(kim).await.1, IN);
+    let users = s.owner.get("/api/auth/users").await.body;
+    let all = users["users"].as_array().unwrap();
+    let kim = all.iter().find(|u| u["name"] == "kim-1").unwrap();
+    assert_eq!(kim["hasAddress"], false);
+    let id = kim["id"].as_str().unwrap().to_owned();
+    s.remove(&id).await;
+    let another = named("kim-2", "preferred_username", "kim");
+    assert_eq!(s.sign_in(another).await.1, IN);
+}
+
+/// An account that was only connected is remembered as well.
+#[tokio::test]
+async fn a_connected_name_is_remembered_after_it_was_replaced() {
+    let mut s = scene(open()).await;
+    let password = s.password.clone();
+    let (mut dan, id) = member(&s.env, &mut s.owner, "editor", "Dan", &password).await;
+    for (sub, name) in [("dan-1", "daniel@x.test"), ("dan-2", "dan@y.test")] {
+        let mut who = staff(sub);
+        who.as_object_mut().unwrap().remove("email");
+        who["preferred_username"] = json!(name);
+        assert_eq!(s.connect(&mut dan, who).await, "/editor/?sso=connected");
+    }
+    s.remove(&id).await;
+    for name in ["daniel@x.test", "dan@y.test"] {
+        let mut who = staff("dan-3");
+        who["email"] = json!(name);
+        assert_eq!(s.sign_in(who).await.1, OUT, "{name}");
+    }
+}
+
 #[tokio::test]
 async fn no_other_way_leads_back_in() {
     let mut s = scene(open()).await;

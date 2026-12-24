@@ -1100,6 +1100,7 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
     let all = users::list(&state.pool).await?;
     let methods = gesso_db::two_factor::methods(&state.pool).await?;
     let connected = gesso_db::sso::connected(&state.pool).await?;
+    let addressed = gesso_db::sso::with_address(&state.pool).await?;
     let list = all
         .iter()
         .map(|user| {
@@ -1112,6 +1113,7 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
             let by_group = connected.iter().find(|(id, _)| *id == user.id);
             out["sso"] = json!(by_group.is_some());
             out["byGroup"] = json!(by_group.is_some_and(|(_, by_group)| *by_group));
+            out["hasAddress"] = json!(addressed.contains(&user.id));
             out
         })
         .collect::<Vec<_>>();

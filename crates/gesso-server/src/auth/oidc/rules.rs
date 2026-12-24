@@ -235,8 +235,9 @@ impl Rules {
         let unconfirmed = would_be_ours && !self.domains.is_empty() && newcomer(true).is_some();
         let mut addresses: Vec<String> = ["email", "preferred_username", "upn"]
             .into_iter()
-            .filter_map(|claim| crate::auth::handlers::clean_email(text(claims, claim)?))
+            .filter_map(|claim| address(text(claims, claim)?))
             .collect();
+        addresses.sort_unstable();
         addresses.dedup();
         let name = ["name", "preferred_username"]
             .into_iter()
@@ -295,6 +296,16 @@ pub(in crate::auth) fn too_many_groups(claims: &Map<String, Value>, claim: &str)
 
 fn text<'a>(claims: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
     claims.get(name).and_then(Value::as_str)
+}
+
+/// An address in the form it is compared in. More of them count than somebody
+/// could choose for an account here: it only has to be the same one again.
+fn address(raw: &str) -> Option<String> {
+    let email = raw.trim().to_lowercase();
+    let (local, domain) = email.rsplit_once('@')?;
+    let odd = |c: char| c.is_whitespace() || c.is_control();
+    let fits = !local.is_empty() && !domain.is_empty() && email.len() <= 320;
+    (fits && !email.contains(odd)).then_some(email)
 }
 
 /// A claim by its name, or by a path such as `realm_access.roles`.

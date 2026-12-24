@@ -7,6 +7,7 @@ use crate::users::{revoke_pending_invites, role_str};
 use crate::{audit, begin_immediate, DbError, Tx};
 use gesso_core::roles::Role;
 use sqlx::{SqliteConnection, SqlitePool};
+use std::collections::HashSet;
 
 /// The one row of `sso`, and what its secret is sealed for.
 pub const ROW: &str = "main";
@@ -304,7 +305,9 @@ pub(crate) async fn keep_out(
     sqlx::query(
         "INSERT INTO removed_people (id, name, email, removed_at)
          SELECT ?2, COALESCE(display_name, name), COALESCE(email, (SELECT i.email
-             FROM sso_identities i WHERE i.user_id = ?1 AND i.email IS NOT NULL LIMIT 1)), ?3
+             FROM sso_identities i WHERE i.user_id = ?1 AND i.email IS NOT NULL LIMIT 1),
+             (SELECT value FROM sso_traces WHERE user_id = ?1 AND issuer = ''
+              ORDER BY rowid DESC LIMIT 1)), ?3
          FROM users WHERE id = ?1",
     )
     .bind(user)
@@ -366,6 +369,37 @@ async fn leave_traces(
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// Remember the addresses the provider names besides the one it shows. A name
+/// for signing in can be the only one.
+async fn note_addresses(
+    conn: &mut SqliteConnection,
+    user: &str,
+    p: &Person<'_>,
+) -> Result<(), DbError> {
+    for address in p.addresses {
+        if p.shown != Some(address) {
+            sqlx::query("INSERT OR IGNORE INTO sso_traces (user_id, value) VALUES (?, ?)")
+                .bind(user)
+                .bind(address)
+                .execute(&mut *conn)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Members of whom any address is known, here or at a provider.
+pub async fn with_address(pool: &SqlitePool) -> Result<HashSet<String>, DbError> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM users WHERE email IS NOT NULL
+         UNION SELECT user_id FROM sso_identities WHERE email IS NOT NULL
+         UNION SELECT user_id FROM sso_traces WHERE user_id IS NOT NULL AND issuer = ''",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(ids.into_iter().collect())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
@@ -741,8 +775,8 @@ pub struct Person<'a> {
     pub email: Option<&'a str>,
     /// The address as the provider shows it, checked or not.
     pub shown: Option<&'a str>,
-    /// Every address the provider names, to recognise somebody who was
-    /// removed.
+    /// Every address the provider names, in the form they are compared in, to
+    /// recognise somebody who was removed.
     pub addresses: &'a [String],
     pub name: &'a str,
     pub by_group: ByGroup,
@@ -863,6 +897,7 @@ pub async fn enter(
         .execute(&mut *e.tx)
         .await?;
         leave_traces(&mut e.tx, &user, Some(p)).await?;
+        note_addresses(&mut e.tx, &user, p).await?;
         sqlx::query(
             "UPDATE sso_identities SET used_at = ?, email = ? WHERE user_id = ? AND issuer = ?",
         )
@@ -1101,6 +1136,7 @@ impl Entry<'_> {
         .bind(self.person.shown)
         .execute(&mut *self.tx)
         .await?;
+        note_addresses(&mut self.tx, user, self.person).await?;
         Ok(Ok(user.to_owned()))
     }
 

@@ -19,5 +19,5 @@ export const MEMBER = {
 };
 
 /** What an owner reads before somebody is removed. */
-export const removal = (m: { name: string; email?: string | null; sso?: boolean }, openInvites: boolean) =>
-  [MEMBER.remove(m.name), MEMBER.keptOut, !m.email && !m.sso && MEMBER.unknown, openInvites && MEMBER.invites].filter(Boolean).join(' ');
+export const removal = (m: { name: string; email?: string | null; hasAddress?: boolean }, openInvites: boolean) =>
+  [MEMBER.remove(m.name), MEMBER.keptOut, !m.email && !m.hasAddress && MEMBER.unknown, openInvites && MEMBER.invites].filter(Boolean).join(' ');

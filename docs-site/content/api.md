@@ -180,7 +180,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/two-factor/disable` | session | `{ "currentPassword", "code" }` | `{ "ok": true }`. 409 when the role requires it. |
 | `GET` | `/api/auth/two-factor/policy` | owner | — | `{ "roles" }` that must use two-step sign-in |
 | `PUT` | `/api/auth/two-factor/policy` | owner | `{ "roles" }` | `{ "roles" }`. 409 when it would lock you out. |
-| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "createdAt", "twoFactor", "passkeys", "sso", "byGroup" }] }`. `byGroup`: the role came from a group at the identity provider. |
+| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "createdAt", "twoFactor", "passkeys", "sso", "byGroup", "hasAddress" }] }`. `byGroup`: the role came from a group at the identity provider. `hasAddress`: an email address is known, here or at a provider. |
 | `POST` | `/api/auth/users/{id}/reset` | owner | `{ "removeTwoFactor"? }` | `{ "token", "expiresAt" }`. The link is `/editor/?reset#<token>`. Not for yourself (409). |
 | `PATCH` | `/api/auth/users/{id}` | owner | `{ "role" }` | `{ "ok": true }` |
 | `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |

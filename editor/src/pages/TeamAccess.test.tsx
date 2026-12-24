@@ -41,7 +41,7 @@ describe('team access', () => {
     expect(removal(ed, false)).not.toMatch(/invitations end|email address/);
     expect(removal(ed, true)).toMatch(/Open invitations end too/);
     expect(removal({ name: 'Ed', email: null }, false)).toMatch(/no email address of them/);
-    expect(removal({ name: 'Ed', sso: true }, false)).not.toMatch(/no email address of them/);
+    expect(removal({ name: 'Ed', hasAddress: true }, false)).not.toMatch(/no email address of them/);
   });
 
   const rules = {
