@@ -210,7 +210,8 @@ mod tests {
             all.extend(props.as_object().unwrap().clone());
             block
         };
-        let look = |id: &str, kind: &str, look: &str| block(id, kind, json!({ "look": look }), json!({}));
+        let look =
+            |id: &str, kind: &str, look: &str| block(id, kind, json!({ "look": look }), json!({}));
         let root = node(
             "page",
             "",
@@ -218,8 +219,18 @@ mod tests {
             vec![
                 look("Go", "button", "main"),
                 look("Said quietly", "text", "note"),
-                block("Sand", "text", json!({}), json!({ "color": "var(--site-c-sand)" })),
-                block("Own", "text", json!({ "look": "note" }), json!({ "color": "#000" })),
+                block(
+                    "Sand",
+                    "text",
+                    json!({}),
+                    json!({ "color": "var(--site-c-sand)" }),
+                ),
+                block(
+                    "Own",
+                    "text",
+                    json!({ "look": "note" }),
+                    json!({ "color": "#000" }),
+                ),
                 block(
                     "Big sand",
                     "text",

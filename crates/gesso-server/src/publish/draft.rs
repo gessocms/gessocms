@@ -455,6 +455,10 @@ async fn examine(
         let lost = crate::seo::lost_addresses(state, &draft.facts.target.id).await?;
         findings.extend(old_addresses(&lost));
     }
+    if let Doc::Page(page) = &draft.doc {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        findings.extend(hidden_parts(part_drafts(&mut conn, page).await?));
+    }
     let own = draft.path.as_deref();
     let paths = Paths::load(state, &draft.facts.site, &draft.rows, own).await?;
     let (path, facts, rows, found, hidden) = blocking(move || {

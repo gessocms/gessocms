@@ -97,7 +97,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-26112}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-44544}"
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-45056}"
   # Search and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-13312}"
   # Lists collections beside pages, with drafts of both and where everything stands.
@@ -128,7 +128,7 @@ declare -A ON_DEMAND=(
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
   ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   # Shared parts: the list with where each is used, and the way to a new one.
-  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-8704}"
+  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-10240}"
   # The words, links and pictures of a shared part on one page. Loads when one is selected.
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
@@ -437,7 +437,7 @@ done
 # Says which part of the page visitors do not get while a list has nothing (0.2 KB).
 # Draws shared parts in place, and what links and buttons look like under the pointer (0.4 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-13824}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-14080}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

@@ -2,20 +2,20 @@ use crate::testkit::{App, Person, SITE};
 use gesso_core::content::new_id;
 use serde_json::{json, Value};
 
-struct Desk {
-    app: App,
-    owner: Person,
+pub(super) struct Desk {
+    pub app: App,
+    pub owner: Person,
 }
 
 impl Desk {
-    async fn new() -> Self {
+    pub async fn new() -> Self {
         let app = App::new().await;
         let owner = app.person("Ola", "owner").await;
         Self { app, owner }
     }
 
     /// A part with a heading and a button. Returns its id and theirs.
-    async fn call(&self) -> [String; 3] {
+    pub async fn call(&self) -> [String; 3] {
         let node = json!({ "id": "s", "kind": "section", "style": { "padding": "40px" }, "children": [
             { "id": "t", "kind": "heading", "props": { "text": "Call us" }, "children": [] },
             { "id": "b", "kind": "button", "props": { "label": "Call", "href": "/call" }, "children": [] },
@@ -34,7 +34,7 @@ impl Desk {
     }
 
     /// A home page with a title, without which nothing can be saved.
-    async fn home(&self) -> String {
+    pub async fn home(&self) -> String {
         let id = self.app.page("").await;
         sqlx::query("UPDATE pages SET title = 'Home' WHERE id = ?")
             .bind(&id)
@@ -44,17 +44,17 @@ impl Desk {
         id
     }
 
-    async fn edit(&self, page: &str, op: Value) -> crate::testkit::Reply {
+    pub async fn edit(&self, page: &str, op: Value) -> crate::testkit::Reply {
         let path = format!("/sites/{SITE}/pages/{page}/changes");
         let body = json!({ "keep": true, "patch": [op] });
         self.owner.post(&path, body).await
     }
 
-    async fn place(&self, page: &str, part: &str, own: Value) -> crate::testkit::Reply {
+    pub async fn place(&self, page: &str, part: &str, own: Value) -> crate::testkit::Reply {
         self.edit(page, insert(page, part, own)).await
     }
 
-    async fn publish(&self, page: &str, with: &[&str]) {
+    pub async fn publish(&self, page: &str, with: &[&str]) {
         let before = self.app.state.rebuild.asked();
         let path = format!("/pages/{page}/publish");
         let body = json!({ "with": with });
@@ -63,13 +63,13 @@ impl Desk {
         self.app.same_as_a_full_build().await;
     }
 
-    fn live(&self, path: &str) -> String {
+    pub fn live(&self, path: &str) -> String {
         let file = self.app.state.public_dir.join(path).join("index.html");
         std::fs::read_to_string(file).unwrap()
     }
 }
 
-fn parts() -> String {
+pub(super) fn parts() -> String {
     format!("/sites/{SITE}/parts")
 }
 
