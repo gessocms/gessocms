@@ -20,4 +20,4 @@
 .zone-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .dashboard .zone-offer p { margin: 0; flex: 1 1 320px; }
 .zone-offer div { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 560px) { .home-new, .home-new .g-button { flex: 1; } }
+@media (max-width: 560px) { .home-new { flex: 1; } .studio .home-new .g-button { flex: 1 1 auto; padding-inline: 12px; white-space: nowrap; } }
