@@ -269,3 +269,93 @@ fn check_claims(claims: &Map<String, Value>, expected: &Expected<'_>) -> Result<
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    // Made once with OpenSSL. The private key was thrown away.
+    const MODULUS: &str =
+        "2yU-wBq0QvLthZEIsdmU_8V3mHD89m2iNJi4jCmrCcPJ77hvmLi5kWPtBz0OJxq4GZ3Acsl2y4RQfo6XKHbGNJsk\
+        UbhRJQk-KYLErRrSIERfiALVlElAcNp7BicQbxaNwlMyGzwaPmCdAIzeMrzYC70LMqPUrjpYtx_HJdiO_GmqwWRi\
+        it7JGG2_JAQ93h_cqG91qJZ5hcowNc86vdbqXfhc_g34dtBWPO2SW8dPq5bz3HXUep3aM3KqkqbA613Ohidu3Qxk\
+        Pzqi9oTUew5D0oIUJIlUNEnc129oKvz8HwiSu8rCfUML6Px-MQ70f_9ym5J01l9p6AaU4Q0-sg_nBw";
+    const RS256: &str =
+        "VBqTtpimLzLdpkMKWASmRT61oy_dN_xfDIFmQyKZ4TQB_uUR_ZVsy53K5bY1YbEnR108AipZdZ7T4Y-u6JkNxmrA\
+        82Sv13jOzcZkcZbN0udbBHyRYQgIqRV5T9CEkerDdGmsAt3v1XJW5dUlKt43SYZsHFPbh8iShNz57vDm56UbQwrs\
+        6OhV_8J7l3I-BYqZpaFf78z52uo06ORqLoCZZnGmg2Gn15S6dlr1sU5-oIXRY4okmhIBVHhnjQxswunhDC5rc8Lu\
+        YKpCVNNp9MTJiRMxaQeBz0_Pz--CR50EPhj4A5zFVNV8_ApBey9tZGEL8kft0TPAn2IFNa3bMyIAHQ";
+    const RS512: &str =
+        "fRHPd10VEkTtI7JDL6jkUWWNZ4CvAvgaWXe5AqbF1QwRtkBx7BBU6tUWlN0oqQAeLuA2qmvWiwNutkfAp3CrEdjj\
+        QxHW7vSKbSagqeV47hu2Jn0uj9iAyNf4LI2x5laSt_zn1ZMYecUv-8TltooHvKUIE_wExGgS70Za-BrLEcaqjSt6\
+        yIsUlaLCeEErr6d6mMea_JUX88SYSPg9Fa1z7kddhOkJUGfufHwT64N0jbjmxZLJczbORiXyGhvm0X927Qo671ha\
+        p5784airBuf_XJ0ywuTZ3IBCsfb2bWwVZjwDy_oFiNK7fDts5H8bzNL3X1zrJhfT7p5Sce391HdnzQ";
+    const PS256: &str =
+        "0WiIVsevorTrKa61wAHB18U_K6AHo24u_xB8RDbGwyhbMhiHHKxMbuT9KfMR0t8ujzPTzaidgkOP8Nop4zzPry7J\
+        dSDQDO7ckZEEzg2FOdbW-qWppBJa5FkMIDTAFW3CQMFmYfEvZDjbLmXcEqAei_CPfpXVD6wQ1nErlZYrhfMjmVy-\
+        4H-Gu6tKmwbooVjByxVCAmGWPrWOC0DZbVUAcROfXWd_p8nSTMLsc1TKKUTsGC8gBBLxpePbaKN42qyJTulPYc8Z\
+        RT8PmfwHbm-I69PUMHXAJoVyCaxFm-LYYRi2mL5XaVPf9Kd-PNqV_33MF2rICOLNqTdLTRq3hbXHJQ";
+    const CLAIMS: &str =
+        r#"{"iss":"https://id.test","aud":"gesso","sub":"1","nonce":"n","iat":1000,"exp":1300}"#;
+
+    fn token(alg: &str, signature: &str) -> String {
+        let part = |text: &str| URL_SAFE_NO_PAD.encode(text);
+        let header = format!(r#"{{"alg":"{alg}","kid":"r"}}"#);
+        format!("{}.{}.{signature}", part(&header), part(CLAIMS))
+    }
+
+    fn check(token: &str, key: Value) -> Result<(), Refused> {
+        let keys = Keys::parse(json!({ "keys": [key] }).to_string().as_bytes()).unwrap();
+        let expected = Expected {
+            issuer: "https://id.test",
+            client_id: "gesso",
+            nonce: "n",
+            now: 1100,
+        };
+        verify(token, &keys, &expected).map(|_| ())
+    }
+
+    fn key() -> Value {
+        json!({ "kty": "RSA", "kid": "r", "use": "sig", "n": MODULUS, "e": "AQAB" })
+    }
+
+    #[test]
+    fn rsa_signatures_as_most_providers_make_them() {
+        for (alg, signature) in [("RS256", RS256), ("RS512", RS512), ("PS256", PS256)] {
+            assert_eq!(check(&token(alg, signature), key()), Ok(()), "{alg}");
+            // The header is signed too, so another scheme is another text.
+            let other = if alg == "PS256" { "RS256" } else { "PS256" };
+            let got = check(&token(other, signature), key());
+            assert_eq!(got, Err(Refused::Signature), "{alg} as {other}");
+        }
+    }
+
+    #[test]
+    fn a_key_for_something_else_is_not_used() {
+        let good = token("RS256", RS256);
+        for (field, value) in [
+            ("use", json!("enc")),
+            ("alg", json!("RS512")),
+            ("kid", json!("s")),
+            ("kid", Value::Null),
+            ("kty", json!("oct")),
+        ] {
+            let mut key = key();
+            key[field] = value;
+            assert_eq!(check(&good, key), Err(Refused::Key), "{field}");
+        }
+        let mut short = key();
+        short["n"] = json!(&MODULUS[..171]);
+        assert_eq!(check(&good, short), Err(Refused::Signature), "1024 bits");
+    }
+
+    #[test]
+    fn unknown_kinds_of_keys_do_not_get_in_the_way() {
+        let set = json!({ "keys": [{ "kty": "new", "x": 1 }, 7, key()] });
+        assert!(Keys::parse(set.to_string().as_bytes()).is_some());
+        for bad in ["", "{}", r#"{"keys":[]}"#, r#"{"keys":[1]}"#, "[]"] {
+            assert!(Keys::parse(bad.as_bytes()).is_none(), "{bad}");
+        }
+    }
+}

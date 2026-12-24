@@ -35,6 +35,8 @@ pub mod schedules;
 pub mod sessions;
 pub mod sites;
 pub mod sso;
+#[cfg(test)]
+mod sso_tests;
 mod stop;
 pub mod targets;
 pub mod turn;

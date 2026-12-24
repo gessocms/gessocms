@@ -19,8 +19,10 @@ async fn ok() -> &'static str {
 }
 
 mod browser;
+mod idp;
 mod sessions;
 mod shared_browser;
+mod sso;
 mod two_factor;
 
 struct Env {
