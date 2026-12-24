@@ -73,6 +73,15 @@ release() {
   printf '#!/bin/sh\necho "gesso 1.2.3"\n' > "$dir/$asset"
   echo "$(sum "$dir/$asset")  $asset" > "$dir/SHA256SUMS"
   echo good > "$dir/SHA256SUMS.sigstore.json"
+  there=""
+}
+
+# A program is in place already and says it is <version>.
+installed() {
+  there="gesso $1"
+  mkdir -p "$work/home/.local/bin"
+  printf '#!/bin/sh\necho "%s"\n' "$there" > "$work/home/.local/bin/gesso"
+  chmod 755 "$work/home/.local/bin/gesso"
 }
 
 failures=0
@@ -90,8 +99,13 @@ expect() {
   fi
   if [[ "$want" == ok ]]; then
     [[ "$("$work/home/.local/bin/gesso")" == "gesso 1.2.3" ]] || { echo "FAILED $name: not installed" >&2; failures=$((failures + 1)); return; }
-  elif [[ -e "$work/home/.local/bin/gesso" ]]; then
+  elif [[ "$("$work/home/.local/bin/gesso" 2>/dev/null || true)" != "$there" ]]; then
     echo "FAILED $name: something was installed" >&2
+    failures=$((failures + 1))
+    return
+  fi
+  if [[ -n "$(find "$work/home" -name '.gesso.*')" ]]; then
+    echo "FAILED $name: a temporary file is left" >&2
     failures=$((failures + 1))
     return
   fi
@@ -115,6 +129,26 @@ expect fail "says it is 'gesso 1.2.2'" "an old binary under a new name"
 release
 printf '#!/bin/sh\nexit 1\n' > "$dir/$asset"; echo "$(sum "$dir/$asset")  $asset" > "$dir/SHA256SUMS"
 expect fail "does not run" "a binary that does not run"
+
+for old in 1.2.2 1.2.3-rc.1 0.99.99 "" "nonsense"; do
+  release; installed "$old"; expect ok "Installed v1.2.3" "over '$old'"
+done
+release; installed 1.2.3; expect ok "Installed v1.2.3" "the same again"
+for new in 9.9.9 1.2.4 1.10.0 1.3.0-rc.1 1.2.10; do
+  release; installed "$new"; expect fail "is newer than v1.2.3" "not over $new"
+done
+release; installed 9.9.9; expect fail "is newer than v1.2.3" "latest by name is no wish" GESSO_VERSION=latest
+release; installed 9.9.9; expect ok "older than the 9.9.9" "an older one on purpose" GESSO_VERSION=v1.2.3
+
+release; mkdir -p "$work/home/.local/bin/gesso"; expect fail "is a folder" "a folder of that name"
+[[ -z "$(ls -A "$work/home/.local/bin/gesso")" ]] || { echo "FAILED: a file was put into the folder" >&2; failures=$((failures + 1)); }
+release; mkdir "$work/home/.local"; echo > "$work/home/.local/bin"; expect fail "cannot create the folder" "a file in place of the folder"
+if [[ "$(id -u)" != 0 ]]; then
+  release; installed 1.2.2; chmod 555 "$work/home/.local/bin"
+  # Told before anything is downloaded.
+  rm "$dir/SHA256SUMS"; expect fail "cannot write to" "a folder without write access"
+  chmod 755 "$work/home/.local/bin"
+fi
 
 stubs="$work/cosign:$work/bin"
 release; expect ok "The signature is right" "signature" GESSO_REQUIRE_SIGNATURE=1

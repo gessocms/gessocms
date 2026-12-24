@@ -9,6 +9,8 @@
 #      SHA256SUMS was signed by the release workflow of this repository. The
 #      checksum alone finds a broken download, not a release somebody replaced.
 #   3. That the binary runs here and is the version it says it is.
+# A newer gesso that is there already stays, unless GESSO_VERSION names the older
+# one to install.
 #
 # Optional environment:
 #   GESSO_VERSION             Release tag (default: latest)
@@ -49,6 +51,54 @@ latest_tag() {
     v[0-9]*) printf '%s\n' "$found" ;;
     *) err "there is no release yet. Build from source: https://github.com/${REPO}#run-locally" ;;
   esac
+}
+
+# Whether version $1 comes after version $2. A pre-release comes before its
+# release (https://semver.org/#spec-item-11).
+newer() {
+  awk -v a="$1" -v b="$2" '
+    function order(x, y) {
+      if (x ~ /^[0-9]+$/ && y ~ /^[0-9]+$/) return (x + 0 > y + 0) - (x + 0 < y + 0)
+      if (x ~ /^[0-9]+$/) return -1
+      if (y ~ /^[0-9]+$/) return 1
+      return ((x "") > (y "")) - ((x "") < (y ""))
+    }
+    function split_up(v, out,   dash) {
+      sub(/\+.*/, "", v)
+      dash = index(v, "-")
+      out["pre"] = dash ? substr(v, dash + 1) : ""
+      out["core"] = dash ? substr(v, 1, dash - 1) : v
+    }
+    BEGIN {
+      split_up(a, A); split_up(b, B)
+      split(A["core"], x, "."); split(B["core"], y, ".")
+      for (i = 1; i <= 3; i++) if (d = order(x[i] + 0, y[i] + 0)) exit !(d > 0)
+      if (A["pre"] == B["pre"]) exit 1
+      if (A["pre"] == "") exit 0
+      if (B["pre"] == "") exit 1
+      n = split(A["pre"], x, "."); m = split(B["pre"], y, ".")
+      for (i = 1; i <= n && i <= m; i++) if (d = order(x[i], y[i])) exit !(d > 0)
+      exit !(n > m)
+    }'
+}
+
+# Everything about the place of the program that would stop the installation,
+# told before anything is downloaded.
+check_place() {
+  [ ! -d "$DEST/gesso" ] || err "$DEST/gesso is a folder. Move it away, or choose another place with GESSO_INSTALL_DIR"
+  mkdir -p "$DEST" 2>/dev/null || err "cannot create the folder $DEST. Choose another place with GESSO_INSTALL_DIR"
+  new=$(mktemp "$DEST/.gesso.XXXXXX" 2>/dev/null) || err "cannot write to $DEST. Choose another place with GESSO_INSTALL_DIR"
+
+  [ -x "$DEST/gesso" ] || return 0
+  there=$("$DEST/gesso" --version 2>/dev/null) || return 0
+  there=${there#gesso }
+  case "$there" in
+    [0-9]*.[0-9]*.[0-9]*) ;;
+    *) return 0 ;;
+  esac
+  newer "$there" "${tag#v}" || return 0
+  [ "$VERSION" != latest ] || err "the gesso in $DEST is version ${there}, which is newer than ${tag}, the latest release. It was left as it is. An older gesso does not open a site that a newer one has changed. To install the older one anyway, set GESSO_VERSION=${tag}"
+  printf '%s is older than the %s it replaces. It does not open a site that %s has changed.\n' "$tag" "$there" "$there"
 }
 
 check_signature() {
@@ -117,7 +167,10 @@ main() {
   esac
 
   tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT INT HUP TERM
+  new=""
+  trap 'rm -rf "$tmp"; [ -z "$new" ] || rm -f "$new"' EXIT
+  trap 'exit 1' INT HUP TERM
+  check_place
 
   get "${BASE}/download/${tag}/SHA256SUMS" -o "$tmp/SHA256SUMS" || err "could not download SHA256SUMS for ${tag}"
   expected=$(awk -v name="$asset" '$2 == name { print $1; exit }' "$tmp/SHA256SUMS")
@@ -133,10 +186,10 @@ main() {
   says=$("$tmp/$asset" --version 2>/dev/null) || err "the downloaded ${asset} does not run on this computer; nothing was installed"
   [ "$says" = "gesso ${tag#v}" ] || err "the downloaded ${asset} says it is '${says}', not ${tag}; nothing was installed"
 
-  mkdir -p "$DEST"
   # Rename, so that a running gesso keeps its file and the swap is all or nothing.
-  install -m 755 "$tmp/$asset" "$DEST/.gesso.new"
-  mv -f "$DEST/.gesso.new" "$DEST/gesso"
+  { install -m 755 "$tmp/$asset" "$new" && mv -f "$new" "$DEST/gesso"; } ||
+    err "could not write $DEST/gesso; nothing was installed"
+  new=""
 
   printf 'Installed %s (%s) to %s/gesso\n' "$tag" "$asset" "$DEST"
   if ! command -v gesso >/dev/null 2>&1; then
