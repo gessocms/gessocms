@@ -5,6 +5,7 @@ interface Files {
   api: typeof import('./en/api.json');
   app: typeof import('./en/app.json');
   auth: typeof import('./en/auth.json');
+  blocks: typeof import('./en/blocks.json');
   canvas: typeof import('./en/canvas.json');
   collections: typeof import('./en/collections.json');
   imports: typeof import('./en/imports.json');

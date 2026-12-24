@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { fixturePage } from '../api/fixtures';
+import { findNode, type Node } from '../state';
+import { createStore } from '../state/edits';
+import { ContentFields } from '../panels/design/ContentFields';
+
+const s = createStore();
+let box: HTMLElement;
+
+beforeEach(() => {
+  box = document.body.appendChild(document.createElement('div'));
+  s.load({ ...structuredClone(fixturePage), siteId: 'site' });
+  Object.assign(globalThis.__gesso!, { store: s, useDoc: (pick: (state: ReturnType<typeof s.getState>) => unknown) => pick(s.getState()) });
+});
+afterEach(() => {
+  render(null, box);
+  box.remove();
+  vi.unstubAllGlobals();
+});
+
+const node = () => findNode(s.getState().page!.root, 'own')!;
+const draw = () => act(() => render(<ContentFields node={node()} />, box));
+async function show(kind: string, props: Record<string, unknown>): Promise<void> {
+  s.apply([{ op: 'insert', parent: 'hero', index: 0, node: { id: 'own', kind, props, children: [] } as unknown as Node }]);
+  await draw();
+}
+const field = (name: string) => [...box.querySelectorAll('label')].find((l) => l.textContent!.startsWith(name))!.querySelector<HTMLInputElement>('input, textarea, select')!;
+async function type(name: string, value: string): Promise<void> {
+  await act(() => {
+    const input = field(name);
+    input.value = value;
+    input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  });
+  await draw();
+}
+const button = (name: string) => [...box.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
+
+it('finds an icon by what it stands for', async () => {
+  await show('icon', { icon: 'star' });
+  await vi.waitFor(() => expect(box.querySelector('.icon-now')).not.toBeNull());
+  await act(() => box.querySelector<HTMLElement>('.icon-now')!.click());
+  const search = box.querySelector<HTMLInputElement>('input[type=search]')!;
+  await act(() => {
+    search.value = 'call';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const names = [...box.querySelectorAll('.icon-grid button')].map((b) => b.getAttribute('aria-label'));
+  expect(names).toContain('Telephone');
+  expect(names).not.toContain('Star');
+  await act(() => button('Telephone').click());
+  expect(node().props).toEqual({ icon: 'phone' });
+  await draw();
+  await type('Meaning', 'Call us');
+  expect(node().props).toEqual({ icon: 'phone', text: 'Call us' });
+  await type('Meaning', '');
+  expect(node().props).toEqual({ icon: 'phone' });
+});
+
+it('keeps an address that leads somewhere, and says what is wrong with another', async () => {
+  await show('icon', { icon: 'instagram' });
+  await vi.waitFor(() => expect(field('Leads to')).toBeTruthy());
+  await type('Leads to', 'https://instagram.com/rosa');
+  expect(node().props).toMatchObject({ href: 'https://instagram.com/rosa' });
+  await type('Leads to', 'javascript:alert(1)');
+  expect(node().props).toMatchObject({ href: 'https://instagram.com/rosa' });
+  expect(box.querySelector('[role=alert]')).not.toBeNull();
+  await type('Leads to', '');
+  expect(node().props).not.toHaveProperty('href');
+});
+
+it('shows the forms of the site, and what is the matter with the chosen one', async () => {
+  const forms = [{ id: 'A', title: 'Orders', active: true }, { id: 'B', title: 'Course', active: false }];
+  const fetched = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ forms }) });
+  vi.stubGlobal('fetch', fetched);
+  await show('form', { form: 'gone' });
+  await vi.waitFor(() => expect(field('Form').textContent).toContain('A form that was deleted'));
+  expect(fetched.mock.calls[0][0]).toMatch(/^\/api\/editor\/sites\/[^/]+\/forms$/);
+  await type('Form', 'B');
+  expect(node().props).toEqual({ form: 'B' });
+  expect(box.textContent).toContain('This form is closed.');
+  await type('Form', 'A');
+  expect(box.textContent).not.toContain('This form is closed.');
+});
+
+it('says so when there is no form, and tries again when they do not come', async () => {
+  const fetched = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue({ ok: true, status: 200, json: async () => ({ forms: [] }) });
+  vi.stubGlobal('fetch', fetched);
+  await show('form', {});
+  await vi.waitFor(() => expect(box.textContent).toContain('Couldn’t load your forms.'));
+  await act(() => button('Try again').click());
+  await vi.waitFor(() => expect(box.textContent).toContain('You have no forms yet.'));
+});
+
+it('changes a text that folds out and the way a menu stands', async () => {
+  await show('accordion', { text: 'Do you deliver?' });
+  await vi.waitFor(() => expect(field('Words')).toBeTruthy());
+  await type('Words', 'Do you deliver on Sunday?');
+  const check = box.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+  await act(() => check.click());
+  expect(node().props).toEqual({ text: 'Do you deliver on Sunday?', open: true });
+  await draw();
+  await act(() => check.click());
+  expect(node().props).toEqual({ text: 'Do you deliver on Sunday?' });
+});
+
+it('takes the picture of a video away again', async () => {
+  await show('video', { src: '/media/a.mp4', poster: '/media/b.webp' });
+  await vi.waitFor(() => expect(button('Remove picture before it plays')).toBeTruthy());
+  await act(() => button('Remove picture before it plays').click());
+  expect(node().props).toEqual({ src: '/media/a.mp4' });
+});

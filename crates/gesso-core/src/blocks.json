@@ -144,7 +144,7 @@
     "states": true,
     "drawn": true,
     "props": {
-      "icon": { "type": "icon", "name": "Icon", "agent": true, "required": true, "default": "star" },
+      "icon": { "type": "icon", "name": "Icon", "content": true, "agent": true, "required": true, "default": "star" },
       "text": { "type": "text", "name": "What it says to people who cannot see it", "content": true, "agent": true },
       "href": { "type": "url", "name": "Leads to", "content": true, "agent": true }
     },

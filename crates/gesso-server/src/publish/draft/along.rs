@@ -509,6 +509,23 @@ pub(super) fn written(
         );
         add(Level::Warn, "embed", "Embeds", message, marks.bad_embed);
     }
+    if !marks.no_video.is_empty() {
+        let message = one(
+            &marks.no_video,
+            "video has no file yet, so visitors do not see it.",
+            "videos have no file yet, so visitors do not see them.",
+        );
+        let title = "Videos";
+        add(Level::Warn, "video_missing", title, message, marks.no_video);
+    }
+    if !marks.no_form.is_empty() {
+        let message = one(
+            &marks.no_form,
+            "place for a form has no form yet, so visitors do not see it.",
+            "places for a form have no form yet, so visitors do not see them.",
+        );
+        add(Level::Warn, "form_unset", "Forms", message, marks.no_form);
+    }
     let holds = |text: &str| !samples(std::iter::once(text)).is_empty();
     let mut nodes: Vec<String> = Vec::new();
     for (id, _) in marks.words.iter().filter(|(_, text)| holds(text)) {

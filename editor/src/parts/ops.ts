@@ -1,4 +1,4 @@
-import { newNodeId } from '../layers/blocks';
+import { newNodeId } from '../layers/basics';
 import type { Node, NodeId, Op } from '../state/types';
 import { asSections, type SharedPart } from './parts';
 

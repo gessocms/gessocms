@@ -1,6 +1,6 @@
 import { listsAround, type Bound, type Rows, type Shown, type Values } from '../../canvas/bound';
 import { sourceName } from '../../canvas/names';
-import { clipUtf8 } from '../../layers/blocks';
+import { clipUtf8 } from '../../layers/basics';
 import type { Binding, BoundProp, Format, Node, Op, Page } from '../../state';
 import type { Collection, Field } from './collections';
 import { t } from '../../words';

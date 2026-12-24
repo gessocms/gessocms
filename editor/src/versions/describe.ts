@@ -41,6 +41,11 @@ const PROPS: Record<string, string> = {
   part: t('versions.describe.shared_part'),
   own: t('versions.describe.what_this_page_says_itself'),
   repeats: t('versions.describe.word_for_one_more'),
+  icon: t('versions.describe.icon'),
+  poster: t('versions.describe.picture_before_it_plays'),
+  open: t('versions.describe.open_from_the_start'),
+  form: t('versions.describe.form'),
+  stacked: t('versions.describe.links_below_each_other'),
 };
 const SETTINGS: Record<string, string> = {
   title: t('versions.describe.search_title'),
@@ -124,7 +129,8 @@ function details(before: Node, after: Node): Detail[] {
     if (key === words || key === 'rich') continue;
     if (key === 'format') add(PROPS.format, FORMATS[String(a.format)], FORMATS[String(b.format)]);
     else if (key === 'own') add(PROPS.own, plain(ownText((a.own ?? {}) as OwnWords)), plain(ownText((b.own ?? {}) as OwnWords)));
-    else add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src');
+    else if (key === 'src' && after.kind === 'video') add(t('versions.describe.video'), a.src, b.src);
+    else add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src' || key === 'poster');
   }
   const [from, to]: Record<string, string | undefined>[] = [before.style ?? {}, after.style ?? {}];
   for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) add(styleName(key), from[key], to[key]);

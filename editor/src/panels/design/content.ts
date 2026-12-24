@@ -1,5 +1,5 @@
 import { embedOf } from '../../canvas/embed';
-import { clipUtf8 } from '../../layers/blocks';
+import { clipUtf8 } from '../../layers/basics';
 import type { Node, NodeId, Op } from '../../state';
 import { host } from './host';
 import { t } from '../../words';

@@ -57,6 +57,8 @@ const ENTRIES = {
   devices: 'src/auth/Devices.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
   contentFields: 'src/panels/design/ContentFields.tsx',
+  ownFields: 'src/blocks/OwnFields.tsx',
+  iconPicker: 'src/blocks/IconPicker.tsx',
   bind: 'src/panels/design/BindMenu.tsx',
   templateBar: 'src/canvas/TemplateBar.tsx',
   templates: 'src/pages/Templates.tsx',

@@ -6,6 +6,7 @@ import { loadMediaPicker } from '../../media/load';
 import { RichTextField } from '../../richtext/Lazy';
 import type { PartNode } from '../../parts/ops';
 import type { Node } from '../../state';
+import type { OwnNode } from '../../blocks/OwnFields';
 import { useScreen } from '../../ui/loaded';
 import { SelectField } from './fields';
 import {
@@ -54,11 +55,25 @@ function SharedPart({ node, canEdit }: { node: PartNode; canEdit: boolean }) {
   return <p class="d-hint" role={failed ? 'alert' : 'status'}>{failed ? t('panels.design.ContentFields.couldnt_load_the_shared_part') : t('panels.design.ContentFields.loading_the_shared_part')}</p>;
 }
 
+function loadOwnFields(): Promise<typeof import('../../blocks/OwnFields')> {
+  const url = './ownFields.js';
+  return import.meta.env.DEV ? import('../../blocks/OwnFields') : import(/* @vite-ignore */ url);
+}
+
+const hasOwn = (node: Node): node is OwnNode => /^(icon|video|accordion|form|logo|menu)$/.test(node.kind);
+
+function Own({ node, canEdit }: { node: OwnNode; canEdit: boolean }) {
+  const { screen, failed } = useScreen(loadOwnFields);
+  if (screen) return <screen.OwnFields node={node} canEdit={canEdit} />;
+  return <p class="d-hint" role={failed ? 'alert' : 'status'}>{failed ? t('panels.design.ContentFields.couldnt_load_the_settings_of_2') : t('panels.design.ContentFields.loading_the_settings_of_this_2')}</p>;
+}
+
 export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
+  if (hasOwn(node)) return <Own node={node} canEdit={canEdit} />;
   return node.kind === 'part' ? <SharedPart node={node} canEdit={canEdit} /> : <BlockFields node={node} canEdit={canEdit} />;
 }
 
-function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit: boolean }) {
+function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | OwnNode>; canEdit: boolean }) {
   const kind = selectedKind(node);
   const page = host().useDoc((s) => s.page);
   const siteId = page?.siteId;
