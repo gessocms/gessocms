@@ -3,8 +3,9 @@
 pub(super) const PATH: &str = "/demo";
 pub(super) const STYLE_PATH: &str = "/demo/style.css";
 
-pub(super) const FULL: &str = "The demo is full at the moment.";
-pub(super) const TOO_MANY: &str = "Many people have opened the demo from your network.";
+pub(super) const FULL: &str =
+    "The demo is full at the moment. Please come back when it starts over.";
+pub(super) const TOO_MANY: &str = "Many people have opened the demo from your network. Please try again in some minutes, or when it starts over.";
 pub(super) const FAILED: &str = "That did not work. Please try again.";
 pub(super) const TOO_FAST: &str = "Too many people at once. Please try again in a few seconds.";
 pub(super) const NO_ROOM: &str = "The demo has taken in all it can this hour. It starts over soon.";
@@ -38,7 +39,7 @@ pub(super) fn page(case: &Case, ms_left: i64) -> String {
         Case::Welcome | Case::Inside => String::new(),
         Case::Sent => "<p class=\"note\" role=\"status\">This is a demo that starts over every hour. Open it here to go on. What was made before the last start is gone.</p>".into(),
         Case::Refused(why) => {
-            format!("<p class=\"note\" role=\"alert\">{why} It starts over {when}.</p>")
+            format!("<p class=\"note\" role=\"alert\">{why}</p>")
         }
         Case::Away => format!("<p class=\"note\" role=\"alert\">{AWAY}</p>"),
     };
@@ -55,6 +56,11 @@ pub(super) fn page(case: &Case, ms_left: i64) -> String {
         Case::Away => String::new(),
         _ => format!("<p class=\"time\">No account needed. This demo starts over {when}, and everything in it is deleted then.</p>"),
     };
+    // The icon comes from the program of the site.
+    let icon = match case {
+        Case::Away => "",
+        _ => "<img src=\"/editor/icon.svg\" alt=\"\" width=\"40\" height=\"40\">",
+    };
     format!(
         r#"<!doctype html>
 <html lang="en">
@@ -67,7 +73,7 @@ pub(super) fn page(case: &Case, ms_left: i64) -> String {
 </head>
 <body>
 <main>
-<img src="/editor/icon.svg" alt="" width="40" height="40">
+{icon}
 <h1>Try Gesso</h1>
 <p class="lead">A real site you can change: write a post, move things around, publish, and look at the result.</p>
 {note}

@@ -548,6 +548,7 @@ async fn the_old_site_goes_when_there_is_no_room_for_the_new_one() {
         assert_eq!(away.status, StatusCode::SERVICE_UNAVAILABLE, "{path}");
         assert!(away.text.contains("set up again"), "{}", away.text);
         assert_eq!(away.header("retry-after"), "60");
+        assert!(!away.text.contains("<img"), "nothing can answer for it");
     }
     let api = get(&app, "/api/editor/sites", &guest).await;
     assert_eq!(api.status, StatusCode::SERVICE_UNAVAILABLE);
