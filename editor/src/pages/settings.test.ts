@@ -113,9 +113,9 @@ it('labels and links notifications', () => {
   expect(noticeLink({ ...notice, kind: 'comment' })).toContain('page=p%201');
   expect(noticeLink({ ...notice, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');
   expect(noticeLink({ ...notice, kind: 'app_connected' })).toBe('?tab=AI%20apps');
-  expect(noticeLabel({ kind: 'app_connected', actorName: null })).toBe('New app connected to your account');
+  expect(noticeLabel({ kind: 'app_connected', actorName: null }).join('')).toBe('New app connected to your account');
   expect(noticeLink({ ...notice, kind: 'key_made' })).toBe('?tab=AI%20apps');
-  expect(noticeLabel({ kind: 'key_made', actorName: null })).toBe('New key for an AI app or script on your account');
+  expect(noticeLabel({ kind: 'key_made', actorName: null }).join('')).toBe('New key for an AI app or script on your account');
   expect(noticeLink({ ...notice, kind: 'request_approved', reviewId: 'r/1' })).toBe('?request=r%2F1');
 });
 
