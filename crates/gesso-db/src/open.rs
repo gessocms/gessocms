@@ -91,6 +91,43 @@ pub async fn migrate(pool: &SqlitePool) -> Result<(), DbError> {
     Ok(())
 }
 
+/// Let the database grow to `bytes` and no further. What would make it larger
+/// fails with [`DbError::is_full`] and changes nothing. Call it before anybody
+/// else has the pool: it takes every connection for a moment.
+pub async fn limit(pool: &SqlitePool, bytes: u64) -> Result<(), DbError> {
+    const NAME: &str = "max_page_count";
+    let page: i64 = sqlx::query_scalar("PRAGMA page_size")
+        .fetch_one(pool)
+        .await?;
+    let pages = (bytes / page.unsigned_abs().max(1)).to_string();
+    // SQLite keeps this limit for a connection, not for the file.
+    let options = pool.connect_options().as_ref().clone();
+    pool.set_connect_options(options.pragma(NAME, pages.clone()));
+    // A connection comes back to the pool a moment after its last use, so it is
+    // waited for. Only looking for idle ones would leave it without a limit.
+    let mut open = Vec::new();
+    while open.len() < pool.size() as usize {
+        let mut conn = pool.acquire().await?;
+        let sql = format!("PRAGMA {NAME} = {pages}");
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&mut *conn)
+            .await?;
+        open.push(conn);
+    }
+    Ok(())
+}
+
+/// Bytes of the database that hold something.
+pub async fn used(pool: &SqlitePool) -> Result<u64, DbError> {
+    let bytes: i64 = sqlx::query_scalar(
+        "SELECT (page_count - freelist_count) * page_size
+         FROM pragma_page_count, pragma_freelist_count, pragma_page_size",
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(bytes.unsigned_abs())
+}
+
 /// The newest migration in this build.
 pub fn latest_schema() -> i64 {
     MIGRATOR.iter().map(|m| m.version).max().unwrap_or(0)
@@ -328,6 +365,86 @@ mod tests {
         migrate(&pool).await.unwrap();
         pool.close().await;
         assert!(file.is_file());
+    }
+
+    #[tokio::test]
+    async fn a_limited_database_stops_growing_on_every_connection() {
+        let tmp = TempDir::new("limit");
+        let pool = open(&Database::File(tmp.0.join("gesso.db")), true)
+            .await
+            .unwrap();
+        sqlx::query("CREATE TABLE t (b BLOB)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        limit(&pool, 1024 * 1024).await.unwrap();
+        // They come back to the pool a moment after they were used.
+        while pool.num_idle() < pool.size() as usize {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        // All there are, and one that is opened after the limit was set.
+        let known = pool.size();
+        let mut held = Vec::new();
+        for _ in 0..=known {
+            let mut conn = pool.acquire().await.unwrap();
+            let pages: i64 = sqlx::query_scalar("PRAGMA max_page_count")
+                .fetch_one(&mut *conn)
+                .await
+                .unwrap();
+            assert_eq!(pages, 256);
+            held.push(conn);
+        }
+        assert_eq!(pool.size(), known + 1);
+        drop(held);
+        let fill = "INSERT INTO t VALUES (zeroblob(100000))";
+        let mut stored = 0;
+        let full = loop {
+            match sqlx::query(fill).execute(&pool).await {
+                Ok(_) => stored += 1,
+                Err(e) => break DbError::from(e),
+            }
+            assert!(stored < 11, "no limit");
+        };
+        assert!(full.is_full(), "{full}");
+        let used = used(&pool).await.unwrap();
+        assert!((900_000..=1024 * 1024).contains(&used), "{used}");
+        let one_more = sqlx::query(fill).execute(&pool).await.unwrap_err();
+        assert!(DbError::from(one_more).is_full());
+    }
+
+    #[tokio::test]
+    async fn a_connection_in_use_is_waited_for_and_limited() {
+        let tmp = TempDir::new("limit-busy");
+        let pool = open(&Database::File(tmp.0.join("gesso.db")), true)
+            .await
+            .unwrap();
+        let mut busy = pool.acquire().await.unwrap();
+        sqlx::query("CREATE TEMP TABLE this_one (a)")
+            .execute(&mut *busy)
+            .await
+            .unwrap();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            drop(busy);
+        });
+        limit(&pool, 1024 * 1024).await.unwrap();
+        while pool.num_idle() < pool.size() as usize {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        let (mut held, mut found) = (Vec::new(), false);
+        for _ in 0..pool.size() {
+            let mut conn = pool.acquire().await.unwrap();
+            let (pages, this): (i64, bool) = sqlx::query_as(
+                "SELECT max_page_count, EXISTS (SELECT 1 FROM temp.sqlite_schema) FROM pragma_max_page_count",
+            )
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+            assert_eq!(pages, 256);
+            found |= this;
+            held.push(conn);
+        }
+        assert!(found, "the busy one is among them");
     }
 
     #[tokio::test]

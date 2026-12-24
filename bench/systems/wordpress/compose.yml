@@ -1,0 +1,59 @@
+# WordPress with nginx, PHP-FPM and MySQL, without a page cache. The image turns
+# the opcode cache of PHP on.
+name: bench-wordpress
+services:
+  web:
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    cpuset: "0,1"
+    mem_limit: 128m
+    memswap_limit: 128m
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - files:/var/www/html:ro
+    ports: ["127.0.0.1:4901:80"]
+    depends_on: [php]
+  php:
+    image: wordpress:7.2.0-php8.4-fpm-alpine@sha256:b50a834b0185d41089732edf77794280fa184201ff22aade0aa2580c8643295f
+    cpuset: "0,1"
+    mem_limit: 1152m
+    memswap_limit: 1152m
+    environment: &settings
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: bench
+      WORDPRESS_DB_USER: bench
+      WORDPRESS_DB_PASSWORD: bench
+      # Allows application passwords without https, for changing a post.
+      WORDPRESS_CONFIG_EXTRA: define('WP_ENVIRONMENT_TYPE', 'local');
+    volumes:
+      - ./php-fpm.conf:/usr/local/etc/php-fpm.d/zz-bench.conf:ro
+      - files:/var/www/html
+    depends_on:
+      db: { condition: service_healthy }
+  # Only runs for the setup.
+  cli:
+    image: wordpress:cli-2.12.0-php8.4@sha256:df224f633697444bbd1d2ca54b357b4f86834f82a74881b3e1acfbcc761025bb
+    profiles: [setup]
+    environment: *settings
+    volumes:
+      - ../../out:/content:ro
+      - ../wordpress:/bench:ro
+      - files:/var/www/html
+  db:
+    image: mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+    cpuset: "0,1"
+    mem_limit: 768m
+    memswap_limit: 768m
+    environment:
+      MYSQL_DATABASE: bench
+      MYSQL_USER: bench
+      MYSQL_PASSWORD: bench
+      MYSQL_ROOT_PASSWORD: bench
+    volumes: [data:/var/lib/mysql]
+    healthcheck:
+      # Over the network, as the first start listens on the socket too early.
+      test: ["CMD", "mysqladmin", "ping", "-h127.0.0.1", "-ubench", "-pbench", "--silent"]
+      interval: 2s
+      retries: 60
+volumes:
+  files:
+  data:

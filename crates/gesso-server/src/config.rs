@@ -198,6 +198,12 @@ pub struct Config {
     #[arg(long, env = "GESSO_ALLOW_LOCAL_SSO")]
     pub allow_local_sso: bool,
 
+    /// Show a site that anybody may try. It starts over an hour after somebody
+    /// came, sends nothing out, takes small files only, and lives in
+    /// `{data_dir}/demo`. The site in the data directory itself is not touched.
+    #[arg(long, env = "GESSO_DEMO")]
+    pub demo: bool,
+
     #[command(flatten)]
     pub public_api: crate::api_rest::PublicApiConfig,
 
@@ -512,6 +518,7 @@ pub(crate) fn test_config() -> Config {
         ai_test_base_url: None,
         allow_local_ai: false,
         allow_local_sso: false,
+        demo: false,
         webhook_test_allow_loopback: false,
         import_test_allow_loopback: false,
         connect_test_allow_loopback: false,

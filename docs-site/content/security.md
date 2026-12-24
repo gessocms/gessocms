@@ -180,7 +180,7 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 
 **First-party extensions are compiled in.** There is no download, no store, and no native `.so` / `.dll` path. WASM plugins in wasmtime, with capabilities, remain <span class="planned">planned</span>.
 
-**Checksums, not signatures yet.** `v*` tags build Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`), and Windows (`x86_64`) binaries, a multi-arch GHCR image, and `SHA256SUMS`. Every binary is started, backed up and restored on its own system before it is published. `install.sh` checks the sum before installing. That catches a broken download, not a compromised release page; signing is <span class="planned">planned</span>.
+**Signed releases, from the first one on.** There is no release yet. A `v*` tag builds Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`) and Windows (`x86_64`) binaries and an image for two architectures. Only a commit of `main` is released, and published files are never replaced. Every binary is started, backed up and restored on its own system before it is published. The release workflow signs `SHA256SUMS` and the image, adds attestations of where they were built, and a list of everything that is inside (`gesso.cdx.json`). `install.sh` always checks the checksum, which catches a broken download. With [cosign](https://docs.sigstore.dev) installed it also checks the signature, which catches a release somebody replaced. See [Install](@/install.md#check-a-download).
 
 ## Docker hardening
 

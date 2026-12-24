@@ -1,0 +1,26 @@
+# Strapi with PostgreSQL. There is no official image, so it is built here.
+name: bench-strapi
+services:
+  web:
+    build: .
+    image: bench/strapi:local
+    init: true
+    cpuset: "0,1"
+    mem_limit: 1280m
+    memswap_limit: 1280m
+    environment:
+      DATABASE_HOST: db
+      APP_KEYS: only-for-this-benchmark-a,only-for-this-benchmark-b
+      API_TOKEN_SALT: only-for-this-benchmark
+      ADMIN_JWT_SECRET: only-for-this-benchmark
+      TRANSFER_TOKEN_SALT: only-for-this-benchmark
+      JWT_SECRET: only-for-this-benchmark
+      ENCRYPTION_KEY: only-for-this-benchmark-32-bytes
+    volumes: ["../../out:/content:ro"]
+    ports: ["127.0.0.1:4904:1337"]
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    extends: { file: ../directus/compose.yml, service: db }
+volumes:
+  data:

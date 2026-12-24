@@ -313,6 +313,7 @@ impl MediaFiles {
                 || std::io::Error::other(format!("media file {name} disappeared while publishing"));
             let dest = dest_dir.join(name);
             let from = Stamp::of(path).ok_or_else(gone)?;
+            staging.room.take(from.len())?;
             if let Some(b) = before.get(name).filter(|b| b.from == from) {
                 let published = live.join("media").join(name);
                 if staging.kept.contains(&format!("media/{name}"))

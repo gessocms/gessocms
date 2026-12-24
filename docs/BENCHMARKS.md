@@ -3,6 +3,8 @@
 GessoCMS's product goal is to be the fastest open-source CMS. This file is the
 reproducible speed gate: how we measure, the budgets CI enforces, and the
 numbers from a real run of `scripts/bench.sh`. Those numbers are not estimates.
+The comparison with other systems is in [bench/](../bench/README.md). It has no
+results yet, so no sentence here says that Gesso is faster than another CMS.
 
 ## How to run
 

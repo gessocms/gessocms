@@ -106,6 +106,8 @@ pub enum PublishError {
     Slug(String),
     #[error(transparent)]
     Render(#[from] gesso_render::RenderError),
+    #[error("the site is larger than the {0} bytes it may have")]
+    TooLarge(u64),
     #[error("database: {0}")]
     Db(#[from] gesso_db::DbError),
     #[error("io: {0}")]
@@ -141,6 +143,8 @@ pub struct PublishRequest<'a> {
     /// Reuse unchanged pages of the last publish. Keeps a small cache file
     /// next to `out`.
     pub incremental: bool,
+    /// The most all files together may take. A larger site is not published.
+    pub max_bytes: Option<u64>,
 }
 
 /// `gesso publish`: open the database, publish, print a summary.
@@ -159,6 +163,7 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
             protected,
             media_dir: Some(config.media_dir()),
             incremental: false,
+            max_bytes: None,
         },
     )
     .await?;

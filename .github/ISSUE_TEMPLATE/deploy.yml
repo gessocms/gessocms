@@ -1,0 +1,32 @@
+name: I tried a deploy file
+description: Railway, Render, Fly, Coolify, CasaOS or another host
+labels: [deploy]
+body:
+  - type: input
+    id: host
+    attributes:
+      label: Host, and the date you tried it
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Gesso
+    validations:
+      required: true
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked
+      options:
+        - label: It started, and the setup token was in the log
+        - label: I made the first account and stayed signed in
+        - label: I uploaded an image and published a page
+        - label: Everything was still there after a second deploy
+  - type: textarea
+    id: changed
+    attributes:
+      label: What you had to change
+      description: And any line of the log that says "X-Forwarded-For ... is ignored", without your own address.
+    validations:
+      required: true

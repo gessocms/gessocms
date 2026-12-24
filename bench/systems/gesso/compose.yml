@@ -1,0 +1,27 @@
+# Gesso, built from this checkout. SQLite is inside, so it is one container.
+name: bench-gesso
+services:
+  web:
+    build:
+      context: ../../..
+    image: bench/gesso:local
+    read_only: true
+    cap_drop: [ALL]
+    cpuset: "0,1"
+    mem_limit: 2g
+    memswap_limit: 2g
+    environment:
+      GESSO_ORIGIN: http://localhost:4900
+      GESSO_SETUP_TOKEN: only-for-this-benchmark
+      # These limits are for each visitor address, and here all come from one.
+      GESSO_RATE_LIMIT_BURST: "1000000"
+      GESSO_RATE_LIMIT_REFILL: "1000000"
+      GESSO_SITE_RATE_LIMIT_BURST: "1000000"
+      GESSO_SITE_RATE_LIMIT_REFILL: "1000000"
+      GESSO_PUBLIC_RATE_LIMIT_BURST: "1000000"
+      GESSO_PUBLIC_RATE_LIMIT_REFILL: "1000000"
+    volumes:
+      - data:/data
+    ports: ["127.0.0.1:4900:4848"]
+volumes:
+  data:

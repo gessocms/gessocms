@@ -16,6 +16,7 @@
 mod arrival;
 mod caller;
 mod guard;
+mod guest;
 mod handlers;
 mod lockout;
 mod oidc;
@@ -32,6 +33,7 @@ mod tests;
 pub(crate) use guard::any_user as signed_in_guard;
 pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
+pub(crate) use guest::{demo_guest, demo_key, demo_owner, demo_pass, demo_session, demo_ticket};
 pub use handlers::{callback_router, router};
 pub(crate) use handlers::{hash_for_link, opens_link};
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};

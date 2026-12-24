@@ -17,7 +17,7 @@
 use super::egress::{self, EgressError};
 use std::collections::HashMap;
 use std::io;
-use std::net::{IpAddr, ToSocketAddrs};
+use std::net::IpAddr;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
@@ -134,8 +134,7 @@ fn system(host: &str) -> io::Result<Vec<IpAddr>> {
     if let Some(answer) = waits::answer(host) {
         return answer;
     }
-    let found = (host, 0).to_socket_addrs()?;
-    Ok(found.map(|found| found.ip()).collect())
+    crate::outbound::lookup(host)
 }
 
 struct Names {

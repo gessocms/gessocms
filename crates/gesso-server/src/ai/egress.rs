@@ -232,7 +232,7 @@ pub struct LiveDial;
 impl Dial for LiveDial {
     async fn exchange(&self, dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
         let addr = SocketAddr::new(dest.ip, dest.port);
-        let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
+        let stream = tokio::time::timeout(CONNECT_TIMEOUT, crate::outbound::connect(addr))
             .await
             .map_err(|_| EgressError::Timeout)?
             .map_err(broken)?;

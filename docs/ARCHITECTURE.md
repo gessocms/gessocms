@@ -181,4 +181,4 @@ An approval stores a hash of the draft it was given for. Publishing compares it 
 
 ## Security baseline
 
-Editor CSP with no `unsafe-inline` (canvas hashes only), a CSP per published site worked out from its content, CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted saved secrets, named permissions, optional approval before publishing, audit log. Import does not fetch remote URLs. Signed releases are still planned. See [SECURITY.md](../SECURITY.md).
+Editor CSP with no `unsafe-inline` (canvas hashes only), a CSP per published site worked out from its content, CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted saved secrets, named permissions, optional approval before publishing, audit log. Import does not fetch remote URLs. How releases are built and signed is in [RELEASING.md](RELEASING.md). See [SECURITY.md](../SECURITY.md).

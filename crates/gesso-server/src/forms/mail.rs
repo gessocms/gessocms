@@ -204,7 +204,7 @@ async fn send_smtp(
         .ok_or(MailError::Blocked)?;
     let stream = tokio::time::timeout(
         SMTP_TIMEOUT,
-        TcpStream::connect(SocketAddr::new(addr, port)),
+        crate::outbound::connect(SocketAddr::new(addr, port)),
     )
     .await
     .map_err(|_| MailError::Network)?

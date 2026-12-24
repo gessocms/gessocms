@@ -199,6 +199,7 @@ fn png_multipart(filename: &str, data: &[u8]) -> (String, Vec<u8>) {
 
 fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
     Config {
+        demo: false,
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: data_dir.to_path_buf(),
         public_dir: None,

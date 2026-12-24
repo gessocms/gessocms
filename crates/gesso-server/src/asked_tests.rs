@@ -222,5 +222,7 @@ fn no_request_writes_on_the_word_of_the_server() {
             }
         }
     }
-    assert_eq!(found, ["auth/reset.rs"]);
+    found.sort();
+    // The demo lets its visitors in before anybody has a session.
+    assert_eq!(found, ["auth/guest.rs", "auth/reset.rs"]);
 }

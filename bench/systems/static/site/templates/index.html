@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block main %}
+{% for post in paginator.pages %}
+<article><h2><a href="{{ post.permalink }}">{{ post.title }}</a></h2><p>{{ post.description }}</p></article>
+{% endfor %}
+{% if paginator.next %}<a href="{{ paginator.next }}">Older</a>{% endif %}
+{% endblock %}

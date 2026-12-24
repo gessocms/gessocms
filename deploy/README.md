@@ -1,0 +1,55 @@
+# Deploy files
+
+| Folder or file | For | Tried by |
+| --- | --- | --- |
+| `docker-compose.yml`, `Caddyfile`, `nginx.conf` | Your own server | See [the docs](https://docs.gessocms.com/deploy/) |
+| `railway/` | [Railway](https://railway.com) | **Untested.** Nobody yet. |
+| `render/` | [Render](https://render.com) | **Untested.** Nobody yet. |
+| `fly/` | [Fly.io](https://fly.io) | **Untested.** Nobody yet. |
+| `coolify/` | [Coolify](https://coolify.io) | **Untested.** Nobody yet. |
+| `casaos/` | [CasaOS](https://casaos.zimaspace.com) and ZimaOS | **Untested.** Nobody yet. |
+
+The untested files were written from the documentation of each host in December
+2026. They need an image in the registry, and there is none before the first
+release. If you try one, please say how it went in an issue: the host, the date
+and what you had to change. Then replace "Nobody yet" with a date and a name.
+
+## The same everywhere
+
+- **One instance.** Gesso keeps everything in SQLite and in files. It needs one
+  disk at `/data`, and two copies must never share it.
+- **The address.** `GESSO_ORIGIN` is the exact address of the editor, with
+  `https://` and without a path, and `GESSO_RP_ID` its host name. The editor
+  answers to no other name. If the page does not open, look there first.
+- **The first owner.** Open the address and enter the setup token. It is in the
+  log of the first start, unless you set `GESSO_SETUP_TOKEN`.
+- **`GESSO_SECRET`** encrypts the passwords and keys that are saved in Gesso. Keep a
+  copy outside of the host: a backup is of little use without it.
+- **Backups.** A snapshot of the disk is not a backup you control. See
+  [Operations](https://docs.gessocms.com/operations/#backups).
+- **Always on.** Scheduled publishing, webhooks and mail need a running
+  program. Do not let the host put it to sleep.
+- **A version.** The files say `latest`. Put a version there once it works, so
+  that you decide when to update.
+
+## Addresses of visitors
+
+Gesso limits sign-in attempts and requests for each address. Behind the proxy of
+a host it only knows the address of that proxy until `GESSO_TRUSTED_PROXY` names
+it, and then it takes the **last** entry of `X-Forwarded-For`. Until then all
+visitors share one limit, which is safe, but a busy site can reach it, and
+somebody who guesses passwords can lock out others.
+
+The files leave the setting out, because we found no host that documents both the
+addresses of its proxies and what the last entry is. The log names the address
+of the proxy when it ignores the header for the first time. On Fly the last entry is an
+address of your own app, so the setting would not help there.
+
+## Root in the container
+
+The image runs as a user without rights (65532). Railway, Render and Fly
+attach a disk that belongs to root, or do not say whom it belongs to, and the
+image has no shell that could change that. The files for these three start Gesso
+as root inside of its container. The image holds no other program, but this is
+one wall less than on your own server. If your host lets that user write to the
+disk, remove the `USER` line.

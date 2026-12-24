@@ -182,8 +182,9 @@ fn sources(dir: &Path, all: &mut Vec<String>) {
             sources(&path, all);
         } else if path.extension().is_some_and(|ext| ext == "rs") {
             let text = std::fs::read_to_string(&path).unwrap();
-            // Not this file, which writes the calls down as text.
-            if !path.ends_with("gate_tests.rs") {
+            // Not this file, which writes the calls down as text, and not the
+            // door of the demo, which stands in front of all this.
+            if !path.ends_with("gate_tests.rs") && !path.ends_with("demo/front.rs") {
                 // This one adds what `api_rest::listed` names.
                 all.push(text.replace("all.route(path, get)", ""));
             }
@@ -193,7 +194,7 @@ fn sources(dir: &Path, all: &mut Vec<String>) {
 
 /// Every address any router of this crate names, below every place where one
 /// is mounted. So a new route is here without being written down twice.
-fn addresses() -> BTreeSet<String> {
+pub(crate) fn addresses() -> BTreeSet<String> {
     let mut texts = vec![];
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     sources(&src, &mut texts);
