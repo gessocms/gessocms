@@ -14,7 +14,7 @@ use axum::Json;
 use gesso_core::content::Target;
 use gesso_core::names;
 use gesso_db::links::{self, Link};
-use gesso_db::DbError;
+use gesso_db::{drafts, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -40,7 +40,7 @@ const HEADERS: [(HeaderName, &str); 2] = [
     (HeaderName::from_static("x-robots-tag"), "noindex, nofollow"),
 ];
 
-/// The link, and the page or item at `path` behind it.
+/// The link, and the page or item behind it. `path` says which of a whole site.
 async fn about(
     conn: &mut SqliteConnection,
     token: &str,
@@ -51,9 +51,16 @@ async fn about(
     if !link.comments {
         return Err(ApiError::forbidden(words::NO_COMMENTS).into());
     }
-    let spot = spot(conn, &link, path).await?;
-    let spot = spot.ok_or_else(|| ApiError::missing(words::NOT_HERE))?;
-    Ok((link, spot.target))
+    let target = match &link.target {
+        // The draft may get another address while a guest has it open.
+        Some(own) => {
+            let has_page = drafts::path_of(conn, own).await?.is_some();
+            has_page.then(|| own.clone())
+        }
+        None => spot(conn, &link, path).await?.map(|spot| spot.target),
+    };
+    let target = target.ok_or_else(|| ApiError::missing(words::NOT_HERE))?;
+    Ok((link, target))
 }
 
 async fn threads(conn: &mut SqliteConnection, link: &Link, target: &Target) -> Res<Value> {

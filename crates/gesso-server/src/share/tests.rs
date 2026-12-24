@@ -480,7 +480,16 @@ async fn guests_talk_with_the_team_and_read_nothing_else() {
     desk.say(&link, more).await.expect(409);
     let mut elsewhere = said.clone();
     elsewhere["path"] = json!("plans");
-    desk.say(&link, elsewhere).await.expect(404);
+    // An address chooses nothing here: it stays with the draft of the link.
+    desk.say(&link, elsewhere).await.expect(200);
+    let strayed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM comment_threads WHERE target_id <> ? OR target_kind <> 'page'",
+    )
+    .bind(&page)
+    .fetch_one(&desk.app.pool)
+    .await
+    .unwrap();
+    assert_eq!(strayed, 0);
     let mut nameless = said;
     nameless["name"] = json!("  ");
     assert_eq!(

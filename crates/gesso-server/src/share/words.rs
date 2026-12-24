@@ -53,7 +53,8 @@ pub(super) const AGAIN: &str = "Try again";
 pub(super) const ENDED_HERE: &str = "This link does not work any more. It has run out or was \
     withdrawn. Ask the person who sent it to you for a new one.";
 pub(super) const LOCKED_HERE: &str = "Load this page again to enter the password.";
-pub(super) const NOT_HERE: &str = "This page takes no comments.";
+pub(super) const NOT_HERE: &str = "This page has moved or takes no comments. \
+    Go back to the start of the preview.";
 pub(super) const FAILED_HERE: &str = "That did not work. Try again in a moment.";
 pub(super) const TOO_FAST: &str = "That was a lot at once. Wait a few minutes and send it again.";
 pub(super) const NAME_LENGTH: &str = "Enter a name of 1 to 60 characters.";

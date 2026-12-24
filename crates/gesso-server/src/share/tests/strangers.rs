@@ -365,3 +365,24 @@ async fn a_member_cannot_take_a_name_that_turns_text() {
     assert!(me.text.contains("aglo"));
     assert!(!me.text.contains('\u{202E}'), "{}", me.text);
 }
+
+#[tokio::test]
+async fn a_draft_can_move_while_a_guest_writes() {
+    let desk = Desk::new().await;
+    let (link, _, page) = desk.open_to_comments().await;
+    let whole = desk.link(&desk.owner, "/sites/s", may_comment()).await.0;
+    let moved = json!({ "slug": "spring-news" });
+    let path = format!("/pages/{page}");
+    desk.owner.patch(&path, moved).await.expect(200);
+    // The page that the guest has open still names the address of before.
+    desk.say(&link, said("Gus", "Nice")).await.expect(200);
+    let talk = desk.guest(&format!("{link}/_comments?path=news")).await;
+    assert!(talk.expect(200).text.contains("Nice"));
+    // Behind a link to every draft, only the address says which one is meant.
+    let lost = desk.say(&whole, said("Gus", "Nice")).await.expect(404);
+    assert!(lost.text.contains("This page has moved"), "{}", lost.text);
+
+    let gone = desk.owner.delete(&path).await;
+    gone.expect(204);
+    desk.say(&link, said("Gus", "Nice")).await.expect(404);
+}
