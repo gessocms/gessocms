@@ -139,7 +139,8 @@ impl Usage {
 }
 
 /// Every stored text that can name a file or a collection. A new column that
-/// can belongs in this list.
+/// can belongs in this list. What a plan holds counts as a draft: it goes online
+/// whatever the draft says by then.
 const DOCUMENTS: &str = concat!(
     "
     SELECT 'page' AS kind, id, site_id, title, slug, deleted_at IS NOT NULL AS trashed,
@@ -159,6 +160,14 @@ const DOCUMENTS: &str = concat!(
             UNION ALL SELECT id, 1, published_data_json FROM items WHERE published_at IS NOT NULL
             UNION ALL SELECT id, 1, published_seo_json FROM items WHERE published_at IS NOT NULL
            ) b ON b.item = i.id
+    UNION ALL SELECT 'page', p.id, p.site_id, p.title, p.slug, p.deleted_at IS NOT NULL, 0,
+           s.snapshot_json
+      FROM schedules s JOIN pages p ON p.id = s.target_id WHERE s.status = 'pending'
+    UNION ALL SELECT 'item', i.id, c.site_id, ",
+    item_title!(),
+    ", i.slug, i.deleted_at IS NOT NULL, 0, s.snapshot_json
+      FROM schedules s JOIN items i ON i.id = s.target_id
+      JOIN collections c ON c.id = i.collection_id WHERE s.status = 'pending'
     UNION ALL SELECT 'field', f.id, c.site_id, f.name, NULL, 0, 0, f.options_json
       FROM fields f JOIN collections c ON c.id = f.collection_id
     UNION ALL SELECT 'appearance', site_id, site_id, '', NULL, 0, 1, document FROM site_appearance
@@ -169,6 +178,8 @@ const DOCUMENTS: &str = concat!(
     UNION ALL SELECT 'review', id, site_id, title, NULL, 0, 0, json_extract(payload, '$.after')
       FROM review_requests WHERE status = 'pending'
     UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, snapshot_json FROM versions
+    UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, plan_json
+      FROM versions WHERE plan_json IS NOT NULL
     UNION ALL SELECT 'version', id, site_id, '', NULL, 0, 0, document FROM appearance_versions"
 );
 
@@ -612,6 +623,61 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+    }
+
+    /// The draft has moved on, and the plan still puts the old picture online.
+    #[tokio::test]
+    async fn what_only_a_plan_shows_is_used() {
+        let pool = everywhere(ID).await;
+        let mut conn = pool.acquire().await.unwrap();
+        let planned = "c".repeat(64);
+        let plan = json!({ "title": "Draft", "slug": "draft", "seo": {},
+            "tree": { "id": "draft", "kind": "page", "props": {}, "children": [
+                { "id": "a", "kind": "image", "props": { "src": format!("/media/{planned}.webp") } },
+                { "id": "b", "kind": "text", "props": { "look": "soft" },
+                  "style": { "color": "var(--site-c-sand)" } } ] } });
+        for (kind, id) in [("page", "draft"), ("item", "i")] {
+            let mut plan = plan.clone();
+            if kind == "item" {
+                plan = json!({ "slug": "i", "seo": {}, "data": { "picture": planned } });
+            }
+            sqlx::query(
+                "INSERT INTO schedules (target_kind, target_id, publish_at, due_at, status, snapshot_json)
+                 VALUES (?, ?, '2099-01-01T00:00:00.000Z', 1, 'pending', ?)",
+            )
+            .bind(kind)
+            .bind(id)
+            .bind(plan.to_string())
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        }
+        let usage = find(&mut conn, Target::Media(&planned)).await.unwrap();
+        assert_eq!(
+            seen(&usage),
+            [
+                ("item", "i", true, false, false),
+                ("page", "draft", true, false, false),
+            ]
+        );
+        assert!(media_in_use(&mut conn).await.unwrap().contains(&planned));
+        let site = "s";
+        for target in [
+            Target::Look { site, look: "soft" },
+            Target::Variable {
+                site,
+                variable: "--site-c-sand",
+            },
+        ] {
+            assert_eq!(find(&mut conn, target).await.unwrap().places.len(), 1);
+        }
+        // Over: it shows nothing any more.
+        sqlx::query("UPDATE schedules SET status = 'failed'")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        let usage = find(&mut conn, Target::Media(&planned)).await.unwrap();
+        assert!(usage.is_empty());
     }
 
     #[tokio::test]
