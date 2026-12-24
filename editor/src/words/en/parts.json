@@ -13,5 +13,12 @@
   "PartFields.use_as_a_normal_section": "Use as a normal section",
   "PartFields.use_what_the_part_says": "Use what the part says for {label}",
   "PartFields.use_what_the_part_says_2": "Use what the part says",
-  "PartFields.words": "Words"
+  "PartFields.words": "Words",
+  "uses.at_the_bottom_of_every": "At the bottom of every page",
+  "uses.at_the_top_of_every": "At the top of every page",
+  "uses.not_used_yet": "Not used yet",
+  "uses.used_in_1_post_layout": "Used in 1 post layout",
+  "uses.used_in_post_layouts": "Used in {templates} post layouts",
+  "uses.used_on_1_page": "Used on 1 page",
+  "uses.used_on_pages": "Used on {pages} pages"
 }

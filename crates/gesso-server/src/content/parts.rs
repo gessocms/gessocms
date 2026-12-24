@@ -20,6 +20,7 @@ use gesso_core::parts;
 use gesso_core::roles::Permission;
 use gesso_db::parts::Version;
 use gesso_db::standing::{Pending, Standing};
+use gesso_db::usage::{parts_shown, Spread};
 use gesso_db::{audit, targets, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -52,6 +53,9 @@ struct Part {
     published_at: Option<i64>,
     has_unpublished_edits: bool,
     standing: Standing,
+    /// Where it is shown, when that was asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    used: Option<Spread>,
     /// Its draft as the canvas draws it, for the parts that were asked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     blocks: Option<Vec<EditorNode>>,
@@ -63,6 +67,9 @@ struct With {
     /// Ids of parts to send with their blocks, separated by commas.
     #[serde(default)]
     blocks: String,
+    /// Also count the places that show each part. This reads every page.
+    #[serde(default)]
+    used: bool,
 }
 
 async fn list(
@@ -79,6 +86,10 @@ async fn list(
     let all = gesso_db::parts::list_in(&mut conn, &site).await?;
     let wanted: BTreeSet<String> = ids.iter().map(|id| (*id).to_owned()).collect();
     let stored = gesso_db::parts::load_in(&mut conn, &site, wanted, Version::Draft).await?;
+    let mut shown = match with.used {
+        true => Some(parts_shown(&mut conn, &site).await?),
+        false => None,
+    };
     drop(conn);
     let mut out = Vec::with_capacity(all.len());
     for part in all {
@@ -86,6 +97,7 @@ async fn list(
         let blocks = asked.then(|| editor_blocks(&parts::drawn(&part.id, &stored)));
         out.push(Part {
             blocks: blocks.transpose()?,
+            used: (shown.as_mut()).map(|shown| shown.remove(&part.id).unwrap_or_default()),
             id: part.id,
             name: part.title,
             revision: part.revision,

@@ -1,5 +1,6 @@
 import { request } from '../api/request';
 import { blockOf } from '../blocks/registry';
+import type { Spread } from './uses';
 import type { Node, OwnWords, Standing } from '../state/types';
 
 /** A section that is stored once and stands on several pages. */
@@ -11,11 +12,13 @@ export interface SharedPart {
   /** Null until it is published: visitors see nothing in its place. */
   publishedAt: number | null;
   standing: Standing;
+  /** Where it is shown, when that was asked for. */
+  used?: Spread;
   /** Its draft, for the parts that were asked for. */
   blocks?: Node[];
 }
 
-const path = (site: string) => `/sites/${encodeURIComponent(site)}/parts`;
+export const path = (site: string) => `/sites/${encodeURIComponent(site)}/parts`;
 
 /** The parts of a site, and the blocks of those in `ids`. */
 export async function loadParts(site: string, ids: string[], signal?: AbortSignal): Promise<SharedPart[]> {
@@ -27,21 +30,6 @@ export async function loadParts(site: string, ids: string[], signal?: AbortSigna
 export async function createPart(site: string, name: string, node?: Node): Promise<string> {
   const made = await request<{ id: string }>(path(site), { method: 'POST', body: { name, node } });
   return made.id;
-}
-
-export interface PartUse {
-  kind: string;
-  id: string;
-  title: string;
-  /** For a sentence, such as `the page "About"`. */
-  name: string;
-  draft: boolean;
-  live: boolean;
-  trashed: boolean;
-}
-
-export async function loadUses(site: string, id: string, signal?: AbortSignal): Promise<PartUse[]> {
-  return (await request<{ places: PartUse[] }>(`${path(site)}/${encodeURIComponent(id)}/uses`, { signal })).places;
 }
 
 /** Ids of the parts on a page, each once. */

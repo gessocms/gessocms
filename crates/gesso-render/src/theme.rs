@@ -3,12 +3,12 @@
 
 use gesso_core::blocks::Looks;
 use gesso_core::css::sanitize_css;
-use gesso_core::design::{variables, Design, Group};
+use gesso_core::design::{variables, Design, Group, Look};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-/// What is chosen in Themes. Everything else is worked out from these.
+/// What is chosen in Colours and fonts. Everything else is worked out from these.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SiteTheme {
     /// `#rrggbb`, like the others.
@@ -229,12 +229,41 @@ pub(crate) fn tokens(theme: &SiteTheme, design: &Design, css: Option<&[&str]>) -
 /// Text and what is behind it that are hard to tell apart.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WeakContrast {
+    /// `colors`, `text` or `buttons`: where it is changed.
+    pub group: &'static str,
+    /// Of the colour or style.
+    pub id: String,
     /// Name of the text or button style, or of the colour.
     pub name: String,
+    /// `hover` or `focus` when it is only then, or empty.
+    pub state: &'static str,
+    /// Name of the colour behind it. Empty when it has none.
+    pub behind: String,
     pub text: String,
     pub background: String,
-    /// WCAG 2 asks for 4.5.
     pub ratio: f64,
+    /// What WCAG 2.2 AA asks for: 4.5, and 3 for large text.
+    pub needed: f64,
+}
+
+/// Lowest contrast of large text in WCAG 2.2 AA.
+const READABLE_LARGE: f64 = 3.0;
+
+/// Whether text of this style counts as large.
+fn is_large(look: &Look, design: &Design) -> bool {
+    let of = |prop: &str| look.style.get(prop).map(String::as_str);
+    let size = of("font-size").and_then(|size| match variables(size).next() {
+        Some(name) => value(design, Group::Type, name.strip_prefix("--site-text-")?),
+        None => Some(size),
+    });
+    let px = size
+        .and_then(|size| match size.strip_suffix("rem") {
+            Some(rem) => Some(rem.parse::<f64>().ok()? * 16.0),
+            None => size.strip_suffix("px")?.parse().ok(),
+        })
+        .unwrap_or(0.0);
+    let bold = of("font-weight").and_then(|w| w.parse::<u16>().ok()) >= Some(700);
+    px >= 24.0 || bold && px >= 18.66
 }
 
 /// What of a theme is hard to read. Colours that are worked out are always
@@ -243,6 +272,11 @@ pub struct WeakContrast {
 #[must_use]
 pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
     let p = Palette::of(theme);
+    let names = design.all_names(Group::Color);
+    let called = |id: &str| {
+        let name = names.iter().find(|n| n.id == id);
+        name.map_or(id, |n| &n.name).to_owned()
+    };
     let named = |id: &str| -> Option<Rgb> {
         let own = design.names(Group::Color).iter().find(|n| n.id == id);
         if let Some(value) = own.and_then(|n| n.value.as_deref()) {
@@ -251,53 +285,80 @@ pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
         let mut all = p.all().into_iter();
         all.find(|(name, _)| *name == id).map(|(_, color)| color)
     };
-    let color = |value: &str| match variables(value).next() {
-        Some(name) => named(
-            name.strip_prefix("--site-c-")
-                .or(name.strip_prefix("--site-"))?,
-        ),
-        None => read(value),
+    // The colour of a style, and its id when it is one of the names.
+    let color = |css: &str| match variables(css).next() {
+        Some(name) => {
+            let id = name
+                .strip_prefix("--site-c-")
+                .or(name.strip_prefix("--site-"));
+            (id.and_then(named), id.map(called).unwrap_or_default())
+        }
+        None => (read(css), String::new()),
     };
-    let mut pairs: Vec<(String, Option<Rgb>, Option<Rgb>)> = Vec::new();
-    let names = design.all_names(Group::Color);
-    let mut pair = |text: &str, on: &str| {
-        let name = names.iter().find(|n| n.id == text);
-        let name = name.map_or(text, |n| &n.name).to_owned();
-        pairs.push((name, named(text), named(on)));
+    let weak = |text: Option<Rgb>, behind: Option<Rgb>, needed: f64| {
+        let (text, behind) = (text?, behind?);
+        let ratio = contrast(text, behind);
+        (ratio < needed).then(|| (hex(text), hex(behind), (ratio * 10.0).floor() / 10.0))
     };
-    for (text, on) in [
-        ("ink", "paper"),
-        ("muted", "paper"),
-        ("link", "paper"),
-        ("on-accent", "accent"),
+    let mut found = Vec::new();
+    for (id, on) in [
+        ("ink", &["paper", "surface"][..]),
+        ("muted", &["paper", "surface"]),
+        ("link", &["paper", "surface"]),
+        ("on-accent", &["accent"]),
     ] {
-        pair(text, on);
-    }
-    for family in [Looks::Text, Looks::Button] {
-        for look in design.looks(family) {
-            let get = |prop: &str| look.style.get(prop).map(String::as_str);
-            let text = get("color").map_or(named("ink"), color);
-            let behind = get("background-color").filter(|v| *v != "transparent");
-            pairs.push((
-                look.name.clone(),
+        // Once for each colour of text, where it is met first.
+        let first = on
+            .iter()
+            .find_map(|on| Some((on, weak(named(id), named(on), READABLE)?)));
+        if let Some((on, (text, background, ratio))) = first {
+            found.push(WeakContrast {
+                group: "colors",
+                id: id.to_owned(),
+                name: called(id),
+                state: "",
+                behind: called(on),
                 text,
-                behind.map_or(named("paper"), color),
-            ));
+                background,
+                ratio,
+                needed: READABLE,
+            });
         }
     }
-    pairs
-        .into_iter()
-        .filter_map(|(name, text, background)| {
-            let (text, background) = (text?, background?);
-            let ratio = contrast(text, background);
-            (ratio < READABLE).then(|| WeakContrast {
-                name,
-                text: hex(text),
-                background: hex(background),
-                ratio: (ratio * 10.0).round() / 10.0,
-            })
-        })
-        .collect()
+    for (family, group) in [(Looks::Text, "text"), (Looks::Button, "buttons")] {
+        for look in design.looks(family) {
+            let needed = if is_large(look, design) {
+                READABLE_LARGE
+            } else {
+                READABLE
+            };
+            for state in ["", "hover", "focus"] {
+                let own = |prop: &str| look.style.get(&format!("{state}:{prop}"));
+                if !state.is_empty() && own("color").or(own("background-color")).is_none() {
+                    continue;
+                }
+                let get = |prop: &str| own(prop).or_else(|| look.style.get(prop));
+                let text = get("color").map_or(named("ink"), |css| color(css).0);
+                let behind = get("background-color").filter(|css| *css != "transparent");
+                let (behind, called) =
+                    behind.map_or_else(|| (named("paper"), called("paper")), |css| color(css));
+                if let Some((text, background, ratio)) = weak(text, behind, needed) {
+                    found.push(WeakContrast {
+                        group,
+                        id: look.id.clone(),
+                        name: look.name.clone(),
+                        state,
+                        behind: called,
+                        text,
+                        background,
+                        ratio,
+                        needed,
+                    });
+                }
+            }
+        }
+    }
+    found
 }
 
 /// Paint the whole window in the paper colour, also below a short page, and
@@ -382,13 +443,40 @@ mod tests {
             "colors": [{"id": "muted", "name": "Quiet text", "value": "#bbbbbb"}],
             "buttons": [{"id": "main", "name": "Main", "style":
                 {"color": "var(--site-c-sand)", "background-color": "#ffffff"}},
-                {"id": "x", "name": "X", "style": {"color": "#ffffff", "background-color": "#fafafa"}}],
+                {"id": "x", "name": "X", "style": {"color": "#ffffff", "background-color": "#fafafa"}},
+                {"id": "y", "name": "Y", "style": {"color": "#ffffff", "background-color": "#000000",
+                    "focus:background-color": "var(--site-line)"}}],
+            "text": [{"id": "big", "name": "Big", "style":
+                {"color": "#8a8a8a", "font-size": "var(--site-text-heading-l)"}},
+                {"id": "fine", "name": "Fine", "style": {"color": "#8a8a8a", "font-size": "1rem"}}],
         }));
-        let names: Vec<String> = weak_contrast(&plain, &own)
-            .into_iter()
-            .map(|w| w.name)
+        let found = weak_contrast(&plain, &own);
+        let names: Vec<_> = found
+            .iter()
+            .map(|w| (w.group, &*w.name, w.state, &*w.behind))
             .collect();
-        assert_eq!(names, ["Quiet text", "X"]);
+        assert_eq!(
+            names,
+            [
+                ("colors", "Quiet text", "", "Background"),
+                ("text", "Fine", "", "Background"),
+                ("buttons", "X", "", ""),
+                ("buttons", "Y", "focus", "Lines"),
+            ]
+        );
+        // Quiet text on the second background only.
+        let own = design(serde_json::json!({
+            "colors": [{"id": "surface", "name": "Second background", "value": "#999999"}],
+        }));
+        let found = weak_contrast(&plain, &own);
+        let names: Vec<_> = found.iter().map(|w| (&*w.id, &*w.behind)).collect();
+        assert_eq!(
+            names,
+            [
+                ("muted", "Second background"),
+                ("link", "Second background")
+            ]
+        );
     }
 
     #[test]

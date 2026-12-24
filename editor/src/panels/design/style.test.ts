@@ -101,7 +101,8 @@ describe('color and shadow', () => {
     expect(parseColor('transparent')).toBe('transparent');
     expect(parseColor('url(x)')).toBeNull();
     expect(parseColor('var(--site-accent)')).toBe('var(--site-accent)');
-    expect(parseColor('theme accent ')).toBe('var(--site-accent)');
+    expect(parseColor('warm sand ', [{ name: 'Warm sand', value: '#eeddcc', css: 'var(--site-c-sand)' }])).toBe('var(--site-c-sand)');
+    expect(parseColor('warm sand')).toBeNull();
     expect(parseColor('var(--other)')).toBeNull();
     expect(toColorInput('#abc')).toBe('#aabbcc');
   });

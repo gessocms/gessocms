@@ -1,4 +1,5 @@
-import type { Node, NodeId, Op } from '../../state';
+import type { LookStyle } from '../../look/names';
+import type { Node, NodeId, Op, StyleKey } from '../../state';
 import type { Write } from './breakpoints';
 import { host } from './host';
 
@@ -18,6 +19,17 @@ export function styleOps(node: Node, writes: readonly Write[], valid: (value: st
     if ((prop === 'padding' || prop === 'gap') && prop in props) ops.push({ op: 'unset', id, prop });
   }
   return ops;
+}
+
+/** The ops to give a block a text or button style. Its own values that would hide the style go. */
+export function wearOps(node: Node, look: LookStyle | undefined): Op[] {
+  const { id, style = {} } = node;
+  if (!look) return 'look' in node.props && node.props.look ? [{ op: 'unset', id, prop: 'look' }] : [];
+  const hidden = (key: string) => key in look.style || /^(padding|margin)-/.test(key) && key.slice(0, key.indexOf('-')) in look.style;
+  return [
+    { op: 'set', id, prop: 'look', value: look.id } as Op,
+    ...(Object.keys(style) as StyleKey[]).filter(hidden).map((prop): Op => ({ op: 'unset_style', id, prop })),
+  ];
 }
 
 /** Several style writes as a single undoable patch. */

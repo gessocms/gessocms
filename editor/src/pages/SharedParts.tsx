@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
-import { createPart, loadParts, loadUses, type SharedPart } from '../parts/parts';
+import { createPart, type SharedPart } from '../parts/parts';
+import { listParts, loadUses, usedOn, type PartUse } from '../parts/uses';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import { can } from '../state/role';
 import type { Node } from '../state/types';
 import { Button, Dialog, Input, Select } from '../ui/controls';
+import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { useUnsaved } from '../ui/unsaved';
 import type { Around, Data } from './Appearance';
@@ -41,7 +43,7 @@ export function SharedParts({ siteId, writer, draft, change }: {
   draft: Data;
   change: (draft: Data) => void;
 }) {
-  const { value: parts, error, reload } = useLoaded((signal) => loadParts(siteId, [], signal), [siteId]);
+  const { value: parts, error, reload } = useLoaded((signal) => listParts(siteId, signal), [siteId]);
   const [adding, add] = useState(false);
   const [removing, remove] = useState<SharedPart>();
   return (
@@ -49,11 +51,11 @@ export function SharedParts({ siteId, writer, draft, change }: {
       <h1>{t('pages.SharedParts.shared_parts')}</h1>
       <p>{t('pages.SharedParts.a_shared_part_stands_on')}</p>
       {error && <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_the_shared') + error}</LoadError>}
-      {!parts && !error && <p role="status">{t('pages.SharedParts.loading_shared_parts')}</p>}
+      {!parts && !error && <Skeleton label={t('pages.SharedParts.loading_shared_parts')} />}
       {parts?.length === 0 && (
-        <p class="shared-empty">
+        <Empty title={t('pages.SharedParts.no_shared_parts_yet')} action={writer && can('design') && <Button variant="primary" onClick={() => add(true)}>{t('pages.SharedParts.new_shared_part')}</Button>}>
           {t('pages.SharedParts.there_are_no_shared_parts')}
-        </p>
+        </Empty>
       )}
       {!!parts?.length && (
         <ul class="shared-list">
@@ -70,25 +72,32 @@ export function SharedParts({ siteId, writer, draft, change }: {
                 {PLACES.map(([place, label]) => <option key={place} value={place}>{label}</option>)}
               </Select>
               <a class="g-button g-button--secondary" href={editHref(part.id)} aria-label={`${writer ? t('pages.SharedParts.edit') : t('pages.SharedParts.open')} “${part.name}”`}>{writer ? t('pages.SharedParts.edit') : t('pages.SharedParts.open')}</a>
+              {writer && can('design') && <Button aria-label={t('pages.SharedParts.rename', { name: part.name })} onClick={() => void rename(part).then((done) => done && reload(), () => {})}>{t('pages.SharedParts.rename_2')}</Button>}
               {can('delete') && <Button variant="danger" aria-label={t('pages.SharedParts.delete', { name: part.name })} onClick={() => remove(part)}>{t('pages.SharedParts.delete_2')}</Button>}
             </li>
           ))}
         </ul>
       )}
-      {parts && writer && can('design') && <Button onClick={() => add(true)}>{t('pages.SharedParts.new_shared_part')}</Button>}
+      {!!parts?.length && writer && can('design') && <Button onClick={() => add(true)}>{t('pages.SharedParts.new_shared_part')}</Button>}
       {adding && <NewPart siteId={siteId} close={() => add(false)} />}
-      {removing && <Delete part={removing} close={(gone) => (remove(undefined), gone && reload())} />}
+      {removing && <Delete siteId={siteId} part={removing} close={(gone) => (remove(undefined), gone && reload())} />}
     </section>
   );
 }
 
-/** Where a part stands. It is asked for when somebody wants to know. */
+async function rename({ id, name }: SharedPart) {
+  const url = './pageAddress.js';
+  const { renamePage }: typeof import('./PageAddress') = import.meta.env.DEV ? await import('./PageAddress') : await import(/* @vite-ignore */ url);
+  return renamePage({ id, name, slug: null });
+}
+
+/** How it looks and where it stands. Asked for when somebody wants to know. */
 function Uses({ siteId, part }: { siteId: string; part: SharedPart }) {
   const [asked, ask] = useState(false);
   return (
     <details onToggle={(e) => e.currentTarget.open && ask(true)}>
-      <summary>{t('pages.SharedParts.where_it_is_used')}</summary>
-      {asked && <UsesOf siteId={siteId} id={part.id} />}
+      <summary>{part.used ? usedOn(part.used) : t('pages.SharedParts.where_it_is_used')}</summary>
+      {asked && <><Drawn part={part} /><UsesOf siteId={siteId} id={part.id} /></>}
     </details>
   );
 }
@@ -98,9 +107,13 @@ function UsesOf({ siteId, id }: { siteId: string; id: string }) {
   if (error) return <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_this_list') + error}</LoadError>;
   if (!value) return <p role="status">{t('pages.SharedParts.loading')}</p>;
   if (!value.length) return <p>{t('pages.SharedParts.nowhere_yet')}</p>;
+  return <Places places={value} />;
+}
+
+function Places({ places }: { places: PartUse[] }) {
   return (
     <ul>
-      {value.map((use) => (
+      {places.map((use) => (
         <li key={use.kind + use.id}>
           {use.kind === 'page' && !use.trashed ? <a href={`?page=${encodeURIComponent(use.id)}#design`}>{use.name}</a> : use.name}
           {!use.live && t('pages.SharedParts.not_live_yet')}
@@ -111,7 +124,16 @@ function UsesOf({ siteId, id }: { siteId: string; id: string }) {
   );
 }
 
-function Delete({ part, close }: { part: SharedPart; close: (gone: boolean) => void }) {
+function Drawn({ part }: { part: SharedPart }) {
+  const { value, error, reload } = useLoaded(async (signal) => (await request<{ root: Node }>('/pages/' + encodeURIComponent(part.id), { signal })).root, [part.id, part.revision]);
+  if (error) return <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_this_shared') + error}</LoadError>;
+  if (!value) return <Skeleton label={t('pages.SharedParts.loading')} />;
+  if (!value.children.length) return <p>{t('pages.SharedParts.it_is_empty_edit_it')}</p>;
+  return <div class="part-preview"><PagePreview pageId={part.id} root={value} title={t('pages.SharedParts.preview_of', { name: part.name })} part inert /></div>;
+}
+
+function Delete({ siteId, part, close }: { siteId: string; part: SharedPart; close: (gone: boolean) => void }) {
+  const uses = useLoaded((signal) => loadUses(siteId, part.id, signal), [part.id]);
   const [busy, wait] = useState(false);
   const [problem, tell] = useState('');
   const submit = () => {
@@ -123,11 +145,17 @@ function Delete({ part, close }: { part: SharedPart; close: (gone: boolean) => v
   };
   return (
     <Dialog title={t('pages.SharedParts.delete_3', { name: part.name })} onDismiss={() => close(false)}>
-      <p>{t('pages.SharedParts.it_moves_to_the_trash')}</p>
+      {uses.error && <LoadError retry={uses.reload}>{t('pages.SharedParts.could_not_load_this_list') + uses.error}</LoadError>}
+      {!uses.value && !uses.error && <Skeleton label={t('pages.SharedParts.loading')} />}
+      {!!uses.value?.length && <>
+        <p>{t('pages.SharedParts.these_still_show_it_take')}</p>
+        <Places places={uses.value} />
+      </>}
+      {uses.value?.length === 0 && <p>{t('pages.SharedParts.it_moves_to_the_trash')}</p>}
       {problem && <p role="alert">{problem}</p>}
       <div class="confirm-actions">
         <Button onClick={() => close(false)}>{t('pages.SharedParts.cancel')}</Button>
-        <Button variant="danger" disabled={busy} onClick={submit}>{busy ? t('pages.SharedParts.deleting') : t('pages.SharedParts.delete_2')}</Button>
+        <Button variant="danger" disabled={busy || uses.value?.length !== 0} onClick={submit}>{busy ? t('pages.SharedParts.deleting') : t('pages.SharedParts.delete_2')}</Button>
       </div>
     </Dialog>
   );

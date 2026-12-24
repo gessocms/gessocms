@@ -7,3 +7,6 @@
 .look-samples .look-sample p.look-type { display: flex; align-items: center; gap: 10px; margin: 16px 0 0; color: inherit; font-size: 22px; }
 .look-sample p span { width: 40px; height: 20px; border-radius: 6px; }
 .look-sample small { display: block; margin-top: 12px; }
+.look-shown { height: 54vh; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--page); }
+.history-shown .look-shown iframe { width: 250%; height: 250%; border: 0; border-radius: 0; transform: scale(.4); transform-origin: 0 0; }
+@media (max-width: 760px) { .look-shown { height: 40vh; } }

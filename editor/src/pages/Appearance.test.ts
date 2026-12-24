@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { appearanceProblem, fontStatus, headHtmlFromInput, withLook } from './Appearance';
-import { contrastNote, names } from './ThemeLook';
+import { names } from '../look/PageOverrides';
 
 describe('custom head HTML', () => {
   it('sends an empty string when the field is cleared so the server can remove it', () => {
@@ -31,12 +31,6 @@ it('names the pages that do not follow the theme', () => {
   expect(names(pages(8))).toBe('P1, P2, P3, P4, P5 and 3 more');
 });
 
-it('warns about text that is hard to read on the paper color', () => {
-  const theme = { font: 'system', ink: '#999999', paper: '#ffffff', spacing: 0 };
-  expect(contrastNote(theme)).toContain('contrast 2.8:1');
-  expect(contrastNote({ ...theme, ink: '#18181b' })).toBe('');
-  expect(contrastNote({ ...theme, ink: '#18' })).toBe('');
-});
 
 it('names the field that the server would refuse', () => {
   const theme = { ink: '#18181b', paper: '#ffffff', font: 'system', spacing: 0 };

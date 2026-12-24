@@ -130,6 +130,13 @@ async fn one_edit_changes_every_page_and_keeps_what_a_page_says_itself() {
         .map(|place| place["title"].as_str().unwrap())
         .collect();
     assert_eq!(titles.len(), 2, "{uses}");
+    assert_eq!(list["parts"][0]["used"], Value::Null);
+    let counted = format!("{}?used=true", parts());
+    let counted = desk.owner.get(&counted).await.expect(200).json();
+    assert_eq!(
+        counted["parts"][0]["used"],
+        json!({ "pages": 2, "templates": 0, "header": false, "footer": false })
+    );
     let blocks = format!("{}?blocks={part}", parts());
     let list = desk.owner.get(&blocks).await.expect(200).json();
     let heading = &list["parts"][0]["blocks"][0]["children"][0];

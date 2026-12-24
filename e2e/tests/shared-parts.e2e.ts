@@ -19,6 +19,7 @@ test('a shared part changes on every page at once, and a page keeps what it says
     first: ['Ring us', 'We answer until six.'],
     second: ['Come by', 'We answer until six.'],
     stillPart: false,
+    used: 'Used on 2 pages',
     uses: ['the page "Home"', 'the page "Visit", only on the live page'],
   });
 });

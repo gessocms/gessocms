@@ -21,6 +21,14 @@
       "means": "Put a block on the page."
     },
     {
+      "label": "Add a button style",
+      "means": "Make one more look for buttons."
+    },
+    {
+      "label": "Add a text style",
+      "means": "Make one more look for texts."
+    },
+    {
       "label": "AI",
       "means": "Ask for suggestions."
     },
@@ -73,6 +81,10 @@
       "means": "A link that looks like a button."
     },
     {
+      "label": "Buttons",
+      "means": "The button styles of the site."
+    },
+    {
       "label": "Calendar",
       "means": "What goes live when."
     },
@@ -93,6 +105,10 @@
       "means": "The page is looked at before it goes live."
     },
     {
+      "label": "Choose a name for",
+      "means": "Open the names of the site that fit this field."
+    },
+    {
       "label": "Choose another day",
       "means": "Move something planned to another time."
     },
@@ -101,8 +117,20 @@
       "means": "Close this window."
     },
     {
+      "label": "Colours",
+      "means": "The colours of the site, by name."
+    },
+    {
+      "label": "Colours and fonts",
+      "means": "The screen for the look of the whole site."
+    },
+    {
       "label": "Comments",
       "means": "What people on the team said about it."
+    },
+    {
+      "label": "Computer",
+      "means": "Show the page as wide as on a computer."
     },
     {
       "label": "Continue",
@@ -177,6 +205,10 @@
       "means": "What was changed, by whom and when."
     },
     {
+      "label": "Icon and web font",
+      "means": "The site icon, a font from elsewhere and code for every page."
+    },
+    {
       "label": "In Google",
       "means": "How the page looks as a search result."
     },
@@ -215,6 +247,10 @@
     {
       "label": "Leave my changes and reload",
       "means": "Drop what was typed here and show what is stored."
+    },
+    {
+      "label": "line through",
+      "means": "A line through the words."
     },
     {
       "label": "List of posts",
@@ -263,6 +299,10 @@
     {
       "label": "Move up",
       "means": "One place further to the top."
+    },
+    {
+      "label": "Names of this site",
+      "means": "What the list of a field holds."
     },
     {
       "label": "New page",
@@ -345,6 +385,10 @@
       "means": "Visitors see it."
     },
     {
+      "label": "Put back",
+      "means": "Give something that every site has its first value again."
+    },
+    {
       "label": "Put the old version back online",
       "means": "Undo the last publish: visitors see what they saw before."
     },
@@ -367,6 +411,10 @@
     {
       "label": "Remove",
       "means": "Take it out of here. The thing itself stays."
+    },
+    {
+      "label": "Remove this style",
+      "means": "Take away a text or button style of this site."
     },
     {
       "label": "Rename",
@@ -437,6 +485,10 @@
       "means": "Leave this site on this browser."
     },
     {
+      "label": "Sizes",
+      "means": "Text sizes, spaces and corners, by name."
+    },
+    {
       "label": "Take all off the schedule",
       "means": "None of what was planned together goes live by itself."
     },
@@ -457,8 +509,16 @@
       "means": "A paragraph, or several."
     },
     {
+      "label": "Text styles",
+      "means": "The looks for texts of the site."
+    },
+    {
       "label": "This is part of the design",
       "means": "Why this cannot be changed here: only people who may change the design can."
+    },
+    {
+      "label": "Three colours to choose",
+      "means": "The title above the colours that the others follow."
     },
     {
       "label": "Trash",
@@ -483,6 +543,10 @@
     {
       "label": "Updating your site",
       "means": "The time zone is being stored."
+    },
+    {
+      "label": "Use an own value for",
+      "means": "Stop following a name and keep the value it has now."
     },
     {
       "label": "Use as a normal section",
@@ -531,6 +595,10 @@
     {
       "label": "Where it is used",
       "means": "The pages that show it."
+    },
+    {
+      "label": "Worked out from them",
+      "means": "The title above the colours that follow from those three."
     },
     {
       "label": "Yes, do that",
@@ -666,8 +734,6 @@
     "Save name and alt text",
     "Set up kit",
     "Site overview",
-    "Theme",
-    "Themes",
     "This item is not here any more",
     "URL slug",
     "Use the theme on",

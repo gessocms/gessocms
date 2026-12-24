@@ -114,7 +114,7 @@ export function withoutDesign(browser: Browser, bin: string) {
       const entries = async (page: Page) => {
         const nav = page.locator('.site-nav');
         await nav.waitFor();
-        return Promise.all(['Pages', 'Navigation', 'Themes', 'Shared parts'].map((name) => button(nav, name).count()));
+        return Promise.all(['Pages', 'Navigation', 'Colours and fonts', 'Shared parts'].map((name) => button(nav, name).count()));
       };
       await owner.goto(`${base}/editor/`);
       const screens = [await entries(owner), await entries(ed)];

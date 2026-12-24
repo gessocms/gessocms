@@ -68,9 +68,10 @@ export function shareSection(browser: Browser, bin: string) {
     const walk = (block: Saved['root']) => (kinds.push(block.kind), block.children.forEach(walk));
     walk(own.root);
     await editor.goto(`${base}/editor/?tab=Components`);
-    await editor.getByText('Where it is used').click();
+    const used = await editor.locator('.shared-list summary').innerText();
+    await editor.locator('.shared-list summary').click();
     await editor.locator('.shared-list details li').first().waitFor();
     const uses = await editor.locator('.shared-list details li').allInnerTexts();
-    return { names: parts.map(({ name }) => name), before: has(before), first: has(first), second: has(second), stillPart: kinds.includes('part'), uses };
+    return { names: parts.map(({ name }) => name), before: has(before), first: has(first), second: has(second), stillPart: kinds.includes('part'), used, uses };
   });
 }

@@ -1,21 +1,24 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   SIDES,
-  THEME_COLORS,
   UNITS,
   bumpLength,
+  chosen,
   numOf,
   parseColor,
   parseLength,
   stepFor,
-  themeColor,
+  serializeShorthand,
   toColorInput,
   unitOf,
   withUnit,
+  type Choice,
   type Side,
   type Sides,
   type Unit,
 } from './style';
+import { anchorOf, type Anchor } from './anchor';
+import './names.css';
 import { t } from '../../words';
 
 export function SelectField({
@@ -56,53 +59,92 @@ export function SelectField({
   );
 }
 
+type Menu = typeof import('./NamesMenu').NamesMenu;
+
+function loadMenu(): Promise<{ NamesMenu: Menu }> {
+  const url = './namesMenu.js';
+  return import.meta.env.DEV ? import('./NamesMenu') : import(/* @vite-ignore */ url);
+}
+
+/** The names of the site for a field, and a way to choose one of them. */
+function NamesButton({ label, names, value, onChange }: {
+  label: string;
+  names: readonly Choice[];
+  value: string;
+  onChange: (css: string) => void;
+}) {
+  const [anchor, open] = useState<Anchor>();
+  const [Menu, setMenu] = useState<Menu | null>(null);
+  if (!names.length) return null;
+  return (
+    <>
+      <button type="button" class="d-names" aria-haspopup="dialog" aria-label={t('panels.design.fields.choose_a_name_for', { label })} title={t('panels.design.fields.names_of_this_site')}
+        onClick={(e) => {
+          open(anchorOf(e.currentTarget));
+          void loadMenu().then((m) => setMenu(() => m.NamesMenu), () => {});
+        }}>
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
+      {Menu && anchor && <Menu label={label} names={names} value={value} anchor={anchor} choose={onChange} close={() => open(undefined)} />}
+    </>
+  );
+}
+
+/** What a value stands for: the one behind a name, or itself. */
+const meaning = (value: string, names: readonly Choice[]) => chosen(value, names)?.value ?? value;
+
 export function ColorField({
   label,
   value,
   onChange,
-  theme = {},
+  names = [],
+  from = '',
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
-  /** Colors of the site theme by name, for the swatch. */
-  theme?: Record<string, string>;
+  /** Colours of the site. */
+  names?: readonly Choice[];
+  /** What holds while there is no value here. */
+  from?: string;
 }) {
-  const named = themeColor(value);
-  const text = named?.label ?? value;
-  const names = useId();
+  const text = chosen(value, names)?.name ?? value;
+  const list = useId();
   const [draft, setDraft] = useState(text);
   useEffect(() => setDraft(text), [text]);
   return (
-    <label class="d-row">
+    <div class="d-row">
       <span>{label}</span>
       <span class="d-color">
         <input
           type="color"
           aria-label={label + t('panels.design.fields.swatch')}
-          value={toColorInput(named ? (theme[named.name] ?? '') : value)}
+          value={toColorInput(meaning(value || from, names))}
           onInput={(e) => onChange(e.currentTarget.value)}
         />
         <input
           data-doc-input
           aria-label={label}
           value={draft}
-          maxLength={32}
+          placeholder={chosen(from, names)?.name ?? from}
+          maxLength={64}
           spellcheck={false}
-          list={names}
+          list={list}
           onInput={(e) => {
             const v = e.currentTarget.value;
             setDraft(v);
-            if (!v.trim() || parseColor(v)) onChange(parseColor(v) ?? '');
+            const parsed = parseColor(v, names);
+            if (!v.trim() || parsed) onChange(parsed ?? '');
           }}
         />
-        <datalist id={names}>
-          {THEME_COLORS.map((c) => (
-            <option key={c.name} value={c.label} />
+        <datalist id={list}>
+          {names.map((c) => (
+            <option key={c.css} value={c.name} />
           ))}
         </datalist>
+        <NamesButton label={label} names={names} value={value} onChange={onChange} />
       </span>
-    </label>
+    </div>
   );
 }
 
@@ -112,10 +154,16 @@ export function LengthField({
   onChange,
   units = UNITS,
   fallback = 'px',
+  names = [],
+  from = '',
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  /** Sizes of the site. */
+  names?: readonly Choice[];
+  /** What holds while there is no value here. */
+  from?: string;
   units?: readonly Unit[];
   fallback?: Unit;
 }) {
@@ -130,6 +178,20 @@ export function LengthField({
     if (!typed.current) setDraft(null);
     typed.current = false;
   }, [value]);
+
+  const named = names.find((c) => c.css === value);
+  if (named)
+    return (
+      <div class="d-row">
+        <span>{label}</span>
+        <span class="d-len">
+          <span class="d-named">{named.name} <small>{named.value}</small></span>
+          <button type="button" class="d-names" aria-label={t('panels.design.fields.use_an_own_value_for', { label })}
+            onClick={() => onChange(named.value)}>×</button>
+          <NamesButton label={label} names={names} value={value} onChange={onChange} />
+        </span>
+      </div>
+    );
 
   const applyNum = (raw: string, u: Unit) => onChange(withUnit(raw, u, value));
 
@@ -149,7 +211,7 @@ export function LengthField({
   };
 
   return (
-    <label class="d-row">
+    <div class="d-row">
       <span
         class="d-scrub"
         onPointerDown={(e) => {
@@ -170,7 +232,7 @@ export function LengthField({
           aria-label={label}
           inputMode="decimal"
           value={draft ?? n}
-          placeholder={n || unit === 'auto' ? undefined : value}
+          placeholder={n || unit === 'auto' ? undefined : value || meaning(from, names)}
           title={value}
           disabled={unit === 'auto'}
           onInput={(e) => {
@@ -198,8 +260,9 @@ export function LengthField({
             </option>
           ))}
         </select>
+        <NamesButton label={label} names={names} value={value} onChange={onChange} />
       </span>
-    </label>
+    </div>
   );
 }
 
@@ -210,6 +273,8 @@ export function SpacingField({
   onLinked,
   onSide,
   onAll,
+  names,
+  from,
 }: {
   label: string;
   sides: Sides;
@@ -217,8 +282,10 @@ export function SpacingField({
   onLinked: (v: boolean) => void;
   onSide: (side: Side, v: string) => void;
   onAll: (v: string) => void;
+  names?: readonly Choice[];
+  from?: Sides;
 }) {
-  const names: Record<Side, string> = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
+  const short: Record<Side, string> = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
   return (
     <div class="d-space">
       <div class="d-space-head">
@@ -234,19 +301,38 @@ export function SpacingField({
         </button>
       </div>
       {linked ? (
-        <LengthField label={label} value={sides.top} onChange={onAll} />
+        <LengthField label={label} names={names} from={from && serializeShorthand(from)} value={sides.top} onChange={onAll} />
       ) : (
         <div class="d-sides">
           {SIDES.map((side) => (
             <LengthField
               key={side}
-              label={label + ' ' + names[side]}
+              label={label + ' ' + short[side]}
               value={sides[side]}
+              names={names}
+              from={from?.[side]}
               onChange={(v) => onSide(side, v)}
             />
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+export function OpacityField({ value, from, onChange }: { value: string; from?: string; onChange: (v: string) => void }) {
+  return (
+    <label class="d-row">
+      <span>{t('panels.design.DesignPanel.opacity')}</span>
+      <input
+        data-doc-input
+        aria-label={t('panels.design.DesignPanel.opacity')}
+        inputMode="decimal"
+        value={value}
+        placeholder={from}
+        maxLength={8}
+        onInput={(e) => onChange(e.currentTarget.value)}
+      />
+    </label>
   );
 }

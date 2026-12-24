@@ -60,7 +60,7 @@ struct Extras {
 }
 
 #[derive(Serialize)]
-struct Canvas {
+pub(crate) struct Canvas {
     #[serde(rename = "siteId")]
     site_id: String,
     /// Styles of the element around the page, or `null` when there is none.
@@ -77,28 +77,49 @@ async fn read(
     _turn: Turn,
     Path(id): Path<String>,
 ) -> Res<Json<Canvas>> {
-    validate_id(&id).map_err(|_| ApiError::bad_request("invalid id"))?;
-    let page = gesso_db::pages::get(&state.pool, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    let mut draft = as_published(&page)?;
+    let page = page(&state, &id).await?;
+    let appearance = crate::appearance::load(&state.pool, &page.site_id).await?;
+    Ok(Json(around(&state, &page, &appearance).await?))
+}
+
+/// The same with a look that is not stored, for a page of `site`.
+pub(crate) async fn with_look(
+    state: &AppState,
+    site: &str,
+    id: &str,
+    look: &Appearance,
+) -> Res<Canvas> {
+    let page = page(state, id).await?;
+    if page.site_id != site {
+        return Err(ApiError::not_found().into());
+    }
+    around(state, &page, look).await
+}
+
+async fn page(state: &AppState, id: &str) -> Res<Page> {
+    validate_id(id).map_err(|_| ApiError::bad_request("invalid id"))?;
+    let page = gesso_db::pages::get(&state.pool, id).await?;
+    Ok(page.ok_or_else(ApiError::not_found)?)
+}
+
+async fn around(state: &AppState, page: &Page, appearance: &Appearance) -> Res<Canvas> {
+    let mut draft = as_published(page)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     parts::place_one(&mut conn, &mut draft, parts::Version::Draft).await?;
     drop(conn);
-    let appearance = crate::appearance::load(&state.pool, &page.site_id).await?;
     let globals = appearance.globals();
     let runtime = crate::extensions::runtime_for_site(&state.pool, &draft.site_id).await?;
     // The menu here is complete. What is still a draft is left out on the site.
     let shell = appearance.shell(&HashSet::new());
     let mut whole = super::page(&draft, &super::NoMedia);
     appearance.decorate(&mut whole, &globals, &shell, &super::NoMedia);
-    let (drawn, lang) = drawn(&state, &page.site_id, &page.slug, shell, &runtime).await?;
+    let (drawn, lang) = drawn(state, &page.site_id, &page.slug, shell, &runtime).await?;
     let extras = page_extras(&whole, &lang, &runtime);
     let mut before = regions(&globals.0, "header")?;
     let mut after = regions(&globals.1, "footer")?;
     let trees: Vec<&Value> = globals.0.iter().chain(&globals.1).collect();
     if trees.iter().any(|tree| is_bound(tree)) {
-        let shown = super::bound::around(&state, &page.site_id, &trees).await?;
+        let shown = super::bound::around(state, &page.site_id, &trees).await?;
         for (region, nodes) in before.iter_mut().chain(&mut after).zip(shown) {
             region.nodes = nodes;
         }
@@ -113,12 +134,12 @@ async fn read(
     before.extend(html("site-header", drawn.header));
     after.extend(html("site-footer", drawn.footer));
     let has_shell = !before.is_empty() || !after.is_empty();
-    Ok(Json(Canvas {
+    Ok(Canvas {
         site_id: page.site_id.clone(),
         root: appearance
             .root_style()
             .or_else(|| has_shell.then(BTreeMap::new)),
-        webfont: webfont(&state, &appearance).await,
+        webfont: webfont(state, appearance).await,
         before,
         after,
         extras: Extras {
@@ -127,7 +148,7 @@ async fn read(
             after_heading: extras.after_heading,
             end: extras.end,
         },
-    }))
+    })
 }
 
 /// The header and footer of the site around the page at `slug`, as published,

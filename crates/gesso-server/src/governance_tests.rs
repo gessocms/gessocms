@@ -864,6 +864,25 @@ async fn each_kind_of_request_can_be_carried_out() {
 }
 
 #[tokio::test]
+async fn names_of_the_look_wait_for_approval_with_its_colours() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let eddie = app.person("eddie", "editor").await;
+    let rita = app.person("rita", "reviewer").await;
+    require_approval(&owner).await;
+    let mut change = appearance(0, "Home");
+    change["own"] = json!({ "colors": [{ "id": "sand", "name": "Sand", "value": "#eeddcc" }] });
+    let ask = json!({ "kind": "appearance.update", "change": change });
+    let made = eddie.post("/sites/s/reviews", ask).await.expect(201).json();
+    assert!(made["changes"].to_string().contains("#eeddcc"), "{made}");
+    let path = format!("/reviews/{}", made["id"].as_str().unwrap());
+    let decide = json!({ "action": "approve", "digest": made["digest"] });
+    rita.post(&path, decide).await.expect(200);
+    let names = owner.get("/sites/s/design").await.expect(200).json();
+    assert_eq!(names["own"], change["own"]);
+}
+
+#[tokio::test]
 async fn an_owner_may_not_be_asked_to_trust_an_editors_head_html() {
     let app = App::new().await;
     let eddie = app.person("eddie", "editor").await;

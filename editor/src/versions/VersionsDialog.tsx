@@ -64,6 +64,8 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
       })}
       view={(before, after) => <Shown siteId={siteId} pageId={page.id} before={before} after={after} />}
       now={page.root}
+      live={page.standing?.public}
+      hint={t('versions.history.restoreDraft')}
       restore={writer ? {
         label: t('versions.history.restore'),
         async run(row) {

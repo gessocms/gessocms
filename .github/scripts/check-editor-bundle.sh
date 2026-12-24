@@ -94,7 +94,7 @@ declare -A ON_DEMAND=(
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
   ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-61952}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-26112}"
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-28672}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-45056}"
@@ -125,12 +125,17 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-14336}"
+  # Colours, sizes, text and button styles by name, with a page of the site beside them that
+  # shows the draft. Shares the fields of a style with design.js.
+  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-21504}"
+  # The names that fit a field of a style. Loads when somebody opens the list.
+  ["${DIST}/assets/namesMenu.js"]="${NAMES_MENU_BUDGET_BYTES:-3072}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
   ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   # Shared parts: the list with where each is used, and the way to a new one.
-  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-10240}"
+  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-13312}"
   # The words, links and pictures of a shared part on one page. Loads when one is selected.
-  ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8192}"
+  ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
@@ -163,14 +168,15 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9216}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
-  # Color fields offer the colors of the site theme and work them out for the swatch.
-  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
+  # Fields offer the names of the site first (0.6 KB). Says where text is hard to read, and what a
+  # link or button changes while it is pointed at or focused.
+  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-10240}"
   # Says at the field when an address cannot be embedded, and what each part of a
   # block shows, and links to files of the library. Its text field can be typed in
   # before the writing editor has loaded. The rules for connecting parts to fields
   # (6.6 KB with their styles) are shared with bind.js and listFields.js; a browser
   # loads them once. The fields come from the registry of blocks (1.5 KB), which says what each one holds.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-17920}"
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-18944}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
@@ -223,10 +229,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   # The history of the menu, header, footer and colours, with the list that pages have.
-  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-9728}"
+  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-14336}"
   # Asked once of a site from before it had a time zone.
   ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-13824}"
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-16384}"
 )
 
 if [[ ! -f "$INDEX" ]]; then

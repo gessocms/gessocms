@@ -175,6 +175,15 @@ impl Design {
             })
     }
 
+    /// The name behind a custom property of this site.
+    fn label_of(&self, variable: &str) -> Option<&str> {
+        Group::ALL.iter().find_map(|group| {
+            let mut names = self.all_names(*group).into_iter();
+            let found = names.find(|n| group.variable(&n.id) == variable)?;
+            Some(found.name.as_str())
+        })
+    }
+
     /// Whether this may replace `previous`. The error is a sentence for the
     /// person who made the change.
     ///
@@ -231,7 +240,11 @@ impl Design {
                         return Err(format!("\"{}\" cannot have {key}: {value}.", look.name));
                     }
                     if let Some(name) = self.unknown_name(value) {
-                        return Err(format!("There is no \"{name}\" in this theme."));
+                        let called = previous.label_of(name).unwrap_or(name);
+                        return Err(format!(
+                            "\"{}\" uses \"{called}\", which is gone. Choose something else there first.",
+                            look.name
+                        ));
                     }
                 }
             }
@@ -499,7 +512,7 @@ mod tests {
             ),
             (
                 json!({"text": [{"id": "x", "name": "X", "style": {"color": "var(--site-c-mud)"}}]}),
-                "There is no",
+                "which is gone",
             ),
             (
                 json!({"buttons": [{"id": "x", "name": "X", "style": {"disabled:color": "#fff"}}]}),

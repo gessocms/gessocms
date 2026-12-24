@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import fonts from '../../../crates/gesso-render/src/theme-fonts.json';
 import { messageOf, request } from '../api/request';
-import { Button, Input, Select } from '../ui/controls';
-import type { FieldErrors } from '../ui/fieldErrors';
+import { Button } from '../ui/controls';
 import type { Node } from '../state/types';
-import type { Data, Theme } from './Appearance';
-import { contrast, palette, READABLE } from './themeColors';
+import type { Theme } from '../pages/Appearance';
 import { t } from '../words';
 
 /** What a site without a theme starts from. */
@@ -15,12 +12,6 @@ export const plainTheme = (current: boolean): Theme => ({
   paper: '#ffffff',
   spacing: current ? 0 : 24,
 });
-
-const COLORS = [
-  ['ink', t('pages.ThemeLook.text_color')],
-  ['paper', t('pages.ThemeLook.paper_color')],
-  ['accent', t('pages.ThemeLook.buttons_and_links')],
-] as const;
 
 type Page = { id: string; title: string; slug: string | null; font: boolean; colors: boolean };
 type Overrides = { pages: Page[]; home?: Theme };
@@ -35,19 +26,12 @@ export function names(pages: { title: string }[]): string {
 
 const count = (n: number) => (n === 1 ? t('pages.ThemeLook.1_page') : t('pages.ThemeLook.pages', { n }));
 
-/** Said when text is hard to read on the paper color. */
-export function contrastNote(theme: Theme): string {
-  const found = contrast(theme.ink, theme.paper);
-  if (found === null || found >= READABLE) return '';
-  return t('pages.ThemeLook.text_is_hard_to_read', { found: found.toFixed(1), READABLE });
-}
-
 /** Of the pages that follow the theme since now, where a text with a color of its own is lost on it. */
 async function lostTexts(siteId: string, pages: Page[], theme: Theme | null): Promise<string[]> {
   const url = './readable.js';
-  const { readingNoteOf }: typeof import('./readable') =
-    import.meta.env.DEV ? await import('./readable') : await import(/* @vite-ignore */ url);
-  const design = await request<import('./readable').SiteDesign>(`/sites/${encodeURIComponent(siteId)}/design`).catch(() => null);
+  const { readingNoteOf }: typeof import('../pages/readable') =
+    import.meta.env.DEV ? await import('../pages/readable') : await import(/* @vite-ignore */ url);
+  const design = await request<import('../pages/readable').SiteDesign>(`/sites/${encodeURIComponent(siteId)}/design`).catch(() => null);
   const said: string[] = [];
   for (const { id, title } of pages.slice(0, 50)) {
     const page = await request<{ root: Node }>('/pages/' + encodeURIComponent(id)).catch(() => null);
@@ -58,7 +42,7 @@ async function lostTexts(siteId: string, pages: Page[], theme: Theme | null): Pr
 }
 
 /** Pages that set their own font or colors, and the way to make them follow the theme. */
-function PageOverrides({ siteId, theme, saved, onUse }: {
+export function PageOverrides({ siteId, theme, saved, onUse }: {
   siteId: string;
   theme: Theme | null;
   saved: boolean;
@@ -136,80 +120,5 @@ function PageOverrides({ siteId, theme, saved, onUse }: {
         </div>
       )}
     </div>
-  );
-}
-
-export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
-  siteId: string;
-  draft: Data;
-  dirty: boolean;
-  /** The site has a header drawn from the theme. */
-  current: boolean;
-  change: (draft: Data) => void;
-  errors: FieldErrors;
-}) {
-  const theme = draft.theme ?? plainTheme(current);
-  const set = (part: Partial<Theme>) => change({ ...draft, theme: { ...theme, ...part } });
-  const colors = palette(theme);
-  const font = fonts.find((f) => f.id === theme.font)?.stack;
-  const low = contrastNote(theme);
-  return (
-    <>
-      <h1>{t('pages.ThemeLook.theme')}</h1>
-      <p>{t('pages.look.themeHint')}</p>
-      <PageOverrides
-        siteId={siteId}
-        theme={draft.theme}
-        saved={!dirty && !!(draft.theme || draft.webfont_family)}
-        onUse={draft.theme ? undefined : (home) => change({ ...draft, theme: { ...home, spacing: theme.spacing } })}
-      />
-      <div class="ap-theme">
-        <div>
-          <label>
-            <span>{t('pages.ThemeLook.font')}</span>
-            <Select value={theme.font} onChange={(e) => set({ font: e.currentTarget.value })}>
-              {fonts.map((f) => (
-                <option value={f.id}>{f.label}</option>
-              ))}
-            </Select>
-          </label>
-          {draft.webfont_family && <small>{t('pages.ThemeLook.the_web_font_below_replaces')}</small>}
-          {COLORS.map(([key, label]) => (
-            <label>
-              <span>{label}</span>
-              <Input type="color" value={theme[key] ?? theme.ink} onInput={(e) => set({ [key]: e.currentTarget.value })} />
-              <Input
-                aria-label={t('pages.ThemeLook.hex_value', { label })}
-                value={theme[key] ?? ''}
-                maxLength={7}
-                placeholder={key === 'accent' ? t('pages.ThemeLook.same_as_text') : ''}
-                onInput={(e) => set({ [key]: e.currentTarget.value.trim() || (key === 'accent' ? undefined : '') })}
-                {...errors.at(`theme.${key}`)}
-              />
-              {errors.note(`theme.${key}`)}
-            </label>
-          ))}
-          <label>
-            <span>{t('pages.ThemeLook.space_around_pages')}</span>
-            <Input
-              type="range"
-              min="0"
-              max="96"
-              value={theme.spacing}
-              onInput={(e) => set({ spacing: Number(e.currentTarget.value) })}
-            />
-            <output>{t('pages.ThemeLook.px', { spacing: theme.spacing })}</output>
-          </label>
-          {low && <p role="status" class="ap-low">{low}</p>}
-        </div>
-        <article class="ap-sample" style={{ color: theme.ink, background: theme.paper, fontFamily: font }}>
-          <strong>{t('pages.ThemeLook.sample_heading')}</strong>
-          <p>{t('pages.ThemeLook.your_text_looks_like_this', { span: <span style={{ color: colors.link, textDecoration: 'underline' }}>{t('pages.ThemeLook.a_link')}</span> })}</p>
-          <p style={{ color: colors.muted }}>{t('pages.ThemeLook.smaller_notes_are_a_little')}</p>
-          <span class="ap-button" style={{ color: colors['on-accent'], background: colors.accent }}>{t('pages.ThemeLook.a_button')}</span>
-        </article>
-      </div>
-      <Button onClick={() => change({ ...draft, theme: current ? plainTheme(true) : null })}>{t('pages.ThemeLook.reset_theme')}</Button>
-    </>
   );
 }

@@ -15,17 +15,21 @@ type Props = {
   part?: boolean;
   /** The item that an item template is shown with. */
   item?: string;
+  /** What surrounds the page, instead of what the server has. It may change. */
+  around?: Record<string, unknown>;
   /** Blocks to point out, in a tree whose words carry the marks of versions/dye.ts. Its shared parts are in place already. */
   marks?: string[];
 };
 
 /** A read-only page or item template, drawn as it would publish. */
-export function PagePreview({ pageId, root, title, inert, part, item, marks }: Props) {
+export function PagePreview({ pageId, root, title, inert, part, item, marks, around: given }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const latest = useRef(given);
+  latest.current = given;
   useEffect(() => {
     const frame = ref.current!;
     const abort = new AbortController();
-    const site = loadSite(pageId, abort.signal);
+    const site = given ? Promise.resolve(given) : loadSite(pageId, abort.signal);
     const drawn = !marks && partIds(root).length
       ? site.then((around) => placeParts(String(around?.siteId), [root], abort.signal)).then(([tree]) => tree, () => root)
       : root;
@@ -34,7 +38,7 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks }: P
       if (e.source !== frame.contentWindow || e.data?.type !== 'gesso:ready') return;
       const [around, values, tree] = await Promise.all([site, bound, drawn]);
       if (abort.signal.aborted) return;
-      frame.contentWindow?.postMessage({ type: 'gesso:site', site: part ? onlyPart(around) : around }, '*');
+      frame.contentWindow?.postMessage({ type: 'gesso:site', site: part ? onlyPart(around) : (latest.current ?? around) }, '*');
       frame.contentWindow?.postMessage({ type: 'gesso:tree', tree, bound: values, preview: true, marks, dyed: !!marks }, '*');
     };
     addEventListener('message', onMessage);
@@ -44,5 +48,9 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks }: P
       removeEventListener('message', onMessage);
     };
   }, [pageId, root, item]);
+  // Before the frame is ready nobody listens, and it starts with the latest.
+  useEffect(() => {
+    if (given) ref.current?.contentWindow?.postMessage({ type: 'gesso:site', site: given }, '*');
+  }, [given]);
   return <iframe ref={ref} title={title} sandbox="allow-scripts" referrerpolicy="no-referrer" tabIndex={inert ? -1 : 0} />;
 }

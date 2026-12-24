@@ -219,6 +219,7 @@ export function refusedFields(browser: Browser, bin: string): Promise<Record<str
     await button(editor, 'Save changes').click();
     out.address = await refusal(editor.getByLabel('Public address'));
     await open('Themes');
+    await editor.getByRole('tab', { name: 'Icon and web font' }).click();
     await editor.getByLabel('Stylesheet URL').fill('https://example.com/font.css');
     await button(editor, 'Publish changes').click();
     out.webfont = await refusal(editor.getByLabel('Stylesheet URL'));
