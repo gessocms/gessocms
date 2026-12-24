@@ -461,33 +461,11 @@ async fn a_plan_does_not_end_unnoticed() {
 #[tokio::test]
 async fn a_page_offers_the_changed_parts_on_it() {
     let desk = Desk::new().await;
-    let text = new_id();
-    let node = json!({ "id": new_id(), "kind": "section", "props": {}, "children": [
-        { "id": text, "kind": "text", "props": { "text": "Open from 8" }, "children": [] }
-    ] });
-    let part = json!({ "name": "Hours", "node": node });
-    let part = desk.ana.post("/sites/s/parts", part).await.expect(201);
-    let part = part.json()["id"].as_str().unwrap().to_owned();
-    let of = format!("/pages/{part}");
-    desk.ana.publish(&of).await.expect(200);
-    let place =
-        json!({ "id": new_id(), "kind": "part", "props": { "part": part }, "children": [] });
-    desk.add(place).await;
+    let hours = Hours::on(&desk).await;
+    let part = hours.part.clone();
     let checks = desk.checks(&desk.ana).await;
     assert_eq!(checks["drafts"], json!([]), "{checks}");
-    let tree = pages::get(&desk.app.pool, &part)
-        .await
-        .unwrap()
-        .unwrap()
-        .tree;
-    let first = tree.children[0]
-        .children
-        .first()
-        .unwrap_or(&tree.children[0]);
-    let words = json!({ "keep": true, "patch":
-        [{ "op": "set", "id": first.id, "prop": "text", "value": "Open from 9" }] });
-    let changes = format!("/sites/s/pages/{part}/changes");
-    desk.ana.post(&changes, words).await.expect(201);
+    hours.say(&desk.ana, "Open from 9").await;
     let checks = desk.checks(&desk.ana).await;
     let offer = &checks["drafts"][0];
     assert_eq!(
@@ -499,4 +477,109 @@ async fn a_page_offers_the_changed_parts_on_it() {
     desk.publish(json!({ "seen": checks["seen"], "with": [along] }))
         .await;
     assert_eq!(desk.checks(&desk.ana).await["drafts"], json!([]));
+}
+
+/// A shared part that is public and stands on the page of the desk.
+struct Hours {
+    part: String,
+    text: String,
+}
+
+impl Hours {
+    async fn on(desk: &Desk) -> Self {
+        let node = json!({ "id": new_id(), "kind": "section", "props": {}, "children": [
+            { "id": new_id(), "kind": "text", "props": { "text": "Open from 8" }, "children": [] }
+        ] });
+        let part = json!({ "name": "Hours", "node": node });
+        let part = desk.ana.post("/sites/s/parts", part).await.expect(201);
+        let part = part.json()["id"].as_str().unwrap().to_owned();
+        desk.ana
+            .publish(&format!("/pages/{part}"))
+            .await
+            .expect(200);
+        desk.add(
+            json!({ "id": new_id(), "kind": "part", "props": { "part": part }, "children": [] }),
+        )
+        .await;
+        let tree = pages::get(&desk.app.pool, &part)
+            .await
+            .unwrap()
+            .unwrap()
+            .tree;
+        let top = &tree.children[0];
+        let text = top.children.first().unwrap_or(top).id.clone();
+        Self { part, text }
+    }
+
+    async fn say(&self, who: &Person, words: &str) {
+        let patch = json!([{ "op": "set", "id": self.text, "prop": "text", "value": words }]);
+        let path = format!("/sites/s/pages/{}/changes", self.part);
+        let body = json!({ "keep": true, "patch": patch });
+        who.post(&path, body).await.expect(201);
+    }
+}
+
+/// Everybody who writes can correct the words of a shared part. Whoever puts it
+/// online, by itself or with a page, is told whose words go along.
+#[tokio::test]
+async fn two_people_edit_one_shared_part() {
+    let desk = Desk::new().await;
+    let hours = Hours::on(&desk).await;
+    let of = format!("/pages/{}", hours.part);
+    desk.publish(json!({ "seen": desk.checks(&desk.ana).await["seen"] }))
+        .await;
+    let ben = desk.app.person("ben", "editor").await;
+    sqlx::query("UPDATE users SET may_design = 0 WHERE name = 'ben'")
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+    let shows = |words: &str| {
+        let page = desk.app.state.public_dir.join("prices/index.html");
+        std::fs::read_to_string(page).unwrap().contains(words)
+    };
+    assert!(shows("Open from 8"));
+    ben.get(&format!("{of}/canvas")).await.expect(200);
+    hours.say(&ben, "Open from 9").await;
+
+    // Ana's page offers the part with the name of who changed it.
+    let checks = desk.checks(&desk.ana).await;
+    let offer = checks["drafts"][0].clone();
+    assert_eq!(offer["waiting"][0]["name"], "ben", "{checks}");
+    // Ben goes on while she looks at it. So nothing goes online, also not the page.
+    hours.say(&ben, "Open from ten").await;
+    let path = format!("/pages/{}/publish", desk.page);
+    let body = |checks: &Value, offer: &Value| json!({ "seen": checks["seen"], "with": [{ "id": offer["id"], "seen": offer["seen"] }] });
+    let refused = desk.ana.post(&path, body(&checks, &offer)).await;
+    let refused = refused.expect(409).json();
+    assert_eq!(
+        (&refused["error"], &refused["id"], &refused["by"]),
+        (&json!("moved"), &json!(hours.part), &json!("ben")),
+    );
+    assert!(shows("Open from 8"));
+    // An older script that says nothing about what it saw is told as well.
+    let bare = desk.ana.post(&format!("{of}/publish"), json!({})).await;
+    let bare = bare.expect(409).json();
+    assert_eq!(
+        (&bare["error"], &bare["by"]),
+        (&json!("look_first"), &json!(["ben"]))
+    );
+
+    // Both wrote in it now, and each is told about the other.
+    let title = json!({ "title": "Our hours" });
+    desk.ana.patch(&of, title).await.expect(200);
+    for (who, other) in [(&desk.ana, "ben"), (&ben, "ana")] {
+        let checks = who.get(&format!("{of}/checks")).await.expect(200).json();
+        let names: Vec<&Value> = checks["waiting"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|who| &who["name"])
+            .collect();
+        assert_eq!(names, [other], "{checks}");
+    }
+    let checks = desk.checks(&desk.ana).await;
+    let body = body(&checks, &checks["drafts"][0]);
+    desk.ana.post(&path, body).await.expect(200);
+    assert!(shows("Open from ten"));
+    desk.app.same_as_a_full_build().await;
 }

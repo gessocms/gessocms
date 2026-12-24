@@ -343,6 +343,22 @@ describe('styles of the site and shared parts', () => {
     expect(at('p').dataset.empty).toBe('This shared part has nothing to show');
   });
 
+  it('leads from the header to the shared part that it is', () => {
+    const before = [{ region: 'header', node: node('top.s', 'section', {}, [node('top.t', 'heading', { text: 'Call us', level: 2 })]) }];
+    tell({ type: 'gesso:site', site: { siteId: 's', root: null, before, after: [{ region: 'site-footer', html: '<p id="f">Bye</p>' }], extras: null } });
+    show(node('h', 'heading', { text: 'Hi' }));
+    const open = document.getElementById('lock-open')!;
+    const click = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    click(document.querySelector('[data-region="header"] h2')!);
+    expect(open.textContent).toBe('Edit the shared part');
+    click(open);
+    expect(said('gesso:open').at(-1)).toMatchObject({ region: 'header', part: 'top' });
+    click(document.querySelector('[data-region="site-footer"]')!);
+    click(open);
+    expect(said('gesso:open').at(-1)).toMatchObject({ region: 'site-footer', part: '' });
+    tell({ type: 'gesso:site', site: { siteId: 's', root: null, before: [], after: [], extras: null } });
+  });
+
   it('leaves out the element of the page around a part with one block, as published', () => {
     show(node('p', 'part', { part: 'call' }, [node('p.s', 'section', {})]));
     expect(at('page').style.display).toBe('contents');

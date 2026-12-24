@@ -120,9 +120,9 @@ export function bootCanvas(
   };
 
   const REGIONS: Record<string, [string, string]> = {
-    header: [t('canvas.runtime.site_header'), t('canvas.runtime.edit_in_shared_parts')],
+    header: [t('canvas.runtime.site_header'), t('canvas.runtime.edit_the_shared_part')],
     nav: [t('canvas.runtime.site_menu'), t('canvas.runtime.edit_in_navigation')],
-    footer: [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_in_shared_parts')],
+    footer: [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_the_shared_part')],
     'site-header': [t('canvas.runtime.site_header'), t('canvas.runtime.edit_in_navigation')],
     'site-footer': [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_in_navigation')],
     extension: [t('canvas.runtime.added_by_a_plugin'), t('canvas.runtime.edit_in_plugins')],
@@ -414,7 +414,9 @@ export function bootCanvas(
 
   function drawRegion({ region, node, html, nodes }: Region): View[] {
     const v = node ? draw(node, { inList: false, values: nodes, region }, new Set()) : drawHtml(region, html);
-    return v ? [{ ...v, key: 'site-' + v.key, attrs: { ...v.attrs, 'data-region': region } }] : [];
+    // The blocks of a shared part have its id in front of their own.
+    const part = node?.id.split('.')[1] ? node.id.split('.')[0] : '';
+    return v ? [{ ...v, key: 'site-' + v.key, attrs: { ...v.attrs, 'data-region': region, ...(part && { 'data-part': part }) } }] : [];
   }
 
   function drawExtra(key: string): View[] {
@@ -929,6 +931,7 @@ export function bootCanvas(
       const region = hit(e.target)?.getAttribute('data-region');
       locked = region ? hit(e.target) : null;
       lock.dataset.region = region ?? '';
+      lock.dataset.part = locked?.getAttribute('data-part') ?? '';
       byId('lock-open')!.textContent = REGIONS[region ?? '']?.[1] ?? '';
       const id = nodeAt(e.target);
       if (!id) return paint();
@@ -1034,7 +1037,7 @@ export function bootCanvas(
   };
   plug.addEventListener('click', () => selId && askPlug(selId));
   byId('lock-open')!.addEventListener('click', () => {
-    parent.postMessage({ type: 'gesso:open', region: lock.dataset.region }, '*');
+    parent.postMessage({ type: 'gesso:open', region: lock.dataset.region, part: lock.dataset.part }, '*');
   });
   page.addEventListener(
     'load',

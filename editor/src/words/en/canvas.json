@@ -52,7 +52,7 @@
   "runtime.drafts_visitors_do_not_see": "Drafts. Visitors do not see this part yet.",
   "runtime.edit_in_navigation": "Edit in Navigation",
   "runtime.edit_in_plugins": "Edit in Plugins",
-  "runtime.edit_in_shared_parts": "Edit in Shared parts",
+  "runtime.edit_the_shared_part": "Edit the shared part",
   "runtime.empty": "Empty ",
   "runtime.it_is_empty_on_your": "it is empty on your site",
   "runtime.no_here_so_visitors_do": "No {name} here, so visitors do not see this",

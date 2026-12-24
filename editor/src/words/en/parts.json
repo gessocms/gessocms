@@ -3,7 +3,7 @@
   "PartFields.choose_another_picture_for": "Choose another picture for {label}",
   "PartFields.describe_the_picture": "Describe the picture",
   "PartFields.edit_the_shared_part": "Edit the shared part",
-  "PartFields.is_the_same_on_every": "“{name}” is the same on every page that uses it. What you write here is only for this page.",
+  "PartFields.is_the_same_on_every": "“{name}” is the same on every page that uses it. What you write here is only for this page. To correct it on every page, edit the shared part.",
   "PartFields.it_is_not_published_yet": " It is not published yet, so visitors do not see it.",
   "PartFields.link": "Link",
   "PartFields.loading_the_shared_part": "Loading the shared part…",

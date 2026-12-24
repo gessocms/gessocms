@@ -369,10 +369,13 @@ export function Canvas() {
         return;
       }
       if (type === 'gesso:open') {
-        const section = SECTIONS[String((data as { region?: unknown }).region)];
+        const { region, part } = data as { region?: unknown; part?: unknown };
+        const section = SECTIONS[String(region)];
         if (!section) return;
+        // Its words are for every editor. The list of all parts is not.
+        const to = typeof part === 'string' && part ? `?page=${encodeURIComponent(part)}#edit` : '?tab=' + section;
         void host().flushPersist().then(
-          () => location.assign('?tab=' + section),
+          () => location.assign(to),
           (e: unknown) => alert(messageOf(e)),
         );
         return;

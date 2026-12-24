@@ -47,7 +47,7 @@ A shared part is a section that is stored once and stands on several pages.
 
 - **Make one.** In **Build**, select a section or a box and choose **Make a shared part**. The page uses the part from then on. Under **Shared parts** in the dashboard you can also start with an empty one, or with a copy of a section.
 - **Add it to a page.** In **Build**, choose it under **Add → Shared parts**.
-- **Change it.** Choose **Edit the shared part** in **Design**, or **Edit** in the list. It opens like a page and is saved, reviewed and published like one. Visitors see the change on every page once the part is published. When you publish a page with a part that is not online yet, Gesso says so and offers to publish both. A part that is online keeps its live version there until you publish its changes.
+- **Change it.** Select it on a page and choose **Edit the shared part**, also when it stands around every page, or **Edit** in the list. Everybody who writes can correct its words this way. It opens like a page and is saved, reviewed and published like one. Visitors see the change on every page once the part is published. When you publish a page with a part that is not online yet, Gesso says so and offers to publish both. A part that is online keeps its live version there until you publish its changes.
 - **Say something else on one page.** Select the part on that page. **Design** lists its words, links and pictures. What you type there is used on this page only, and stays when the part changes. **Use what the part says** takes it back.
 - **Go separate ways.** **Use as a normal section** puts a copy on the page that no longer follows the part.
 
@@ -117,7 +117,7 @@ Gesso keeps a version each time the page is published, the latest 20, and a copy
 
 In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
-The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Shared parts** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
+The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit the shared part** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
 
 Color fields take a hex value, a CSS color or a color of the theme, such as **Theme accent**. New buttons use the theme.
 
