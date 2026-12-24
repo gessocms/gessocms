@@ -898,6 +898,55 @@ mod queue {
         assert!(body["data"]["submissionId"].is_i64());
     }
 
+    #[tokio::test]
+    async fn a_chat_room_gets_a_message_instead_of_the_event() {
+        let (app, owner) = app().await;
+        let (url, seen) = receiver(vec![]).await;
+        let page = app.page("about").await;
+        let wish = json!({ "url": url, "events": ["page.published"], "format": "slack" });
+        let made = owner.post("/webhooks", wish).await.expect(201).json();
+        assert_eq!(made["format"], "slack");
+        let id = made["id"].as_str().unwrap();
+        let path = format!("/webhooks/{id}");
+        owner
+            .post(&format!("{path}/test"), json!({}))
+            .await
+            .expect(200);
+        let publish = format!("/pages/{page}/publish");
+        owner.post(&publish, json!({})).await.expect(200);
+        log(&owner, id, |row| {
+            row["event"] == "page.published" && row["status"] == "success"
+        })
+        .await;
+        let sent =
+            |n: usize| -> Value { serde_json::from_slice(&seen.lock().unwrap()[n].body).unwrap() };
+        assert_eq!(sent(0), json!({ "text": "Gesso can write here." }));
+        assert_eq!(
+            sent(1)["text"],
+            "“about” is live.\nhttps://studio.test/about/"
+        );
+
+        // From now on, and only for what happens from now on.
+        let discord = json!({ "format": "discord" });
+        let made = owner.patch(&path, discord).await.expect(200).json();
+        assert_eq!(made["format"], "discord");
+        owner.post(&publish, json!({})).await.expect(200);
+        let done = |row: &Value| row["status"] == "success";
+        for _ in 0..100 {
+            if seen.lock().unwrap().len() > 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        log(&owner, id, done).await;
+        assert_eq!(sent(2)["allowed_mentions"], json!({ "parse": [] }));
+        assert!(sent(2)["content"].as_str().unwrap().contains("is live."));
+        let bad = json!({ "url": url, "events": ["page.published"], "format": "teams" });
+        owner.post("/webhooks", bad).await.expect(422);
+        let changes = app.audit("webhook.update").await;
+        assert!(changes[0].2.as_ref().unwrap().contains("discord"));
+    }
+
     #[test]
     fn older_subscriptions_still_hear_about_items() {
         let event = Event::ItemChanged {

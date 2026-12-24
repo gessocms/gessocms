@@ -158,10 +158,11 @@ async fn run(sender: Arc<Sender>, wake: Weak<Notify>) {
 /// Send one signed ping even if the webhook is paused. One attempt, no retry.
 pub async fn deliver_test(state: &AppState, hook: &Webhook) -> Result<Delivery, DeliverError> {
     let id = gesso_core::content::new_id();
-    let payload = Event::Test.payload(&id, Event::Test.name());
     // Due only after a lease, so the worker leaves this one alone.
     let due = gesso_db::now_ms() + LEASE_MS;
     let mut turn = gesso_db::turn(&state.pool).await?;
+    let payload = Event::Test.body(&mut turn, hook.format, &id, Event::Test.name());
+    let payload = payload.await?;
     webhooks::enqueue(
         &mut turn,
         NewDelivery {

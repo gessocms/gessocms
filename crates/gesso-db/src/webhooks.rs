@@ -7,6 +7,7 @@
 
 use crate::{audit, begin_immediate, now_ms, DbError};
 use gesso_core::content::new_id;
+use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 
 /// Hard cap so a compromised editor cannot register an unbounded fan-out.
@@ -17,6 +18,36 @@ pub const MAX_DELIVERIES: i64 = 100;
 /// failed, and can be sent again by hand.
 pub const MAX_PENDING: i64 = 5000;
 
+/// What a webhook sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    /// The event as JSON, for programs.
+    #[default]
+    Gesso,
+    /// A message that an incoming webhook of Slack takes.
+    Slack,
+    Discord,
+}
+
+impl Format {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Gesso => "gesso",
+            Self::Slack => "slack",
+            Self::Discord => "discord",
+        }
+    }
+
+    fn parse(text: &str) -> Self {
+        match text {
+            "slack" => Self::Slack,
+            "discord" => Self::Discord,
+            _ => Self::Gesso,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Webhook {
     pub id: String,
@@ -26,6 +57,7 @@ pub struct Webhook {
     /// row of an older version; `url` is the whole address then.
     pub address: Option<String>,
     pub events: String,
+    pub format: Format,
     pub nonce: Vec<u8>,
     pub ciphertext: Vec<u8>,
     pub enabled: bool,
@@ -69,6 +101,7 @@ pub struct NewWebhook<'a> {
     pub url: &'a str,
     pub address: &'a str,
     pub events: &'a str,
+    pub format: Format,
     pub nonce: &'a [u8],
     pub ciphertext: &'a [u8],
     pub enabled: bool,
@@ -80,6 +113,7 @@ pub struct PatchWebhook<'a> {
     /// What to show, and the whole address encrypted.
     pub address: Option<(&'a str, &'a str)>,
     pub events: Option<&'a str>,
+    pub format: Option<Format>,
     pub nonce: Option<&'a [u8]>,
     pub ciphertext: Option<&'a [u8]>,
     pub enabled: Option<bool>,
@@ -92,6 +126,7 @@ struct WebhookRow {
     url: String,
     address: Option<String>,
     events: String,
+    format: String,
     nonce: Vec<u8>,
     ciphertext: Vec<u8>,
     enabled: i64,
@@ -105,6 +140,7 @@ fn to_webhook(row: WebhookRow) -> Webhook {
         url: row.url,
         address: row.address,
         events: row.events,
+        format: Format::parse(&row.format),
         nonce: row.nonce,
         ciphertext: row.ciphertext,
         enabled: row.enabled != 0,
@@ -117,7 +153,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Webhook>, DbError> {
     let rows = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", address, events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!", format AS "format!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -134,7 +170,7 @@ pub async fn list_enabled(pool: &SqlitePool) -> Result<Vec<Webhook>, DbError> {
     let rows = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", address, events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!", format AS "format!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -152,7 +188,7 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Webhook>, DbError
     let row = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", address, events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!", format AS "format!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -183,16 +219,18 @@ pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, D
     }
     let now = now_ms();
     let enabled = i64::from(new.enabled);
+    let format = new.format.as_str();
     sqlx::query!(
         r#"
         INSERT INTO webhooks
-            (id, url, address, events, nonce, ciphertext, enabled, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, url, address, events, format, nonce, ciphertext, enabled, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
         new.id,
         new.url,
         new.address,
         new.events,
+        format,
         new.nonce,
         new.ciphertext,
         enabled,
@@ -216,6 +254,7 @@ pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, D
         url: new.url.to_owned(),
         address: Some(new.address.to_owned()),
         events: new.events.to_owned(),
+        format: new.format,
         nonce: new.nonce.to_vec(),
         ciphertext: new.ciphertext.to_vec(),
         enabled: new.enabled,
@@ -233,7 +272,7 @@ pub async fn update(
     let row = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", address, events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!", format AS "format!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -254,6 +293,9 @@ pub async fn update(
     if let Some(events) = patch.events {
         hook.events = events.to_owned();
     }
+    if let Some(format) = patch.format {
+        hook.format = format;
+    }
     if let Some(nonce) = patch.nonce {
         hook.nonce = nonce.to_vec();
     }
@@ -266,15 +308,18 @@ pub async fn update(
     let now = now_ms();
     hook.updated_at = now;
     let enabled = i64::from(hook.enabled);
+    let format = hook.format.as_str();
     sqlx::query!(
         r#"
         UPDATE webhooks
-        SET url = ?, address = ?, events = ?, nonce = ?, ciphertext = ?, enabled = ?, updated_at = ?
+        SET url = ?, address = ?, events = ?, format = ?, nonce = ?, ciphertext = ?, enabled = ?,
+            updated_at = ?
         WHERE id = ?
         "#,
         hook.url,
         hook.address,
         hook.events,
+        format,
         hook.nonce,
         hook.ciphertext,
         enabled,
@@ -287,6 +332,7 @@ pub async fn update(
     let mut detail = vec![audit::changes(&[
         ("address", &before.url, &hook.url),
         ("state", state(before.enabled), state(hook.enabled)),
+        ("format", before.format.as_str(), hook.format.as_str()),
     ])];
     // The part of an address that is not shown may have changed.
     let hidden = patch.address.is_some() && before.url == hook.url;
@@ -331,17 +377,28 @@ pub async fn delete(
     Ok(())
 }
 
+/// An enabled webhook and the names of the events it wants.
+pub struct Subscription {
+    pub id: String,
+    pub format: Format,
+    pub events: Vec<String>,
+}
+
 /// Ids and subscriptions of the hooks that receive events now.
-pub async fn subscriptions(
-    conn: &mut SqliteConnection,
-) -> Result<Vec<(String, Vec<String>)>, DbError> {
-    let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, events FROM webhooks WHERE enabled = 1 ORDER BY created_at, id")
-            .fetch_all(conn)
-            .await?;
-    rows.into_iter()
-        .map(|(id, events)| Ok((id, serde_json::from_str(&events)?)))
-        .collect()
+pub async fn subscriptions(conn: &mut SqliteConnection) -> Result<Vec<Subscription>, DbError> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT id, format, events FROM webhooks WHERE enabled = 1 ORDER BY created_at, id",
+    )
+    .fetch_all(conn)
+    .await?;
+    let subscription = |(id, format, events): (_, String, String)| {
+        Ok(Subscription {
+            id,
+            format: Format::parse(&format),
+            events: serde_json::from_str(&events)?,
+        })
+    };
+    rows.into_iter().map(subscription).collect()
 }
 
 /// One delivery to add to the queue.
@@ -581,6 +638,7 @@ mod tests {
                 url: "https://hooks.example/\u{2026}",
                 address: "sealed",
                 events: r#"["page.published"]"#,
+                format: Format::Gesso,
                 nonce: &nonce,
                 ciphertext: &ct,
                 enabled: true,
