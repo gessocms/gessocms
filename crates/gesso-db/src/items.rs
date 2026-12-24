@@ -428,7 +428,7 @@ pub async fn create_in(conn: &mut SqliteConnection, mut item: Item) -> Result<It
     .execute(&mut *conn)
     .await?;
     let target = Target::item(&item.id);
-    let online = (item.status == ItemStatus::Published).then(|| match &item.live {
+    let online = (item.status == ItemStatus::Published).then_some(match &item.live {
         Some(live) => (live.published_at, live.first_published_at),
         None => (item.updated_at, item.updated_at),
     });

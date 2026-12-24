@@ -1,5 +1,6 @@
 /** "Put your site online": one's own facts for the made-up ones of a starter, then the pages that go out together. */
 import { useRef, useState } from 'preact/hooks';
+import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
@@ -113,7 +114,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
       // The one of several pages that cannot go online yet.
       if (cause instanceof RequestError && typeof cause.body.id === 'string') {
         const { id } = cause.body;
-        block({ id, message: cause.message });
+        block({ id, message: messageOf(cause) });
         // Somebody looks at it on its own page and publishes it there. The others can go now.
         if (cause.code === 'look_first') pick((was) => ({ ...was, [id]: false }));
         await request<StartState>(base).then(set, () => {});
