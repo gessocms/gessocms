@@ -6,7 +6,7 @@
 //! names. [`instantiate`] replaces them with ULIDs, `{site}` in texts with the
 //! name of the site, `{today-3}` in an item with the date three days ago, and
 //! `{item:people/ann}` with the ID of that item, which has to come earlier in
-//! the file. A picture is `picture:shop` for `templates/pictures/shop.webp`, and
+//! the file. A picture is `picture:shop` for `templates/pictures/shop.jpg`, and
 //! goes into the library with the site; `form:contact` is one of its `forms`.
 //!
 //! Pages must not set a font or page colours of their own: they inherit the
@@ -67,7 +67,7 @@ pub struct Template {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TemplatePicture {
-    /// `shop` is `templates/pictures/shop.webp`.
+    /// `shop` is `templates/pictures/shop.jpg`.
     pub name: String,
     /// Its description in the library.
     pub alt: String,
@@ -201,13 +201,13 @@ pub struct Picture {
 
 impl Picture {
     fn load(spec: &TemplatePicture) -> Result<Self, LoadError> {
-        let name = format!("{}.webp", spec.name);
+        let name = format!("{}.jpg", spec.name);
         let file = Files::get(&format!("pictures/{name}")).ok_or(LoadError::Invalid("picture"))?;
         let hash = crate::media::content_hash(&file.data);
         Ok(Self {
             name,
             alt: spec.alt.clone(),
-            src: format!("/media/{hash}.webp"),
+            src: format!("/media/{hash}.jpg"),
             bytes: file.data,
         })
     }
@@ -868,7 +868,7 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
     // The library has none of its pictures yet.
     for picture in pictures {
         let data = BASE64.encode(&picture.bytes);
-        html = html.replace(&picture.src, &format!("data:image/webp;base64,{data}"));
+        html = html.replace(&picture.src, &format!("data:image/jpeg;base64,{data}"));
     }
     Ok(html)
 }
