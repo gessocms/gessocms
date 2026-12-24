@@ -171,9 +171,10 @@ pub async fn inspect(file: &Path) -> Result<Schema, DbError> {
     Ok(schema)
 }
 
-/// Delete every session, reset link, open invite and started passkey sign-in
-/// from a database file nobody else uses, of this or an older version. What
-/// was ended since the file was written would otherwise work again.
+/// Delete every session, reset link, open invite, connected app and started
+/// passkey sign-in from a database file nobody else uses, of this or an older
+/// version. What was ended since the file was written would otherwise work
+/// again.
 pub async fn end_access(file: &Path) -> Result<(), DbError> {
     let mut conn = SqliteConnectOptions::new()
         .filename(file)
@@ -185,6 +186,8 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
         ("password_resets", "DELETE FROM password_resets"),
         ("invites", "DELETE FROM invites WHERE used_at IS NULL"),
         ("challenges", "DELETE FROM challenges"),
+        ("ai_connections", "DELETE FROM ai_connections"),
+        ("ai_codes", "DELETE FROM ai_codes"),
     ] {
         let known: Option<i64> =
             sqlx::query_scalar("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")

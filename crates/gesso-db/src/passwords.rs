@@ -223,6 +223,7 @@ pub async fn recover(
     sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
         .execute(&mut *tx)
         .await?;
+    crate::connections::end_all_in(&mut tx, &user_id).await?;
     let two_factor_removed = remove
         && sqlx::query!("DELETE FROM two_factor WHERE user_id = ?", user_id)
             .execute(&mut *tx)
