@@ -305,6 +305,8 @@ impl Site {
         paths.extend(feed_files.iter().map(String::as_str));
         let redirects = redirects::resolve(old_paths, &hops, &paths)?;
         let hidden = known.iter().filter(|(_, live)| !live).map(|(p, _)| &**p);
+        // So does an old address of something that is not public any more.
+        let hidden = hidden.chain(hops.iter().map(|hop| hop.source.as_str()));
         let offline = offline(pool, &site_id, hidden, &paths, &redirects).await?;
         let menu_drafts = appearance.hidden_links(&offline);
         let titles = rows
@@ -853,12 +855,13 @@ fn media_of(shape: &Shape, item: &PublishedItem, texts: &[LongText]) -> Vec<Stri
     out
 }
 
-/// Paths that visitors cannot open: drafts, and pages in the trash. `/` always
+/// Paths that visitors cannot open: drafts, pages in the trash, and those of
+/// `others` that nothing public answers at. `/` always
 /// answers, with a list of the pages when there is no home page.
 async fn offline<'a>(
     pool: &sqlx::SqlitePool,
     site_id: &str,
-    items: impl Iterator<Item = &'a str>,
+    others: impl Iterator<Item = &'a str>,
     live: &HashSet<&str>,
     redirects: &redirects::Map,
 ) -> Result<HashSet<String>, PublishError> {
@@ -867,7 +870,7 @@ async fn offline<'a>(
     let pages = gesso_db::pages::slugs_in(&mut conn, site_id).await?;
     let pages = pages.into_iter().filter(|slug| is_address(slug));
     Ok(pages
-        .chain(items.map(str::to_owned))
+        .chain(others.map(str::to_owned))
         .filter(|slug| !slug.is_empty() && !moved.contains(slug) && !live.contains(&**slug))
         .collect())
 }

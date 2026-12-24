@@ -3,7 +3,7 @@
 use crate::pending::{self, Text};
 use crate::revisions::{self, Author};
 use crate::standing::{self, Standing};
-use crate::{addresses, clamp_limit, now_ms, parse_object, parts, redirects, DbError};
+use crate::{addresses, clamp_limit, menus, now_ms, parse_object, parts, redirects, DbError};
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -455,6 +455,9 @@ async fn sign(
     by: &Author<'_>,
 ) -> Result<(), DbError> {
     let target = Target::page(&after.id);
+    if before.has_address() && after.has_address() && before.slug != after.slug {
+        menus::follow_in(conn, &after.site_id, &before.slug, Some(&after.slug)).await?;
+    }
     let before = (from, Text::of_page(before));
     revisions::sign_in(conn, &target, before, &Text::of_page(after), by).await
 }
@@ -531,17 +534,27 @@ pub async fn purge(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
 }
 
 pub async fn purge_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    let was: Option<(String, String)> =
+        sqlx::query_as("SELECT site_id, slug FROM pages WHERE id = ? AND page_kind = 'page'")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let old = redirects::sources_of(conn, &Target::page(id)).await?;
     let res = sqlx::query!(
         "DELETE FROM pages WHERE id = ? AND deleted_at IS NOT NULL",
         id
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
     if res.rows_affected() == 0 {
-        Err(DbError::NotFound)
-    } else {
-        Ok(())
+        return Err(DbError::NotFound);
     }
+    if let Some((site, slug)) = was {
+        for path in old.iter().chain([&slug]) {
+            menus::follow_in(conn, &site, path, None).await?;
+        }
+    }
+    Ok(())
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {

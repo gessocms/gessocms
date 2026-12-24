@@ -10,7 +10,8 @@ use crate::pending::Text;
 use crate::revisions::{self, Author};
 use crate::stop::Watch;
 use crate::{
-    begin_immediate, clamp_limit, now_ms, parse_object, published, DbError, MAX_PAGE_BYTES,
+    begin_immediate, clamp_limit, menus, now_ms, parse_object, published, redirects, DbError,
+    MAX_PAGE_BYTES,
 };
 use futures_util::TryStreamExt;
 use gesso_core::content::address::Numbers;
@@ -604,6 +605,10 @@ pub(crate) async fn write_in(
     .bind(&next.id)
     .execute(&mut *conn)
     .await?;
+    if next.slug != stored.slug {
+        let (from, to) = (&stored.slug, Some(&*next.slug));
+        follow_in(conn, &next.collection_id, from, to).await?;
+    }
     let target = Target::item(&next.id);
     let before = (stored.revision, Text::of_item(stored));
     revisions::sign_in(conn, &target, before, &Text::of_item(&next), by).await?;
@@ -648,14 +653,43 @@ pub async fn restore_in(conn: &mut SqliteConnection, id: &str) -> Result<Item, D
 
 /// Remove an item for good. Only from the trash.
 pub async fn purge_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    let was: Option<(String, String)> =
+        sqlx::query_as("SELECT collection_id, slug FROM items WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let old = redirects::sources_of(conn, &Target::item(id)).await?;
     let done = sqlx::query("DELETE FROM items WHERE id = ? AND deleted_at IS NOT NULL")
         .bind(id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
-    match done.rows_affected() {
-        0 => Err(DbError::NotFound),
-        _ => Ok(()),
+    let Some((collection, slug)) = was.filter(|_| done.rows_affected() > 0) else {
+        return Err(DbError::NotFound);
+    };
+    follow_in(conn, &collection, &slug, None).await?;
+    if let Some(collection) = collections::get_in(conn, &collection).await? {
+        for path in old {
+            menus::follow_in(conn, &collection.site_id, &path, None).await?;
+        }
     }
+    Ok(())
+}
+
+/// Take what the menu says about an item along.
+async fn follow_in(
+    conn: &mut SqliteConnection,
+    collection: &str,
+    from: &str,
+    to: Option<&str>,
+) -> Result<(), DbError> {
+    let Some(collection) = collections::get_in(conn, collection).await? else {
+        return Ok(());
+    };
+    let Some(from) = collection.path_of(from) else {
+        return Ok(());
+    };
+    let to = to.and_then(|to| collection.path_of(to));
+    menus::follow_in(conn, &collection.site_id, &from, to.as_deref()).await
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {

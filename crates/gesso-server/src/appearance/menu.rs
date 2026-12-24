@@ -87,6 +87,17 @@ pub(crate) async fn in_menu(
     Ok((there || doc.links.len() < MAX_LINKS).then_some(there))
 }
 
+/// Whether an entry of the menu waits for the draft at this address, so that
+/// what visitors see changes with it.
+pub(crate) async fn waits_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    slug: &str,
+) -> Result<bool, DbError> {
+    // `/` always answers.
+    Ok(!slug.is_empty() && in_menu(conn, site, slug).await? == Some(true))
+}
+
 /// Add a page at the end of the menu, unless it is in there. Visitors see the
 /// entry once the page is public. `later` when it is not public after this.
 pub(crate) async fn add_to_menu_in(

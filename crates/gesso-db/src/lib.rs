@@ -23,6 +23,7 @@ pub mod imports;
 pub mod items;
 pub mod listing;
 pub mod media;
+mod menus;
 pub mod meta;
 pub mod open;
 pub mod pages;

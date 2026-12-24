@@ -94,6 +94,10 @@ pub(crate) async fn patch_page(
         )
         .await?;
     }
+    let moved = before.slug != saved.slug;
+    let waits = moved && crate::appearance::waits_in(&mut tx, &saved.site_id, &saved.slug).await?;
+    let owed = crate::publish::owe_if(&state, waits);
     tx.commit().await.map_err(DbError::from)?;
+    owed.pay().await;
     Ok(Json(load_editor(&state.pool, &saved).await?))
 }

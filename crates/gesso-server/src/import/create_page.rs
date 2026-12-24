@@ -269,7 +269,11 @@ async fn insert(
     let page = create(&mut tx, page, actor).await?;
     let made = Target::page(&page.id);
     gesso_db::pending::made_by_in(&mut tx, &made, Some(actor.user)).await?;
+    // An entry of the menu that led nowhere waits for this draft from now on.
+    let waits = crate::appearance::waits_in(&mut tx, &page.site_id, &page.slug).await?;
+    let owed = crate::publish::owe_if(state, waits);
     tx.commit().await.map_err(gesso_db::DbError::from)?;
+    owed.pay().await;
     Ok(page)
 }
 

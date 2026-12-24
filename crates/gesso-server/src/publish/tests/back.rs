@@ -345,3 +345,60 @@ async fn nobody_hears_that_something_is_public_after_it_is_gone() {
         }
     }
 }
+
+/// An entry of the menu that leads to a draft waits for it, whatever address
+/// that has when it goes online.
+#[tokio::test]
+async fn the_menu_follows_a_draft_to_its_new_address() {
+    let desk = Desk::new().await;
+    let draft = desk.app.page("zz").await;
+    let path = format!("/sites/{SITE}/menu");
+    let link = |label: &str, href: &str| json!({ "label": label, "href": href, "depth": 0 });
+    let links = json!([link("Prices", "/prices/"), link("Zed", "/zz")]);
+    let body = json!({ "revision": 0, "links": links });
+    desk.owner.put(&path, body.clone()).await.expect(200);
+    assert!(!desk.site_says("Zed"));
+    let page = format!("/pages/{draft}");
+    let rename = |slug: &'static str| {
+        let (owner, page) = (&desk.owner, &page);
+        async move { owner.patch(page, json!({ "slug": slug })).await.expect(200) }
+    };
+    rename("yy").await;
+    let menu = desk.owner.get(&path).await.expect(200).json();
+    assert_eq!(menu["links"][1]["href"], "/yy/");
+    desk.owner.put(&path, body).await.expect(409);
+    desk.app.same_as_a_full_build().await;
+    desk.say("Coffee €13").await;
+    desk.publish().await;
+    assert!(!desk.site_says("Zed"), "its page is a draft");
+    desk.owner.publish(&page).await.expect(200);
+    assert!(desk.site_says("href=\"/yy/\">Zed"));
+
+    // An entry that leads nowhere waits as soon as there is a draft for it.
+    let now = desk.owner.get(&path).await.expect(200).json();
+    let links = json!([now["links"][0], now["links"][1], link("Soon", "/soon/")]);
+    let body = json!({ "revision": now["revision"], "links": links });
+    desk.owner.put(&path, body).await.expect(200);
+    assert!(desk.site_says("Soon"));
+    let soon = json!({ "title": "Soon", "slug": "soon" });
+    desk.owner.post("/pages", soon).await.expect(201);
+    assert!(!desk.site_says("Soon"));
+    desk.app.same_as_a_full_build().await;
+
+    // Visitors still find it at the address it has now, so that stays.
+    rename("xx").await;
+    let menu = desk.owner.get(&path).await.expect(200).json();
+    assert_eq!(menu["links"][1]["href"], "/yy/");
+    desk.app.same_as_a_full_build().await;
+    desk.owner.publish(&page).await.expect(200);
+    desk.owner.delete(&page).await.expect(204);
+    assert!(!desk.site_says("Zed"), "its old address leads nowhere");
+    desk.owner
+        .delete(&format!("{page}/permanent"))
+        .await
+        .expect(204);
+    let menu = desk.owner.get(&path).await.expect(200).json();
+    assert_eq!(menu["links"].as_array().unwrap().len(), 2, "{menu}");
+    assert!(!desk.site_says("Zed"));
+    desk.app.same_as_a_full_build().await;
+}

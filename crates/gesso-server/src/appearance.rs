@@ -37,7 +37,7 @@ mod history;
 mod menu;
 mod overrides;
 
-pub(crate) use menu::{add_to_menu_in, in_menu};
+pub(crate) use menu::{add_to_menu_in, in_menu, waits_in};
 
 pub fn router() -> Router<AppState> {
     Router::new()
