@@ -1,0 +1,739 @@
+//! What a stranger may do in the demo, address by address.
+//!
+//! An address that is in neither list is refused, and a test asks the router
+//! for all of them, so that nobody forgets to decide about a new one.
+
+use super::words;
+use crate::http::ApiError;
+use axum::body::{to_bytes, Body};
+use axum::extract::{MatchedPath, Request};
+use axum::http::{header, HeaderMap, Method, StatusCode};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+/// Looking around and everyday writing.
+const OPEN: &[(&str, &str)] = &[
+    ("GET", "/"),
+    ("GET POST", "/api/auth/account"),
+    ("GET", "/api/auth/browsers"),
+    ("POST", "/api/auth/devices/revoke"),
+    ("POST", "/api/auth/logout"),
+    ("POST", "/api/auth/logout/everywhere"),
+    ("POST", "/api/auth/logout/others"),
+    ("GET", "/api/auth/me"),
+    ("GET", "/api/auth/password"),
+    ("GET", "/api/auth/sso/mine"),
+    ("GET", "/api/auth/status"),
+    ("GET", "/api/auth/two-factor"),
+    ("GET", "/api/editor/ai/key"),
+    ("GET PATCH DELETE", "/api/editor/collections/{id}"),
+    ("GET", "/api/editor/collections/{id}/address"),
+    ("POST", "/api/editor/collections/{id}/duplicate"),
+    ("POST", "/api/editor/collections/{id}/fields"),
+    ("PUT", "/api/editor/collections/{id}/fields/order"),
+    ("GET POST", "/api/editor/collections/{id}/items"),
+    ("GET", "/api/editor/collections/{id}/items.csv"),
+    ("POST", "/api/editor/collections/{id}/items/bulk"),
+    ("POST", "/api/editor/collections/{id}/items/drafts"),
+    ("PUT", "/api/editor/collections/{id}/items/order"),
+    ("GET", "/api/editor/collections/{id}/place"),
+    ("GET", "/api/editor/collections/{id}/rows"),
+    ("GET POST", "/api/editor/collections/{id}/templates"),
+    ("GET POST", "/api/editor/collections/{id}/views"),
+    ("GET", "/api/editor/connect"),
+    ("GET", "/api/editor/dashboard/activity"),
+    ("GET", "/api/editor/dashboard/calendar"),
+    ("GET", "/api/editor/dashboard/pages"),
+    ("GET", "/api/editor/dashboard/summary"),
+    ("GET", "/api/editor/export.zip"),
+    ("PATCH DELETE", "/api/editor/fields/{id}"),
+    ("POST", "/api/editor/import"),
+    ("GET DELETE", "/api/editor/imports/{id}"),
+    ("POST", "/api/editor/imports/{id}/cancel"),
+    ("PUT", "/api/editor/imports/{id}/choices"),
+    ("GET", "/api/editor/imports/{id}/entries"),
+    ("POST", "/api/editor/imports/{id}/files"),
+    ("GET", "/api/editor/imports/{id}/plan"),
+    ("POST", "/api/editor/imports/{id}/publish"),
+    ("GET", "/api/editor/imports/{id}/report"),
+    ("POST", "/api/editor/imports/{id}/resume"),
+    ("POST", "/api/editor/imports/{id}/run"),
+    ("POST", "/api/editor/imports/{id}/undo"),
+    ("GET PATCH DELETE", "/api/editor/items/{id}"),
+    ("GET POST", "/api/editor/items/{id}/approval"),
+    ("GET", "/api/editor/items/{id}/checks"),
+    ("POST", "/api/editor/items/{id}/duplicate"),
+    ("GET", "/api/editor/items/{id}/live"),
+    ("DELETE", "/api/editor/items/{id}/permanent"),
+    ("GET", "/api/editor/items/{id}/presence"),
+    ("GET", "/api/editor/items/{id}/preview"),
+    ("POST", "/api/editor/items/{id}/publish"),
+    ("GET", "/api/editor/items/{id}/references"),
+    ("POST", "/api/editor/items/{id}/restore"),
+    ("GET POST DELETE", "/api/editor/items/{id}/schedule"),
+    ("POST", "/api/editor/items/{id}/unpublish"),
+    ("GET POST", "/api/editor/items/{target}/comments"),
+    (
+        "POST DELETE",
+        "/api/editor/items/{target}/comments/{thread}",
+    ),
+    (
+        "POST",
+        "/api/editor/items/{target}/comments/{thread}/replies",
+    ),
+    ("GET", "/api/editor/items/{target}/preview-links"),
+    ("GET", "/api/editor/kits"),
+    ("GET POST", "/api/editor/media"),
+    ("GET DELETE PATCH", "/api/editor/media/{id}"),
+    ("POST", "/api/editor/media/{id}/replace"),
+    ("GET", "/api/editor/media/{id}/usage"),
+    ("GET", "/api/editor/notifications"),
+    ("GET", "/api/editor/notifications/preferences"),
+    ("POST", "/api/editor/notifications/read-all"),
+    ("POST", "/api/editor/notifications/{id}/read"),
+    ("GET POST", "/api/editor/pages"),
+    ("GET PATCH DELETE", "/api/editor/pages/{id}"),
+    ("GET POST", "/api/editor/pages/{id}/approval"),
+    ("GET POST", "/api/editor/pages/{id}/bound"),
+    ("GET", "/api/editor/pages/{id}/canvas"),
+    ("GET", "/api/editor/pages/{id}/checks"),
+    ("GET", "/api/editor/pages/{id}/comparison"),
+    ("POST", "/api/editor/pages/{id}/home"),
+    ("GET", "/api/editor/pages/{id}/link-targets"),
+    ("GET", "/api/editor/pages/{id}/live"),
+    ("DELETE", "/api/editor/pages/{id}/permanent"),
+    ("GET", "/api/editor/pages/{id}/presence"),
+    ("GET", "/api/editor/pages/{id}/preview"),
+    ("POST", "/api/editor/pages/{id}/publish"),
+    ("POST", "/api/editor/pages/{id}/restore"),
+    ("GET POST DELETE", "/api/editor/pages/{id}/schedule"),
+    ("GET PUT", "/api/editor/pages/{id}/seo"),
+    ("POST", "/api/editor/pages/{id}/unpublish"),
+    ("GET POST", "/api/editor/pages/{target}/comments"),
+    (
+        "POST DELETE",
+        "/api/editor/pages/{target}/comments/{thread}",
+    ),
+    (
+        "POST",
+        "/api/editor/pages/{target}/comments/{thread}/replies",
+    ),
+    ("GET", "/api/editor/pages/{target}/preview-links"),
+    ("GET", "/api/editor/people"),
+    ("POST", "/api/editor/publish/rebuild"),
+    ("GET", "/api/editor/publish/status"),
+    ("GET POST", "/api/editor/reviews/{id}"),
+    ("GET", "/api/editor/sites"),
+    ("PATCH", "/api/editor/sites/{site_id}"),
+    ("GET", "/api/editor/sites/{site_id}/analytics"),
+    ("GET PUT", "/api/editor/sites/{site_id}/analytics/providers"),
+    ("GET PUT", "/api/editor/sites/{site_id}/appearance"),
+    (
+        "GET POST",
+        "/api/editor/sites/{site_id}/appearance/overrides",
+    ),
+    ("POST", "/api/editor/sites/{site_id}/appearance/webfont"),
+    ("GET POST", "/api/editor/sites/{site_id}/collections"),
+    ("PUT", "/api/editor/sites/{site_id}/collections/order"),
+    ("GET", "/api/editor/sites/{site_id}/extensions"),
+    ("GET", "/api/editor/sites/{site_id}/find"),
+    ("GET POST", "/api/editor/sites/{site_id}/forms"),
+    ("PATCH", "/api/editor/sites/{site_id}/forms/{form_id}"),
+    ("GET", "/api/editor/sites/{site_id}/items"),
+    (
+        "GET POST",
+        "/api/editor/sites/{site_id}/items/{target}/changes",
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/items/{target}/changes/{change_id}/keep",
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/items/{target}/changes/{change_id}/undo",
+    ),
+    (
+        "GET POST",
+        "/api/editor/sites/{site_id}/items/{target}/versions",
+    ),
+    (
+        "GET DELETE",
+        "/api/editor/sites/{site_id}/items/{target}/versions/{version_id}",
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/items/{target}/versions/{version_id}/restore",
+    ),
+    ("GET", "/api/editor/sites/{site_id}/pages"),
+    ("GET", "/api/editor/sites/{site_id}/pages/trashed"),
+    (
+        "GET",
+        "/api/editor/sites/{site_id}/pages/{page_id}/ai/prompts",
+    ),
+    (
+        "GET POST",
+        "/api/editor/sites/{site_id}/pages/{target}/changes",
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/pages/{target}/changes/{change_id}/keep",
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/pages/{target}/changes/{change_id}/undo",
+    ),
+    (
+        "GET POST",
+        "/api/editor/sites/{site_id}/pages/{target}/versions",
+    ),
+    (
+        "GET DELETE",
+        "/api/editor/sites/{site_id}/pages/{target}/versions/{version_id}",
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/pages/{target}/versions/{version_id}/restore",
+    ),
+    ("GET", "/api/editor/sites/{site_id}/templates"),
+    ("GET POST", "/api/editor/sites/{site}/imports"),
+    ("POST", "/api/editor/sites/{site}/imports/feed"),
+    ("GET", "/api/editor/sites/{site}/inbox"),
+    ("GET PUT", "/api/editor/sites/{site}/metrics"),
+    ("GET", "/api/editor/sites/{site}/policy"),
+    ("GET", "/api/editor/sites/{site}/preview-links"),
+    ("GET POST", "/api/editor/sites/{site}/reviews"),
+    ("GET", "/api/editor/sites/{site}/seo"),
+    ("GET", "/api/editor/templates"),
+    ("GET", "/api/editor/templates/{id}"),
+    ("GET", "/api/editor/templates/{id}/preview"),
+    ("PATCH DELETE", "/api/editor/views/{id}"),
+    ("GET", "/api/v1"),
+    ("GET", "/api/v1/collections"),
+    ("GET", "/api/v1/collections/{slug}/items"),
+    ("GET", "/api/v1/collections/{slug}/items/{item}"),
+    ("GET", "/api/v1/openapi.json"),
+    ("GET", "/api/v1/pages"),
+    ("GET", "/api/v1/pages/{*slug}"),
+    ("GET", "/api/v1/{*rest}"),
+    ("GET", "/editor"),
+    ("GET", "/editor/"),
+    ("GET", "/editor/{*path}"),
+    ("GET POST", "/forms/{form_id}"),
+    ("GET POST", "/graphql"),
+    ("GET", "/healthz"),
+    ("GET", "/media/fonts/{name}"),
+    ("GET", "/media/{name}"),
+    ("POST", "/metrics/{site}"),
+];
+
+/// What is switched off, and the sentence that says so.
+const SHUT: &[(&str, &str, &str)] = &[
+    ("POST", "/api/auth/browsers", words::DOOR),
+    ("POST", "/api/auth/invite/accept", words::DOOR),
+    ("POST", "/api/auth/invite/begin", words::DOOR),
+    ("POST", "/api/auth/invite/finish", words::DOOR),
+    ("POST", "/api/auth/keys/change", words::DOOR),
+    ("POST", "/api/auth/keys/enroll", words::DOOR),
+    ("POST", "/api/auth/keys/finish", words::DOOR),
+    ("POST", "/api/auth/keys/remove", words::DOOR),
+    ("POST", "/api/auth/keys/rename", words::DOOR),
+    ("POST", "/api/auth/keys/verify", words::DOOR),
+    ("POST", "/api/auth/login/begin", words::DOOR),
+    ("POST", "/api/auth/login/finish", words::DOOR),
+    ("POST", "/api/auth/password", words::DOOR),
+    ("POST", "/api/auth/password/begin", words::DOOR),
+    ("POST", "/api/auth/password/login", words::DOOR),
+    ("POST", "/api/auth/password/recover", words::DOOR),
+    ("POST", "/api/auth/setup", words::DOOR),
+    ("POST", "/api/auth/setup/begin", words::DOOR),
+    ("POST", "/api/auth/setup/finish", words::DOOR),
+    ("POST", "/api/auth/sso/begin", words::DOOR),
+    ("GET", "/api/auth/sso/callback", words::DOOR),
+    ("POST", "/api/auth/sso/connect", words::DOOR),
+    ("POST", "/api/auth/sso/disconnect", words::DOOR),
+    ("POST", "/api/auth/two-factor/begin", words::DOOR),
+    ("POST", "/api/auth/two-factor/codes", words::DOOR),
+    ("POST", "/api/auth/two-factor/disable", words::DOOR),
+    ("POST", "/api/auth/two-factor/enable", words::DOOR),
+    ("GET POST", "/api/auth/invites", words::OWNER),
+    ("DELETE", "/api/auth/invites/{id}", words::OWNER),
+    ("GET PUT", "/api/auth/sessions/policy", words::OWNER),
+    ("GET PUT DELETE", "/api/auth/sso", words::OWNER),
+    ("DELETE", "/api/auth/sso/removed/{id}", words::OWNER),
+    ("PUT", "/api/auth/sso/required", words::OWNER),
+    ("GET PUT", "/api/auth/two-factor/policy", words::OWNER),
+    ("GET", "/api/auth/users", words::OWNER),
+    ("PATCH DELETE", "/api/auth/users/{id}", words::OWNER),
+    ("POST", "/api/auth/users/{id}/logout", words::OWNER),
+    ("POST", "/api/auth/users/{id}/reset", words::OWNER),
+    ("GET", "/api/editor/audit", words::OWNER),
+    ("GET", "/api/editor/audit.csv", words::OWNER),
+    ("GET POST", "/api/editor/backups", words::OWNER),
+    ("POST", "/api/editor/backups/verify", words::OWNER),
+    ("GET", "/api/editor/backups/{id}", words::OWNER),
+    ("GET", "/api/editor/deploy", words::OWNER),
+    ("GET PUT DELETE", "/api/editor/deploy/{kind}", words::OWNER),
+    ("POST", "/api/editor/deploy/{kind}/now", words::OWNER),
+    (
+        "GET",
+        "/api/editor/forms/{form_id}/submissions.csv",
+        words::OWNER,
+    ),
+    (
+        "PUT",
+        "/api/editor/sites/{site_id}/extensions/{id}/config",
+        words::OWNER,
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/extensions/{id}/disable",
+        words::OWNER,
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/extensions/{id}/enable",
+        words::OWNER,
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/extensions/{id}/install",
+        words::OWNER,
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/extensions/{id}/uninstall",
+        words::OWNER,
+    ),
+    (
+        "DELETE",
+        "/api/editor/sites/{site_id}/forms/{form_id}",
+        words::OWNER,
+    ),
+    (
+        "GET",
+        "/api/editor/sites/{site_id}/forms/{form_id}/submissions",
+        words::OWNER,
+    ),
+    (
+        "GET",
+        "/api/editor/sites/{site_id}/forms/{form_id}/submissions.csv",
+        words::OWNER,
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/forms/{form_id}/submissions/delete",
+        words::OWNER,
+    ),
+    (
+        "DELETE",
+        "/api/editor/sites/{site_id}/forms/{form_id}/submissions/{submission_id}",
+        words::OWNER,
+    ),
+    ("GET PUT", "/api/editor/sites/{site}/mail", words::OWNER),
+    ("POST", "/api/editor/sites/{site}/mail/test", words::OWNER),
+    ("PUT", "/api/editor/sites/{site}/policy", words::OWNER),
+    ("GET POST", "/api/editor/webhooks", words::OWNER),
+    ("GET", "/api/editor/webhooks/events", words::OWNER),
+    (
+        "GET PATCH DELETE",
+        "/api/editor/webhooks/{id}",
+        words::OWNER,
+    ),
+    ("GET", "/api/editor/webhooks/{id}/deliveries", words::OWNER),
+    (
+        "GET",
+        "/api/editor/webhooks/{id}/deliveries/{delivery_id}",
+        words::OWNER,
+    ),
+    (
+        "POST",
+        "/api/editor/webhooks/{id}/deliveries/{delivery_id}/redeliver",
+        words::OWNER,
+    ),
+    ("POST", "/api/editor/webhooks/{id}/test", words::OWNER),
+    ("GET", "/metrics", words::OWNER),
+    (
+        "GET",
+        "/.well-known/oauth-authorization-server",
+        words::APPS,
+    ),
+    ("GET", "/.well-known/oauth-protected-resource", words::APPS),
+    (
+        "GET",
+        "/.well-known/oauth-protected-resource/mcp",
+        words::APPS,
+    ),
+    ("POST", "/api/editor/connect/check", words::APPS),
+    ("POST", "/api/editor/connect/decision", words::APPS),
+    ("POST", "/api/editor/connect/keys", words::APPS),
+    ("PUT", "/api/editor/connect/limits", words::APPS),
+    ("GET", "/api/editor/connect/others", words::APPS),
+    ("POST", "/api/editor/connect/request", words::APPS),
+    ("DELETE", "/api/editor/connect/{id}", words::APPS),
+    ("POST GET", "/mcp", words::APPS),
+    ("GET", "/oauth/authorize", words::APPS),
+    ("POST GET", "/oauth/revoke", words::APPS),
+    ("POST GET", "/oauth/token", words::APPS),
+    ("GET", "/_preview/_guest.css", words::SHARING),
+    ("GET", "/_preview/_guest.js", words::SHARING),
+    ("GET", "/_preview/{token}", words::SHARING),
+    ("GET", "/_preview/{token}/", words::SHARING),
+    ("GET POST", "/_preview/{token}/_comments", words::SHARING),
+    ("GET POST", "/_preview/{token}/_open", words::SHARING),
+    ("GET", "/_preview/{token}/_page", words::SHARING),
+    ("GET", "/_preview/{token}/_page/", words::SHARING),
+    ("GET", "/_preview/{token}/_page/{*path}", words::SHARING),
+    ("GET", "/_preview/{token}/{*path}", words::SHARING),
+    (
+        "POST",
+        "/api/editor/items/{target}/preview-links",
+        words::SHARING,
+    ),
+    (
+        "POST",
+        "/api/editor/pages/{target}/preview-links",
+        words::SHARING,
+    ),
+    ("DELETE", "/api/editor/preview-links/{link}", words::SHARING),
+    (
+        "POST",
+        "/api/editor/sites/{site}/preview-links",
+        words::SHARING,
+    ),
+    ("PUT", "/api/editor/notifications/preferences", words::MAIL),
+    ("PUT DELETE", "/api/editor/ai/key", words::AI),
+    ("POST", "/api/editor/ai/key/test", words::AI),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/pages/{page_id}/ai/prompts",
+        words::AI,
+    ),
+];
+
+/// Screens that people may look at although nothing on them works here. The
+/// sentence comes with what the screen loads, as `demo`.
+const NOTES: &[(&str, &str)] = &[
+    ("/api/auth/account", words::DOOR),
+    ("/api/editor/connect", words::APPS),
+    ("/api/editor/items/{target}/preview-links", words::SHARING),
+    ("/api/editor/pages/{target}/preview-links", words::SHARING),
+    ("/api/editor/notifications/preferences", words::MAIL),
+];
+
+/// `None` means open.
+type Rules = HashMap<&'static str, Vec<(&'static str, Option<&'static str>)>>;
+
+static RULES: LazyLock<Rules> = LazyLock::new(|| {
+    let open = OPEN.iter().map(|(methods, path)| (methods, path, None));
+    let shut = SHUT
+        .iter()
+        .map(|(methods, path, why)| (methods, path, Some(*why)));
+    let mut rules = Rules::new();
+    for (methods, path, why) in open.chain(shut) {
+        let of = rules.entry(path).or_default();
+        of.extend(methods.split(' ').map(|method| (method, why)));
+    }
+    rules
+});
+
+/// Why this is refused, if it is.
+fn refusal(method: &Method, path: Option<&str>) -> Option<&'static str> {
+    // The published site. Nothing else is there without a route.
+    let Some(path) = path else {
+        return (!method.is_safe()).then_some(words::UNDECIDED);
+    };
+    let method = match *method {
+        Method::HEAD => "GET",
+        // Asks what is allowed, and changes nothing.
+        Method::OPTIONS => return None,
+        ref other => other.as_str(),
+    };
+    let rule = RULES
+        .get(path)
+        .and_then(|of| of.iter().find(|(name, _)| *name == method));
+    rule.map_or(Some(words::UNDECIDED), |(_, why)| *why)
+}
+
+pub(super) async fn check(request: Request, next: Next) -> Response {
+    let matched = request.extensions().get::<MatchedPath>().cloned();
+    let path = matched.as_ref().map(MatchedPath::as_str);
+    if let Some(why) = refusal(request.method(), path) {
+        return refused(request.headers(), why);
+    }
+    let note = NOTES
+        .iter()
+        .find(|(of, _)| request.method() == Method::GET && path == Some(*of));
+    let response = next.run(request).await;
+    match note {
+        Some((_, note)) if response.status() == StatusCode::OK => with_note(response, note).await,
+        _ => response,
+    }
+}
+
+/// On a refused answer to somebody who opened the address as a page. The door
+/// makes the page, because it knows how long the site lasts.
+#[derive(Clone, Copy)]
+pub(super) struct Refused(pub(super) &'static str);
+
+fn refused(headers: &HeaderMap, why: &'static str) -> Response {
+    let mut response = ApiError::forbidden(why).into_response();
+    let page = headers
+        .get(header::ACCEPT)
+        .is_some_and(|kinds| kinds.as_bytes().starts_with(b"text/html"));
+    if page {
+        response.extensions_mut().insert(Refused(why));
+    }
+    response
+}
+
+async fn with_note(response: Response, note: &str) -> Response {
+    let (mut parts, body) = response.into_parts();
+    let Ok(bytes) = to_bytes(body, 1024 * 1024).await else {
+        return ApiError::internal().into_response();
+    };
+    let mut told = serde_json::from_slice::<serde_json::Value>(&bytes).unwrap_or_default();
+    let Some(fields) = told.as_object_mut() else {
+        return Response::from_parts(parts, Body::from(bytes));
+    };
+    fields.insert("demo".into(), note.into());
+    parts.headers.remove(header::CONTENT_LENGTH);
+    Response::from_parts(parts, Body::from(told.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::demo::tests::{config, demo, enter, get, signed};
+    use axum::middleware;
+    use axum::Router;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::{Arc, Mutex};
+    use tower::ServiceExt;
+
+    /// Every address of the app with the methods it takes, as the router
+    /// itself says them.
+    async fn addresses(app: Router, guest: &str) -> BTreeMap<String, String> {
+        let found = Arc::new(Mutex::new(None));
+        let note = found.clone();
+        let app = app.layer(middleware::from_fn(move |request: Request, next: Next| {
+            let path = request.extensions().get::<MatchedPath>();
+            *note.lock().unwrap() = path.map(|path| path.as_str().to_owned());
+            async move { next.run(request).await }
+        }));
+        let mut all = BTreeMap::new();
+        for path in crate::http::gate::tests::addresses() {
+            // A method that no address takes and that changes nothing.
+            let request = signed(Method::TRACE, &path, guest);
+            let request = request.body(Body::empty()).unwrap();
+            let response: Response = app.clone().oneshot(request).await.unwrap();
+            let Some(path) = found.lock().unwrap().take() else {
+                continue;
+            };
+            let allow = response.headers().get(header::ALLOW);
+            let allow = allow.map(|a| a.to_str().unwrap().to_owned());
+            all.insert(path, allow.unwrap_or(response.status().to_string()));
+        }
+        all
+    }
+
+    /// A new address fails here until somebody writes down whether strangers
+    /// may use it in the demo.
+    #[tokio::test]
+    async fn every_address_has_a_decision() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (demo, app) = demo(tmp.path(), crate::demo::LASTS_MS).await;
+        let guest = enter(&app).await;
+        let mut config = config(tmp.path());
+        config.rate_limit_burst = 100_000;
+        config.site_limits.site_rate_limit_burst = 100_000;
+        let pool = demo.shown().unwrap().state.pool.clone();
+        let app = crate::http::app(&config, pool);
+
+        let mut there = BTreeSet::new();
+        for (path, methods) in addresses(app, &guest).await {
+            let methods = methods.split(',').map(str::trim);
+            for method in methods.filter(|m| !matches!(*m, "HEAD" | "OPTIONS")) {
+                there.insert(format!("{method} {path}"));
+            }
+        }
+        assert!(there.len() > 280, "{}", there.len());
+        let mut decided = BTreeSet::new();
+        for (path, rules) in RULES.iter() {
+            for (method, _) in rules {
+                let one = format!("{method} {path}");
+                assert!(decided.insert(one.clone()), "decided twice: {one}");
+            }
+        }
+        let missing: Vec<_> = there.difference(&decided).collect();
+        assert!(
+            missing.is_empty(),
+            "may strangers use these in the demo? Decide in demo/rules.rs: {missing:#?}"
+        );
+        let gone: Vec<_> = decided.difference(&there).collect();
+        assert!(gone.is_empty(), "not there any more: {gone:#?}");
+    }
+
+    /// The same for the work beside the answers.
+    #[test]
+    fn every_worker_has_a_decision() {
+        const RUNS: &[&str] = &["forms/mod.rs", "import/jobs/mod.rs", "publish/schedule.rs"];
+        const RESTS: &[&str] = &["mail.rs", "webhooks/deliver.rs"];
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut folders = vec![src.clone()];
+        let mut found = BTreeSet::new();
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let name = path.strip_prefix(&src).unwrap().to_string_lossy();
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                // The alarm itself, and this file, which names the calls.
+                let own = ["alarm.rs", "demo/rules.rs"].contains(&&*name);
+                if name.ends_with(".rs") && !name.contains("test") && !own {
+                    assert!(
+                        !text.contains("time::interval("),
+                        "{name} looks all the time. Use an alarm"
+                    );
+                    if text.contains("Alarm::new(") {
+                        found.insert(name.into_owned());
+                    }
+                }
+            }
+        }
+        let decided = RUNS.iter().chain(RESTS).map(|name| (*name).to_owned());
+        assert_eq!(
+            found,
+            decided.collect(),
+            "does a new worker run in the demo? See lib.rs"
+        );
+    }
+
+    #[test]
+    fn what_nobody_decided_is_refused() {
+        assert_eq!(
+            refusal(&Method::GET, Some("/api/editor/new")),
+            Some(words::UNDECIDED)
+        );
+        assert_eq!(
+            refusal(&Method::PUT, Some("/api/editor/pages")),
+            Some(words::UNDECIDED)
+        );
+        assert_eq!(refusal(&Method::POST, None), Some(words::UNDECIDED));
+        assert_eq!(refusal(&Method::HEAD, Some("/api/editor/pages")), None);
+        assert_eq!(refusal(&Method::GET, None), None);
+    }
+
+    /// What is refused is refused at the door of the demo, and the screens say
+    /// so before anybody tries.
+    #[tokio::test]
+    async fn what_gives_access_is_switched_off_and_says_so() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (demo, app) = demo(tmp.path(), crate::demo::LASTS_MS).await;
+        let guest = enter(&app).await;
+        let pool = demo.shown().unwrap().state.pool.clone();
+        let page: String = sqlx::query_scalar("SELECT id FROM pages LIMIT 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+        let ways = [
+            (
+                Method::POST,
+                "/api/editor/connect/keys".to_owned(),
+                r#"{"name":"Script","level":"look","days":30}"#,
+                words::APPS,
+            ),
+            (
+                Method::POST,
+                format!("/api/editor/pages/{page}/preview-links"),
+                r#"{"days":7,"comments":true,"note":null,"password":null}"#,
+                words::SHARING,
+            ),
+            (
+                Method::POST,
+                "/api/auth/password".to_owned(),
+                r#"{"password":"a password of my own"}"#,
+                words::DOOR,
+            ),
+            (
+                Method::POST,
+                "/api/auth/keys/enroll".to_owned(),
+                "{}",
+                words::DOOR,
+            ),
+            (
+                Method::PUT,
+                "/api/editor/notifications/preferences".to_owned(),
+                r#"{"comments":false}"#,
+                words::MAIL,
+            ),
+            (
+                Method::PUT,
+                "/api/editor/ai/key".to_owned(),
+                r#"{"provider":"openai","key":"a real key"}"#,
+                words::AI,
+            ),
+            (
+                Method::POST,
+                "/api/auth/invites".to_owned(),
+                r#"{"role":"owner"}"#,
+                words::OWNER,
+            ),
+        ];
+        for (method, path, body, why) in ways {
+            let request =
+                signed(method, &path, &guest).header(header::CONTENT_TYPE, "application/json");
+            let answer = app
+                .clone()
+                .oneshot(request.body(Body::from(body)).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(answer.status(), StatusCode::FORBIDDEN, "{path}");
+            assert!(
+                answer
+                    .headers()
+                    .contains_key(header::CONTENT_SECURITY_POLICY),
+                "{path}"
+            );
+            let told = to_bytes(answer.into_body(), 4096).await.unwrap();
+            let told: serde_json::Value = serde_json::from_slice(&told).unwrap();
+            assert_eq!(told["message"], why, "{path}");
+        }
+        let kept: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM ai_connections) + (SELECT count(*) FROM preview_links)
+                  + (SELECT count(*) FROM ai_codes) + (SELECT count(*) FROM mail_outbox)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(kept, 0);
+
+        for (path, note) in NOTES {
+            let path = path
+                .replace("/items/{target}", "/items/none")
+                .replace("{target}", &page);
+            if path.contains("/items/none") {
+                continue;
+            }
+            let answer = get(&app, &path, &guest).await;
+            assert_eq!(answer.status, StatusCode::OK, "{path}");
+            assert_eq!(answer.json()["demo"], *note, "{path}");
+        }
+        // A person who follows an old link reads a page, not a line of code.
+        let request =
+            signed(Method::GET, "/_preview/abc", &guest).header(header::ACCEPT, "text/html,*/*");
+        let answer = app
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(answer.status(), StatusCode::FORBIDDEN);
+        let told = to_bytes(answer.into_body(), 64 * 1024).await.unwrap();
+        assert!(String::from_utf8_lossy(&told).contains(words::SHARING));
+    }
+}

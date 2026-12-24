@@ -11,6 +11,16 @@ pub(super) const TOO_FAST: &str = "Too many people at once. Please try again in 
 pub(super) const NO_ROOM: &str = "The demo has taken in all it can this hour. It starts over soon.";
 pub(super) const NO_SHARE: &str =
     "You have used all the room the demo has for you this hour. The others need the rest.";
+pub(super) const DOOR: &str = "The demo signs you in by itself, so passwords, passkeys, codes and other ways to sign in are switched off here.";
+pub(super) const OWNER: &str =
+    "Only the owner of a site can do this, and in the demo you are an editor.";
+pub(super) const APPS: &str =
+    "AI apps and keys are switched off in the demo, so nothing can connect to this address.";
+pub(super) const SHARING: &str =
+    "Preview links are switched off in the demo, so no draft can be opened from outside.";
+pub(super) const MAIL: &str = "The demo sends no mail.";
+pub(super) const AI: &str = "The demo contacts nobody, so there is no AI here.";
+pub(super) const UNDECIDED: &str = "This is switched off in the demo.";
 pub(super) const AWAY: &str = "The demo is being set up again. Please try again in a minute.";
 
 /// Minutes in words, never "in 0 minutes".
@@ -29,6 +39,8 @@ pub(super) enum Case {
     /// Sent here from a page of the site or the editor without one.
     Sent,
     Refused(&'static str),
+    /// An address that does not work in the demo.
+    Off(&'static str),
     /// There is no site to open.
     Away,
 }
@@ -38,18 +50,18 @@ pub(super) fn page(case: &Case, ms_left: i64) -> String {
     let note = match case {
         Case::Welcome | Case::Inside => String::new(),
         Case::Sent => "<p class=\"note\" role=\"status\">This is a demo that starts over every hour. Open it here to go on. What was made before the last start is gone.</p>".into(),
-        Case::Refused(why) => {
+        Case::Refused(why) | Case::Off(why) => {
             format!("<p class=\"note\" role=\"alert\">{why}</p>")
         }
         Case::Away => format!("<p class=\"note\" role=\"alert\">{AWAY}</p>"),
     };
     let (label, action) = match case {
-        Case::Inside => ("Back to the editor", "/editor/"),
+        Case::Inside | Case::Off(_) => ("Back to the editor", "/editor/"),
         Case::Away => ("Try again", PATH),
         _ => ("Open the editor", PATH),
     };
     let method = match case {
-        Case::Inside | Case::Away => "get",
+        Case::Inside | Case::Off(_) | Case::Away => "get",
         _ => "post",
     };
     let time = match case {
@@ -84,6 +96,7 @@ pub(super) fn page(case: &Case, ms_left: i64) -> String {
 <li>Everybody here works on the same site. Do not write anything private.</li>
 <li>The pages are made by visitors, not by the Gesso project. Never enter a password or a card number on them.</li>
 <li>This server contacts nobody: no mail, no imports from other sites, no AI.</li>
+<li>Nobody gets in from outside: AI apps, links to a preview, passwords and passkeys are switched off.</li>
 <li>Pictures, fonts and scripts from other sites are not loaded. Embedded videos, maps and calendars are: they come from YouTube, Vimeo, Google and Calendly.</li>
 <li>Pictures can be up to 5 MB, other files up to 2 MB.</li>
 <li>People, backups and some settings belong to the owner of a site. Here you are an editor and cannot change them.</li>

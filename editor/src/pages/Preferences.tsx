@@ -7,6 +7,8 @@ interface View {
   email: string | null;
   mailEnabled: boolean;
   canReceiveForms: boolean;
+  /** Set in the demo, which sends nothing. */
+  demo?: string;
 }
 
 const TOPICS: [Topic, string][] = [
@@ -55,7 +57,7 @@ export function Preferences({ back }: { back: () => void }) {
       {view && (
         <>
           <p>
-            {!view.mailEnabled
+            {view.demo ? view.demo : !view.mailEnabled
               ? 'This site does not send email yet. An owner can turn it on in Settings, under Mail. Your choices are kept until then.'
               : view.email
                 ? 'Sent to ' + view.email + '.'
@@ -66,7 +68,7 @@ export function Preferences({ back }: { back: () => void }) {
               <input
                 type="checkbox"
                 checked={view.preferences[topic]}
-                disabled={busy}
+                disabled={busy || !!view.demo}
                 onChange={(event) => void choose(topic, event.currentTarget.checked)}
               />
               {label}

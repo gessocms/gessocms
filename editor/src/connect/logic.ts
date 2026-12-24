@@ -44,6 +44,8 @@ export interface Overview {
   next: string | null;
   /** Only for people who may change them. */
   limits: Limits | null;
+  /** Set in the demo: what is switched off here, as a sentence. */
+  demo?: string;
 }
 
 interface App {

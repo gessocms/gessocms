@@ -215,4 +215,4 @@ fn one_below(path: &str, base: &str) -> bool {
 
 #[cfg(test)]
 #[path = "gate_tests.rs"]
-mod tests;
+pub(crate) mod tests;

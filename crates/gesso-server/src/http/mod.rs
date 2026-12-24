@@ -5,7 +5,7 @@
 
 pub(crate) mod encoding;
 mod error;
-mod gate;
+pub(crate) mod gate;
 mod heavy;
 mod listen;
 mod prom;
@@ -158,7 +158,11 @@ impl AppState {
             deploys: Arc::default(),
             connect: Arc::new(crate::connect::Connect::new()),
         };
-        crate::webhooks::spawn_worker(&this);
+        // The demo has no webhooks, and what it does beside its answers starts
+        // with its first visitor.
+        if !config.demo {
+            crate::webhooks::spawn_worker(&this);
+        }
         this
     }
 }

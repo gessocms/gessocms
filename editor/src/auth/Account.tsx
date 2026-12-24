@@ -103,6 +103,7 @@ export function Account({ close }: { close: () => void }) {
           <p><strong>{user.displayName}</strong><small>{roleLabel(user.role)}</small></p>
           {home && <button disabled={busy} onClick={() => open('profile')}>Edit profile</button>}
         </div>
+        {user.demo && !Preferences && <p>{user.demo}</p>}
         {Panel ? <Panel view={view} user={user} refresh={refresh} back={() => setPanel(null)} /> :
           Sessions ? <Sessions user={user} refresh={refresh} back={() => setSessions(null)} /> :
           Sso ? <Sso back={() => { setSso(null); void run(refresh, 'Reopen your account to refresh settings.'); }} /> :

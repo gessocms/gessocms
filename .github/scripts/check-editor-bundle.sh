@@ -174,8 +174,9 @@ declare -A ON_DEMAND=(
   # The item an item template is shown with. Shares the menu styles of bind.js.
   ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
   # Includes reset links, the two-step sign-in policy, five roles, ending the sessions
-  # of a member and the way to signInRules.js (0.7 KB for both).
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-8192}"
+  # of a member and the way to signInRules.js (0.7 KB for both), and the names of
+  # colleagues who share a sign-in with somebody (0.2 KB).
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-8704}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
   # The first screen also leads to an import, for people who move a site.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14848}"
@@ -196,8 +197,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/sso.js"]="${SSO_BUDGET_BYTES:-7936}"
   # What has to be said once after signing in: a new browser, or why a provider sent somebody back.
   ["${DIST}/assets/arrivals.js"]="${ARRIVALS_BUDGET_BYTES:-5120}"
-  # How long sessions last and the settings of the identity provider, for owners.
-  ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-13824}"
+  # How long sessions last and the settings of the identity provider, for owners,
+  # with the people who were removed and what connects them with others.
+  ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-14336}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
   # Says at the field when an address cannot be embedded, and what each part of a

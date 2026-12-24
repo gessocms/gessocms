@@ -15,6 +15,7 @@
 
 mod front;
 mod guests;
+mod rules;
 mod stage;
 #[cfg(test)]
 mod tests;

@@ -26,11 +26,16 @@ There is no release yet. This is what the first one will contain.
   to check first and a way to take it back.
 - Forms, opt-in page views, webhooks, a REST and a GraphQL API for published
   content, and an AI tab that uses your own key.
-- Email and password accounts, two-step sign-in, passkeys, roles, an audit log.
+- Email and password accounts, two-step sign-in, passkeys, roles, an audit log,
+  and signing in with an identity provider (OpenID Connect).
+- AI apps such as Claude and ChatGPT can read and change drafts, as far as the
+  person who connected them may.
+- Links to a draft for people without an account, who can comment if you want.
 - `gesso backup` and `gesso restore`.
 - `gesso --demo`: a site anybody can try, which starts over every hour and
-  contacts no other computer. Each guest and each address has a share of the
-  room, and nothing of it stays in the caches of others.
+  contacts no other computer. AI apps, preview links and other ways in from
+  outside are switched off in it. Each guest and each address has a share of
+  the room, and nothing of it stays in the caches of others.
 - Deploy files for Railway, Render, Fly, Coolify and CasaOS. None has been
   tried yet: see [deploy/README.md](deploy/README.md).
 

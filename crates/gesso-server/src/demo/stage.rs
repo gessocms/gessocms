@@ -1,6 +1,7 @@
 //! One hour of the demo: a data folder, a site in it, and its visitors.
 
 use super::guests::{Full, Guests, Left, Limits, Pass};
+use super::rules;
 use crate::auth;
 use crate::config::Config;
 use crate::datadir::DataLock;
@@ -8,7 +9,7 @@ use crate::http::{self, AppState};
 use crate::startup::{self, Problem};
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
-use axum::Router;
+use axum::{middleware, Router};
 use gesso_db::DbError;
 use serde_json::{json, Value};
 use std::fs;
@@ -138,6 +139,10 @@ impl Stage {
         let owner = furnish(&state, &router)
             .await
             .map_err(|e| Problem::new(format!("could not make the demo site: {e}")))?;
+        // Only now: the site was made with requests that visitors may not send.
+        let router = router
+            .layer(middleware::from_fn(rules::check))
+            .layer(middleware::from_fn(http::security_headers));
         Ok(Self {
             state,
             router,
@@ -162,7 +167,7 @@ impl Stage {
             .compare_exchange(0, ends_at, Ordering::Relaxed, Ordering::Relaxed)
             .is_ok();
         if first {
-            let work = tokio::spawn(crate::background(self.state.clone()));
+            let work = tokio::spawn(crate::work_inside(self.state.clone()));
             *lock(&self.background) = Some(work.abort_handle());
         }
         first

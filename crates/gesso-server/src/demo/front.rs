@@ -1,6 +1,7 @@
 //! The door of the demo, in front of the usual router.
 
 use super::guests::{self, Full, Pass};
+use super::rules::Refused;
 use super::stage::{Shut, Stage};
 use super::words::{self, Case};
 use super::Demo;
@@ -172,6 +173,17 @@ async fn site(State(demo): State<Arc<Demo>>, request: Request) -> Response {
             response
         }
     };
+    if let Some(Refused(why)) = response.extensions().get::<Refused>().copied() {
+        let made = page(
+            response.status(),
+            &Case::Off(why),
+            stage.ms_left(gesso_db::now_ms()),
+        );
+        let (parts, body) = made.into_parts();
+        response.headers_mut().extend(parts.headers);
+        *response.body_mut() = body;
+        response.headers_mut().remove(header::CONTENT_LENGTH);
+    }
     let host = host.as_ref().and_then(|host| host.to_str().ok());
     keep_inside(&path, host.unwrap_or_default(), response.headers_mut());
     response

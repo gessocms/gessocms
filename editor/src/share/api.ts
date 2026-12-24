@@ -30,6 +30,8 @@ export interface Links {
   hasPage: boolean;
   /** Whether this person may share the whole draft site. */
   maySite: boolean;
+  /** Set in the demo: what is switched off here, as a sentence. */
+  demo?: string;
 }
 
 /** What is shared. */

@@ -34,10 +34,11 @@ export function ShareDialog({ draft, close }: { draft: Draft; close: () => void 
   }
   return (
     <Dialog title={WORDS.title} class="share-dialog" onDismiss={() => !busy && mayClose() && close()}>
+      {value?.demo && <p><strong>{value.demo}</strong></p>}
       {ready ? <Ready url={ready.url} />
         : nothing ? <p>{WORDS.noPage(draft.noun)}</p>
           : <NewLink draft={draft} hasPage={value?.hasPage ?? true} maySite={value?.maySite ?? false}
-              busy={busy} setBusy={setBusy} made={made} />}
+              busy={busy} off={!!value?.demo} setBusy={setBusy} made={made} />}
       <section class="share-given" aria-labelledby="share-given">
         <h3 id="share-given">{WORDS.given}</h3>
         {!value && !given.error && <p role="status">{WORDS.loading}</p>}
@@ -49,8 +50,8 @@ export function ShareDialog({ draft, close }: { draft: Draft; close: () => void 
   );
 }
 
-function NewLink({ draft, hasPage, maySite, busy, setBusy, made }: {
-  draft: Draft; hasPage: boolean; maySite: boolean; busy: boolean; setBusy: (busy: boolean) => void;
+function NewLink({ draft, hasPage, maySite, busy: making, off, setBusy, made }: {
+  draft: Draft; hasPage: boolean; maySite: boolean; busy: boolean; off: boolean; setBusy: (busy: boolean) => void;
   made: (link: PreviewLink & { url: string }) => void;
 }) {
   const [wanted, want] = useState(false);
@@ -60,6 +61,7 @@ function NewLink({ draft, hasPage, maySite, busy, setBusy, made }: {
   const [comments, setComments] = useState(false);
   const [note, setNote] = useState('');
   const errors = useFieldErrors();
+  const busy = making || off;
   useUnsaved(!!password || !!note.trim());
 
   async function submit(event: Event) {
@@ -127,7 +129,7 @@ function NewLink({ draft, hasPage, maySite, busy, setBusy, made }: {
       </label>
       <div class="share-actions">
         {errors.rest()}
-        <Button variant="primary" type="submit" aria-disabled={busy || undefined}>{busy ? WORDS.making : WORDS.make}</Button>
+        <Button variant="primary" type="submit" aria-disabled={busy || undefined}>{making ? WORDS.making : WORDS.make}</Button>
       </div>
     </form>
   );

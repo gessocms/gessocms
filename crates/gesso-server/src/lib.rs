@@ -122,10 +122,14 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
 
 /// Work that runs beside the server until it stops.
 async fn background(state: AppState) {
+    tokio::join!(work_inside(state.clone()), mail::run(state));
+}
+
+/// The part of it that needs nobody else, which is all a demo does.
+async fn work_inside(state: AppState) {
     tokio::join!(
         publish::schedule::run(state.clone()),
         forms::run_retention(state.clone()),
-        import::jobs::run(state.clone()),
-        mail::run(state),
+        import::jobs::run(state),
     );
 }

@@ -70,16 +70,7 @@ Apps and keys have access of their own, so they do not stop by themselves when y
 
 When an owner [requires two-step sign-in](@/auth.md#two-step-sign-in) for a role, connections that were made without it stop, and the list says so. That includes those made after signing in with an identity provider that did not confirm a second step. They work again if the person clears the box while turning it on, or if the owner drops the rule. People who only use the provider sign in with a second step there and connect the app or make the key again. An app that noticed in the meantime may ask to be connected again.
 
-A connection also ends when:
-
-- its person leaves the team, or uses a recovery key or a reset link;
-- its person says that a new browser on the account was not theirs, or an owner signs them out everywhere;
-- its person is in no group of the [identity provider](@/auth.md#roles-by-group) any more;
-- the app was not used for 90 days (keys have their own end instead);
-- a refresh token is used a second time, which can mean that somebody copied it;
-- a backup is restored.
-
-All that ends, and when, is in one [table](@/auth.md#what-ends).
+A connection also ends by itself, for example when its person leaves the team or the app was not used for 90 days. All of it is in [one table](@/auth.md#what-ends). One thing is special to apps: when a refresh token is used a second time, the connection ends, because somebody may have copied it.
 
 If a person gets a smaller role, their apps can do less from the next call on. You get a notification, and a mail when [mail is set up](@/governance.md#email), when an app is connected to your account or a key is made.
 

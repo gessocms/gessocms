@@ -15,7 +15,7 @@ use tower::ServiceExt;
 
 const CSRF: &str = "gesso_csrf=0000000000000000000000000000000000000000000000000000000000000000";
 
-fn config(root: &Path) -> Config {
+pub(super) fn config(root: &Path) -> Config {
     Config {
         demo: true,
         data_dir: root.to_owned(),
@@ -26,7 +26,7 @@ fn config(root: &Path) -> Config {
     }
 }
 
-async fn demo(root: &Path, lasts_ms: i64) -> (Arc<Demo>, Router) {
+pub(super) async fn demo(root: &Path, lasts_ms: i64) -> (Arc<Demo>, Router) {
     demo_with(root, lasts_ms, Limits::default()).await
 }
 
@@ -39,8 +39,8 @@ async fn demo_with(root: &Path, lasts_ms: i64, limits: Limits) -> (Arc<Demo>, Ro
 }
 
 #[derive(Debug)]
-struct Answer {
-    status: StatusCode,
+pub(super) struct Answer {
+    pub(super) status: StatusCode,
     headers: axum::http::HeaderMap,
     text: String,
 }
@@ -52,7 +52,7 @@ impl Answer {
             .map_or("", |v| v.to_str().unwrap_or(""))
     }
 
-    fn json(&self) -> Value {
+    pub(super) fn json(&self) -> Value {
         serde_json::from_str(&self.text).unwrap()
     }
 }
@@ -72,7 +72,7 @@ async fn send(app: &Router, request: axum::http::request::Builder, body: Body) -
     }
 }
 
-async fn get(app: &Router, path: &str, cookie: &str) -> Answer {
+pub(super) async fn get(app: &Router, path: &str, cookie: &str) -> Answer {
     let request = Request::builder()
         .uri(path)
         .header(header::HOST, "localhost:4848")
@@ -80,7 +80,11 @@ async fn get(app: &Router, path: &str, cookie: &str) -> Answer {
     send(app, request, Body::empty()).await
 }
 
-fn signed(method: Method, path: impl AsRef<str>, cookie: &str) -> axum::http::request::Builder {
+pub(super) fn signed(
+    method: Method,
+    path: impl AsRef<str>,
+    cookie: &str,
+) -> axum::http::request::Builder {
     Request::builder()
         .method(method)
         .uri(path.as_ref())
@@ -96,7 +100,7 @@ async fn post(app: &Router, path: &str, cookie: &str, body: Value) -> Answer {
 }
 
 /// Press the button. Returns the cookie.
-async fn enter(app: &Router) -> String {
+pub(super) async fn enter(app: &Router) -> String {
     come_from(app, "192.0.2.1").await.unwrap()
 }
 

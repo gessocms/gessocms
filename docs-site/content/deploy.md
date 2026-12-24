@@ -315,6 +315,7 @@ gesso --demo --data-dir ./demo --origin https://demo.example.com --rp-id demo.ex
 - **Your own site is not touched.** The demo works in a folder of its own, `{data_dir}/demo`, and removes it. `--database-url` and `--public-dir` are refused.
 - **Nothing leaves the computer.** No mail, webhooks, deploys, AI or imports from other sites. Gesso opens no connection to another computer at all.
 - **Guests are editors.** They can publish inside the demo. They cannot change settings, people or the custom code of a site.
+- **Nobody gets in from outside.** AI apps and keys, preview links, passwords, passkeys, two-step sign-in and an identity provider are switched off, and so is the key for AI. Guests see these screens with a sentence that says so. Every address that the demo does not know is refused.
 - **Set `--trusted-proxy` behind a proxy.** Without it all visitors count as one address and share its limits.
 - **Do not cache it in a CDN.** Pages and files of visitors are for people who came through `/demo`, and must be gone after the hour. Gesso marks them as `private`; a rule that caches everything would ignore that.
 - **Pages load nothing from other sites**, except embedded videos, maps and calendars. A picture from another address can be put on a page, but browsers do not load it. Web fonts from other sites are refused.

@@ -16,6 +16,8 @@ export interface AccountInfo extends Has {
   devices: (Item & { expires: number; current: boolean; seen?: number; method?: string })[];
   /** The identity provider, when there is one. */
   sso?: { label: string; connected: boolean };
+  /** Set in the demo: what is switched off here, as a sentence. */
+  demo?: string;
 }
 
 interface Props {

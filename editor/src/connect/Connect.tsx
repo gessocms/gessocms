@@ -185,7 +185,7 @@ function KeyForm({ levels, made, close }: { levels: Offered[]; made: (key: strin
   </form>;
 }
 
-function Keys({ levels, changed }: { levels: Offered[]; changed: () => void }) {
+function Keys({ levels, off, changed }: { levels: Offered[]; off: boolean; changed: () => void }) {
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState('');
   const [taken, take] = useState(false);
@@ -200,7 +200,7 @@ function Keys({ levels, changed }: { levels: Offered[]; changed: () => void }) {
       <div class="settings-actions"><Button onClick={() => { setKey(''); take(false); }}>{keys.saved}</Button></div>
     </aside>
       : open ? <KeyForm levels={levels} close={() => setOpen(false)} made={(next) => { setKey(next); setOpen(false); changed(); }} />
-      : <div><Button onClick={() => setOpen(true)}>{keys.make}</Button></div>}
+      : <div><Button disabled={off} onClick={() => setOpen(true)}>{keys.make}</Button></div>}
   </section>;
 }
 
@@ -270,12 +270,12 @@ export function Connect() {
   </section>;
   const chosen = preselected(data.levels);
   return <section class="settings-panel connect">
-    <header>{heading}<p>{screen.intro(most(data.levels))}</p></header>
+    <header>{heading}<p>{screen.intro(most(data.levels))}</p>{data.demo && <p><strong>{data.demo}</strong></p>}</header>
     <div class="connect-columns">
       <ol class="connect-steps">
         <Step number={1} title={screen.address}>
           <Copyable label={screen.addressLabel} value={data.address} />
-          <Reachable />
+          {!data.demo && <Reachable />}
         </Step>
         <Step number={2} title={screen.paste}>
           <ul class="connect-apps">
@@ -313,7 +313,7 @@ export function Connect() {
       const part = await request<Pick<Overview, 'connections' | 'next'>>('/connect/others?after=' + encodeURIComponent(data.next!));
       setData((now) => now && { ...now, connections: joined(now.connections, part.connections), next: part.next });
     } : undefined} />
-    <Keys levels={data.levels} changed={() => void load()} />
+    <Keys levels={data.levels} off={!!data.demo} changed={() => void load()} />
     {data.limits && <LimitForm saved={data.limits} />}
   </section>;
 }

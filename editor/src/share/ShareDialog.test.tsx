@@ -221,3 +221,12 @@ describe('every link of a site', () => {
     expect(box.textContent).toContain(WORDS.none);
   });
 });
+
+it('shows the form in the demo, says why it is off, and sends nothing', async () => {
+  given = { links: [], hasPage: true, maySite: false, demo: 'Links are switched off here.' };
+  await open();
+  expect(box.textContent).toContain('Links are switched off here.');
+  expect(button(WORDS.make).getAttribute('aria-disabled')).toBe('true');
+  await submit();
+  expect(made()).toEqual([]);
+});

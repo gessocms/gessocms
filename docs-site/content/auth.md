@@ -97,6 +97,8 @@ When your account is used in a browser it was not used in before, your other ses
 
 ### What ends
 
+This is the one place that says what ends when. The other pages point here.
+
 | What happens | Sessions | AI apps and keys | Preview links they made | Invitations they made |
 | --- | --- | --- | --- | --- |
 | Removed under **Team** | end | end | end | end, and so do all others that are open |
@@ -108,9 +110,24 @@ When your account is used in a browser it was not used in before, your other ses
 | Signed out by an owner | end | end | stay | stay |
 | New password, two-step sign-in, a passkey removed | the others end | they choose | stay | stay |
 | Recovery key or reset link | end | end | stay | stay |
-| An identity provider is [required](#require-it) | those without it end | stay | stay | stay |
+| An identity provider is [required](#require-it-1) | those without it end | stay | stay | stay |
+| Two-step sign-in is [required](#require-it) for their role | those made without it stop, and lead to a way to add it | those made without it stop | stay | stay |
+| A backup is [restored](@/operations.md) | end | end | end | end |
 
 Where people choose, disconnecting is what is selected. [Preview links](@/editor.md#share-a-draft) show drafts and let nobody in. The team sees and withdraws them in the editor.
+
+Without anybody doing anything:
+
+| What | Ends |
+| --- | --- |
+| Session | 7 days after the sign-in, and after 3 days without use. Owners [change both](#sessions-and-devices). |
+| Session that began with an identity provider | after 12 hours at the latest, unless you choose [another time](#remove-somebody) |
+| AI app | after 90 days without use |
+| Key for a script | on the day chosen when it was made, or never |
+| Preview link | on the day chosen when it was made |
+| Invitation | after 72 hours, or once it is used |
+| Reset link | after 24 hours, once it is used, or when a newer one is made |
+| Mail that waits to be sent | when its person or what it tells about is gone |
 
 ## Sign in with an identity provider
 
@@ -170,7 +187,7 @@ With **Require**, passwords and passkeys stop working for everybody except the o
 ### What the provider does not decide
 
 - Somebody you remove at the provider cannot sign in again, but is not signed out at that moment. Sessions that began with the provider end after 12 hours, and then it is asked again. Choose another time under **Ask the provider again after**, or end the sessions under **Team**. SCIM and sign-out by the provider are not supported.
-- Where you require two-step sign-in, the provider has to say that there was a second step (`amr`), or you say in the settings that it asks everybody for one. Without either, people still get in as long as their role needs no second step, and are asked to sign in with the provider again when it does. If you take that setting back, sessions from the provider count as made without a second step.
+- Where you require two-step sign-in, the provider has to say that there was a second step (`amr`), or you say in the settings that it asks everybody for one. Without either, people still get in as long as their role needs no second step, and are asked to sign in with the provider again when it does. If you take that setting back, sessions from the provider count as made without a second step, except the one you do it in.
 - AI apps and keys have access of their own, and the provider is not asked about them. When somebody leaves, remove them here too, or use **Team → Reset sign-in → Sign out everywhere**.
 - Two-step sign-in, passkeys and recovery keys of Gesso are not asked for after a sign-in with the provider.
 

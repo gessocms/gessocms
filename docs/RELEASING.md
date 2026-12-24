@@ -123,6 +123,10 @@ you to look: delete a release that nobody has used yet, and run the job again.
 - Create the labels `deploy` and `good first issue`, which the issue forms and
   [GOOD_FIRST_ISSUES.md](GOOD_FIRST_ISSUES.md) use, and open those issues.
 - Have [LICENSE_FAQ.md](LICENSE_FAQ.md) read by a lawyer.
+- Try what was only tried with stand-ins on one computer: signing in with a real
+  Google, Entra, Okta and Keycloak (the notes in `docs-site/content/auth.md` are
+  not checked against them), connecting Claude, ChatGPT and Claude Code over
+  HTTPS to a public address, and a mail through a real server.
 - Try the deploy files and note it in [deploy/README.md](../deploy/README.md).
 - Remove "Until the first tag" from `docs-site/content/install.md`, and the
   sentences in this file and in the changelog that say there is no release.
