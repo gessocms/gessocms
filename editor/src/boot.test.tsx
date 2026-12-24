@@ -4,6 +4,9 @@ import { boot, readRole, WithRole, type Signin } from './boot';
 import { can, canEdit } from './state';
 import './state';
 
+const showArrivals = vi.hoisted(() => vi.fn());
+vi.mock('./auth/Arrivals', () => ({ showArrivals }));
+
 const json = (body: unknown, init?: ResponseInit) => Promise.resolve(new Response(JSON.stringify(body), init));
 const user = { id: 'u1', name: 'Ann', role: 'owner', permissions: ['edit', 'publish'] };
 const viewer = { ...user, role: 'viewer', permissions: [] };
@@ -47,6 +50,18 @@ describe('boot', () => {
     vi.unstubAllGlobals();
     expect(load).toHaveBeenCalledTimes(1);
     expect(shown).not.toEqual([app]);
+  });
+
+  it('asks about a new browser beside the editor, never over the page of a reset link', async () => {
+    const seen = () => json({ setupRequired: false, user, newBrowser: true });
+    vi.stubGlobal('location', { search: '?reset', hash: '#key' });
+    await run(seen);
+    await vi.dynamicImportSettled();
+    expect(showArrivals).not.toHaveBeenCalled();
+    vi.stubGlobal('location', { search: '', hash: '' });
+    await run(seen);
+    await vi.waitFor(() => expect(showArrivals).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
   });
 
   it('allows a viewer nothing, so the Design tab stays read-only', async () => {

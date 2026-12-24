@@ -12,6 +12,9 @@ function signIn({ id, permissions }: Record<string, unknown>): void {
   host.user = typeof id === 'string' ? id : '';
 }
 
+/** A reset link is for the sign-in page, whoever is signed in here. */
+const resetting = () => !!globalThis.location?.search.startsWith('?reset');
+
 /** A new browser, or somebody back from the identity provider: rare, so its code comes when it is needed. */
 function arrivals(status: Record<string, unknown>): void {
   const url = './arrivals.js';
@@ -27,7 +30,8 @@ export async function readRole(get: typeof fetch): Promise<boolean> {
   const s = await get('/api/auth/status').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const user = isRecord(s) && isRecord(s.user) ? s.user : null;
   signIn(user ?? {});
-  if (user && s && (s.newBrowser || globalThis.location?.search.includes('sso='))) arrivals(s);
+  // Not over the page of a reset link, which can be for somebody else.
+  if (user && s && !resetting() && (s.newBrowser || globalThis.location?.search.includes('sso='))) arrivals(s);
   return !!user;
 }
 
@@ -46,8 +50,7 @@ export function WithRole({ get, children }: { get: typeof fetch; children: Compo
  * re-checks the status itself and reports errors. Signed-in loads never fetch it.
  */
 export async function boot(app: VNode, show: (v: VNode) => void, load: () => Promise<Signin>, get: typeof fetch = fetch) {
-  // A reset link is for the sign-in page, whoever is signed in here.
-  if ((await readRole(get)) && !globalThis.location?.search.startsWith('?reset')) return show(app);
+  if ((await readRole(get)) && !resetting()) return show(app);
   const { AuthGate } = await load();
   show(
     <AuthGate>
