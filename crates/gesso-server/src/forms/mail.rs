@@ -173,17 +173,18 @@ async fn send_smtp(
     if host.is_empty() || host.contains(['/', ' ', '\r', '\n']) || port == 0 {
         return Err(MailError::Config);
     }
-    let looked = tokio::time::timeout(SMTP_TIMEOUT, tokio::net::lookup_host((host, port)))
+    let looked = tokio::time::timeout(SMTP_TIMEOUT, crate::outbound::lookup(host, port))
         .await
         .map_err(|_| MailError::Network)?
         .map_err(|_| MailError::Network)?;
     let addr = looked
+        .iter()
         .map(|addr| addr.ip().to_canonical())
         .find(|ip| !is_blocked_ip(*ip))
         .ok_or(MailError::Blocked)?;
     let stream = tokio::time::timeout(
         SMTP_TIMEOUT,
-        TcpStream::connect(SocketAddr::new(addr, port)),
+        crate::outbound::connect(SocketAddr::new(addr, port)),
     )
     .await
     .map_err(|_| MailError::Network)?

@@ -1,0 +1,86 @@
+//! Accounts of `gesso --demo`. Nobody knows a password for them: a session is
+//! the only way in, and it ends with the demo site.
+
+use super::session;
+use gesso_core::content::new_id;
+use gesso_core::roles::Role;
+use gesso_db::users::{self, NewPasswordAccount};
+use gesso_db::DbError;
+use sqlx::SqlitePool;
+
+/// A well-formed hash that no password has: its digest is all zeros.
+const NO_PASSWORD: &str = "$argon2id$v=19$m=19456,t=2,p=1$Z2Vzc28tZGVtby1ndWVzdA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+fn secret() -> Result<(String, [u8; 32]), DbError> {
+    let token = session::new_token().map_err(|e| sqlx::Error::Io(std::io::Error::other(e)))?;
+    let hash = session::hash_token(&token);
+    Ok((token, hash))
+}
+
+/// The owner that every site needs. Returns its ID.
+pub(crate) async fn demo_owner(pool: &SqlitePool) -> Result<String, DbError> {
+    let id = new_id();
+    let account = NewPasswordAccount {
+        id: &id,
+        name: "Demo",
+        email: "owner@demo.invalid",
+        role: Role::Owner,
+        password_hash: NO_PASSWORD,
+        recovery_hash: &secret()?.1,
+        now: gesso_db::now_ms(),
+    };
+    users::create_password_owner_if_empty(pool, &account, None).await?;
+    Ok(id)
+}
+
+/// An account of their own for a visitor, so that nobody sees the devices and
+/// notes of the others.
+pub(crate) async fn demo_guest(
+    pool: &SqlitePool,
+    owner: &str,
+    number: usize,
+    until: i64,
+) -> Result<String, DbError> {
+    let now = gesso_db::now_ms();
+    let (_, invite) = secret()?;
+    users::create_invite(pool, &invite, Role::Editor, owner, now, until, None).await?;
+    let id = new_id();
+    let account = NewPasswordAccount {
+        id: &id,
+        name: &format!("Guest {number}"),
+        email: &format!("guest-{number}@demo.invalid"),
+        role: Role::Editor,
+        password_hash: NO_PASSWORD,
+        recovery_hash: &secret()?.1,
+        now,
+    };
+    users::create_from_invite_with_password(pool, &invite, account, None).await?;
+    Ok(id)
+}
+
+/// The value of a `Set-Cookie` header that signs `user` in until `until`.
+pub(crate) async fn demo_session(
+    pool: &SqlitePool,
+    user: &str,
+    until: i64,
+) -> Result<String, DbError> {
+    let (token, hash) = secret()?;
+    gesso_db::sessions::create(pool, &hash, user, gesso_db::now_ms(), until).await?;
+    Ok(session::set_cookie(&token))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NO_PASSWORD;
+    use argon2::{PasswordHash, PasswordVerifier};
+
+    #[test]
+    fn the_hash_is_readable_and_opens_to_nothing() {
+        let hash = PasswordHash::new(NO_PASSWORD).unwrap();
+        for guess in ["", "demo", "password", "gesso-demo-guest"] {
+            assert!(argon2::Argon2::default()
+                .verify_password(guess.as_bytes(), &hash)
+                .is_err());
+        }
+    }
+}

@@ -10,6 +10,7 @@
 //! - `handlers`: the `/api/auth/*` routes.
 
 mod guard;
+mod guest;
 mod handlers;
 mod lockout;
 mod reset;
@@ -24,6 +25,7 @@ mod tests;
 pub(crate) use guard::any_user as signed_in_guard;
 pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
+pub(crate) use guest::{demo_guest, demo_owner, demo_session};
 pub use handlers::router;
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
 pub(crate) use webauthn::ct_eq;

@@ -18,6 +18,7 @@ pub mod config;
 pub mod content;
 mod dashboard;
 pub mod datadir;
+mod demo;
 pub mod deploy;
 pub mod editor_assets;
 pub mod extensions;
@@ -31,6 +32,7 @@ mod mail;
 pub mod media;
 mod metrics;
 mod notify;
+mod outbound;
 mod policy;
 pub mod publish;
 pub mod render;
@@ -67,6 +69,9 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
 pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(problem) = config.auth_problem() {
         return Err(problem.into());
+    }
+    if config.demo {
+        return demo::serve(config).await;
     }
     if let Some(raw) = &config.ai_test_base_url {
         if let Err(problem) = ai::parse_test_base(raw) {

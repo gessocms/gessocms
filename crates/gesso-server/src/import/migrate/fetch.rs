@@ -30,7 +30,6 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
-use tokio::net::TcpStream;
 use tokio::time::timeout;
 use url::Url;
 
@@ -717,7 +716,7 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
 }
 
 async fn dial(dest: &Dest) -> Result<SendRequest<String>, FetchError> {
-    let stream = TcpStream::connect(SocketAddr::new(dest.ip, dest.port))
+    let stream = crate::outbound::connect(SocketAddr::new(dest.ip, dest.port))
         .await
         .map_err(|_| FetchError::Connection)?;
     let _ = stream.set_nodelay(true);

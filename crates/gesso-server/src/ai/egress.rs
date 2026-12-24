@@ -194,7 +194,7 @@ pub struct SystemResolver;
 
 impl Resolve for SystemResolver {
     async fn lookup(&self, host: &str, port: u16) -> Result<Vec<IpAddr>, EgressError> {
-        let looked = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::lookup_host((host, port)))
+        let looked = tokio::time::timeout(CONNECT_TIMEOUT, crate::outbound::lookup(host, port))
             .await
             .map_err(|_| EgressError::Timeout)?
             .map_err(|_| EgressError::Dns)?;
@@ -217,7 +217,7 @@ pub struct LiveDial;
 impl Dial for LiveDial {
     async fn exchange(&self, dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
         let addr = SocketAddr::new(dest.ip, dest.port);
-        let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
+        let stream = tokio::time::timeout(CONNECT_TIMEOUT, crate::outbound::connect(addr))
             .await
             .map_err(|_| EgressError::Timeout)?
             .map_err(|_| EgressError::Io)?;

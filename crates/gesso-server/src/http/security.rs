@@ -206,7 +206,7 @@ fn csrf_exempt(path: &str) -> bool {
     path == "/graphql"
 }
 
-fn origin_allowed(headers: &HeaderMap) -> bool {
+pub(crate) fn origin_allowed(headers: &HeaderMap) -> bool {
     let Some(origin) = headers.get(header::ORIGIN) else {
         return true;
     };

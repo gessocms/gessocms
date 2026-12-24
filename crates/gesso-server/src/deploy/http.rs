@@ -6,7 +6,6 @@ use crate::webhooks::ssrf::{self, SsrfError};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use url::Url;
 
 const CONNECT: Duration = Duration::from_secs(10);
@@ -68,7 +67,7 @@ pub(crate) struct DeployDial;
 impl Dial for DeployDial {
     async fn exchange(&self, dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
         let addr = SocketAddr::new(dest.ip, dest.port);
-        let stream = tokio::time::timeout(CONNECT, TcpStream::connect(addr))
+        let stream = tokio::time::timeout(CONNECT, crate::outbound::connect(addr))
             .await
             .map_err(|_| EgressError::Timeout)?
             .map_err(|_| EgressError::Io)?;
