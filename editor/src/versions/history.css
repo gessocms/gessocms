@@ -1,0 +1,25 @@
+.history-dialog { width: min(1280px, calc(100% - 32px)); max-height: 94vh; }
+.history-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.history-body [role=listbox] { max-height: 60vh; margin: 0; padding: 2px; overflow: auto; list-style: none; border-radius: var(--radius-control); }
+.history-body [role=listbox]:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.history-body [role=option] { padding: 9px 11px; border-radius: var(--radius-sm); cursor: pointer; }
+.history-body [role=option]:hover { background: var(--wash); }
+.history-body [role=option][aria-selected=true] { color: var(--surface); background: var(--ink); }
+.history-body [role=option] strong { display: block; font-size: var(--text-ui); font-weight: var(--medium); overflow-wrap: anywhere; }
+.history-body [role=option] small { color: var(--muted); font-size: var(--text-caption); }
+.history-body [role=option][aria-selected=true] small { color: inherit; opacity: .8; }
+.history-hint { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-caption); }
+.history-body .view-toggle { display: inline-flex; margin-bottom: var(--space-3); }
+.history-shown > p { margin: 0 0 var(--space-3); }
+.history-shown iframe { display: block; width: 100%; height: 56vh; border: 1px solid var(--line); border-radius: var(--radius-control); background: #fff; }
+.history-body .confirm-actions { flex-wrap: wrap; margin-top: var(--space-4); }
+.history-body .confirm-actions > span { align-self: center; margin-right: auto; }
+.history-save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--space-2); align-items: end; margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.history-save label { display: grid; gap: 6px; }
+.history-save > :nth-child(n + 3) { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .history-dialog { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+  .history-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .history-body [role=listbox] { max-height: 26vh; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .history-shown iframe { height: 46vh; }
+}

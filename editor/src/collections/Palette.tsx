@@ -7,7 +7,8 @@ import { findItems } from './api';
 import { useCollections } from './collectionList';
 import { commands, matching, type Command } from './commands';
 import { Icon, SEARCH } from './Icon';
-import { itemUrl, sinceText, STATES } from './model';
+import { besideIt, stateLine } from '../publish/standing';
+import { itemUrl, sinceText } from './model';
 import './palette.css';
 
 const PAUSE_MS = 140;
@@ -30,7 +31,7 @@ async function search(site: string, q: string, signal: AbortSignal): Promise<Com
   return [
     ...items.map((item): Command => ({
       id: 'item:' + item.id, kind: 'Items', name: item.title,
-      note: q ? STATES[item.state] : `Edited ${sinceText(item.updatedAt)}`, words: item.collectionId, url: itemUrl(item.id),
+      note: q ? [stateLine(item.standing), ...besideIt(item.standing)].join(' · ') : `Edited ${sinceText(item.updatedAt)}`, words: item.collectionId, url: itemUrl(item.id),
     })),
     ...pages.map((page): Command => ({ id: 'page:' + page.id, kind: 'Pages', name: page.name, note: '/' + page.slug, page: page.id })),
   ];

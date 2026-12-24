@@ -28,6 +28,19 @@ export function propText(fields: readonly Field[], prop: string, value: Value | 
   return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
 }
 
+/** Everything there is to read, in the order of the form, whether it differs or not. */
+export function wholeItem(fields: readonly Field[], before: Content, after: Content, names: Names = NO_NAMES): Detail[] {
+  const differ = new Map(describeItem(fields, before, after, names).map((detail) => [detail.what, detail]));
+  return fields.flatMap((field): Detail[] => {
+    const found = differ.get(field.name);
+    if (found) return [found];
+    const value = valueOf(after, field.key);
+    const src = field.type === 'image' ? names.media.get(String(value))?.src : undefined;
+    const text = src ?? propText(fields, field.key, value, names);
+    return text ? [{ what: field.name, before: text, after: text, image: !!src }] : [];
+  }).concat([...differ.values()].filter(({ what }) => !fields.some((field) => field.name === what)));
+}
+
 /** Everything that differs, in the order of the form. */
 export function describeItem(fields: readonly Field[], before: Content, after: Content, names: Names = NO_NAMES): Detail[] {
   const props = [SLUG, ...fields.map((f) => f.key), ...Object.keys(SEARCH).map((key) => SEO + key)];

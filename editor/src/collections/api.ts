@@ -4,7 +4,9 @@ import { request } from '../api/request';
 import type { Choice, Collection, Data, Field, FieldOptions, FieldType, ItemDoc, Kit, Row, Settings, Value } from './model';
 import type { MediaItem } from '../media/api';
 import type { ApprovalState } from '../pages/Approval';
-import type { NamedDraft } from './checks';
+import type { NamedDraft } from '../publish/checks';
+import type { Standing } from '../state/types';
+import type { Done, With } from '../publish/subject';
 
 type Extra = Record<string, string> | undefined;
 const at = encodeURIComponent;
@@ -94,8 +96,8 @@ export function listParams({ q, state, sort, filter }: ListQuery): URLSearchPara
   return out;
 }
 
-/** What is scheduled counts there, and not as a draft or a change. */
-export type Counts = Record<Row['state'] | 'scheduled', number>;
+/** `live` is everything visitors see. A live item with a planned change counts as live, changed and scheduled. */
+export type Counts = Record<Row['state'] | 'live' | 'scheduled' | 'total', number>;
 export interface Rows {
   rows: Row[];
   total: number;
@@ -140,6 +142,7 @@ export interface Found {
   /** Where visitors find it, or will. Null without pages. */
   path: string | null;
   state: Row['state'];
+  standing: Standing;
   updatedAt: number;
 }
 export const findItems = (site: string, q: string, limit: number, signal?: AbortSignal) =>
@@ -175,9 +178,12 @@ export async function sendForReview(id: string, note = ''): Promise<ApprovalStat
   return post<ApprovalState>(path, { action: 'submit', revision, note });
 }
 /** Publish a draft, and the drafts in `also` in the same step. Without a revision, whatever the draft is now. */
-export const publishItem = (id: string, revision: number | undefined, extra?: Extra, also: string[] = []) =>
-  post<unknown>(`/items/${at(id)}/publish`, { revision, with: also }, extra);
-export const unpublishItem = (id: string, extra?: Extra) => post<unknown>(`/items/${at(id)}/unpublish`, {}, extra);
+export const publishItem = (id: string, revision: number | undefined, extra?: Extra, { also = [], menu }: With = {}) =>
+  post<Done>(`/items/${at(id)}/publish`, { revision, with: also, menu }, extra);
+export const unpublishItem = (id: string, extra?: Extra) => post<Done>(`/items/${at(id)}/unpublish`, {}, extra);
+/** Make the draft what visitors see. Answers with the draft. */
+export const itemBackToLive = (id: string, seen: Record<string, unknown>) =>
+  post<{ draft: ItemDoc }>(`/items/${at(id)}/back-to-live`, seen).then((r) => r.draft);
 export const trashItem = (id: string, detach: boolean, extra?: Extra) =>
   remove(`/items/${at(id)}${detach ? '?detach=true' : ''}`, extra);
 export const restoreItem = (id: string) => post<ItemDoc>(`/items/${at(id)}/restore`);

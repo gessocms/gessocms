@@ -1,0 +1,118 @@
+/** Everything the publish button says. Change the words here. */
+const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+export const publish = {
+  button: 'Publish',
+  buttonLive: 'Publish changes',
+  schedule: 'Schedule',
+  later: 'On a day you choose…',
+  checking: 'Checking…',
+  publishing: 'Publishing…',
+  scheduling: 'Scheduling…',
+  google: 'Google and sharing',
+  /** Nothing waits to go online. */
+  done: 'Published',
+
+  panel: {
+    first: (one: string) => `Put this ${one} online`,
+    changes: (one: string) => `Publish the changes to this ${one}`,
+    look: (one: string) => `What to look at on this ${one}`,
+    loading: 'Looking at the page as visitors will see it…',
+    failed: 'Couldn’t check this. Check your connection and try again.',
+    again: 'Try again',
+    see: 'See the finished page',
+    notYet: 'Not yet',
+    close: 'Close',
+  },
+  /** What will happen, in one sentence. */
+  effect: {
+    /** `when` is empty for now. */
+    first: (address: string, when: string) => `${when ? `From ${when} on, visitors` : 'Visitors will'} find it at ${address}`,
+    change: (address: string, when: string) => `${when ? `From ${when} on, visitors` : 'Visitors will'} see the new version at ${address}`,
+    noAddress: 'It has no page of its own. Lists and other pages show it.',
+    noAddressChange: 'Lists and other pages will show the new version.',
+    design: (many: string) => `This changes how the page of each of your ${many} looks.`,
+    also: (n: number) => ` ${count(n, 'more draft goes', 'more drafts go')} online with it.`,
+    same: 'Visitors see it as it is here. Nothing waits to go online.',
+    notYou: 'Visitors see it once somebody who publishes puts it online.',
+  },
+  others: {
+    title: 'Also goes online:',
+    changes: (n: number, who: string) => `${count(n, 'change', 'changes')} by ${who}`,
+    unread: 'that nobody has kept',
+    former: 'a former member',
+    see: 'See it',
+    hide: 'Hide it',
+    own: 'What changed',
+    ownHide: 'Hide what changed',
+  },
+  problems: {
+    stop: 'This keeps it from going online',
+    look: 'Worth a look',
+    older: (n: number) => count(n, 'older problem on this page', 'older problems on this page'),
+    notes: (n: number) => count(n, 'thing to know', 'things to know'),
+    fine: 'Everything else is fine',
+    allFine: 'Everything is fine',
+    listed: 'Links, pictures, main heading, name and description, readable text and lists were checked.',
+    go: 'Go there',
+    menu: 'Open the menu',
+    google: 'Open Google and sharing',
+    describe: 'What does it show?',
+    describeHint: 'Two people at a table by the window',
+    save: 'Save',
+    saving: 'Saving…',
+  },
+  too: {
+    title: 'Also publish',
+    unread: (agent: string) => `made by ${agent}, not read yet`,
+  },
+  menu: {
+    label: 'Show in the menu',
+    hint: 'At the end. You can move it later.',
+    there: 'The menu leads here already.',
+  },
+  when: {
+    title: 'When',
+    now: 'Now',
+    day: 'On a day you choose',
+    zone: (place: string) => `Day and time, ${place}`,
+    past: 'Choose a time that is still to come.',
+    until: 'What you change until then goes online too.',
+    planned: (when: string) => `It is planned for ${when}.`,
+    off: 'Take it off the schedule',
+    offAll: (n: number) => `Take all ${n} off the schedule`,
+    together: 'Planned for the same moment:',
+    stopped: 'It did not go online as planned.',
+    keep: 'Keep the time',
+    change: 'Change',
+    other: 'Choose another day',
+    look: 'Look at it',
+    /** On a site that asks for a review. */
+    editStops: 'If somebody changes it before then, it stays offline until it is approved again.',
+    edited: (when: string) => `It was changed, so it does not go online ${when}.`,
+    notApproved: (when: string) => `It was not approved in time, so it did not go online ${when}.`,
+    running: 'Gesso has to be running at that time.',
+  },
+  /** After it went online. */
+  said: {
+    published: 'Published.',
+    planned: (when: string) => `It goes online ${when}.`,
+    unplanned: 'It is off the schedule. The draft stays as it is.',
+    design: 'The pages that use this design show it now.',
+    view: 'View',
+    back: 'Put the old version back online',
+    backing: 'Putting it back…',
+    isBack: 'The old version is online again. Your changes are still in the draft.',
+    left: 'Notices about the newer version had gone out already. They cannot be called back.',
+    offline: 'Visitors no longer find it. The draft stays here.',
+    offlineDesign: 'The pages that used it have the built-in layout until you publish a design again.',
+    noAddress: 'Search engines and feeds need the public address of the site.',
+    addAddress: 'Add the address',
+    toMenu: (list: string) => `Put “${list}” in the menu`,
+    host: (seconds: number) => (seconds > 1 ? `Your host gets it in ${seconds} seconds.` : 'Your host gets it now.'),
+    hostBack: 'Your host gets the old version too.',
+  },
+};
+
+/** The names of what is made here, in a sentence. */
+export const things = { page: 'page', design: 'design', posts: 'posts' };

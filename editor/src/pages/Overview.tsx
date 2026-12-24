@@ -1,3 +1,6 @@
+import { besideIt, stateLine } from '../publish/standing';
+import type { Standing } from '../state/types';
+import { states } from '../words/states';
 import { Button, Dialog } from '../ui/controls';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -8,15 +11,15 @@ import { forgetUnsaved, useUnsaved } from '../ui/unsaved';
 import { activityLine } from './activity';
 import './overview.css';
 
-type Page = { id: string; name: string; status: string; updatedAt: number };
-type Draft = Page & { kind?: 'item'; note: string };
+type Page = { id: string; name: string; standing: Standing; updatedAt: number };
+type Draft = Omit<Page, 'standing'> & { kind?: 'item'; note: string };
 type Collection = { id: string; name: string; singular_name: string; items: number; live: number };
-type Found = { id: string; collectionId: string; title: string; state: string; updatedAt: number };
+type Found = { id: string; collectionId: string; title: string; standing: Standing; updatedAt: number };
 type Batch = { pages: Page[]; more: boolean };
 type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
-type Counts = { total: number; live: number; draft: number; published: number; changed: number; scheduled: number };
+type Counts = { total: number; live: number; draft: number; changed: number; scheduled: number };
 type Summary = Counts & { items: Counts };
-const STATUS = [['published', 'Published'], ['changed', 'Unpublished changes'], ['scheduled', 'Scheduled'], ['draft', 'Drafts']] as const;
+const STATUS = ['live', 'changed', 'scheduled', 'draft'] as const;
 const href = (id: string, kind = 'page') => `?${kind}=` + encodeURIComponent(id);
 
 /** Nobody counts back more than a month, so that gets its date. */
@@ -59,7 +62,7 @@ function ChoosePage({ prompt, close }: { prompt: string; close: () => void }) {
     <div class="overview-chooser">
       <p>Review your prompt in the editor before sending it.</p>
       {error && <p role="alert">{error}</p>}
-      {batch?.pages.map(p => <Button variant="ghost" key={p.id} onClick={() => open(p.id)}>{p.name}<span>{p.status}</span></Button>)}
+      {batch?.pages.map(p => <Button variant="ghost" key={p.id} onClick={() => open(p.id)}>{p.name}<span>{stateLine(p.standing)}</span></Button>)}
       {batch && !batch.pages.length && <p>Create a page first to continue.</p>}
       {offset > 0 && <Button variant="ghost" onClick={() => move(offset - 12)}>Previous</Button>}
       {batch?.more && <Button variant="ghost" onClick={() => move(offset + 12)}>Next</Button>}
@@ -96,9 +99,9 @@ function Composer() {
 function draftsOf(pages: Page[], items: Found[], collections: Collection[]): Draft[] {
   const names = new Map(collections.map(c => [c.id, c.name]));
   return [
-    ...pages.map(p => ({ ...p, note: 'Page' })),
-    ...items.filter(i => i.state === 'draft').map(i => ({
-      id: i.id, name: i.title, status: i.state, updatedAt: i.updatedAt, kind: 'item' as const, note: names.get(i.collectionId) ?? 'Item',
+    ...pages.map(p => ({ ...p, note: ['Page', ...besideIt(p.standing)].join(' · ') })),
+    ...items.filter(i => !i.standing.public && i.standing.pending !== 'planned').map(i => ({
+      id: i.id, name: i.title, updatedAt: i.updatedAt, kind: 'item' as const, note: [names.get(i.collectionId) ?? 'Item', ...besideIt(i.standing)].join(' · '),
     })),
   ].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
 }
@@ -172,12 +175,12 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
           {data.homeless && counts.live + counts.items.live > 0 && <p>Search engines, feeds and shared links need the public address of this site. <button onClick={() => select('Site settings')}>Add it</button></p>}
           <div class="overview-muted">Total pages</div>
           <strong class="overview-count">{counts.total}</strong>
-          <progress aria-label="Published pages including pending changes" value={counts.live} max={counts.total || 1} />
+          <progress aria-label="Pages that visitors see" value={counts.live} max={counts.total || 1} />
           <div class="overview-rule" />
           <table class="status-totals">
             <thead><tr><th scope="col">Publishing status</th><th scope="col">Pages</th>{counts.items.total > 0 && <th scope="col">Items</th>}</tr></thead>
-            <tbody>{STATUS.map(([key, label]) => <tr key={key} class={`status-total ${key}`}>
-              <th scope="row">{label}</th><td>{counts[key].toLocaleString()}</td>{counts.items.total > 0 && <td>{counts.items[key].toLocaleString()}</td>}
+            <tbody>{STATUS.map(key => <tr key={key} class={`status-total ${key}`}>
+              <th scope="row">{states.filters[key]}</th><td>{counts[key].toLocaleString()}</td>{counts.items.total > 0 && <td>{counts.items[key].toLocaleString()}</td>}
             </tr>)}</tbody>
           </table>
         </section>

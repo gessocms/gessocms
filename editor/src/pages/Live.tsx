@@ -2,12 +2,13 @@ import { pageName } from './pageName';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Dialog, Select } from '../ui/controls';
-import type { Outcome } from './api';
 import { withApproval } from './approvals';
+import { messageOf } from '../api/request';
+import { can } from '../state/role';
+import { plannedText } from '../publish/siteZone';
+import { putBack, tell, useWent } from '../publish/went';
+import { publish as words } from '../words/publish';
 import { deployLine, frontLine, livePage, makeHome, readStatus, rebuild, type LivePage, type Status } from './liveApi';
-
-/** What the last publish or unpublish did. Without a path the page is offline. */
-export type Result = Outcome & { name: string; id: string; /** What happened to an item template, which never has a path. */ template?: 'publish' | 'unpublish' };
 
 const SEEN = 'gesso:seen-failure';
 const HIDE_AFTER = 15_000;
@@ -16,22 +17,28 @@ const HIDE_AFTER = 15_000;
  * Tells whether visitors see the latest version: right after publishing, and
  * whenever a rebuild in the background takes long or fails.
  */
-export function Live({ result, close }: { result?: Result; close: () => void }) {
+export function Live() {
+  const went = useWent();
+  const result = went?.done;
+  const { said } = words;
   const [status, setStatus] = useState<Status>();
   const [busy, wait] = useState(false);
   const [copied, copy] = useState('');
   const [fixed, fix] = useState(false);
   const [seen, see] = useState(() => sessionStorage.getItem(SEEN));
   const [front, setFront] = useState('');
+  const [backing, setBacking] = useState(false);
+  const [refused, refuse] = useState('');
   const card = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setFront('');
-    if (!result || result.path || result.template) return;
+    refuse('');
+    if (went?.what !== 'offline' || went.subject.kind !== 'page' || went.subject.lays) return;
     let gone = false;
-    void livePage(result.id).then(page => { if (!gone) setFront(frontLine(page)); }, () => {});
+    void livePage(went.subject.id).then(page => { if (!gone) setFront(frontLine(page)); }, () => {});
     return () => { gone = true; };
-  }, [result]);
+  }, [went]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -50,18 +57,20 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
       gone = true;
       clearTimeout(timer);
     };
-  }, [result]);
+  }, [went]);
 
   // The answer to the publish request is as good as a status until the next poll.
-  const state = status?.state ?? result?.state ?? 'ok';
+  const state = status?.state ?? result?.staticExport ?? 'ok';
   const error = status ? status.error : result?.error;
-  const deploy = deployLine(status?.deploy ?? null);
+  const waits = went?.done?.hostGetsItAt;
+  // A host that never got anything has no status yet.
+  const deploy = deployLine(status?.deploy ?? (waits && waits > Date.now() ? { state: 'outdated', kind: '', dueAt: waits } : null));
   const deployFailed = status?.deploy?.state === 'failed';
   const failed = state === 'failed';
   const problem = String(failed ? status?.finishedAt : status?.deploy?.at);
   const news = failed || deployFailed ? seen !== problem : state === 'building' || status?.deploy?.state === 'running';
   const repaired = fixed && state === 'ok';
-  const done = (!!result || repaired) && state === 'ok' && (!deploy || status?.deploy?.state === 'outdated');
+  const done = (!!went || repaired) && state === 'ok' && !backing && (!status?.deploy || !deploy || status?.deploy?.state === 'outdated');
 
   useEffect(() => {
     if (!done) return;
@@ -69,7 +78,7 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
       if (!card.current?.matches(':hover, :focus-within')) dismiss();
     }, HIDE_AFTER);
     return () => clearInterval(timer);
-  }, [done, result]);
+  }, [done, went]);
 
   function dismiss() {
     fix(false);
@@ -77,7 +86,20 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
       sessionStorage.setItem(SEEN, problem);
       see(problem);
     }
-    close();
+    tell(undefined);
+  }
+  async function back() {
+    setBacking(true);
+    refuse('');
+    try {
+      await putBack(went!);
+    } catch (cause) {
+      refuse(messageOf(cause));
+    } finally {
+      setBacking(false);
+      // The button is gone. The keyboard stays with what is said now.
+      requestAnimationFrame(() => card.current?.querySelector<HTMLElement>('a, button')?.focus());
+    }
   }
   async function retry() {
     wait(true);
@@ -90,18 +112,27 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
       wait(false);
     }
   }
-  if (!result && !news && !repaired) return null;
+  if (!went && !news && !repaired) return null;
   const link = result?.path && (result.url ?? new URL(result.path, location.origin).href);
   const title = failed
     ? 'The live site was not updated'
     : state === 'building'
       ? 'Updating the live site…'
-      : !result
+      : !went
         ? deployFailed ? 'The site was not sent to your host'
           : deploy ? 'Sending the site to your host…' : 'The live site is up to date'
-        : result.template ? `“${result.name}” is ${result.template === 'publish' ? 'published' : 'offline'}`
-        : result.path ? `${result.name} is ${deploy ? 'published' : 'live'}` : `The page “${result.name}” is offline`;
-  const tone = failed || (!result && deployFailed) ? 'failed' : state === 'building' || (!result && deploy) ? 'building' : 'ok';
+        : went.what === 'planned' ? said.planned(plannedText(went.at!, true))
+        : went.what === 'back' ? said.isBack
+        : went.what === 'offline' ? `“${went.subject.name}” is off the site`
+        : said.published;
+  const line = !went || failed ? ''
+    : went.what === 'online' && went.subject.lays ? said.design
+    : went.what === 'back' ? went.noticesLeft ? said.left : ''
+    : went.what === 'offline' ? went.subject.lays ? said.offlineDesign : front || said.offline
+    : '';
+  // Everything that points at a page from outside needs the address first.
+  const homeless = went?.what === 'online' && !!result?.path && !result.url && can('manageSettings');
+  const tone = failed || (!went && deployFailed) ? 'failed' : state === 'building' || (!went && deploy) ? 'building' : 'ok';
   return <div class="live-card" ref={card} data-state={tone}
     role={failed ? 'alert' : 'status'}>
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -114,26 +145,28 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
         ? <p>{error} Your changes are saved. Visitors still see the previous version.</p>
         : state === 'building'
           ? <p>You can keep working. This takes longer on a large site.</p>
-          : link ? <p><a href={link} target="_blank" rel="noopener">{link}</a></p> : (front || templateLine(result)) && <p>{front || templateLine(result)}</p>}
+          : line && <p>{line}</p>}
+      {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{words.problems.older(went.older)}</Button></p>}
+      {homeless && <p>{said.noAddress} <a href="?tab=Site%20settings">{said.addAddress}</a></p>}
+      {!!went?.list && can('publish') && <p><a href="?tab=Navigation">{said.toMenu(went.list)}</a></p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
+      {refused && <p class="field-error" role="alert">{refused}</p>}
       <div class="live-actions">
         {failed && <Button variant="primary" disabled={busy} onClick={retry}>{busy ? 'Trying…' : 'Try again'}</Button>}
-        {!failed && link && state === 'ok' && <>
-          <a class="g-button g-button--primary" href={link} target="_blank" rel="noopener">View page</a>
-          <Button onClick={() => navigator.clipboard.writeText(link).then(() => copy('Copied'), () => copy('Copy it from above'))}>
+        {!failed && link && <a class="g-button" href={link} target="_blank" rel="noopener">{said.view}</a>}
+        {!failed && went?.what === 'online' && result?.canPutBack && (
+          <Button disabled={backing} onClick={() => void back()}>{backing ? said.backing : said.back}</Button>
+        )}
+        {!failed && link && went?.what === 'online' && (
+          <Button variant="ghost" onClick={() => navigator.clipboard.writeText(link).then(() => copy('Copied'), () => copy('Copy it from the page'))}>
             {copied || 'Copy link'}
           </Button>
-        </>}
+        )}
       </div>
     </div>
     <Button variant="ghost" aria-label="Dismiss" onClick={dismiss}>×</Button>
   </div>;
 }
-
-const templateLine = (result?: Result) =>
-  !result?.template ? '' : result.template === 'publish'
-    ? 'Every item that uses this template shows it now.'
-    : 'Its items use the built-in layout until you publish a template again.';
 
 /** Opens the published page, at the address visitors use now. */
 export function ViewLive({ id }: { id: string }) {

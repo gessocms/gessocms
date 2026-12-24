@@ -1,0 +1,48 @@
+/** The clock that visitors read. The editor uses it wherever something is planned. */
+import { request } from '../api/request';
+import { HERE, toLocal } from '../collections/zones';
+import { zoneWords } from '../words/zones';
+
+let chosen: string | null | undefined;
+let asked: Promise<void> | undefined;
+
+/** The zone somebody chose, or the one of this device while nobody has. */
+export const siteZone = (): string => chosen ?? HERE;
+
+/** What the server says about a site that was read anyway. */
+export function knowZone(zone: string | null | undefined): void {
+  if (zone !== undefined) chosen = zone;
+}
+
+/** Once, and only where a screen needs it before a site was read. */
+export function loadZone(): Promise<void> {
+  if (chosen !== undefined) return Promise.resolve();
+  return (asked ??= request<{ sites: { timeZone: string | null }[] }>('/sites').then(
+    ({ sites }) => knowZone(sites[0]?.timeZone ?? null),
+    () => {
+      asked = undefined;
+    },
+  ));
+}
+
+/** `Lisbon time`. */
+export const zonePlace = (zone: string): string => {
+  const at = zone.lastIndexOf('/');
+  return at < 0 || zone.startsWith('Etc/') ? zone : zoneWords.place(zone.slice(at + 1).replace(/_/g, ' '));
+};
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+function format(zone: string): Intl.DateTimeFormat {
+  let found = formats.get(zone);
+  // One for the site and one for this device.
+  if (!found) formats.set(zone, (found = new Intl.DateTimeFormat(undefined, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' })));
+  return found;
+}
+
+/** A moment on the clock of the site, which is named when `always` or when it is not the one of this device. */
+export function plannedText(at: string | number, always = false, zone = siteZone()): string {
+  const time = typeof at === 'number' ? at : Date.parse(at);
+  if (Number.isNaN(time)) return String(at);
+  const differs = zone !== HERE && toLocal(new Date(time).toISOString(), zone) !== toLocal(new Date(time).toISOString(), HERE);
+  return format(zone).format(time) + (always || differs ? ` ${zonePlace(zone)}` : '');
+}

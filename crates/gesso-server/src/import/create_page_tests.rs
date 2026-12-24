@@ -592,16 +592,18 @@ async fn publishing_calendar_limits_schedules_to_a_site_and_window() {
     };
     let response = send(&env.app, query(&uri)).await;
     assert_eq!(response.status, StatusCode::OK);
+    let waits =
+        json!({"public": false, "pending": "planned", "goesLiveAt": "", "review": "in_review"});
     assert_eq!(
         response.body,
         json!({
             "schedules": [{
                 "kind": "page", "id": ids[0], "collectionId": null, "title": "Opening",
-                "at": 100, "status": "pending"
+                "at": 100, "status": "pending", "standing": waits
             }],
             "approvals": [
-                {"kind": "page", "id": ids[1], "collectionId": null, "title": "Later"},
-                {"kind": "page", "id": ids[0], "collectionId": null, "title": "Opening"}
+                {"kind": "page", "id": ids[1], "collectionId": null, "title": "Later", "standing": waits},
+                {"kind": "page", "id": ids[0], "collectionId": null, "title": "Opening", "standing": waits}
             ]
         })
     );

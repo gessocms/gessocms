@@ -1,6 +1,7 @@
 import { request } from '../api/request';
 import type { LiveState } from './api';
 import { withApproval } from './approvals';
+import { publish as words } from '../words/publish';
 
 export type DeployRun = {
   /** `outdated`: the host does not have the latest changes, and none are on their way. */
@@ -8,6 +9,8 @@ export type DeployRun = {
   kind: string;
   error?: string | null;
   at?: number | null;
+  /** When the host gets the latest changes by itself. */
+  dueAt?: number | null;
   progress?: { done: number; total: number } | null;
 };
 
@@ -48,6 +51,8 @@ export type Site = {
   lang: string;
   /** Whether the site has a `search.json`. */
   search: boolean;
+  /** Whose clock visitors read. `null`: nobody has chosen, so it is UTC. */
+  timeZone: string | null;
 };
 
 export const HOSTS: Record<string, string> = {
@@ -82,7 +87,7 @@ export async function readSite(siteId?: string): Promise<Site> {
 }
 
 /** Every published page names the site and its address. `undefined` when the change needs an approval and got none. */
-export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string; search?: boolean }) =>
+export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string; search?: boolean; timeZone?: string }) =>
   (await withApproval('manageSettings', null, (extra) => call<Site>('/sites/' + id(siteId), 'PATCH', change, extra)))?.value;
 
 /** A question about an address nobody on the internet can open; empty when it looks right. */
@@ -99,8 +104,9 @@ export function addressDoubt(raw: string): string {
 }
 
 /** One line about a deploy that is running, missing or went wrong; empty when there is nothing to say. */
-export function deployLine(run: DeployRun | null): string {
+export function deployLine(run: DeployRun | null, now = Date.now()): string {
   if (!run) return '';
+  if (run.dueAt && run.state !== 'running') return words.said.host(Math.max(1, Math.round((run.dueAt - now) / 1000)));
   const host = HOSTS[run.kind] ?? run.kind;
   if (run.state === 'failed') return `Sending to ${host} failed. ${run.error ?? 'An owner can see why in Settings.'}`;
   if (run.state === 'success') return '';

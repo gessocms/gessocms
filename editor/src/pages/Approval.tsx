@@ -6,39 +6,23 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 import { bypassHeader } from './approvals';
+import { review as words } from '../words/review';
 
 /** What has a draft that can be reviewed and scheduled. */
 export type Kind = 'page' | 'item';
-
-const labels = {
-  unenrolled: 'Request editorial review',
-  draft: 'Draft changed · Review required',
-  in_review: 'Awaiting review',
-  changes_requested: 'Changes requested',
-  approved: 'Approved',
-};
-const steps: Record<string, string> = {
-  submitted: 'sent it for review',
-  approved: 'approved it',
-  changes_requested: 'requested changes',
-  withdrawn: 'removed the requirement',
-};
 
 type Action = 'submit' | 'approve' | 'request_changes' | 'withdraw';
 
 /** What a decision did, for the person who made it. */
 export function decided(action: Action, next: Pick<ApprovalState, 'required' | 'submitted_by'>, publisher: boolean): string {
-  const author = next.submitted_by || 'The author';
-  if (action === 'approve') {
-    return `You approved this draft. ${publisher ? 'You can publish it now.' : 'An editor or owner can publish it now.'}`;
-  }
-  if (action === 'request_changes') return `You asked for changes. ${author} finds your note here and in the inbox.`;
-  if (action === 'submit') return 'You sent this draft for review. Somebody else can approve it now.';
-  return next.required ? 'You withdrew this draft from review.' : 'This page can be published without a review now.';
+  if (action === 'approve') return words.did.approve(publisher);
+  if (action === 'request_changes') return words.did.request_changes(next.submitted_by ?? '');
+  if (action === 'submit') return words.did.submit;
+  return next.required ? words.did.takenBack : words.did.noLonger;
 }
 
 export type ApprovalState = {
-  status: keyof typeof labels;
+  status: 'unenrolled' | 'draft' | 'in_review' | 'changes_requested' | 'approved';
   revision: string;
   note: string;
   submitted_by: string | null;
@@ -69,18 +53,15 @@ export function reviewFirst(
 }
 
 /** What stands between this person and an approval, in their own words. */
-export function approvalHint(value: Pick<ApprovalState, 'status' | 'conflict' | 'can_approve'>, kind: Kind = 'page'): string {
+export function approvalHint(value: Pick<ApprovalState, 'status' | 'conflict' | 'can_approve'>): string {
   if (value.status !== 'in_review' || value.can_approve) return '';
-  if (value.conflict === 'submitted') return 'You sent this draft for review, so somebody else has to approve it.';
-  if (value.conflict === 'edited') {
-    return 'You changed this draft since it was last approved, so somebody else has to approve it.';
-  }
-  return `Somebody who can approve will find this ${kind} in the inbox and the publishing calendar.`;
+  return value.conflict ? words.wait[value.conflict] : words.wait.others;
 }
 
 export function Approval({
   id,
   kind = 'page',
+  one = kind === 'page' ? 'page' : 'post',
   value,
   update,
   busy,
@@ -89,6 +70,8 @@ export function Approval({
 }: {
   id: string;
   kind?: Kind;
+  /** What sentences call it. */
+  one?: string;
   value: ApprovalState;
   update: (next: ApprovalState) => void;
   busy: boolean;
@@ -102,7 +85,7 @@ export function Approval({
   const { done } = useUnsaved(!!note.trim() || !!reason.trim());
   const [confirming, confirmRemoval] = useState(false);
   const optional = value.status === 'unenrolled' && !value.required;
-  const hint = approvalHint(value, kind);
+  const hint = approvalHint(value);
   const [said, say] = useState('');
   const answer = useRef<HTMLParagraphElement>(null);
   // The button that was pressed is gone and the dialog is shorter, so neither shows what happened.
@@ -126,7 +109,7 @@ export function Approval({
       if (!r.ok) {
         throw isRecord(result) && typeof result.message === 'string'
           ? result
-          : Error('Could not save the review. Check your permissions and retry.');
+          : Error(words.failed);
       }
       const next = result as ApprovalState;
       update(next);
@@ -147,36 +130,28 @@ export function Approval({
       )}
       <details class="editorial-review" open={reviewFirst(value, !!publish)}>
         <summary>
-          {value.status === 'unenrolled' && value.required ? 'Review required before publishing' : labels[value.status]}
+          {words.state[value.status === 'unenrolled' && value.required ? 'needed' : value.status]}
         </summary>
-        {optional && (
-          <p>
-            Sending it stops any scheduled release. Somebody else must then approve the draft before it goes live.
-          </p>
-        )}
-        {value.status === 'unenrolled' && value.required && (
-          <p>This site publishes {kind === 'page' ? 'a page' : 'an item'} only after somebody else has approved it.</p>
-        )}
+        {optional && <p>{words.optional}</p>}
+        {value.status === 'unenrolled' && value.required && <p>{words.required(one)}</p>}
         {value.submitted_by && (
           <p>
-            Submitted by {value.submitted_by}
-            {value.reviewed_by && <> · Reviewed by {value.reviewed_by}</>}
+            {words.sentBy(value.submitted_by)}
+            {value.reviewed_by && <> · {words.lookedAt(value.reviewed_by)}</>}
           </p>
         )}
         {value.note && <blockquote>{value.note}</blockquote>}
         {hint && <p>{hint}</p>}
         {(value.can_submit || value.can_approve || value.can_request_changes) && (
           <label>
-            Review note
+            {words.note}
             <textarea
               rows={2}
               maxLength={2000}
               disabled={busy}
               value={note}
               placeholder={
-                value.can_request_changes
-                  ? 'Required when requesting changes'
-                  : 'Optional context for the reviewer'
+                value.can_request_changes ? words.noteToAuthor : words.noteToReviewer
               }
               onInput={(e) => write(e.currentTarget.value)}
               {...errors.at('note')}
@@ -187,37 +162,35 @@ export function Approval({
         <div>
           {value.can_submit && (
             <Button disabled={busy} onClick={() => act('submit')}>
-              Send for review
+              {words.send}
             </Button>
           )}
           {value.can_approve && (
             <Button variant="primary" disabled={busy} onClick={() => act('approve')}>
-              Approve draft
+              {words.approve}
             </Button>
           )}
           {value.can_request_changes && (
             <Button disabled={busy || !note.trim()} onClick={() => act('request_changes')}>
-              Request changes
+              {words.ask}
             </Button>
           )}
           {value.can_withdraw && (
             <Button variant="ghost" disabled={busy} onClick={() => confirmRemoval(true)}>
-              {value.required ? 'Withdraw review' : 'Remove requirement'}
+              {value.required ? words.takeBack : words.noLonger}
             </Button>
           )}
         </div>
         {confirming && (
           <section>
             <p>
-              {value.required
-                ? `The review starts over. The ${kind} still needs an approval before it can be published.`
-                : `Editors will be able to publish this ${kind} without approval.`}
+              {value.required ? words.takeBackSure(one) : words.noLongerSure(one)}
             </p>
             <Button disabled={busy} onClick={() => confirmRemoval(false)}>
-              Keep review
+              {words.keep}
             </Button>
             <Button variant="danger" disabled={busy} onClick={() => act('withdraw')}>
-              Confirm removal
+              {words.yes}
             </Button>
           </section>
         )}
@@ -225,13 +198,13 @@ export function Approval({
       </details>
       {value.history.length > 0 && (
         <details class="review-more">
-          <summary>Review history</summary>
+          <summary>{words.history}</summary>
           <ol>
             {value.history.map((step) => (
               <li key={step.at + step.action}>
                 <div>
-                  <strong>{step.by || 'Former member'}</strong> {steps[step.action] ?? step.action}
-                  {step.current && ' · this version'}
+                  <strong>{step.by || words.former}</strong> {words.steps[step.action] ?? step.action}
+                  {step.current && ` · ${words.thisVersion}`}
                   {step.note && <p>{step.note}</p>}
                 </div>
                 <time dateTime={new Date(step.at).toISOString()}>{readable(step.at)}</time>
@@ -242,7 +215,7 @@ export function Approval({
       )}
       {publish && value.can_bypass && !isReady(value) && (
         <details class="review-more">
-          <summary>Publish without approval</summary>
+          <summary>{words.skip}</summary>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -251,7 +224,7 @@ export function Approval({
             }}
           >
             <label>
-              Reason
+              {words.skipReason}
               <Input
                 required
                 minLength={3}
@@ -261,9 +234,9 @@ export function Approval({
                 onInput={(e) => explain(e.currentTarget.value)}
               />
             </label>
-            <p>Only owners can do this. The reason is kept in the audit log.</p>
+            <p>{words.skipHint}</p>
             <Button variant="danger" type="submit" disabled={busy || reason.trim().length < 3}>
-              Publish now
+              {words.skipNow}
             </Button>
           </form>
         </details>

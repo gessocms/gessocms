@@ -8,7 +8,8 @@
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
 # assets/pageAddress.js, loaded to rename a page or make it the home page;
-# assets/changes.js, loaded by a page's review to show what its draft changes;
+# assets/publish.js, loaded when publishing needs a decision, and assets/changes.js,
+# loaded from there to show what the draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/library.js and assets/team.js, loaded by the dashboard;
 # assets/templates.js, loaded by the page library and the Pages tab for the
@@ -24,7 +25,7 @@
 # assets/ring.js, which brings the ring to life once the form works;
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
-# assets/versions.js, loaded by the Versions button on first click;
+# assets/versions.js, loaded by the History button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
@@ -86,12 +87,12 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-17920}"
   # the list with its search, filters, columns, views and changes of many items, and the
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
-  # (also in itemPanels, review and imports),
+  # (also in publish and imports),
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-49664}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
   ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-55296}"
-  # its history, what to look at before publishing, schedule and review when their button is pressed,
+  # its history with the changed words marked, preview, comments and trash when their button is pressed,
   ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-35840}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
@@ -108,13 +109,10 @@ declare -A ON_DEMAND=(
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
-  # Includes editorial decisions with their history, scheduling in the site's
-  # time zone, the question for the public address and the approval a change may
-  # need. Its approval part also serves items. Lists what is wrong with a page,
-  # what only the server knows included, brings back a time that an edit stopped, and
-  # says which dead links are in the menu. Offers the drafts that the page shows or
-  # links to. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-18944}"
+  # The panel that publishes a page, a design or an item: what else goes online, what is
+  # wrong with the button that solves it, drafts that go too, the menu, a day in the time
+  # zone of the site, the review and its history. Loaded only when there is something to decide.
+  ["${DIST}/assets/publish.js"]="${PUBLISH_BUDGET_BYTES:-18944}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
@@ -133,7 +131,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
-  # (1.7 KB, shared with items and review). Its plan loads when there is one to decide on.
+  # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
   ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-25088}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.

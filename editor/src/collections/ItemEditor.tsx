@@ -3,8 +3,16 @@ import { messageOf, request, RequestError } from '../api/request';
 import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { isReady, type ApprovalState } from '../pages/Approval';
+import { begin } from '../publish/begin';
+import type { Checks } from '../publish/checks';
+import { besideIt, stateLine, tone, waits } from '../publish/standing';
+import { plannedText } from '../publish/siteZone';
+import type { Mending, Subject } from '../publish/subject';
+import { tell } from '../publish/went';
+import { history as past } from '../words/history';
+import { publish as words } from '../words/publish';
+import { review as asked } from '../words/review';
 import { readSite } from '../pages/liveApi';
-import { withApproval } from '../pages/approvals';
 import { isAhead, keepTime, type Plan } from '../pages/plans';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
@@ -12,15 +20,14 @@ import { Menu } from '../ui/Menu';
 import { follow as followLink, go, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { AddressField, followsTitle, useAddress } from './AddressField';
-import { checkAddress, duplicateItem, getCollection, placeOf, publishItem, restoreItem, sendForReview, type Place } from './api';
+import { checkAddress, duplicateItem, getCollection, itemBackToLive, placeOf, publishItem, restoreItem, sendForReview, type Place } from './api';
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
-import { checkItem, needsALook, type Checks } from './checks';
 import { FieldControl, TextArea, type FormContext } from './FieldControl';
 import { CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
 import { newItemId } from './ids';
 import { lastQuery, listUrl } from './lastList';
 import {
-  collectionUrl, isWide, itemUrl, lower, momentText, REVIEWS, sinceText, singular, STATES, titleField, type Field, type ItemDoc, type Problem, type Value,
+  collectionUrl, isWide, itemUrl, lower, sinceText, singular, titleField, type Field, type ItemDoc, type Problem, type Value,
 } from './model';
 import { announce } from './notice';
 import { PublishedOn } from './PublishedOn';
@@ -36,7 +43,13 @@ const loadPanels = (): Promise<Panels> => {
   const url = './itemPanels.js';
   return import.meta.env.DEV ? import('./ItemPanels') : import(/* @vite-ignore */ url);
 };
-type Shown = 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish' | 'note';
+type PanelView = typeof import('../publish/PagePanel').PublishPanel;
+const loadPublish = async (): Promise<PanelView> => {
+  const url = './publish.js';
+  const mod: typeof import('../publish/PagePanel') = import.meta.env.DEV ? await import('../publish/PagePanel') : await import(/* @vite-ignore */ url);
+  return mod.PublishPanel;
+};
+type Shown = 'publish' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish' | 'note';
 
 export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: string; collectionId?: string }) {
   const [item, open] = useState<OpenItem>();
@@ -121,18 +134,23 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const one = lower(singular(collection));
 
   const link = new URLSearchParams(location.search);
-  const [panel, show] = useState<{ what: Shown; thread?: string; checks?: Checks } | undefined>(() =>
+  const [panel, show] = useState<{ what: Shown; thread?: string; checks?: Checks; start?: 'day' | 'changes' } | undefined>(() =>
     link.get('comment') ? { what: 'comments', thread: link.get('comment')! } : link.has('review') ? { what: 'publish' } : undefined,
   );
   const [Panels, load] = useState<Panels>();
+  const [PublishPanel, loadPanel] = useState<PanelView>();
   useEffect(() => {
-    if (panel && !Panels) {
-      loadPanels().then((mod) => load(() => mod), () => {
+    if (panel && (!Panels || (panel.what === 'publish' && !PublishPanel))) {
+      Promise.all([loadPanels(), panel.what === 'publish' ? loadPublish() : undefined]).then(([mod, view]) => {
+        load(() => mod);
+        if (view) loadPanel(() => view);
+      }, () => {
         show(undefined);
         announce('Couldn’t open this. Check your connection and try again.');
       });
     }
   }, [panel]);
+  const { standing } = item;
 
   const [round, again] = useState(0);
   const { approval, setApproval, plan, setPlan } = usePublishing(item, round);
@@ -209,8 +227,29 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     box?.querySelector<HTMLElement>('input, textarea, select, [contenteditable=true], button')?.focus({ preventScroll: true });
   }
 
-  /** `also` are drafts that go out in the same step. Without it, whatever is worth a look comes first. `later` asks for the time. */
-  async function publish(also?: string[], later = false) {
+  const subject: Subject = {
+    kind: 'item', id: item.id, one, name: called, siteId,
+    flush: () => item.flush(),
+    async refresh() {
+      await item.reload();
+      again((n) => n + 1);
+    },
+    async publish(what, extra) {
+      const done = await publishItem(item.id, item.doc.revision, extra, what).catch((cause: unknown) => {
+        if (cause instanceof RequestError && cause.status === 409) void item.pull();
+        throw cause;
+      });
+      await item.reload();
+      insist(false);
+      return done;
+    },
+  };
+  const mend: Mending = {
+    has: ({ fields: at = [] }) => at.length > 0,
+    reveal: ({ fields: at = [] }) => reveal(at[0]!),
+  };
+  /** At once when there is nothing to decide. */
+  async function publish(start?: 'day') {
     if (busy) return;
     insist(true);
     if (item.untouched) return void reveal(named?.key ?? '');
@@ -218,25 +257,24 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     try {
       await item.flush();
       if (item.doc.problems.length) return void requestAnimationFrame(() => reveal(item.doc.problems[0].field));
-      if (!also) {
-        // Publishing checks what it must by itself.
-        const checks = await checkItem(item.id).catch(() => undefined);
-        if (later) return show({ what: 'schedule', checks });
-        if (checks && needsALook(checks)) return show({ what: 'confirm', checks });
-      }
-      const wasLive = !!item.doc.live;
-      const done = await withApproval('publish', null, (extra) => publishItem(item.id, item.doc.revision, extra, also));
-      if (!done) return;
-      await item.reload();
-      insist(false);
-      show(undefined);
-      const list = panel?.checks?.drafts.find((draft) => draft.path === `/${collection.route}/` && !draft.in_menu && also?.includes(draft.id));
-      live(wasLive, !!list);
+      if (start) return show({ what: 'publish', start });
+      const checks = await begin(subject, (known) => show({ what: 'publish', checks: known }));
+      if (checks !== null) show({ what: 'publish', checks });
     } catch (cause) {
       refuse(cause);
     } finally {
       wait(false);
       again((n) => n + 1);
+    }
+  }
+  async function backToLive() {
+    try {
+      await item.write((seen) => itemBackToLive(item.id, seen));
+      show(undefined);
+      insist(false);
+      announce(past.backDone);
+    } catch (cause) {
+      if (!queue.problem) announce(messageOf(cause));
     }
   }
   async function keep(stopped: Plan) {
@@ -246,7 +284,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       await item.flush();
       const kept = await keepTime('item', item.id, stopped);
       setPlan(kept);
-      announce(`“${called}” goes live ${momentText(kept.publish_at)} after all.`);
+      tell({ what: 'planned', subject, at: kept.publish_at });
+      await item.reload();
       // The button is gone with its notice. The new notice has one in its place.
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.item-note button')?.focus());
     } catch (cause) {
@@ -255,22 +294,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       wait(false);
     }
   }
-  function live(before: boolean, list = false) {
-    const { path } = item.doc;
-    const href = path && (site?.url ? site.url.replace(/\/$/, '') + path : path);
-    // Said once per item, and only when nothing else is to do.
-    const homeless = !before && !list && site && !site.url && path;
-    announce({
-      text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`)
-        + (homeless ? ' Feeds and search engines need the public address of the site first.' : ''),
-      link: href ? { label: 'View it', href } : undefined,
-      action: list ? { label: 'Add the list to the menu', run: () => go('?tab=Navigation') }
-        : homeless && can('manageSettings') ? { label: 'Add the address', run: () => go('?tab=Site%20settings') } : undefined,
-    });
-  }
   function refuse(cause: unknown) {
-    // What it says would be behind the dialog.
-    show((panel) => (panel?.what === 'confirm' ? undefined : panel));
     const found = cause instanceof RequestError && Array.isArray(cause.body.problems) ? (cause.body.problems as Problem[]) : [];
     if (found.length) {
       setRefused(found);
@@ -303,14 +327,15 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const publisher = can('publish');
   const ready = !approval || isReady(approval);
   const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
-  const clean = doc.state === 'published' && queue.idle;
+  const clean = !waits(standing);
   const schedules = !item.gone && publisher && ready && !clean;
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
+  const look = () => show({ what: 'publish' });
   const main = item.gone ? null
-    : publisher && ready ? { label: busy ? (panel?.what === 'confirm' ? 'Publishing…' : 'Checking…') : clean ? 'Published' : doc.live ? 'Publish changes' : 'Publish', run: () => void publish(), off: clean }
-    : deciding ? { label: 'Review', run: () => show({ what: 'publish' }), off: false }
-    : sends ? { label: 'Send for review', run: () => void send(), off: busy }
-    : approval && approval.status !== 'unenrolled' && !clean ? { label: REVIEWS[approval.status as keyof typeof REVIEWS] ?? 'Review', run: () => show({ what: 'publish' }), off: false }
+    : publisher && ready ? { label: busy ? words.checking : clean ? words.done : words.button, run: () => void publish(), off: clean }
+    : deciding ? { label: asked.look, run: look, off: false }
+    : sends ? { label: asked.send, run: () => void send(), off: busy }
+    : approval && approval.status !== 'unenrolled' && !clean ? { label: asked.state[approval.status], run: look, off: false }
     : null;
   /** Ask for a note once nothing keeps the draft from being sent, or the note would be for nothing. */
   async function askNote() {
@@ -346,13 +371,19 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       show(undefined);
       // The button that opened the note is gone.
       if (note) requestAnimationFrame(() => document.querySelector<HTMLElement>('.publish-split button')?.focus());
-      announce({ text: `“${called}” is sent for review${note && ' with your note'}. Somebody else can approve it now.`, action: { label: 'Look at the review', run: () => show({ what: 'publish' }) } });
+      announce({ text: `“${called}” is sent for review${note && ' with your note'}. Somebody else can approve it now.`, action: { label: 'Look at the review', run: look } });
     } catch (cause) {
       if (note) return messageOf(cause);
       if (!queue.problem) announce(messageOf(cause));
     } finally {
       wait(false);
     }
+  }
+
+  function closePanel() {
+    show(undefined);
+    again((n) => n + 1);
+    if (/[?&](comment|review)=/.test(location.search)) stay(itemUrl(item.id));
   }
 
   const others = fields.filter((f) => f !== bigTitle);
@@ -410,8 +441,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.fresh && (
             <Menu variant="ghost" aria-label={`More for this ${one}`} label={<Icon path={MORE} size={18} />}>
               {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">View it on the site</a>}
-              <button type="button" onClick={() => show({ what: 'publish' })}>What changed</button>
-              <button type="button" onClick={() => show({ what: 'history' })}>History</button>
+              {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{words.others.own}</button>}
+              {doc.live && !clean && !readOnly && <button type="button" onClick={() => void backToLive()}>{past.back}</button>}
+              <button type="button" onClick={() => show({ what: 'history' })}>{past.title}</button>
               {can('edit') && <button type="button" onClick={() => void duplicate()}>Duplicate</button>}
               {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>New {one}</button>}
               {(publisher || can('delete')) && <hr />}
@@ -424,7 +456,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             {main && <Button variant="primary" disabled={main.off} aria-disabled={busy || undefined} onClick={main.run}>{main.label}</Button>}
             {schedules && (
               <Menu variant="primary" aria-label="More ways to publish" title="More ways to publish" label={<Icon path={EXPAND} />}>
-                <button type="button" onClick={() => void publish(undefined, true)}><Icon path={CALENDAR} /> {plan?.status === 'pending' ? 'Change the time…' : 'Schedule…'}</button>
+                <button type="button" onClick={() => void publish('day')}><Icon path={CALENDAR} /> {words.later}</button>
               </Menu>
             )}
             {sends && plan?.status !== 'pending' && (
@@ -444,29 +476,29 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> <span>Goes live {momentText(plan.publish_at)}{publisher && approval?.status === 'unenrolled' && !approval.required
-          ? ', with what you change until then.' : '. An edit stops this.'}</span>{' '}
-          {schedules && <Button variant="ghost" onClick={() => void publish(undefined, true)}>Change</Button>}</p>
+        <p class="item-note"><Icon path={CALENDAR} /> <span>{words.said.planned(plannedText(plan.publish_at, true))} {publisher && approval?.status === 'unenrolled' && !approval.required
+          ? words.when.until : words.when.editStops}</span>{' '}
+          {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{words.when.change}</Button>}</p>
       )}
-      {plan?.status === 'stale' && doc.state !== 'published' && (
+      {plan?.status === 'stale' && !clean && (
         <p class="item-note is-warning" role="status">
-          {plan.reason ? `It was not approved in time, so it did not go live ${momentText(plan.publish_at)}` : `It was edited, so it will not go live ${momentText(plan.publish_at)}`} as planned.{' '}
-          {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>Keep the time</Button>}{' '}
-          {schedules && <Button variant="ghost" onClick={() => void publish(undefined, true)}>Choose another time</Button>}
+          {(plan.reason ? words.when.notApproved : words.when.edited)(plannedText(plan.publish_at, true))}{' '}
+          {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>{words.when.keep}</Button>}{' '}
+          {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{words.when.other}</Button>}
         </p>
       )}
       {plan?.status === 'failed' && (
-        <p class="item-note is-warning" role="status">It did not go live as planned. {plan.reason}{' '}
-          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Look at it</Button></p>
+        <p class="item-note is-warning" role="status">{words.when.stopped} {plan.reason}{' '}
+          <Button variant="ghost" onClick={look}>{words.when.look}</Button></p>
       )}
       {approval && ['in_review', 'changes_requested'].includes(approval.status) && (
         <p class="item-note" role="status">
           <span>
-            <strong>{REVIEWS[approval.status as keyof typeof REVIEWS]}</strong>
+            <strong>{asked.state[approval.status]}</strong>
             {approval.status === 'in_review' ? approval.submitted_by && ` · sent by ${approval.submitted_by}` : approval.reviewed_by && ` · by ${approval.reviewed_by}`}
             {approval.note && <> · “{approval.note}”</>}
           </span>{' '}
-          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>{deciding ? 'Review it' : 'Open the review'}</Button>
+          <Button variant="ghost" onClick={look}>{deciding ? asked.look : asked.open}</Button>
         </p>
       )}
       {shownProblems.length > 0 && (
@@ -505,7 +537,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </div>
         <aside class="item-side" aria-label="Details">
           <section class="item-facts">
-            <span class={`state ${plan?.status === 'pending' ? 'scheduled' : doc.state}`}>{plan?.status === 'pending' ? 'Scheduled' : STATES[doc.state]}</span>
+            <span class={'state ' + tone(standing)}>{stateLine(standing)}</span>
+            {besideIt(standing).map((label) => <span class="state beside" key={label}>{label}</span>)}
             <small>
               {doc.live ? `Published ${sinceText(doc.live.published_at)}` : item.fresh ? 'Not saved yet' : `Created ${sinceText(doc.created_at)}`}
               {doc.live && doc.updated_at > doc.live.published_at && ` · edited ${sinceText(doc.updated_at)}`}
@@ -538,30 +571,24 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </aside>
       </div>
 
-      {panel && Panels && (
+      {panel?.what === 'publish' && Panels && PublishPanel && (
+        <PublishPanel
+          subject={subject} mend={mend} known={panel.checks} start={panel.start} close={closePanel}
+          changes={({ busy }) => (
+            <Panels.ItemChanges item={item}>
+              {!readOnly && doc.live && <Button disabled={busy} onClick={() => void backToLive()}>{past.back}</Button>}
+            </Panels.ItemChanges>
+          )}
+        />
+      )}
+      {panel && panel.what !== 'publish' && Panels && (
         <Panels.ItemPanel
-          what={panel.what} thread={panel.thread} checks={panel.checks} item={item} approval={approval} setApproval={setApproval} site={site}
-          field={field} reveal={reveal} busy={busy} wait={wait}
-          published={(before) => {
-            insist(false);
-            live(before);
-          }}
-          publish={(also) => {
-            if (panel.what !== 'confirm') show(undefined);
-            void publish(also);
-          }}
-          schedule={() => void publish(undefined, true)}
-          send={send}
-          refuse={refuse}
+          what={panel.what} thread={panel.thread} item={item} site={site} field={field} reveal={reveal} busy={busy} send={send}
           trashed={() => {
             forget(item.id);
             go(listUrl(collection.id));
           }}
-          close={() => {
-            show(undefined);
-            again((n) => n + 1);
-            if (/[?&](comment|review)=/.test(location.search)) stay(itemUrl(item.id));
-          }}
+          close={closePanel}
         />
       )}
     </article>

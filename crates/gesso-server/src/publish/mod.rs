@@ -676,13 +676,23 @@ async fn address_of(
     let Some(path) = items::live_path_in(&mut conn, &about.target).await? else {
         return Ok((None, None));
     };
-    let site = gesso_db::sites::get_in(&mut conn, &about.site)
+    let path = address::url_path(&path);
+    let address = address_of_site(state, &mut conn, &about.site).await?;
+    let url = address.map(|address| format!("{address}{path}"));
+    Ok((Some(path), url))
+}
+
+/// The public address of a site, without a slash at its end.
+async fn address_of_site(
+    state: &AppState,
+    conn: &mut sqlx::SqliteConnection,
+    site: &str,
+) -> Result<Option<String>, ApiError> {
+    let site = gesso_db::sites::get_in(conn, site)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let path = address::url_path(&path);
     let address = public_url(&site, None, state.config.site_url.as_deref());
-    let url = (!address.is_empty()).then(|| format!("{address}{path}"));
-    Ok((Some(path), url))
+    Ok((!address.is_empty()).then_some(address))
 }
 
 /// The link to a page or an item as visitors see it now; `None` when it has no

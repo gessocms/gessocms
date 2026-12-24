@@ -1,3 +1,4 @@
+import { NEW } from '../state/standing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyPatch } from '../state/patch';
 import type { Node, Op, Patch } from '../state/types';
@@ -496,12 +497,12 @@ describe('overlay', () => {
   it('shows waiting edits on a freshly loaded page and skips one that no longer fits', () => {
     const item = (patch: Patch) => ({ batch: 'b', client: 'c', at: 0, patch });
     const page = overlay(
-      { ...fixturePage, publishedAt: 3 },
+      { ...fixturePage, standing: { ...NEW, public: true } },
       [item([text('x', 'missing')]), item([text('Waiting', 'hero-title')])],
       applyPatch,
     );
     expect(page.root.children[0].children[0].props).toMatchObject({ text: 'Waiting' });
-    expect(page.hasUnpublishedEdits).toBe(true);
+    expect(page.standing?.pending).toBe('changes');
     expect(overlay(fixturePage, [], applyPatch)).toBe(fixturePage);
   });
 });

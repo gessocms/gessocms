@@ -38,7 +38,7 @@ const PROPS: Record<string, string> = {
 };
 const SETTINGS: Record<string, string> = {
   title: 'Search title',
-  description: 'Meta description',
+  description: 'Short description',
   canonical: 'Canonical URL',
   noindex: 'Hidden from search engines',
   social_title: 'Social title',

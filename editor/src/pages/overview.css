@@ -45,7 +45,7 @@
 .status-total > * { height: 46px; }
 .status-totals tbody th { font-weight: var(--regular); }
 .status-total th::before { content: ''; display: inline-block; margin-right: 12px; border-radius: 50%; background: #999; width: 9px; height: 9px; }
-.status-total.published th::before { background: #349363; }
+.status-total.live th::before { background: #349363; }
 .status-total.changed th::before { background: #dd8828; }
 .status-total.scheduled th::before { background: #6661d1; }
 @media(max-width:600px) {

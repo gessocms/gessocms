@@ -5,7 +5,7 @@ use axum::{
     routing::get,
     Json, Router,
 };
-use gesso_core::content::Target;
+use gesso_core::content::{Target, TargetKind};
 use gesso_db::dashboard;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -104,6 +104,20 @@ impl CalendarWindow {
     }
 }
 
+/// A page or an item in the calendar, with where it stands.
+async fn entry(conn: &mut sqlx::SqliteConnection, about: &dashboard::Entered) -> Res<Value> {
+    let kind = match about.kind.as_str() {
+        "item" => TargetKind::Item,
+        _ => TargetKind::Page,
+    };
+    let id = about.id.clone();
+    let standing = gesso_db::standing::of(conn, &Target { kind, id }).await?;
+    Ok(json!({
+        "kind": about.kind, "id": about.id, "collectionId": about.collection_id,
+        "title": about.title, "standing": standing
+    }))
+}
+
 async fn calendar(
     State(state): State<AppState>,
     _turn: Turn,
@@ -113,19 +127,20 @@ async fn calendar(
         return Err(ApiError::bad_request("invalid calendar window").into());
     }
 
-    let about = |e: &dashboard::Entered| json!({"kind": e.kind, "id": e.id, "collectionId": e.collection_id, "title": e.title});
-    let schedules = dashboard::due(&state.pool, &window.site, window.start, window.end).await?;
-    let schedules: Vec<_> = schedules
-        .iter()
-        .map(|due| {
-            let mut out = about(&due.about);
-            out["at"] = due.due_at.into();
-            out["status"] = json!(due.status);
-            out
-        })
-        .collect();
-    let approvals = dashboard::in_review(&state.pool, &window.site).await?;
-    let approvals: Vec<_> = approvals.iter().map(about).collect();
+    let due = dashboard::due(&state.pool, &window.site, window.start, window.end).await?;
+    let waiting = dashboard::in_review(&state.pool, &window.site).await?;
+    let mut conn = state.pool.acquire().await.map_err(gesso_db::DbError::from)?;
+    let mut schedules = Vec::with_capacity(due.len());
+    for due in &due {
+        let mut out = entry(&mut conn, &due.about).await?;
+        out["at"] = due.due_at.into();
+        out["status"] = json!(due.status);
+        schedules.push(out);
+    }
+    let mut approvals = Vec::with_capacity(waiting.len());
+    for about in &waiting {
+        approvals.push(entry(&mut conn, about).await?);
+    }
     Ok(Json(
         json!({"schedules": schedules, "approvals": approvals}),
     ))

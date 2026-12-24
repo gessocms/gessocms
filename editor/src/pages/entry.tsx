@@ -6,9 +6,22 @@ import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
 import { DEVICES } from '../state/device';
 import { can } from '../state/role';
-import type { Outcome } from './api';
-import { withApproval, type Send } from './approvals';
-import { createAndSwitch, runPublish, showPublishButton, slugError, type PublishAction } from './flow';
+import { withApproval } from './approvals';
+import { createAndSwitch, runPublish, slugError, type PublishAction } from './flow';
+import { pageBackToLive } from '../publish/back';
+import { begin } from '../publish/begin';
+import type { Checks, Finding } from '../publish/checks';
+import { loadZone } from '../publish/siteZone';
+import { besideIt, stateLine, tone, waits } from '../publish/standing';
+import type { Done, Mending, Subject, With } from '../publish/subject';
+import { tell } from '../publish/went';
+import { findNode } from '../state/find';
+import { NEW } from '../state/standing';
+import type { Node } from '../state/types';
+import { designWords } from '../words/design';
+import { history as past } from '../words/history';
+import { publish as words, things } from '../words/publish';
+import { review } from '../words/review';
 import { slugify } from '../slug';
 
 import { showPage } from '../nav';
@@ -32,19 +45,18 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const writer = can('edit');
   const publisher = can('publish');
   const approver = can('approve');
-  const published = page?.publishedAt != null;
+  const standing = page?.standing ?? NEW;
   // It has no address: no page of its own to find, link to or make the front.
   const template = page?.kind === 'item_template';
-  const [changed, mark] = useState('');
-  const canPublish = showPublishButton(page) || page?.id === changed;
+  const open = waits(standing);
   const [live, setLive] = useState<typeof import('./Live')>();
-  const [result, setResult] = useState<import('./Live').Result>();
   useEffect(() => {
     if (!writer) return;
     const url = './live.js';
     void (import.meta.env.DEV ? import('./Live') : import(/* @vite-ignore */ url)).then(setLive, () => {});
   }, [writer]);
-  const [panel, show] = useState<{ id: string; review: boolean; View: typeof import('./Review').Review }>();
+  const [panel, show] = useState<{ id: string; View: typeof import('../publish/PagePanel').PagePanel; known?: Checks; start?: 'day' | 'changes' }>();
+  const [google, setGoogle] = useState<{ id: string; View: typeof import('./Google').Google }>();
   const [comments, setComments] = useState<{ id: string; thread?: string; View: typeof import('./Comments').Comments }>();
   const commentsButton = useRef<HTMLButtonElement>(null);
   function toggleComments() {
@@ -73,14 +85,25 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     const thread = url.get('comment');
     if (thread && url.get('page') === page.id) void openComments(thread);
   }, [page?.id, dashboard]);
-  async function inspect(review: boolean) {
+  async function look(start?: 'day' | 'changes', known?: Checks) {
     if (!page) return;
     try {
-      const url = './review.js';
-      const m = import.meta.env.DEV ? await import('./Review') : await import(/* @vite-ignore */ url);
-      if (h.store.getState().page?.id === page.id) show({ id: page.id, review, View: m.Review });
+      const url = './publish.js';
+      const m: typeof import('../publish/PagePanel') =
+        import.meta.env.DEV ? await import('../publish/PagePanel') : await import(/* @vite-ignore */ url);
+      if (h.store.getState().page?.id === page.id) show({ id: page.id, View: m.PagePanel, known, start });
     } catch {
-      setNote('Unable to open the page review. Try again.');
+      setNote(words.panel.failed);
+    }
+  }
+  async function openGoogle() {
+    if (!page) return;
+    try {
+      const url = './metadata.js';
+      const m: typeof import('./Google') = import.meta.env.DEV ? await import('./Google') : await import(/* @vite-ignore */ url);
+      if (h.store.getState().page?.id === page.id) setGoogle({ id: page.id, View: m.Google });
+    } catch {
+      setNote(words.panel.failed);
     }
   }
   useEffect(() => {
@@ -89,8 +112,13 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     if (url.searchParams.get('review') !== '1' || url.searchParams.get('page') !== page.id) return;
     url.searchParams.delete('review');
     history.replaceState(history.state, '', url);
-    void inspect(true);
+    void look();
   }, [page?.id, dashboard, writer]);
+  // A day that is planned is told on the clock of the site.
+  const [, zoned] = useState(false);
+  useEffect(() => {
+    if (standing.goesLiveAt) void loadZone().then(() => zoned(true));
+  }, [standing.goesLiveAt]);
   const [Account, setAccount] = useState<typeof import('../auth/Account').Account | null>(null);
   const [failed, setFailed] = useState(false);
   const openAccount = async () => {
@@ -156,9 +184,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     }
   };
   const [note, setNote] = useState('');
-  const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   useEffect(() => {
-    if (!focus || tools || open || Account) return;
+    if (!focus || tools || creating || Account) return;
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector('dialog[open], [role=dialog]')) setFocus(false);
     };
@@ -172,27 +200,45 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       removeEventListener('keydown', escape);
       removeEventListener('message', canvasEscape);
     };
-  }, [focus, tools, open, Account]);
-  const busy = note === 'publish' || note === 'unpublish';
+  }, [focus, tools, creating, Account]);
+  const busy = note === 'publish' || note === 'unpublish' || note === 'back';
   const err = busy ? '' : note;
-  const publish = (action: PublishAction, headers?: Record<string, string>, also?: string[]) => {
+  /** Publish at once, or say what there is to decide. */
+  const go = async () => {
     if (!page || busy) return;
-    setNote(action);
-    setResult(undefined);
-    const send: Send<Outcome> = (extra) => publishCurrent(action, extra, also);
+    if (!publisher) return void look();
+    setNote('publish');
+    tell(undefined);
+    try {
+      const checks = await begin(pageSubject(page.id, page.name, template, page.siteId), (known) => void look(undefined, known));
+      setNote('');
+      if (checks !== null) await look(undefined, checks);
+    } catch (e) {
+      setNote(message(e));
+    }
+  };
+  const unpublish = async () => {
+    if (!page || busy) return;
+    setNote('unpublish');
+    tell(undefined);
     const change = page.siteId ? { siteId: page.siteId, kind: 'page.unpublish' as const, targetId: page.id } : null;
-    const run = action === 'publish'
-      ? send(headers).then(value => ({ value }))
-      : withApproval('publish', change, send);
-    run.then(
-      (done) => {
-        if (!done) return setNote('');
-        mark('');
-        setNote(live || !done.value.error ? '' : done.value.error);
-        setResult({ ...done.value, name: page.name, id: page.id, template: template ? action : undefined });
-      },
-      (e: unknown) => setNote(message(e)),
-    );
+    try {
+      const done = await withApproval('publish', change, (extra) => publishCurrent('unpublish', {}, extra));
+      setNote('');
+      if (done) tell({ what: 'offline', subject: pageSubject(page.id, page.name, template, page.siteId), done: done.value });
+    } catch (e) {
+      setNote(message(e));
+    }
+  };
+  const backToLive = async () => {
+    if (!page || busy) return;
+    setNote('back');
+    try {
+      await pageBackToLive(h, page.id);
+      setNote('');
+    } catch (e) {
+      setNote(message(e));
+    }
   };
   async function readdress(home: boolean) {
     if (!page) return;
@@ -204,18 +250,16 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         import.meta.env.DEV ? await import('./PageAddress') : await import(/* @vite-ignore */ url);
       const ref = { id: page.id, name: page.name, slug: page.slug ?? null, siteId: page.siteId };
       if (!await (home ? m.makeHomePage(ref) : m.renamePage(ref))) return;
-      // A new title or address waits for the next publish; a new home page is live.
-      if (!home) mark(page.id);
       await h.pullPage?.();
     } catch (e) {
       setNote(message(e));
     }
   }
   // The second part has no room on a phone.
-  const [verb, rest] = !publisher && writer ? ['Check', ' and send'] : !publisher && approver ? ['Review', '']
-    : ['Publish', published ? ' changes' : ''];
+  const verb = !publisher && writer ? review.send : !publisher && approver ? review.look : words.button;
   const publishing = busy && note === 'publish';
   const unpublishing = busy && note === 'unpublish';
+  const designer = can('design');
   return (
     <>
       {!dashboard && <>
@@ -227,10 +271,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           {focus ? 'Exit focus' : 'Focus'}
         </button>
         <div class="editor-mode" role="group" aria-label="Editing mode">
-          {['Edit','Build'].map(label => (
-            <button key={label} aria-pressed={build === (label === 'Build')}
-              title={label === 'Edit' ? 'Edit text, links and images' : 'Design layouts, manage collections and use AI'}
-              onClick={() => { setSection('Canvas'); setFocus(false); switchMode(label === 'Build'); }}>{label}</button>
+          {(['edit', designer ? 'build' : 'ai'] as const).map(mode => (
+            <button key={mode} aria-pressed={build === (mode !== 'edit')} title={designWords.modes[mode].hint}
+              onClick={() => { setSection('Canvas'); setFocus(false); switchMode(mode); }}>{designWords.modes[mode].name}</button>
           ))}
         </div>
         <nav class="editor-switch" aria-label="Editor panels">
@@ -239,11 +282,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
               onClick={() => { setSection(label); setTools(false); }}>{label}</button>
           ))}
         </nav>
-        {page && <span class="edit-status" data-live={published && !canPublish ? "yes" : "no"}>{published ? canPublish ? 'Unpublished changes' : 'Published' : 'Draft'}</span>}
+        {page && <span class="edit-status">
+          <span class={'state ' + tone(standing)}>{stateLine(standing)}</span>
+          {besideIt(standing).map(label => <span class="state beside" key={label}>{label}</span>)}
+        </span>}
       </>}
-      {dashboard && <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>New page</button>}
+      {dashboard && <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setCreating(true)}>New page</button>}
       {!dashboard && page && !template && (
-        <button class="text-btn seo-trigger" disabled={busy} onClick={() => inspect(false)}>SEO</button>
+        <button class="text-btn seo-trigger" disabled={busy} onClick={() => void openGoogle()}>{words.google}</button>
       )}
       {!dashboard && page && <button type="button" class="comments-trigger" ref={commentsButton}
         aria-label="Comments" title="Comments" aria-expanded={comments?.id === page.id}
@@ -257,21 +303,28 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         initialThread={comments.thread} onClose={() => { setComments(undefined); if (commentsButton.current?.offsetParent) commentsButton.current.focus(); else toMenu(); }}
         onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
-        <panel.View page={page} review={panel.review} saved={() => { mark(page.id); void h.pullPage?.(); }}
-          close={() => show(undefined)} publish={(headers, also) => { show(undefined); publish('publish', headers, also); }} />
+        <panel.View
+          key={page.id} subject={pageSubject(page.id, page.name, template, page.siteId)} known={panel.known} start={panel.start}
+          mend={mending(page.root, () => setSection('Canvas'), template ? undefined : () => void openGoogle())}
+          backToLive={async () => { await backToLive(); show(undefined); }}
+          close={() => show(undefined)}
+        />
       )}
-      {canPublish && (
+      {google && page?.id === google.id && (
+        <google.View id={page.id} writer={writer} saved={() => void h.pullPage?.()} close={() => setGoogle(undefined)} />
+      )}
+      {page && (open || publisher) && (
         <button
           type="button"
           class="publish"
-          disabled={!(writer || approver) || busy}
-          aria-pressed={published}
+          disabled={!open || !(writer || approver)}
           aria-busy={publishing}
+          aria-disabled={busy || undefined}
           data-err={err ? '1' : undefined}
-          title={err || verb + rest}
-          onClick={() => inspect(true)}
+          title={err || undefined}
+          onClick={() => void go()}
         >
-          {publishing ? 'Publishing…' : <>{verb}<span class="wide">{rest}</span></>}
+          {publishing ? words.publishing : open ? verb : words.done}
         </button>
       )}
       {err && (
@@ -300,22 +353,25 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
                 <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d={d.d} /></svg>
               </button>)}
             </div>
-            <button disabled={!writer} onClick={() => setOpen(true)}>New page</button>
-            {page && !template && <button class="seo-menu" onClick={()=>inspect(false)}>Page SEO</button>}
+            <button disabled={!writer} onClick={() => setCreating(true)}>New page</button>
+            {page && open && publisher && <button type="button" onClick={() => void look('day')}>{words.later}</button>}
+            {page && standing.public && open && <button type="button" onClick={() => void look('changes')}>{words.others.own}</button>}
+            {page && standing.public && open && writer && <button type="button" disabled={busy} onClick={() => void backToLive()}>{past.back}</button>}
+            {page && !template && <button class="seo-menu" onClick={() => void openGoogle()}>{words.google}</button>}
             {page && writer && <button type="button" onClick={() => void readdress(false)}>{template ? 'Rename' : 'Rename or change address'}</button>}
             {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>Make home page</button>}
             {page && <button type="button" onClick={() => toggleComments()}>Comments</button>}
             <MediaButton />
             <VersionsButton />
           </>}
-          {published && live && !template && <live.ViewLive key={page.id + page.publishedAt} id={page.id} />}
-          {published && (
+          {standing.public && live && !template && <live.ViewLive key={page!.id + standing.pending} id={page!.id} />}
+          {standing.public && (
             <button
               type="button"
               class="text-btn"
               disabled={!live || busy}
               aria-busy={unpublishing}
-              onClick={() => live!.leave(page!.id, 'unpublish', page!.siteId).then(go => go && publish('unpublish'), e => setNote(message(e)))}
+              onClick={() => live!.leave(page!.id, 'unpublish', page!.siteId).then(go => go && void unpublish(), e => setNote(message(e)))}
             >
               {unpublishing ? 'Unpublishing…' : 'Unpublish'}
             </button>
@@ -328,28 +384,29 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           </button>
         </div>
       </div>
-      {live && <live.Live result={result} close={() => setResult(undefined)} />}
+      {live && <live.Live />}
       {Account && <Account close={() => setAccount(null)} />}
-      {open && <NewPageDialog dashboard={dashboard} onClose={() => setOpen(false)} />}
+      {creating && <NewPageDialog dashboard={dashboard} onClose={() => setCreating(false)} />}
     </>
   );
 }
 
-/** Top-bar publish or unpublish. Flushes saves first and records the result on the store. */
-export function publishCurrent(action: PublishAction, headers?: Record<string, string>, also?: string[]): Promise<Outcome> {
+/** Publish or unpublish the open page. Flushes saves first and records the result on the store. */
+export function publishCurrent(action: PublishAction, { also, menu }: With, headers?: Record<string, string>): Promise<Done> {
   const h = host();
   const page = h.store.getState().page;
   return runPublish({
     allowed: can('publish'),
     headers,
     also,
+    menu,
     action,
-    page: page ? { id: page.id, publishedAt: page.publishedAt } : null,
+    page: page ? { id: page.id } : null,
     flush: () => h.flushPersist(),
     sticky: () => h.saveError(),
     cookie: document.cookie,
     post: fetch,
-    setPublished: (id, at) => h.store.setPublished(id, at),
+    setStanding: (id, standing) => h.store.setStanding(id, standing),
     revision: () => h.pageRevision?.(),
     pull: async () => {
       const before = h.store.getState().page?.root;
@@ -357,6 +414,50 @@ export function publishCurrent(action: PublishAction, headers?: Record<string, s
       return h.store.getState().page?.root === before;
     },
   });
+}
+
+/** The open page, for everything that publishes. */
+function pageSubject(id: string, name: string, template: boolean, siteId?: string): Subject {
+  const h = host();
+  return {
+    kind: 'page', id, name, siteId,
+    one: template ? things.design : things.page,
+    lays: template ? things.posts : undefined,
+    async flush() {
+      await h.flushPersist();
+      const stuck = h.saveError();
+      if (stuck) throw new Error(stuck);
+    },
+    async refresh() {
+      if (h.store.getState().page?.id === id) await h.pullPage?.();
+    },
+    publish: (what, headers) => publishCurrent('publish', what, headers),
+  };
+}
+
+/** Finds the place of a finding on the open page. */
+function mending(root: Node, reveal: () => void, google?: () => void): Mending {
+  const h = host();
+  const place = ({ nodes }: Finding) => nodes?.map((id) => findNode(root, id)).find((node) => !!node);
+  return {
+    has: (finding) => !!place(finding),
+    reveal(finding) {
+      reveal();
+      h.store.select(place(finding)!.id);
+    },
+    picture(finding) {
+      const node = finding.code === 'alt' ? place(finding) : undefined;
+      if (node?.kind !== 'image' || node.binding || !node.props.src) return;
+      return {
+        src: node.props.src,
+        save(alt) {
+          h.store.apply([{ op: 'set', id: node.id, prop: 'alt', value: alt }]);
+          return h.flushPersist();
+        },
+      };
+    },
+    google,
+  };
 }
 
 export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: { initialLayout?: string; onClose: () => void; dashboard?: boolean }) {

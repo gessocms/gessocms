@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
@@ -11,6 +12,7 @@ import {
   type Detail,
   type PageSettings,
 } from '../versions/describe';
+import { history as words } from '../words/history';
 import './changes.css';
 
 type Side = PageSettings & { root: Node };
@@ -46,13 +48,13 @@ function Row({ detail }: { detail: Detail }) {
     <div class="change-row">
       <h5>{detail.what}</h5>
       <div>
-        <small>Live now</small>
+        <small>{words.now}</small>
         <p>
           <Value detail={detail} side="before" />
         </p>
       </div>
       <div>
-        <small>In this draft</small>
+        <small>{words.draft}</small>
         <p>
           <Value detail={detail} side="after" />
         </p>
@@ -62,7 +64,12 @@ function Row({ detail }: { detail: Detail }) {
 }
 
 /** What this draft would change on the page that visitors see now. */
-export function Changes({ id, revision, open }: { id: string; revision: string; open: boolean }) {
+export function Changes({ id, revision, children }: {
+  id: string;
+  revision: string;
+  /** What to do about them. */
+  children?: ComponentChildren;
+}) {
   const [both, setBoth] = useState<Comparison>();
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
@@ -75,7 +82,7 @@ export function Changes({ id, revision, open }: { id: string; revision: string; 
       (found) => {
         if (controller.signal.aborted) return;
         // What is approved below has to be what is shown here.
-        if (found.revision !== revision) setError('The page changed. Close this and check the draft again.');
+        if (found.revision !== revision) setError(words.moved);
         else setBoth(found);
       },
       (cause) => {
@@ -88,26 +95,24 @@ export function Changes({ id, revision, open }: { id: string; revision: string; 
   if (error) {
     return (
       <p role="alert">
-        {error} <Button onClick={() => retry(attempt + 1)}>Retry</Button>
+        {error} <Button onClick={() => retry(attempt + 1)}>{words.again}</Button>
       </p>
     );
   }
-  if (!both) return <p role="status">Comparing with the live page…</p>;
+  if (!both) return <p role="status">{words.loading}</p>;
   const { live, draft } = both;
-  if (!live) return <p>This page is not live yet, so everything on it is new.</p>;
+  if (!live) return <p>{words.notLive}</p>;
   const settings = describeSettings(live, draft);
   const blocks = describeBlocks(live.root, draft.root);
   const count = settings.length + blocks.length;
-  if (!count) return <p>This draft is the same as the live page.</p>;
+  if (!count) return <p>{words.same}</p>;
   return (
-    <details class="page-changes" open={open}>
-      <summary>
-        {count} {count === 1 ? 'change' : 'changes'} to the live page
-      </summary>
+    <div class="page-changes">
+      <h3>{words.since(count)}</h3>
       <ol>
         {settings.length > 0 && (
           <li>
-            <h4>Page settings</h4>
+            <h4>{words.settings}</h4>
             {settings.map((detail) => (
               <Row key={detail.what} detail={detail} />
             ))}
@@ -127,21 +132,24 @@ export function Changes({ id, revision, open }: { id: string; revision: string; 
       {!all && blocks.length > FIRST && (
         <Button onClick={() => showAll(true)}>Show {blocks.length - FIRST} more</Button>
       )}
-      <Button aria-expanded={pages} onClick={() => showPages(!pages)}>
-        {pages ? 'Hide both pages' : 'Show both pages'}
-      </Button>
+      <div class="panel-actions">
+        <Button variant="ghost" aria-expanded={pages} onClick={() => showPages(!pages)}>
+          {pages ? words.hideBoth : words.showBoth}
+        </Button>
+        {children}
+      </div>
       {pages && (
         <div class="version-previews">
           <figure>
-            <figcaption>Live now</figcaption>
+            <figcaption>{words.now}</figcaption>
             <PagePreview pageId={id} root={live.root} title="Live page preview" />
           </figure>
           <figure>
-            <figcaption>This draft</figcaption>
+            <figcaption>{words.draft}</figcaption>
             <PagePreview pageId={id} root={draft.root} title="Draft preview" />
           </figure>
         </div>
       )}
-    </details>
+    </div>
   );
 }

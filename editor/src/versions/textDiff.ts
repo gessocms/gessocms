@@ -12,8 +12,10 @@ const words = (text: string) => text.match(/\s+|[^\s]+/g) ?? [];
  * What became of a text, word by word, in reading order. What both have at the
  * start and the end is set aside first, so an edit in a long article is cheap.
  */
-export function textDiff(before: string, after: string): Part[] {
-  const [a, b] = [words(before), words(after)];
+export const textDiff = (before: string, after: string): Part[] => tokenDiff(words(before), words(after));
+
+/** The same for texts that were cut into pieces already. */
+export function tokenDiff(a: string[], b: string[]): Part[] {
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head++;
   let tail = 0;

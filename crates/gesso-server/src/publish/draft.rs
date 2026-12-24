@@ -400,8 +400,13 @@ pub(super) async fn checks(
     let clear = |f: &Finding| f.level == Level::Note || (f.level == Level::Warn && f.known);
     let at_once = waiting.plain && findings.iter().all(clear);
     let (live, _) = super::address_of(&state, &facts).await?;
+    let path = path.as_deref().map(address::url_path);
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let site = super::address_of_site(&state, &mut conn, &facts.site).await?;
+    drop(conn);
     Ok(Json(json!({
-        "path": path.as_deref().map(address::url_path),
+        "url": path.as_ref().and_then(|path| Some(site? + path)),
+        "path": path,
         "live": live,
         "findings": findings,
         "drafts": with.0,
@@ -1076,11 +1081,11 @@ fn quality(subject: &render::Subject<'_>, has_page: bool, out: &mut Vec<Finding>
     let bare: Vec<_> = bare.collect();
     if !bare.is_empty() {
         let message = format!(
-            "Review missing alt text in {}. Decorative images may stay blank.",
+            "Pictures in {} have no description. People who cannot see them miss what they show. Pictures that only decorate need none.",
             quoted(bare.iter().map(|f| f.name.as_str()))
         );
         let keys = bare.iter().map(|f| f.key.clone()).collect();
-        out.push(Finding::new(Level::Warn, "alt", "Images", message).fields(keys));
+        out.push(Finding::new(Level::Warn, "alt", "Describe the picture", message).fields(keys));
     }
 
     if !has_page {
@@ -1089,29 +1094,29 @@ fn quality(subject: &render::Subject<'_>, has_page: bool, out: &mut Vec<Finding>
     let seo = subject.seo(&Zone::default());
     let blank = |text: &Option<String>| text.as_deref().is_none_or(|t| t.trim().is_empty());
     if seo.noindex {
-        let message = "This item asks search engines to exclude it.";
+        let message = "This page asks Google not to show it.";
         out.push(Finding::new(
             Level::Note,
             "noindex",
-            "Search visibility",
+            "Google and sharing",
             message,
         ));
     }
     if blank(&seo.description) {
-        let message = "Add a search summary, or name a field for it in the collection settings.";
+        let message = "Write a short description. Google shows it below the name.";
         out.push(Finding::new(
             Level::Note,
             "description",
-            "Meta description",
+            "Google and sharing",
             message,
         ));
     }
     if blank(&seo.social_image) && seo.image.is_none() {
-        let message = "Links to this item in chats and social media have no picture.";
+        let message = "Links to this page in chats and social media have no picture.";
         out.push(Finding::new(
             Level::Note,
             "social_image",
-            "Social picture",
+            "Google and sharing",
             message,
         ));
     }

@@ -21,7 +21,7 @@
 .item-back:hover { color: var(--ink); }
 
 .stack { display: grid; gap: var(--space-4); }
-.stack > label:not(.check), .pair > label, .history-save > label { display: grid; gap: 6px; min-width: 0; color: var(--ink); font-size: var(--text-ui); font-weight: var(--medium); }
+.stack > label:not(.check), .pair > label { display: grid; gap: 6px; min-width: 0; color: var(--ink); font-size: var(--text-ui); font-weight: var(--medium); }
 .stack label > small { color: var(--muted); font-size: var(--text-caption); font-weight: var(--regular); }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--space-4) var(--space-3); align-items: start; }
 .collections .check { display: flex; align-items: flex-start; gap: var(--space-3); color: var(--ink); font-size: var(--text-ui); font-weight: var(--regular); line-height: 1.45; cursor: pointer; }

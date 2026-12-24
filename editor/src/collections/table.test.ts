@@ -1,19 +1,21 @@
 import { expect, it } from 'vitest';
-import { countOf, statusOf, TABS } from './table';
+import { NEW } from '../state/standing';
+import { countOf, statusOf, stateOf, TABS } from './table';
 
-it('calls what waits for its moment scheduled, whatever its draft is', () => {
-  const at = '2099-03-20T12:00:00.000Z';
-  for (const state of ['draft', 'changed'] as const) {
-    const [name, more] = statusOf({ state, review: 'approved', scheduled_for: at });
-    expect(name).toBe('Scheduled');
-    expect(more).toMatch(/^goes live .*2099/);
-  }
-  expect(statusOf({ state: 'draft', review: null, scheduled_for: null })).toEqual(['Draft']);
+it('says what visitors see, and the review beside it', () => {
+  expect(statusOf({ state: 'draft', standing: NEW })).toEqual(['Draft']);
+  expect(statusOf({ state: 'changed', standing: { ...NEW, public: true, pending: 'changes', review: 'in_review' } })).toEqual([
+    'Live. Changes not published', 'Waiting for review',
+  ]);
+  expect(statusOf({ state: 'draft', standing: { ...NEW, unreadBy: 'Claude' } })).toEqual(['Draft', 'Made by Claude, not read yet']);
+  expect(statusOf({ state: 'trashed', standing: NEW })).toEqual(['In the trash']);
 });
 
-it('has a list of what is scheduled, and counts it once', () => {
-  const counts = { draft: 3, published: 4, changed: 1, scheduled: 2, trashed: 5 };
+it('has a list of everything visitors see, and counts an item wherever it belongs', () => {
+  const counts = { total: 10, live: 6, draft: 3, published: 4, changed: 2, scheduled: 2, trashed: 5 };
   expect(TABS.map((tab) => [tab.name, countOf(counts, tab.state)])).toEqual([
-    ['All', 10], ['Drafts', 3], ['Scheduled', 2], ['Changed', 1], ['Published', 4], ['Trash', 5],
+    ['All', 10], ['Live', 6], ['Changes not published', 2], ['Scheduled', 2], ['Drafts', 3], ['Trash', 5],
   ]);
+  // Links and saved views from before.
+  expect(stateOf('published')).toBe('live');
 });

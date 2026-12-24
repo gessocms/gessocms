@@ -1,8 +1,10 @@
 /** What the list of items shows: its address, columns, filters and selection. */
+import { besideIt, stateLine } from '../publish/standing';
+import { states } from '../words/states';
 import { can } from '../state/role';
 import type { Counts, Filter, ListQuery, Op, View, ViewQuery } from './api';
 import {
-  dayText, isEmpty, momentText, NO_NAMES, REVIEWS, sinceText, STATES, titleField, valueText,
+  dayText, isEmpty, momentText, NO_NAMES, sinceText, titleField, valueText,
   type Collection, type Field, type FieldType, type Names, type Row, type Value,
 } from './model';
 import type { Choice } from './model';
@@ -28,7 +30,7 @@ export const MAX_FILTERS = 5;
 export function queryOf(search: string): ListQuery {
   const params = new URLSearchParams(search);
   const text = (key: string) => params.get(key) ?? '';
-  return { q: text('q'), state: text('state'), sort: text('sort'), filter: filtersOf(params.get('filter')) };
+  return { q: text('q'), state: stateOf(text('state')), sort: text('sort'), filter: filtersOf(params.get('filter')) };
 }
 
 export const isNarrowed = (query: ListQuery) => !!(query.q || query.filter.length);
@@ -44,7 +46,7 @@ export function viewQuery(query: ListQuery, columns: string[]): ViewQuery {
 }
 export const fromView = ({ query }: View): ListQuery => ({
   q: query.q ?? '',
-  state: query.state ?? '',
+  state: stateOf(query.state ?? ''),
   sort: query.sort ?? '',
   filter: query.filter ?? [],
 });
@@ -204,24 +206,15 @@ export function cellText(column: Column, row: Row, names: Names = NO_NAMES, now 
   }
 }
 
-/** The state of an item, and what it waits for. */
-export function statusOf(row: Pick<Row, 'state' | 'review' | 'scheduled_for'>): string[] {
-  const out = [row.scheduled_for ? 'Scheduled' : STATES[row.state]];
-  if (row.scheduled_for) out.push(`goes live ${momentText(row.scheduled_for)}`);
-  else if (row.review && row.state !== 'published') out.push(REVIEWS[row.review].toLowerCase());
-  return out;
-}
+/** The state of an item, and what is said beside it. */
+export const statusOf = ({ state, standing }: Pick<Row, 'state' | 'standing'>): string[] =>
+  state === 'trashed' ? [states.trashed] : [stateLine(standing), ...besideIt(standing)];
 
-export const TABS: { state: string; name: string }[] = [
-  { state: '', name: 'All' },
-  { state: 'draft', name: 'Drafts' },
-  { state: 'scheduled', name: 'Scheduled' },
-  { state: 'changed', name: 'Changed' },
-  { state: 'published', name: 'Published' },
-  { state: 'trashed', name: 'Trash' },
-];
+export const TABS = (['', 'live', 'changed', 'scheduled', 'draft', 'trashed'] as const).map((state) => ({ state: state as string, name: states.filters[state] }));
+/** Links from before said `published` for what is live. */
+export const stateOf = (text: string): string => (text === 'published' ? 'live' : text);
 export const countOf = (counts: Counts | undefined, state: string): number | undefined =>
-  counts && (state ? counts[state as keyof Counts] : counts.draft + counts.published + counts.changed + counts.scheduled);
+  counts && counts[(state || 'total') as keyof Counts];
 
 /** Rows that are chosen: some of them, or all that match except some. */
 export interface Selection {

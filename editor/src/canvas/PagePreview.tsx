@@ -14,10 +14,12 @@ type Props = {
   part?: boolean;
   /** The item that an item template is shown with. */
   item?: string;
+  /** Blocks to point out, in a tree whose words carry the marks of versions/dye.ts. */
+  marks?: string[];
 };
 
 /** A read-only page or item template, drawn as it would publish. */
-export function PagePreview({ pageId, root, title, inert, part, item }: Props) {
+export function PagePreview({ pageId, root, title, inert, part, item, marks }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const frame = ref.current!;
@@ -29,7 +31,7 @@ export function PagePreview({ pageId, root, title, inert, part, item }: Props) {
       const [around, values] = await Promise.all([site, bound]);
       if (abort.signal.aborted) return;
       frame.contentWindow?.postMessage({ type: 'gesso:site', site: part ? onlyPart(around) : around }, '*');
-      frame.contentWindow?.postMessage({ type: 'gesso:tree', tree: root, bound: values, preview: true }, '*');
+      frame.contentWindow?.postMessage({ type: 'gesso:tree', tree: root, bound: values, preview: true, marks, dyed: !!marks }, '*');
     };
     addEventListener('message', onMessage);
     openFrame(frame);

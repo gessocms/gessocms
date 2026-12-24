@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import type { Seen } from '../api/queue';
 import type { GessoHost } from '../state';
+import { NEW } from '../state/standing';
 import { restoreInto } from './VersionsDialog';
 
 const load = vi.fn();
@@ -16,7 +17,7 @@ describe('restoreInto', () => {
 
   it('restores after waiting edits and shows the page with its publish state', async () => {
     vi.stubGlobal('document', { cookie: '' });
-    const page = { ...fixturePage, siteId: 'site', slug: 'home', publishedAt: 5, hasUnpublishedEdits: true, revision: 8 };
+    const page = { ...fixturePage, siteId: 'site', slug: 'home', standing: { ...NEW, public: true }, revision: 8 };
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json(page));
     vi.stubGlobal('fetch', fetchMock);
     await restoreInto(host((work) => work({ base: 7, client: 'tab', batch: 'b' } satisfies Seen)), 'site', 'page_home', 'v1');

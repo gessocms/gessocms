@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 type Dialog = typeof import('./VersionsDialog');
 
 /**
- * The only versions code in the initial bundle: a button that loads the dialog
+ * The only code of the history in the initial bundle: a button that loads the dialog
  * (assets/versions.js) by URL the first time it is clicked.
  */
 export function VersionsButton() {
@@ -16,8 +16,8 @@ export function VersionsButton() {
     );
   return (
     <>
-      <button type="button" class="icon-btn" title="Versions" onClick={show}>
-        Versions
+      <button type="button" class="icon-btn" title="History" onClick={show}>
+        History
       </button>
       {Open && <Open onClose={() => setOpen(null)} />}
     </>

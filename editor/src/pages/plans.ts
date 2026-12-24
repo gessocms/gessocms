@@ -1,4 +1,5 @@
 import { request } from '../api/request';
+import { toLocal } from '../collections/zones';
 
 /** When a page or an item goes live by itself, or why it did not. */
 export interface Plan {
@@ -20,14 +21,8 @@ export async function keepTime(kind: 'page' | 'item', id: string, plan: Plan): P
   return { ...kept, reason: null };
 }
 
-/** A moment as an input for local time takes it. */
-export function localInput(at: string): string {
-  const time = new Date(at);
-  time.setMinutes(time.getMinutes() - time.getTimezoneOffset());
-  return Number.isNaN(time.getTime()) ? '' : time.toISOString().slice(0, 16);
-}
-
-/** Tomorrow morning, a time to begin with. */
-export function tomorrow(now = new Date()): string {
-  return localInput(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9).toISOString());
+/** Tomorrow at nine on the clocks of a zone, a time to begin with. */
+export function tomorrowIn(zone: string, now = Date.now()): string {
+  const [year, month, day] = toLocal(new Date(now).toISOString(), zone).slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day! + 1, 9)).toISOString().slice(0, 16);
 }

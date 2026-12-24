@@ -99,6 +99,8 @@ export interface Env {
   behind(): void;
   /** What the server answered when it saved a batch. */
   saved?(reply: Record<string, unknown>): void;
+  /** What a call answered that ran between two batches. */
+  kept?(reply: Record<string, unknown>): void;
 }
 
 /** How one kind of document is saved. `O` is an edit, `D` the document. */
@@ -306,7 +308,10 @@ export class Queue<O, D, T extends Target = Target> {
     try {
       const { user } = this.target;
       const reply = await work({ base: this.base, client: this.client, batch: newId(), user });
-      if (isRecord(reply)) this.saved(reply);
+      if (isRecord(reply)) {
+        this.saved(reply);
+        this.env.kept?.(reply);
+      }
       return reply;
     } finally {
       this.busy = false;

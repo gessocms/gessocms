@@ -16,16 +16,16 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('tells a publish that reached visitors from one that did not', async () => {
   const live = { publishedAt: 5, staticExport: 'ok', error: null, path: '/a/', url: 'https://x.test/a/' };
-  expect(await postPublish('p', '', async () => json(live))).toEqual({
-    at: 5, state: 'ok', error: null, path: '/a/', url: 'https://x.test/a/',
+  expect(await postPublish('p', '', async () => json(live))).toMatchObject({
+    staticExport: 'ok', error: null, path: '/a/', url: 'https://x.test/a/',
   });
   const full = { publishedAt: 5, staticExport: 'failed', error: 'The disk of the server is full.', path: '/a/', url: null };
   expect(await postPublish('p', '', async () => json(full))).toMatchObject({
-    state: 'failed', error: 'The disk of the server is full.',
+    staticExport: 'failed', error: 'The disk of the server is full.',
   });
   const offline = { publishedAt: null, staticExport: 'building', error: null };
-  expect(await postUnpublish('p', '', async () => json(offline))).toEqual({
-    state: 'building', error: null, path: null, url: null,
+  expect(await postUnpublish('p', '', async () => json(offline))).toMatchObject({
+    staticExport: 'building', error: null, path: null, url: null,
   });
 });
 

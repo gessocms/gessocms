@@ -101,7 +101,7 @@ function PageOverrides({ siteId, theme, saved, onUse }: {
       {done > 0 && (
         <p class="ap-note">
           {count(done)} now {done === 1 ? 'follows' : 'follow'} the theme. Publish {done === 1 ? 'it' : 'them'} to update
-          your site. To go back, open the page and choose Versions.
+          your site. To go back, open the page and choose History.
         </p>
       )}
       {lost.length > 0 && (

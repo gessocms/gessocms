@@ -1,6 +1,7 @@
 /** What the server says about a draft before it goes live. */
 import { request } from '../api/request';
-import { stored, store } from './remember';
+import { stored, store } from '../collections/remember';
+import type { Standing } from '../state/types';
 
 export interface Finding {
   code: string;
@@ -9,6 +10,12 @@ export interface Finding {
   message: string;
   /** Keys of the fields it is about. */
   fields?: string[];
+  /** Ids of the blocks it is about. */
+  nodes?: string[];
+  /** Addresses it is about. */
+  links?: string[];
+  /** Visitors see the same now, at the same place. */
+  known?: boolean;
   /** Ids of drafts. It is settled once one of them goes out too. */
   drafts?: string[];
 }
@@ -30,20 +37,45 @@ export interface NamedDraft {
   sample?: boolean;
   /** The menu, the header or the footer leads there. */
   in_menu?: boolean;
+  /** The agent that wrote it, while nobody has read it. It is never chosen beforehand. */
+  unreadBy?: string;
   /** When it goes live by itself. */
   scheduled_for?: string;
   /** What to look at in it, the worst first. */
   findings: Finding[];
 }
 
-export interface Checks {
-  path: string | null;
-  findings: Finding[];
-  drafts: NamedDraft[];
+/** Changes by somebody else that go online with this draft. */
+export interface Others {
+  /** Absent for an account that is gone. */
+  name: string | null;
+  /** An agent wrote them, and nobody has kept them. */
+  agent: boolean;
+  edits: number;
+  at: number;
 }
 
-export const checkItem = (id: string, signal?: AbortSignal) =>
-  request<Checks>(`/items/${encodeURIComponent(id)}/checks`, { signal });
+export interface Checks {
+  /** Where the draft will be. */
+  path: string | null;
+  /** The same with the public address of the site, once it has one. */
+  url: string | null;
+  /** Where visitors find it now. */
+  live: string | null;
+  findings: Finding[];
+  drafts: NamedDraft[];
+  standing: Standing;
+  waiting: Others[];
+  /** Somebody else has to approve it first. */
+  review: boolean;
+  /** Whether the menu leads there. `null`: it cannot be put there with this. */
+  menu: boolean | null;
+  /** Public, nothing new to look at, and only what this person wrote or kept. */
+  atOnce: boolean;
+}
+
+export const checksOf = (kind: 'page' | 'item', id: string, signal?: AbortSignal) =>
+  request<Checks>(`/${kind}s/${encodeURIComponent(id)}/checks`, { signal });
 
 /** Drafts that somebody left out before. They stay on the list, but nobody is asked about them again. */
 const LEFT = 'gesso.left-out';
@@ -62,7 +94,7 @@ export const asks = (drafts: NamedDraft[] = [], left = leftOut()): boolean => dr
 
 /** What goes out too unless somebody says otherwise. */
 export const chosenAtFirst = (drafts: NamedDraft[] = [], left = leftOut()): Set<string> =>
-  new Set(drafts.filter((draft) => draft.ready && isNew(draft, left)).map((draft) => draft.id));
+  new Set(drafts.filter((draft) => draft.ready && !draft.unreadBy && isNew(draft, left)).map((draft) => draft.id));
 
 /** What is still to look at in a draft when these go out. */
 export const openIn = ({ id, findings, ready }: NamedDraft, going: ReadonlySet<string>): Finding[] =>
@@ -78,6 +110,17 @@ export function worstOf(drafts: NamedDraft[], chosen: ReadonlySet<string>): 'sto
 /** Said by the list of drafts, in better words. */
 export const LISTED = ['reference_draft', 'template_draft', 'link_draft', 'list_drafts'];
 
-/** Whether anybody has to look before this goes out. What is only good to know can wait. */
-export const needsALook = ({ findings, drafts }: Checks) =>
-  asks(drafts) || findings.some((f) => f.level === 'stop' || (f.level === 'warn' && !(LISTED.includes(f.code) && drafts.some((draft) => draft.suggested))));
+/** Whether the button publishes without a question. */
+export const goesAtOnce = ({ atOnce, drafts }: Checks) => atOnce && !asks(drafts);
+
+/** What the panel shows. What visitors see already is not asked about again. */
+export function sorted({ findings, drafts }: Pick<Checks, 'findings' | 'drafts'>) {
+  const said = drafts.length ? LISTED : [];
+  const open = findings.filter((f) => !f.known && !said.includes(f.code));
+  return {
+    stop: open.filter((f) => f.level === 'stop'),
+    look: open.filter((f) => f.level === 'warn'),
+    notes: open.filter((f) => f.level === 'note'),
+    older: findings.filter((f) => f.known && f.level === 'warn'),
+  };
+}

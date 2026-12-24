@@ -1,0 +1,55 @@
+import type { LiveState } from '../pages/api';
+import type { Finding } from './checks';
+import type { Standing } from '../state/types';
+
+/** What the server says after something went online, came back or left. */
+export interface Done {
+  /** `ok` when visitors see it; `building` while the server is still at it. */
+  staticExport: LiveState;
+  error: string | null;
+  path: string | null;
+  url: string | null;
+  standing?: Standing;
+  /** The version that is online now. */
+  version?: string | null;
+  /** There is an older version that can take its place. */
+  canPutBack?: boolean;
+  /** When the host fetches it. Absent without one. */
+  hostGetsItAt?: number | null;
+}
+
+export interface With {
+  /** Drafts that go out in the same step. */
+  also?: string[];
+  /** Put the page at the end of the menu. */
+  menu?: boolean;
+}
+
+/** What is about to be published, for everything that both pages and items need. */
+export interface Subject {
+  kind: 'page' | 'item';
+  id: string;
+  /** What sentences call it, such as `page` or `recipe`. */
+  one: string;
+  name: string;
+  /** What it lays out, when it is a design and no page of its own. */
+  lays?: string;
+  siteId?: string;
+  /** Wait until the server has every edit. */
+  flush(): Promise<void>;
+  /** Take over what the server has now. */
+  refresh(): Promise<void>;
+  publish(what: With, headers?: Record<string, string>): Promise<Done>;
+}
+
+/** Ways to mend a finding without leaving. */
+export interface Mending {
+  /** Show the place. `false`: there is none on this screen. */
+  reveal(finding: Finding): void;
+  /** Whether this screen has the place. */
+  has(finding: Finding): boolean;
+  /** The picture that has no description, and a way to give it one. */
+  picture?(finding: Finding): { src: string; save(text: string): Promise<void> } | undefined;
+  /** Open the name, the short description and sharing. */
+  google?(): void;
+}

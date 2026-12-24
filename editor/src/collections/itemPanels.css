@@ -1,13 +1,3 @@
-.collections .item-review { width: min(720px, calc(100% - 32px)); }
-.collections .item-history { width: min(900px, calc(100% - 32px)); }
-.item-problems { margin-bottom: var(--space-4); padding: 12px 14px; border: 1px solid #ecd3a4; border-radius: var(--radius-control); background: #fff9ee; }
-.item-problems h3 { margin: 0 0 6px; font-size: var(--text-body); }
-.item-problems ul { margin: 0; padding-left: 18px; }
-.item-findings h3 { margin: 0 0 6px; font-size: var(--text-body); }
-.item-findings a { color: inherit; }
-.item-findings ul { display: grid; gap: 6px; margin: 0 0 8px; padding-left: 18px; }
-.item-review summary { padding-block: 6px; font-weight: var(--medium); cursor: pointer; }
-.collections .item-review .g-dialog__body > * + * { margin-top: var(--space-4); }
 
 .differences { display: grid; gap: var(--space-3); margin: var(--space-3) 0; padding: 0; list-style: none; }
 .differences li { min-width: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); }
@@ -20,15 +10,6 @@
 .two-images figcaption { margin-bottom: 4px; color: var(--muted); font-size: var(--text-caption); }
 .two-images img { display: block; max-width: 100%; max-height: 180px; border-radius: 4px; }
 
-.history-save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--space-2); align-items: end; margin-bottom: var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); }
-.history-save > :nth-child(n + 3) { grid-column: 1 / -1; }
-.history-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
-.history-body > ul { max-height: 52vh; margin: 0; padding: 0; overflow: auto; list-style: none; }
-.history-body li button { display: block; width: 100%; padding: 9px 11px; border: 0; border-radius: var(--radius-sm); color: inherit; background: none; font: inherit; text-align: left; }
-.history-body li button:hover, .history-body li button[aria-pressed=true] { background: var(--wash); }
-.history-body li strong { display: block; font-size: var(--text-ui); overflow-wrap: anywhere; }
-.history-body li small { color: var(--muted); font-size: var(--text-caption); }
-.collections .history-body .confirm-actions { margin-top: var(--space-4); }
 .confirm-actions > span { margin-right: auto; }
 
 .collections .item-preview { width: min(1440px, 96vw); max-height: 94vh; }
@@ -44,26 +25,7 @@
 .referrers a { color: var(--ink); overflow-wrap: anywhere; }
 .referrers small { color: var(--muted); }
 @media (max-width: 700px) {
-  .history-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-  .history-body > ul { max-height: 30vh; border-bottom: 1px solid var(--line); }
   .two-images { grid-template-columns: 1fr; }
 }
-.item-review .editorial-review, .item-review .publish-time { margin: 0; padding-block: 12px; border-bottom: 0; }
-.collections .item-review .publish-time { margin-top: 0; }
-.item-review .review-more { margin: 0; padding-block: 12px; border-block: 1px solid var(--line); border-bottom: 0; }
-
-.item-review :is(.item-findings, .item-problems) .g-button { min-height: 0; padding: 0; vertical-align: baseline; text-decoration: underline; text-underline-offset: 3px; }
-.item-review :is(.item-findings, .item-problems) ul { display: grid; gap: 0; padding: 0; list-style: none; }
-.item-review :is(.item-findings, .item-problems) li { padding: 9px 0; border-top: 1px solid var(--line); color: var(--muted); }
-.item-review .item-problems li { border-color: #ecd3a4; color: inherit; }
-.item-review :is(.item-findings, .item-problems) li strong { display: block; color: var(--ink); font-size: var(--text-ui); }
-.see-finished a { color: inherit; }
-.item-review .schedule-form .publish-time { padding: 0; border: 0; }
-.item-review .schedule-form label { margin-top: 0; }
-.schedule-form .named-drafts label { display: flex; margin: 0; }
-.schedule-form .named-drafts input { width: 16px; }
-.item-review .schedule-form .publish-time > * + * { margin-top: var(--space-3); }
-.schedule-form p { color: var(--muted); }
-.schedule-form [role=alert] { color: #a43024; }
 .review-note { display: grid; gap: var(--space-2); }
 .review-note textarea.g-input { width: 100%; min-height: 96px; padding-block: 8px; resize: vertical; line-height: 1.5; }

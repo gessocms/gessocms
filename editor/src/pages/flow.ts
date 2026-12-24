@@ -1,4 +1,5 @@
-import type { Node, Page } from '../state/types';
+import { NEW } from '../state/standing';
+import type { Node, Page, Standing } from '../state/types';
 import { fieldProblem } from '../ui/fieldErrors';
 import {
   patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, StaleDraft, trashPage, type Outcome,
@@ -80,15 +81,6 @@ export function slugError(path: string): string | null {
   return null;
 }
 
-/** First publish, or republish only when the draft is ahead of the live snapshot. */
-export function showPublishButton(page: {
-  publishedAt?: number | null;
-  hasUnpublishedEdits?: boolean;
-} | null): boolean {
-  if (!page) return false;
-  return page.publishedAt == null || !!page.hasUnpublishedEdits;
-}
-
 export type PublishAction = 'publish' | 'unpublish';
 
 export interface PublishDeps {
@@ -98,13 +90,15 @@ export interface PublishDeps {
   headers?: Record<string, string>;
   /** Drafts that go out in the same step. */
   also?: string[];
+  /** Put the page at the end of the menu. */
+  menu?: boolean;
   action: PublishAction;
-  page: { id: string; publishedAt?: number | null } | null;
+  page: { id: string } | null;
   flush: () => Promise<void>;
   sticky: () => string | null;
   cookie: string;
   post: typeof fetch;
-  setPublished: (id: string, at: number | null) => void;
+  setStanding: (id: string, standing: Standing) => void;
   /** Draft revision on screen. */
   revision?: () => number | undefined;
   /** Load what others changed. Resolves to whether the page on screen stayed the same. */
@@ -124,18 +118,18 @@ export async function runPublish(deps: PublishDeps): Promise<Outcome> {
   return publishAfterFlush(deps.flush, deps.sticky, async () => {
     if (deps.action === 'unpublish') {
       const offline = await postUnpublish(page.id, deps.cookie, deps.post, deps.headers);
-      deps.setPublished(page.id, null);
+      deps.setStanding(page.id, offline.standing ?? NEW);
       return offline;
     }
-    const publish = () => postPublish(page.id, deps.cookie, deps.post, deps.revision?.(), deps.headers, deps.also);
-    const { at, ...live } = await publish().catch(async (e: unknown) => {
+    const publish = () => postPublish(page.id, deps.cookie, deps.post, deps.revision?.(), deps.headers, deps.also, deps.menu);
+    const live = await publish().catch(async (e: unknown) => {
       if (!(e instanceof StaleDraft) || !deps.pull) throw e;
       const same = await deps.pull();
       // Nothing to look at again after changing, say, the SEO title in this tab.
       if (e.you && same) return publish();
       throw new Error(`${e.message} The latest version is on your canvas now. Check it, then publish again.`);
     });
-    deps.setPublished(page.id, at);
+    if (live.standing) deps.setStanding(page.id, live.standing);
     return live;
   });
 }

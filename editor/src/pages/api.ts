@@ -1,5 +1,7 @@
 import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';
+import type { Done } from '../publish/subject';
+import { NEW } from '../state/standing';
 import type { Node, Page } from '../state/types';
 
 async function failure(res: Response): Promise<Error> {
@@ -30,10 +32,11 @@ export class StaleDraft extends Error {
 
 /** `ok` when visitors see the change; `building` while the server is still at it. */
 export type LiveState = 'ok' | 'building' | 'failed' | 'no_site';
-export type Outcome = { state: LiveState; error: string | null; path: string | null; url: string | null };
+export type Outcome = Done;
 
 const outcome = (data: Record<string, unknown>): Outcome => ({
-  state: (data.staticExport as LiveState) ?? 'ok',
+  ...data,
+  staticExport: (data.staticExport as LiveState) ?? 'ok',
   error: (data.error as string) ?? null,
   path: (data.path as string) ?? null,
   url: (data.url as string) ?? null,
@@ -47,11 +50,14 @@ export async function postPublish(
   revision?: number,
   extra?: Record<string, string>,
   also?: string[],
-): Promise<Outcome & { at: number }> {
+  menu?: boolean,
+): Promise<Outcome> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
     headers: { ...headers(cookie), ...extra },
-    ...((revision !== undefined || also?.length) && { body: JSON.stringify({ revision, with: also?.length ? also : undefined }) }),
+    ...((revision !== undefined || also?.length || menu) && {
+      body: JSON.stringify({ revision, with: also?.length ? also : undefined, menu: menu || undefined }),
+    }),
   });
   if (res.status === 409) {
     const body: unknown = await res.clone().json().catch(() => null);
@@ -64,7 +70,7 @@ export async function postPublish(
   if (!(isRecord(data) && typeof data.publishedAt === 'number')) {
     throw new Error('Unexpected response from the server.');
   }
-  return { ...outcome(data), at: data.publishedAt };
+  return outcome(data);
 }
 
 export async function postUnpublish(
@@ -142,11 +148,14 @@ export async function postCreate(
   nodeOk: (v: unknown) => v is Node,
   starter?: string,
   layout?: string,
+  /** Whose clock a new site uses. */
+  timeZone?: string,
 ): Promise<Page> {
   const body: Record<string, string> = { title };
   if (slug !== undefined) body.slug = slug;
   if (layout) body.layout = layout;
   if (starter) body.starter = starter;
+  if (timeZone) body.timeZone = timeZone;
   if (siteId) body.site_id = siteId;
   const res = await post('/api/editor/pages', {
     method: 'POST',
@@ -163,7 +172,7 @@ export async function postCreate(
   if (data.siteId !== undefined && typeof data.siteId !== 'string') {
     throw new Error('Unexpected response from the server.');
   }
-  const page: Page = { id: data.id, name: data.name, root, publishedAt: null };
+  const page: Page = { id: data.id, name: data.name, root, standing: NEW };
   if (typeof data.siteId === 'string') page.siteId = data.siteId;
   if (typeof data.revision === 'number') page.revision = data.revision;
   return page;

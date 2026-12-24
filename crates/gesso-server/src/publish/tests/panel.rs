@@ -241,3 +241,15 @@ async fn a_new_page_goes_into_the_menu_with_the_same_step() {
     assert!(!shown.contains("/later/"), "{shown}");
     desk.app.same_as_a_full_build().await;
 }
+
+#[tokio::test]
+async fn the_panel_names_the_address_that_visitors_will_type() {
+    let desk = Desk::new().await;
+    let checks = desk.checks(&desk.ana).await;
+    assert_eq!(checks["path"], "/prices/");
+    assert_eq!(checks["url"], Value::Null, "the site has no address yet");
+    let site = json!({ "publicUrl": "https://coffee.test" });
+    desk.ana.patch("/sites/s", site).await.expect(200);
+    let checks = desk.checks(&desk.ana).await;
+    assert_eq!(checks["url"], "https://coffee.test/prices/");
+}

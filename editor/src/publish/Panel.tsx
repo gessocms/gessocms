@@ -1,0 +1,325 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { messageOf, request } from '../api/request';
+import { toLocal, toUtc } from '../collections/zones';
+import { Approval, isReady, type ApprovalState } from '../pages/Approval';
+import { isAhead, keepTime, tomorrowIn, type Plan } from '../pages/plans';
+import { can } from '../state/role';
+import { Button, Dialog, Input } from '../ui/controls';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { useUnsavedInside } from '../ui/unsaved';
+import { publish as words } from '../words/publish';
+import { AlsoDrafts } from './AlsoDrafts';
+import { checksOf, chosenAtFirst, rememberLeft, sorted, worstOf, type Checks, type Finding, type Others } from './checks';
+import { loadZone, plannedText, siteZone } from './siteZone';
+import { waits } from './standing';
+import type { Mending, Subject, With } from './subject';
+import { tell } from './went';
+import { When, type Time } from './When';
+import './panel.css';
+
+export interface PanelProps {
+  subject: Subject;
+  mend: Mending;
+  /** What the button found out already. */
+  known?: Checks;
+  /** Somebody came to choose a day, or to see what changed. */
+  start?: 'day' | 'changes';
+  /** What the draft would change for visitors. `revision` names the draft that is shown. */
+  changes: (about: { revision: string; close: () => void; busy: boolean }) => ComponentChildren;
+  /** A design has no place in the menu, and an item goes into lists. */
+  close: () => void;
+  /** It went online, is planned, or was sent. */
+  changed?: () => void;
+}
+
+interface Loaded {
+  checks: Checks;
+  approval: ApprovalState;
+  plan: Plan | null;
+}
+
+/** Everything there is to decide before something goes online, for pages and items alike. */
+export function PublishPanel({ subject, mend, known, start, changes, close, changed }: PanelProps) {
+  const { kind, id, one } = subject;
+  const path = `/${kind}s/${encodeURIComponent(id)}`;
+  const [found, setFound] = useState<Loaded>();
+  const [failed, fail] = useState('');
+  const [attempt, retry] = useState(0);
+  const [chosen, choose] = useState<ReadonlySet<string>>(() => chosenAtFirst(known?.drafts));
+  const decided = useRef(!!known);
+  const [menu, toMenu] = useState(false);
+  const [time, setTime] = useState<Time>({ day: start === 'day', local: '' });
+  const [seen, see] = useState(start === 'changes');
+  const [busy, wait] = useState<'' | 'go' | 'other'>('');
+  const errors = useFieldErrors({ publishAt: 'publish_at' });
+  const { mayClose } = useUnsavedInside();
+  const publisher = can('publish');
+
+  useEffect(() => {
+    let live = true;
+    fail('');
+    (async () => {
+      await subject.flush();
+      const [checks, approval, plan] = await Promise.all([
+        known && !attempt ? known : checksOf(kind, id),
+        request<ApprovalState>(path + '/approval'),
+        request<Plan | null>(path + '/schedule'),
+        loadZone(),
+      ]);
+      if (!live) return;
+      setFound({ checks, approval, plan });
+      if (!decided.current) choose(chosenAtFirst(checks.drafts));
+      decided.current = true;
+      const planned = plan?.status === 'pending' && isAhead(plan) ? toLocal(plan.publish_at, siteZone()) : '';
+      setTime((old) => ({ day: old.day || !!planned, local: old.local || planned || tomorrowIn(siteZone()) }));
+      if (approval.can_approve || approval.can_request_changes) see(true);
+    })().catch((cause: unknown) => live && fail(messageOf(cause)));
+    return () => {
+      live = false;
+    };
+  }, [attempt]);
+
+  const leave = () => void (!busy && mayClose() && close());
+  const again = () => retry((n) => n + 1);
+
+  /** Run something the buttons do, and say here what went wrong. */
+  async function run(what: 'go' | 'other', work: () => Promise<void>) {
+    if (busy) return;
+    wait(what);
+    errors.clear();
+    try {
+      await work();
+    } catch (cause) {
+      errors.fail(cause);
+      // Something else may stand in the way than what was found before.
+      if (what === 'go') again();
+    } finally {
+      wait('');
+    }
+  }
+  const taken = (): With => ({ also: [...chosen], menu: menu || undefined });
+  const publish = (headers?: Record<string, string>) => run('go', async () => {
+    const done = await subject.publish(taken(), headers);
+    rememberLeft(found!.checks.drafts, chosen);
+    close();
+    // A list that nothing leads to is found by nobody.
+    const list = kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && chosen.has(draft.id)) : undefined;
+    tell({ what: 'online', subject, done, list: list?.title });
+    changed?.();
+  });
+  const schedule = () => run('go', async () => {
+    const at = toUtc(time.local, siteZone());
+    if (!at || !(Date.parse(at) > Date.now())) throw fieldProblem('publish_at', words.when.past);
+    const { also = [], menu } = taken();
+    const planned = await request<Plan>(path + '/schedule', {
+      method: 'POST',
+      body: { publish_at: at, revision: found!.approval.revision, with: also, menu },
+    });
+    rememberLeft(found!.checks.drafts, chosen);
+    await subject.refresh();
+    close();
+    tell({ what: 'planned', subject, at: planned.publish_at });
+    changed?.();
+  });
+  const callOff = (all: boolean) => run('other', async () => {
+    await request(path + '/schedule' + (all ? '?with=true' : ''), { method: 'DELETE' });
+    await subject.refresh();
+    setTime((old) => ({ ...old, day: false }));
+    changed?.();
+    again();
+  });
+  const keep = (plan: Plan) => run('other', async () => {
+    await keepTime(kind, id, plan);
+    await subject.refresh();
+    changed?.();
+    again();
+  });
+
+  if (!found) {
+    return (
+      <Dialog class="publish-panel" title={publisher ? words.button : words.panel.look(one)} onDismiss={leave}>
+        {failed
+          ? <p role="alert">{failed} <Button onClick={again}>{words.panel.again}</Button></p>
+          : <p role="status">{words.panel.loading}</p>}
+      </Dialog>
+    );
+  }
+
+  const { checks, approval, plan } = found;
+  const { standing } = checks;
+  const open = waits(standing);
+  const ready = publisher && isReady(approval);
+  const parts = sorted(checks);
+  const stopped = parts.stop.length > 0 || worstOf(checks.drafts, chosen) === 'stop';
+  const offers = ready && open ? checks.drafts : [];
+  const planned = plan?.status === 'pending' ? plan : undefined;
+  const stopped_plan = plan?.status === 'stale' && isAhead(plan) ? plan : undefined;
+  const review = (can('edit') || can('approve')) && (
+    <Approval
+      id={id} kind={kind} one={one} value={approval} busy={!!busy}
+      wait={(on) => wait(on ? 'other' : '')}
+      update={(next) => {
+        setFound({ ...found, approval: next });
+        void subject.refresh();
+        changed?.();
+      }}
+      publish={publisher && open && !stopped ? (headers) => void publish(headers) : undefined}
+    />
+  );
+  const when = time.day && time.local ? plannedText(toUtc(time.local, siteZone())) : '';
+  const title = !publisher || !open ? words.panel.look(one) : standing.public ? words.panel.changes(one) : words.panel.first(one);
+
+  return (
+    <Dialog class="publish-panel" title={title} onDismiss={leave}>
+      <p class="panel-effect">{open ? effect(subject, checks, when) + (chosen.size && offers.length ? words.effect.also(chosen.size) : '') : words.effect.same}
+        {open && !publisher && ` ${words.effect.notYou}`}</p>
+      {checks.path && (
+        <p class="panel-see"><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">{words.panel.see}</a></p>
+      )}
+      <AlsoOnline others={checks.waiting} seen={seen} see={() => see(!seen)} own={standing.public && open} />
+      {seen && <section class="panel-changes">{changes({ revision: approval.revision, close, busy: !!busy })}</section>}
+      {!ready && review}
+      <Findings title={words.problems.stop} rows={parts.stop} mend={mend} leave={leave} mended={again} tone="stop" />
+      <Findings title={words.problems.look} rows={parts.look} mend={mend} leave={leave} mended={again} tone="look" />
+      <AlsoDrafts drafts={offers} chosen={chosen} choose={(next) => choose(next)} disabled={!!busy} />
+      {ready && open && checks.menu === false && (
+        <label class="panel-menu">
+          <input type="checkbox" checked={menu} disabled={!!busy} onChange={(e) => toMenu(e.currentTarget.checked)} />
+          <span>{words.menu.label}<small>{words.menu.hint}</small></span>
+        </label>
+      )}
+      {ready && open && (
+        <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} disabled={!!busy} errors={errors}>
+          {stopped_plan && <Button disabled={!!busy} onClick={() => void keep(stopped_plan)}>{words.when.keep}</Button>}
+          {planned && <div class="panel-off">
+            <Button disabled={!!busy} onClick={() => void callOff(false)}>{words.when.off}</Button>
+            {!!planned.with?.length && <Button disabled={!!busy} onClick={() => void callOff(true)}>{words.when.offAll(planned.with.length + 1)}</Button>}
+          </div>}
+        </When>
+      )}
+      {ready && review}
+      <Passed parts={parts} mend={mend} leave={leave} />
+      {errors.rest()}
+      <footer>
+        <Button disabled={!!busy} onClick={leave}>{ready && open ? words.panel.notYet : words.panel.close}</Button>
+        {ready && open && (time.day
+          ? <Button variant="primary" disabled={!!busy || stopped || !time.local} onClick={() => void schedule()}>{busy === 'go' ? words.scheduling : words.schedule}</Button>
+          : <Button variant="primary" disabled={!!busy || stopped} onClick={() => void publish()}>{busy === 'go' ? words.publishing : words.button}</Button>)}
+      </footer>
+    </Dialog>
+  );
+}
+
+/** What will happen, in one sentence. */
+export function effect({ lays }: Pick<Subject, 'lays'>, { path, url, standing }: Pick<Checks, 'path' | 'url' | 'standing'>, when = ''): string {
+  if (lays) return words.effect.design(lays);
+  const address = (url ?? path)?.replace(/^https?:\/\//, '');
+  if (!address) return standing.public ? words.effect.noAddressChange : words.effect.noAddress;
+  return `${(standing.public ? words.effect.change : words.effect.first)(address, when)}.`;
+}
+
+/** `Also goes online: 3 changes by Ana, 1 change by Claude that nobody has kept`, and the way to see it. */
+function AlsoOnline({ others, seen, see, own }: { others: Others[]; seen: boolean; see: () => void; own: boolean }) {
+  const { title, changes, unread, former, see: show, hide, own: mine, ownHide } = words.others;
+  if (!others.length) return own ? <p><Button variant="ghost" aria-expanded={seen} onClick={see}>{seen ? ownHide : mine}</Button></p> : null;
+  return (
+    <p class="panel-others">
+      <strong>{title}</strong>{' '}
+      {others.map(({ name, agent, edits }) => changes(edits, name ?? former) + (agent ? ` ${unread}` : '')).join(', ')}.{' '}
+      <Button variant="ghost" aria-expanded={seen} onClick={see}>{seen ? hide : show}</Button>
+    </p>
+  );
+}
+
+function Findings({ title, rows, tone, mend, leave, mended }: {
+  title: string;
+  rows: Finding[];
+  tone: 'stop' | 'look';
+  mend: Mending;
+  leave: () => void;
+  mended: () => void;
+}) {
+  if (!rows.length) return null;
+  return (
+    <section class={`panel-findings is-${tone}`}>
+      <h3>{title}</h3>
+      <ul>
+        {rows.map((f) => (
+          <li key={f.code + f.message}>
+            <strong>{f.title}</strong>
+            <span>{f.message}</span>
+            <Mend finding={f} mend={mend} leave={leave} mended={mended} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The button that solves it. */
+function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mending; leave: () => void; mended?: () => void }) {
+  const { problems } = words;
+  const picture = mended && mend.picture?.(finding);
+  if (picture) return <Describe {...picture} mended={mended} />;
+  if (finding.code === 'site_links') {
+    return can('publish') ? <a href="?tab=Navigation">{problems.menu}</a> : null;
+  }
+  const after = (work: () => void) => () => {
+    leave();
+    // The dialog gives the cursor back first.
+    requestAnimationFrame(work);
+  };
+  if (mend.google && ['title', 'description', 'noindex', 'social_image'].includes(finding.code)) {
+    return <Button variant="ghost" onClick={after(mend.google)}>{problems.google}</Button>;
+  }
+  return mend.has(finding) ? <Button variant="ghost" onClick={after(() => mend.reveal(finding))}>{problems.go}</Button> : null;
+}
+
+/** Says what a picture shows, right where it is missing. */
+function Describe({ src, save, mended }: { src: string; save: (text: string) => Promise<void>; mended: () => void }) {
+  const id = useId();
+  const [text, write] = useState('');
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  return (
+    <form class="panel-describe" onSubmit={(event) => {
+      event.preventDefault();
+      if (busy || !text.trim()) return;
+      wait(true);
+      fail('');
+      save(text.trim()).then(() => {
+        write('');
+        mended();
+      }, (cause) => fail(messageOf(cause))).finally(() => wait(false));
+    }}>
+      <img src={src} alt="" />
+      <label for={id}>{words.problems.describe}</label>
+      <Input id={id} value={text} maxLength={300} placeholder={words.problems.describeHint} disabled={busy} onInput={(e) => write(e.currentTarget.value)} />
+      <Button type="submit" disabled={busy || !text.trim()}>{busy ? words.problems.saving : words.problems.save}</Button>
+      {error && <p class="field-error" role="alert">{error}</p>}
+    </form>
+  );
+}
+
+/** One closed line about everything that asks for nothing. */
+function Passed({ parts, mend, leave }: { parts: ReturnType<typeof sorted>; mend: Mending; leave: () => void }) {
+  const { problems } = words;
+  const { older, notes, stop, look } = parts;
+  const line = [
+    stop.length || look.length ? problems.fine : problems.allFine,
+    older.length && problems.older(older.length),
+    notes.length && problems.notes(notes.length),
+  ].filter(Boolean).join(' · ');
+  return (
+    <details class="panel-passed">
+      <summary>{line}</summary>
+      {[...older, ...notes].length > 0 && (
+        <ul>{[...older, ...notes].map((f) => (
+          <li key={f.code + f.message}><span>{f.message}</span> <Mend finding={f} mend={mend} leave={leave} /></li>
+        ))}</ul>
+      )}
+      <p>{problems.listed}</p>
+    </details>
+  );
+}

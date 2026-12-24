@@ -2,14 +2,17 @@ import type { ComponentChildren } from 'preact';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PagePreview } from '../canvas/PagePreview';
-import type { Node } from '../state/types';
+import type { Node, Standing } from '../state/types';
+import { besideIt, stateLine, tone } from '../publish/standing';
+import { states } from '../words/states';
 import { activityLine } from './activity';
 import { SETTINGS_TABS } from './settingsTabs';
 import { follow, useSearch } from '../ui/route';
 import { readable, shortDay } from '../ui/time';
 
-const states = { draft: 'Draft', scheduled: 'Scheduled', published: 'Published', changed: 'Unpublished changes' };
-type Card = { id: string; name: string; slug: string; status: keyof typeof states; scheduledFor?: string | null; updatedAt: number; live: string | null };
+const { filters } = states;
+const FILTERS = ['live', 'changed', 'scheduled', 'draft'] as const;
+type Card = { id: string; name: string; slug: string; standing: Standing; updatedAt: number; live: string | null };
 type PageActions = typeof import('./PageAddress');
 type Batch = { pages: Card[]; more: boolean };
 type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
@@ -367,8 +370,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
           <input type="search" aria-label="Search pages" placeholder="Search pages" maxLength={120} value={query}
             onInput={e => { search(e.currentTarget.value); move(0); }} />
           <select aria-label="Publication status" value={status} onChange={e => { filter(e.currentTarget.value); move(0); }}>
-            <option value="">All statuses</option>
-            {Object.entries(states).map(([value,label]) => <option value={value} key={value}>{label}</option>)}
+            <option value="">{filters['']}</option>
+            {FILTERS.map(value => <option value={value} key={value}>{filters[value]}</option>)}
           </select>
           <div class="view-toggle">{['Grid','List'].map((label,i) =>
             <button key={label} aria-label={label} title={label} aria-pressed={compact === !!i} onClick={() => toggle(!!i)}>
@@ -383,8 +386,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
               <a href={href(p.id)}>
                 {!compact && <Thumbnail page={p} />}
                 <div class="card-meta">
-                  <span class={'state ' + (p.scheduledFor ? 'scheduled' : p.status)} title={p.scheduledFor ? 'Goes live ' + readable(Date.parse(p.scheduledFor)) : undefined}>
-                    {p.scheduledFor ? 'Scheduled ' + shortDay(p.scheduledFor) : states[p.status]}</span>
+                  <span class={'state ' + tone(p.standing)}>{stateLine(p.standing)}</span>
+                  {besideIt(p.standing).map(label => <span class="state beside" key={label}>{label}</span>)}
                   <strong>{p.name}</strong><small>/{p.slug}</small>
                 </div>
               </a>

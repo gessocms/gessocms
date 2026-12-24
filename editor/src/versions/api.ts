@@ -10,12 +10,6 @@ export interface VersionSummary {
   author: string | null;
 }
 
-export const MAX_VERSION_NAME_BYTES = 120;
-
-export function versionNameTooLong(name: string): boolean {
-  return new TextEncoder().encode(name).length > MAX_VERSION_NAME_BYTES;
-}
-
 type VersionRow = { id: string; name: string; created_at: number; author?: unknown };
 
 function isVersion(v: unknown): v is VersionRow {
@@ -47,16 +41,6 @@ export function versionsUrl(siteId: string, pageId: string): string {
   return `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/versions`;
 }
 
-export async function listVersions(siteId: string, pageId: string, get: typeof fetch = fetch): Promise<VersionSummary[]> {
-  const res = await get(versionsUrl(siteId, pageId));
-  if (!res.ok) throw await failure(res);
-  const data: unknown = await res.json();
-  if (!(isRecord(data) && Array.isArray(data.versions) && data.versions.every(isVersion))) {
-    throw new Error('Unexpected response from the server.');
-  }
-  return data.versions.map(toSummary);
-}
-
 export async function saveVersion(
   siteId: string,
   pageId: string,
@@ -73,20 +57,6 @@ export async function saveVersion(
   const data: unknown = await res.json();
   if (!isVersion(data)) throw new Error('Unexpected response from the server.');
   return toSummary(data);
-}
-
-export async function getVersionRoot(
-  siteId: string,
-  pageId: string,
-  versionId: string,
-  signal: AbortSignal,
-  get: typeof fetch = fetch,
-): Promise<unknown> {
-  const res = await get(`${versionsUrl(siteId, pageId)}/${encodeURIComponent(versionId)}`, { signal });
-  if (!res.ok) throw await failure(res);
-  const data: unknown = await res.json();
-  if (!isRecord(data) || !isRecord(data.root)) throw new Error('Unexpected response from the server.');
-  return data.root;
 }
 
 export interface RestoredPage {

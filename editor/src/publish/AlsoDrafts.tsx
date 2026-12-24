@@ -1,15 +1,16 @@
 import { useId } from 'preact/hooks';
-import { readable } from '../ui/time';
+import { plannedText } from './siteZone';
 import { Button } from '../ui/controls';
 import { openIn, type Finding, type NamedDraft } from './checks';
+import { publish } from '../words/publish';
 import './alsoDrafts.css';
 
 /** What it is, and where visitors find it. */
-function about({ kind, path, collection, sample, scheduled_for }: NamedDraft): string {
+function about({ kind, path, collection, sample, scheduled_for, unreadBy }: NamedDraft): string {
   const what = kind === 'template' ? 'Design of these pages'
     : kind === 'page' ? (path === '/' ? 'Front page' : `Page at ${path}`)
     : [collection, sample && 'sample text'].filter(Boolean).join(', ');
-  return scheduled_for ? `${what}, planned for ${readable(Date.parse(scheduled_for))}` : what;
+  return [what, scheduled_for && `planned for ${plannedText(scheduled_for)}`, unreadBy && publish.too.unread(unreadBy)].filter(Boolean).join(', ');
 }
 
 /** What to look at in one of them. What is only good to know takes one quiet line. */
@@ -40,7 +41,7 @@ export function AlsoDrafts({ drafts, chosen, choose, disabled, going }: {
   const all = new Set([...chosen, ...(going ?? [])]);
   return (
     <fieldset class="named-drafts" aria-describedby={note} disabled={disabled}>
-      <legend>Publish these too</legend>
+      <legend>{publish.too.title}</legend>
       <p id={note}>
         {drafts.length === 1 ? 'Visitors do not see this draft yet.' : 'Visitors do not see these drafts yet.'}
         {drafts.length > 2 && <Button variant="ghost" onClick={() => choose(new Set(some ? [] : rows.map((draft) => draft.id)))}>{some ? 'Leave all out' : 'Choose all'}</Button>}

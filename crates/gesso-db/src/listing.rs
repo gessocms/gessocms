@@ -4,7 +4,7 @@
 //! caller value, including the JSON path of a field, is a bound parameter.
 
 use crate::items::{self, ItemRow};
-use crate::standing::{item_changed, standing_columns, standing_joins, Standing};
+use crate::standing::{self, item_changed, standing_columns, standing_joins, Standing};
 use crate::stop::Watch;
 use crate::targets::item_title;
 use crate::{map_db_err, DbError, MAX_PAGE_BYTES};
@@ -13,7 +13,7 @@ use base64::Engine;
 use futures_util::TryStreamExt;
 use gesso_core::content::binding::MAX_FILTERS;
 use gesso_core::content::value;
-use gesso_core::content::{Dir, Field, FieldType, Filter, FilterOp, Item, SortKey};
+use gesso_core::content::{Dir, Field, FieldType, Filter, FilterOp, Item, SortKey, Target};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{FromRow, QueryBuilder, Row, Sqlite, SqliteConnection};
@@ -703,6 +703,9 @@ pub struct Found {
     /// Where visitors find it, or will: `/blog/hello/`. `None` without pages.
     pub path: Option<String>,
     pub state: String,
+    /// What visitors see, and what waits.
+    #[sqlx(skip)]
+    pub standing: Standing,
     pub updated_at: i64,
 }
 
@@ -745,7 +748,11 @@ pub async fn find_in(
     qb.push("updated_at DESC, id DESC");
     qb.push(" LIMIT ").push_bind(limit.clamp(1, MAX_LIMIT));
     let watch = Watch::over(conn).await?;
-    let found = qb.build_query_as().fetch_all(&mut *conn).await?;
+    let mut found: Vec<Found> = qb.build_query_as().fetch_all(&mut *conn).await?;
+    for item in &mut found {
+        let standing = standing::of(conn, &Target::item(&item.id)).await?;
+        item.standing = standing.unwrap_or_default();
+    }
     watch.done(conn).await?;
     Ok(found)
 }
@@ -1022,6 +1029,9 @@ mod tests {
         assert_eq!(found[0], ["Apple", "apple pie", "Pineapple"]);
         assert!(found[1].is_empty() && found[2].is_empty());
         assert_eq!(find_in(&mut tx, &site, "", 2).await.unwrap().len(), 2);
+        for item in find_in(&mut tx, &site, "", 10).await.unwrap() {
+            assert_eq!(item.standing.public, item.state != "draft", "{item:?}");
+        }
     }
 
     #[tokio::test]
