@@ -19,7 +19,7 @@ use gesso_core::content::{
     FieldType, Item, Schema, Shape,
 };
 use gesso_db::published::{self, PublishedItem};
-use gesso_db::{bindings, items, DbError};
+use gesso_db::{bindings, items, parts, DbError};
 use gesso_render::{
     page_links, sanitize_rich_text, At, Bound, CollectionItem, Current, FileAsset, ImageAsset,
     PageLinks, Resolver, View,
@@ -147,6 +147,10 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     };
     let schema = published::site_schema(&state.pool, &page.site_id).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    // What is on the screen is one thing, what can be mended on it another: the
+    // blocks of a shared part are mended in the part.
+    let own_tree = tree;
+    let tree = parts::placed(&mut conn, &page.site_id, &own_tree, parts::Version::Draft).await?;
     let template = bindings::template_of(&mut conn, id).await?;
     let template = schema
         .iter()
@@ -168,7 +172,7 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     let links = |view| pager(&shelf.lang, path, view);
     let pager = nodes.values().find_map(links);
     let own = template.map(|s| s.collection.slug.as_str());
-    let problems = problems(&tree, &schema, own);
+    let problems = problems(&own_tree, &schema, own);
     Ok(Json(Shown {
         item: done.item,
         nodes,

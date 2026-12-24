@@ -1,14 +1,13 @@
-import type { Node } from '../state/types';
 import { can } from '../state/role';
 import { useBuildMode } from '../pages/mode';
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
-import { BLOCK_KINDS, blockName, isBlockKind } from '../blocks/registry';
-import { newNodeId, insertOp, makeBlock, removeOp } from './blocks';
-
-function copyBlock(n:Node):Node {
-  return {...n,id:newNodeId(),children:n.children.map(copyBlock)};
-}
+import { blockName, isBlockKind, OFFERED } from '../blocks/registry';
+import { partNode } from '../parts/ops';
+import { loadParts, type SharedPart } from '../parts/parts';
+import { sectionOp, SECTIONS } from '../sections/catalogue';
+import { insertOp, makeBlock, removeOp } from './blocks';
+import { MakePart } from './MakePart';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
@@ -23,16 +22,17 @@ export function EditTools() {
   const writer = can('edit');
   const [kind, setKind] = useState('');
   const build = useBuildMode();
-  const [blocks,setBlocks] = useState<{name:string;node:Node}[]>([]);
+  const [parts, setParts] = useState<SharedPart[]>([]);
+  const [asking, ask] = useState(false);
   const site = page?.siteId;
   useEffect(() => {
     if (!writer || !site || !build) return;
     const c = new AbortController();
-    setBlocks([]);
-    void fetch('/api/editor/sites/'+encodeURIComponent(site)+'/appearance',{signal:c.signal})
-      .then(r=>r.json()).then(data=>{if (!c.signal.aborted) setBlocks(data.components ?? [])}).catch(()=>{});
+    setParts([]);
+    // Without them the blocks can still be added.
+    loadParts(site, [], c.signal).then((all) => c.signal.aborted || setParts(all), () => {});
     return () => c.abort();
-  },[writer,site,build]);
+  }, [writer, site, build]);
   const [Quick, setQuick] = useState<typeof import('./QuickEdit').QuickEdit>();
   const [failed, fail] = useState(false);
   useEffect(() => {
@@ -45,6 +45,8 @@ export function EditTools() {
   if (!build) return Quick ? <Quick root={page.root} selection={selection} writer={writer} /> :
     <p role="status">{failed ? 'Couldn’t load page content. Try Build or reload.' : 'Loading content…'}</p>;
   const canRemove = writer && selection !== null && selection !== page.root.id;
+  const node = canRemove && page.kind !== 'part' ? h.findNode(page.root, selection) : undefined;
+  const section = node?.kind === 'section' || node?.kind === 'container' ? node : undefined;
   return (
     <div class="layers-tools">
       <label class="layers-add">
@@ -56,23 +58,30 @@ export function EditTools() {
           onChange={(e) => {
             const v = e.currentTarget.value;
             setKind('');
-            const source = v.startsWith('saved-') ? blocks[Number(v.slice(6))] : null;
-            const node = source ? copyBlock(source.node) : isBlockKind(v) ? makeBlock(v) : null;
-            if (!node) return;
-            const op = insertOp(h.store.getState().page?.root ?? page.root, h.store.getState().selection, node);
-            if (op) {
-              h.store.apply([op]);
-              h.store.select(node.id);
-            }
+            const { page: now, selection: at } = h.store.getState();
+            const root = now?.root ?? page.root;
+            const ready = v.startsWith('section:') ? sectionOp(root, at, v.slice(8)) : null;
+            const node = v.startsWith('part:') ? partNode(v.slice(5)) : isBlockKind(v) ? makeBlock(v) : null;
+            const op = ready ?? (node && insertOp(root, at, node));
+            if (!op) return;
+            h.store.apply([op]);
+            h.store.select(node?.id ?? op.node.id);
           }}
         >
           <option value="">Block</option>
-          {BLOCK_KINDS.map((k) => (
+          {OFFERED.map((k) => (
             <option key={k} value={k}>
               {blockName(k)}
             </option>
           ))}
-          {blocks.length>0 && <optgroup label="Components">{blocks.map((c,i)=><option value={'saved-'+i}>{c.name}</option>)}</optgroup>}
+          <optgroup label="Ready-made sections">
+            {SECTIONS.map(({ id, name }) => <option key={id} value={'section:' + id}>{name}</option>)}
+          </optgroup>
+          {page.kind !== 'part' && parts.length > 0 && (
+            <optgroup label="Shared parts">
+              {parts.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}
+            </optgroup>
+          )}
         </select>
       </label>
       <button type="button" class="text-btn" aria-label="Remove block" disabled={!canRemove} onClick={() => {
@@ -84,6 +93,10 @@ export function EditTools() {
       }}>
         Remove
       </button>
+      {section && site && writer && (
+        <button type="button" class="text-btn" onClick={() => ask(true)}>Make a shared part</button>
+      )}
+      {asking && section && site && <MakePart siteId={site} node={section} close={() => ask(false)} />}
     </div>
   );
 }

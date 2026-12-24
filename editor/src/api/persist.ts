@@ -63,12 +63,20 @@ export function split(patch: Patch): Patch[] {
       return;
     }
     const { node } = op;
-    add({ ...op, node: { ...node, children: [] } });
+    // Its blocks go one by one, so they are no ready-made section any more.
+    add({ op: 'insert', parent: op.parent, index: op.index, node: { ...node, children: [] } });
     node.children.forEach((child, index) => add({ op: 'insert', parent: node.id, index, node: child }));
   };
   patch.forEach(add);
   if (cur.length) out.push(cur);
   return out;
+}
+
+/** A ready-made section goes by its name, and the server builds the same blocks. */
+function sent(op: Op): object {
+  if (op.op !== 'insert' || !op.section) return op;
+  const { parent, index, node, section } = op;
+  return { op: 'insert_section', parent, index, section: section.name, ids: subtree(node), texts: section.texts };
 }
 
 const wire: Wire<Op, Page, Target> = {
@@ -77,7 +85,7 @@ const wire: Wire<Op, Page, Target> = {
   request: ({ base, client, batch, accept, patch }, target) => ({
     url: changesUrl(target),
     method: 'POST',
-    body: JSON.stringify({ patch, keep: true, base, client, batch, accept, user: target.user || undefined }),
+    body: JSON.stringify({ patch: patch.map(sent), keep: true, base, client, batch, accept, user: target.user || undefined }),
   }),
   nodeOf,
   fieldOf,

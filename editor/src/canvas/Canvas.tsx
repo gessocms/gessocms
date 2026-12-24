@@ -6,6 +6,7 @@ import { canEdit } from '../state/role';
 import type { GessoHost, Node } from '../state';
 import { boundTree, canPlug, loadBound, type Bound, type Trial } from './bound';
 import { openFrame } from './document';
+import { loadParts, partIds, withParts } from '../parts/parts';
 import { mainSource, sourceName } from './names';
 import { loadSite } from './site';
 
@@ -126,6 +127,8 @@ export function Canvas() {
     let boundKey = '';
     let asking = new AbortController();
     let ask: ReturnType<typeof setTimeout> | undefined;
+    let partKey = '';
+    let reading = new AbortController();
     /** The last edit and the last selection made on the canvas that have arrived here. */
     let heard = 0;
     let picks = 0;
@@ -191,6 +194,30 @@ export function Canvas() {
       );
     };
 
+    /** Read the shared parts on the page when there are others. */
+    const readParts = (tree: Node, site: string) => {
+      const ids = partIds(tree);
+      const key = ids.length ? [site, ...ids.sort()].join() : '';
+      if (key === partKey) return;
+      partKey = key;
+      reading.abort();
+      if (!key) return arrived();
+      const { signal } = (reading = new AbortController());
+      loadParts(site, ids, signal).then(
+        (all) => {
+          if (signal.aborted) return;
+          store.set({ parts: Object.fromEntries(all.map((part) => [part.id, part])) });
+          arrived();
+        },
+        () => {
+          if (signal.aborted) return;
+          // Asked again with the next edit.
+          partKey = '-';
+          arrived();
+        },
+      );
+    };
+
     /** Another page: nothing of the last one may show on it. */
     const opened = (page: string) => {
       let trial: Trial = {};
@@ -209,17 +236,20 @@ export function Canvas() {
       }
       clearTimeout(held);
       held = setTimeout(release, HOLD_MS);
-      waits = 2;
+      waits = 3;
       lastPage = page;
       boundKey = '-';
-      store.set({ bound: null, trial });
+      partKey = '-';
+      store.set({ bound: null, trial, parts: undefined });
     };
 
     let lastPage = '';
     let lastTrial: Trial | undefined;
+    let lastParts: unknown;
+    const none = {};
     const send = () => {
       if (!ready) return;
-      const { page, selection, bound, trial } = store.getState();
+      const { page, selection, bound, trial, parts = none } = store.getState();
       if (page?.siteId && page.id !== lastPage) return opened(page.id);
       const tree = preview?.root ?? page?.root ?? null;
       const marks = preview?.marks ?? [];
@@ -235,10 +265,11 @@ export function Canvas() {
         }
         if (tree) readBound(tree);
       }
-      if (tree !== lastTree || generation !== lastGen || bound !== lastBound) {
+      if (tree !== lastTree || generation !== lastGen || bound !== lastBound || parts !== lastParts) {
         const edited = tree !== lastTree || generation !== lastGen;
         if (tree && page?.siteId) {
           readSite(page.id);
+          readParts(tree, page.siteId);
           if (edited) readBound(tree);
         }
         if (held) return;
@@ -246,7 +277,8 @@ export function Canvas() {
         lastSel = selection;
         lastGen = generation;
         lastBound = bound;
-        post({ type: 'gesso:tree', tree, selection, marks, editable: canEdit(), bound, plug, heard, echo, picks });
+        lastParts = parts;
+        post({ type: 'gesso:tree', tree: tree && withParts(tree, parts), selection, marks, editable: canEdit(), bound, plug, heard, echo, picks });
         // Plugin output, such as a table of contents, is built from the saved page.
         if (page && edited && tree && site?.extras) {
           clearTimeout(refresh);

@@ -664,6 +664,7 @@ impl<'a> Pass<'_, 'a> {
             id: node.id.clone(),
             kind: node.kind,
             style: node.style.clone(),
+            look: node.look.clone(),
             text: node.text.clone(),
             rich: node.rich,
             binding: None,

@@ -198,6 +198,8 @@ export function DesignPanel() {
     <fieldset key={id} class="d" disabled={!canEdit}>
       <p class="d-kind">{kindLabel(node.kind)}</p>
       {Fields && <Fields node={node} canEdit={canEdit} />}
+      {/* The look of a shared part is that of its blocks. */}
+      {node.kind !== 'part' && <>
       <div class="d-at">
         <p>{WHERE[at]}</p>
         {own.length > 0 && (
@@ -282,6 +284,7 @@ export function DesignPanel() {
           </label>
         ))}
       </details>
+      </>}
     </fieldset>
   );
 }

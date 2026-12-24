@@ -64,7 +64,15 @@ impl Batch {
             let (mut row, mut path) = (None, None);
             match &doc {
                 Doc::Page(page) => {
-                    row = Row::new(as_row(page)?).ok();
+                    let mut stored = as_row(page)?;
+                    parts::place_in(
+                        &mut *conn,
+                        &page.site_id,
+                        std::iter::once(&mut stored),
+                        parts::Version::Next,
+                    )
+                    .await?;
+                    row = Row::new(stored).ok();
                     path = (offer.kind == "page").then(|| page.slug.clone());
                     out.uses.extend(row.iter().map(|row| row.uses.clone()));
                 }
@@ -309,6 +317,11 @@ async fn others(
     read: &mut Read,
 ) -> Res<()> {
     let goes = |id: &str| going.ids.iter().any(|own| own == id);
+    if let Doc::Page(page) = &read.doc {
+        let mut hidden = part_drafts(conn, page).await?;
+        hidden.retain(|(id, _)| !goes(id));
+        read.found.extend(hidden_parts(hidden));
+    }
     if let Doc::Item { item, .. } = &read.doc {
         let of = |s: &&Shape| s.collection.id == item.collection_id;
         let Some(shape) = schema.iter().find(of) else {

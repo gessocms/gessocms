@@ -4,7 +4,9 @@ import { canPlug } from '../../canvas/bound';
 import type { PickedImage } from '../../media/api';
 import { loadMediaPicker } from '../../media/load';
 import { RichTextField } from '../../richtext/Lazy';
+import type { PartNode } from '../../parts/ops';
 import type { Node } from '../../state';
+import { useScreen } from '../../ui/loaded';
 import { SelectField } from './fields';
 import {
   applyAlt,
@@ -40,7 +42,22 @@ function loadListFields(): Promise<{ ListFields: ListSettings }> {
   return import.meta.env.DEV ? import('./ListFields') : import(/* @vite-ignore */ url);
 }
 
+function loadPartFields(): Promise<typeof import('../../parts/PartFields')> {
+  const url = './partFields.js';
+  return import.meta.env.DEV ? import('../../parts/PartFields') : import(/* @vite-ignore */ url);
+}
+
+function SharedPart({ node, canEdit }: { node: PartNode; canEdit: boolean }) {
+  const { screen, failed } = useScreen(loadPartFields);
+  if (screen) return <screen.PartFields node={node} canEdit={canEdit} />;
+  return <p class="d-hint" role={failed ? 'alert' : 'status'}>{failed ? 'Couldn’t load the shared part. Select it again to retry.' : 'Loading the shared part…'}</p>;
+}
+
 export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
+  return node.kind === 'part' ? <SharedPart node={node} canEdit={canEdit} /> : <BlockFields node={node} canEdit={canEdit} />;
+}
+
+function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit: boolean }) {
   const kind = selectedKind(node);
   const page = host().useDoc((s) => s.page);
   const siteId = page?.siteId;

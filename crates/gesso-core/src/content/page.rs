@@ -41,10 +41,36 @@ pub fn is_template_slug(slug: &str) -> bool {
 
 const TEMPLATE: &str = "template:";
 
+/// What a shared part has in place of a path.
+pub fn part_slug(page_id: &str) -> String {
+    format!("{PART}{page_id}")
+}
+
+pub fn is_part_slug(slug: &str) -> bool {
+    slug.starts_with(PART)
+}
+
+/// Whether this stands for a page: templates and shared parts have no address.
+pub fn is_address(slug: &str) -> bool {
+    !is_template_slug(slug) && !is_part_slug(slug)
+}
+
+const PART: &str = "part:";
+
 impl Page {
     /// Lays out the items of a collection, and has no address of its own.
     pub fn is_template(&self) -> bool {
         is_template_slug(&self.slug)
+    }
+
+    /// A section for several pages. It has no address of its own.
+    pub fn is_part(&self) -> bool {
+        is_part_slug(&self.slug)
+    }
+
+    /// Whether it is a page of its own for visitors.
+    pub fn has_address(&self) -> bool {
+        is_address(&self.slug)
     }
 
     /// The same design with new ids for all of its nodes, for a copy.
@@ -68,7 +94,7 @@ impl Page {
     pub fn validate(&self) -> Result<(), ValidationError> {
         validate_id(&self.id)?;
         validate_id(&self.site_id)?;
-        if self.slug != template_slug(&self.id) {
+        if self.slug != template_slug(&self.id) && self.slug != part_slug(&self.id) {
             validate_path(&self.slug, true)?;
         }
         require_nonempty(&self.title, "title")?;
@@ -98,7 +124,7 @@ pub struct PageSummary {
 impl PageSummary {
     /// Path of the page. A template has none.
     pub fn path(&self) -> Option<&str> {
-        Some(self.slug.as_str()).filter(|slug| !is_template_slug(slug))
+        Some(self.slug.as_str()).filter(|slug| is_address(slug))
     }
 }
 

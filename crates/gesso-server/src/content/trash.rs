@@ -112,6 +112,7 @@ pub(crate) async fn trash(
 ) -> Res<StatusCode> {
     let user = allowed(user, Permission::Delete)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    super::parts::check_unused(&mut tx, &target).await?;
     if approvals::guards_live(&mut tx, &target).await? {
         let action = target.event("trash");
         bypass.admit(&mut tx, &user, &target.id, &action).await?;

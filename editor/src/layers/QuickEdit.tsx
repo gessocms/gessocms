@@ -4,9 +4,10 @@ import { host } from '../panels/design/host';
 import type { Node } from '../state';
 import type { PickedImage } from '../media/api';
 import menu from 'virtual:blocks/menu';
-import { BLOCK_KINDS, blockName, blockOf, type BlockKind } from '../blocks/registry';
+import { blockName, OFFERED, blockOf, type BlockKind } from '../blocks/registry';
+import { sectionOp, SECTIONS } from '../sections/catalogue';
 import { insertOp, makeBlock } from './blocks';
-import { extraText } from './label';
+import { extraText, nodeLabel } from './label';
 
 const SIGNS: Partial<Record<BlockKind, string>> = {
   heading: 'H',
@@ -16,9 +17,10 @@ const SIGNS: Partial<Record<BlockKind, string>> = {
   image: '▧',
   embed: '▣',
   'collection-list': '☰',
+  part: '◫',
 };
 /** What a writer adds. Boxes are for building the page. */
-const CHOICES = BLOCK_KINDS.filter((kind) => kind === 'collection-list' || !blockOf(kind)?.box);
+const CHOICES = OFFERED.filter((kind) => kind === 'collection-list' || !blockOf(kind)?.box);
 
 /** A block somebody can edit. A list holds those that every one of its items shows. */
 interface Entry {
@@ -29,6 +31,7 @@ interface Entry {
 export function entries(node: Node): Entry[] {
   const inside = node.children.flatMap(entries);
   if (node.kind === 'collection-list') return [{ node, inside }];
+  if (node.kind === 'part') return [{ node, inside: [] }];
   return CHOICES.some((kind) => kind === node.kind) ? [{ node, inside: [] }, ...inside] : inside;
 }
 
@@ -46,7 +49,8 @@ type Fields = typeof import('../panels/design/ContentFields').ContentFields;
 type Props = { root: Node; selection: string | null; writer: boolean };
 
 export function QuickEdit({ root, selection, writer }: Props) {
-  const { store } = host();
+  const { store, useDoc } = host();
+  const parts = useDoc((s) => s.parts);
   const [picker, setPicker] = useState<{ View: Picker; replace?: string }>();
   const [Fields, setFields] = useState<Fields | null>(null);
   const [error, setError] = useState('');
@@ -120,13 +124,24 @@ export function QuickEdit({ root, selection, writer }: Props) {
     store.select(node.id);
   };
 
+  const addSection = (id: string) => {
+    dialog.current?.close();
+    const op = sectionOp(root, selection, id);
+    if (!op) return setError('This section could not be added. Reload to try again.');
+    const first = entries(op.node)[0]?.node.id ?? op.node.id;
+    added.current = first;
+    store.apply([op]);
+    store.select(first);
+  };
+
   const row = ({ node, inside }: Entry): VNode => {
     const label = blockName(node.kind);
+    const words = node.kind === 'part' ? nodeLabel(node, parts) : told(node, label);
     const open = node.id === selection;
     return <div key={node.id} class="quick-item" ref={open ? active : undefined} onInput={() => (added.current = null)}>
       <button class="quick-row" aria-expanded={open} onClick={() => store.select(open ? null : node.id)}>
         <i aria-hidden="true">{SIGNS[node.kind as BlockKind] ?? '▫'}</i>
-        <span><small>{label}</small><strong>{told(node, label)}</strong></span>
+        <span><small>{label}</small><strong>{words}</strong></span>
       </button>
       {open && <fieldset disabled={!writer}>
         {node.kind === 'image' && <button onClick={() => void choose(node.id)}>Choose image</button>}
@@ -167,6 +182,11 @@ export function QuickEdit({ root, selection, writer }: Props) {
       {CHOICES.map((kind) =>
         <button class="quick-row" key={kind} onClick={() => add(kind)}>
           <i aria-hidden="true">{SIGNS[kind] ?? '▫'}</i><span><strong>{blockName(kind)}</strong><small>{menu[kind].about}</small></span>
+        </button>)}
+      <h3>Ready-made sections</h3>
+      {SECTIONS.map(({ id, name, about }) =>
+        <button class="quick-row" key={id} onClick={() => addSection(id)}>
+          <i aria-hidden="true">▤</i><span><strong>{name}</strong><small>{about}</small></span>
         </button>)}
     </dialog>
     {picker && <picker.View onClose={() => setPicker(undefined)} onPick={image => {

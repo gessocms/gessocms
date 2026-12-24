@@ -1,6 +1,7 @@
 import preact from '@preact/preset-vite';
 import { defineConfig, type Plugin } from 'vite';
 import { blockRegistry } from './plugins/blocks.ts';
+import { sectionCatalogue } from './plugins/sections.ts';
 
 type Hash = { update(data: string): { digest(encoding: 'base64'): string } };
 
@@ -38,7 +39,8 @@ const ENTRIES = {
   extensions: 'src/pages/Extensions.tsx',
   appearance: 'src/pages/Appearance.tsx',
   linkPicker: 'src/richtext/LinkPicker.tsx',
-  components: 'src/pages/Components.tsx',
+  sharedParts: 'src/pages/SharedParts.tsx',
+  partFields: 'src/parts/PartFields.tsx',
   forms: 'src/pages/Forms.tsx',
   imports: 'src/imports/Imports.tsx',
   importReview: 'src/imports/Review.tsx',
@@ -197,7 +199,7 @@ function canvasDocument(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [preact(), blockRegistry(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
+  plugins: [preact(), blockRegistry(), sectionCatalogue(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {

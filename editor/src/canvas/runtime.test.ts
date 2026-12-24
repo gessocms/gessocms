@@ -304,3 +304,49 @@ describe('formatted text on the canvas', () => {
     await expect(link).resolves.toEqual({ href: '/about', label: 'About' });
   });
 });
+
+describe('styles of the site and shared parts', () => {
+  const show = (...children: unknown[]) => draw(null, { tree: node('page', 'page', {}, children) });
+
+  it('wears a style by its name, beside the class of formatted text', () => {
+    show(node('a', 'text', { text: 'x', look: 'lead' }), node('b', 'button', { label: 'x', look: 'quiet' }), node('c', 'text', { text: '<p>x</p>', rich: true, look: 'lead' }));
+    expect(at('a').className).toBe('t-lead');
+    expect(at('b').className).toBe('b-quiet');
+    expect(at('c').className).toBe('gesso-rich t-lead');
+  });
+
+  it('shows how a block looks while it is pointed at or focused', () => {
+    const style = { 'mobile:hover:color': '#111111', 'focus:color': '#222222', 'hover:color': '#333333', color: '#444444', 'hover:position': 'fixed' };
+    show({ ...node('a', 'button', { label: 'x' }), style });
+    expect(at('a').getAttribute('style')).toBe('color: rgb(68, 68, 68);');
+    const css = document.adoptedStyleSheets.at(-1)!;
+    const rules = [...css.cssRules].map((rule) => rule.cssText.replace(/\s+/g, ' '));
+    expect(rules).toHaveLength(3);
+    expect(rules[0]).toMatch(/\[data-state="?a"?\]:hover.*!important/);
+    expect(rules[1]).toContain('480px');
+    expect(rules[2]).toContain(':focus-visible');
+    // Without such a style nothing is left behind.
+    show(node('a', 'button', { label: 'x' }));
+    expect(css.cssRules).toHaveLength(0);
+  });
+
+  it('draws the blocks of a part, and a click on them picks the part', () => {
+    const part = node('p', 'part', { part: 'call' }, [node('p.s', 'section', {}, [node('p.t', 'heading', { text: 'Call us', level: 2 })])]);
+    show(node('h', 'heading', { text: 'Hi' }), part);
+    const heading = at('p').querySelector('section > h2')!;
+    expect(heading.textContent).toBe('Call us');
+    expect(at('p').style.display).toBe('contents');
+    expect(document.querySelectorAll('[data-node-id="p.t"]')).toHaveLength(0);
+    heading.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(said('gesso:select').at(-1)?.id).toBe('p');
+    show(node('h', 'heading', { text: 'Hi' }), node('p', 'part', { part: 'call' }));
+    expect(at('p').dataset.empty).toBe('This shared part has nothing to show');
+  });
+
+  it('leaves out the element of the page around a part with one block, as published', () => {
+    show(node('p', 'part', { part: 'call' }, [node('p.s', 'section', {})]));
+    expect(at('page').style.display).toBe('contents');
+    show(node('p', 'part', { part: 'call' }, [node('p.s', 'section', {}), node('p.t', 'section', {})]));
+    expect(at('page').style.display).toBe('');
+  });
+});

@@ -1,6 +1,6 @@
 //! Page tree → HTML document. No executable JavaScript. Inline critical CSS.
 
-use crate::css::CssIntern;
+use crate::css::{look_class, CssIntern};
 use crate::error::RenderError;
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime, Heading};
@@ -10,6 +10,8 @@ use crate::model::{
 use crate::paths::{metadata_url, page_url, site_href, validate_base_url};
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::{data, pager, richtext, shell, theme};
+use gesso_core::blocks::Looks;
+use gesso_core::design::{Design, Look};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -80,7 +82,7 @@ pub fn render_page_with(
     validate_base_url(&site.base_url)?;
     let tree = &*crate::resolve::resolved(site, &page.tree);
     let mut intern = CssIntern::default();
-    intern_tree(tree, &mut intern, 0)?;
+    intern_tree(tree, &site.shell.design, &mut intern, 0)?;
     let css = intern.emit(opts.include_reset);
     let own = ext::own_content(tree);
     let headings = ext::outline(&page.slug, own, ext);
@@ -145,13 +147,27 @@ pub fn fallback_home(site: &RenderSite, pages: &[PageMeta]) -> Option<RenderPage
     Some(home)
 }
 
-fn intern_tree(node: &RenderNode, intern: &mut CssIntern, level: usize) -> Result<(), RenderError> {
+/// The style of the site that a node wears.
+fn look<'a>(node: &RenderNode, design: &'a Design) -> Option<(Looks, &'a Look)> {
+    let family = node.looks()?;
+    Some((family, design.look(family, node.look.as_deref()?)?))
+}
+
+fn intern_tree(
+    node: &RenderNode,
+    design: &Design,
+    intern: &mut CssIntern,
+    level: usize,
+) -> Result<(), RenderError> {
     if level >= MAX_TREE_DEPTH {
         return Err(RenderError::MaxDepth);
     }
+    if let Some((family, look)) = look(node, design) {
+        intern.add_look(family, look);
+    }
     intern.add_style(&node.style);
     for child in &node.children {
-        intern_tree(child, intern, level + 1)?;
+        intern_tree(child, design, intern, level + 1)?;
     }
     Ok(())
 }
@@ -417,11 +433,7 @@ fn write_head(
         site,
         site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
         site.shell.footer.is_some() && has(RenderNodeKind::SiteFooter),
-        if ext_css.contains(theme::TOKEN) {
-            &ext_css
-        } else {
-            css
-        },
+        Some(&[css, &ext_css]),
     );
     if shell::leads_up(tree) {
         shell_css.push_str(shell::SKIP_CSS);
@@ -487,9 +499,21 @@ fn uses_webfont(site: &RenderSite, tree: &RenderNode) -> bool {
             (prop == "font-family").then(|| value.split(',').any(|name| first(name) == family))
         })
     }
-    fn walk(node: &RenderNode, inherited: bool, family: &str) -> bool {
+    let design = &site.shell.design;
+    let worn = |node: &RenderNode, family: &str| {
+        let (_, look) = look(node, design)?;
+        own(&crate::Style::of(&look.style), family)
+    };
+    fn walk(
+        node: &RenderNode,
+        inherited: bool,
+        family: &str,
+        worn: &dyn Fn(&RenderNode, &str) -> Option<bool>,
+    ) -> bool {
         let narrow = [&node.style.tablet, &node.style.mobile];
-        let here = own(&node.style, family).unwrap_or(inherited)
+        let here = own(&node.style, family)
+            .or_else(|| worn(node, family))
+            .unwrap_or(inherited)
             || narrow
                 .into_iter()
                 .flatten()
@@ -504,10 +528,10 @@ fn uses_webfont(site: &RenderSite, tree: &RenderNode) -> bool {
                 | RenderNodeKind::SiteFooter
                 | RenderNodeKind::Slot
         );
-        (here && words) || node.children.iter().any(|c| walk(c, here, family))
+        (here && words) || node.children.iter().any(|c| walk(c, here, family, worn))
     }
     let family = site.webfont_family.as_deref().map(first);
-    family.is_none_or(|family| walk(tree, false, &family))
+    family.is_none_or(|family| walk(tree, false, &family, &worn))
 }
 
 /// The site's webfont: files it hosts itself, or a font service's stylesheet.
@@ -662,7 +686,9 @@ fn write_node(
     out.push('<');
     out.push_str(tag);
     let styled = rich_html(node).is_some_and(richtext::has_blocks);
-    write_class(out, intern, node, if styled { richtext::CLASS } else { "" });
+    let look = look(node, &site.shell.design).map(|(family, look)| look_class(family, &look.id));
+    let extra = if styled { richtext::CLASS } else { "" };
+    write_class(out, intern, node, look.as_deref().unwrap_or(""), extra);
     if let Some(id) = html_id(node, headings) {
         out.push_str(" id=\"");
         escape_attr_into(id, out);
@@ -936,14 +962,13 @@ fn looks_like_html_id(s: &str) -> bool {
         && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
 }
 
-fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode, extra: &str) {
-    let mut classes = intern.class_attr(&node.style);
-    if !extra.is_empty() {
-        if !classes.is_empty() {
-            classes.push(' ');
-        }
-        classes.push_str(extra);
-    }
+fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode, look: &str, extra: &str) {
+    let own = intern.class_attr(&node.style);
+    let classes: Vec<&str> = [look, &own, extra]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect();
+    let classes = classes.join(" ");
     if classes.is_empty() {
         return;
     }

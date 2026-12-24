@@ -1,0 +1,57 @@
+{
+  "colors": [
+    { "id": "ink", "name": "Text" },
+    { "id": "paper", "name": "Background" },
+    { "id": "surface", "name": "Second background" },
+    { "id": "line", "name": "Lines" },
+    { "id": "muted", "name": "Quiet text" },
+    { "id": "accent", "name": "Accent" },
+    { "id": "on-accent", "name": "Text on accent" },
+    { "id": "link", "name": "Links" }
+  ],
+  "type": [
+    { "id": "small", "name": "Small", "value": "14px" },
+    { "id": "normal", "name": "Normal", "value": "17px" },
+    { "id": "lead", "name": "Large", "value": "21px" },
+    { "id": "heading-s", "name": "Small heading", "value": "25px" },
+    { "id": "heading-m", "name": "Heading", "value": "36px" },
+    { "id": "heading-l", "name": "Page title", "value": "56px" }
+  ],
+  "space": [
+    { "id": "xs", "name": "Tiny", "value": "4px" },
+    { "id": "s", "name": "Small", "value": "8px" },
+    { "id": "m", "name": "Medium", "value": "16px" },
+    { "id": "l", "name": "Large", "value": "24px" },
+    { "id": "xl", "name": "Extra large", "value": "40px" },
+    { "id": "xxl", "name": "Huge", "value": "64px" },
+    { "id": "section", "name": "Between sections", "value": "96px" }
+  ],
+  "radius": [
+    { "id": "s", "name": "Slightly round", "value": "4px" },
+    { "id": "m", "name": "Round", "value": "8px" },
+    { "id": "l", "name": "Very round", "value": "16px" },
+    { "id": "full", "name": "Pill", "value": "999px" }
+  ],
+  "text": [
+    { "id": "title", "name": "Page title", "style": {
+      "font-size": "var(--site-text-heading-l)", "font-weight": "700", "line-height": "1.08", "letter-spacing": "-0.02em", "mobile:font-size": "var(--site-text-heading-m)" } },
+    { "id": "heading", "name": "Heading", "style": {
+      "font-size": "var(--site-text-heading-m)", "font-weight": "700", "line-height": "1.15", "letter-spacing": "-0.015em", "mobile:font-size": "var(--site-text-heading-s)" } },
+    { "id": "subheading", "name": "Small heading", "style": {
+      "font-size": "var(--site-text-heading-s)", "font-weight": "600", "line-height": "1.25", "mobile:font-size": "var(--site-text-lead)" } },
+    { "id": "lead", "name": "Introduction", "style": {
+      "font-size": "var(--site-text-lead)", "line-height": "1.5", "color": "var(--site-muted)" } },
+    { "id": "body", "name": "Text", "style": {
+      "font-size": "var(--site-text-normal)", "line-height": "1.6" } },
+    { "id": "small", "name": "Small print", "style": {
+      "font-size": "var(--site-text-small)", "line-height": "1.5", "color": "var(--site-muted)" } }
+  ],
+  "buttons": [
+    { "id": "main", "name": "Main", "style": {
+      "display": "inline-block", "align-self": "flex-start", "padding": "12px 20px", "background-color": "var(--site-accent)", "color": "var(--site-on-accent)", "border-radius": "var(--site-radius-m)", "text-decoration": "none", "hover:opacity": "0.88" } },
+    { "id": "second", "name": "Second", "style": {
+      "display": "inline-block", "align-self": "flex-start", "padding": "11px 19px", "background-color": "transparent", "color": "var(--site-ink)", "border-width": "1px", "border-style": "solid", "border-color": "var(--site-line)", "border-radius": "var(--site-radius-m)", "text-decoration": "none", "hover:border-color": "var(--site-ink)" } },
+    { "id": "quiet", "name": "Words only", "style": {
+      "display": "inline-block", "align-self": "flex-start", "padding": "12px 0", "background-color": "transparent", "color": "var(--site-link)", "text-decoration": "underline", "hover:color": "var(--site-ink)" } }
+  ]
+}

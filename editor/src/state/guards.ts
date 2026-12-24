@@ -38,6 +38,20 @@ function isAnchor(v: unknown): v is string {
   return typeof v === 'string' && /^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(v);
 }
 
+/** The same rule as `is_own` in gesso-core's parts.rs. */
+function isOwn(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    Object.values(v).every(
+      (own) =>
+        isRecord(own) &&
+        Object.entries(own).every(([key, value]) =>
+          key === 'href' ? isHref(value) : key === 'src' ? isImgSrc(value) : (key === 'text' || key === 'alt') && typeof value === 'string',
+        ),
+    )
+  );
+}
+
 /** A look and a word are checked by the server, which knows what the site has. */
 const VALID: Record<Prop['type'], (v: unknown, prop: Prop) => boolean> = {
   text: (v) => typeof v === 'string',
@@ -52,6 +66,8 @@ const VALID: Record<Prop['type'], (v: unknown, prop: Prop) => boolean> = {
   format: (v) => typeof v === 'string',
   look: (v) => typeof v === 'string',
   word: (v) => typeof v === 'string',
+  part: (v) => typeof v === 'string',
+  own: isOwn,
 };
 
 function styleOk(v: unknown): boolean {

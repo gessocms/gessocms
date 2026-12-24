@@ -168,11 +168,13 @@ pub fn to_editor(page: &Page) -> EditorPage {
         id: page.id.clone(),
         kind: if page.is_template() {
             "item_template"
+        } else if page.is_part() {
+            "part"
         } else {
             "page"
         },
         name: page.title.clone(),
-        slug: (!page.is_template()).then(|| page.slug.clone()),
+        slug: page.has_address().then(|| page.slug.clone()),
         collection_id: None,
         site_id: page.site_id.clone(),
         root,

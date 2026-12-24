@@ -1,7 +1,9 @@
 //! Atomic CSS: one short class per unique (breakpoint, property, value).
 
 use crate::model::Style;
+use gesso_core::blocks::Looks;
 use gesso_core::css;
+use gesso_core::design::{Design, Look};
 use std::collections::BTreeMap;
 
 /// Every rule a published page gets besides its own styles. The editor build
@@ -9,100 +11,85 @@ use std::collections::BTreeMap;
 /// it free of looks: it only resets boxes and stops content from overflowing.
 pub(crate) const RESET: &str = include_str!("base.css");
 
-const BASE: u8 = 0;
-const TABLET: u8 = 1;
-const MOBILE: u8 = 2;
+/// Where a declaration applies, in the order it is written: a window width
+/// (0 all, 1 tablet, 2 phone), plus 3 for every state before it.
+type Place = u8;
+
+const WIDTHS: [Option<u32>; 3] = [None, Some(css::TABLET_MAX_PX), Some(css::MOBILE_MAX_PX)];
+/// Pointing at something is not possible on a touch screen, where the state
+/// would stay after a tap.
+const STATES: [(&str, &str); 3] = [
+    ("", ""),
+    (":hover", "(hover:hover)"),
+    (":focus-visible", ""),
+];
 
 #[derive(Debug, Default)]
 pub(crate) struct CssIntern {
-    map: BTreeMap<(u8, String, String), String>,
+    map: BTreeMap<(Place, String, String), String>,
     decls: Vec<Decl>,
+    looks: BTreeMap<(Looks, String), Style>,
 }
 
 #[derive(Debug)]
 struct Decl {
-    class: String,
-    media: u8,
+    selector: String,
+    of_look: bool,
+    place: Place,
     prop: String,
     value: String,
 }
 
+/// Every declaration of a style with its place, checked.
+fn declarations(style: &Style) -> impl Iterator<Item = (Place, String, String)> + '_ {
+    let states = [Some(style), style.hover.as_deref(), style.focus.as_deref()];
+    let places = states.into_iter().enumerate().flat_map(|(state, style)| {
+        let widths = style.map(|s| [Some(s), s.tablet.as_deref(), s.mobile.as_deref()]);
+        let widths = widths.into_iter().flatten().enumerate();
+        widths.filter_map(move |(width, s)| Some(((state * 3 + width) as Place, s?)))
+    });
+    places.flat_map(|(place, style)| {
+        style.props.iter().filter_map(move |(prop, value)| {
+            let prop = css::normalize_prop(prop)?;
+            let value = css::sanitize_css(&prop, value)?.to_owned();
+            Some((place, prop, value))
+        })
+    })
+}
+
 impl CssIntern {
     pub(crate) fn add_style(&mut self, style: &Style) {
-        self.add_props(BASE, &style.props);
-        if let Some(tablet) = &style.tablet {
-            self.add_style_at(TABLET, tablet);
-        }
-        if let Some(mobile) = &style.mobile {
-            self.add_style_at(MOBILE, mobile);
-        }
-    }
-
-    fn add_style_at(&mut self, media: u8, style: &Style) {
-        self.add_props(media, &style.props);
-    }
-
-    fn add_props(&mut self, media: u8, props: &BTreeMap<String, String>) {
-        for (prop, value) in props {
-            let Some(prop) = normalize_prop(prop) else {
-                continue;
-            };
-            let Some(value) = gesso_core::css::sanitize_css(&prop, value).map(str::to_string)
-            else {
-                continue;
-            };
-            self.intern(media, prop, value);
-        }
-    }
-
-    fn intern(&mut self, media: u8, prop: String, value: String) {
         use std::collections::btree_map::Entry;
-        match self.map.entry((media, prop, value)) {
-            Entry::Occupied(_) => {}
-            Entry::Vacant(slot) => {
-                let class = class_name(self.decls.len() as u32);
-                let (media, prop, value) = slot.key().clone();
-                slot.insert(class.clone());
-                self.decls.push(Decl {
-                    class,
-                    media,
-                    prop,
-                    value,
-                });
-            }
+        for key in declarations(style) {
+            let Entry::Vacant(slot) = self.map.entry(key) else {
+                continue;
+            };
+            let class = class_name(self.decls.len() as u32);
+            let (place, prop, value) = slot.key().clone();
+            self.decls.push(Decl {
+                selector: format!(".{class}{}", STATES[usize::from(place / 3)].0),
+                of_look: false,
+                place,
+                prop,
+                value,
+            });
+            slot.insert(class);
         }
+    }
+
+    /// Write the rules of a text or button style, once.
+    pub(crate) fn add_look(&mut self, family: Looks, look: &Look) {
+        let key = (family, look.id.clone());
+        self.looks
+            .entry(key)
+            .or_insert_with(|| Style::of(&look.style));
     }
 
     pub(crate) fn class_attr(&self, style: &Style) -> String {
-        let mut classes = Vec::new();
-        self.collect_classes(BASE, &style.props, &mut classes);
-        if let Some(tablet) = &style.tablet {
-            self.collect_classes(TABLET, &tablet.props, &mut classes);
-        }
-        if let Some(mobile) = &style.mobile {
-            self.collect_classes(MOBILE, &mobile.props, &mut classes);
-        }
+        let classes: Vec<&str> = declarations(style)
+            .filter_map(|key| self.map.get(&key).map(String::as_str))
+            .collect();
         classes.join(" ")
-    }
-
-    fn collect_classes(
-        &self,
-        media: u8,
-        props: &BTreeMap<String, String>,
-        classes: &mut Vec<String>,
-    ) {
-        for (prop, value) in props {
-            let Some(prop) = normalize_prop(prop) else {
-                continue;
-            };
-            let Some(value) = gesso_core::css::sanitize_css(&prop, value).map(str::to_string)
-            else {
-                continue;
-            };
-            if let Some(class) = self.map.get(&(media, prop, value)) {
-                classes.push(class.clone());
-            }
-        }
     }
 
     pub(crate) fn emit(&self, include_reset: bool) -> String {
@@ -110,41 +97,95 @@ impl CssIntern {
         if include_reset {
             out.push_str(RESET);
         }
-        emit_media(&mut out, &self.decls, BASE, None);
-        emit_media(&mut out, &self.decls, TABLET, Some(css::TABLET_MAX_PX));
-        emit_media(&mut out, &self.decls, MOBILE, Some(css::MOBILE_MAX_PX));
+        // First, so that what a block sets itself comes after its look. For the
+        // same reason a state does not count: `:where()`.
+        let mut looks = Vec::new();
+        for ((family, id), style) in &self.looks {
+            for (place, prop, value) in declarations(style) {
+                let state = STATES[usize::from(place / 3)].0;
+                let state = match state {
+                    "" => String::new(),
+                    state => format!(":where({state})"),
+                };
+                looks.push(Decl {
+                    selector: format!(".{}{state}", look_class(*family, id)),
+                    of_look: true,
+                    place,
+                    prop,
+                    value,
+                });
+            }
+        }
+        for decls in [&looks, &self.decls] {
+            for place in 0..(STATES.len() * WIDTHS.len()) as Place {
+                emit_place(&mut out, decls, place);
+            }
+        }
         out
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.decls.is_empty()
+        self.decls.is_empty() && self.looks.is_empty()
     }
+}
+
+/// The class of a text or button style.
+pub(crate) fn look_class(family: Looks, id: &str) -> String {
+    match family {
+        Looks::Text => format!("t-{id}"),
+        Looks::Button => format!("b-{id}"),
+    }
+}
+
+/// The rules of every text and button style, for the canvas.
+pub(crate) fn all_looks(design: &Design) -> String {
+    let mut intern = CssIntern::default();
+    for family in [Looks::Text, Looks::Button] {
+        for look in design.all_looks(family) {
+            intern.add_look(family, look);
+        }
+    }
+    intern.emit(false)
 }
 
 /// Classes tie on specificity, so rule order decides between `padding` and
 /// `padding-top`. Sorting by property makes that the same for every node (the
 /// shorthand first), whichever node used the declaration first.
-fn emit_media(out: &mut String, decls: &[Decl], media: u8, max_px: Option<u32>) {
-    let mut rules: Vec<&Decl> = decls.iter().filter(|d| d.media == media).collect();
+fn emit_place(out: &mut String, decls: &[Decl], place: Place) {
+    let mut rules: Vec<&Decl> = decls.iter().filter(|d| d.place == place).collect();
     if rules.is_empty() {
         return;
     }
-    rules.sort_by(|a, b| a.prop.cmp(&b.prop));
-    if let Some(px) = max_px {
-        out.push_str("@media (max-width:");
-        out.push_str(&px.to_string());
-        out.push_str("px){");
-    }
-    for d in rules {
-        out.push('.');
-        out.push_str(&d.class);
+    // Looks have several declarations each, and stay together.
+    let look = |d: &Decl| d.of_look.then(|| d.selector.clone());
+    rules.sort_by(|a, b| (look(a), &a.prop).cmp(&(look(b), &b.prop)));
+    let hover = STATES[usize::from(place / 3)].1;
+    let media = match (WIDTHS[usize::from(place % 3)], hover) {
+        (None, hover) => hover.to_owned(),
+        (Some(px), "") => format!("(max-width:{px}px)"),
+        (Some(px), hover) => format!("{hover} and (max-width:{px}px)"),
+    };
+    if !media.is_empty() {
+        out.push_str("@media ");
+        out.push_str(&media);
         out.push('{');
+    }
+    let mut before = "";
+    for d in rules {
+        if d.selector == before {
+            out.pop();
+            out.push(';');
+        } else {
+            out.push_str(&d.selector);
+            out.push('{');
+        }
+        before = &d.selector;
         out.push_str(&d.prop);
         out.push(':');
         out.push_str(&d.value);
         out.push('}');
     }
-    if max_px.is_some() {
+    if !media.is_empty() {
         out.push('}');
     }
 }
@@ -162,10 +203,6 @@ fn class_name(mut n: u32) -> String {
     s
 }
 
-fn normalize_prop(raw: &str) -> Option<String> {
-    gesso_core::css::normalize_prop(raw)
-}
-
 #[cfg(test)]
 fn sanitize_css_value(raw: &str) -> Option<String> {
     gesso_core::css::sanitize_css_value(raw).map(str::to_string)
@@ -174,6 +211,57 @@ fn sanitize_css_value(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gesso_core::css::normalize_prop;
+
+    fn style(props: &[(&str, &str)]) -> Style {
+        let props = props.iter().map(|(k, v)| ((*k).into(), (*v).into()));
+        Style::of(&props.collect())
+    }
+
+    #[test]
+    fn states_come_after_every_width() {
+        let s = style(&[
+            ("color", "#ff0000"),
+            ("mobile:color", "#0000ff"),
+            ("hover:color", "#00ff00"),
+            ("mobile:hover:color", "#000000"),
+            ("focus:color", "#ffffff"),
+            ("hover:background-color", "url(x)"),
+        ]);
+        let mut intern = CssIntern::default();
+        intern.add_style(&s);
+        intern.add_style(&s);
+        assert_eq!(
+            intern.emit(false),
+            ".a{color:#ff0000}@media (max-width:480px){.b{color:#0000ff}}\
+             @media (hover:hover){.c:hover{color:#00ff00}}\
+             @media (hover:hover) and (max-width:480px){.d:hover{color:#000000}}\
+             .e:focus-visible{color:#ffffff}"
+        );
+        assert_eq!(intern.class_attr(&s), "a b c d e");
+    }
+
+    /// What a block sets itself wins over its look, also while it is hovered.
+    #[test]
+    fn looks_come_first_and_do_not_outweigh_the_block() {
+        let mut intern = CssIntern::default();
+        intern.add_style(&style(&[("color", "#ff0000")]));
+        let design = Design::built_in();
+        let main = design.look(Looks::Button, "quiet").unwrap();
+        intern.add_look(Looks::Button, main);
+        intern.add_look(Looks::Button, main);
+        let css = intern.emit(false);
+        assert_eq!(css.matches(".b-quiet{").count(), 1, "{css}");
+        assert!(css.contains("align-self:flex-start;background-color:transparent;color:"));
+        assert!(css.contains("@media (hover:hover){.b-quiet:where(:hover){color:"));
+        assert!(css.find(".b-quiet").unwrap() < css.find(".a{color:#ff0000}").unwrap());
+        let all = all_looks(&Design::default());
+        for family in [Looks::Text, Looks::Button] {
+            for look in design.looks(family) {
+                assert!(all.contains(&format!(".{}{{", look_class(family, &look.id))));
+            }
+        }
+    }
 
     #[test]
     fn class_names_are_short() {

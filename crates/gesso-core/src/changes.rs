@@ -836,6 +836,9 @@ fn check_style_key(kind: &str, prop: &str, v: &Value, caps: Caps) -> Result<Stri
         return Ok(prop.to_owned());
     }
     let key = style_key(prop)?;
+    if caps != Caps::Off && blocks::block(kind).is_some_and(|block| !block.styled) {
+        return Err(ChangeError::InvalidProp);
+    }
     let state = !crate::css::Key::split(&key).state.is_empty();
     if state && !blocks::block(kind).is_some_and(|block| block.states) {
         return Err(ChangeError::InvalidProp);
@@ -1161,6 +1164,15 @@ fn collect_extras(node: &Node, extras: &mut NodeExtras) {
     for child in &node.children {
         collect_extras(child, extras);
     }
+}
+
+/// A block as a page stores it: its tree, and the rest in the SEO settings.
+#[must_use]
+pub fn to_stored(node: &Node) -> (crate::content::Node, Map<String, Value>) {
+    let (mut extras, mut seo) = (NodeExtras::new(), Map::new());
+    collect_extras(node, &mut extras);
+    extras_into_seo(&mut seo, &extras);
+    (to_content_tree(node), seo)
 }
 
 /// Apply `patch` to a stored page tree. Extra field props (`href`, `level`, …)

@@ -32,8 +32,8 @@ pub use item::{
     check_seo, item_node, item_parts, Item, ItemStatus, LiveItem, ITEM_KIND, PUBLISHED_AT, SEO_KEYS,
 };
 pub use page::{
-    is_template_slug, template_slug, Node, Page, PageSummary, MAX_PAGE_BYTES, MAX_TREE_DEPTH,
-    MAX_TREE_NODES,
+    is_address, is_part_slug, is_template_slug, part_slug, template_slug, Node, Page, PageSummary,
+    MAX_PAGE_BYTES, MAX_TREE_DEPTH, MAX_TREE_NODES,
 };
 pub use site::Site;
 pub use value::Problem;

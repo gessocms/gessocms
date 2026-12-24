@@ -3,7 +3,8 @@
 
 use crate::targets::item_title;
 use crate::DbError;
-use gesso_core::content::is_template_slug;
+use gesso_core::content::{is_address, is_part_slug};
+use gesso_core::design::variables;
 use serde_json::Value;
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -17,12 +18,27 @@ pub enum Target<'a> {
         site: &'a str,
         slug: &'a str,
     },
+    /// A name of the theme, like `--site-c-sand`.
+    Variable {
+        site: &'a str,
+        variable: &'a str,
+    },
+    /// A shared part, by its id.
+    Part {
+        site: &'a str,
+        id: &'a str,
+    },
+    /// A text or button style, by its id.
+    Look {
+        site: &'a str,
+        look: &'a str,
+    },
 }
 
 /// One thing that uses the target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
-    /// `page`, `item`, `header`, `footer`, `component`, `favicon`, `appearance`,
+    /// `page`, `part` for a shared part, `item`, `header`, `footer`, `component`, `favicon`, `appearance`,
     /// `form`, `plugin`, `site`, `field`, `captions` for a video of the library
     /// that shows the file, or `review` for a change that waits for one.
     pub kind: &'static str,
@@ -63,6 +79,7 @@ impl Place {
                 let owner = self.collection.as_ref().map_or("", |c| c.name.as_str());
                 format!("the field \"{title}\" of \"{owner}\"")
             }
+            "part" => format!("the shared part \"{title}\""),
             "page" if self.collection.is_some() => format!("the template \"{title}\""),
             "item" if self.trashed => format!("the item \"{title}\" in the trash"),
             "page" if self.trashed => format!("the page \"{title}\" in the trash"),
@@ -97,8 +114,9 @@ impl Usage {
         live.map(|place| place.site_id.as_str()).collect()
     }
 
+    /// Pages, templates and shared parts: what is edited like a page.
     pub fn pages(&self) -> impl Iterator<Item = &Place> {
-        self.places.iter().filter(|place| place.kind == "page")
+        (self.places.iter()).filter(|place| matches!(place.kind, "page" | "part"))
     }
 
     /// "the site header, the page "About" and 3 more".
@@ -181,7 +199,11 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
     let (needle, site) = match target {
         Target::Media(id) => (id, None),
         Target::Collection { site, slug } => (slug, Some(site)),
+        Target::Variable { site, variable } => (variable, Some(site)),
+        Target::Look { site, look } => (look, Some(site)),
+        Target::Part { site, id } => (id, Some(site)),
     };
+    let collection = matches!(target, Target::Collection { .. });
     // The text search only narrows the rows; `mentions` decides.
     let rows: Vec<Document> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT d.*, c.id AS collection_id, c.slug AS collection_slug, c.name AS collection_name
@@ -201,7 +223,7 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
     let mut versions = BTreeSet::new();
     for row in rows {
         // The templates and fields of a collection go with it.
-        if site.is_some() && row.collection_slug.as_deref() == Some(needle) {
+        if collection && row.collection_slug.as_deref() == Some(needle) {
             continue;
         }
         let body: Value = serde_json::from_str(row.body.as_deref().unwrap_or("null"))?;
@@ -225,7 +247,7 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
                     id: row.id.clone(),
                     site_id: row.site_id.clone(),
                     title,
-                    slug: row.slug.clone().filter(|slug| !is_template_slug(slug)),
+                    slug: row.slug.clone().filter(|slug| is_address(slug)),
                     collection: row.owner(),
                     draft: !row.live,
                     // A saved component is shown only through the pages that
@@ -310,6 +332,7 @@ async fn media_named(
 fn places(row: &Document, body: &Value, target: Target<'_>) -> Vec<(&'static str, String)> {
     let title = row.title.clone().unwrap_or_default();
     let kind = match row.kind.as_str() {
+        "page" if row.slug.as_deref().is_some_and(is_part_slug) => "part",
         "page" => "page",
         "item" => "item",
         "field" => "field",
@@ -329,7 +352,16 @@ fn places(row: &Document, body: &Value, target: Target<'_>) -> Vec<(&'static str
 fn in_appearance(document: &Value, target: Target<'_>) -> Vec<(&'static str, String)> {
     let mut found = BTreeMap::new();
     for (key, value) in document.as_object().into_iter().flatten() {
-        if key == "components" {
+        if key == "around" {
+            if let Target::Part { id, .. } = target {
+                for (place, kind) in [("header", "header"), ("footer", "footer")] {
+                    let parts = value[place].as_array().into_iter().flatten();
+                    if parts.into_iter().any(|part| part == id) {
+                        found.insert(kind, String::new());
+                    }
+                }
+            }
+        } else if key == "components" {
             for part in value.as_array().into_iter().flatten() {
                 if mentions(&part["node"], target) {
                     let name = part["name"].as_str().unwrap_or_default().to_owned();
@@ -340,7 +372,8 @@ fn in_appearance(document: &Value, target: Target<'_>) -> Vec<(&'static str, Str
                     };
                 }
             }
-        } else if mentions(value, target) {
+        } else if key != "design" && mentions(value, target) {
+            // `design` is where names and styles are made, not used.
             let kind = match key.as_str() {
                 "favicon" => "favicon",
                 _ => "appearance",
@@ -354,6 +387,9 @@ fn in_appearance(document: &Value, target: Target<'_>) -> Vec<(&'static str, Str
 fn mentions(value: &Value, target: Target<'_>) -> bool {
     walk(value, &mut |key, text| match target {
         Target::Collection { slug, .. } => key == "collection" && text == slug,
+        Target::Look { look, .. } => key == "look" && text == look,
+        Target::Part { id, .. } => key == "part" && text == id,
+        Target::Variable { variable, .. } => variables(text).any(|name| name == variable),
         Target::Media(wanted) => {
             let mut found = false;
             media_ids(text, &mut |id| found |= id == wanted);

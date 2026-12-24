@@ -10,7 +10,6 @@ import { Goal, PickLink, type Chosen } from './Goal';
 import { SiteHeader } from './SiteHeader';
 import { ThemeLook } from './ThemeLook';
 import type { PickedImage } from '../media/api';
-import type { Node } from '../state/types';
 
 type Picker = typeof import('../media/MediaPicker').MediaPicker;
 function loadPicker(): Promise<{ MediaPicker: Picker }> {
@@ -18,12 +17,13 @@ function loadPicker(): Promise<{ MediaPicker: Picker }> {
   return import.meta.env.DEV ? import('../media/MediaPicker') : import(/* @vite-ignore */ url);
 }
 
-export type Component = { name: string; node: Node; placement: 'library' | 'header' | 'footer' };
+/** Ids of the shared parts on every page, from top to bottom. */
+export type Around = { header: string[]; footer: string[] };
 type Link = { label: string; href: string; depth: number };
 export type Theme = { font: string; ink: string; paper: string; accent?: string; spacing: number };
 export type Data = {
   revision: number;
-  components: Component[];
+  around?: Around;
   links: Link[];
   theme: Theme | null;
   /** Absent on a site from before Gesso drew a header from the theme. */
@@ -40,7 +40,7 @@ export type Data = {
   removed?: { tag: string; reason: string }[];
 };
 type Webfont = { css?: string; files: number; bytes: number; reason?: string };
-const blank: Data = { revision: 0, components: [], links: [], theme: null };
+const blank: Data = { revision: 0, links: [], theme: null };
 
 /** Empty string clears saved custom head HTML; `null` means keep the previous value. */
 export function headHtmlFromInput(value: string): string {
@@ -49,7 +49,7 @@ export function headHtmlFromInput(value: string): string {
 
 /** Like the server, start a site that shows nothing yet with the header Gesso draws. */
 export function withLook(doc: Data): Data {
-  const shows = doc.theme || doc.links.length || doc.components.length || doc.webfont_url || doc.webfont_family;
+  const shows = doc.theme || doc.links.length || doc.around || doc.webfont_url || doc.webfont_family;
   return doc.look || shows ? doc : { ...doc, look: 1 };
 }
 
@@ -62,9 +62,6 @@ function linkWorks(href: string): boolean {
 /** The first field the server would refuse, which it does without naming one. */
 export function appearanceProblem(draft: Data): Problem | null {
   const named = (value: string) => !!value.trim() && [...value].length <= 60;
-  for (const [i, component] of draft.components.entries()) {
-    if (!named(component.name)) return { field: `components.${i}`, message: 'Give this component a name of up to 60 characters.' };
-  }
   for (const [i, link] of draft.links.entries()) {
     if (!named(link.label)) return { field: `links.${i}.label`, message: 'Give this link a label of up to 60 characters.' };
     if (!linkWorks(link.href)) return { field: `links.${i}.href`, message: LINK_HINT };
@@ -99,7 +96,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [dirty, setDirty] = useState(false),
-    [Components, setComponents] = useState<typeof import('./Components').Components | null>(null),
+    [SharedParts, setSharedParts] = useState<typeof import('./SharedParts').SharedParts | null>(null),
     [Picker, setPicker] = useState<Picker | null>(null),
     [known, setKnown] = useState<Addresses>(),
     [typing, type] = useState('');
@@ -121,10 +118,10 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
   }, [api]);
   useEffect(() => {
     if (tab !== 'Components') return;
-    const url = './components.js';
-    (import.meta.env.DEV ? import('./Components') : import(/* @vite-ignore */ url)).then(
-      (m) => setComponents(() => m.Components),
-      () => setError('Could not load components. Reload to try again.'),
+    const url = './sharedParts.js';
+    (import.meta.env.DEV ? import('./SharedParts') : import(/* @vite-ignore */ url)).then(
+      (m) => setSharedParts(() => m.SharedParts),
+      () => setError('Could not load the shared parts. Reload to try again.'),
     );
   }, [tab]);
   useEffect(() => {
@@ -185,7 +182,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     } catch (e) {
       const status = e instanceof RequestError && e.code !== 'other_account' ? e.status : 0;
       errors.fail(status === 409 ? new Error('Someone changed these settings. Reload the page to get the latest version.')
-        : status === 400 ? new Error('Check component names, colors and links. Use /paths or https:// addresses.')
+        : status === 400 ? new Error('Check colors and links. Use /paths or https:// addresses.')
         : e);
     } finally {
       setBusy(false);
@@ -197,10 +194,10 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={!writer || busy || !ready}>
       {tab === 'Components' ? (
-        Components ? (
-          <Components draft={draft} change={change} errors={errors} />
+        SharedParts ? (
+          <SharedParts siteId={siteId} writer={writer} draft={draft} change={change} />
         ) : (
-          <p role="status">Loading components…</p>
+          <p role="status">Loading shared parts…</p>
         )
       ) : tab === 'Navigation' ? (
         <section>

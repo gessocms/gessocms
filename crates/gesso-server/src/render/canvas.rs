@@ -16,6 +16,7 @@ use axum::{Json, Router};
 use gesso_core::changes::{to_content_tree, Node, NodeExtras};
 use gesso_core::content::{validate_id, Page};
 use gesso_db::published::PublishedPage;
+use gesso_db::{parts, DbError};
 use gesso_render::{
     draw_shell, page_extras, DrawnShell, ExtensionRuntime, RenderNode, RenderNodeKind, RenderPage,
     RenderSite, SiteShell, View,
@@ -78,7 +79,10 @@ async fn read(
     let page = gesso_db::pages::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let draft = as_published(&page)?;
+    let mut draft = as_published(&page)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    parts::place_one(&mut conn, &mut draft, parts::Version::Draft).await?;
+    drop(conn);
     let appearance = crate::appearance::load(&state.pool, &page.site_id).await?;
     let globals = appearance.globals();
     let runtime = crate::extensions::runtime_for_site(&state.pool, &draft.site_id).await?;
@@ -193,17 +197,26 @@ fn regions(blocks: &[Value], region: &'static str) -> Result<Vec<Region>, ApiErr
     blocks
         .iter()
         .map(|block| {
-            let node: Node =
-                serde_json::from_value(block.clone()).map_err(|_| ApiError::internal())?;
-            let mut extras = NodeExtras::new();
-            collect_props(&node, &mut extras);
+            let node = editor_block(block)?;
             Ok(Region {
                 region: if node.id == "site-nav" { "nav" } else { region },
-                content: Content::Node(Box::new(convert(&to_content_tree(&node), &extras))),
+                content: Content::Node(Box::new(node)),
                 nodes: BTreeMap::new(),
             })
         })
         .collect()
+}
+
+/// A block with its properties in place, as the editor reads it.
+fn editor_block(block: &Value) -> Result<EditorNode, ApiError> {
+    let node: Node = serde_json::from_value(block.clone()).map_err(|_| ApiError::internal())?;
+    let mut extras = NodeExtras::new();
+    collect_props(&node, &mut extras);
+    Ok(convert(&to_content_tree(&node), &extras))
+}
+
+pub(crate) fn editor_blocks(blocks: &[Value]) -> Result<Vec<EditorNode>, ApiError> {
+    blocks.iter().map(editor_block).collect()
 }
 
 fn collect_props(node: &Node, out: &mut NodeExtras) {

@@ -125,5 +125,16 @@
     "box": true,
     "props": {},
     "start": { "style": { "display": "flex", "flex-direction": "column", "gap": "32px" } }
+  },
+  "part": {
+    "name": "Shared part",
+    "about": "A section that is the same on several pages.",
+    "search": "reuse repeat same everywhere",
+    "styled": false,
+    "agent": false,
+    "props": {
+      "part": { "type": "part", "required": true, "agent": true },
+      "own": { "type": "own", "name": "Words on this page", "content": true, "agent": true }
+    }
   }
 }

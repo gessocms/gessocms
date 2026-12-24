@@ -102,7 +102,7 @@ pub use shell::{
     SiteFooter, SiteHeader, SiteShell,
 };
 pub use sitemap::render_sitemap;
-pub use theme::{theme_font, SiteTheme};
+pub use theme::{theme_colors, theme_font, weak_contrast, SiteTheme, WeakContrast};
 pub use webfont::{
     sanitize_webfont_family, sanitize_webfont_href, webfont_host, WebfontHost, WEBFONT_HOSTS,
 };

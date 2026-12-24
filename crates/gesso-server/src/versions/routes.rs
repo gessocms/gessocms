@@ -16,6 +16,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch, MAX_OPS};
 use gesso_core::content::{validate_id, Target, Version, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
+use gesso_core::sections::Drafted;
 use gesso_db::changes::{self, Change, ChangeSummary, Key, NewChange, Saved};
 use gesso_db::revisions::Base;
 use gesso_db::sessions::SessionUser;
@@ -208,7 +209,7 @@ fn summary_out(c: ChangeSummary) -> ChangeSummaryOut {
 #[serde(deny_unknown_fields)]
 struct RecordChange {
     source: Option<String>,
-    patch: Patch,
+    patch: Drafted,
     #[serde(default)]
     keep: bool,
     /// The rest only applies with `keep`. See [`Seen`].
@@ -225,7 +226,7 @@ impl WireBody for RecordChange {
         if let Some(source) = &self.source {
             ChangeSource::from_str(source).map_err(|_| Fail::field("source", "invalid source"))?;
         }
-        if self.patch.is_empty() || self.patch.len() > MAX_OPS {
+        if self.patch.patch.is_empty() || self.patch.patch.len() > MAX_OPS {
             return Err(ApiError::unprocessable("invalid patch").into());
         }
         check_tokens(&self.client, &self.batch)
@@ -354,7 +355,7 @@ async fn record_change(
         site_id: &site_id,
         target: &target,
         source,
-        patch: body.patch,
+        patch: body.patch.patch,
         created_by: Some(&user.user_id),
         ip: Some(&ip),
         keep: body.keep,

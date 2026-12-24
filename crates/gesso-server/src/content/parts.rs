@@ -1,0 +1,212 @@
+//! Shared parts of a site. A part is edited, published and deleted with the
+//! routes of a page; what is here lists them, makes one and says where one is
+//! used.
+
+use super::editor_routes::{check_id, require_site};
+use super::live::Actor;
+use crate::auth::AuthUser;
+use crate::http::wire::{Fail, Res, Wire, WireBody};
+use crate::http::{ApiError, AppState, ClientIp};
+use crate::import::{load_editor_by_id, EditorNode, EditorPage};
+use crate::render::editor_blocks;
+use axum::extract::{Path, Query, State};
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderName, StatusCode};
+use axum::routing::get;
+use axum::{Extension, Json, Router};
+use gesso_core::changes::{self, apply_to_page, Op};
+use gesso_core::content::{new_id, part_slug, validate_id, Node, Page, Target, MAX_NAME_LEN};
+use gesso_core::parts;
+use gesso_db::parts::Version;
+use gesso_db::{audit, targets, DbError};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use sqlx::SqliteConnection;
+use std::collections::BTreeSet;
+
+/// Parts whose blocks one request can ask for.
+const MAX_WITH: usize = 50;
+
+pub(super) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/sites/{site_id}/parts", get(list).post(create))
+        .route("/sites/{site_id}/parts/{id}/uses", get(uses))
+        .route("/sections", get(sections))
+}
+
+/// The ready-made sections, for a client that has not the file.
+async fn sections() -> ([(HeaderName, &'static str); 1], &'static str) {
+    let json = [(CONTENT_TYPE, "application/json")];
+    (json, gesso_core::sections::source())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Part {
+    id: String,
+    name: String,
+    revision: i64,
+    updated_at: i64,
+    published_at: Option<i64>,
+    has_unpublished_edits: bool,
+    /// Its draft as the canvas draws it, for the parts that were asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blocks: Option<Vec<EditorNode>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct With {
+    /// Ids of parts to send with their blocks, separated by commas.
+    #[serde(default)]
+    blocks: String,
+}
+
+async fn list(
+    State(state): State<AppState>,
+    Path(site): Path<String>,
+    Query(with): Query<With>,
+) -> Res<Json<Value>> {
+    require_site(&state.pool, &site).await?;
+    let ids: Vec<&str> = with.blocks.split(',').filter(|id| !id.is_empty()).collect();
+    if ids.len() > MAX_WITH || ids.iter().any(|id| validate_id(id).is_err()) {
+        return Err(ApiError::bad_request("invalid ids").into());
+    }
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let all = gesso_db::parts::list_in(&mut conn, &site).await?;
+    let wanted: BTreeSet<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+    let stored = gesso_db::parts::load_in(&mut conn, &site, wanted, Version::Draft).await?;
+    drop(conn);
+    let mut out = Vec::with_capacity(all.len());
+    for part in all {
+        let asked = ids.contains(&part.id.as_str());
+        let blocks = asked.then(|| editor_blocks(&parts::drawn(&part.id, &stored)));
+        out.push(Part {
+            blocks: blocks.transpose()?,
+            id: part.id,
+            name: part.title,
+            revision: part.revision,
+            updated_at: part.updated_at,
+            published_at: part.published_at,
+            has_unpublished_edits: part.changed,
+        });
+    }
+    Ok(Json(json!({ "parts": out })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Create {
+    name: String,
+    /// The section it starts from, with everything in it. Its blocks get new ids.
+    node: Option<changes::Node>,
+}
+
+impl WireBody for Create {
+    const MAX_BYTES: usize = 256 * 1024;
+    fn validate(&self) -> Res<()> {
+        let name = self.name.trim();
+        if name.is_empty() {
+            return Err(Fail::field("name", "required"));
+        }
+        if name.len() > MAX_NAME_LEN {
+            return Err(Fail::field("name", "too long"));
+        }
+        self.stored().map(|_| ())
+    }
+}
+
+impl Create {
+    /// Tree and settings of the new part. The rules are those for a block that
+    /// is put on a page.
+    fn stored(&self) -> Res<(Node, Map<String, Value>)> {
+        let page = json!({ "id": "part", "kind": "page" });
+        let page: Node = serde_json::from_value(page).map_err(|_| ApiError::internal())?;
+        let node = match &self.node {
+            Some(node) => node.clone(),
+            None => serde_json::from_value(json!({ "id": "section", "kind": "section" }))
+                .map_err(|_| ApiError::internal())?,
+        };
+        let insert = Op::Insert {
+            parent: page.id.clone(),
+            index: 0,
+            node,
+        };
+        let (tree, seo, _) = apply_to_page(&page, &Map::new(), &[insert])
+            .map_err(|err| Fail::field("node", err.to_string()))?;
+        Ok((tree, seo))
+    }
+}
+
+async fn create(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(site): Path<String>,
+    Wire(body): Wire<Create>,
+) -> Res<(StatusCode, Json<EditorPage>)> {
+    require_site(&state.pool, &site).await?;
+    let (tree, seo) = body.stored()?;
+    let id = new_id();
+    let start = Page {
+        slug: part_slug(&id),
+        id,
+        site_id: site.clone(),
+        title: body.name.trim().to_owned(),
+        tree,
+        seo,
+        updated_at: 0,
+    };
+    let start = start.with_new_ids();
+    let ip = ip.to_string();
+    let actor = Actor::of(&user, &ip);
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let part =
+        gesso_db::parts::create_in(&mut tx, &site, &start.title, start.tree, start.seo).await?;
+    let who = Some(actor.user);
+    audit::record(&mut *tx, "part.create", who, Some(&part.id), actor.ip, None).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    let page = load_editor_by_id(&state.pool, &part.id).await?;
+    Ok((StatusCode::CREATED, Json(page)))
+}
+
+/// Where a part stands.
+async fn uses(
+    State(state): State<AppState>,
+    Path((site, id)): Path<(String, String)>,
+) -> Res<Json<Value>> {
+    check_id(&id)?;
+    require_site(&state.pool, &site).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let used = gesso_db::parts::uses(&mut conn, &site, &id).await?;
+    let places = used.places.iter().map(|place| {
+        json!({
+            "kind": place.kind, "id": place.id, "title": place.title, "name": place.name(),
+            "draft": place.draft, "live": place.live, "trashed": place.trashed,
+        })
+    });
+    Ok(Json(json!({ "places": places.collect::<Vec<_>>() })))
+}
+
+/// Refuse to take a part away while something shows it.
+pub(crate) async fn check_unused(conn: &mut SqliteConnection, target: &Target) -> Res<()> {
+    let Some(info) = targets::info_in(conn, target).await? else {
+        return Ok(());
+    };
+    if !gesso_core::content::is_part_slug(&info.slug) {
+        return Ok(());
+    }
+    let used = gesso_db::parts::uses(conn, &info.site_id, &target.id).await?;
+    if used.is_empty() {
+        return Ok(());
+    }
+    let message = format!(
+        "“{}” is still used in {}. Take it out there first, or use it there as a normal section.",
+        info.title,
+        used.summary()
+    );
+    Err(Fail::in_use(message, &used))
+}
+
+#[cfg(test)]
+mod tests;

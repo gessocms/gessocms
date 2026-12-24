@@ -89,6 +89,7 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
         startup::warn_about_copies(&config);
     }
     config.secret = Some(keys.current);
+    appearance::make_parts(&pool).await?;
     startup::remember_origin(&config, &pool).await;
     let state = AppState::new(&config, pool);
     publish::start(&state).await;

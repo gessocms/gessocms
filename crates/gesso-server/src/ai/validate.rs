@@ -9,6 +9,7 @@ use gesso_core::blocks;
 use gesso_core::changes::{apply_mut, apply_to_editor_page, Node, Op, Patch, MAX_OPS};
 use gesso_core::content::{new_id, validate_id, Binding, Page, Schema};
 use gesso_core::css::{normalize_style_key, style_prop, Key};
+use gesso_core::sections::Drafted;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -145,8 +146,8 @@ fn strict_patch(value: &Value) -> Result<Patch, ProposalError> {
     let mut patch = Vec::with_capacity(array.len());
     for item in array {
         check_op_keys(item)?;
-        let op: Op = serde_json::from_value(item.clone()).map_err(|_| ProposalError::Malformed)?;
-        patch.push(op);
+        let drafted = Drafted::read(vec![item.clone()]).map_err(|_| ProposalError::Malformed)?;
+        patch.extend(drafted.patch);
     }
     Ok(patch)
 }
@@ -159,6 +160,7 @@ fn check_op_keys(value: &Value) -> Result<(), ProposalError> {
         .ok_or(ProposalError::Malformed)?;
     let allowed: &[&str] = match op {
         "insert" => &["op", "parent", "index", "node"],
+        "insert_section" => &["op", "parent", "index", "section", "texts"],
         "remove" => &["op", "id"],
         "move" => &["op", "id", "parent", "index"],
         "set" | "set_style" => &["op", "id", "prop", "value"],

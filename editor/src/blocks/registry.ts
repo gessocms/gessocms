@@ -17,7 +17,9 @@ export type PropType =
   | 'anchor'
   | 'format'
   | 'look'
-  | 'word';
+  | 'word'
+  | 'part'
+  | 'own';
 
 export interface Prop {
   type: PropType;
@@ -47,6 +49,9 @@ export type BlockKind = Exclude<Node['kind'], 'page'>;
 
 /** In the order they are offered: what is written most often first. */
 export const BLOCK_KINDS = Object.keys(blocks) as BlockKind[];
+
+/** Those of the menus. A shared part is chosen by its own name. */
+export const OFFERED = BLOCK_KINDS.filter((kind) => kind !== 'part');
 
 export function blockOf(kind: string): Block | undefined {
   return Object.hasOwn(blocks, kind) ? blocks[kind] : undefined;

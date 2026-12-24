@@ -116,9 +116,9 @@ export function bootCanvas(
   };
 
   const REGIONS: Record<string, [string, string]> = {
-    header: ['Site header', 'Edit in Components'],
+    header: ['Site header', 'Edit in Shared parts'],
     nav: ['Site menu', 'Edit in Navigation'],
-    footer: ['Site footer', 'Edit in Components'],
+    footer: ['Site footer', 'Edit in Shared parts'],
     'site-header': ['Site header', 'Edit in Navigation'],
     'site-footer': ['Site footer', 'Edit in Navigation'],
     extension: ['Added by a plugin', 'Edit in Plugins'],
@@ -127,7 +127,10 @@ export function bootCanvas(
   const extras = new CSSStyleSheet();
   const after = new CSSStyleSheet();
   after.replaceSync((document.querySelector('style')?.textContent ?? '').replace(/^.*?(?=:where\(\.gesso)/s, ''));
-  document.adoptedStyleSheets = [extras, after];
+  /** How blocks look while they are pointed at or focused, in the order of a published page. */
+  const stateful = new CSSStyleSheet();
+  let states: string[] = [];
+  document.adoptedStyleSheets = [extras, after, stateful];
   const narrow = matchMedia('(max-width:768px)');
   const phone = matchMedia('(max-width:480px)');
 
@@ -227,6 +230,16 @@ export function bootCanvas(
   function draw(node: CanvasNode, place: Place, seen: Set<string>): View | null {
     const { kind, props, binding } = node;
     const v = el(node.id, 'div', { kind, columns: inColumns(node.style) });
+    for (const key in node.style) {
+      // The rest of its look is on the element itself, which outweighs a stylesheet.
+      const [, at, state, prop] = /^(tablet:|mobile:)?(hover|focus):(.+)$/.exec(key) ?? [];
+      if (!prop || !cssOk(key, node.style[key])) continue;
+      v.attrs['data-state'] = node.id;
+      const width = ['', 'tablet:', 'mobile:'].indexOf(at ?? '');
+      const rule = `[data-state="${CSS.escape(node.id)}"]:${state === 'focus' ? 'focus-visible' : state}{${prop}:${str(node.style[key])}!important}`;
+      const place = width + (state === 'focus' ? 3 : 0);
+      states[place] = (states[place] ?? '') + (at ? `@media(max-width:${width > 1 ? 480 : 768}px){${rule}}` : rule);
+    }
     const isList = kind === 'collection-list';
     const parts = rec(binding?.props) ?? {};
     const field = str(binding?.field);
@@ -246,6 +259,12 @@ export function bootCanvas(
     const name = main || str(parts.href) || str(binding?.href) || str(parts.alt);
     if (shown?.hidden === true) return missing(v, problem || `No ${sourceName(name)} here, so visitors do not see this`);
 
+    if (kind === 'part') {
+      // Its blocks are edited in the part, so a click on them picks the part.
+      v.style = [['display', 'contents']];
+      v.children = node.children.flatMap((c) => draw(c, { ...place, region: place.region || 'part' }, seen) ?? []);
+      return v.children.length ? v : missing({ ...v, style: [] }, 'This shared part has nothing to show');
+    }
     if (kind === 'image') {
       const image = rec(shown?.image);
       const src = publishedUrl(shown ? image?.src : props.src, true);
@@ -338,7 +357,9 @@ export function bootCanvas(
     if (editing?.id === node.id && !place.region) v.tag = editing.el.tagName.toLowerCase();
     const textual = /^(heading|text|button|link)$/.test(kind);
     const long = rich && blocks.test(v.text);
-    if (long) v.attrs.class = 'gesso-rich';
+    const look = str(props.look).replace(/[^\w-]/g, '');
+    const classes = (long ? 'gesso-rich ' : '') + (look && (kind === 'button' ? 'b-' : 't-') + look);
+    if (classes) v.attrs.class = classes.trim();
     // The title of an item can lead to its page.
     const to = kind === 'heading' && !rich ? publishedUrl(shown?.href) : '';
     const free = textual && !main && !to && !v.children.length && !place.region && !v.attrs['data-copy'];
@@ -357,6 +378,9 @@ export function bootCanvas(
     return v;
   }
 
+  /** One block, which may come from a shared part. */
+  const only = (nodes: CanvasNode[]): boolean => nodes.length === 1 && (nodes[0].kind !== 'part' || only(nodes[0].children));
+
   function drawPage(root: CanvasNode): View | null {
     const seen = new Set<string>();
     const pass = () => draw(root, { inList: false, values: bound.nodes, region: '' }, seen);
@@ -370,7 +394,7 @@ export function bootCanvas(
       v = pass();
     }
     // A page around one block is stored, and published, as that block alone unless it has a style.
-    if (v && root.kind === 'page' && !Object.keys(root.style).length && root.children.length === 1 && root.children[0].kind !== 'page') {
+    if (v && root.kind === 'page' && !Object.keys(root.style).length && only(root.children) && root.children[0].kind !== 'page') {
       v.style = [['display', 'contents']];
     }
     return v;
@@ -413,6 +437,7 @@ export function bootCanvas(
   }
 
   function render(): void {
+    states = [];
     const body = tree ? drawPage(tree) : null;
     // Plugin output stands around and in the page, not around the site.
     const own = body ? [body] : [];
@@ -423,6 +448,7 @@ export function bootCanvas(
       ...(site?.after.flatMap(drawRegion) ?? []),
     ]);
     if (site?.root) root.style = Object.entries(site.root).map(([k, v]) => [k, str(v)]);
+    stateful.replaceSync(states.join(''));
     morph(page, [root]);
     if (editing && !editing.el.isConnected) done();
     paintMarks();

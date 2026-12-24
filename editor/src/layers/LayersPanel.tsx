@@ -17,6 +17,7 @@ export function LayersPanel() {
   const page = useDoc((s) => s.page);
   const selection = useDoc((s) => s.selection);
   const problems = useDoc((s) => s.bound?.problems);
+  const parts = useDoc((s) => s.parts);
   const [Tools, setTools] = useState<ComponentType | null>(null);
   const [editErr, setEditErr] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
@@ -175,7 +176,7 @@ export function LayersPanel() {
         {rows.map(({ node, level }, i) => {
           const kids = node.children.length > 0;
           const open = kids && !collapsed.has(node.id);
-          const extra = extraText(node);
+          const extra = node.kind === 'part' ? parts?.[node.props.part]?.name : extraText(node);
           const problem = problems?.[node.id];
           const selected = selection === node.id;
           const tab = selected || (!selection && i === 0) ? 0 : -1;
@@ -185,7 +186,7 @@ export function LayersPanel() {
               role="treeitem"
               class="layer"
               tabIndex={tab}
-              aria-label={nodeLabel(node) + (problem ? '. Connection broken: ' + problem : '')}
+              aria-label={nodeLabel(node, parts) + (problem ? '. Connection broken: ' + problem : '')}
               aria-selected={selected}
               aria-expanded={kids ? open : undefined}
               aria-level={level}

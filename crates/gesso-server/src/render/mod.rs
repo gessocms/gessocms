@@ -28,8 +28,9 @@ mod item_page;
 mod items;
 pub(crate) mod layout;
 
+pub(crate) use canvas::editor_blocks;
 use gesso_core::content::Binding;
-use gesso_core::css::{normalize_prop, style_prop};
+use gesso_core::css::{normalize_prop, style_prop, Key};
 use gesso_db::published::PublishedPage;
 use gesso_render::{FileAsset, ImageAsset, RenderNode, RenderNodeKind, RenderPage, Seo, Style};
 use items::rich_images;
@@ -237,6 +238,7 @@ pub(crate) fn node(
     let id = n.get("id").and_then(Value::as_str).unwrap_or("");
     let mut out = RenderNode::new(id, kind);
     out.style = style(n);
+    out.look = attr_str(n, "look").map(str::to_owned);
     out.rich = is_rich(n);
     let text = text_of(n);
     if let Some(html) = text.filter(|_| out.rich) {
@@ -304,22 +306,14 @@ pub(crate) fn node(
 
 fn style(n: &Value) -> Style {
     let mut base = Style::default();
-    let mut tablet = Style::default();
-    let mut mobile = Style::default();
     if let Some(map) = obj(n, "style") {
         for (key, value) in map {
-            let (target, prop) = if let Some(p) = key.strip_prefix("tablet:") {
-                (&mut tablet, p)
-            } else if let Some(p) = key.strip_prefix("mobile:") {
-                (&mut mobile, p)
-            } else if ATTR_KEYS.contains(&key.as_str()) {
+            if ATTR_KEYS.contains(&key.as_str()) {
                 continue;
-            } else {
-                (&mut base, key.as_str())
-            };
-            if let Some(v) = css_value(prop, value) {
+            }
+            if let Some(v) = css_value(Key::split(key).prop, value) {
                 // The renderer normalizes names and drops anything off the allowlist.
-                target.props.insert(prop.to_owned(), v);
+                base.set(key, v);
             }
         }
     }
@@ -332,12 +326,6 @@ fn style(n: &Value) -> Style {
                 }
             }
         }
-    }
-    if !tablet.props.is_empty() {
-        base.tablet = Some(Box::new(tablet));
-    }
-    if !mobile.props.is_empty() {
-        base.mobile = Some(Box::new(mobile));
     }
     base
 }

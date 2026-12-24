@@ -3,7 +3,7 @@ import source from '../../../crates/gesso-core/src/blocks.json';
 import type { Node } from '../state/types';
 import { hasValidProps } from '../state/guards';
 import { makeBlock } from '../layers/blocks';
-import { BLOCK_KINDS, blockName, type BlockKind } from './registry';
+import { BLOCK_KINDS, blockName, OFFERED, type BlockKind } from './registry';
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Source = typeof source;
@@ -20,6 +20,7 @@ const props: { [K in BlockKind]: Same<keyof PropsOf<K>, keyof Source[K]['props']
   section: true,
   container: true,
   'collection-list': true,
+  part: true,
 };
 
 describe('the registry of blocks', () => {
@@ -29,7 +30,7 @@ describe('the registry of blocks', () => {
   });
 
   it('starts every block as one that can be saved', () => {
-    for (const kind of BLOCK_KINDS) {
+    for (const kind of OFFERED) {
       const made = makeBlock(kind);
       expect(hasValidProps(made), kind).toBe(true);
       expect(blockName(kind)).not.toBe('');

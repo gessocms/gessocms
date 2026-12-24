@@ -45,6 +45,9 @@ pub struct Block {
     /// Whether it looks different while it is pointed at or focused.
     #[serde(default)]
     pub states: bool,
+    /// Whether it can have styles. A shared part has none: its blocks do.
+    #[serde(default = "yes")]
+    pub styled: bool,
     /// Whether agents may add it.
     #[serde(default = "yes")]
     pub agent: bool,
@@ -57,7 +60,7 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Looks {
     Text,
@@ -126,6 +129,10 @@ pub enum PropType {
     Look,
     /// A short plain word for a button of the editor.
     Word,
+    /// Id of a shared part.
+    Part,
+    /// What a page says differently in a shared part.
+    Own,
 }
 
 impl Prop {
@@ -146,6 +153,8 @@ impl Prop {
             PropType::Format => text.is_some_and(|s| FORMATS.contains(&s)),
             PropType::Look => text.is_some_and(is_name),
             PropType::Word => text.is_some_and(is_word),
+            PropType::Part => text.is_some_and(|s| crate::content::validate_id(s).is_ok()),
+            PropType::Own => crate::parts::is_own(value),
         }
     }
 

@@ -7,7 +7,7 @@ use super::{origin, parallel, redirects, PublishError};
 use crate::forms::page::{Frame, FILE as FORM_PAGE};
 use crate::render::{self, LongText, Subject, Template};
 use gesso_core::content::address::Source as Address;
-use gesso_core::content::{is_template_slug, OnSite, Shape};
+use gesso_core::content::{is_address, OnSite, Shape};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, DbError};
 use gesso_render::{
@@ -390,6 +390,7 @@ impl Site {
             binary_stamp().into_bytes(),
             json(serde_json::to_vec(&self.render))?,
             json(serde_json::to_vec(&self.appearance))?,
+            json(serde_json::to_vec(&self.globals))?,
             format!("{:?}", self.opts).into_bytes(),
             format!("{:?}", self.extensions).into_bytes(),
         ];
@@ -863,7 +864,7 @@ async fn offline<'a>(
     let mut conn = pool.acquire().await.map_err(DbError::from)?;
     let moved: HashSet<String> = redirects.keys().map(Address::text).collect();
     let pages = gesso_db::pages::slugs_in(&mut conn, site_id).await?;
-    let pages = pages.into_iter().filter(|slug| !is_template_slug(slug));
+    let pages = pages.into_iter().filter(|slug| is_address(slug));
     Ok(pages
         .chain(items.map(str::to_owned))
         .filter(|slug| !slug.is_empty() && !moved.contains(slug) && !live.contains(&**slug))

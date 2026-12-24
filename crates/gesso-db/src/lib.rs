@@ -25,6 +25,7 @@ pub mod media;
 pub mod meta;
 pub mod open;
 pub mod pages;
+pub mod parts;
 pub mod passwords;
 pub mod published;
 pub mod redirects;

@@ -5,6 +5,7 @@ use gesso_core::blocks::{self, PropType};
 use gesso_core::changes::Node;
 use gesso_core::content::Shape;
 use gesso_core::css::style_props;
+use gesso_core::sections;
 use std::sync::LazyLock;
 
 pub const MAX_INSTRUCTION: usize = 4000;
@@ -21,6 +22,7 @@ Operations use an \"op\" field:
 - {\"op\":\"unset_style\",\"id\":\"...\",\"prop\":\"font-size\"}
 - {\"op\":\"set_content\",\"id\":\"...\",\"content\":\"...\"}
 - {\"op\":\"insert\",\"parent\":\"...\",\"index\":0,\"node\":{\"id\":\"n1\",\"kind\":\"text\",\"props\":{\"text\":\"...\"},\"children\":[]}}
+- {\"op\":\"insert_section\",\"parent\":\"...\",\"index\":0,\"section\":\"opening\",\"texts\":{\"title\":\"...\"}}
 - {\"op\":\"remove\",\"id\":\"...\"}
 - {\"op\":\"move\",\"id\":\"...\",\"parent\":\"...\",\"index\":0}
 - {\"op\":\"set_binding\",\"id\":\"...\",\"binding\":{\"collection\":\"posts\",\"field\":\"title\"}}
@@ -67,8 +69,11 @@ static SYSTEM: LazyLock<String> = LazyLock::new(|| {
     let styles: Vec<&str> = styles.map(|(name, _)| name).collect();
     format!(
         "{INTRO}\nKinds of block, and the props each one takes:\n{kinds}\
-         Style props: {}.\n{RULES}",
-        styles.join(", ")
+         Style props: {}.\n\n\
+         Ready-made sections for insert_section, with the texts each one takes. They have the look \
+         of the site already, so prefer one of them to a section of your own:\n{}\n\n{RULES}",
+        styles.join(", "),
+        sections::told()
     )
 });
 

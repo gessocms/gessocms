@@ -108,6 +108,9 @@ type Len = number | string;
 /** How a bound date or number is written. */
 export type Format = 'date:iso' | 'date:long' | 'date:medium' | 'number:0' | 'number:2';
 
+/** What a page says differently in a shared part, by the id a block has in the part. */
+export type OwnWords = Record<string, { text?: string; href?: string; src?: string; alt?: string }>;
+
 /** Every block of the registry, with its properties. `blocks/registry.test.ts` compares the two. */
 export type Node =
   | NodeBase<'page', {}>
@@ -119,7 +122,11 @@ export type Node =
   | NodeBase<'button', { label: string; href?: string; format?: Format; look?: string }>
   | NodeBase<'link', { href?: string; text?: string; format?: Format; look?: string }>
   | NodeBase<'embed', { href?: string; text?: string }>
-  | NodeBase<'collection-list', {}>;
+  | NodeBase<'collection-list', {}>
+  | NodeBase<'part', { part: string; own?: OwnWords }>;
+
+/** The words, links and pictures given to a ready-made section, by their name in its catalogue. */
+export type SectionTexts = Record<string, string | Record<string, string>[]>;
 
 export type Patch = Op[];
 
@@ -132,7 +139,14 @@ type SetOp = {
 }[Node['kind']];
 
 export type Op =
-  | { op: 'insert'; parent: NodeId; index: number; node: Node }
+  | {
+      op: 'insert';
+      parent: NodeId;
+      index: number;
+      node: Node;
+      /** The ready-made section that `node` was built from. It is saved by this name. */
+      section?: { name: string; texts: SectionTexts };
+    }
   | { op: 'remove'; id: NodeId }
   | { op: 'move'; id: NodeId; parent: NodeId; index: number }
   | SetOp
@@ -145,9 +159,9 @@ export type Op =
 export interface Page {
   id: string;
   name: string;
-  /** Null for an item template, which has no address of its own. */
+  /** Null for an item template and a shared part, which have no address of their own. */
   slug?: string | null;
-  kind?: 'page' | 'item_template';
+  kind?: 'page' | 'item_template' | 'part';
   /** The collection an item template lays out. */
   collectionId?: string | null;
   root: Node;
