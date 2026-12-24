@@ -6,7 +6,7 @@
 //! only delays it.
 
 use crate::{audit, begin_immediate, now_ms, DbError};
-use gesso_core::content::new_id;
+use gesso_core::content::{new_id, Target};
 use sqlx::{SqliteConnection, SqlitePool};
 
 /// Hard cap so a compromised editor cannot register an unbounded fan-out.
@@ -377,6 +377,24 @@ pub async fn call_off_in(
         .fetch_one(conn)
         .await?;
     Ok((dropped, left))
+}
+
+/// Drop every notice that would say something is public after it has left the
+/// site. What was sent already stays, and is followed by the notice that it is gone.
+pub(crate) async fn call_off_all_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM webhook_deliveries
+         WHERE held_for IN (SELECT id FROM versions WHERE target_kind = ? AND target_id = ?)
+           AND status = 'pending' AND attempts = 0",
+    )
+    .bind(target.kind.as_str())
+    .bind(&target.id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 pub async fn enqueue(conn: &mut SqliteConnection, new: NewDelivery<'_>) -> Result<(), DbError> {

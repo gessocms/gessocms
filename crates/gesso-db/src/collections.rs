@@ -491,6 +491,16 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
 }
 
 pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    // Nobody should hear of its items after they are gone.
+    sqlx::query(
+        "DELETE FROM webhook_deliveries
+         WHERE status = 'pending' AND attempts = 0 AND held_for IN
+             (SELECT v.id FROM versions v JOIN items i ON i.id = v.target_id
+              WHERE v.target_kind = 'item' AND i.collection_id = ?)",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
     let done = sqlx::query("DELETE FROM collections WHERE id = ?")
         .bind(id)
         .execute(conn)

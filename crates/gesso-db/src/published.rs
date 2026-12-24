@@ -681,6 +681,7 @@ pub async fn unpublish_in(
     if done.rows_affected() == 0 {
         return Err(DbError::NotFound);
     }
+    crate::webhooks::call_off_all_in(conn, target).await?;
     schedules::cancel_in(conn, target).await
 }
 

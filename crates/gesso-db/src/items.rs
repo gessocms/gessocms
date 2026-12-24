@@ -629,6 +629,7 @@ pub async fn trash_in(
     if done.rows_affected() == 0 {
         return Err(DbError::NotFound);
     }
+    crate::webhooks::call_off_all_in(conn, &Target::item(id)).await?;
     crate::schedules::cancel_in(conn, &Target::item(id)).await
 }
 

@@ -266,3 +266,57 @@ async fn the_menu_and_the_look_have_a_way_back() {
     assert_eq!(back["links"], links);
     assert_eq!(back["revision"], 3);
 }
+
+/// A notice that waits for a way back does not leave after the one that says
+/// that the page is gone. What went out at once stays in its place.
+#[tokio::test]
+async fn nobody_hears_that_something_is_public_after_it_is_gone() {
+    let desk = Desk::new().await;
+    let all = ["page", "item"]
+        .map(|kind| ["published", "unpublished", "trashed"].map(|what| format!("{kind}.{what}")));
+    sqlx::query("UPDATE webhooks SET events = ?")
+        .bind(json!(all.concat()).to_string())
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+    let posts = json!({ "name": "Posts", "slug": "posts" });
+    let posts = desk.owner.post("/sites/s/collections", posts).await;
+    let posts = posts.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let into = format!("/collections/{posts}/items");
+    let item = json!({ "data": { "title": "First" } });
+    let item = desk.owner.post(&into, item).await.expect(201).json();
+    let item = format!("/items/{}", item["id"].as_str().unwrap());
+    let page = format!("/pages/{}", desk.page);
+    desk.owner.publish(&item).await.expect(200);
+    for off in ["unpublish", "trash"] {
+        for (path, kind) in [(&page, "page"), (&item, "item")] {
+            if off == "trash" {
+                desk.owner.publish(path).await.expect(200);
+            }
+            if kind == "page" {
+                desk.say(&format!("Coffee, {off}")).await;
+            } else {
+                let words = json!({ "set": { "title": format!("Coffee, {off}") } });
+                desk.owner.patch(path, words).await.expect(200);
+            }
+            sqlx::query("DELETE FROM webhook_deliveries")
+                .execute(&desk.app.pool)
+                .await
+                .unwrap();
+            let done = desk.owner.publish(path).await.expect(200).json();
+            assert_eq!(done["canPutBack"], true, "{off} {kind}");
+            if off == "trash" {
+                desk.owner.delete(path).await.expect(204);
+            } else {
+                let off = format!("{path}/unpublish");
+                desk.owner.post(&off, json!({})).await.expect(200);
+            }
+            let events: Vec<String> =
+                sqlx::query_scalar("SELECT event FROM webhook_deliveries ORDER BY rowid")
+                    .fetch_all(&desk.app.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(events, [format!("{kind}.{off}ed")]);
+        }
+    }
+}
