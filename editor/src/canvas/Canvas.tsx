@@ -1,6 +1,6 @@
 import { messageOf } from '../api/request';
 import type { ComponentChildren, ComponentType } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { building, useBuildMode } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { can, canEdit } from '../state/role';
@@ -94,6 +94,8 @@ export function Canvas() {
   const [asked, setAsked] = useState<ComponentChildren>(null);
   const [Deeds, setDeeds] = useState<ComponentType | null>(null);
   const [Bar, setBar] = useState<ComponentType | null>(null);
+  /** Whether the sheet shows a page yet. */
+  const [drawn, setDrawn] = useState(false);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -104,7 +106,8 @@ export function Canvas() {
 
   // The page is laid out at the real width of the device and then scaled to fit, so a narrow
   // window does not show the phone layout under the Desktop button.
-  useEffect(() => {
+  // Before the first paint, or the sheet would jump.
+  useLayoutEffect(() => {
     const slot = slotRef.current!;
     const fit = fitRef.current!;
     const size = () => {
@@ -305,6 +308,7 @@ export function Canvas() {
         lastParts = parts;
         post({ type: 'gesso:tree', tree: tree && withParts(tree, parts), selection, marks, editable: canEdit(), design: can('design'), opens: opens(), bound, plug, heard, echo, picks });
         if (page) startWriting(page);
+        if (tree) setDrawn(true);
         // Plugin output, such as a table of contents, is built from the saved page.
         if (page && edited && tree && site?.extras) {
           clearTimeout(refresh);
@@ -504,7 +508,7 @@ export function Canvas() {
       {template && Bar && <Bar key={template} />}
       <div class="slot slot-canvas" ref={slotRef}>
         {device !== 'desktop' && !build && <p class="screens-note">{t('canvas.Canvas.changes_apply_to_all_screens')}</p>}
-        <div class="canvas-fit" ref={fitRef}>
+        <div class={drawn ? 'canvas-fit' : 'canvas-fit is-waiting'} aria-busy={!drawn} ref={fitRef}>
           <iframe
             ref={iframeRef}
             class="canvas-frame"

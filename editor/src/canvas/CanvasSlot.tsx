@@ -11,5 +11,6 @@ export function CanvasSlot() {
       import.meta.env.DEV ? import('./Canvas') : import(/* @vite-ignore */ url);
     void load().then((m) => setView(() => m.Canvas));
   }, []);
-  return View ? <View /> : null;
+  // The same sheet in the same place, so nothing moves when the canvas arrives.
+  return View ? <View /> : <div class="slot slot-canvas"><div class="canvas-fit is-waiting" /></div>;
 }

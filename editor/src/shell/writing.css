@@ -59,3 +59,8 @@
   .shell .slot.slot-canvas.slot-canvas { padding: 0; }
   .shell .slot-canvas .canvas-frame { border-radius: 0; box-shadow: none; }
 }
+
+/* The rows to come, at their height. */
+.panel-wait { display: grid; align-content: start; gap: 34px; padding: 98px 24px 0; }
+.panel-wait i { width: 72%; height: 12px; border-radius: var(--radius-sm); background: var(--wash-strong); }
+.panel-wait i:nth-child(2) { width: 52%; }

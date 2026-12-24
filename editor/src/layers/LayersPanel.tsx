@@ -156,9 +156,7 @@ export function LayersPanel() {
 
   if (!page) {
     return (
-      <div class="slot slot-layers">
-        <p class="slot-label">{t('layers.LayersPanel.layers')}</p>
-      </div>
+      <div class="slot slot-layers panel-wait" role="status" aria-label={t('layers.EditTools.loading_content')}><i /><i /><i /></div>
     );
   }
 
