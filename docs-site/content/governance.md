@@ -53,7 +53,7 @@ Owners turn this on under **Settings → Site → Require approval before publis
 - publishing, scheduling and unpublishing a page or a collection item, and choosing the home page
 - moving a published page or item to the trash
 - changing a collection or its fields where visitors see it, while it has published items, and deleting either. That is the name, address, template, title field, order and feed of the collection, and the key, type and choices of a field. The names and the order of the fields count too while the pages use the built-in layout, which prints them
-- changing the appearance (theme, navigation, header, footer, shared parts around every page)
+- changing the appearance (theme, navigation, header, footer, shared parts around every page). Your own details from **Put your site online** count too once visitors can open the site, when they replace something in the header or footer. They also ask for **May change the design** then
 - creating a form, and opening or closing one
 - deleting a file that is shown on the live site
 

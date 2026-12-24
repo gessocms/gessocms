@@ -1,4 +1,5 @@
 use crate::testkit::{App, Person, SITE};
+use axum::http::Method;
 use gesso_core::content::new_id;
 use serde_json::{json, Value};
 
@@ -597,4 +598,63 @@ async fn home_names_what_is_open_on_a_site_that_is_online() {
 
     let writer = app.person("will", "contributor").await;
     writer.get(&reminders).await.expect(403);
+}
+
+/// The header and footer are what visitors read, without a draft in between.
+#[tokio::test]
+async fn facts_in_a_live_footer_need_what_the_appearance_needs() {
+    let (app, owner) = portfolio().await;
+    let writer = app.person("wim", "editor").await;
+    sqlx::query("UPDATE users SET may_design = 0 WHERE name = 'wim'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let designer = app.person("dana", "editor").await;
+    let look = "/sites/s/appearance";
+    let mut doc = owner.get(look).await.expect(200).json();
+    doc["footer"] = json!({ "show": true, "text": format!("Write to {MADE_UP}"), "menu": true });
+    owner.put(look, doc).await.expect(200);
+    let policy = json!({ "requireApproval": true });
+    owner.put("/sites/s/policy", policy).await.expect(200);
+    let (facts, undo) = ("/sites/s/start/facts", "/sites/s/start/undo");
+    let footer = || async {
+        let look = owner.get(look).await.expect(200).json();
+        look["footer"]["text"].as_str().unwrap().to_owned()
+    };
+    let reason = [("x-gesso-approval-bypass", "Ann is alone today")];
+
+    // Nobody can open the site yet, so there is nothing to approve.
+    writer.post(facts, own("a@flowers.test")).await.expect(200);
+    assert_eq!(footer().await, "Write to a@flowers.test");
+
+    let start = owner.get("/sites/s/start").await.expect(200).json();
+    let home = start["pages"][0]["id"].as_str().unwrap();
+    let publish = format!("/pages/{home}/publish");
+    let online = owner.call_with(Method::POST, &publish, json!({}), &reason);
+    online.await.expect(200);
+    let id = json!({ "id": start["filled"]["id"] });
+    for (person, status) in [(&writer, 403), (&designer, 409), (&owner, 409)] {
+        let no = person.post(facts, own("b@flowers.test")).await;
+        no.expect(status);
+        person.post(undo, id.clone()).await.expect(status);
+    }
+    assert_eq!(footer().await, "Write to a@flowers.test");
+    // The drafts stay as they are, too: all of it goes through or nothing.
+    let drafts = "SELECT group_concat(tree_json) FROM pages";
+    assert!(!text(&app, drafts).await.contains("b@flowers.test"));
+
+    let body = own("b@flowers.test");
+    let let_through = owner.call_with(Method::POST, facts, body, &reason);
+    let_through.await.expect(200);
+    assert_eq!(footer().await, "Write to b@flowers.test");
+    let skipped = app.audit("approval.bypass").await;
+    let skipped = skipped.last().unwrap().2.clone().unwrap();
+    assert_eq!(skipped, "appearance.update: Ann is alone today");
+
+    // Without the setting, a designer needs nobody. The right is still needed.
+    let policy = json!({ "requireApproval": false });
+    owner.put("/sites/s/policy", policy).await.expect(200);
+    writer.post(undo, id.clone()).await.expect(403);
+    designer.post(undo, id).await.expect(200);
+    assert_eq!(footer().await, format!("Write to {MADE_UP}"));
 }

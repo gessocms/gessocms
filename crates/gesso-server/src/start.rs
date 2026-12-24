@@ -7,6 +7,7 @@ use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
 use crate::publish::whole::{self, Trade};
 use crate::samples::{self, Left};
 use axum::extract::{Path, State};
@@ -472,10 +473,29 @@ fn content(doc: &Doc) -> Result<serde_json::Value, DbError> {
     })
 }
 
+/// The header and footer have no draft: visitors read a new text at once. So
+/// it takes the same right and approval as in the appearance, except on a site
+/// that nobody can open yet.
+async fn may_change_frame(
+    conn: &mut SqliteConnection,
+    user: &AuthUser,
+    bypass: &Bypass,
+    site: &str,
+) -> Res<()> {
+    if crate::home::is_public(conn, site).await? {
+        user.require(Permission::ManageAppearance)?;
+        bypass
+            .live(conn, user, site, site, "appearance.update")
+            .await?;
+    }
+    Ok(())
+}
+
 async fn fill(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(site): Path<String>,
     Wire(Facts { facts, map }): Wire<Facts>,
 ) -> Res<Json<Start>> {
@@ -576,6 +596,7 @@ async fn fill(
     if look {
         changed += 1;
         let edited = known.is_some() && back.is_none();
+        may_change_frame(&mut tx, &user, &bypass, &site).await?;
         let after = appearance::write_in(&mut tx, actor, &site, frame).await?;
         places.around = match places.around.take() {
             Some(around) if edited => Some(around),
@@ -679,6 +700,7 @@ async fn undo(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(site): Path<String>,
     Wire(Undo { id }): Wire<Undo>,
 ) -> Res<Json<Undone>> {
@@ -720,6 +742,7 @@ async fn undo(
     if let Some((before, revision)) = places.around {
         let mut frame = appearance::load_in(&mut tx, &site).await?;
         if frame.revision() == revision {
+            may_change_frame(&mut tx, &user, &bypass, &site).await?;
             for (text, was) in frame.own_words().into_iter().zip(before) {
                 *text = was;
             }
