@@ -7,6 +7,7 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { announce } from '../ui/notice';
+import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
 import { factName, fields, firstPut, goLabel, home, keyOf, leftName, leftOn, listed, placesOf, placeUrl, stateOf, type Left, type Sample, type StartPage, type StartState } from './startLogic';
 import { Thumbnail } from './Thumbnail';
@@ -43,6 +44,8 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const typed = useRef(typing);
   const write = (next: Record<string, string>) => show((typed.current = next));
   const [state, mark] = useState<Record<string, Saving>>({});
+  // Leaving a field stores it, and closing the tab does not leave it first.
+  useUnsaved(Object.keys(typing).some((key) => state[key] !== 'saving'));
   const [picked, pick] = useState<Record<string, boolean>>({});
   const [busy, wait] = useState(false);
   const [blocked, block] = useState<{ id: string; message: string }>();
@@ -61,8 +64,10 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const chosen = pages.filter((page) => picked[page.id] ?? (!page.held && !page.left.some(({ holds }) => holds)));
   const others = pages.filter((page) => !chosen.includes(page));
   const front = home(pages);
-  const nameOf = (page: StartPage) => (page === front ? t('pages.start.home') : page.title || page.slug);
-  const dead = others.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(nameOf);
+  const nameOf = (page: StartPage) => page.title || page.slug;
+  /** Among other pages in a sentence. The home page has the name of the site. */
+  const inText = (page: StartPage) => (page === front ? t('pages.start.the_home') : nameOf(page));
+  const dead = others.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(inText);
   const ours = leftOn(chosen);
   const around = leftOn(pages).filter(({ pageId }) => !pageId);
 
@@ -189,7 +194,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
                   <input type="checkbox" aria-label={nameOf(page)} aria-describedby={`start-${page.id}`} checked={chosen.includes(page)} disabled={busy}
                     onChange={(e) => pick({ ...picked, [page.id]: e.currentTarget.checked })} />
                   <span>
-                    <strong>{nameOf(page)}</strong>
+                    <strong>{nameOf(page)}</strong>{page === front && <span class="start-home">{t('pages.start.is_home')}</span>}
                     <small id={`start-${page.id}`}>{page.held ? t('pages.start.held') : stateOf(page)}</small>
                   </span>
                 </label>
@@ -210,13 +215,13 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
           )}
           <div class="start-go">
             <Button variant="primary" disabled={busy || (!chosen.length && !asks)} onClick={() => (asks ? firstEmpty() : void publish())}>
-              {busy ? t('pages.start.busy') : chosen.length ? goLabel(chosen.map(nameOf), ours) : asks ? firstPut(missing) : t('pages.start.choose')}
+              {busy ? t('pages.start.busy') : chosen.length ? goLabel(chosen.map(inText), ours) : asks ? firstPut(missing) : t('pages.start.choose')}
             </Button>
             <p>
               {!chosen.length ? ''
                 : front && !chosen.includes(front) ? t('pages.start.no_home')
                 : dead.length ? t('pages.start.dead', { list: listed(dead) })
-                : others.length === 1 ? t('pages.start.later_one', { title: nameOf(others[0]) })
+                : others.length === 1 ? t('pages.start.later_one', { title: inText(others[0]) })
                 : others.length ? t('pages.start.later') : ''}
             </p>
           </div>

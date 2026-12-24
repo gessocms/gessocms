@@ -67,7 +67,7 @@ A change goes online at once when all of this is true:
 
 Problems that visitors saw before are not asked about again. The card says "1 older problem on this page" and leads to it.
 
-Otherwise the publish panel opens. From top to bottom it has one sentence about what will happen, changes by others that go online with yours (**Also goes online: 3 changes by Ana**), the problems, each with the button that solves it, the drafts that can go out in the same step, **Show in the menu** for a page that the menu does not lead to, and **When**: now or on a day you choose. The button says **Publish** or **Schedule**.
+Otherwise the publish panel opens. From top to bottom it has one sentence about what will happen, changes by others that go online with yours (**Also goes online: 3 changes by Ana**), the problems, each with the button that solves it, the drafts that can go out in the same step, **Show in the menu** for a page that the menu does not lead to (for the first post: **Show “Posts” in the menu**, ticked, because nobody finds the posts otherwise), and **When**: now or on a day you choose. The button says **Publish** or **Schedule**.
 
 Drafts that an agent such as Claude made, and that nobody has read, say so in the panel and in the lists. They are never ticked for you.
 

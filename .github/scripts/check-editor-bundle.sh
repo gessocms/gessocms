@@ -101,7 +101,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-52224}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-61952}"
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-62208}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # and what goes back to live with the date it goes back to (0.7 KB),
   # The history says in one line what changed in each version, with the comparison that the page editor has (3.5 KB).
@@ -118,13 +118,17 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-8704}"
   # The way of a new site to its first visitors: own facts, pages, one button. Loads only
   # until the site is online. 4 KB are its own.
-  # Names every text and picture that is still from the example, page by page (0.2 KB).
-  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-15104}"
+  # Names every text and picture that is still from the example, page by page (0.2 KB), stores
+  # each fact when its field is left, says what is still suggested (0.5 KB), and asks
+  # before a tab closes over a field that is not stored yet (0.7 KB, shared).
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-16384}"
+  # What is still open on a site that is online. For Home and the list of posts; 2 KB are its own.
+  ["${DIST}/assets/reminders.js"]="${REMINDERS_BUDGET_BYTES:-8704}"
   # Makes the place for posts on a site that has none, for Home and the search. All but 0.5 KB is shared.
   ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-8704}"
   # The list behind the bell, with what came before and what was decided. Its own part is
-  # 1 KB, the rest is shared with the first screen and with requests.js.
-  ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-15872}"
+  # 1 KB, the rest is shared with the first screen and with requests.js. Counts new messages too (0.6 KB).
+  ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-16640}"
   # One review request with everything it would change, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-8704}"
   # Shown when a change needs somebody's approval first.
@@ -164,7 +168,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/iconPicker.js"]="${ICON_PICKER_BUDGET_BYTES:-12288}"
   # The messages of every form with what was read, choosing several and deleting them, and below
   # them the forms with their menu, their settings and the way to a new one (10 KB more than the list of forms alone).
-  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-21504}"
+  # Answers a message by mail or telephone, and says whether a mail comes for new ones (0.4 KB).
+  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-22016}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
@@ -180,7 +185,7 @@ declare -A ON_DEMAND=(
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
   # used to load as a file of their own (6 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-31744}"
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-32000}"
   # Item templates in the library, and the dialog that starts one.
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-12800}"
   # The item an item template is shown with, and the pages a shared part stands on (0.6 KB). Shares the menu styles of bind.js.

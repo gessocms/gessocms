@@ -40,3 +40,4 @@ form.start-step + .start-step { margin-top: 12px; }
   .start { grid-template-columns: minmax(0, 1fr); }
   .start-look { display: none; }
 }
+.start-pages .start-home { margin-left: var(--space-2); color: var(--muted); font-size: var(--text-ui); }

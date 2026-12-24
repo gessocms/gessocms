@@ -39,11 +39,20 @@ it('offers what is live for the draft once an old version is online again', asyn
   expect(backToLive).toHaveBeenCalledOnce();
 });
 
-it('names the address of the editor only when there is nothing older to put back', async () => {
-  await act(() => tell({ what: 'online', subject: subject(), done }));
-  expect(host.querySelector('.editor-address')).toBeNull();
-  await act(() => tell({ what: 'online', subject: subject(), done: { ...done, canPutBack: false } }));
-  expect(host.querySelector('.editor-address')).not.toBeNull();
+it('names our words that are left, and no address of the editor', async () => {
+  const look = vi.fn();
+  await act(() => tell({ what: 'online', subject: subject(), done: { ...done, canPutBack: false }, older: 'Still our suggestions: 2 texts', look }));
+  expect(host.textContent).not.toContain('/editor/');
+  await act(async () => button('Still our suggestions: 2 texts')!.click());
+  expect(look).toHaveBeenCalledOnce();
+});
+
+it('says that the list of a first post is in the menu', async () => {
+  const item = subject({ kind: 'item', one: 'post' });
+  await act(() => tell({ what: 'online', subject: item, done, menu: true, list: 'Posts' }));
+  expect(host.textContent).toContain('Published, and “Posts” is in the menu.');
+  await act(() => tell({ what: 'online', subject: item, done, list: 'Posts' }));
+  expect(button('Put “Posts” in the menu')).toBeDefined();
 });
 
 it('leaves when a menu opens on a phone, and stays beside it on a desk', async () => {

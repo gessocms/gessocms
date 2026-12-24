@@ -17,6 +17,7 @@ import { editorHref } from './activity';
 import { waitsIn, type DeskState } from './desk';
 import type { Site } from './liveApi';
 import { tabUrl } from './settingsTabs';
+import { StillOpen } from './StillOpen';
 import { WaitingList } from './WaitingList';
 import './home.css';
 import { t } from '../words';
@@ -191,6 +192,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
         </section>
       )}
       {starting && <Online siteId={siteId} url={desk?.url ?? null} changed={reload} />}
+      {desk?.url && can('publish') && <StillOpen key={desk.url} siteId={siteId} />}
       {data.error ? <LoadError retry={data.reload}>{t('pages.home.failed')}</LoadError>
         : !data.value ? <Skeleton rows label={t('pages.home.loading')} />
         : (

@@ -9,7 +9,7 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsavedInside } from '../ui/unsaved';
 import { AlsoDrafts } from './AlsoDrafts';
-import { along, checksOf, chosenAtFirst, isMoved, isUnseen, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
+import { along, checksOf, chosenAtFirst, isMoved, isUnseen, olderText, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
 import { othersText } from './others';
 import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
@@ -50,7 +50,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const [attempt, retry] = useState(0);
   const [chosen, choose] = useState<ReadonlySet<string>>(() => chosenAtFirst(known?.drafts));
   const shown = useRef(known);
-  const [menu, toMenu] = useState(false);
+  const [asked, toMenu] = useState<boolean>();
   const [time, setTime] = useState<Time>({ day: start === 'day', local: '' });
   const [seen, see] = useState(start === 'changes');
   const [busy, wait] = useState<'' | 'go' | 'other'>('');
@@ -103,16 +103,20 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       wait('');
     }
   }
-  const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: menu || undefined });
+  /** Posts that nothing leads to are found by nobody. Their list has to be online by then. */
+  const list = () => found!.checks.list ?? undefined;
+  const placed = () => found!.checks.menu === false && (!list() || list()!.online || chosen.has(list()!.id));
+  const inMenu = () => placed() && (asked ?? !!list());
+  const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: inMenu() || undefined });
   /** A list that goes out too and that nothing leads to: nobody would find it. */
-  const lost = () => (kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id))?.title : undefined);
+  const lost = () => (kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id))?.title ?? (placed() ? list()?.title : undefined) : undefined);
   const publish = (headers?: Record<string, string>) => run('go', async () => {
     const done = await subject.publish(taken(), headers);
     rememberLeft(found!.checks.drafts, chosen);
     close();
     const at = plannedFor(done);
-    if (at) tell({ what: 'planned', subject, at, list: lost() });
-    if (!at) tell({ what: 'online', subject, done, list: lost(), menu, unseen: isUnseen(found!.checks, chosen) });
+    if (at) tell({ what: 'planned', subject, at, list: inMenu() ? undefined : lost() });
+    if (!at) tell({ what: 'online', subject, done, list: lost(), menu: inMenu(), unseen: isUnseen(found!.checks, chosen) });
     changed?.();
   });
   const schedule = () => run('go', async () => {
@@ -126,7 +130,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     rememberLeft(found!.checks.drafts, chosen);
     await subject.refresh();
     close();
-    tell({ what: 'planned', subject, at: planned.publish_at, list: lost() });
+    tell({ what: 'planned', subject, at: planned.publish_at, list: menu ? undefined : lost() });
     changed?.();
   });
   const callOff = (all: boolean) => run('other', async () => {
@@ -195,10 +199,10 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       <Findings title={t('publish.problems.stop')} rows={parts.stop} mend={mend} leave={leave} mended={again} tone="stop" />
       <Findings title={t('publish.problems.look')} rows={parts.look} mend={mend} leave={leave} mended={again} tone="look" />
       <AlsoDrafts drafts={offers} chosen={chosen} choose={(next) => choose(next)} disabled={!!busy} />
-      {ready && open && checks.menu === false && (
+      {ready && open && placed() && (
         <label class="panel-menu">
-          <input type="checkbox" checked={menu} disabled={!!busy} onChange={(e) => toMenu(e.currentTarget.checked)} />
-          <span>{t('publish.menu.label')}<small>{t('publish.menu.hint')}</small></span>
+          <input type="checkbox" checked={inMenu()} disabled={!!busy} onChange={(e) => toMenu(e.currentTarget.checked)} />
+          <span>{checks.list ? t('publish.menu.list', { list: checks.list.title }) : t('publish.menu.label')}<small>{checks.list ? t('publish.menu.listHint') : t('publish.menu.hint')}</small></span>
         </label>
       )}
       {ready && open && (
@@ -348,7 +352,7 @@ function Older({ parts, mend, leave }: { parts: ReturnType<typeof sorted>; mend:
   const rows = [...older, ...notes];
   if (!rows.length) return null;
   const line = [
-    older.length && t('publish.problems.older', { count: older.length }),
+    olderText(older),
     notes.length && t('publish.problems.notes', { count: notes.length }),
   ].filter(Boolean).join(' · ');
   return (

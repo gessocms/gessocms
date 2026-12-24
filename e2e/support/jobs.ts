@@ -170,7 +170,7 @@ async function goOnline({ base, editor, visitor }: Site, by: Hands) {
   await by.write('Monday to Friday, 8:00 to 17:00', start.getByLabel('Opening hours'));
   await by.write('7 Market Lane, Cologne', start.getByLabel('Address', { exact: true }));
   // The words and pictures are still those that the starter suggests for this trade, and the button says so.
-  await by.press(start.getByRole('button', { name: 'Put Home and Contact online with our suggested words', exact: true }));
+  await by.press(start.getByRole('button', { name: 'Put the home page and Contact online with our suggested words', exact: true }));
   await editor.getByRole('heading', { name: 'Your site is online' }).waitFor();
   // Every page that a visitor can get to.
   const pages = new Map<string, string>([['/', '']]);

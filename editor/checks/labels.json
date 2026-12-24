@@ -301,6 +301,10 @@
       "means": "Finished here. Everything is saved already."
     },
     {
+      "label": "Don’t remind me",
+      "means": "Leave out this line about what is still open, in this browser."
+    },
+    {
       "label": "Duplicate",
       "means": "Make another one like it."
     },
@@ -363,6 +367,10 @@
     {
       "label": "Hide it",
       "means": "Close what somebody else changed."
+    },
+    {
+      "label": "Hide them",
+      "means": "Close the list of what is still from the example."
     },
     {
       "label": "Hide what changed",
@@ -561,10 +569,6 @@
       "means": "Shows the next ones further down."
     },
     {
-      "label": "older problems on this page",
-      "means": "Problems that were there before this change."
-    },
-    {
       "label": "On this page",
       "means": "The sections of the page, from top to bottom."
     },
@@ -665,16 +669,12 @@
       "means": "Give something that every site has its first value again."
     },
     {
-      "label": "Put pages online",
-      "means": "Publish the ticked pages together."
+      "label": "Put it in the menu",
+      "means": "Lead to the list of the posts from the menu of the site."
     },
     {
       "label": "Put the old version back online",
       "means": "Undo the last publish: visitors see what they saw before."
-    },
-    {
-      "label": "Put them in",
-      "means": "Put the own details everywhere the made-up ones appear."
     },
     {
       "label": "Put under the entry above",
@@ -695,6 +695,10 @@
     {
       "label": "Questions",
       "means": "A ready-made section: questions with answers"
+    },
+    {
+      "label": "Read and change them",
+      "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
     {
       "label": "Redo",
@@ -827,6 +831,10 @@
     {
       "label": "Statistics",
       "means": "How often visitors look at the site, and what was published."
+    },
+    {
+      "label": "Still open on your site",
+      "means": "What an online site still misses, such as a button that leads nowhere."
     },
     {
       "label": "Stop counting and delete the numbers",

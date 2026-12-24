@@ -163,7 +163,6 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 @media (min-width: 761px) { .action-menu .action-list > :is(.view-menu, .mode-menu) { display: none; } }
 @media (max-width: 1120px) { .action-menu .action-list > .focus-menu { display: none; } }
 @media (min-width: 761px) and (max-width: 1120px) { .action-menu .action-list > .mode-menu + hr { display: none; } }
-.action-menu .action-list > .sign-out { color: var(--bad); }
 .action-menu .action-list > button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 1120px) {
   .shell .devices .icon-btn { height: 44px; }

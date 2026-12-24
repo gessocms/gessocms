@@ -31,6 +31,7 @@ const ENTRIES = {
   palette: 'src/collections/Palette.tsx',
   home: 'src/pages/Home.tsx',
   start: 'src/pages/Start.tsx',
+  reminders: 'src/pages/Reminders.tsx',
   publish: 'src/publish/PagePanel.tsx',
   readable: 'src/pages/readable.ts',
   metadata: 'src/pages/Google.tsx',

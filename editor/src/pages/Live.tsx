@@ -2,7 +2,6 @@ import { pageName } from './pageName';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Close, Dialog, Select } from '../ui/controls';
-import { EditorAddress } from './EditorAddress';
 import { withApproval } from './approvals';
 import { messageOf } from '../api/request';
 import { can } from '../state/role';
@@ -138,7 +137,7 @@ export function Live() {
         : went.what === 'planned' ? t('publish.said.planned', { when: plannedText(went.at!, true) })
         : went.what === 'back' ? t('publish.said.isBack')
         : went.what === 'offline' ? t('pages.Live.is_off_the_site', { name: went.subject.name })
-        : went.menu ? t('publish.said.inMenu') : t('publish.said.published');
+        : went.menu ? (went.subject.kind === 'item' && went.list ? t('publish.said.listInMenu', { list: went.list }) : t('publish.said.inMenu')) : t('publish.said.published');
   const line = said ? said.line : !went || failed ? ''
     : went.what === 'online' && went.subject.lays ? t('publish.said.design')
     : went.what === 'online' && went.subject.part ? went.unseen ? t('publish.said.partUnseen') : t('publish.said.part')
@@ -166,9 +165,9 @@ export function Live() {
         : state === 'building'
           ? <p>{t('pages.Live.you_can_keep_working_this')}</p>
           : line && <p>{line}</p>}
-      {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{t('publish.problems.older', { count: went.older })}</Button></p>}
+      {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{went.older}</Button></p>}
       {homeless && <p class="live-address">{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
-      {!!went?.list && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
+      {!!went?.list && !went.menu && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
       {refused && <Problem>{refused}</Problem>}
       <div class="live-actions">
@@ -187,8 +186,6 @@ export function Live() {
           <Button disabled={backing} onClick={() => void back(() => went.subject.backToLive!())}>{t('versions.history.back')}</Button>
         )}
       </div>
-      {/* The first time, when nobody has come back to it yet. */}
-      {!failed && link && went?.what === 'online' && !result.canPutBack && <EditorAddress label={t('pages.Live.to_change_it_again')} />}
     </div>
     <Close label={t('pages.Live.dismiss')} onClick={dismiss} />
   </div>;

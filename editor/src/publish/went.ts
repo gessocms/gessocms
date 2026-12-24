@@ -14,15 +14,15 @@ export interface Went {
   subject: Subject;
   /** Absent for what has not happened yet. */
   done?: Done;
-  /** Problems that visitors saw before as well. */
-  older?: number;
+  /** Names what visitors saw before as well: our words that are left, and older problems. */
+  older?: string;
   /** The menu leads there from now on. */
   menu?: boolean;
   /** A shared part that no page shows to visitors yet. */
   unseen?: boolean;
   /** Opens the list of them. */
   look?: () => void;
-  /** A list that went online with it, and that the menu does not lead to. */
+  /** The page that lists it, when the menu did not lead there. */
   list?: string;
   /** What was planned before, and whether it is again. */
   plan?: { publishAt: string; again: boolean } | null;

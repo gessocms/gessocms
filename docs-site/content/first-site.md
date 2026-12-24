@@ -30,11 +30,11 @@ To end your session, open your name at the bottom of the menu and choose **Sign 
 
 As long as nobody can see your site, **Home** shows what is left to do.
 
-1. **Your own details.** A starter comes with made-up ones, such as a mail address. Type yours and choose **Put them in**. Gesso replaces the made-up ones wherever they appear in the drafts, also in the link that calls a telephone number. If the starter has a place for a map, you can choose to show your address there. It is off at first, because visitors then load the map from Google. **Undo** brings the example back, except where you wrote something else since.
-2. **The pages visitors will see.** Each page counts what is still from the example: details, prices, texts and pictures, with its description for Google and the footer. **Show what they are** lists them, and each leads to its place. Such a page is left out until you tick it. Gesso looks for the texts of its starters and ready-made sections, and cannot tell whether your own texts are right.
-3. The button below puts the pages you ticked online. The line beside it names pages that your links and buttons lead to and that you left out. Example posts stay drafts until somebody publishes them.
+1. **Your own details.** A starter comes with made-up ones, such as a telephone number or a mail address. Type yours: each one is saved when you leave its field, and replaces the made-up one wherever it appears in the drafts, also in the link that calls a telephone number. If the starter has a place for a map, you can choose to show your address there. It is off at first, because visitors then load the map from Google. **Undo** brings the example back, except where you wrote something else since.
+2. **The pages visitors will see.** Each page says what is still from the example. **Read and change them** lists it, and each entry leads to its place. A page is ticked by itself once all its facts are yours and you said what your business does: what is left are then our suggestions for your trade. A page with made-up facts, such as prices, a telephone number or a promise, waits until you change them or tick it yourself. The same holds for a page with words for another trade, and for every page of a business that is **something else**. Gesso looks for the texts of its starters and ready-made sections, and cannot tell whether your own texts are right.
+3. The button below puts the pages you ticked online, and says so when they still have words that we suggested. The line beside it names pages that your links and buttons lead to and that you left out. Example posts stay drafts until somebody publishes them.
 
-Once the site is online, Home asks for its web address if it has none, because feeds and search engines need it.
+With the site online, **Home** keeps a short list of what is still open: a button that leads to a page nobody can open yet, words and pictures that are still our suggestions, a list of posts that the menu does not lead to. Gesso changes none of it by itself. Home also asks for the web address if the site has none, because feeds and search engines need it.
 
 ### The ring
 

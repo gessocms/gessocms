@@ -2,6 +2,7 @@
 import { request, RequestError } from '../api/request';
 import { stored, store } from '../collections/remember';
 import type { Standing } from '../state/types';
+import { t } from '../words';
 
 export interface Finding {
   code: string;
@@ -90,8 +91,10 @@ export interface Checks {
   plan?: Planned | null;
   /** Somebody else has to approve it first. */
   review: boolean;
-  /** Whether the menu leads there. `null`: it cannot be put there with this. */
+  /** Whether the menu leads there, or to `list`. `null`: it cannot be put there with this. */
   menu: boolean | null;
+  /** The page that lists these items, while the first of them goes online. */
+  list?: { id: string; title: string; online: boolean } | null;
   /** Where visitors see this shared part. `null` for everything else. */
   shownOn?: { pages: number; everywhere: boolean } | null;
   /** Public, nothing new to look at, and only what this person wrote or kept. */
@@ -140,9 +143,9 @@ export const asks = (drafts: NamedDraft[] = [], left = leftOut()): boolean => dr
 export const chosenAtFirst = (drafts: NamedDraft[] = [], left = leftOut()): Set<string> =>
   new Set(drafts.filter((draft) => draft.ready && !draft.unreadBy && isNew(draft, left)).map((draft) => draft.id));
 
-/** What is still to look at in a draft when these go out. */
+/** What is still to look at in a draft when these go out. Visitors of a live page have seen the rest. */
 export const openIn = ({ id, findings, ready }: NamedDraft, going: ReadonlySet<string>): Finding[] =>
-  findings.filter((f) => (going.has(id) ? !f.drafts?.some((other) => going.has(other)) : !ready && keepsBack(f)));
+  findings.filter((f) => !f.known && (going.has(id) ? !f.drafts?.some((other) => going.has(other)) : !ready && keepsBack(f)));
 const keepsBack = ({ level, code }: Finding) => level === 'stop' || ['sample_address', 'sample_fact'].includes(code);
 
 /** The worst that is open in the drafts that are chosen: something the server refuses, or something visitors would notice. */
@@ -153,6 +156,12 @@ export function worstOf(drafts: NamedDraft[], chosen: ReadonlySet<string>): 'sto
 
 /** Whether the button publishes without a question. */
 export const goesAtOnce = ({ atOnce, drafts }: Checks) => atOnce && !asks(drafts);
+
+/** "Still our suggestions: 2 texts · 1 older problem on this page". Words of the example are no problem of their own. */
+export function olderText(older: readonly Finding[]): string {
+  const rest = older.filter(({ samples }) => !samples).length;
+  return [...older.filter(({ samples }) => samples).map(({ message }) => message.replace(/\.$/, '')), rest && t('publish.problems.older', { count: rest })].filter(Boolean).join(' · ');
+}
 
 /** What the panel shows. What visitors see already is not asked about again, and what a chosen draft settles is not said. */
 export function sorted({ findings }: Pick<Checks, 'findings'>, chosen: ReadonlySet<string> = new Set(), written: (finding: Finding) => boolean = () => true) {

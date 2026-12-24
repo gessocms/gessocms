@@ -110,8 +110,7 @@ export function Password(props: AccessProps) {
         {useCurrent && enabled && <label>{t('auth.Password.current_password')}<input name="current" required type="password" autoComplete="current-password" {...errors.at('current')} /></label>}
         {errors.note('current')}
         <PasswordField label={t('auth.Password.new_password')} shown={shown} show={show} name="password" autoComplete="new-password" {...errors.at('password', 'password-hint')} />
-        <small id="password-hint">{t('auth.Password.use_at_least_15_characters_2')}</small>
-        {errors.note('password')}
+        {errors.note('password') ?? <small id="password-hint">{t('auth.passwordRule.short')}</small>}
         {!shown && <label>{t('auth.Password.confirm_password')}<input name="confirm" required type="password" autoComplete="new-password" {...errors.at('confirm')} /></label>}
         {errors.note('confirm')}
         {errors.rest()}

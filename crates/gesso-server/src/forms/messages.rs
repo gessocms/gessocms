@@ -69,7 +69,9 @@ pub(super) async fn list(
             Ok(json!({ "id": id, "form": form, "createdAt": at, "answers": answers, "read": read }))
         })
         .collect::<Result<Vec<_>, DbError>>()?;
-    Ok(Json(json!({ "messages": messages, "nextBefore": next, "mail": mail })))
+    Ok(Json(
+        json!({ "messages": messages, "nextBefore": next, "mail": mail }),
+    ))
 }
 
 /// How many messages this person has not read, up to [`MOST`].

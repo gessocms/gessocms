@@ -6,7 +6,7 @@ import '../state';
 import { RequestError } from '../api/request';
 import { NEW } from '../state/standing';
 import { begin } from './begin';
-import { goesAtOnce, isUnseen, sorted, type Checks, type Finding, type NamedDraft } from './checks';
+import { goesAtOnce, isUnseen, olderText, openIn, sorted, type Checks, type Finding, type NamedDraft } from './checks';
 import { effect, PublishPanel, type PanelProps } from './Panel';
 import type { Done, Subject } from './subject';
 import * as went from './went';
@@ -81,7 +81,7 @@ it('publishes at once, and mentions what visitors saw before', async () => {
   expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0' });
   expect(look).not.toHaveBeenCalled();
   const said = tell.mock.calls[0]![0]!;
-  expect(said).toMatchObject({ what: 'online', older: 1, done });
+  expect(said).toMatchObject({ what: 'online', older: '1 older problem on this page', done });
   said.look!();
   expect(look).toHaveBeenCalledWith(answer);
 });
@@ -382,4 +382,42 @@ it('publishes what is there after a step of the review', async () => {
   await vi.waitFor(() => expect(host.querySelector('.panel-foot .g-button--primary')).not.toBeNull());
   await click(host.querySelector('.panel-foot .g-button--primary')!);
   expect(publish).toHaveBeenCalledWith(expect.objectContaining({ seen: '1.0.0.0' }), undefined);
+});
+
+it('shows the first post to visitors through the menu, unless somebody says no', async () => {
+  const blog: NamedDraft = { ...home, id: 'blog', seen: 'b1', title: 'Posts', path: '/blog/' };
+  const list = { id: 'blog', title: 'Posts', online: false };
+  const tell = vi.spyOn(went, 'tell');
+  const tick = () => host.querySelector<HTMLInputElement>('.panel-menu input');
+  await show(checks([], [blog], { menu: false, list }));
+  expect([tick()!.checked, host.querySelector('.panel-menu span')!.firstChild!.textContent]).toEqual([true, 'Show “Posts” in the menu']);
+  // A list that stays a draft has no place there.
+  const along = host.querySelector<HTMLElement>('.named-drafts input')!;
+  await click(along);
+  expect(tick()).toBeNull();
+  await click(along);
+  await click(button('Publish'));
+  expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0', also: [{ id: 'blog', seen: 'b1' }], menu: true }, undefined);
+  expect(tell.mock.lastCall![0]).toMatchObject({ what: 'online', menu: true, list: 'Posts' });
+
+  render(null, host);
+  publish.mockClear();
+  await show(checks([], [], { menu: false, list: { ...list, online: true } }));
+  await click(tick()!);
+  await click(button('Publish'));
+  expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0', also: [], menu: undefined }, undefined);
+  expect(tell.mock.lastCall![0]).toMatchObject({ what: 'online', menu: false, list: 'Posts' });
+});
+
+it('calls the words of the example ours, and no older problem', () => {
+  const ours = finding('sample_fact', 'warn', { known: true, message: 'Still our suggestions: 2 texts.', samples: [] });
+  expect(olderText([ours])).toBe('Still our suggestions: 2 texts');
+  expect(olderText([finding('alt', 'warn'), ours])).toBe('Still our suggestions: 2 texts · 1 older problem on this page');
+  expect(olderText([])).toBe('');
+});
+
+it('says nothing about a live page that visitors have read already', () => {
+  const live = { ...home, public: true, findings: [finding('sample_fact', 'warn', { known: true }), finding('alt', 'warn')] };
+  expect(openIn(live, new Set(['h'])).map(({ code }) => code)).toEqual(['alt']);
+  expect(openIn({ ...live, ready: false }, new Set())).toEqual([]);
 });

@@ -313,8 +313,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         </>}
         {create && (
           <>
-            <small id="password-hint">{t('auth.AuthGate.use_at_least_15_characters_2')}</small>
-            {errors.note('password')}
+            {errors.note('password') ?? <small id="password-hint">{t('auth.passwordRule.short')}</small>}
             {!shown && <label>
               {t('auth.AuthGate.confirm_password')}
               <input type="password" autoComplete="new-password" value={confirm} required

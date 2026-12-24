@@ -98,8 +98,8 @@ async fn links(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Waiting>> {
         };
         let tree = render::tree_with_props(&live);
         let named = render::link_names(&tree).into_iter();
-        let Some((_, says)) = (named.into_iter())
-            .find(|(href, _)| page_path(href).as_deref() == Some(slug.as_str()))
+        let Some((_, says)) =
+            (named.into_iter()).find(|(href, _)| page_path(href).as_deref() == Some(slug.as_str()))
         else {
             continue;
         };

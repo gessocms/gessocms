@@ -472,13 +472,22 @@ async fn home_names_what_is_open_on_a_site_that_is_online() {
     let body = json!({ "keep": true, "patch": patch });
     let changes = format!("/sites/{site}/pages/{home}/changes");
     owner.post(&changes, body).await.expect(201);
-    assert_eq!(look().await["links"].as_array().unwrap().len(), 1, "a draft");
+    assert_eq!(
+        look().await["links"].as_array().unwrap().len(),
+        1,
+        "a draft"
+    );
     owner.publish(&open(&home)).await.expect(200);
     let now = look().await;
     let links = now["links"].as_array().unwrap();
-    let one = links.iter().find(|link| link["page"]["id"] == json!(prices));
+    let one = links
+        .iter()
+        .find(|link| link["page"]["id"] == json!(prices));
     let one = one.unwrap_or_else(|| panic!("{now}"));
-    assert_eq!((&one["says"], &one["prices"]), (&json!("our prices"), &json!(true)));
+    assert_eq!(
+        (&one["says"], &one["prices"]),
+        (&json!("our prices"), &json!(true))
+    );
 
     owner.publish(&open(&contact)).await.expect(200);
     owner.publish(&open(&prices)).await.expect(200);

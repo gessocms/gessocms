@@ -100,7 +100,7 @@ it('asks for the details first, and then says what is still suggested before it 
   expect(host.textContent).toContain('Still our suggestions: 1 text and 1 picture');
   expect(host.textContent).toContain('Still made up: 2 prices');
   expect(host.textContent).toContain('Visitors will read our suggested words as yours.');
-  expect(go().textContent).toBe('Put Home and Contact online with our suggested words');
+  expect(go().textContent).toBe('Put the home page and Contact online with our suggested words');
   expect(host.textContent).toContain('You can add Prices later.');
 });
 

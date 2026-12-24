@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { canEdit } from '../state/role';
 import { postCreate } from './api';
@@ -113,28 +114,30 @@ function FirstSite() {
         <legend>{t('pages.Dashboard.choose_a_starting_point')}</legend>
         <div class="starters">
           {[...first, ...(all ? more : [])].map(s => (
-            <label key={s.id} class={'starter ' + s.id}>
-              <input type="radio" name="starter" checked={selected === s.id} onChange={() => select(s.id)} />
-              <Sample id={kindOf(s.id)} name={shown} />
-              <strong>{s.name}</strong>
-              <small>{s.detail}</small>
-            </label>
+            <Fragment key={s.id}>
+              <label class={'starter ' + s.id}>
+                <input type="radio" name="starter" checked={selected === s.id} onChange={() => select(s.id)} />
+                <Sample id={kindOf(s.id)} name={shown} />
+                <strong>{s.name}</strong>
+                <small>{s.detail}</small>
+              </label>
+              {s.id === SHOP && selected === SHOP && (
+                <fieldset class="starter-kind">
+                  <legend>{t('pages.Dashboard.kind')}</legend>
+                  <p id="kind-hint">{t('pages.Dashboard.kind_hint')}</p>
+                  <div class="kinds">
+                    {kinds.map(({ id, name }, at) => (
+                      <label key={id}><input type="radio" name="kind" checked={trade === id} onChange={() => { setTrade(id); errors.clear(); }} {...(at ? {} : errors.at('kind', 'kind-hint'))} /> {name}</label>
+                    ))}
+                  </div>
+                  {errors.note('kind')}
+                </fieldset>
+              )}
+            </Fragment>
           ))}
         </div>
         {!all && more.length > 0 && <button type="button" class="link" onClick={() => showAll(true)}>{t('pages.Dashboard.more_starters')}</button>}
       </fieldset>
-      {selected === SHOP && (
-        <fieldset disabled={busy}>
-          <legend>{t('pages.Dashboard.kind')}</legend>
-          <p id="kind-hint">{t('pages.Dashboard.kind_hint')}</p>
-          <div class="kinds">
-            {kinds.map(({ id, name }, at) => (
-              <label key={id}><input type="radio" name="kind" checked={trade === id} onChange={() => { setTrade(id); errors.clear(); }} {...(at ? {} : errors.at('kind', 'kind-hint'))} /> {name}</label>
-            ))}
-          </div>
-          {errors.note('kind')}
-        </fieldset>
-      )}
       {errors.rest()}
       <footer>
         <span>{t('pages.Dashboard.nobody_sees_it_yet')}</span>

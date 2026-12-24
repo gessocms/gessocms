@@ -8,6 +8,7 @@ import { withApproval } from '../pages/approvals';
 import { Button } from '../ui/controls';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
+import { StillOpen } from '../pages/StillOpen';
 import { Screen } from '../ui/Screen';
 import { Skeleton } from '../ui/kit';
 import { follow, go, stay, useSearch } from '../ui/route';
@@ -157,6 +158,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
           </Menu>
           {can('edit') && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}><Icon path={PLUS} /> {t('collections.ItemList.new', { one })}</Button>}
     </>}>
+      {can('publish') && !!collection.route && <StillOpen siteId={siteId} list={collection.route} />}
       <div class="view-toggle" role="group" aria-label={t('collections.ItemList.status')}>
         {TABS.map(({ state, name }) => {
           const n = countOf(source.counts, state);
