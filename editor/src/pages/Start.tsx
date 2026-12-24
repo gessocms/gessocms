@@ -49,6 +49,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const chosen = start.pages.filter((page) => picked[page.id] ?? !left(page.left).length);
   const missing = start.pages.filter((page) => !chosen.includes(page));
   const front = home(start.pages);
+  const dead = missing.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(({ title, slug }) => title || slug);
 
   async function fill() {
     const next = await request<StartState>(base + '/facts', { method: 'POST', body: { facts: typed.map(({ at: _, ...fact }) => fact) } });
@@ -150,6 +151,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
             <p>
               {!chosen.length ? t('pages.start.choose')
                 : front && missing.includes(front) ? t('pages.start.no_home')
+                : dead.length ? t('pages.start.dead', { list: new Intl.ListFormat('en').format(dead) })
                 : missing.length === 1 ? t('pages.start.later_one', { title: missing[0].title })
                 : missing.length ? t('pages.start.later') : ''}
             </p>

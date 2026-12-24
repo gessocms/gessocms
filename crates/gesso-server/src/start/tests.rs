@@ -88,6 +88,16 @@ async fn three_facts_make_a_local_business_ready() {
             .collect()
     };
     assert_eq!(what(&start["facts"]), ["phone", "hours", "address"]);
+    // Prices are for the owner to write. The front page has a button there.
+    let id = |slug: &str| {
+        let pages = start["pages"].as_array().unwrap();
+        pages.iter().find(|page| page["slug"] == slug).unwrap()["id"].clone()
+    };
+    let leads = start["pages"][0]["leads"].as_array().unwrap();
+    assert!(
+        leads.contains(&id("prices")) && !leads.contains(&id("")),
+        "{start}"
+    );
     let sql = "SELECT group_concat(tree_json || seo_json, ',') FROM
                  (SELECT tree_json, seo_json FROM pages ORDER BY id)";
     let before = text(&app, sql).await;

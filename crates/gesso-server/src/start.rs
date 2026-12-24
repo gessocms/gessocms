@@ -21,7 +21,7 @@ use gesso_db::versions::{self, BEFORE_BULK};
 use gesso_db::{audit, sites, DbError};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// A site that an import made can hold thousands of pages. The first ones are
 /// enough to begin with, and the list of pages has them all.
@@ -54,6 +54,8 @@ struct Ready {
     title: String,
     slug: String,
     left: Vec<Left>,
+    /// Ids of the pages in this list that its links and buttons lead to.
+    leads: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -175,6 +177,7 @@ async fn read(conn: &mut SqliteConnection, site: &str) -> Res<Start> {
     let more = all.len() as i64 > MOST;
     all.truncate(MOST as usize);
     let mut pages = Vec::with_capacity(all.len());
+    let mut hrefs = HashMap::new();
     for id in all {
         let Some(page) = gesso_db::pages::get_in(conn, &id).await? else {
             continue;
@@ -193,12 +196,31 @@ async fn read(conn: &mut SqliteConnection, site: &str) -> Res<Start> {
             seen.push(left.sample.clone());
             new
         });
+        let tree = gesso_core::changes::editor_tree(&page.tree, &page.seo);
+        let tree = serde_json::to_value(&tree).map_err(DbError::from)?;
+        let (links, _) = crate::render::hrefs(&tree);
+        hrefs.insert(page.id.clone(), links);
         pages.push(Ready {
             id: page.id,
             title: page.title,
             slug: page.slug,
             left,
+            leads: Vec::new(),
         });
+    }
+    let by_slug: HashMap<String, String> = pages
+        .iter()
+        .map(|page| (page.slug.clone(), page.id.clone()))
+        .collect();
+    for page in &mut pages {
+        let links = hrefs.remove(&page.id).unwrap_or_default();
+        let slugs = links.iter().filter_map(|href| appearance::page_slug(href));
+        let ids: BTreeSet<_> = slugs.filter_map(|slug| by_slug.get(slug)).collect();
+        page.leads = ids
+            .into_iter()
+            .filter(|id| **id != page.id)
+            .cloned()
+            .collect();
     }
     // The way visitors find them: the home page, then the menu.
     let menu = frame.links();

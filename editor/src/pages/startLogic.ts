@@ -10,7 +10,14 @@ export interface Left extends Sample {
   pageId: string | null;
   nodeId: string | null;
 }
-export interface StartPage { id: string; title: string; slug: string; left: Left[] }
+export interface StartPage {
+  id: string;
+  title: string;
+  slug: string;
+  left: Left[];
+  /** Ids of the pages that its links and buttons lead to. */
+  leads: string[];
+}
 export interface StartState {
   online: boolean;
   facts: Sample[];

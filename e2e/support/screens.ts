@@ -20,7 +20,9 @@ export const PASSWORD = 'e2e-other-password';
 export const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const entry = (page: Page, name: string) => page.locator('.site-nav').getByRole('link', { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
-export const focused = (field: Locator) => field.evaluate((el) => el === document.activeElement);
+export const focused = (field: Locator) =>
+  // Also in the canvas, whose own window remembers what had the focus.
+  field.evaluate((el) => (el.getRootNode() as Document | ShadowRoot).activeElement === el && (window === top || document.hasFocus()));
 
 /** Answers the browser's questions with the next answer in line and keeps what was asked. */
 export function questions(page: Page) {

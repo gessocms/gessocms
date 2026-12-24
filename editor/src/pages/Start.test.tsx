@@ -11,7 +11,7 @@ vi.mock('./Thumbnail', () => ({ Thumbnail: () => null }));
 
 const left = (what: Left['what'], text: string): Left => ({ what, text, pageId: 'c', nodeId: 'n' });
 const PHONE = left('phone', '0555 0100');
-const page = (id: string, title: string, slug: string, ...rest: Left[]) => ({ id, title, slug, left: rest });
+const page = (id: string, title: string, slug: string, ...rest: Left[]) => ({ id, title, slug, left: rest, leads: [] as string[] });
 const START: StartState = {
   online: false,
   facts: [{ what: 'phone', text: PHONE.text }],
@@ -65,6 +65,17 @@ it('ticks no page with something made up, and says what it is', async () => {
   expect(ticked()).toEqual([true, false, true]);
   expect(button('Put 2 pages online')).toBeTruthy();
   expect(host.textContent).toContain('You can add Prices later.');
+});
+
+it('names the pages that a button leads to and nobody can open yet', async () => {
+  render(null, host);
+  const [first, ...others] = START.pages;
+  vi.stubGlobal('fetch', async () => Response.json({ ...START, facts: [], pages: [{ ...first, left: [], leads: ['p', 'a'] }, ...others] }));
+  await act(() => render(<Start siteId="s" url={null} changed={changed} />, host));
+  await vi.waitFor(() => expect(host.querySelector('ul')).not.toBeNull());
+  expect(host.querySelector('.start-go')!.textContent).toContain('lead to Prices, which visitors cannot open yet.');
+  await click(host.querySelectorAll<HTMLInputElement>('[type=checkbox]')[1]);
+  expect(host.querySelector('.start-go')!.textContent).not.toContain('Prices');
 });
 
 it('puts the facts in, and takes them back in one step', async () => {

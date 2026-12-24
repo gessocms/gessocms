@@ -1350,6 +1350,7 @@
     "one": "1 promise",
     "other": "{count} promises"
   },
+  "start.dead": "Links on these pages lead to {list}, which visitors cannot open yet. Add it too, or change the links.",
   "start.done": "Your site is online",
   "start.done_hint": "Visitors can see it now.",
   "start.example": "Made up: {text}",

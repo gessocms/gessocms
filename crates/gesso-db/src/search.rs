@@ -960,7 +960,8 @@ mod tests {
         let map = "https://maps.google.com/maps?q=7+Zucchini+Street%2C+Porto&output=embed";
         words.push(("embed", "href".into(), map.into()));
         let blocks = words.iter().enumerate();
-        let blocks = blocks.map(|(i, (kind, ..))| json!({ "id": id(&format!("B{i}")), "kind": kind }));
+        let blocks =
+            blocks.map(|(i, (kind, ..))| json!({ "id": id(&format!("B{i}")), "kind": kind }));
         let mut one = page(&posts, "all", tree(blocks.collect())).await;
         for (i, (kind, prop, value)) in words.iter().enumerate() {
             let seo = json!({ "import": { "nodes": { id(&format!("B{i}")): { prop: value } } } });

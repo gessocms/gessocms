@@ -27,7 +27,7 @@ const ICONS = {
 };
 const NS = 'http://www.w3.org/2000/svg';
 /** Room that "Add another price" needs below a box to stand there all the time. */
-const ROOM = 52;
+const ROOM = 34;
 /** How close to the edge of the window a dragged block makes the page move on. */
 const EDGE = 48;
 const MARK = 'data-gesso';
@@ -224,6 +224,15 @@ export function hands(stage: Stage): Hands {
     bar.style.visibility = r.bottom < 0 || r.top > innerHeight ? 'hidden' : '';
   }
 
+  /** Where the next thing begins below a box. The space above the words of the next section is free as well. */
+  function below(el: Element): number {
+    if (el.nextElementSibling) return el.nextElementSibling.getBoundingClientRect().top;
+    const around = el.parentElement!;
+    const next = around.nextElementSibling;
+    const room = next && stage.page.contains(next) ? parseFloat(getComputedStyle(next).paddingTop) || 0 : 0;
+    return around.getBoundingClientRect().bottom + room;
+  }
+
   /** At the end of each box of entries: always where there is room for it, otherwise while somebody is in the box. */
   function putMore(): void {
     const { id } = stage.now();
@@ -235,7 +244,7 @@ export function hands(stage: Stage): Hands {
         b.hidden = true;
         continue;
       }
-      const next = el.nextElementSibling?.getBoundingClientRect().top ?? el.parentElement!.getBoundingClientRect().bottom;
+      const next = below(el);
       const room = next - r.bottom;
       const large = outer && room >= ROOM * z;
       const inside = (at: string | null) => !!at && (at === box.id || !!placeOf(box, at));
@@ -243,6 +252,7 @@ export function hands(stage: Stage): Hands {
       if (b.hidden) continue;
       b.classList.toggle('small', !large);
       b.style.width = large ? r.width / z + 'px' : '';
+      b.style.height = large ? Math.min(room / z - 6, 40) + 'px' : '';
       const x = large ? r.left : r.left + (r.width - b.offsetWidth * z) / 2;
       // Below the box when that is free. Otherwise over its edge, and as little as can be over its words.
       const free = room - b.offsetHeight * z;

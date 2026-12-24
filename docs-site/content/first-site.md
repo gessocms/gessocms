@@ -32,7 +32,7 @@ As long as nobody can see your site, **Home** shows what is left to do.
 
 1. **Your own details.** A starter comes with made-up ones, such as a mail address. Type yours and choose **Put them in**. Gesso replaces the made-up ones wherever they appear in the drafts, also in the link that calls a telephone number, and shows your address on the map if the starter has a place for one. **Undo** brings the example back, except where you wrote something else since.
 2. **The pages visitors will see.** Each page says whether it still has made-up details, prices, promises or web addresses. **Show the place** opens the page there. Pages with made-up details are left out until you tick them. Gesso looks for the texts of its starters and ready-made sections, and cannot tell whether your own texts are right.
-3. The button below puts the pages you ticked online. Example posts stay drafts until somebody publishes them.
+3. The button below puts the pages you ticked online. The line beside it names pages that your links and buttons lead to and that you left out. Example posts stay drafts until somebody publishes them.
 
 Once the site is online, Home asks for its web address if it has none, because feeds and search engines need it.
 
