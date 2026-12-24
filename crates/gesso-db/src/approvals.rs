@@ -360,6 +360,7 @@ mod tests {
     use crate::changes::{self, NewChange};
     use crate::pages;
     use crate::revisions::{Author, Base};
+    use crate::sessions::Asked;
     use crate::Right;
     use crate::{published, schedules, test_pool, versions};
     use gesso_core::changes::{ChangeSource, ChangeStatus, Op};
@@ -708,7 +709,9 @@ mod tests {
                 .unwrap()
         };
         // A proposal alone changes nothing. Its author counts once it is kept.
-        let proposed = changes::record(&pool, change(ANN, false)).await.unwrap();
+        let proposed = changes::record(&pool, Asked::Here, change(ANN, false))
+            .await
+            .unwrap();
         assert!(editors().await.is_empty());
         changes::transition(
             &pool,
@@ -727,6 +730,7 @@ mod tests {
 
         let version = versions::save_named(
             &pool,
+            Asked::Here,
             versions::NewNamed {
                 site_id: S,
                 target: &Target::page(&page.id),
@@ -737,10 +741,13 @@ mod tests {
         )
         .await
         .unwrap();
-        changes::record(&pool, change(BEN, true)).await.unwrap();
+        changes::record(&pool, Asked::Here, change(BEN, true))
+            .await
+            .unwrap();
         published::publish_page(&pool, &page.id).await.unwrap();
         versions::restore(
             &pool,
+            Asked::Here,
             S,
             &Target::page(&page.id),
             &version.id,

@@ -2,6 +2,7 @@
 
 use crate::revisions::{self, Author, Base, Clash};
 use crate::rights::{Because, Given, Right};
+use crate::sessions::Asked;
 use crate::targets::Doc;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, versions, DbError};
 use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Op, Patch, MAX_OPS};
@@ -153,8 +154,12 @@ pub async fn proposed_cap_reached(
 /// Validate `patch` against the current draft, store it as `proposed`.
 /// With `keep` it is applied right away. Editors use [`save`], which also
 /// checks what other people changed in the meantime.
-pub async fn record(pool: &SqlitePool, new: NewChange<'_>) -> Result<Change, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+pub async fn record(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    new: NewChange<'_>,
+) -> Result<Change, DbError> {
+    let mut tx = asked.begin(pool).await?;
     let ip = new.ip;
     let out = if new.keep && new.source == ChangeSource::User {
         keep_new_in(&mut tx, new, &Author::default()).await?
@@ -255,10 +260,11 @@ impl<E: Into<DbError>> From<E> for SaveError {
 /// move the patch from the state in `base` onto the current one, apply it.
 pub async fn save(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     new: NewChange<'_>,
     base: Base<'_>,
 ) -> Result<Saved, SaveError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let saved = save_in(&mut tx, new, base).await?;
     tx.commit().await?;
     Ok(saved)
@@ -340,13 +346,14 @@ pub async fn undo(
 /// everything, so it is refused when someone else has written after `base`.
 pub async fn back_to_live(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     site_id: &str,
     target: &Target,
     base: Base<'_>,
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<Saved, SaveError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     if let Some(done) = repeated_in(&mut tx, site_id, target, &base).await? {
         return Ok(done);
     }
@@ -1056,6 +1063,7 @@ mod tests {
         let original = page.tree.clone();
         let change = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1094,6 +1102,7 @@ mod tests {
 
         let change = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1190,6 +1199,7 @@ mod tests {
         let (site_id, page, section) = seed_big_section(&pool).await;
         let change = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1218,6 +1228,7 @@ mod tests {
         let (site_id, page, section) = seed_big_section(&pool).await;
         let change = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1257,6 +1268,7 @@ mod tests {
         ] {
             let change = record(
                 &pool,
+                Asked::Here,
                 NewChange {
                     site_id: &site_id,
                     target: &Target::page(&page.id),
@@ -1293,6 +1305,7 @@ mod tests {
         let page = pages::update(&pool, &page).await.unwrap();
         let err = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1319,6 +1332,7 @@ mod tests {
         let heading = page.tree.children[0].id.clone();
         let change = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1357,6 +1371,7 @@ mod tests {
         for text in ["a", "b", "c"] {
             let c = record(
                 &pool,
+                Asked::Here,
                 NewChange {
                     site_id: &site_id,
                     target: &Target::page(&page.id),
@@ -1413,6 +1428,7 @@ mod tests {
         let (site_id, page) = seed(&pool).await;
         let err = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1437,6 +1453,7 @@ mod tests {
         let heading = page.tree.children[0].id.clone();
         let change = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1480,6 +1497,7 @@ mod tests {
         let heading = page.tree.children[0].id.clone();
         let change = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1529,6 +1547,7 @@ mod tests {
     async fn rec(pool: &SqlitePool, site_id: &str, target: &Target, patch: Patch) -> Change {
         record(
             pool,
+            Asked::Here,
             NewChange {
                 site_id,
                 target,
@@ -1679,6 +1698,7 @@ mod tests {
         let heading = page.tree.children[0].id.clone();
         let change = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1767,6 +1787,7 @@ mod tests {
         }
         let err = record(
             &pool,
+            Asked::Here,
             NewChange {
                 site_id: &site_id,
                 target: &Target::page(&page.id),
@@ -1920,7 +1941,9 @@ mod tests {
         let heading = page.tree.children[0].id.clone();
         for text in ["H", "He", "Hel"] {
             let new = edit(&page, set_text(&heading, text));
-            save(&pool, new, Base::default()).await.unwrap();
+            save(&pool, Asked::Here, new, Base::default())
+                .await
+                .unwrap();
         }
         let log = crate::audit::recent(&pool, 10).await.unwrap();
         assert_eq!(log.len(), 1, "{log:?}");
@@ -1979,17 +2002,21 @@ mod tests {
             batch: Some("batch-1"),
             ..base(1, "tab-a")
         };
-        let first = save(&pool, edit(&page, insert.clone()), b).await.unwrap();
+        let first = save(&pool, Asked::Here, edit(&page, insert.clone()), b)
+            .await
+            .unwrap();
         assert_eq!(
             (first.revision, first.repeated, first.behind),
             (2, false, false)
         );
         // Someone removes the block; a late resend must not bring it back.
         let gone = vec![Op::Remove { id: id.clone() }];
-        save(&pool, edit(&page, gone), base(2, "tab-b"))
+        save(&pool, Asked::Here, edit(&page, gone), base(2, "tab-b"))
             .await
             .unwrap();
-        let again = save(&pool, edit(&page, insert), b).await.unwrap();
+        let again = save(&pool, Asked::Here, edit(&page, insert), b)
+            .await
+            .unwrap();
         assert_eq!(
             (again.revision, again.repeated, again.behind),
             (2, true, true)
@@ -2010,17 +2037,29 @@ mod tests {
             prop: "color".into(),
             value: json!("#ff0000"),
         }];
-        save(&pool, edit(&page, set_text(&h, "Theirs")), base(1, "a"))
+        save(
+            &pool,
+            Asked::Here,
+            edit(&page, set_text(&h, "Theirs")),
+            base(1, "a"),
+        )
+        .await
+        .unwrap();
+        // Same starting point, other field: both stay.
+        let mine = save(&pool, Asked::Here, edit(&page, style), base(1, "b"))
             .await
             .unwrap();
-        // Same starting point, other field: both stay.
-        let mine = save(&pool, edit(&page, style), base(1, "b")).await.unwrap();
         assert_eq!((mine.revision, mine.behind), (3, true));
         assert_eq!(heading(&pool, &page).await, "Theirs");
         // Same field: refused, nothing written.
-        let err = save(&pool, edit(&page, set_text(&h, "Mine")), base(1, "b"))
-            .await
-            .unwrap_err();
+        let err = save(
+            &pool,
+            Asked::Here,
+            edit(&page, set_text(&h, "Mine")),
+            base(1, "b"),
+        )
+        .await
+        .unwrap_err();
         let SaveError::Clash(clash) = err else {
             panic!("{err:?}")
         };
@@ -2031,14 +2070,19 @@ mod tests {
             accept: Some(3),
             ..base(1, "b")
         };
-        save(&pool, edit(&page, set_text(&h, "Mine")), force)
+        save(&pool, Asked::Here, edit(&page, set_text(&h, "Mine")), force)
             .await
             .unwrap();
         assert_eq!(heading(&pool, &page).await, "Mine");
         // A tab's own earlier saves never count against it.
-        save(&pool, edit(&page, set_text(&h, "Mine 2")), base(3, "b"))
-            .await
-            .unwrap();
+        save(
+            &pool,
+            Asked::Here,
+            edit(&page, set_text(&h, "Mine 2")),
+            base(3, "b"),
+        )
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -2049,6 +2093,7 @@ mod tests {
         for i in 0..3 {
             save(
                 &pool,
+                Asked::Here,
                 edit(&page, set_text(&h, &format!("v{i}"))),
                 Base::default(),
             )
@@ -2061,14 +2106,20 @@ mod tests {
             .unwrap();
         // 99 is what an editor sends after the server went back to a backup.
         for from in [1, 99] {
-            let err = save(&pool, edit(&page, set_text(&h, "x")), base(from, "b")).await;
+            let err = save(
+                &pool,
+                Asked::Here,
+                edit(&page, set_text(&h, "x")),
+                base(from, "b"),
+            )
+            .await;
             assert!(matches!(err, Err(SaveError::Clash(c)) if c.overlaps.is_empty()));
         }
         let force = Base {
             accept: Some(4),
             ..base(1, "b")
         };
-        save(&pool, edit(&page, set_text(&h, "x")), force)
+        save(&pool, Asked::Here, edit(&page, set_text(&h, "x")), force)
             .await
             .unwrap();
         assert_eq!(heading(&pool, &page).await, "x");
@@ -2116,9 +2167,14 @@ mod tests {
         let (site_id, page) = seed(&pool).await;
         let h = page.tree.children[0].id.clone();
         let id = suggest(&pool, &page, set_text(&h, "Idea")).await;
-        save(&pool, edit(&page, set_text(&h, "Theirs")), base(1, "a"))
-            .await
-            .unwrap();
+        save(
+            &pool,
+            Asked::Here,
+            edit(&page, set_text(&h, "Theirs")),
+            base(1, "a"),
+        )
+        .await
+        .unwrap();
         let key = Key {
             site_id: &site_id,
             target: &Target::page(&page.id),
@@ -2130,9 +2186,14 @@ mod tests {
             assert!(matches!(refused, Err(SaveError::Clash(_))));
         }
         // What was written after that has not been seen either.
-        save(&pool, edit(&page, set_text(&h, "Newer")), base(2, "a"))
-            .await
-            .unwrap();
+        save(
+            &pool,
+            Asked::Here,
+            edit(&page, set_text(&h, "Newer")),
+            base(2, "a"),
+        )
+        .await
+        .unwrap();
         let accept = |revision| Base {
             accept: Some(revision),
             batch: Some("k1"),
@@ -2155,7 +2216,7 @@ mod tests {
             source: ChangeSource::Ai,
             ..edit(page, patch)
         };
-        record(pool, new).await.unwrap().id
+        record(pool, Asked::Here, new).await.unwrap().id
     }
 
     /// Keep it in a tab that has everything on screen that is stored now.
@@ -2194,7 +2255,7 @@ mod tests {
                     value: json!(format!("#0000{:02x}", i % 256)),
                 }],
             };
-            save(&pool, edit(&page, patch), Base::default())
+            save(&pool, Asked::Here, edit(&page, patch), Base::default())
                 .await
                 .unwrap();
         }
@@ -2220,7 +2281,7 @@ mod tests {
                 prop: "color".into(),
                 value: json!(format!("#00{:02x}00", i % 256)),
             }];
-            save(&pool, edit(&page, patch), Base::default())
+            save(&pool, Asked::Here, edit(&page, patch), Base::default())
                 .await
                 .unwrap();
         }
@@ -2237,6 +2298,7 @@ mod tests {
         let old = heading(&pool, &page).await;
         let version = crate::versions::save_named(
             &pool,
+            Asked::Here,
             crate::versions::NewNamed {
                 site_id: &site_id,
                 target: &target,
@@ -2248,14 +2310,28 @@ mod tests {
         .await
         .unwrap();
         let fits = suggest(&pool, &page, set_text(&h, "Suggested")).await;
-        save(&pool, edit(&page, set_text(&h, "Other")), Base::default())
-            .await
-            .unwrap();
+        save(
+            &pool,
+            Asked::Here,
+            edit(&page, set_text(&h, "Other")),
+            Base::default(),
+        )
+        .await
+        .unwrap();
         let not = suggest(&pool, &page, set_text(&h, "Made for the other")).await;
         let base = Base::default();
-        crate::versions::restore(&pool, &site_id, &target, &version.id, base, None, None)
-            .await
-            .unwrap();
+        crate::versions::restore(
+            &pool,
+            Asked::Here,
+            &site_id,
+            &target,
+            &version.id,
+            base,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(heading(&pool, &page).await, old);
         assert!(matches!(
             keep_now(&pool, &page, &not).await,

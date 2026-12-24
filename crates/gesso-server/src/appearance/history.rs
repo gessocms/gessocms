@@ -100,7 +100,7 @@ async fn restore(
     user.require(Permission::ManageAppearance)?;
     let was = stored(&s, &at).await?;
     load_site(&s, &at.site_id).await?;
-    let mut tx = gesso_db::begin_immediate(&s.pool).await?;
+    let mut tx = user.begin(&s.pool).await?;
     let now = load_in(&mut tx, &at.site_id).await?;
     if now.revision != seen.revision {
         return Err(stale());

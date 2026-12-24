@@ -37,7 +37,7 @@ pub(super) async fn put_back(
         serde_json::from_slice(&body).map_err(|_| parse_fail())?
     };
     let actor = user.0.user_id.as_str();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let before = items::get_in(&mut tx, &target.id).await?;
     let done = published::put_back_in(&mut tx, &target, Some(actor)).await;
     let done = done.map_err(|err| match err {

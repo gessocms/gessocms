@@ -1160,6 +1160,7 @@ pub async fn template_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sessions::Asked;
     use crate::sites;
     use crate::test_pool;
     use crate::Right;
@@ -1354,6 +1355,7 @@ mod tests {
         let target = Target::item(&item.id);
         let version = crate::versions::save_named(
             &pool,
+            Asked::Here,
             crate::versions::NewNamed {
                 site_id: &collection.site_id,
                 target: &target,
@@ -1366,6 +1368,7 @@ mod tests {
         .unwrap();
         let change = crate::changes::record(
             &pool,
+            Asked::Here,
             crate::changes::NewChange {
                 site_id: &collection.site_id,
                 target: &target,
@@ -1459,9 +1462,18 @@ mod tests {
         let item = items::get(&pool, &item.id).await.unwrap().unwrap();
         assert_eq!(item.data["headline"], "Hi");
         let base = crate::revisions::Base::default();
-        crate::versions::restore(&pool, site, &target, &version.id, base, none, none)
-            .await
-            .unwrap();
+        crate::versions::restore(
+            &pool,
+            Asked::Here,
+            site,
+            &target,
+            &version.id,
+            base,
+            none,
+            none,
+        )
+        .await
+        .unwrap();
         let item = items::get(&pool, &item.id).await.unwrap().unwrap();
         assert_eq!(item.data["headline"], "Hi");
         assert_eq!(item.data["rank"], "about 13");

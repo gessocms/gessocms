@@ -7,6 +7,7 @@ use crate::pending::{self, Who};
 use crate::published::{self, Approval};
 use crate::revisions::{Author, Base};
 use crate::schedules::{self, Again};
+use crate::sessions::Asked;
 use crate::standing::{self, Pending, Standing};
 use crate::targets::Doc;
 use crate::versions::{self, NewNamed, MAX_PER_TARGET, MAX_PUBLISHED, MAX_SAFETY};
@@ -105,7 +106,7 @@ impl Desk {
             built: &[],
             right: Right::Design,
         };
-        let saved = changes::save(&self.pool, new, Base::default()).await;
+        let saved = changes::save(&self.pool, Asked::Here, new, Base::default()).await;
         saved.unwrap()
     }
 
@@ -277,7 +278,16 @@ async fn back_to_live_is_one_change_that_can_be_undone() {
     let page = desk.page("hours").await;
     let target = Target::page(&page.id);
     let back = async |base: Base<'_>| {
-        changes::back_to_live(&desk.pool, &desk.site, &target, base, Some(BO), None).await
+        changes::back_to_live(
+            &desk.pool,
+            Asked::Here,
+            &desk.site,
+            &target,
+            base,
+            Some(BO),
+            None,
+        )
+        .await
     };
     let err = back(Base::default()).await.unwrap_err();
     assert!(matches!(err, SaveError::Db(DbError::NotPublic)), "{err:?}");
@@ -496,7 +506,15 @@ async fn an_item_goes_back_too() {
     assert_eq!(desk.standing(&target).await.pending, Pending::Changes);
     assert_eq!(desk.authors(&target).await, [(BO.to_owned(), 1)]);
     let base = Base::default();
-    let back = changes::back_to_live(&desk.pool, &desk.site, &target, base, Some(BO), None);
+    let back = changes::back_to_live(
+        &desk.pool,
+        Asked::Here,
+        &desk.site,
+        &target,
+        base,
+        Some(BO),
+        None,
+    );
     back.await.unwrap().change.unwrap();
     assert_eq!(desk.standing(&target).await.pending, Pending::None);
 }
@@ -515,7 +533,7 @@ async fn full_named_versions_never_stop_an_automatic_one() {
             author_id: None,
             ip: None,
         };
-        versions::save_named(&desk.pool, new).await
+        versions::save_named(&desk.pool, Asked::Here, new).await
     };
     for n in 0..MAX_PER_TARGET {
         name(format!("v{n}")).await.unwrap();
@@ -538,6 +556,7 @@ async fn full_named_versions_never_stop_an_automatic_one() {
         let base = Base::default();
         versions::restore(
             &desk.pool,
+            Asked::Here,
             &desk.site,
             &target,
             &first,
@@ -564,7 +583,8 @@ async fn full_named_versions_never_stop_an_automatic_one() {
         .collect();
     for (n, version) in live.iter().take(3).enumerate() {
         let (site, id) = (&desk.site, &version.id);
-        let gone = versions::delete_for(&desk.pool, site, &target, id, None, None).await;
+        let gone =
+            versions::delete_for(&desk.pool, Asked::Here, site, &target, id, None, None).await;
         assert_eq!(gone.is_ok(), n == 2, "{n}: {gone:?}");
     }
 }
@@ -588,7 +608,10 @@ async fn suggestions_kept_in_a_row_have_one_copy() {
             built: &[],
             right: Right::Design,
         };
-        let id = changes::record(&desk.pool, new).await.unwrap().id;
+        let id = changes::record(&desk.pool, Asked::Here, new)
+            .await
+            .unwrap()
+            .id;
         let key = Key {
             site_id: &desk.site,
             target: &target,
@@ -689,13 +712,31 @@ async fn the_authors_come_back_with_the_text() {
     };
     let back = async || {
         let base = Base::default();
-        let done =
-            changes::back_to_live(&desk.pool, &desk.site, &target, base, Some(ANA), None).await;
+        let done = changes::back_to_live(
+            &desk.pool,
+            Asked::Here,
+            &desk.site,
+            &target,
+            base,
+            Some(ANA),
+            None,
+        )
+        .await;
         done.unwrap().change.unwrap().id
     };
     let restore = async |id: &str| {
         let (site, base) = (&desk.site, Base::default());
-        let done = versions::restore(&desk.pool, site, &target, id, base, Some(ANA), None).await;
+        let done = versions::restore(
+            &desk.pool,
+            Asked::Here,
+            site,
+            &target,
+            id,
+            base,
+            Some(ANA),
+            None,
+        )
+        .await;
         done.unwrap();
     };
     let versions = async || {

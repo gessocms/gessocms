@@ -20,7 +20,7 @@ use gesso_core::roles::Permission;
 use gesso_core::sections::Drafted;
 use gesso_db::changes::{self, Change, ChangeSummary, Key, NewChange, Saved};
 use gesso_db::revisions::Base;
-use gesso_db::sessions::SessionUser;
+use gesso_db::sessions::{Asked, SessionUser};
 use gesso_db::standing::{self, Standing};
 use gesso_db::targets::Doc;
 use gesso_db::versions::{self, NewNamed};
@@ -375,7 +375,7 @@ async fn record_change(
         right,
     };
     if !body.keep || source != ChangeSource::User {
-        let change = changes::record(&state.pool, new).await?;
+        let change = changes::record(&state.pool, Asked::By(&user), new).await?;
         return Ok((StatusCode::CREATED, Json(change_out(change))).into_response());
     }
     let base = Base {
@@ -384,7 +384,7 @@ async fn record_change(
         batch: body.batch.as_deref(),
         accept: body.accept,
     };
-    let saved = match changes::save(&state.pool, new, base).await {
+    let saved = match changes::save(&state.pool, Asked::By(&user), new, base).await {
         Ok(saved) => saved,
         Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
     };
@@ -498,6 +498,7 @@ async fn save_version(
     let ip = ip.to_string();
     let saved = versions::save_named(
         &state.pool,
+        Asked::By(&user),
         NewNamed {
             site_id: &site_id,
             target: &target,
@@ -548,6 +549,7 @@ async fn restore_version(
     let ip = ip.to_string();
     let restored = versions::restore(
         &state.pool,
+        Asked::By(&user),
         &site_id,
         &target,
         &version_id,
@@ -580,7 +582,16 @@ async fn back_to_live(
     let site_id = about.site;
     let ip = ip.to_string();
     let (by, ip) = (Some(user.user_id.as_str()), Some(ip.as_str()));
-    let done = changes::back_to_live(&state.pool, &site_id, &target, seen.base(), by, ip).await;
+    let done = changes::back_to_live(
+        &state.pool,
+        Asked::By(&user),
+        &site_id,
+        &target,
+        seen.base(),
+        by,
+        ip,
+    )
+    .await;
     let saved = match done {
         Ok(saved) => saved,
         Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
@@ -638,6 +649,7 @@ async fn delete_version(
     let ip = ip.to_string();
     versions::delete_for(
         &state.pool,
+        Asked::By(&user),
         &site_id,
         &target,
         &version_id,

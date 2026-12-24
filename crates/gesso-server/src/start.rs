@@ -385,7 +385,7 @@ async fn fill(
     publisher(&user, &site)?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let facts = checked(&known(&mut tx, &site).await?, facts)?;
     let mut places = Places::default();
     for target in everywhere(&mut tx, &site).await? {
@@ -508,7 +508,7 @@ async fn undo(
     publisher(&user, &site)?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let last = last_fill(&mut tx, &site)
         .await?
         .filter(|(last, _)| *last == id);

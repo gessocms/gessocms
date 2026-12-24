@@ -148,7 +148,7 @@ async fn save(
 ) -> Res<Json<Offer>> {
     user.require(Permission::ManageAppearance)?;
     load_site(&s, &id).await?;
-    let mut tx = gesso_db::begin_immediate(&s.pool).await?;
+    let mut tx = user.begin(&s.pool).await?;
     let mut doc = load_in(&mut tx, &id).await?;
     if doc.revision != change.revision {
         return Err(stale());

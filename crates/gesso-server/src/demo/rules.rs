@@ -63,6 +63,7 @@ const OPEN: &[(&str, &str)] = &[
     ("POST", "/api/editor/imports/{id}/undo"),
     ("GET PATCH DELETE", "/api/editor/items/{id}"),
     ("GET POST", "/api/editor/items/{id}/approval"),
+    ("POST", "/api/editor/items/{id}/back-to-live"),
     ("GET", "/api/editor/items/{id}/checks"),
     ("POST", "/api/editor/items/{id}/duplicate"),
     ("GET", "/api/editor/items/{id}/live"),
@@ -70,6 +71,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/items/{id}/presence"),
     ("GET", "/api/editor/items/{id}/preview"),
     ("POST", "/api/editor/items/{id}/publish"),
+    ("POST", "/api/editor/items/{id}/put-back"),
     ("GET", "/api/editor/items/{id}/references"),
     ("POST", "/api/editor/items/{id}/restore"),
     ("GET POST DELETE", "/api/editor/items/{id}/schedule"),
@@ -86,16 +88,18 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/items/{target}/preview-links"),
     ("GET", "/api/editor/kits"),
     ("GET POST", "/api/editor/media"),
-    ("GET DELETE PATCH", "/api/editor/media/{id}"),
+    ("GET PATCH DELETE", "/api/editor/media/{id}"),
     ("POST", "/api/editor/media/{id}/replace"),
     ("GET", "/api/editor/media/{id}/usage"),
     ("GET", "/api/editor/notifications"),
     ("GET", "/api/editor/notifications/preferences"),
     ("POST", "/api/editor/notifications/read-all"),
     ("POST", "/api/editor/notifications/{id}/read"),
+    ("GET", "/api/editor/open"),
     ("GET POST", "/api/editor/pages"),
     ("GET PATCH DELETE", "/api/editor/pages/{id}"),
     ("GET POST", "/api/editor/pages/{id}/approval"),
+    ("POST", "/api/editor/pages/{id}/back-to-live"),
     ("GET POST", "/api/editor/pages/{id}/bound"),
     ("GET", "/api/editor/pages/{id}/canvas"),
     ("GET", "/api/editor/pages/{id}/checks"),
@@ -107,6 +111,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/pages/{id}/presence"),
     ("GET", "/api/editor/pages/{id}/preview"),
     ("POST", "/api/editor/pages/{id}/publish"),
+    ("POST", "/api/editor/pages/{id}/put-back"),
     ("POST", "/api/editor/pages/{id}/restore"),
     ("GET POST DELETE", "/api/editor/pages/{id}/schedule"),
     ("GET PUT", "/api/editor/pages/{id}/seo"),
@@ -125,7 +130,10 @@ const OPEN: &[(&str, &str)] = &[
     ("POST", "/api/editor/publish/rebuild"),
     ("GET", "/api/editor/publish/status"),
     ("GET POST", "/api/editor/reviews/{id}"),
+    ("GET", "/api/editor/sections"),
     ("GET", "/api/editor/sites"),
+    ("GET", "/api/editor/sites/{id}/sections"),
+    ("GET", "/api/editor/sites/{id}/sections/{name}/preview"),
     ("PATCH", "/api/editor/sites/{site_id}"),
     ("GET", "/api/editor/sites/{site_id}/analytics"),
     ("GET PUT", "/api/editor/sites/{site_id}/analytics/providers"),
@@ -134,9 +142,20 @@ const OPEN: &[(&str, &str)] = &[
         "GET POST",
         "/api/editor/sites/{site_id}/appearance/overrides",
     ),
+    ("GET", "/api/editor/sites/{site_id}/appearance/versions"),
+    (
+        "GET",
+        "/api/editor/sites/{site_id}/appearance/versions/{id}",
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/appearance/versions/{id}/restore",
+    ),
     ("POST", "/api/editor/sites/{site_id}/appearance/webfont"),
     ("GET POST", "/api/editor/sites/{site_id}/collections"),
     ("PUT", "/api/editor/sites/{site_id}/collections/order"),
+    ("GET PUT", "/api/editor/sites/{site_id}/design"),
+    ("POST", "/api/editor/sites/{site_id}/design/preview"),
     ("GET", "/api/editor/sites/{site_id}/extensions"),
     ("GET", "/api/editor/sites/{site_id}/find"),
     ("GET POST", "/api/editor/sites/{site_id}/forms"),
@@ -166,6 +185,7 @@ const OPEN: &[(&str, &str)] = &[
         "POST",
         "/api/editor/sites/{site_id}/items/{target}/versions/{version_id}/restore",
     ),
+    ("GET PUT", "/api/editor/sites/{site_id}/menu"),
     ("GET", "/api/editor/sites/{site_id}/pages"),
     ("GET", "/api/editor/sites/{site_id}/pages/trashed"),
     (
@@ -196,15 +216,23 @@ const OPEN: &[(&str, &str)] = &[
         "POST",
         "/api/editor/sites/{site_id}/pages/{target}/versions/{version_id}/restore",
     ),
+    ("GET POST", "/api/editor/sites/{site_id}/parts"),
+    ("GET", "/api/editor/sites/{site_id}/parts/{id}/uses"),
     ("GET", "/api/editor/sites/{site_id}/templates"),
+    ("GET", "/api/editor/sites/{site}/desk"),
+    ("GET", "/api/editor/sites/{site}/home"),
     ("GET POST", "/api/editor/sites/{site}/imports"),
     ("POST", "/api/editor/sites/{site}/imports/feed"),
     ("GET", "/api/editor/sites/{site}/inbox"),
+    ("POST", "/api/editor/sites/{site}/messages/seen"),
     ("GET PUT", "/api/editor/sites/{site}/metrics"),
     ("GET", "/api/editor/sites/{site}/policy"),
     ("GET", "/api/editor/sites/{site}/preview-links"),
     ("GET POST", "/api/editor/sites/{site}/reviews"),
     ("GET", "/api/editor/sites/{site}/seo"),
+    ("GET", "/api/editor/sites/{site}/start"),
+    ("POST", "/api/editor/sites/{site}/start/facts"),
+    ("POST", "/api/editor/sites/{site}/start/undo"),
     ("GET", "/api/editor/templates"),
     ("GET", "/api/editor/templates/{id}"),
     ("GET", "/api/editor/templates/{id}/preview"),
@@ -438,7 +466,6 @@ static RULES: LazyLock<Rules> = LazyLock::new(|| {
     rules
 });
 
-/// Why this is refused, if it is.
 /// Every address that changes something, with its method, for tests that try
 /// them all.
 #[cfg(test)]
@@ -450,6 +477,7 @@ pub(crate) fn changing() -> Vec<(Method, &'static str)> {
         .collect()
 }
 
+/// Why this is refused, if it is.
 fn refusal(method: &Method, path: Option<&str>) -> Option<&'static str> {
     // The published site. Nothing else is there without a route.
     let Some(path) = path else {

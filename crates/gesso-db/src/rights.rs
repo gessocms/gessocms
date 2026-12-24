@@ -178,6 +178,7 @@ mod tests {
     use crate::changes::{self, Key, NewChange, SaveError};
     use crate::pages::{self, get, sample_tree};
     use crate::revisions::Base;
+    use crate::sessions::Asked;
     use crate::{sites, test_pool, versions};
     use gesso_core::changes::ChangeSource;
     use gesso_core::content::{new_id, Site, Target};
@@ -250,7 +251,7 @@ mod tests {
 
         async fn save(&self, right: Right<'_>, ops: Value) -> Result<String, String> {
             let new = self.change(right, ops);
-            match changes::save(&self.pool, new, Base::default()).await {
+            match changes::save(&self.pool, Asked::Here, new, Base::default()).await {
                 Ok(saved) => Ok(saved.change.unwrap().id),
                 Err(SaveError::Db(err @ DbError::NeedsDesign(_))) => Err(err.to_string()),
                 Err(err) => panic!("{err:?}"),
@@ -346,7 +347,7 @@ mod tests {
         // A suggestion that nobody kept says nothing about the page.
         let mut new = desk.change(WRITER, json!([red(END), {"op": "remove", "id": END}]));
         new.keep = false;
-        changes::record(&desk.pool, new).await.unwrap();
+        changes::record(&desk.pool, Asked::Here, new).await.unwrap();
         node.style.insert("color".into(), json!("#ff0000"));
         let back = json!([{"op": "insert", "parent": "$page", "index": 0, "node": node}]);
         desk.save(WRITER, back).await.unwrap_err();
@@ -365,7 +366,7 @@ mod tests {
         let suggest = |ops: Value| {
             let mut new = desk.change(Right::Design, ops);
             new.keep = false;
-            async move { changes::record(&desk.pool, new).await }
+            async move { changes::record(&desk.pool, Asked::Here, new).await }
         };
         let keep = |id: String, right| async move {
             let key = desk.key(&id);
@@ -391,7 +392,10 @@ mod tests {
             new.keep = false;
             let one = std::slice::from_ref(&built);
             new.built = if known { one } else { &[] };
-            let id = changes::record(&desk.pool, new).await.unwrap().id;
+            let id = changes::record(&desk.pool, Asked::Here, new)
+                .await
+                .unwrap()
+                .id;
             let kept = keep(id.clone(), WRITER).await;
             assert_eq!(kept.is_ok(), known, "{kept:?}");
             if known {

@@ -8,8 +8,9 @@ use crate::changes::SaveError;
 use crate::pending::{self, Who};
 use crate::revisions::{self, Author, Base, Clash};
 use crate::rights::{Because, Right};
+use crate::sessions::Asked;
 use crate::targets::Doc;
-use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
+use crate::{audit, clamp_limit, now_ms, DbError};
 use gesso_core::content::{
     new_id, Target, TargetKind, ValidationError, Version, VersionKind, VersionSummary,
 };
@@ -213,13 +214,14 @@ pub async fn live_since(conn: &mut SqliteConnection, id: &str) -> Result<i64, Db
 
 pub async fn delete_for(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     site_id: &str,
     target: &Target,
     version_id: &str,
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<(), DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let version = get_for(&mut tx, site_id, target, version_id)
         .await?
         .ok_or(DbError::NotFound)?;
@@ -254,8 +256,12 @@ pub struct NewNamed<'a> {
 }
 
 /// Snapshot the current draft under `name`.
-pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+pub async fn save_named(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    new: NewNamed<'_>,
+) -> Result<Version, DbError> {
+    let mut tx = asked.begin(pool).await?;
     let version = save_named_in(&mut tx, new).await?;
     tx.commit().await?;
     Ok(version)
@@ -621,6 +627,7 @@ pub async fn preview(pool: &SqlitePool, mut doc: Doc, version_id: &str) -> Resul
 /// after the state in `base`.
 pub async fn restore(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     site_id: &str,
     target: &Target,
     version_id: &str,
@@ -628,7 +635,7 @@ pub async fn restore(
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<Doc, SaveError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let seen = Base {
         revision: base.accept.or(base.revision),
         ..base
@@ -755,6 +762,7 @@ mod tests {
         let original = page.tree.clone();
         let saved = save_named(
             &pool,
+            Asked::Here,
             NewNamed {
                 site_id: &site.id,
                 target: &Target::page(&page.id),
@@ -790,6 +798,7 @@ mod tests {
 
         let restored = restore(
             &pool,
+            Asked::Here,
             &site.id,
             &Target::page(&page.id),
             &saved.id,
@@ -829,6 +838,7 @@ mod tests {
         .unwrap();
         let saved = save_named(
             &pool,
+            Asked::Here,
             NewNamed {
                 site_id: &site.id,
                 target: &Target::page(&page.id),
@@ -841,6 +851,7 @@ mod tests {
         .unwrap();
         let err = restore(
             &pool,
+            Asked::Here,
             &site.id,
             &Target::page(&other.id),
             &saved.id,
@@ -883,6 +894,7 @@ mod tests {
         let id = listed[0].id.clone();
         let err = restore(
             &pool,
+            Asked::Here,
             &site.id,
             &Target::page(&page.id),
             &id,
@@ -903,6 +915,7 @@ mod tests {
         for i in 0..MAX_PER_TARGET {
             save_named(
                 &pool,
+                Asked::Here,
                 NewNamed {
                     site_id: &site.id,
                     target: &Target::page(&page.id),
@@ -916,6 +929,7 @@ mod tests {
         }
         let err = save_named(
             &pool,
+            Asked::Here,
             NewNamed {
                 site_id: &site.id,
                 target: &Target::page(&page.id),
@@ -936,6 +950,7 @@ mod tests {
         let last = oldest.last().unwrap();
         delete_for(
             &pool,
+            Asked::Here,
             &site.id,
             &Target::page(&page.id),
             &last.id,
@@ -946,6 +961,7 @@ mod tests {
         .unwrap();
         save_named(
             &pool,
+            Asked::Here,
             NewNamed {
                 site_id: &site.id,
                 target: &Target::page(&page.id),
@@ -958,6 +974,7 @@ mod tests {
         .unwrap();
         let err = delete_for(
             &pool,
+            Asked::Here,
             &site.id,
             &Target::page("missing"),
             &last.id,
@@ -1002,6 +1019,7 @@ mod tests {
         .unwrap();
         let a = save_named(
             &pool,
+            Asked::Here,
             NewNamed {
                 site_id: &site.id,
                 target: &Target::page(&page.id),
@@ -1013,8 +1031,26 @@ mod tests {
         .await
         .unwrap();
         let target = Target::page(&page.id);
-        let ra = restore(&pool, &site.id, &target, &a.id, Base::default(), None, None);
-        let rb = restore(&pool, &site.id, &target, &a.id, Base::default(), None, None);
+        let ra = restore(
+            &pool,
+            Asked::Here,
+            &site.id,
+            &target,
+            &a.id,
+            Base::default(),
+            None,
+            None,
+        );
+        let rb = restore(
+            &pool,
+            Asked::Here,
+            &site.id,
+            &target,
+            &a.id,
+            Base::default(),
+            None,
+            None,
+        );
         let (x, y) = tokio::join!(ra, rb);
         assert!(x.is_ok());
         assert!(y.is_ok());
@@ -1028,6 +1064,7 @@ mod tests {
         let (pool, site, page) = seed().await;
         let saved = save_named(
             &pool,
+            Asked::Here,
             NewNamed {
                 site_id: &site.id,
                 target: &Target::page(&page.id),
@@ -1048,6 +1085,7 @@ mod tests {
         };
         let err = restore(
             &pool,
+            Asked::Here,
             &site.id,
             &Target::page(&page.id),
             &saved.id,
@@ -1065,6 +1103,7 @@ mod tests {
         };
         restore(
             &pool,
+            Asked::Here,
             &site.id,
             &Target::page(&page.id),
             &saved.id,

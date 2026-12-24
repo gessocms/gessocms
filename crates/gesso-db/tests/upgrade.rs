@@ -1,6 +1,7 @@
 //! A site made by an earlier release opens with everything it had.
 
 use gesso_core::content::{Item, Target};
+use gesso_db::sessions::Asked;
 use gesso_db::Right;
 use gesso_db::{
     approvals, bindings, changes, collections, items, pages, published, redirects, schedules,
@@ -284,9 +285,18 @@ async fn work_goes_on_after_the_upgrade() {
         .unwrap();
     let version = versions::list(&pool, SITE, &home, 1).await.unwrap();
     let base = gesso_db::revisions::Base::default();
-    versions::restore(&pool, SITE, &home, &version[0].id, base, None, None)
-        .await
-        .unwrap();
+    versions::restore(
+        &pool,
+        Asked::Here,
+        SITE,
+        &home,
+        &version[0].id,
+        base,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
 
     // The binding of the old list still means the same.
     let page = pages::get(&pool, HOME).await.unwrap().unwrap();

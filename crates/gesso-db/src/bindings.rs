@@ -355,7 +355,7 @@ mod tests {
             built: &[],
             right: Right::Design,
         };
-        match record(&posts.pool, new).await {
+        match record(&posts.pool, crate::sessions::Asked::Here, new).await {
             Ok(_) => Ok(()),
             Err(DbError::Refused { message, .. }) => Err(message),
             Err(other) => Err(format!("{other:?}")),

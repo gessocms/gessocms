@@ -781,6 +781,7 @@ async fn proposed_cap_does_not_call_the_provider() {
     for i in 0..MAX_PROPOSED_PER_PAGE {
         record(
             &env.pool,
+            gesso_db::sessions::Asked::Here,
             NewChange {
                 site_id: &env.site_id,
                 target: &gesso_core::content::Target::page(&env.page_id),

@@ -337,6 +337,114 @@ async fn a_write_that_gives_access_asks_again_who_wants_it() {
     }
 }
 
+/// What page editing writes: sections and words, drafts that go back, styles,
+/// the look, shared parts, facts of a starter, and a page that is put back.
+/// Each one works after the one before.
+async fn page_edits(owner: &Person) -> Vec<(Method, String, Value)> {
+    let page = owner.get("/sites/s/start").await.expect(200).json();
+    let page = page["pages"][0]["id"].as_str().unwrap().to_owned();
+    let look = owner.get("/sites/s/appearance").await.expect(200).json();
+    let seen = look["revision"].as_i64().unwrap();
+    let was = owner.get("/sites/s/appearance/versions").await.json();
+    let was = was["versions"][0]["id"].as_str().unwrap().to_owned();
+    let root = owner.get(&format!("/pages/{page}")).await.expect(200);
+    let root = root.json()["tree"]["id"]
+        .as_str()
+        .map_or(page.clone(), str::to_owned);
+    let insert = |id: String| {
+        let section = json!({ "op": "insert_section", "parent": root, "index": 0,
+                              "section": "opening", "ids": [id] });
+        json!({ "keep": true, "patch": [section] })
+    };
+    let id = || gesso_core::content::new_id();
+    let history = format!("/sites/s/pages/{page}");
+    let own = json!({ "text": [{ "id": "opening-hours", "name": "Opening hours", "style": { "color": "#ff0000" } }] });
+    let facts = json!({ "facts": [
+        { "what": "mail", "was": "hello@example.com", "now": "rosa@flowers.test" }
+    ] });
+    let post = |path: String, body| (Method::POST, path, body);
+    vec![
+        post(format!("{history}/changes"), insert(id())),
+        post(format!("/pages/{page}/back-to-live"), json!({})),
+        post(format!("{history}/changes"), insert(id())),
+        post(format!("{history}/versions"), json!({ "name": "Kept" })),
+        (
+            Method::PUT,
+            "/sites/s/design".to_owned(),
+            json!({ "revision": seen, "own": own }),
+        ),
+        post(
+            format!("/sites/s/appearance/versions/{was}/restore"),
+            json!({ "revision": seen + 1 }),
+        ),
+        post("/sites/s/parts".to_owned(), json!({ "name": "Hours" })),
+        post("/sites/s/start/facts".to_owned(), facts),
+        post(format!("/pages/{page}/put-back"), json!({})),
+    ]
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn page_editing_asks_again_who_writes() {
+    const LEFT: &str = "SELECT json_array(
+        (SELECT json_group_array(json_array(id, tree_json, title, published_tree_json)) FROM pages),
+        (SELECT count(*) FROM changes), (SELECT count(*) FROM versions),
+        (SELECT json_group_array(json(settings_json)) FROM sites),
+        (SELECT count(*) FROM audit_log))";
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::on_disk(dir.path(), |config| config.rate_limit_burst = 10_000).await;
+    let made = crate::templates::apply(&app.pool, SITE, "portfolio").await;
+    made.unwrap();
+    let owner = app.person("olga", "owner").await;
+    // Two looks and a page that went online twice.
+    let start = owner.get("/sites/s/start").await.expect(200).json();
+    let page = format!("/pages/{}", start["pages"][0]["id"].as_str().unwrap());
+    for text in ["First line", "Second line"] {
+        let mut look = owner.get("/sites/s/appearance").await.expect(200).json();
+        look["footer"] = json!({ "show": true, "text": text, "menu": false });
+        owner.put("/sites/s/appearance", look).await.expect(200);
+        owner.publish(&page).await.expect(200);
+        let title = json!({ "title": text });
+        owner.patch(&page, title).await.expect(200);
+    }
+    owner.publish(&page).await.expect(200);
+
+    let ways = page_edits(&owner).await;
+    for (n, (role, what, status)) in [
+        ("editor", "DELETE FROM sessions WHERE user_id = ?", 401),
+        (
+            "owner",
+            "UPDATE users SET role = 'viewer' WHERE id = ?",
+            409,
+        ),
+        (
+            "editor",
+            "UPDATE users SET may_design = 0 WHERE id = ?",
+            409,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let person = app.person(&format!("{role} {n}"), role).await;
+        let design = "UPDATE users SET may_design = 1 WHERE id = ?";
+        run(&app, design, &person.id).await;
+        let before: String = sqlx::query_scalar(LEFT).fetch_one(&app.pool).await.unwrap();
+        let replies = while_waiting(&app, &person, &ways, async |tx| {
+            let done = sqlx::query(what).bind(&person.id).execute(&mut **tx).await;
+            assert_eq!(done.unwrap().rows_affected(), 1, "{what}");
+        });
+        for ((method, path, _), reply) in ways.iter().zip(replies.await) {
+            assert_eq!(reply.status, status, "{method} {path}: {}", reply.text);
+        }
+        let after: String = sqlx::query_scalar(LEFT).fetch_one(&app.pool).await.unwrap();
+        assert_eq!(after, before, "{what}");
+    }
+    for (method, path, body) in ways {
+        let reply = owner.call(method.clone(), &path, body).await;
+        assert!(reply.status.is_success(), "{method} {path}: {}", reply.text);
+    }
+}
+
 /// Send all of these while somebody else writes, who does `what` first.
 async fn while_waiting(
     app: &App,
@@ -576,6 +684,7 @@ fn asks(text: &str) -> bool {
 /// Writes that do not ask who somebody is, and why.
 const UNASKED: &[(&str, &str, &str)] = &[
     ("api_rest/fixture.rs", "seed_blog", "what the tests read"),
+    ("appearance.rs", "make_parts", "the start of the server"),
     (
         "audit.rs",
         "export",
@@ -618,6 +727,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "notes a download that begins right away",
     ),
     ("forms/mod.rs", "receive", "an answer of a visitor"),
+    ("home.rs", "seen", "marks something of their own as read"),
     ("import/jobs/mod.rs", "read", "the server's own work"),
     ("import/jobs/mod.rs", "tidy", "the server's own work"),
     (
@@ -706,6 +816,7 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("forms/mod.rs", "remove_submission", "`erase` asks"),
     ("forms/mod.rs", "remove_submissions", "`erase` asks"),
     ("forms/mod.rs", "submissions", READS),
+    ("home.rs", "seen", "marks something of their own as read"),
     ("mail.rs", "read", READS),
     ("mail.rs", "test", "writes to the address of whoever asks"),
     ("webhooks/routes.rs", "deliveries", READS),
