@@ -130,7 +130,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 
 | Method | Path | Who | Body | Response |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role", "permissions" } \| null, "twoFactorSetup"?: { "name" }, "ring"? }`. `twoFactorSetup` means: signed in, but the role must set up two-step sign-in first. `ring` is a number from 0 to 4095 worked out from the name of the first site, once there is one. It gives the ring on the sign-in page its shape. |
+| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role", "permissions" } \| null, "twoFactorSetup"?: { "name" }, "brush"? }`. `twoFactorSetup` means: signed in, but the role must set up two-step sign-in first. `brush` is a number from 0 to 4095 worked out from the name of the first site, once there is one. It gives the brush on the sign-in page its shape. |
 | `POST` | `/api/auth/setup` | public, empty DB | `{ "name", "email", "password", "setupToken"? }` | `{ "user", "recoveryKey" }` + session cookie. Password ≥ 15 characters. |
 | `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options (optional passkey setup) |
 | `POST` | `/api/auth/setup/finish` | public | `{ "id", "clientDataJSON", "attestationObject" }` | `{ "user" }` + session cookie |
