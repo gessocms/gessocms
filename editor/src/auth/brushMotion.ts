@@ -7,7 +7,7 @@ const DONE = 0.44, HURRY = 0.16;
 /** Seconds for a key to run through the bristles. */
 export const FLICK = 0.5;
 /** Points of a trail, and lines in it. What is older dries first. */
-export const LONGEST = 90, TRAIL = 16;
+export const LONGEST = 80, TRAIL = 16;
 /** Seconds until a line of the trail is dry. */
 export const dries = (i: number) => 0.5 + 0.9 * chance(i + 21);
 

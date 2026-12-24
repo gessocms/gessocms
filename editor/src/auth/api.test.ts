@@ -9,7 +9,7 @@ describe('isStatus', () => {
     expect(isStatus({ setupRequired: true, setupTokenRequired: true, user: null })).toBe(true);
     expect(isStatus({ setupRequired: false, user })).toBe(true);
     expect(isStatus({ setupRequired: false, user: null, twoFactorSetup: { name: 'Ann' } })).toBe(true);
-    expect(isStatus({ setupRequired: false, user: null, ring: 2153 })).toBe(true);
+    expect(isStatus({ setupRequired: false, user: null, brush: 2153 })).toBe(true);
     for (const role of ['owner', 'editor', 'contributor', 'reviewer', 'viewer']) expect(isStatus({ setupRequired: false, user: { ...user, role } })).toBe(true);
   });
 
@@ -25,7 +25,7 @@ describe('isStatus', () => {
     expect(isStatus({ setupRequired: false, user: { id: 'u1', name: 'Ann' } })).toBe(false);
     expect(isStatus({ setupRequired: false, user: { ...user, id: 1 } })).toBe(false);
     expect(isStatus({ setupRequired: true, setupTokenRequired: 'yes', user: null })).toBe(false);
-    expect(isStatus({ setupRequired: false, user: null, ring: 'North Studio' })).toBe(false);
+    expect(isStatus({ setupRequired: false, user: null, brush: 'North Studio' })).toBe(false);
   });
 });
 
