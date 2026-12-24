@@ -37,6 +37,18 @@ it('says nothing about what it cannot tell', () => {
   for (const style of styles) expect(hardToRead(page(box(style, pale))), JSON.stringify(style)).toEqual([]);
 });
 
+it('knows the names and styles of the site', () => {
+  const name = (id: string, value: string) => ({ id, css: `var(--site-c-${id})`, value, builtIn: false, changed: false });
+  const design = {
+    colors: [name('sand', '#ffeecc')], type: [{ ...name('huge', '40px'), css: 'var(--site-text-huge)' }],
+    text: [{ id: 'quiet', style: { color: '#8a8a8a' } }], buttons: [],
+  };
+  const worn = (words: string, style: Style = {}) => ({ ...text(words, style), props: { text: words, look: 'quiet' } }) as Node;
+  const root = page(text('On sand', { color: 'var(--site-c-sand)' }), worn('Quiet'), worn('Loud', { color: '#000' }), worn('Huge', { 'font-size': 'var(--site-text-huge)' }));
+  expect(hardToRead(root, null, design)).toEqual(['On sand', 'Quiet']);
+  expect(hardToRead(root)).toEqual([]);
+});
+
 it('asks less of large text', () => {
   const grey = { color: '#8a8a8a' };
   expect(hardToRead(page(heading('Large', grey), text('Small', grey), text('Set large', { ...grey, 'font-size': '2rem' })))).toEqual(['Small']);

@@ -43,14 +43,15 @@ export function contrastNote(theme: Theme): string {
 }
 
 /** Of the pages that follow the theme since now, where a text with a color of its own is lost on it. */
-async function lostTexts(pages: Page[], theme: Theme | null): Promise<string[]> {
+async function lostTexts(siteId: string, pages: Page[], theme: Theme | null): Promise<string[]> {
   const url = './readable.js';
   const { readingNoteOf }: typeof import('./readable') =
     import.meta.env.DEV ? await import('./readable') : await import(/* @vite-ignore */ url);
+  const design = await request<import('./readable').SiteDesign>(`/sites/${encodeURIComponent(siteId)}/design`).catch(() => null);
   const said: string[] = [];
   for (const { id, title } of pages.slice(0, 50)) {
     const page = await request<{ root: Node }>('/pages/' + encodeURIComponent(id)).catch(() => null);
-    const note = page && readingNoteOf(page.root, theme);
+    const note = page && readingNoteOf(page.root, theme, design);
     if (note) said.push(t('pages.ThemeLook.on', { title, note }));
   }
   return said;
@@ -87,7 +88,7 @@ function PageOverrides({ siteId, theme, saved, onUse }: {
       setDone(reply.changed);
       setFound({ ...found, pages: reply.pages });
       // The pages follow the theme already. This only says where to look again.
-      setLost(await lostTexts(pages, theme).catch(() => []));
+      setLost(await lostTexts(siteId, pages, theme).catch(() => []));
     } catch (e) {
       setError(messageOf(e));
     } finally {
