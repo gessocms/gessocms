@@ -64,7 +64,8 @@ impl ApiError {
         Self {
             status: StatusCode::FORBIDDEN,
             error: "two_factor_required",
-            message: "set up two-step sign-in to continue",
+            message:
+                "Your role needs two-step sign-in now. Sign in again with a second step to go on.",
         }
     }
 

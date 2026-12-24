@@ -3,6 +3,7 @@ import { EndConnections } from '../connect/EndConnections';
 import type { Has } from '../connect/ending';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import type { Weak } from './api';
 import { csrfFromCookie, isRecord } from './webauthn';
 
 interface State extends Has { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
@@ -45,15 +46,24 @@ export function recoveryCodes(v: unknown): string[] {
   return codes;
 }
 
+/** What helps when there is nothing to set up on this page. */
+export const elsewhere = ({ signIn, provider }: Weak) =>
+  signIn ? 'You signed in without one. Sign out, then sign in with your passkey, or with your password and a code from your authenticator app.'
+    : provider ? 'You signed in without one.'
+    : 'You signed in without one, and this account has no way to add it. Ask an owner of this site for a reset link.';
+
 /** `abcd efgh …`: easier to type on a phone. */
 export const spaced = (secret: string) => secret.replace(/(.{4})(?=.)/g, '$1 ');
 
 /**
  * Turn two-step sign-in on or off. With `done` it is the only thing on the
  * sign-in page, for a role that must have it; with `back` it is a panel of the
- * account dialog. `refused` hears that a password or code was wrong.
+ * account dialog. `refused` hears that a password or code was wrong. `ways`
+ * says what else helps whoever has to have it.
  */
-export function TwoFactor({ back, done, refused }: { back?: () => void; done?: () => Promise<void>; refused?: () => void }) {
+export function TwoFactor({ back, done, refused, ways }: {
+  back?: () => void; done?: () => Promise<void>; refused?: () => void; ways?: Weak;
+}) {
   const [state, setState] = useState<State>();
   const [setup, setSetup] = useState<Enrolment>();
   const [codes, setCodes] = useState<string[]>();
@@ -86,7 +96,8 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
       setBusy(false);
     }
   };
-  useEffect(() => void run(load), []);
+  const other = ways && !ways.setUp;
+  useEffect(() => { if (!other) void run(load); }, []);
 
   const submit = (e: Event & { currentTarget: HTMLFormElement }) => {
     e.preventDefault();
@@ -123,6 +134,10 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
     {errors.note('current')}
   </label>;
 
+  if (other) return <div class="credentials">
+    <Title>Your role needs a second step</Title>
+    <p>{elsewhere(ways)}</p>
+  </div>;
   if (codes) return <div class="credentials">
     <Title>Save your recovery codes</Title>
     <p>Each code signs you in once if you lose your phone. Keep them somewhere other than your phone. They won’t appear again.</p>
@@ -164,8 +179,9 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
       <p>On. Signing in with your password also needs a code from your authenticator app.</p>
       <p>{state.codesLeft === 1 ? '1 recovery code' : state.codesLeft + ' recovery codes'} left.</p>
     </> : state?.password ? <>
-      <p>{done ? 'This site asks your role for a second step. After your password, you enter a code from an app on your phone. You only set this up once. If you have a passkey for this site, you can sign out and use that instead.'
+      <p>{done ? 'This site asks your role for a second step. After your password, you enter a code from an app on your phone. You only set this up once.'
         : 'Protect your account even if someone learns your password. You enter a code from an app on your phone after your password.'}</p>
+      {ways?.signIn && <p>You can also sign out, and sign in with your passkey instead.</p>}
       {passwordField}
     </> : state && <p>You sign in with a passkey, which already needs your device and your fingerprint, face or PIN. There is nothing to add.</p>}
     {errors.rest()}

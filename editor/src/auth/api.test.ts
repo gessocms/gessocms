@@ -8,7 +8,7 @@ describe('isStatus', () => {
     expect(isStatus({ setupRequired: true, user: null })).toBe(true);
     expect(isStatus({ setupRequired: true, setupTokenRequired: true, user: null })).toBe(true);
     expect(isStatus({ setupRequired: false, user })).toBe(true);
-    expect(isStatus({ setupRequired: false, user: null, twoFactorSetup: { name: 'Ann' } })).toBe(true);
+    expect(isStatus({ setupRequired: false, user: null, twoFactorSetup: { name: 'Ann', setUp: true, signIn: false, provider: false } })).toBe(true);
     expect(isStatus({ setupRequired: false, user: null, brush: 2153 })).toBe(true);
     for (const role of ['owner', 'editor', 'contributor', 'reviewer', 'viewer']) expect(isStatus({ setupRequired: false, user: { ...user, role } })).toBe(true);
   });
@@ -19,6 +19,7 @@ describe('isStatus', () => {
     expect(isStatus({ user: null })).toBe(false); // missing setupRequired
     expect(isStatus({ setupRequired: 'yes', user: null })).toBe(false);
     expect(isStatus({ setupRequired: false, user: null, twoFactorSetup: true })).toBe(false);
+    expect(isStatus({ setupRequired: false, user: null, twoFactorSetup: { name: 'Ann' } })).toBe(false);
     expect(isStatus({ setupRequired: false })).toBe(false); // user undefined
     expect(isStatus({ setupRequired: false, user: undefined })).toBe(false);
     expect(isStatus({ setupRequired: false, user: { ...user, role: 'admin' } })).toBe(false);

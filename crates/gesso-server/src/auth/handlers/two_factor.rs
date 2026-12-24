@@ -339,7 +339,7 @@ pub(super) async fn set_policy(
     // Otherwise this request would be the owner's last one.
     if body.roles.contains(&me.role) && !me.strong {
         return Err(ApiError::conflict(
-            "Turn on two-step sign-in for your own account first, or sign in with a passkey.",
+            "Turn on two-step sign-in for your own account first, or sign in with a passkey, or with the identity provider and a second step there.",
         )
         .into());
     }

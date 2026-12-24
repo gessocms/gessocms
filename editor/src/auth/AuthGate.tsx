@@ -162,7 +162,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     <>
       <section>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
-        {TwoStep ? <TwoStep done={refresh} refused={refused} /> : <p role="status">Loading…</p>}
+        {TwoStep ? <TwoStep done={refresh} refused={refused} ways={status.twoFactorSetup} /> : <p role="status">Loading…</p>}
+        {offer && Sso && status.twoFactorSetup?.provider && <Sso again offer={{ ...offer, required: true }} invite={null} resetKey="" refused={refused} />}
         {error && <p role="alert">{error}</p>}
         <button class="secondary" onClick={() => void call('/logout', {}).then(refresh, () => setError('Couldn’t sign out. Try again.'))}>Sign out</button>
       </section>

@@ -38,7 +38,7 @@ Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits,
 
 Sign-up and sign-in use email and a password (at least 15 characters). Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory. There is no email-reset flow.
 
-Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is stored [encrypted](#secrets-at-rest); codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. See [Auth & team](@/auth.md#two-step-sign-in).
+Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is stored [encrypted](#secrets-at-rest); codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. A session remembers whether it began with a second step, and the keys and app connections made in it are no stronger. See [Auth & team](@/auth.md#two-step-sign-in).
 
 A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
 

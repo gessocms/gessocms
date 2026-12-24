@@ -36,7 +36,7 @@ The key shared with your phone is stored encrypted, like every [saved secret](@/
 
 ### Require it
 
-Owners choose under **Team → Require two-step sign-in** which roles must use it. People with those roles need a passkey, or a password and a code. Anyone without it sees the setup screen the next time they open Gesso and can do nothing else until it is done. Protect your own account before you require it for owners.
+Owners choose under **Team → Require two-step sign-in** which roles must use it. People with those roles need a passkey, a password and a code, or an identity provider that confirms a second step. What counts is how somebody signed in, not what their account could do: a session that began without a second step stops the moment the rule or a new role asks for one, and so do the AI apps and keys made in it. The person then sees what helps them: set up an authenticator app, sign in again with the passkey they have, or sign in with the provider again. Who has none of these needs a [reset link](#lost-access). Protect your own account before you require it for owners.
 
 ## Optional passkeys
 
@@ -166,7 +166,7 @@ With **Require**, passwords and passkeys stop working for everybody except the o
 ### What the provider does not decide
 
 - Somebody you remove at the provider cannot sign in again, but is not signed out at that moment. Sessions that began with the provider end after 12 hours, and then it is asked again. Choose another time under **Ask the provider again after**, or end the sessions under **Team**. SCIM and sign-out by the provider are not supported.
-- Where you require two-step sign-in, the provider has to say that there was a second step (`amr`), or you say in the settings that it asks everybody for one.
+- Where you require two-step sign-in, the provider has to say that there was a second step (`amr`), or you say in the settings that it asks everybody for one. Without either, people still get in as long as their role needs no second step, and are asked to sign in with the provider again when it does. If you take that setting back, sessions from the provider count as made without a second step.
 - AI apps and keys have access of their own, and the provider is not asked about them. When somebody leaves, remove them here too, or use **Team → Reset sign-in → Sign out everywhere**.
 - Two-step sign-in, passkeys and recovery keys of Gesso are not asked for after a sign-in with the provider.
 

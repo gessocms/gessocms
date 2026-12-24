@@ -379,6 +379,18 @@ describe('SaveQueue', () => {
     expect(q.idle).toBe(true);
   });
 
+  it('asks for a stronger sign-in instead of saying that something is forbidden', async () => {
+    const q = make();
+    const message = 'Your role needs two-step sign-in now.';
+    answers = [() => refuse(403, { error: 'two_factor_required', message })];
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'signin', message } });
+    q.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(q.idle).toBe(true);
+  });
+
   it('names who made an edit, and keeps it when the server says somebody else is signed in', async () => {
     const q = make();
     answers = [() => refuse(409, { error: 'other_account', message: 'This edit was made by someone else.' })];

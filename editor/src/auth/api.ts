@@ -2,12 +2,23 @@ import type { Has } from '../connect/ending';
 import type { InviteRole, Role } from './roles';
 import { creationOptions, csrfFromCookie, isRecord, requestOptions, responseBody } from './webauthn';
 
+/** Which ways lead somebody on whose sign-in was too weak. None: an owner has to help. */
+export interface Weak {
+  name: string;
+  /** Turn on two-step sign-in with the password. */
+  setUp: boolean;
+  /** Sign in with the passkey, or the password and app, they have already. */
+  signIn: boolean;
+  /** Sign in with the provider again and confirm a second step there. */
+  provider: boolean;
+}
+
 export interface Status {
   setupRequired: boolean;
   setupTokenRequired?: boolean;
   user: { id: string; name: string; role: Role } | null;
-  /** Signed in, but the role must set up two-step sign-in first. `user` is null then. */
-  twoFactorSetup?: { name: string };
+  /** Signed in, but without the second step the role needs. `user` is null then. */
+  twoFactorSetup?: Weak;
   /** The shape of the site's brush, once there is a site. See `brushCode`. */
   brush?: number;
   /** The identity provider, when there is one. */
@@ -19,7 +30,8 @@ const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer',
 export function isStatus(v: unknown): v is Status {
   if (!isRecord(v) || typeof v.setupRequired !== 'boolean') return false;
   if ('setupTokenRequired' in v && typeof v.setupTokenRequired !== 'boolean') return false;
-  if ('twoFactorSetup' in v && !isRecord(v.twoFactorSetup)) return false;
+  const weak = v.twoFactorSetup;
+  if ('twoFactorSetup' in v && !(isRecord(weak) && [weak.setUp, weak.signIn, weak.provider].every((way) => typeof way === 'boolean'))) return false;
   if ('brush' in v && typeof v.brush !== 'number') return false;
   if ('sso' in v && !(isRecord(v.sso) && typeof v.sso.label === 'string' && typeof v.sso.required === 'boolean')) return false;
   const u = v.user;

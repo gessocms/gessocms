@@ -216,6 +216,7 @@ async fn take(pool: &SqlitePool, step: Step) {
                 rules: "{}",
                 longest: LATER,
                 regrouped: new_secret,
+                unconfirmed: new_secret,
                 current: &hash("ann"),
             };
             sso::save(pool, &settings, by("x")).await.unwrap();

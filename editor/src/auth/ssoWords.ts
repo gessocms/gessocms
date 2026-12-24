@@ -35,6 +35,7 @@ export const SSO = {
   other: 'Other ways to sign in',
   otherReset: 'Choose a new password',
   requiredIntro: (it: string) => `People on this site sign in with ${it}.`,
+  again: (it: string) => `Sign in with ${it} again and confirm a second step there.`,
   requiredJoin: (it: string) => `Sign in with ${it} to accept your invitation.`,
   requiredReset: (it: string) => `Your link is ready. Connect your account to ${it} to use it. An old password stops working then.`,
   or: 'or',

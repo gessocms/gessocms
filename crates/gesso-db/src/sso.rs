@@ -57,6 +57,8 @@ pub struct Settings<'a> {
     pub longest: i64,
     /// Which group gives which role is not what it was.
     pub regrouped: bool,
+    /// The provider does not ask everybody for a second step after all.
+    pub unconfirmed: bool,
     /// The session that asks. It stays.
     pub current: &'a [u8],
 }
@@ -146,6 +148,25 @@ pub async fn save(pool: &SqlitePool, s: &Settings<'_>, by: By<'_>) -> Result<Sav
         .bind(s.current)
         .execute(&mut *tx)
         .await?;
+    }
+    if s.unconfirmed {
+        sqlx::query("UPDATE sessions SET strong = 0 WHERE method = 'sso' AND token_hash <> ?")
+            .bind(s.current)
+            .execute(&mut *tx)
+            .await?;
+        // Whoever has no second step of their own got the strength from there.
+        for sql in [
+            "UPDATE ai_connections SET strong = 0
+             WHERE user_id IN (SELECT user_id FROM sso_identities)
+             AND user_id NOT IN (SELECT user_id FROM passkeys)
+             AND user_id NOT IN (SELECT user_id FROM two_factor WHERE enabled_at IS NOT NULL)",
+            "UPDATE ai_codes SET strong = 0
+             WHERE user_id IN (SELECT user_id FROM sso_identities)
+             AND user_id NOT IN (SELECT user_id FROM passkeys)
+             AND user_id NOT IN (SELECT user_id FROM two_factor WHERE enabled_at IS NOT NULL)",
+        ] {
+            sqlx::query(sql).execute(&mut *tx).await?;
+        }
     }
     let detail = format!("{} ({})", s.label, s.issuer);
     by.note(&mut tx, "sso_saved", Some(&detail)).await?;
@@ -421,6 +442,36 @@ pub async fn identity(pool: &SqlitePool, user: &str) -> Result<Option<Option<Str
     )
     .bind(user)
     .fetch_optional(pool)
+    .await?)
+}
+
+/// How somebody can go on whose session is too weak for their role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
+pub struct Stronger {
+    /// Turn on two-step sign-in, with the password they have.
+    pub set_up: bool,
+    /// Sign in with what they have already: a passkey, or a password and an app.
+    pub sign_in: bool,
+    /// Sign in with the provider again, which can confirm a second step.
+    pub provider: bool,
+}
+
+pub async fn stronger(pool: &SqlitePool, user: &str) -> Result<Stronger, DbError> {
+    // A second step beside a password helps nobody whose password opens nothing.
+    Ok(sqlx::query_as(
+        "SELECT here AND password AND NOT app AS set_up,
+                here AND (passkey OR (password AND app)) AS sign_in, provider
+         FROM (SELECT
+             NOT EXISTS (SELECT 1 FROM sso WHERE required = 1)
+                 OR EXISTS (SELECT 1 FROM sso_exempt WHERE user_id = ?1) AS here,
+             EXISTS (SELECT 1 FROM passwords WHERE user_id = ?1) AS password,
+             EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?1) AS passkey,
+             EXISTS (SELECT 1 FROM two_factor WHERE user_id = ?1 AND enabled_at IS NOT NULL) AS app,
+             EXISTS (SELECT 1 FROM sso_identities i JOIN sso s ON s.issuer = i.issuer
+                 WHERE i.user_id = ?1) AS provider)",
+    )
+    .bind(user)
+    .fetch_one(pool)
     .await?)
 }
 
@@ -798,13 +849,15 @@ pub async fn enter(
     if !link {
         sqlx::query(
             "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, device, strong, method)
-             VALUES (?, ?, ?, ?, ?, 1, 'sso')",
+             VALUES (?, ?, ?, ?, ?, ?, 'sso')",
         )
         .bind(session.token)
         .bind(&user)
         .bind(now)
         .bind(session.expires)
         .bind(session.device)
+        // Nobody asks for it now, but a rule or another role can later.
+        .bind(p.second_step)
         .execute(&mut *e.tx)
         .await?;
         leave_traces(&mut e.tx, &user, Some(p)).await?;

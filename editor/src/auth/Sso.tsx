@@ -19,13 +19,15 @@ interface PanelProps {
   offer: Offer;
   invite: string | null;
   resetKey: string;
+  /** Signed in with it already, but without a second step. */
+  again?: boolean;
   /** There is another way in, behind a button. */
   other?: () => void;
   refused: () => void;
 }
 
 /** On the sign-in page, for an invitation and for a reset link. */
-export function SsoPanel({ offer, invite, resetKey, other, refused }: PanelProps) {
+export function SsoPanel({ offer, invite, resetKey, again, other, refused }: PanelProps) {
   const it = offer.label;
   const [reason] = useState(takeReason);
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,7 @@ export function SsoPanel({ offer, invite, resetKey, other, refused }: PanelProps
     setBusy(true);
     setError('');
     try {
-      await leave('/sso/begin', invite ? { invite } : resetKey ? { reset: resetKey } : {});
+      await leave('/sso/begin', again ? { again } : invite ? { invite } : resetKey ? { reset: resetKey } : {});
     } catch (e) {
       setBusy(false);
       refused();
@@ -49,7 +51,7 @@ export function SsoPanel({ offer, invite, resetKey, other, refused }: PanelProps
     }
   };
   return <div class="sso">
-    {offer.required && <p>{(invite ? SSO.requiredJoin : resetKey ? SSO.requiredReset : SSO.requiredIntro)(it)}</p>}
+    {again ? <p>{SSO.again(it)}</p> : offer.required && <p>{(invite ? SSO.requiredJoin : resetKey ? SSO.requiredReset : SSO.requiredIntro)(it)}</p>}
     {error && <p role="alert">{error}</p>}
     <button type="button" class={offer.required ? '' : 'secondary'} disabled={busy} onClick={() => void go()}>
       {busy ? SSO.leaving : (invite ? SSO.join : resetKey && !offer.required ? SSO.reset : SSO.signIn)(it)}

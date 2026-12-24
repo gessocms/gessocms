@@ -14,10 +14,11 @@ pub struct SessionUser {
     pub user_id: String,
     pub name: String,
     pub role: Role,
-    /// Signed in with a passkey, or with a password and a second step.
+    /// Signed in with a passkey, with a password and a second step, or with a
+    /// provider that confirmed one. Whatever this session makes is as strong.
     pub strong: bool,
     /// The role requires that, and this session was started without it. Such
-    /// a session may only set up two-step sign-in.
+    /// a session may only get one, see [`crate::sso::stronger`].
     pub needs_two_factor: bool,
 }
 

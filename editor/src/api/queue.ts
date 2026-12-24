@@ -189,6 +189,8 @@ async function readOutcome<D>(
     problem: { reason, message, field, clash },
   });
   if (status === 401) return stop('signin', 'You’re signed out. Sign in again to save your edits.');
+  // A rule or another role came while this page was open. The sign-in page says how to go on.
+  if (isRecord(body) && body.error === 'two_factor_required') return stop('signin', said);
   if (status === 403) return stop('denied', `You don’t have permission to edit this ${noun}.`);
   if (status === 404 || status === 410) return stop('gone', `This ${noun} was deleted.`);
   if (isRecord(body) && body.error === 'other_account') return stop('signin', OTHER_ACCOUNT);

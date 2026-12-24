@@ -27,6 +27,7 @@ mod removed;
 mod sessions;
 mod shared_browser;
 mod sso;
+mod strength;
 mod two_factor;
 
 struct Env {
@@ -41,7 +42,7 @@ async fn env() -> Env {
 async fn env_with(cfg: crate::config::Config) -> Env {
     let pool = crate::http::test_pool().await;
     let state = AppState::new(&cfg, pool);
-    // Stand-in editor routes behind the real guard.
+    // Stand-in editor routes behind the real guards, and those that make keys.
     let editor =
         Router::new()
             .route("/ping", get(ok).post(ok))
@@ -53,6 +54,13 @@ async fn env_with(cfg: crate::config::Config) -> Env {
         .nest("/api/auth", super::router(state.clone()))
         .nest("/api/auth", super::callback_router())
         .nest("/api/editor", editor)
+        .nest(
+            "/api/editor",
+            crate::connect::router().layer(middleware::from_fn_with_state(
+                state.clone(),
+                super::guard::any_user,
+            )),
+        )
         .with_state(state.clone());
     Env { app, state }
 }

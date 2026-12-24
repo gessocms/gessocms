@@ -514,8 +514,16 @@ async fn status(
         body["sso"] = offer;
     }
     match user {
-        // Signed in only as far as setting up the second step.
-        Some(u) if u.needs_two_factor => body["twoFactorSetup"] = json!({ "name": u.name }),
+        // Signed in only as far as getting a second step, one way or another.
+        Some(u) if u.needs_two_factor => {
+            let ways = gesso_db::sso::stronger(&state.pool, &u.user_id).await?;
+            body["twoFactorSetup"] = json!({
+                "name": u.name,
+                "setUp": ways.set_up,
+                "signIn": ways.sign_in,
+                "provider": ways.provider,
+            });
+        }
         Some(u) => {
             body["user"] = me_json(&u);
             // The page asks for the list only when there is something on it.

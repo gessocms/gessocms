@@ -74,6 +74,10 @@ pub(super) struct Begin {
     /// Connect the account of this reset link.
     #[serde(default)]
     reset: Option<String>,
+    /// The provider let this person in without a second step the last time. Ask
+    /// it to look at them anew, or it repeats what it said.
+    #[serde(default)]
+    again: bool,
 }
 
 impl WireBody for Begin {
@@ -114,7 +118,7 @@ pub(super) async fn begin(
         Purpose::Invite(hash) | Purpose::Reset(hash) if good => Caller::with_link(hash),
         _ => caller(&state, ip, &headers, None).await?,
     };
-    depart(&state, &headers, &who, purpose).await
+    depart(&state, &headers, &who, purpose, body.again).await
 }
 
 /// Connect the account of whoever is signed in. As for a new password, being
@@ -141,7 +145,7 @@ pub(super) async fn connect(
         user: user.user_id,
         session: session::hash_token(token).to_vec(),
     };
-    depart(&state, &headers, &who, purpose).await
+    depart(&state, &headers, &who, purpose, false).await
 }
 
 #[derive(Deserialize)]
@@ -170,6 +174,7 @@ async fn depart(
     headers: &HeaderMap,
     who: &Caller,
     purpose: Purpose,
+    again: bool,
 ) -> Res<Response> {
     let lock = &state.auth.answer_lock;
     lock.check(who, now_u64()).map_err(Reply::Locked)?;
@@ -216,6 +221,9 @@ async fn depart(
         .append_pair("nonce", &derive(&browser, &answer, "nonce"))
         .append_pair("code_challenge", &challenge)
         .append_pair("code_challenge_method", "S256");
+    if again {
+        url.query_pairs_mut().append_pair("max_age", "0");
+    }
     let cookie = format!(
         "{BROWSER}={browser}; Path=/; Max-Age={}; Secure; HttpOnly; SameSite=Lax",
         AWAY_MS / 1000
@@ -746,7 +754,8 @@ pub(super) async fn save(
     let before = old
         .as_ref()
         .and_then(|o| serde_json::from_str::<Rules>(&o.rules).ok());
-    let regrouped = !before.is_some_and(|before| before.same_groups(&rules));
+    let regrouped = !before.as_ref().is_some_and(|b| b.same_groups(&rules));
+    let unconfirmed = before.is_some_and(|b| b.second_step) && !rules.second_step;
     let longest = rules.lifetime(gesso_db::lifetimes::get(&state.pool).await?.longest);
     let current = session::token_from_headers(&headers).ok_or_else(ApiError::unauthorized)?;
     let rules = serde_json::to_string(&rules).map_err(internal)?;
@@ -762,6 +771,7 @@ pub(super) async fn save(
         rules: &rules,
         longest,
         regrouped,
+        unconfirmed,
         current: &session::hash_token(current),
     };
     let by = db::By {

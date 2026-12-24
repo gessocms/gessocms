@@ -131,7 +131,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 
 | Method | Path | Who | Body | Response |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role", "permissions" } \| null, "twoFactorSetup"?: { "name" }, "brush"?, "sso"?: { "label", "required" }, "newBrowser"? }`. `sso` is there when an identity provider is set up. `newBrowser` is `true` while there is a new browser to answer for. `twoFactorSetup` means: signed in, but the role must set up two-step sign-in first. `brush` is a number from 0 to 4095 worked out from the name of the first site, once there is one. It gives the brush on the sign-in page its shape. |
+| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role", "permissions" } \| null, "twoFactorSetup"?: { "name", "setUp", "signIn", "provider" }, "brush"?, "sso"?: { "label", "required" }, "newBrowser"? }`. `sso` is there when an identity provider is set up. `newBrowser` is `true` while there is a new browser to answer for. `twoFactorSetup` means: signed in, but without the second step the role needs. It says which ways lead on: `setUp` an authenticator app beside the password, `signIn` again with a passkey or with password and code, or sign in with the `provider` again. All `false`: only a reset link helps. `brush` is a number from 0 to 4095 worked out from the name of the first site, once there is one. It gives the brush on the sign-in page its shape. |
 | `POST` | `/api/auth/setup` | public, empty DB | `{ "name", "email", "password", "setupToken"? }` | `{ "user", "recoveryKey" }` + session cookie. Password ≥ 15 characters. |
 | `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options (optional passkey setup) |
 | `POST` | `/api/auth/setup/finish` | public | `{ "id", "clientDataJSON", "attestationObject" }` | `{ "user" }` + session cookie |
@@ -151,7 +151,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `GET` | `/api/auth/sessions/policy` | owner | — | `{ "idleMinutes", "longestMinutes" }` |
 | `PUT` | `/api/auth/sessions/policy` | owner | `{ "idleMinutes", "longestMinutes" }` | The same. Ends sessions that are older or unused for longer, never your own. |
 | `POST` | `/api/auth/users/{id}/logout` | owner | — | `{ "ended" }`, how many sessions. Disconnects AI apps and keys too. |
-| `POST` | `/api/auth/sso/begin` | public | `{ "invite"? }` or `{ "reset"? }` | `{ "url" }` of the provider, and a cookie for the way back. 404 without a provider. |
+| `POST` | `/api/auth/sso/begin` | public | `{ "invite"? }`, `{ "reset"? }` or `{ "again": true }` | `{ "url" }` of the provider, and a cookie for the way back. `again` asks the provider to look at the person anew. 404 without a provider. |
 | `GET` | `/api/auth/sso/callback` | public | — | Where the provider sends the browser. 303 to `/editor/`, with `?sso=<reason>` when it did not work. |
 | `GET` | `/api/auth/sso/mine` | session | — | `{ "provider", "required", "connected", "email", "password", "passkeys", "canDisconnect" }` |
 | `POST` | `/api/auth/sso/connect` | session | `{ "currentPassword" }` or `{ "assertion" }` | `{ "url" }` |

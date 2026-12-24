@@ -254,17 +254,70 @@ mod tests {
         let _ = std::fs::remove_file(format!("{}-shm", path.display()));
     }
 
-    #[tokio::test]
-    async fn the_governance_migrations_keep_what_was_there() {
+    /// A database as it was before this migration.
+    async fn before(version: i64) -> SqlitePool {
         let memory = Database::Url("sqlite::memory:".into());
         let pool = open::open(&memory, true).await.unwrap();
-        let mut before = sqlx::migrate!("./migrations");
-        before.migrations = before
-            .iter()
-            .filter(|migration| migration.version < 29)
-            .cloned()
-            .collect();
-        before.run(&pool).await.unwrap();
+        let mut old = sqlx::migrate!("./migrations");
+        let some = old.iter().filter(|one| one.version < version);
+        old.migrations = some.cloned().collect();
+        old.run(&pool).await.unwrap();
+        pool
+    }
+
+    #[tokio::test]
+    async fn sign_ins_with_a_provider_from_before_count_as_weak() {
+        let pool = before(68).await;
+        sqlx::raw_sql(
+            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', 's.test', 1);
+             INSERT INTO users (id, name, role, created_at)
+                 VALUES ('only', 'O', 'editor', 1), ('key', 'K', 'editor', 1),
+                        ('app', 'A', 'editor', 1), ('begun', 'B', 'editor', 1),
+                        ('local', 'L', 'editor', 1);
+             INSERT INTO sso_identities (issuer, subject, user_id, created_at)
+                 SELECT 'https://id.test', id, id, 1 FROM users WHERE id <> 'local';
+             INSERT INTO passkeys (credential_id, user_id, public_key, sign_count, created_at)
+                 VALUES (x'01', 'key', x'01', 0, 1);
+             INSERT INTO two_factor (user_id, nonce, ciphertext, enabled_at, created_at)
+                 VALUES ('app', zeroblob(12), zeroblob(48), 1, 1),
+                        ('begun', zeroblob(12), zeroblob(48), NULL, 1);
+             INSERT INTO sessions (token_hash, user_id, created_at, expires_at, strong, method)
+                 SELECT randomblob(32), id, 1, 2, 1, 'sso' FROM users WHERE id <> 'local';
+             INSERT INTO sessions (token_hash, user_id, created_at, expires_at, strong, method)
+                 VALUES (randomblob(32), 'key', 1, 2, 1, 'passkey'),
+                        (randomblob(32), 'local', 1, 2, 1, 'password');
+             INSERT INTO ai_connections (id, site_id, user_id, kind, name, level, strong, token_hash, created_at)
+                 SELECT id, 's', id, 'key', 'K', 'look', 1, randomblob(32), 1 FROM users;
+             INSERT INTO ai_codes (code_hash, site_id, user_id, name, client_id, host,
+                     redirect_uri, challenge, level, strong, replaces, expires_at)
+                 SELECT randomblob(32), 's', id, 'A', 'c', 'h', 'r', 'c', 'look', 1, 0, 9 FROM users;",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        open::migrate(&pool).await.unwrap();
+        for (query, wanted) in [
+            (
+                "SELECT user_id || ' ' || method FROM sessions WHERE strong = 1 ORDER BY user_id",
+                ["key passkey", "local password"].as_slice(),
+            ),
+            (
+                "SELECT user_id FROM ai_connections WHERE strong = 1 ORDER BY user_id",
+                &["app", "key", "local"],
+            ),
+            (
+                "SELECT user_id FROM ai_codes WHERE strong = 1 ORDER BY user_id",
+                &["app", "key", "local"],
+            ),
+        ] {
+            let found: Vec<String> = sqlx::query_scalar(query).fetch_all(&pool).await.unwrap();
+            assert_eq!(found, wanted, "{query}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_governance_migrations_keep_what_was_there() {
+        let pool = before(29).await;
         sqlx::raw_sql(
             r#"
             INSERT INTO users (id, name, role, created_at)
