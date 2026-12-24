@@ -393,12 +393,15 @@ struct Change {
     map: bool,
     /// It has just been taken off.
     map_off: bool,
+    /// Something is as it was before, and so by whoever wrote that.
+    returns: bool,
 }
 
 impl Change {
     fn of(last: &Places, facts: Vec<Put>, map: Option<bool>) -> Self {
         let mut own = last.own.clone();
         let mut new = Vec::new();
+        let mut returns = false;
         for put in facts {
             let at = own.iter().position(|old| old.sample == put.sample);
             let old = at.map(|at| own.remove(at).now);
@@ -409,10 +412,13 @@ impl Change {
             }
             if put.now != put.sample.text {
                 own.push(put);
+            } else {
+                returns = true;
             }
         }
         let map = map.unwrap_or(last.map);
         Self {
+            returns: returns || last.map && !map,
             own,
             new,
             map,
@@ -491,8 +497,7 @@ async fn fill(
         };
         let was = content(&doc)?;
         let known = places.docs.iter().position(|place| place.target == target);
-        // Nobody has edited it since, so it can begin at the example again,
-        // which is still by whoever wrote it.
+        // Nobody has edited it since, so it can begin at the example again.
         let mut back = None;
         if let Some(place) = known.map(|at| &places.docs[at]) {
             if place.at == stored_at(&doc) {
@@ -519,7 +524,7 @@ async fn fill(
             }
         };
         let author = Author {
-            back: back.as_deref(),
+            back: back.as_deref().filter(|_| change.returns),
             ..Author::user(actor.user)
         };
         let right = Right::Allowed(Because::NoLook);

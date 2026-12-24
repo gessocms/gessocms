@@ -111,8 +111,11 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
       await act();
     } catch (cause) {
       // The one of several pages that cannot go online yet.
-      if (cause instanceof RequestError && typeof cause.body.id === 'string') block({ id: cause.body.id, message: cause.message });
-      else errors.fail(cause);
+      if (cause instanceof RequestError && typeof cause.body.id === 'string') {
+        block({ id: cause.body.id, message: cause.message });
+        // A colleague may have written there since this was loaded: then nobody ticked it.
+        await request<StartState>(base).then(set, () => {});
+      } else errors.fail(cause);
     }
     wait(false);
   }

@@ -163,6 +163,25 @@ it('names the page that cannot go online', async () => {
   expect(changed).not.toHaveBeenCalled();
 });
 
+it('says whose work would go online unseen, and leaves that page out of the next try', async () => {
+  render(null, host);
+  first = { ...START, facts: [], pages: [page('h', 'Rosa', ''), page('c', 'Contact', 'contact')] };
+  await show();
+  expect(ticked()).toEqual([true, true]);
+  const message = '“Contact” also holds changes by Ben that nobody has published. Look at them before it goes online.';
+  refuse = { error: 'look_first', message, id: 'c', title: 'Contact', by: ['Ben'], plan: null };
+  first = { ...first, pages: [first.pages[0], { ...first.pages[1], held: true }] };
+  await click(go());
+  await vi.waitFor(() => expect(host.querySelector('.start-step > [role=alert]')?.textContent).toContain('changes by Ben'));
+  expect(host.querySelector('[role=alert] a')!.getAttribute('href')).toBe('?page=c');
+  expect(changed).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(ticked()).toEqual([true, false]));
+  refuse = undefined;
+  await click(go());
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+  expect(asked.at(-1)).toEqual(['POST /pages/h/publish', { with: [] }]);
+});
+
 it('names the pages that a button leads to and nobody can open yet', async () => {
   render(null, host);
   const [home, ...others] = START.pages;

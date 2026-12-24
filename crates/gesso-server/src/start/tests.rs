@@ -232,6 +232,77 @@ async fn a_line_that_comes_back_is_still_by_whoever_wrote_it() {
     assert_eq!(names, ["ben"], "{checks}");
 }
 
+/// The same line, which visitors have read. The correction of an address is of
+/// whoever makes it. Without the address, the line of the colleague is back.
+#[tokio::test]
+async fn a_corrected_fact_leaves_the_line_to_whoever_wrote_it() {
+    let (app, owner) = portfolio().await;
+    let ben = app.person("ben", "editor").await;
+    let start = owner.get("/sites/s/start").await.expect(200).json();
+    let page = start["pages"][1]["id"].as_str().unwrap();
+    let line = json!({ "id": new_id(), "kind": "text", "children": [],
+        "props": { "text": format!("Ask {MADE_UP}") } });
+    let patch = json!([{ "op": "insert", "parent": page, "index": 0, "node": line }]);
+    let body = json!({ "keep": true, "patch": patch });
+    let changes = format!("/sites/s/pages/{page}/changes");
+    ben.post(&changes, body).await.expect(201);
+    let path = "/sites/s/start/facts";
+    owner.post(path, own("rosa@flowers.test")).await.expect(200);
+    owner.publish(&format!("/pages/{page}")).await.expect(200);
+    let wrote: [(&str, &[&str]); 2] = [("rose@flowers.test", &[]), ("", &["ben"])];
+    for (mail, others) in wrote {
+        owner.post(path, own(mail)).await.expect(200);
+        let checks = format!("/pages/{page}/checks");
+        let checks = owner.get(&checks).await.expect(200).json();
+        let names = checks["waiting"].as_array().unwrap().iter();
+        let names: Vec<_> = names.map(|who| who["name"].clone()).collect();
+        assert_eq!(names, others, "{mail}: {checks}");
+    }
+}
+
+/// Nobody puts a colleague's words online from Home without having seen them.
+/// A plan of theirs does not end that way either.
+#[tokio::test]
+async fn a_new_site_does_not_go_online_with_what_nobody_was_shown() {
+    let (app, owner) = portfolio().await;
+    let ben = app.person("ben", "editor").await;
+    let filled = owner.post("/sites/s/start/facts", own("rosa@flowers.test"));
+    let start = filled.await.expect(200).json();
+    let id = |at: usize| start["pages"][at]["id"].as_str().unwrap().to_owned();
+    let (home, about) = (id(0), id(1));
+    let line = json!({ "id": new_id(), "kind": "text", "children": [],
+        "props": { "text": "Closed for good" } });
+    let patch = json!([{ "op": "insert", "parent": about, "index": 0, "node": line }]);
+    let changes = format!("/sites/s/pages/{about}/changes");
+    let body = json!({ "keep": true, "patch": patch });
+    ben.post(&changes, body).await.expect(201);
+    let start = owner.get("/sites/s/start").await.expect(200).json();
+    let held = |start: &Value| -> Vec<Value> {
+        let pages = start["pages"].as_array().unwrap().iter();
+        pages.map(|page| page["held"].clone()).collect()
+    };
+    assert_eq!(held(&start), [false, true, false]);
+
+    let all = json!({ "with": [about] });
+    let publish = format!("/pages/{home}/publish");
+    let no = owner.post(&publish, all).await.expect(409).json();
+    assert_eq!(no["error"], "look_first");
+    assert_eq!(no["id"], *about);
+    assert_eq!(no["by"], json!(["ben"]), "{no}");
+    let alone = format!("/pages/{about}/publish");
+    let no = owner.post(&alone, json!({})).await.expect(409).json();
+    assert_eq!(no["error"], "look_first");
+    let start = owner.get("/sites/s/start").await.expect(200).json();
+    assert_eq!(start["online"], false, "one of them holds all back");
+
+    owner
+        .post(&publish, json!({ "with": [] }))
+        .await
+        .expect(200);
+    let start = owner.get("/sites/s/start").await.expect(200).json();
+    assert_eq!(start["online"], true);
+}
+
 #[tokio::test]
 async fn what_stands_on_every_page_counts_for_every_page() {
     let (app, owner) = portfolio().await;
