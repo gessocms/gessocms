@@ -2271,10 +2271,14 @@ async fn the_site_follows_an_import_that_ends_too_soon() {
 async fn taking_back_what_was_published_by_hand_rebuilds_the_site() {
     let app = app().await;
     let owner = app.person("ada", "owner").await;
-    let id = upload(&app, &owner, "old.xml", many(3).as_bytes()).await;
-    choose(&owner, &id, |c| c["publish"] = json!("drafts")).await;
-    go(&app, &owner, &id).await;
-    let post: String = sqlx::query_scalar("SELECT id FROM items WHERE slug = 'p1'")
+    let mut id = String::new();
+    // The second import brings posts only: what they are in is there already.
+    for posts in [1, 3] {
+        id = upload(&app, &owner, "old.xml", many(posts).as_bytes()).await;
+        choose(&owner, &id, |c| c["publish"] = json!("drafts")).await;
+        go(&app, &owner, &id).await;
+    }
+    let post: String = sqlx::query_scalar("SELECT id FROM items WHERE slug = 'p2'")
         .fetch_one(&app.pool)
         .await
         .unwrap();
