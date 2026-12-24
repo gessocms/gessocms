@@ -1,7 +1,11 @@
 //! Colours of the site theme, as custom properties that blocks can use:
 //! `var(--site-accent)` follows the theme wherever it stands on a page.
 
+use gesso_core::blocks::Looks;
+use gesso_core::css::sanitize_css;
+use gesso_core::design::{variables, Design, Group};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 /// What is chosen in Themes. Everything else is worked out from these.
@@ -60,6 +64,20 @@ fn parse(hex: &str) -> Option<Rgb> {
     Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
 
+/// Like [`parse`], and `#rgb`.
+fn read(color: &str) -> Option<Rgb> {
+    let short = color
+        .strip_prefix('#')
+        .filter(|h| h.len() == 3 && h.is_ascii());
+    match short {
+        Some(short) => parse(&format!(
+            "#{}",
+            short.chars().flat_map(|c| [c, c]).collect::<String>()
+        )),
+        None => parse(color),
+    }
+}
+
 fn hex([r, g, b]: Rgb) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
@@ -112,6 +130,19 @@ struct Palette {
 }
 
 impl Palette {
+    fn all(&self) -> [(&'static str, Rgb); 8] {
+        [
+            ("ink", self.ink),
+            ("paper", self.paper),
+            ("surface", self.surface),
+            ("line", self.line),
+            ("muted", self.muted),
+            ("accent", self.accent),
+            ("on-accent", self.on_accent),
+            ("link", self.link),
+        ]
+    }
+
     fn of(theme: &SiteTheme) -> Self {
         let ink = parse(&theme.ink).unwrap_or([24, 24, 27]);
         let paper = parse(&theme.paper).unwrap_or([255; 3]);
@@ -138,30 +169,129 @@ impl Palette {
     }
 }
 
-/// `:root{…}` with every token.
-pub(crate) fn tokens(theme: &SiteTheme) -> String {
-    let p = Palette::of(theme);
+/// The value of a name, checked again before it is written.
+fn value<'a>(design: &'a Design, group: Group, id: &str) -> Option<&'a str> {
+    let names = design.names(group).iter();
+    let named = names
+        .chain(Design::built_in().names(group))
+        .find(|n| n.id == id)?;
+    sanitize_css(group.property(), named.value.as_deref()?)
+}
+
+/// The built-in colours of a site by id: chosen, set by it, or worked out.
+#[must_use]
+pub fn theme_colors(theme: &SiteTheme, design: &Design) -> Vec<(&'static str, String)> {
+    let own = |id| value(design, Group::Color, id).map(str::to_owned);
+    let all = Palette::of(theme).all().into_iter();
+    all.map(|(id, color)| (id, own(id).unwrap_or_else(|| hex(color))))
+        .collect()
+}
+
+/// `:root{…}` with the colours, and those of the other names that `css` uses.
+/// All of them without `css`.
+pub(crate) fn tokens(theme: &SiteTheme, design: &Design, css: Option<&[&str]>) -> String {
     let mut out = String::from(":root{");
-    for (name, color) in [
-        ("ink", p.ink),
-        ("paper", p.paper),
-        ("surface", p.surface),
-        ("line", p.line),
-        ("muted", p.muted),
-        ("accent", p.accent),
-        ("on-accent", p.on_accent),
-        ("link", p.link),
-    ] {
+    for (name, color) in theme_colors(theme, design) {
         out.push_str("--site-");
         out.push_str(name);
         out.push(':');
-        out.push_str(&hex(color));
+        out.push_str(&color);
         out.push(';');
     }
     out.push_str("--site-gutter:");
     out.push_str(GUTTER);
+    let used: Option<BTreeSet<&str>> =
+        css.map(|css| css.iter().flat_map(|c| variables(c)).collect());
+    for group in Group::ALL {
+        for named in design.all_names(group) {
+            let variable = group.variable(&named.id);
+            let is_used = used.as_ref().is_none_or(|used| used.contains(&*variable));
+            let own = group != Group::Color || variable.starts_with("--site-c-");
+            let Some(value) = value(design, group, &named.id).filter(|_| own && is_used) else {
+                continue;
+            };
+            out.push(';');
+            out.push_str(&variable);
+            out.push(':');
+            out.push_str(value);
+        }
+    }
     out.push('}');
     out
+}
+
+/// Text and what is behind it that are hard to tell apart.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WeakContrast {
+    /// Name of the text or button style, or of the colour.
+    pub name: String,
+    pub text: String,
+    pub background: String,
+    /// WCAG 2 asks for 4.5.
+    pub ratio: f64,
+}
+
+/// What of a theme is hard to read. Colours that are worked out are always
+/// readable, so only chosen ones can be here. A style whose colours cannot be
+/// told, like a gradient, is left out.
+#[must_use]
+pub fn weak_contrast(theme: &SiteTheme, design: &Design) -> Vec<WeakContrast> {
+    let p = Palette::of(theme);
+    let named = |id: &str| -> Option<Rgb> {
+        let own = design.names(Group::Color).iter().find(|n| n.id == id);
+        if let Some(value) = own.and_then(|n| n.value.as_deref()) {
+            return read(value);
+        }
+        let mut all = p.all().into_iter();
+        all.find(|(name, _)| *name == id).map(|(_, color)| color)
+    };
+    let color = |value: &str| match variables(value).next() {
+        Some(name) => named(
+            name.strip_prefix("--site-c-")
+                .or(name.strip_prefix("--site-"))?,
+        ),
+        None => read(value),
+    };
+    let mut pairs: Vec<(String, Option<Rgb>, Option<Rgb>)> = Vec::new();
+    let names = design.all_names(Group::Color);
+    let mut pair = |text: &str, on: &str| {
+        let name = names.iter().find(|n| n.id == text);
+        let name = name.map_or(text, |n| &n.name).to_owned();
+        pairs.push((name, named(text), named(on)));
+    };
+    for (text, on) in [
+        ("ink", "paper"),
+        ("muted", "paper"),
+        ("link", "paper"),
+        ("on-accent", "accent"),
+    ] {
+        pair(text, on);
+    }
+    for family in [Looks::Text, Looks::Button] {
+        for look in design.looks(family) {
+            let get = |prop: &str| look.style.get(prop).map(String::as_str);
+            let text = get("color").map_or(named("ink"), color);
+            let behind = get("background-color").filter(|v| *v != "transparent");
+            pairs.push((
+                look.name.clone(),
+                text,
+                behind.map_or(named("paper"), color),
+            ));
+        }
+    }
+    pairs
+        .into_iter()
+        .filter_map(|(name, text, background)| {
+            let (text, background) = (text?, background?);
+            let ratio = contrast(text, background);
+            (ratio < READABLE).then(|| WeakContrast {
+                name,
+                text: hex(text),
+                background: hex(background),
+                ratio: (ratio * 10.0).round() / 10.0,
+            })
+        })
+        .collect()
 }
 
 /// Paint the whole window in the paper colour, also below a short page, and
@@ -207,6 +337,54 @@ mod tests {
         }
     }
 
+    fn design(value: serde_json::Value) -> Design {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn a_page_gets_the_names_it_uses_with_the_values_of_the_site() {
+        let theme = theme("#1a1916", "#f6f3ee", None);
+        let own = design(serde_json::json!({
+            "colors": [{"id": "muted", "name": "Quiet", "value": "#555555"},
+                       {"id": "sand", "name": "Sand", "value": "#eeddcc", "dark": "#332211"}],
+            "space": [{"id": "l", "name": "Large", "value": "28px"},
+                      {"id": "xs", "name": "Tiny", "value": "red;}x{"}],
+        }));
+        let css = tokens(
+            &theme,
+            &own,
+            Some(&[
+                "a{padding:var(--site-space-l) var(--site-space-m)}",
+                "b{gap:var(--site-space-xs)}",
+            ]),
+        );
+        assert!(css.contains("--site-muted:#555555;"), "{css}");
+        assert!(
+            css.ends_with(";--site-space-m:16px;--site-space-l:28px}"),
+            "{css}"
+        );
+        let all = tokens(&theme, &own, None);
+        assert!(all.contains(";--site-c-sand:#eeddcc") && all.contains("--site-radius-full:999px"));
+        assert!(!all.contains("332211") && !all.contains("red"));
+    }
+
+    #[test]
+    fn text_that_is_hard_to_read_is_named() {
+        let plain = theme("#1a1916", "#f6f3ee", Some("#9a3412"));
+        assert_eq!(weak_contrast(&plain, &Design::default()), []);
+        let own = design(serde_json::json!({
+            "colors": [{"id": "muted", "name": "Quiet text", "value": "#bbbbbb"}],
+            "buttons": [{"id": "main", "name": "Main", "style":
+                {"color": "var(--site-c-sand)", "background-color": "#ffffff"}},
+                {"id": "x", "name": "X", "style": {"color": "#ffffff", "background-color": "#fafafa"}}],
+        }));
+        let names: Vec<String> = weak_contrast(&plain, &own)
+            .into_iter()
+            .map(|w| w.name)
+            .collect();
+        assert_eq!(names, ["Quiet text", "X"]);
+    }
+
     #[test]
     fn contrast_matches_known_values() {
         assert!((contrast([0; 3], [255; 3]) - 21.0).abs() < 0.01);
@@ -244,7 +422,11 @@ mod tests {
 
     #[test]
     fn tokens_are_plain_colours() {
-        let css = tokens(&theme("#1a1916", "#f6f3ee", Some("#9a3412")));
+        let css = tokens(
+            &theme("#1a1916", "#f6f3ee", Some("#9a3412")),
+            &Design::default(),
+            Some(&[]),
+        );
         assert!(
             css.starts_with(":root{--site-ink:#1a1916;--site-paper:#f6f3ee;"),
             "{css}"

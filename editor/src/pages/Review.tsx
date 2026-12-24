@@ -9,9 +9,11 @@ import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { useUnsavedInside } from '../ui/unsaved';
 import { AddressPrompt } from './Address';
+import { tabLabel } from './settingsTabs';
 import { leftovers, loadLists, openFirst, type Lists } from './leftovers';
 import { HOSTS } from './liveApi';
 import type { Metadata, Snapshot } from './Metadata';
+import { t } from '../words';
 
 type LinkTargets = {
   /** Absent for a template. */
@@ -85,51 +87,49 @@ export function inspectPage(
   const name = metadata.title.trim() || title.trim();
   return [
     ...(template ? [] : [
-      ['Search title', !name ? 'Add a title.' : name.length > 60 ? 'Consider a shorter title.' : ''],
-      ['Meta description', metadata.description.trim() ? '' : 'Add a search summary.'],
-      ['Search visibility', metadata.noindex ? 'This page asks search engines to exclude it.' : ''],
+      [t('pages.Review.search_title'), !name ? t('pages.Review.add_a_title') : name.length > 60 ? t('pages.Review.consider_a_shorter_title') : ''],
+      [t('pages.Review.meta_description'), metadata.description.trim() ? '' : t('pages.Review.add_a_search_summary')],
+      [t('pages.Review.search_visibility'), metadata.noindex ? t('pages.Review.this_page_asks_search_engines') : ''],
     ]),
     [
-      'Main heading',
-      headings === 1 ? '' : headings ? 'Review multiple H1 headings.' : 'Add one descriptive H1.',
+      t('pages.Review.main_heading'),
+      headings === 1 ? '' : headings ? t('pages.Review.review_multiple_h1_headings') : t('pages.Review.add_one_descriptive_h1'),
     ],
     [
-      'Images',
+      t('pages.Review.images'),
       missing
         ? missingSources(missing)
         : alt
-          ? `Review missing alt text on ${alt} ${alt === 1 ? 'image' : 'images'}. Decorative images may stay blank.`
+          ? t('pages.Review.review_missing_alt_text_on', { alt, value: alt === 1 ? t('pages.Review.image') : t('pages.Review.images_2') })
           : '',
     ],
     [
-      'Links and buttons',
+      t('pages.Review.links_and_buttons'),
       [
-        targets === null ? 'Could not verify internal link destinations.' : '',
-        links ? `${links} ${links === 1 ? 'destination is' : 'destinations are'} missing or set to #.` : '',
-        missingPages.size ? `Fix links to missing pages (${[...missingPages].join(', ')}).` : '',
+        targets === null ? t('pages.Review.could_not_verify_internal_link') : '',
+        links ? t('pages.Review.missing_or_set_to', { links, value: links === 1 ? t('pages.Review.destination_is') : t('pages.Review.destinations_are') }) : '',
+        missingPages.size ? t('pages.Review.fix_links_to_missing_pages', { value: [...missingPages].join(', ') }) : '',
         draftPages.size
-          ? `Publish these draft destinations or update their links (${[...draftPages].join(', ')}).`
+          ? t('pages.Review.publish_these_draft_destinations_or', { value: [...draftPages].join(', ') })
           : '',
       ]
         .filter(Boolean)
         .join(' '),
     ],
-    ...only('Deleted files', [
+    ...only(t('pages.Review.deleted_files'), [
       targets?.missingImages &&
-        `${targets.missingImages} ${targets.missingImages === 1 ? 'file was' : 'files were'} deleted from the media library and will not be published. Choose another file or remove it from the page.`,
+        t('pages.Review.deleted_from_the_media_library', { missingImages: targets.missingImages, value: targets.missingImages === 1 ? t('pages.Review.file_was') : t('pages.Review.files_were') }),
     ]),
-    ...only('Embeds', [
-      embeds && `${embeds} ${embeds === 1 ? 'embed has' : 'embeds have'} no link yet and will not be published.`,
+    ...only(t('pages.Review.embeds'), [
+      embeds && t('pages.Review.no_link_yet_and_will', { embeds, value: embeds === 1 ? t('pages.Review.embed_has') : t('pages.Review.embeds_have') }),
       refused &&
-        `${refused} ${refused === 1 ? 'embed has a link' : 'embeds have links'} that cannot be shown and will not be published. Use a YouTube, Vimeo, Google Maps or Calendly link.`,
+        t('pages.Review.that_cannot_be_shown_and', { refused, value: refused === 1 ? t('pages.Review.embed_has_a_link') : t('pages.Review.embeds_have_links') }),
     ]),
     ...found.filter(({ code }) => !code.startsWith('link_') && !(code === 'list_drafts' && offered.length))
       .map(({ code, title, message }) => [title, message, ...(code === 'site_links' ? ['Navigation'] : [])]),
     ...(targets?.unsupported ?? []).map(({ host, sources }) => [
-      'Old addresses',
-      `Not forwarded on ${HOSTS[host] ?? host}: ${sources.slice(0, 5).join(', ')}${
-        sources.length > 5 ? ` and ${sources.length - 5} more` : ''
-      }. Links to them find no page there.`,
+      t('pages.Review.old_addresses'),
+      t('pages.Review.not_forwarded_on_links_to', { HOSTS: HOSTS[host] ?? host, sources: sources.slice(0, 5).join(', '), value: sources.length > 5 ? t('pages.Review.and_more', { value: sources.length - 5 }) : '' }),
     ]),
   ];
 }
@@ -154,14 +154,14 @@ function only(label: string, found: (string | 0 | undefined)[]): string[][] {
 }
 
 function missingSources(count: number) {
-  return `${count} ${count === 1 ? 'image needs' : 'images need'} a source.`;
+  return t('pages.Review.a_source', { count, value: count === 1 ? t('pages.Review.image_needs') : t('pages.Review.images_need') });
 }
 
 /** What the button does to the site. */
 export function effect(template: boolean, also: number): string {
-  const own = template ? 'Publishing changes the page of every item that uses this template.' : 'Publishing replaces what visitors see on this page.';
-  if (also) return `${own} This also puts ${also} ${also === 1 ? 'draft' : 'drafts'} online.`;
-  return template ? own : own + ' Other pages stay as they are.';
+  const own = template ? t('pages.Review.publishing_changes_the_page_of') : t('pages.Review.publishing_replaces_what_visitors_see');
+  if (also) return t('pages.Review.this_also_puts_online', { own, also, value: also === 1 ? t('pages.Review.draft') : t('pages.Review.drafts') });
+  return template ? own : own + t('pages.Review.other_pages_stay_as_they');
 }
 
 type Props = {
@@ -230,11 +230,11 @@ export function Review({ page, review, close, publish, saved }: Props) {
         fetch(path + '/seo', options),
         fetch(path + '/approval', options),
       ]);
-      if (!decision.ok) throw Error('Could not check review requirements.');
+      if (!decision.ok) throw Error(t('pages.Review.could_not_check_review_requirements'));
       const state: ApprovalState = await decision.json();
-      if (!r.ok) throw Error('Could not check the saved draft.');
+      if (!r.ok) throw Error(t('pages.Review.could_not_check_the_saved'));
       const doc = await r.json();
-      if (doc.revision !== state.revision) throw Error('The page changed. Check the draft again.');
+      if (doc.revision !== state.revision) throw Error(t('pages.Review.the_page_changed_check_the'));
       const result = await lookup;
       const shown = await items;
       const hard = await colors;
@@ -251,7 +251,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
       }
     }
     load().catch((e) => {
-      if (!c.signal.aborted) fail(e.message || 'Unable to load page settings.');
+      if (!c.signal.aborted) fail(e.message || t('pages.Review.unable_to_load_page_settings'));
     });
     return () => c.abort();
   }, [page.id, settings, retry]);
@@ -271,9 +271,9 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const checks = data
     ? openFirst([
         ...inspectPage(page.root, data, targets, found ?? [], template, ready ? drafts : []),
-        ...only('Readable text', [reading]),
+        ...only(t('pages.Review.readable_text'), [reading]),
         ...leftovers(page.root, lists),
-        ...(found === null ? [['Finished page', 'Could not check the page as visitors will see it.']] : []),
+        ...(found === null ? [[t('pages.Review.finished_page'), t('pages.Review.could_not_check_the_page')]] : []),
       ])
     : [];
   const worst = worstOf(drafts, also);
@@ -282,12 +282,12 @@ export function Review({ page, review, close, publish, saved }: Props) {
   return (
     <Dialog
       class={'page-review' + (settings ? ' page-seo' : '')}
-      title={settings ? 'Page SEO' : 'Pre-publish checklist'}
+      title={settings ? t('pages.Review.page_seo') : t('pages.Review.pre_publish_checklist')}
       onDismiss={dismiss}
     >
       {error ? (
         <p role="alert">
-          {error} <Button onClick={() => refresh((n) => n + 1)}>Retry</Button>
+          {error} <Button onClick={() => refresh((n) => n + 1)}>{t('pages.Review.retry')}</Button>
         </p>
       ) : settings ? (
         Panel ? (
@@ -298,10 +298,10 @@ export function Review({ page, review, close, publish, saved }: Props) {
             onBusy={wait}
           />
         ) : (
-          <p>Loading settings…</p>
+          <p>{t('pages.Review.loading_settings')}</p>
         )
       ) : !data ? (
-        <p role="status">Checking saved changes…</p>
+        <p role="status">{t('pages.Review.checking_saved_changes')}</p>
       ) : (
         <>
           <h3>{page.name}</h3>
@@ -310,13 +310,13 @@ export function Review({ page, review, close, publish, saved }: Props) {
           )}
           <p class="finished-page">
             <a href={`/api/editor/pages/${encodeURIComponent(page.id)}/preview`} target="_blank" rel="noopener">
-              Preview the finished page
+              {t('pages.Review.preview_the_finished_page')}
             </a>
           </p>
           {Compare ? (
             <Compare id={page.id} revision={data.revision} open={deciding} />
           ) : (
-            <p role="status">Comparing with the live page…</p>
+            <p role="status">{t('pages.Review.comparing_with_the_live_page')}</p>
           )}
           {(writer || can('approve')) && approval && (
             <Approval
@@ -335,34 +335,34 @@ export function Review({ page, review, close, publish, saved }: Props) {
           <ul>
             {checks.map(([label, message, tab]) => (
               <li key={label + message}>
-                <span class={message ? 'attention' : ''}>{message ? 'Review' : 'Passed'}</span>
+                <span class={message ? 'attention' : ''}>{message ? t('pages.Review.review') : t('pages.Review.passed')}</span>
                 <div>
                   <strong>{label}</strong>
-                  {message && <p>{message}{tab && can('manageAppearance') && <> <a href={'?tab=' + tab}>Open {tab}</a></>}</p>}
+                  {message && <p>{message}{tab && can('manageAppearance') && <> <a href={'?tab=' + tab}>{t('pages.Review.open', { tab: tabLabel(tab) })}</a></>}</p>}
                 </div>
               </li>
             ))}
           </ul>
           <p role="status">
             {refused
-              ? 'Fix what cannot be published first.'
-              : warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
+              ? t('pages.Review.fix_what_cannot_be_published')
+              : warnings ? t('pages.Review.these_recommendations_are_optional') : targets ? t('pages.Review.all_checks_passed') : ''}{' '}
             {publisher
               ? effect(template, also.size)
-              : 'Visitors see the live page until an editor or owner publishes this draft.'}
+              : t('pages.Review.visitors_see_the_live_page')}
           </p>
           {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} also={also} />}
         </>
       )}
       <footer>
         <Button disabled={saving} onClick={dismiss}>
-          {settings ? (review ? 'Back to checklist' : 'Done') : decided ? 'Close' : 'Cancel'}
+          {settings ? (review ? t('pages.Review.back_to_checklist') : t('pages.Review.done')) : decided ? t('pages.Review.close') : t('pages.Review.cancel')}
         </Button>
         {!settings && data && (
           <>
             {writer && !template && (
               <Button disabled={saving} onClick={() => mayClose() && showSettings(true)}>
-                Edit SEO
+                {t('pages.Review.edit_seo')}
               </Button>
             )}
             {ready && (
@@ -372,12 +372,12 @@ export function Review({ page, review, close, publish, saved }: Props) {
                 later.open = true;
                 later.querySelector('input')?.focus();
               }}>
-                Schedule…
+                {t('pages.Review.schedule')}
               </Button>
             )}
             {ready && (
               <Button variant="primary" disabled={saving || refused} onClick={() => go()}>
-                {also.size ? `Publish all ${also.size + 1}` : warnings ? 'Publish anyway' : 'Publish now'}
+                {also.size ? t('pages.Review.publish_all', { value: also.size + 1 }) : warnings ? t('pages.Review.publish_anyway') : t('pages.Review.publish_now')}
               </Button>
             )}
           </>

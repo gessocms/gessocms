@@ -3,10 +3,11 @@ import { Button } from '../ui/controls';
 import { FieldControl, type FormContext } from './FieldControl';
 import { momentText, type SubField, type Value } from './model';
 import { PUBLISHED_AT } from './wire';
+import { t } from '../words';
 
 const FIELD: SubField = {
-  key: PUBLISHED_AT, name: 'Publication date', type: 'datetime', required: false,
-  help: 'Lists, feeds and search engines use this date. Visitors see it once you publish.',
+  key: PUBLISHED_AT, name: t('collections.PublishedOn.publication_date'), type: 'datetime', required: false,
+  help: t('collections.PublishedOn.lists_feeds_and_search_engines'),
 };
 
 /** The date that visitors see. It is chosen here only when it is not the day the item first went live. */
@@ -27,12 +28,12 @@ export function PublishedOn({ value, first, live, change, form }: {
   if (!change && shown === undefined) return null;
   return (
     <div class="item-field published-on" data-field={PUBLISHED_AT}>
-      <span class="field-name">Publication date</span>
+      <span class="field-name">{t('collections.PublishedOn.publication_date')}</span>
       <span>
-        {shown === undefined ? 'The moment you publish' : momentText(String(shown))}
-        {change && <Button variant="ghost" aria-label="Change the publication date" onClick={() => setOpen(true)}>Change</Button>}
+        {shown === undefined ? t('collections.PublishedOn.the_moment_you_publish') : momentText(String(shown))}
+        {change && <Button variant="ghost" aria-label={t('collections.PublishedOn.change_the_publication_date')} onClick={() => setOpen(true)}>{t('collections.PublishedOn.change')}</Button>}
       </span>
-      {!live && value === undefined && first !== undefined && <small class="field-help">The day it first went live. It keeps it when you publish it again.</small>}
+      {!live && value === undefined && first !== undefined && <small class="field-help">{t('collections.PublishedOn.the_day_it_first_went')}</small>}
     </div>
   );
 }

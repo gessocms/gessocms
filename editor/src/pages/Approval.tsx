@@ -6,35 +6,36 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 import { bypassHeader } from './approvals';
+import { t } from '../words';
 
 /** What has a draft that can be reviewed and scheduled. */
 export type Kind = 'page' | 'item';
 
 const labels = {
-  unenrolled: 'Request editorial review',
-  draft: 'Draft changed · Review required',
-  in_review: 'Awaiting review',
-  changes_requested: 'Changes requested',
-  approved: 'Approved',
+  unenrolled: t('pages.Approval.request_editorial_review'),
+  draft: t('pages.Approval.draft_changed_review_required'),
+  in_review: t('pages.Approval.awaiting_review'),
+  changes_requested: t('pages.Approval.changes_requested'),
+  approved: t('pages.Approval.approved'),
 };
 const steps: Record<string, string> = {
-  submitted: 'sent it for review',
-  approved: 'approved it',
-  changes_requested: 'requested changes',
-  withdrawn: 'removed the requirement',
+  submitted: t('pages.Approval.sent_it_for_review'),
+  approved: t('pages.Approval.approved_it'),
+  changes_requested: t('pages.Approval.requested_changes'),
+  withdrawn: t('pages.Approval.removed_the_requirement'),
 };
 
 type Action = 'submit' | 'approve' | 'request_changes' | 'withdraw';
 
 /** What a decision did, for the person who made it. */
 export function decided(action: Action, next: Pick<ApprovalState, 'required' | 'submitted_by'>, publisher: boolean): string {
-  const author = next.submitted_by || 'The author';
+  const author = next.submitted_by || t('pages.Approval.the_author');
   if (action === 'approve') {
-    return `You approved this draft. ${publisher ? 'You can publish it now.' : 'An editor or owner can publish it now.'}`;
+    return t('pages.Approval.you_approved_this_draft', { value: publisher ? t('pages.Approval.you_can_publish_it_now') : t('pages.Approval.an_editor_or_owner_can') });
   }
-  if (action === 'request_changes') return `You asked for changes. ${author} finds your note here and in the inbox.`;
-  if (action === 'submit') return 'You sent this draft for review. Somebody else can approve it now.';
-  return next.required ? 'You withdrew this draft from review.' : 'This page can be published without a review now.';
+  if (action === 'request_changes') return t('pages.Approval.you_asked_for_changes_finds', { author });
+  if (action === 'submit') return t('pages.Approval.you_sent_this_draft_for');
+  return next.required ? t('pages.Approval.you_withdrew_this_draft_from') : t('pages.Approval.this_page_can_be_published');
 }
 
 export type ApprovalState = {
@@ -71,11 +72,11 @@ export function reviewFirst(
 /** What stands between this person and an approval, in their own words. */
 export function approvalHint(value: Pick<ApprovalState, 'status' | 'conflict' | 'can_approve'>, kind: Kind = 'page'): string {
   if (value.status !== 'in_review' || value.can_approve) return '';
-  if (value.conflict === 'submitted') return 'You sent this draft for review, so somebody else has to approve it.';
+  if (value.conflict === 'submitted') return t('pages.Approval.you_sent_this_draft_for_2');
   if (value.conflict === 'edited') {
-    return 'You changed this draft since it was last approved, so somebody else has to approve it.';
+    return t('pages.Approval.you_changed_this_draft_since');
   }
-  return `Somebody who can approve will find this ${kind} in the inbox and the publishing calendar.`;
+  return t('pages.Approval.somebody_who_can_approve_will', { kind });
 }
 
 export function Approval({
@@ -126,7 +127,7 @@ export function Approval({
       if (!r.ok) {
         throw isRecord(result) && typeof result.message === 'string'
           ? result
-          : Error('Could not save the review. Check your permissions and retry.');
+          : Error(t('pages.Approval.could_not_save_the_review'));
       }
       const next = result as ApprovalState;
       update(next);
@@ -147,27 +148,27 @@ export function Approval({
       )}
       <details class="editorial-review" open={reviewFirst(value, !!publish)}>
         <summary>
-          {value.status === 'unenrolled' && value.required ? 'Review required before publishing' : labels[value.status]}
+          {value.status === 'unenrolled' && value.required ? t('pages.Approval.review_required_before_publishing') : labels[value.status]}
         </summary>
         {optional && (
           <p>
-            Sending it stops any scheduled release. Somebody else must then approve the draft before it goes live.
+            {t('pages.Approval.sending_it_stops_any_scheduled')}
           </p>
         )}
         {value.status === 'unenrolled' && value.required && (
-          <p>This site publishes {kind === 'page' ? 'a page' : 'an item'} only after somebody else has approved it.</p>
+          <p>{t('pages.Approval.this_site_publishes_only_after', { value: kind === 'page' ? t('pages.Approval.a_page') : t('pages.Approval.an_item') })}</p>
         )}
         {value.submitted_by && (
           <p>
-            Submitted by {value.submitted_by}
-            {value.reviewed_by && <> · Reviewed by {value.reviewed_by}</>}
+            {t('pages.Approval.submitted_by', { submitted_by: value.submitted_by })}
+            {value.reviewed_by && <> {t('pages.Approval.reviewed_by', { reviewed_by: value.reviewed_by })}</>}
           </p>
         )}
         {value.note && <blockquote>{value.note}</blockquote>}
         {hint && <p>{hint}</p>}
         {(value.can_submit || value.can_approve || value.can_request_changes) && (
           <label>
-            Review note
+            {t('pages.Approval.review_note')}
             <textarea
               rows={2}
               maxLength={2000}
@@ -175,8 +176,8 @@ export function Approval({
               value={note}
               placeholder={
                 value.can_request_changes
-                  ? 'Required when requesting changes'
-                  : 'Optional context for the reviewer'
+                  ? t('pages.Approval.required_when_requesting_changes')
+                  : t('pages.Approval.optional_context_for_the_reviewer')
               }
               onInput={(e) => write(e.currentTarget.value)}
               {...errors.at('note')}
@@ -187,22 +188,22 @@ export function Approval({
         <div>
           {value.can_submit && (
             <Button disabled={busy} onClick={() => act('submit')}>
-              Send for review
+              {t('pages.Approval.send_for_review')}
             </Button>
           )}
           {value.can_approve && (
             <Button variant="primary" disabled={busy} onClick={() => act('approve')}>
-              Approve draft
+              {t('pages.Approval.approve_draft')}
             </Button>
           )}
           {value.can_request_changes && (
             <Button disabled={busy || !note.trim()} onClick={() => act('request_changes')}>
-              Request changes
+              {t('pages.Approval.request_changes')}
             </Button>
           )}
           {value.can_withdraw && (
             <Button variant="ghost" disabled={busy} onClick={() => confirmRemoval(true)}>
-              {value.required ? 'Withdraw review' : 'Remove requirement'}
+              {value.required ? t('pages.Approval.withdraw_review') : t('pages.Approval.remove_requirement')}
             </Button>
           )}
         </div>
@@ -210,14 +211,14 @@ export function Approval({
           <section>
             <p>
               {value.required
-                ? `The review starts over. The ${kind} still needs an approval before it can be published.`
-                : `Editors will be able to publish this ${kind} without approval.`}
+                ? t('pages.Approval.the_review_starts_over_the', { kind })
+                : t('pages.Approval.editors_will_be_able_to', { kind })}
             </p>
             <Button disabled={busy} onClick={() => confirmRemoval(false)}>
-              Keep review
+              {t('pages.Approval.keep_review')}
             </Button>
             <Button variant="danger" disabled={busy} onClick={() => act('withdraw')}>
-              Confirm removal
+              {t('pages.Approval.confirm_removal')}
             </Button>
           </section>
         )}
@@ -225,13 +226,13 @@ export function Approval({
       </details>
       {value.history.length > 0 && (
         <details class="review-more">
-          <summary>Review history</summary>
+          <summary>{t('pages.Approval.review_history')}</summary>
           <ol>
             {value.history.map((step) => (
               <li key={step.at + step.action}>
                 <div>
-                  <strong>{step.by || 'Former member'}</strong> {steps[step.action] ?? step.action}
-                  {step.current && ' · this version'}
+                  <strong>{step.by || t('pages.Approval.former_member')}</strong> {steps[step.action] ?? step.action}
+                  {step.current && t('pages.Approval.this_version')}
                   {step.note && <p>{step.note}</p>}
                 </div>
                 <time dateTime={new Date(step.at).toISOString()}>{readable(step.at)}</time>
@@ -242,7 +243,7 @@ export function Approval({
       )}
       {publish && value.can_bypass && !isReady(value) && (
         <details class="review-more">
-          <summary>Publish without approval</summary>
+          <summary>{t('pages.Approval.publish_without_approval')}</summary>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -251,7 +252,7 @@ export function Approval({
             }}
           >
             <label>
-              Reason
+              {t('pages.Approval.reason')}
               <Input
                 required
                 minLength={3}
@@ -261,9 +262,9 @@ export function Approval({
                 onInput={(e) => explain(e.currentTarget.value)}
               />
             </label>
-            <p>Only owners can do this. The reason is kept in the audit log.</p>
+            <p>{t('pages.Approval.only_owners_can_do_this')}</p>
             <Button variant="danger" type="submit" disabled={busy || reason.trim().length < 3}>
-              Publish now
+              {t('pages.Approval.publish_now')}
             </Button>
           </form>
         </details>

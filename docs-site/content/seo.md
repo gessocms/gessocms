@@ -40,9 +40,9 @@ Renaming a published page redirects its old address by itself. You can also ente
 
 **Menu → Media**. Images, documents, audio and video; [Editor](@/editor.md#media) lists the formats and limits. For images the server sniffs magic bytes (it ignores filename and `Content-Type`), re-encodes rasters so EXIF / XMP / ICC do not survive, and writes 480 / 960 / 1600 px variants when the original is wider. SVGs go through an allow-list sanitizer.
 
-Search by filename or alt text; combine with a format filter. **Unused only** finds files that no page, item, saved version, shared component, form, plugin or site setting uses. External sites can still depend on them. The filter never deletes.
+Search by filename or alt text; combine with a format filter. **Unused only** finds files that no page, item, saved version, shared part, form, plugin or site setting uses. External sites can still depend on them. The filter never deletes.
 
-Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Used in** lists the pages, items, shared components, forms and plugins that use the original or a variant, and whether visitors see it.
+Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Used in** lists the pages, items, shared parts, forms and plugins that use the original or a variant, and whether visitors see it.
 
 **Replace in drafts** swaps the file in the blocks, links, text, collection fields and social preview images of saved drafts. Original files, per-block alt text, and published snapshots stay. Review and publish those pages and items again.
 

@@ -6,6 +6,7 @@ import { TableMap, addRowAfter, deleteTable, goToNextCell, isInTable } from 'pro
 import { fileKind, mediaId } from './allow';
 import { schema } from './schema';
 import type { Picture } from './uploads';
+import { t } from '../words';
 
 const { nodes: n, marks: m } = schema;
 
@@ -154,7 +155,7 @@ export const toggleHeadingRow: Command = (state, dispatch) => {
 /** How a text shows a library file: a picture, a player or a link to the file, by its name without the ending. */
 export function shownAs({ src, alt, name = '', width, height }: Picture): Attrs {
   const size = { src, width: width || null, height: height || null };
-  return mediaId(src) ? { ...size, alt } : { ...size, kind: fileKind(src), name: alt || name.replace(/\.\w{1,5}$/, '').trim() || 'File' };
+  return mediaId(src) ? { ...size, alt } : { ...size, kind: fileKind(src), name: alt || name.replace(/\.\w{1,5}$/, '').trim() || t('richtext.commands.file') };
 }
 
 /** A picture, or with a `kind` a film, a recording or a file. */

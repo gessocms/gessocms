@@ -1,4 +1,5 @@
 import { isCatalog, isExtensionItem, type Catalog, type ExtensionItem } from './marketplace';
+import { t } from '../words';
 
 export interface FieldError {
   status: number;
@@ -32,9 +33,9 @@ function parseError(status: number, data: unknown): FieldError {
     return fieldError(status, data.message, typeof data.field === 'string' ? data.field : null,
       typeof data.error === 'string' ? data.error : undefined);
   }
-  if (status === 401) return fieldError(status, 'sign in required', null);
-  if (status === 403) return fieldError(status, 'not allowed', null);
-  return fieldError(status, 'request failed', null);
+  if (status === 401) return fieldError(status, t('pages.extensionsApi.sign_in_required'), null);
+  if (status === 403) return fieldError(status, t('pages.extensionsApi.not_allowed'), null);
+  return fieldError(status, t('pages.extensionsApi.request_failed'), null);
 }
 
 function csrf(): string {
@@ -64,12 +65,12 @@ export function createHttpExtensions(): ExtensionsApi {
   return {
     async listSites() {
       const data: unknown = await send('/sites');
-      if (!isRecord(data) || !Array.isArray(data.sites)) throw fieldError(500, 'invalid response', null);
+      if (!isRecord(data) || !Array.isArray(data.sites)) throw fieldError(500, t('pages.extensionsApi.invalid_response'), null);
       return data.sites.filter((s): s is { id: string } => isRecord(s) && typeof s.id === 'string');
     },
     async list(siteId) {
       const data = await send(`/sites/${encodeURIComponent(siteId)}/extensions`);
-      if (!isCatalog(data)) throw fieldError(500, 'invalid response', null);
+      if (!isCatalog(data)) throw fieldError(500, t('pages.extensionsApi.invalid_response'), null);
       return data;
     },
     async install(siteId, id, extra) {
@@ -78,7 +79,7 @@ export function createHttpExtensions(): ExtensionsApi {
         headers: extra,
         body: '{}',
       });
-      if (!isExtensionItem(data)) throw fieldError(500, 'invalid response', null);
+      if (!isExtensionItem(data)) throw fieldError(500, t('pages.extensionsApi.invalid_response'), null);
       return data;
     },
     async uninstall(siteId, id, extra) {
@@ -95,7 +96,7 @@ export function createHttpExtensions(): ExtensionsApi {
         headers: extra,
         body: '{}',
       });
-      if (!isExtensionItem(data)) throw fieldError(500, 'invalid response', null);
+      if (!isExtensionItem(data)) throw fieldError(500, t('pages.extensionsApi.invalid_response'), null);
       return data;
     },
     async saveConfig(siteId, id, config, extra) {
@@ -104,7 +105,7 @@ export function createHttpExtensions(): ExtensionsApi {
         headers: extra,
         body: JSON.stringify({ config }),
       });
-      if (!isExtensionItem(data)) throw fieldError(500, 'invalid response', null);
+      if (!isExtensionItem(data)) throw fieldError(500, t('pages.extensionsApi.invalid_response'), null);
       return data;
     },
   };

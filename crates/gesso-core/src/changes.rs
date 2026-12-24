@@ -7,9 +7,10 @@
 //! The JSON form is a compact array of ops, matching the editor's `Patch`.
 //! `set` / `unset` write **field** keys (`[a-z][a-z0-9_]*`, collection schema
 //! on items). `set_style` / `unset_style` write **CSS** keys, which must
-//! normalize to [`crate::css::CSS_PROPS`], optionally behind a `tablet:` or
-//! `mobile:` prefix. The two never share a check. `set_binding` connects a node
-//! to a collection.
+//! normalize to a property of `styles.json`, optionally behind the prefixes of
+//! [`crate::css::Key`]. The two never share a check. `set_binding` connects a
+//! node to a collection. Which kinds of block there are, and which props each
+//! takes, is in [`crate::blocks`].
 //! `set` always has a `value` (JSON `null` is a real value).
 //!
 //! Persistence (rest of #9): the server stores a change log (`source`, `status`)
@@ -17,6 +18,7 @@
 //!
 //! This [`Node`] (`props`, `style`, `content`) is the apply/editor tree.
 
+use crate::blocks;
 use crate::content::{value, Binding, ValidationError, ITEM_KIND};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -448,22 +450,24 @@ fn apply_op(
             check_id(id)?;
             check_value(value, caps)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            let key = field_key(&n.kind, prop)?;
-            check_prop_value(&n.kind, prop, value)?;
+            let key = field_key(&n.kind, prop);
+            check_field_key(&n.kind, key, caps)?;
+            check_prop_value(&n.kind, key, value)?;
             n.props.insert(key.to_owned(), value.clone());
             Ok(())
         }
         Op::Unset { id, prop } => {
             check_id(id)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            let key = field_key(&n.kind, prop)?;
+            let key = field_key(&n.kind, prop);
+            check_field_key(&n.kind, key, caps)?;
             n.props.remove(key);
             Ok(())
         }
         Op::SetStyle { id, prop, value } => {
             check_id(id)?;
-            let key = check_style_key(prop, value)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            let key = check_style_key(&n.kind, prop, value, caps)?;
             n.style.insert(key, value.clone());
             Ok(())
         }
@@ -538,7 +542,7 @@ fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
         Op::Set { id, prop, .. } | Op::Unset { id, prop } => {
             check_id(id)?;
             let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            let key = field_key(&n.kind, prop)?;
+            let key = field_key(&n.kind, prop);
             Ok(match n.props.get(key) {
                 Some(old) => Op::Set {
                     id: id.clone(),
@@ -715,7 +719,7 @@ fn check_subtree<'a>(
         return Err(ChangeError::TreeTooDeep);
     }
     check_id(&node.id)?;
-    check_kind(&node.kind)?;
+    check_kind(&node.kind, caps)?;
     if !seen.insert(node.id.as_str()) {
         return Err(ChangeError::DuplicateId);
     }
@@ -733,12 +737,13 @@ fn check_subtree<'a>(
         return Err(ChangeError::StringTooLong);
     }
     for (k, v) in &node.props {
-        check_field_key(&node.kind, k)?;
+        // A page keeps the words of a block under either name.
+        check_field_key(&node.kind, field_key(&node.kind, k), caps)?;
         check_value(v, caps)?;
         check_prop_value(&node.kind, k, v)?;
     }
     for (k, v) in &node.style {
-        check_style_key(k, v)?;
+        check_style_key(&node.kind, k, v, caps)?;
     }
     check_binding(node.binding.as_ref())?;
     for c in &node.children {
@@ -755,18 +760,14 @@ fn check_id(id: &str) -> Result<(), ChangeError> {
     }
 }
 
-fn check_kind(kind: &str) -> Result<(), ChangeError> {
-    if valid_token(kind, MAX_ID_LEN) {
-        Ok(())
-    } else {
-        Err(ChangeError::InvalidKind)
-    }
+/// Undo may bring back a kind that an import or another version stored.
+fn check_kind(kind: &str, caps: Caps) -> Result<(), ChangeError> {
+    let known = match caps {
+        Caps::Off => valid_token(kind, MAX_ID_LEN),
+        _ => blocks::block(kind).is_some(),
+    };
+    known.then_some(()).ok_or(ChangeError::InvalidKind)
 }
-
-/// Page-tree field keys. Items have the keys of their collection.
-const PAGE_FIELDS: &[&str] = &[
-    "alt", "anchor", "format", "gap", "href", "label", "level", "padding", "rich", "src", "text",
-];
 
 /// How a bound date or number is written, in the language of the site.
 pub const FORMATS: &[&str] = &[
@@ -777,31 +778,40 @@ pub const FORMATS: &[&str] = &[
     "number:2",
 ];
 
-fn check_field_key(kind: &str, prop: &str) -> Result<(), ChangeError> {
-    if prop == "__proto__" || prop == "constructor" || prop == "prototype" {
-        return Err(ChangeError::InvalidProp);
-    }
+/// Whether an edit may write `prop` on a node of this kind.
+fn check_field_key(kind: &str, prop: &str, caps: Caps) -> Result<(), ChangeError> {
     let known = if kind == ITEM_KIND {
         crate::content::is_item_prop(prop)
+    } else if caps == Caps::Off {
+        crate::content::validate_field_key(prop).is_ok()
     } else {
-        PAGE_FIELDS.binary_search(&prop).is_ok()
+        blocks::prop(edited_as(kind), prop).is_some()
     };
-    if known {
-        Ok(())
+    let safe = !matches!(prop, "__proto__" | "constructor" | "prototype");
+    (known && safe)
+        .then_some(())
+        .ok_or(ChangeError::InvalidProp)
+}
+
+/// The kind whose rules a stored block follows. One that is in no list draws as
+/// a plain box, and the editor shows it as one.
+fn edited_as(kind: &str) -> &str {
+    let (kind, _) = block_kind(kind);
+    if blocks::block(kind).is_some() || kind == "page" {
+        kind
     } else {
-        Err(ChangeError::InvalidProp)
+        "container"
     }
 }
 
 /// The prop an op writes. A button's text is its `label`: with both names in
 /// use, an edit to one was hidden by the other when the page was stored.
-fn field_key<'a>(kind: &str, prop: &'a str) -> Result<&'a str, ChangeError> {
-    check_field_key(kind, prop)?;
-    Ok(if kind == "button" && prop == "text" {
-        "label"
+fn field_key<'a>(kind: &str, prop: &'a str) -> &'a str {
+    if prop == "text" && kind != ITEM_KIND {
+        blocks::text_prop(kind)
     } else {
         prop
-    })
+    }
 }
 
 fn check_binding(binding: Option<&Binding>) -> Result<(), ChangeError> {
@@ -821,8 +831,18 @@ fn style_key(prop: &str) -> Result<String, ChangeError> {
     crate::css::normalize_style_key(prop).ok_or(ChangeError::InvalidProp)
 }
 
-fn check_style_key(prop: &str, v: &Value) -> Result<String, ChangeError> {
+fn check_style_key(kind: &str, prop: &str, v: &Value, caps: Caps) -> Result<String, ChangeError> {
+    if caps == Caps::Off && crate::css::is_reserved_key(prop) {
+        return Ok(prop.to_owned());
+    }
     let key = style_key(prop)?;
+    if caps != Caps::Off && blocks::block(kind).is_some_and(|block| !block.styled) {
+        return Err(ChangeError::InvalidProp);
+    }
+    let state = !crate::css::Key::split(&key).state.is_empty();
+    if state && !blocks::block(kind).is_some_and(|block| block.states) {
+        return Err(ChangeError::InvalidProp);
+    }
     match v {
         Value::String(s) if crate::css::sanitize_style(&key, s).is_some() => Ok(key),
         _ => Err(ChangeError::InvalidProp),
@@ -881,35 +901,8 @@ fn check_prop_value(kind: &str, prop: &str, value: &Value) -> Result<(), ChangeE
     if kind == ITEM_KIND {
         return Ok(());
     }
-    match prop {
-        "format" => match value.as_str() {
-            Some(s) if FORMATS.contains(&s) => Ok(()),
-            _ => Err(ChangeError::InvalidProp),
-        },
-        "href" => match value.as_str() {
-            Some(s) if looks_like_href(s) => Ok(()),
-            _ => Err(ChangeError::InvalidProp),
-        },
-        "src" => match value.as_str() {
-            Some(s) if looks_like_img(s) => Ok(()),
-            _ => Err(ChangeError::InvalidProp),
-        },
-        "alt" => match value {
-            Value::String(_) => Ok(()),
-            _ => Err(ChangeError::InvalidProp),
-        },
-        "level" => match value.as_u64() {
-            Some(1..=6) => Ok(()),
-            _ => Err(ChangeError::InvalidProp),
-        },
-        "rich" => match value {
-            Value::Bool(_) => Ok(()),
-            _ => Err(ChangeError::InvalidProp),
-        },
-        "anchor" => match value.as_str() {
-            Some(s) if looks_like_anchor(s) => Ok(()),
-            _ => Err(ChangeError::InvalidProp),
-        },
+    match blocks::stored_prop(kind, prop) {
+        Some(known) if !known.accepts(value) => Err(ChangeError::InvalidProp),
         _ => Ok(()),
     }
 }
@@ -995,8 +988,7 @@ pub fn extras_from_seo(seo: &Map<String, Value>) -> NodeExtras {
 /// Stored pages keep `href`/`src`/`alt`/`level`/`rich` in seo (the content tree
 /// has no props field). Publish, the public API and the renderer read the JSON
 /// tree, so those extras have to be on the nodes. Only allowlisted, checked
-/// values are copied: `javascript:` hrefs and unknown keys are dropped; `level`
-/// is clamped to 1–6.
+/// values are copied: `javascript:` hrefs and unknown keys are dropped.
 pub fn merge_extras_into_tree(tree: &Value, seo: &Map<String, Value>) -> Value {
     let extras = extras_from_seo(seo);
     if extras.is_empty() {
@@ -1007,53 +999,20 @@ pub fn merge_extras_into_tree(tree: &Value, seo: &Map<String, Value>) -> Value {
     tree
 }
 
-/// Same checks as [`check_prop_value`], plus `level` clamped to 1–6 (HTML headings).
-fn merge_extra_prop(key: &str, value: &Value) -> Option<Value> {
-    match key {
-        "href" => value
-            .as_str()
-            .filter(|s| looks_like_href(s))
-            .map(|_| value.clone()),
-        "src" => value
-            .as_str()
-            .filter(|s| looks_like_img(s))
-            .map(|_| value.clone()),
-        "alt" if value.is_string() => Some(value.clone()),
-        "level" => {
-            let n = value
-                .as_u64()
-                .or_else(|| value.as_i64().map(|n| n.max(0) as u64))?;
-            Some(Value::from(n.clamp(1, 6)))
-        }
-        "padding" => merge_len(value, 256.0),
-        "gap" => merge_len(value, 128.0),
-        "rich" if value.is_boolean() => Some(value.clone()),
-        "format" => value
-            .as_str()
-            .filter(|s| FORMATS.contains(s))
-            .map(|_| value.clone()),
-        "anchor" => value
-            .as_str()
-            .filter(|s| looks_like_anchor(s))
-            .map(|_| value.clone()),
-        _ => None,
-    }
-}
-
-fn merge_len(value: &Value, max: f64) -> Option<Value> {
-    let f = value.as_f64().filter(|f| f.is_finite())?;
-    (0.0..=max).contains(&f).then(|| value.clone())
-}
-
 fn merge_extras_walk(node: &mut Value, extras: &NodeExtras) {
     let Some(obj) = node.as_object_mut() else {
         return;
     };
+    let kind = obj
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
     if let Some(id) = obj.get("id").and_then(Value::as_str) {
         if let Some(extra) = extras.get(id) {
             let mut safe = Map::new();
             for (k, v) in extra {
-                if let Some(v) = merge_extra_prop(k, v) {
+                if let Some(v) = blocks::stored_prop(&kind, k).and_then(|p| p.published(v)) {
                     safe.insert(k.clone(), v);
                 }
             }
@@ -1127,7 +1086,10 @@ pub fn block_kind(stored: &str) -> (&str, bool) {
 fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Node {
     let mut props = BTreeMap::new();
     if let Some(text) = &node.text {
-        props.insert(text_key(&node.kind).into(), Value::String(text.clone()));
+        props.insert(
+            blocks::text_prop(&node.kind).into(),
+            Value::String(text.clone()),
+        );
     }
     if let Some(extra) = extras.get(&node.id) {
         for (k, v) in extra {
@@ -1162,16 +1124,8 @@ fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Nod
     }
 }
 
-/// The prop that holds a node's stored text. The editor calls it `label` on buttons.
-fn text_key(kind: &str) -> &'static str {
-    if kind == "button" {
-        "label"
-    } else {
-        "text"
-    }
-}
 fn node_text(node: &Node) -> Option<String> {
-    let key = text_key(&node.kind);
+    let key = blocks::text_prop(&node.kind);
     [key, "text", "label"]
         .iter()
         .find_map(|k| node.props.get(*k).and_then(Value::as_str))
@@ -1196,33 +1150,29 @@ pub fn to_content_tree(node: &Node) -> crate::content::Node {
     }
 }
 
-fn extra_props(node: &Node) -> Result<Map<String, Value>, ChangeError> {
-    let mut props = Map::new();
-    for (k, v) in &node.props {
-        match k.as_str() {
-            "text" | "label" => {}
-            _ if node.kind == ITEM_KIND => {
-                props.insert(k.clone(), v.clone());
-            }
-            key if PAGE_FIELDS.binary_search(&key).is_ok() => {
-                check_prop_value(&node.kind, k, v)?;
-                props.insert(k.clone(), v.clone());
-            }
-            _ => return Err(ChangeError::InvalidProp),
-        }
-    }
-    Ok(props)
-}
-
-fn collect_extras(node: &Node, extras: &mut NodeExtras) -> Result<(), ChangeError> {
-    let props = extra_props(node)?;
+/// Everything besides the words. A key without a meaning stays: it was stored by
+/// an import or by a later version, and no edit could have added it.
+fn collect_extras(node: &Node, extras: &mut NodeExtras) {
+    let is_text = |key: &str| matches!(key, "text" | "label");
+    let props: Map<String, Value> = (node.props.iter())
+        .filter(|(key, _)| !is_text(key))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
     if !props.is_empty() {
         extras.insert(node.id.clone(), props);
     }
     for child in &node.children {
-        collect_extras(child, extras)?;
+        collect_extras(child, extras);
     }
-    Ok(())
+}
+
+/// A block as a page stores it: its tree, and the rest in the SEO settings.
+#[must_use]
+pub fn to_stored(node: &Node) -> (crate::content::Node, Map<String, Value>) {
+    let (mut extras, mut seo) = (NodeExtras::new(), Map::new());
+    collect_extras(node, &mut extras);
+    extras_into_seo(&mut seo, &extras);
+    (to_content_tree(node), seo)
 }
 
 /// Apply `patch` to a stored page tree. Extra field props (`href`, `level`, …)
@@ -1355,7 +1305,7 @@ fn apply_editor_page_with(
     let patch: Patch = patch.iter().map(stored_op).collect();
     let inverse = apply_mut_with(&mut apply_tree, &patch, caps)?;
     let mut next_extras = BTreeMap::new();
-    collect_extras(&apply_tree, &mut next_extras)?;
+    collect_extras(&apply_tree, &mut next_extras);
     let mut next_seo = seo.clone();
     extras_into_seo(&mut next_seo, &next_extras);
     let next_tree = to_content_tree(stored_editor_tree(page_id, &apply_tree));
@@ -1480,12 +1430,12 @@ mod tests {
             serde_json::to_string(&p).unwrap(),
             r#"[{"op":"set","id":"hero-title","prop":"text","value":null}]"#
         );
-        let tree = fixture();
+        // Words of a block are text. Only a field of an item can be null.
+        assert_eq!(apply(&fixture(), &p), Err(ChangeError::InvalidProp));
+        let mut tree = text("hero-title", "Hello");
+        tree.kind = ITEM_KIND.into();
         let after = apply(&tree, &p).unwrap();
-        assert_eq!(
-            find(&after, "hero-title").unwrap().props["text"],
-            Value::Null
-        );
+        assert_eq!(after.props["text"], Value::Null);
         assert!(apply_inverse_is_identity(&tree, &p).unwrap());
     }
 
@@ -1773,26 +1723,130 @@ mod tests {
             Err(ChangeError::InvalidProp)
         );
         let mut item = text("item-1", "x");
-        item.kind = "item".into();
-        item.props.clear();
-        let with_item = apply(
-            &tree,
-            &[Op::Insert {
-                parent: "hero".into(),
-                index: 0,
-                node: item,
-            }],
-        )
+        item.kind = ITEM_KIND.into();
+        let field = Op::Set {
+            id: "item-1".into(),
+            prop: "body_html".into(),
+            value: json!("<p>hi</p>"),
+        };
+        apply(&item, &[field]).unwrap();
+    }
+
+    #[test]
+    fn a_block_takes_only_what_the_registry_lists_for_it() {
+        let mut tree = fixture();
+        find_mut(&mut tree, "hero-title").unwrap().kind = "heading".into();
+        let set = |prop: &str, value: Value| {
+            let id = "hero-title".to_owned();
+            let prop = prop.to_owned();
+            apply(&tree, &[Op::Set { id, prop, value }])
+        };
+        set("level", json!(3)).unwrap();
+        for (prop, value) in [
+            ("href", json!("/about")),
+            ("level", json!(7)),
+            ("variant", json!("dark")),
+            ("classes", json!(["card"])),
+            ("motion", json!("fade")),
+        ] {
+            assert_eq!(set(prop, value), Err(ChangeError::InvalidProp), "{prop}");
+        }
+        for kind in ["carousel", "page", "item"] {
+            let mut node = text("new", "x");
+            node.kind = kind.into();
+            let (parent, index) = ("hero".into(), 0);
+            let insert = [Op::Insert {
+                parent,
+                index,
+                node,
+            }];
+            assert_eq!(apply(&tree, &insert), Err(ChangeError::InvalidKind));
+        }
+    }
+
+    #[test]
+    fn states_are_for_blocks_that_have_them() {
+        let mut tree = fixture();
+        let mut button = text("go", "Go");
+        button.kind = "button".into();
+        tree.children.push(button);
+        let hover = |id: &str, prop: &str| Op::SetStyle {
+            id: id.into(),
+            prop: prop.into(),
+            value: json!("#112233"),
+        };
+        assert!(apply_inverse_is_identity(&tree, &[hover("go", "hover:color")]).unwrap());
+        for (id, prop) in [
+            ("hero-title", "hover:color"),
+            ("go", "dark:color"),
+            ("go", "disabled:color"),
+        ] {
+            let refused = apply(&tree, &[hover(id, prop)]);
+            assert_eq!(refused, Err(ChangeError::InvalidProp), "{id} {prop}");
+        }
+    }
+
+    /// What step two adds to a page: other states, dark values, variants, free
+    /// style classes, movement and new blocks. An edit made without knowing
+    /// them leaves every one where it is, and undo brings a removed one back.
+    #[test]
+    fn a_page_from_a_later_version_loses_nothing() {
+        let page = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        let tree: crate::content::Node = serde_json::from_value(json!({
+            "id": page, "kind": "page",
+            "style": {"dark:background-color": "#101010"},
+            "children": [
+                {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAW", "kind": "button", "text": "Go",
+                 "style": {"color": "#ffffff", "dark:color": "#000000",
+                           "tablet:dark:hover:color": "#111111", "disabled:opacity": "0.5"},
+                 "children": []},
+                {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAX", "kind": "carousel", "children": [
+                    {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAY", "kind": "text", "text": "Slide",
+                     "children": []}]}
+            ]
+        }))
         .unwrap();
-        apply(
-            &with_item,
-            &[Op::Set {
-                id: "item-1".into(),
-                prop: "body_html".into(),
-                value: json!("<p>hi</p>"),
-            }],
-        )
-        .unwrap();
+        tree.validate().unwrap();
+        let nodes = json!({
+            "01ARZ3NDEKTSV4RRFFQ69G5FAW": {"href": "/", "classes": ["card", "wide"],
+                "variant": "large", "motion": {"enter": "fade", "delay": 200}},
+            "01ARZ3NDEKTSV4RRFFQ69G5FAX": {"autoplay": true, "slides": [1, 2]}
+        });
+        let mut seo = Map::new();
+        seo.insert("import".into(), json!({ "nodes": nodes }));
+        let edit = [
+            Op::Set {
+                id: "01ARZ3NDEKTSV4RRFFQ69G5FAW".into(),
+                prop: "label".into(),
+                value: json!("Start"),
+            },
+            Op::SetStyle {
+                id: "01ARZ3NDEKTSV4RRFFQ69G5FAW".into(),
+                prop: "color".into(),
+                value: json!("#eeeeee"),
+            },
+        ];
+        let (after, after_seo, _) = apply_to_editor_page(page, &tree, &seo, &edit).unwrap();
+        assert_eq!(after_seo, seo);
+        assert_eq!(after.style, tree.style);
+        assert_eq!(after.children[1], tree.children[1]);
+        for key in ["dark:color", "tablet:dark:hover:color", "disabled:opacity"] {
+            let (was, is) = (&tree.children[0].style, &after.children[0].style);
+            assert_eq!(was[key], is[key], "{key}");
+        }
+        for block in &tree.children {
+            let remove = [Op::Remove {
+                id: block.id.clone(),
+            }];
+            let (gone, gone_seo, undo) = apply_to_editor_page(page, &tree, &seo, &remove).unwrap();
+            let (back, back_seo, _) =
+                apply_inverse_to_editor_page(page, &gone, &gone_seo, &undo).unwrap();
+            assert_eq!((back, back_seo), (tree.clone(), seo.clone()));
+        }
+        // Visitors get what this version knows, and nothing of the rest.
+        let shown = merge_extras_into_tree(&serde_json::to_value(&tree).unwrap(), &seo);
+        assert_eq!(shown["children"][0]["props"], json!({"href": "/"}));
+        assert_eq!(shown["children"][1].get("props"), None);
     }
 
     #[test]
@@ -2282,13 +2336,6 @@ mod tests {
         assert!(!ChangeStatus::Undone.can_transition(ChangeStatus::Kept));
         assert!(!ChangeStatus::Kept.can_transition(ChangeStatus::Proposed));
         assert!(!ChangeStatus::Kept.can_transition(ChangeStatus::Kept));
-    }
-
-    #[test]
-    fn page_fields_are_sorted() {
-        let mut sorted = PAGE_FIELDS.to_vec();
-        sorted.sort_unstable();
-        assert_eq!(PAGE_FIELDS, sorted.as_slice());
     }
 
     #[test]
@@ -2813,6 +2860,11 @@ mod tests {
         format!("{at}{prop}")
     }
 
+    fn random_text<'a>(rng: &mut Lcg, nodes: &[&'a Node]) -> Option<&'a Node> {
+        let texts: Vec<&Node> = nodes.iter().filter(|n| n.kind == "text").copied().collect();
+        (!texts.is_empty()).then(|| texts[rng.pick(texts.len())])
+    }
+
     fn random_patch(rng: &mut Lcg, tree: &Node) -> Patch {
         let mut nodes = Vec::new();
         walk(tree, &mut nodes);
@@ -2848,7 +2900,9 @@ mod tests {
                 }]
             }
             3 => {
-                let node = nodes[rng.pick(nodes.len())];
+                let Some(node) = random_text(rng, &nodes) else {
+                    return vec![];
+                };
                 vec![Op::Set {
                     id: node.id.clone(),
                     prop: "text".into(),
@@ -2878,7 +2932,9 @@ mod tests {
                 }]
             }
             _ => {
-                let node = nodes[rng.pick(nodes.len())];
+                let Some(node) = random_text(rng, &nodes) else {
+                    return vec![];
+                };
                 vec![Op::SetContent {
                     id: node.id.clone(),
                     content: Some(format!("c{}", rng.next() % 100)),

@@ -1,7 +1,7 @@
 //! Page aggregate. The layout tree is stored as JSON.
 
 use crate::revisions::{self, Author};
-use crate::{addresses, clamp_limit, now_ms, parse_object, redirects, DbError};
+use crate::{addresses, clamp_limit, now_ms, parse_object, parts, redirects, DbError};
 use gesso_core::changes::editor_page_tree;
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -35,7 +35,8 @@ pub async fn create(pool: &SqlitePool, page: Page) -> Result<Page, DbError> {
 
 pub async fn create_in(conn: &mut SqliteConnection, mut page: Page) -> Result<Page, DbError> {
     page.validate()?;
-    if !page.is_template() {
+    parts::check_in(conn, &page, None).await?;
+    if page.has_address() {
         addresses::check_in(conn, &page.site_id, &page.slug, None).await?;
     }
     if page.updated_at == 0 {
@@ -345,8 +346,9 @@ pub async fn update_by(
     let before = get_in_site(conn, &page.site_id, &page.id)
         .await?
         .ok_or(DbError::NotFound)?;
+    parts::check_in(conn, page, Some(&before)).await?;
     let target = Target::page(&page.id);
-    if page.slug != before.slug && !page.is_template() {
+    if page.slug != before.slug && page.has_address() {
         addresses::check_in(conn, &page.site_id, &page.slug, Some(&target)).await?;
     }
     let from = revisions::current_in(conn, &target).await?;
@@ -442,10 +444,15 @@ pub async fn rename_in(
         return Ok((before, after));
     }
     if after.slug != before.slug {
-        if before.is_template() || after.is_template() {
+        if !before.has_address() || !after.has_address() {
+            let what = if before.is_part() {
+                "A shared part"
+            } else {
+                "A template"
+            };
             return Err(DbError::Refused {
                 field: "slug",
-                message: "A template has no address of its own.".into(),
+                message: format!("{what} has no address of its own."),
             });
         }
         let own = Target::page(id);
@@ -529,6 +536,7 @@ pub async fn trash_in(
             ),
         });
     }
+    parts::check_unused(conn, id).await?;
     sqlx::query("UPDATE collections SET template_page_id = NULL WHERE template_page_id = ?")
         .bind(id)
         .execute(&mut *conn)

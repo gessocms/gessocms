@@ -2,6 +2,7 @@
 import { bytes, Queue, readJournals, type Batch, type Env, type Journal, type Target, type Wire } from '../api/queue';
 import { isRecord } from '../state/guards';
 import type { Content, Data, ItemDoc, Value } from './model';
+import { t } from '../words';
 
 /** One field of an item with its new value, or none to empty it. `$slug` and `$seo.title` are not fields. */
 export interface ItemOp {
@@ -51,7 +52,7 @@ function tooLong(value: Value | undefined): string | undefined {
   if (typeof value !== 'string' || value.length * 3 <= MAX_TEXT_BYTES) return undefined;
   const size = bytes(value);
   if (size <= MAX_TEXT_BYTES) return undefined;
-  return `This text is too long to save: ${Math.ceil(size / 1024).toLocaleString()} KB of at most ${MAX_TEXT_BYTES / 1024} KB. Move a part of it to another item.`;
+  return t('collections.wire.this_text_is_too_long', { ceil: Math.ceil(size / 1024).toLocaleString(), value: MAX_TEXT_BYTES / 1024 });
 }
 
 const weight = (patch: readonly ItemOp[]) => bytes(JSON.stringify(patch));

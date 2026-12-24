@@ -1,0 +1,32 @@
+import type { ComponentChildren } from 'preact';
+
+/** The files in en/. A new folder in src/ gets one of its own. */
+interface Files {
+  api: typeof import('./en/api.json');
+  app: typeof import('./en/app.json');
+  auth: typeof import('./en/auth.json');
+  canvas: typeof import('./en/canvas.json');
+  collections: typeof import('./en/collections.json');
+  imports: typeof import('./en/imports.json');
+  layers: typeof import('./en/layers.json');
+  media: typeof import('./en/media.json');
+  pages: typeof import('./en/pages.json');
+  panels: typeof import('./en/panels.json');
+  parts: typeof import('./en/parts.json');
+  richtext: typeof import('./en/richtext.json');
+  shell: typeof import('./en/shell.json');
+  state: typeof import('./en/state.json');
+  ui: typeof import('./en/ui.json');
+  versions: typeof import('./en/versions.json');
+}
+
+export type Key = { [File in keyof Files]: `${File}.${keyof Files[File] & string}` }[keyof Files];
+
+/**
+ * A text of the interface, by its name in en/. The build puts the text itself here
+ * (see plugins/words.ts), so the name has to be written out, and what is filled in
+ * has to be listed. Elements can be filled in between the tags of another element.
+ */
+export function t(key: Key, filled?: Record<string, ComponentChildren>): string {
+  throw new Error(`plugins/words.ts did not fill in ${key}, ${Object.keys(filled ?? {}).length}`);
+}

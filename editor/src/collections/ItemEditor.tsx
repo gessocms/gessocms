@@ -22,12 +22,13 @@ import { lastQuery, listUrl } from './lastList';
 import {
   collectionUrl, isWide, itemUrl, lower, momentText, REVIEWS, sinceText, singular, STATES, titleField, type Field, type ItemDoc, type Problem, type Value,
 } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { PublishedOn } from './PublishedOn';
 import { SearchPanel, type SiteInfo } from './SearchPanel';
 import { PUBLISHED_AT, SEO, SLUG } from './wire';
 import { propName } from './words';
 import './item.css';
+import { t } from '../words';
 
 export { stuck, sweepItems };
 
@@ -56,11 +57,11 @@ export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: s
     const missing = error instanceof RequestError && error.status === 404;
     return missing ? <Missing id={id} retry={() => retry((n) => n + 1)} /> : (
       <p role="alert">
-        Couldn’t open this item. {messageOf(error)} <Button onClick={() => retry((n) => n + 1)}>Try again</Button>
+        {t('collections.ItemEditor.couldnt_open_this_item', { error: messageOf(error) })} <Button onClick={() => retry((n) => n + 1)}>{t('collections.ItemEditor.try_again')}</Button>
       </p>
     );
   }
-  return item ? <Desk key={item.id} siteId={siteId} item={item} /> : <p role="status">Opening…</p>;
+  return item ? <Desk key={item.id} siteId={siteId} item={item} /> : <p role="status">{t('collections.ItemEditor.opening')}</p>;
 }
 
 function Missing({ id, retry }: { id: string; retry: () => void }) {
@@ -70,17 +71,17 @@ function Missing({ id, retry }: { id: string; retry: () => void }) {
       await restoreItem(id);
       retry();
     } catch (cause) {
-      fail(cause instanceof RequestError && cause.status === 404 ? 'It was deleted for good.' : messageOf(cause));
+      fail(cause instanceof RequestError && cause.status === 404 ? t('collections.ItemEditor.it_was_deleted_for_good') : messageOf(cause));
     }
   }
   return (
     <div class="item-missing">
-      <h1>This item is not here any more</h1>
-      <p>It is in the trash, or somebody deleted it.</p>
+      <h1>{t('collections.ItemEditor.this_item_is_not_here')}</h1>
+      <p>{t('collections.ItemEditor.it_is_in_the_trash')}</p>
       {error && <p class="field-error" role="alert">{error}</p>}
       <p>
-        {can('delete') && !error && <Button variant="primary" onClick={() => void restore()}>Look in the trash and restore it</Button>}{' '}
-        <Button onClick={() => go('?tab=Collections')}>All collections</Button>
+        {can('delete') && !error && <Button variant="primary" onClick={() => void restore()}>{t('collections.ItemEditor.look_in_the_trash_and')}</Button>}{' '}
+        <Button onClick={() => go('?tab=Collections')}>{t('collections.ItemEditor.all_collections')}</Button>
       </p>
     </div>
   );
@@ -117,7 +118,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const named = titleField(collection);
   const bigTitle = named && (named.type === 'text' || named.type === 'longtext') ? named : undefined;
   const title = named ? String(content.data[named.key] ?? '') : '';
-  const called = title.trim() || doc.title || `Untitled ${lower(singular(collection))}`;
+  const called = title.trim() || doc.title || t('collections.ItemEditor.untitled_2', { collection: lower(singular(collection)) });
   const one = lower(singular(collection));
 
   const link = new URLSearchParams(location.search);
@@ -129,7 +130,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     if (panel && !Panels) {
       loadPanels().then((mod) => load(() => mod), () => {
         show(undefined);
-        announce('Couldn’t open this. Check your connection and try again.');
+        announce(t('collections.ItemEditor.couldnt_open_this_check_your'));
       });
     }
   }, [panel]);
@@ -148,7 +149,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const [follow, setFollow] = useState(() => isNew && followsTitle(content.slug, title));
   const [sending, setSending] = useState<Record<string, number>>({});
   const pictures = Object.values(sending).reduce((sum, n) => sum + n, 0);
-  useUnsaved(pictures > 0, 'An image is still being uploaded. Leave without it?');
+  useUnsaved(pictures > 0, t('collections.ItemEditor.an_image_is_still_being'));
 
   useEffect(() => {
     document.title = `${called} · ${collection.name} · gesso.`;
@@ -246,7 +247,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       await item.flush();
       const kept = await keepTime('item', item.id, stopped);
       setPlan(kept);
-      announce(`“${called}” goes live ${momentText(kept.publish_at)} after all.`);
+      announce(t('collections.ItemEditor.goes_live_after_all', { called, publish_at: momentText(kept.publish_at) }));
       // The button is gone with its notice. The new notice has one in its place.
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.item-note button')?.focus());
     } catch (cause) {
@@ -261,11 +262,11 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     // Said once per item, and only when nothing else is to do.
     const homeless = !before && !list && site && !site.url && path;
     announce({
-      text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`)
-        + (homeless ? ' Feeds and search engines need the public address of the site first.' : ''),
-      link: href ? { label: 'View it', href } : undefined,
-      action: list ? { label: 'Add the list to the menu', run: () => go('?tab=Navigation') }
-        : homeless && can('manageSettings') ? { label: 'Add the address', run: () => go('?tab=Site%20settings') } : undefined,
+      text: (before ? t('collections.ItemEditor.the_changes_to_are_live', { called }) : t('collections.ItemEditor.is_published', { called }))
+        + (homeless ? t('collections.ItemEditor.feeds_and_search_engines_need') : ''),
+      link: href ? { label: t('collections.ItemEditor.view_it'), href } : undefined,
+      action: list ? { label: t('collections.ItemEditor.add_the_list_to_the'), run: () => go('?tab=Navigation') }
+        : homeless && can('manageSettings') ? { label: t('collections.ItemEditor.add_the_address'), run: () => go('?tab=Site%20settings') } : undefined,
     });
   }
   function refuse(cause: unknown) {
@@ -277,14 +278,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       requestAnimationFrame(() => reveal(found[0].field));
     } else if (cause instanceof RequestError && cause.status === 409) {
       void item.pull();
-      announce('Somebody changed it a moment ago. Look at the latest version, then publish.');
+      announce(t('collections.ItemEditor.somebody_changed_it_a_moment'));
     } else if (!queue.problem) announce(messageOf(cause));
   }
   async function duplicate() {
     try {
       await item.flush();
       const copy = await duplicateItem(item.id);
-      if (go(itemUrl(copy.id))) announce(`This is a copy of “${called}”. It is a draft.`);
+      if (go(itemUrl(copy.id))) announce(t('collections.ItemEditor.this_is_a_copy_of', { called }));
     } catch (cause) {
       if (!queue.problem) announce(messageOf(cause));
     }
@@ -293,7 +294,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     const key = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        item.flush().then(() => item.say('Everything is saved'), () => {});
+        item.flush().then(() => item.say(t('collections.ItemEditor.everything_is_saved')), () => {});
       }
     };
     addEventListener('keydown', key);
@@ -307,10 +308,10 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const schedules = !item.gone && publisher && ready && !clean;
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
   const main = item.gone ? null
-    : publisher && ready ? { label: busy ? (panel?.what === 'confirm' ? 'Publishing…' : 'Checking…') : clean ? 'Published' : doc.live ? 'Publish changes' : 'Publish', run: () => void publish(), off: clean }
-    : deciding ? { label: 'Review', run: () => show({ what: 'publish' }), off: false }
-    : sends ? { label: 'Send for review', run: () => void send(), off: busy }
-    : approval && approval.status !== 'unenrolled' && !clean ? { label: REVIEWS[approval.status as keyof typeof REVIEWS] ?? 'Review', run: () => show({ what: 'publish' }), off: false }
+    : publisher && ready ? { label: busy ? (panel?.what === 'confirm' ? t('collections.ItemEditor.publishing') : t('collections.ItemEditor.checking')) : clean ? t('collections.ItemEditor.published') : doc.live ? t('collections.ItemEditor.publish_changes') : t('collections.ItemEditor.publish'), run: () => void publish(), off: clean }
+    : deciding ? { label: t('collections.ItemEditor.review'), run: () => show({ what: 'publish' }), off: false }
+    : sends ? { label: t('collections.ItemEditor.send_for_review'), run: () => void send(), off: busy }
+    : approval && approval.status !== 'unenrolled' && !clean ? { label: REVIEWS[approval.status as keyof typeof REVIEWS] ?? t('collections.ItemEditor.review'), run: () => show({ what: 'publish' }), off: false }
     : null;
   /** Ask for a note once nothing keeps the draft from being sent, or the note would be for nothing. */
   async function askNote() {
@@ -346,7 +347,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       show(undefined);
       // The button that opened the note is gone.
       if (note) requestAnimationFrame(() => document.querySelector<HTMLElement>('.publish-split button')?.focus());
-      announce({ text: `“${called}” is sent for review${note && ' with your note'}. Somebody else can approve it now.`, action: { label: 'Look at the review', run: () => show({ what: 'publish' }) } });
+      announce({ text: t('collections.ItemEditor.is_sent_for_review_somebody', { called, note: note && t('collections.ItemEditor.with_your_note') }), action: { label: t('collections.ItemEditor.look_at_the_review'), run: () => show({ what: 'publish' }) } });
     } catch (cause) {
       if (note) return messageOf(cause);
       if (!queue.problem) announce(messageOf(cause));
@@ -373,13 +374,13 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           <Icon path={LEFT} /> {collection.name}
         </a>
         {place && place.number > 0 && place.total > 1 && (
-          <nav class="item-place" aria-label={`Other ${lower(collection.name)}`}>
+          <nav class="item-place" aria-label={t('collections.ItemEditor.other', { name: lower(collection.name) })}>
             {place.previous
-              ? <a href={itemUrl(place.previous.id)} onClick={followLink} aria-label={`Previous: ${place.previous.title}`} title={place.previous.title}><Icon path={LEFT} /></a>
+              ? <a href={itemUrl(place.previous.id)} onClick={followLink} aria-label={t('collections.ItemEditor.previous', { title: place.previous.title })} title={place.previous.title}><Icon path={LEFT} /></a>
               : <span aria-hidden="true"><Icon path={LEFT} /></span>}
-            <span>{place.number.toLocaleString()} of {place.total.toLocaleString()}</span>
+            <span>{t('collections.ItemEditor.of', { number: place.number.toLocaleString(), total: place.total.toLocaleString() })}</span>
             {place.next
-              ? <a href={itemUrl(place.next.id)} onClick={followLink} aria-label={`Next: ${place.next.title}`} title={place.next.title}><Icon path={RIGHT} /></a>
+              ? <a href={itemUrl(place.next.id)} onClick={followLink} aria-label={t('collections.ItemEditor.next', { title: place.next.title })} title={place.next.title}><Icon path={RIGHT} /></a>
               : <span aria-hidden="true"><Icon path={RIGHT} /></span>}
           </nav>
         )}
@@ -389,7 +390,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               view={{
                 noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: item.people, note: item.note,
                 waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(),
-                elsewhere: stuck(item.id).map(({ page, name }) => ({ href: itemUrl(page), name: name || 'Untitled' })),
+                elsewhere: stuck(item.id).map(({ page, name }) => ({ href: itemUrl(page), name: name || t('collections.ItemEditor.untitled') })),
               }}
               act={{
                 retry: () => item.retry(), keepMine: () => queue.keepMine(), useTheirs: () => item.useTheirs(), discard: () => item.discard(),
@@ -399,37 +400,37 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </span>
         <span class="item-actions">
           {(can('comment') || talks.length > 0) && !item.fresh && (
-            <Button variant="ghost" aria-label={talks.length ? `Comments, ${talks.length} open` : 'Comments'} title="Comments"
+            <Button variant="ghost" aria-label={talks.length ? t('collections.ItemEditor.comments_open', { count: talks.length }) : t('collections.ItemEditor.comments')} title={t('collections.ItemEditor.comments')}
               aria-expanded={panel?.what === 'comments'} onClick={() => show(panel?.what === 'comments' ? undefined : { what: 'comments' })}>
               <Icon path={COMMENT} size={18} />{talks.length > 0 && <span class="count">{talks.length}</span>}
             </Button>
           )}
           {!item.fresh && (
-            <Button variant="ghost" onClick={() => show({ what: 'preview' })} aria-label="Preview"><Icon path={EYE} size={18} /><span class="wide-only">Preview</span></Button>
+            <Button variant="ghost" onClick={() => show({ what: 'preview' })} aria-label={t('collections.ItemEditor.preview')}><Icon path={EYE} size={18} /><span class="wide-only">{t('collections.ItemEditor.preview')}</span></Button>
           )}
           {!item.fresh && (
-            <Menu variant="ghost" aria-label={`More for this ${one}`} label={<Icon path={MORE} size={18} />}>
-              {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">View it on the site</a>}
-              <button type="button" onClick={() => show({ what: 'publish' })}>What changed</button>
-              <button type="button" onClick={() => show({ what: 'history' })}>History</button>
-              {can('edit') && <button type="button" onClick={() => void duplicate()}>Duplicate</button>}
-              {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>New {one}</button>}
+            <Menu variant="ghost" aria-label={t('collections.ItemEditor.more_for_this', { one })} label={<Icon path={MORE} size={18} />}>
+              {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">{t('collections.ItemEditor.view_it_on_the_site')}</a>}
+              <button type="button" onClick={() => show({ what: 'publish' })}>{t('collections.ItemEditor.what_changed')}</button>
+              <button type="button" onClick={() => show({ what: 'history' })}>{t('collections.ItemEditor.history')}</button>
+              {can('edit') && <button type="button" onClick={() => void duplicate()}>{t('collections.ItemEditor.duplicate')}</button>}
+              {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>{t('collections.ItemEditor.new', { one })}</button>}
               {(publisher || can('delete')) && <hr />}
-              {publisher && doc.live && <button type="button" onClick={() => show({ what: 'unpublish' })}>Unpublish</button>}
-              {can('delete') && <button type="button" class="danger" onClick={() => show({ what: 'trash' })}>Move to trash</button>}
+              {publisher && doc.live && <button type="button" onClick={() => show({ what: 'unpublish' })}>{t('collections.ItemEditor.unpublish')}</button>}
+              {can('delete') && <button type="button" class="danger" onClick={() => show({ what: 'trash' })}>{t('collections.ItemEditor.move_to_trash')}</button>}
             </Menu>
           )}
           <span class="publish-split">
             {/* Not disabled while it works, or the focus would have no way back from the dialog. */}
             {main && <Button variant="primary" disabled={main.off} aria-disabled={busy || undefined} onClick={main.run}>{main.label}</Button>}
             {schedules && (
-              <Menu variant="primary" aria-label="More ways to publish" title="More ways to publish" label={<Icon path={EXPAND} />}>
-                <button type="button" onClick={() => void publish(undefined, true)}><Icon path={CALENDAR} /> {plan?.status === 'pending' ? 'Change the time…' : 'Schedule…'}</button>
+              <Menu variant="primary" aria-label={t('collections.ItemEditor.more_ways_to_publish')} title={t('collections.ItemEditor.more_ways_to_publish')} label={<Icon path={EXPAND} />}>
+                <button type="button" onClick={() => void publish(undefined, true)}><Icon path={CALENDAR} /> {plan?.status === 'pending' ? t('collections.ItemEditor.change_the_time') : t('collections.ItemEditor.schedule')}</button>
               </Menu>
             )}
             {sends && plan?.status !== 'pending' && (
-              <Menu variant="primary" aria-label="More ways to send" title="More ways to send" label={<Icon path={EXPAND} />}>
-                <button type="button" onClick={() => void askNote()}><Icon path={COMMENT} /> Send with a note…</button>
+              <Menu variant="primary" aria-label={t('collections.ItemEditor.more_ways_to_send')} title={t('collections.ItemEditor.more_ways_to_send')} label={<Icon path={EXPAND} />}>
+                <button type="button" onClick={() => void askNote()}><Icon path={COMMENT} /> {t('collections.ItemEditor.send_with_a_note')}</button>
               </Menu>
             )}
           </span>
@@ -438,40 +439,40 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
 
       {item.gone && (
         <p class="item-note is-warning" role="alert">
-          This {one} was moved to the trash or deleted.{' '}
-          {queue.waiting.length > 0 && 'Your last edits were not saved. Copy them before you leave. '}
-          {can('delete') && <Button onClick={() => void restoreItem(item.id).then(() => item.reload()).then(() => void item.poll(), (cause) => announce(messageOf(cause)))}>Restore it</Button>}
+          {t('collections.ItemEditor.this_was_moved_to_the', { one })}{' '}
+          {queue.waiting.length > 0 && t('collections.ItemEditor.your_last_edits_were_not')}
+          {can('delete') && <Button onClick={() => void restoreItem(item.id).then(() => item.reload()).then(() => void item.poll(), (cause) => announce(messageOf(cause)))}>{t('collections.ItemEditor.restore_it')}</Button>}
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> <span>Goes live {momentText(plan.publish_at)}{publisher && approval?.status === 'unenrolled' && !approval.required
-          ? ', with what you change until then.' : '. An edit stops this.'}</span>{' '}
-          {schedules && <Button variant="ghost" onClick={() => void publish(undefined, true)}>Change</Button>}</p>
+        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('collections.ItemEditor.goes_live', { publish_at: momentText(plan.publish_at) })}{publisher && approval?.status === 'unenrolled' && !approval.required
+          ? t('collections.ItemEditor.with_what_you_change_until') : t('collections.ItemEditor.an_edit_stops_this')}</span>{' '}
+          {schedules && <Button variant="ghost" onClick={() => void publish(undefined, true)}>{t('collections.ItemEditor.change')}</Button>}</p>
       )}
       {plan?.status === 'stale' && doc.state !== 'published' && (
         <p class="item-note is-warning" role="status">
-          {plan.reason ? `It was not approved in time, so it did not go live ${momentText(plan.publish_at)}` : `It was edited, so it will not go live ${momentText(plan.publish_at)}`} as planned.{' '}
-          {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>Keep the time</Button>}{' '}
-          {schedules && <Button variant="ghost" onClick={() => void publish(undefined, true)}>Choose another time</Button>}
+          {plan.reason ? t('collections.ItemEditor.it_was_not_approved_in', { publish_at: momentText(plan.publish_at) }) : t('collections.ItemEditor.it_was_edited_so_it', { publish_at: momentText(plan.publish_at) })} {t('collections.ItemEditor.as_planned')}{' '}
+          {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>{t('collections.ItemEditor.keep_the_time')}</Button>}{' '}
+          {schedules && <Button variant="ghost" onClick={() => void publish(undefined, true)}>{t('collections.ItemEditor.choose_another_time')}</Button>}
         </p>
       )}
       {plan?.status === 'failed' && (
-        <p class="item-note is-warning" role="status">It did not go live as planned. {plan.reason}{' '}
-          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Look at it</Button></p>
+        <p class="item-note is-warning" role="status">{t('collections.ItemEditor.it_did_not_go_live', { reason: plan.reason })}{' '}
+          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>{t('collections.ItemEditor.look_at_it')}</Button></p>
       )}
       {approval && ['in_review', 'changes_requested'].includes(approval.status) && (
         <p class="item-note" role="status">
           <span>
             <strong>{REVIEWS[approval.status as keyof typeof REVIEWS]}</strong>
-            {approval.status === 'in_review' ? approval.submitted_by && ` · sent by ${approval.submitted_by}` : approval.reviewed_by && ` · by ${approval.reviewed_by}`}
+            {approval.status === 'in_review' ? approval.submitted_by && t('collections.ItemEditor.sent_by', { submitted_by: approval.submitted_by }) : approval.reviewed_by && t('collections.ItemEditor.by', { reviewed_by: approval.reviewed_by })}
             {approval.note && <> · “{approval.note}”</>}
           </span>{' '}
-          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>{deciding ? 'Review it' : 'Open the review'}</Button>
+          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>{deciding ? t('collections.ItemEditor.review_it') : t('collections.ItemEditor.open_the_review')}</Button>
         </p>
       )}
       {shownProblems.length > 0 && (
-        <section class="item-note is-warning" aria-label="To do before publishing">
-          <strong>{shownProblems.length === 1 ? 'One thing' : `${shownProblems.length} things`} to do before this can be published</strong>
+        <section class="item-note is-warning" aria-label={t('collections.ItemEditor.to_do_before_publishing')}>
+          <strong>{shownProblems.length === 1 ? t('collections.ItemEditor.one_thing') : t('collections.ItemEditor.things', { count: shownProblems.length })} {t('collections.ItemEditor.to_do_before_this_can')}</strong>
           <ul>
             {shownProblems.map((p) => (
               <li key={p.field + p.code}>
@@ -503,12 +504,12 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           ) : <h1 class="sr-only">{called}</h1>}
           {middle.map(control)}
         </div>
-        <aside class="item-side" aria-label="Details">
+        <aside class="item-side" aria-label={t('collections.ItemEditor.details')}>
           <section class="item-facts">
-            <span class={`state ${plan?.status === 'pending' ? 'scheduled' : doc.state}`}>{plan?.status === 'pending' ? 'Scheduled' : STATES[doc.state]}</span>
+            <span class={`state ${plan?.status === 'pending' ? 'scheduled' : doc.state}`}>{plan?.status === 'pending' ? t('collections.ItemEditor.scheduled') : STATES[doc.state]}</span>
             <small>
-              {doc.live ? `Published ${sinceText(doc.live.published_at)}` : item.fresh ? 'Not saved yet' : `Created ${sinceText(doc.created_at)}`}
-              {doc.live && doc.updated_at > doc.live.published_at && ` · edited ${sinceText(doc.updated_at)}`}
+              {doc.live ? t('collections.ItemEditor.published_2', { published_at: sinceText(doc.live.published_at) }) : item.fresh ? t('collections.ItemEditor.not_saved_yet') : t('collections.ItemEditor.created', { created_at: sinceText(doc.created_at) })}
+              {doc.live && doc.updated_at > doc.live.published_at && t('collections.ItemEditor.edited', { updated_at: sinceText(doc.updated_at) })}
             </small>
           </section>
           {beside.map(control)}
@@ -529,7 +530,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             }}
           />
           <details class="item-search-settings" open={panelOpen('search')} onToggle={(e) => keepOpen('search', e.currentTarget.open)}>
-            <summary>Search and social</summary>
+            <summary>{t('collections.ItemEditor.search_and_social')}</summary>
             <SearchPanel
               content={content} collection={collection} names={form.names} site={site} path={path} disabled={readOnly} problem={problem}
               set={(key, value) => set(SEO + key, value)}

@@ -16,7 +16,7 @@ import { COLUMNS, GRIP, Icon, LEFT, MORE, PLUS, SEARCH } from './Icon';
 import { rememberList } from './lastList';
 import { shortDay } from '../ui/time';
 import { collectionUrl, countText, designUrl, itemUrl, lower, momentText, plural, singular, STATES, type Collection, type Row } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { store, stored } from './remember';
 import { useRows, type RowSource } from './rows';
 import {
@@ -25,11 +25,12 @@ import {
 } from './table';
 import { Views } from './Views';
 import './list.css';
+import { t } from '../words';
 
 export function ItemList({ siteId, id }: { siteId: string; id: string }) {
   const { value: collection, error, reload } = useLoaded((signal) => getCollection(id, signal), [id]);
-  if (error) return <LoadError retry={reload}>Couldn’t open this collection. It may have been deleted.</LoadError>;
-  if (!collection) return <p role="status">Opening…</p>;
+  if (error) return <LoadError retry={reload}>{t('collections.ItemList.couldnt_open_this_collection_it')}</LoadError>;
+  if (!collection) return <p role="status">{t('collections.ItemList.opening')}</p>;
   return <List siteId={siteId} collection={collection} />;
 }
 
@@ -132,24 +133,24 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
     <section class="item-list">
       <header class="collection-head">
         <div>
-          <a class="item-back" href="?tab=Collections" onClick={follow}><Icon path={LEFT} /> Collections</a>
+          <a class="item-back" href="?tab=Collections" onClick={follow}><Icon path={LEFT} /> {t('collections.ItemList.collections')}</a>
           <h1>{collection.name}</h1>
         </div>
         <div class="collection-tools">
-          <Menu variant="ghost" aria-label={`More for ${collection.name}`} label={<Icon path={MORE} size={18} />}>
-            <a href={csvUrl(collection.id, query)} download>Export {isNarrowed(query) || query.state ? 'this list' : 'all'} as CSV</a>
-            <button type="button" onClick={() => show({ sort: manual ? '' : '$position' })}>{manual ? 'Leave the order by hand' : 'Show the order by hand'}</button>
+          <Menu variant="ghost" aria-label={t('collections.ItemList.more_for', { name: collection.name })} label={<Icon path={MORE} size={18} />}>
+            <a href={csvUrl(collection.id, query)} download>{t('collections.ItemList.export_as_csv', { value: isNarrowed(query) || query.state ? t('collections.ItemList.this_list') : t('collections.ItemList.all') })}</a>
+            <button type="button" onClick={() => show({ sort: manual ? '' : '$position' })}>{manual ? t('collections.ItemList.leave_the_order_by_hand') : t('collections.ItemList.show_the_order_by_hand')}</button>
             <hr />
             {can('manageSchema') && (collection.template_page_id
-              ? <a href={designUrl(collection.template_page_id)}>Edit the {one} page design</a>
-              : collection.route !== null && <button type="button" onClick={() => void design()}>Design the {one} page</button>)}
-            <a href={collectionUrl(collection.id, 'fields')} onClick={follow}>Fields</a>
-            <a href={collectionUrl(collection.id, 'settings')} onClick={follow}>Settings</a>
+              ? <a href={designUrl(collection.template_page_id)}>{t('collections.ItemList.edit_the_page_design', { one })}</a>
+              : collection.route !== null && <button type="button" onClick={() => void design()}>{t('collections.ItemList.design_the_page', { one })}</button>)}
+            <a href={collectionUrl(collection.id, 'fields')} onClick={follow}>{t('collections.ItemList.fields')}</a>
+            <a href={collectionUrl(collection.id, 'settings')} onClick={follow}>{t('collections.ItemList.settings')}</a>
           </Menu>
-          {can('edit') && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}><Icon path={PLUS} /> New {one}</Button>}
+          {can('edit') && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}><Icon path={PLUS} /> {t('collections.ItemList.new', { one })}</Button>}
         </div>
       </header>
-      <div class="view-tabs" role="group" aria-label="Status">
+      <div class="view-tabs" role="group" aria-label={t('collections.ItemList.status')}>
         {TABS.map(({ state, name }) => {
           const n = countOf(source.counts, state);
           return (
@@ -160,30 +161,30 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
         })}
       </div>
       <div class="list-tools">
-        <SearchInput input={searchBox} value={query.q} set={(q) => show({ q })} label={`Search ${lower(collection.name)}`} />
+        <SearchInput input={searchBox} value={query.q} set={(q) => show({ q })} label={t('collections.ItemList.search', { name: lower(collection.name) })} />
         <Filters collection={collection} query={query} set={(filter) => show({ filter })} names={source.names} people={people ?? []} siteId={siteId} />
         <ColumnMenu all={all} keys={columns.map((c) => c.key)} set={setColumns} reset={() => setColumns(usualColumns(collection))} />
         <Views collection={collection} views={views.value ?? []} reload={views.reload} active={params.get('view') ?? ''} query={query} columns={columns.map((c) => c.key)}
           open={open} close={() => show(NO_QUERY, { view: null, cols: null })} mark={(view) => show({}, { view })} />
       </div>
-      {manual && can('edit') && !isNarrowed(query) && !query.state && <p class="list-hint">Drag a row by the dots <Icon path={GRIP} /> at its end, or press Alt and an arrow key. Lists on your pages can use this order.</p>}
-      {source.error && <LoadError retry={reload}>Couldn’t load the list.</LoadError>}
-      {source.busy && <p role="status" class="list-wait">Loading {plural(collection)}…</p>}
+      {manual && can('edit') && !isNarrowed(query) && !query.state && <p class="list-hint">{t('collections.ItemList.drag_a_row_by_the', { icon: <Icon path={GRIP} /> })}</p>}
+      {source.error && <LoadError retry={reload}>{t('collections.ItemList.couldnt_load_the_list')}</LoadError>}
+      {source.busy && <p role="status" class="list-wait">{t('collections.ItemList.loading', { collection: plural(collection) })}</p>}
       {empty && !source.error && (
         <div class="list-empty">
           {never ? (
             <>
-              <h2>No {plural(collection)} yet</h2>
-              <p>{can('edit') ? `Write the first ${one}. It stays a draft until you publish it.` : 'Nobody has written one yet.'}</p>
-              {can('edit') && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}>Write the first {one}</Button>}
-              {can('manageSchema') && <a class="g-button g-button--ghost" href={collectionUrl(collection.id, 'fields')} onClick={follow}>Change the fields first</a>}
+              <h2>{t('collections.ItemList.no_yet', { collection: plural(collection) })}</h2>
+              <p>{can('edit') ? t('collections.ItemList.write_the_first_it_stays', { one }) : t('collections.ItemList.nobody_has_written_one_yet')}</p>
+              {can('edit') && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}>{t('collections.ItemList.write_the_first', { one })}</Button>}
+              {can('manageSchema') && <a class="g-button g-button--ghost" href={collectionUrl(collection.id, 'fields')} onClick={follow}>{t('collections.ItemList.change_the_fields_first')}</a>}
             </>
           ) : nothing ? (
-            <p>{query.state === 'trashed' ? 'The trash is empty.' : `Nothing here: no ${one} is ${query.state === 'changed' ? 'published with unpublished changes' : (STATES[query.state as Row['state']] ?? query.state).toLowerCase()}.`}</p>
+            <p>{query.state === 'trashed' ? t('collections.ItemList.the_trash_is_empty') : t('collections.ItemList.nothing_here_no_is', { one, value: query.state === 'changed' ? t('collections.ItemList.published_with_unpublished_changes') : (STATES[query.state as Row['state']] ?? query.state).toLowerCase() })}</p>
           ) : (
             <>
-              <p>No {one} matches.</p>
-              <Button onClick={() => show({ q: '', filter: [] })}>Clear the search and filters</Button>
+              <p>{t('collections.ItemList.no_matches', { one })}</p>
+              <Button onClick={() => show({ q: '', filter: [] })}>{t('collections.ItemList.clear_the_search_and_filters')}</Button>
             </>
           )}
         </div>
@@ -250,9 +251,9 @@ function ColumnMenu({ all, keys, set, reset }: { all: Column[]; keys: string[]; 
   const shown = keys.flatMap((key) => all.find((c) => c.key === key) ?? []);
   const rest = all.filter((c) => !keys.includes(c.key));
   return (
-    <Menu panel label={<><Icon path={COLUMNS} /> <span class="wide-only">Columns</span></>} aria-label="Columns">
+    <Menu panel label={<><Icon path={COLUMNS} /> <span class="wide-only">{t('collections.ItemList.columns')}</span></>} aria-label={t('collections.ItemList.columns')}>
       <fieldset class="column-choice" data-stay>
-        <legend>Columns beside the title</legend>
+        <legend>{t('collections.ItemList.columns_beside_the_title')}</legend>
         {[...shown, ...rest].map((column) => {
           const at = keys.indexOf(column.key);
           return (
@@ -263,14 +264,14 @@ function ColumnMenu({ all, keys, set, reset }: { all: Column[]; keys: string[]; 
               </label>
               {at >= 0 && (
                 <span>
-                  <Button variant="ghost" aria-label={`Move ${column.name} left`} disabled={!at} onClick={() => move(column.key, -1)}>‹</Button>
-                  <Button variant="ghost" aria-label={`Move ${column.name} right`} disabled={at === keys.length - 1} onClick={() => move(column.key, 1)}>›</Button>
+                  <Button variant="ghost" aria-label={t('collections.ItemList.move_left', { name: column.name })} disabled={!at} onClick={() => move(column.key, -1)}>‹</Button>
+                  <Button variant="ghost" aria-label={t('collections.ItemList.move_right', { name: column.name })} disabled={at === keys.length - 1} onClick={() => move(column.key, 1)}>›</Button>
                 </span>
               )}
             </div>
           );
         })}
-        <Button variant="ghost" onClick={reset}>Back to the usual columns</Button>
+        <Button variant="ghost" onClick={reset}>{t('collections.ItemList.back_to_the_usual_columns')}</Button>
       </fieldset>
     </Menu>
   );
@@ -471,14 +472,14 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
     <>
       <div class={`grid-box${narrow ? ' is-cards' : ''}${source.stale ? ' is-stale' : ''}`} aria-busy={source.stale} ref={box} style={{ '--columns': template, '--least': least + 'px', '--row': height + 'px' }}>
         <div
-          class="grid" role="grid" tabIndex={0} aria-label={`${collection.name}, ${total.toLocaleString()} rows`} aria-rowcount={total + 1}
+          class="grid" role="grid" tabIndex={0} aria-label={t('collections.ItemList.rows', { name: collection.name, total: total.toLocaleString() })} aria-rowcount={total + 1}
           aria-multiselectable={pick || undefined} aria-activedescendant={source.row(active) ? 'row-' + active : undefined}
           onKeyDown={keydown}
         >
           <div class="grid-head" role="row" aria-rowindex={1}>
             {pick && (
               <span role="columnheader" class="pick">
-                <input type="checkbox" tabIndex={-1} aria-label="Choose all" checked={count > 0 && count === total} ref={(el) => {
+                <input type="checkbox" tabIndex={-1} aria-label={t('collections.ItemList.choose_all')} checked={count > 0 && count === total} ref={(el) => {
                   if (el) el.indeterminate = count > 0 && count < total;
                 }}
                   onChange={() => select(count ? NONE : { all: true, ids: new Set() })} />
@@ -486,7 +487,7 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
             )}
             {head('$title', titleName(collection), true)}
             {columns.map((c) => head(c.key, c.name, c.sorts))}
-            {manual && <span role="columnheader"><span class="sr-only">Order</span></span>}
+            {manual && <span role="columnheader"><span class="sr-only">{t('collections.ItemList.order')}</span></span>}
           </div>
           <div ref={body} class="grid-body" role="rowgroup" style={{ height: total * height + 'px' }}>
             {Array.from({ length: Math.min(to, total) - from }, (_, i) => from + i).map((at) => {
@@ -512,7 +513,7 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
                     <Cells row={row} columns={columns} names={source.names} narrow={narrow} pick={pick} chosen={chosen} toggle={(wide) => toggle(at, wide)}
                       leave={() => keep(at)} />
                   ) : <span role="gridcell" class="waiting" />}
-                  {row && manual && <span role="gridcell" class="grip" title="Drag to move" {...grip(at)}><Icon path={GRIP} /></span>}
+                  {row && manual && <span role="gridcell" class="grip" title={t('collections.ItemList.drag_to_move')} {...grip(at)}><Icon path={GRIP} /></span>}
                 </div>
               );
             })}
@@ -520,21 +521,21 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
         </div>
       </div>
       <p class="grid-foot">
-        <span role="status">{source.stale ? 'Looking…' : countText(total, collection)}</span>
-        <span class="wide-only">↑ ↓ to move, Enter to open{pick && ', Space to choose'}, / to search</span>
+        <span role="status">{source.stale ? t('collections.ItemList.looking') : countText(total, collection)}</span>
+        <span class="wide-only">{t('collections.ItemList.to_move_enter_to_open', { pick: pick && t('collections.ItemList.space_to_choose') })}</span>
       </p>
     </>
   );
 }
 
-const titleName = (collection: Collection) => collection.fields.find((f) => f.key === collection.title_field)?.name ?? 'Item';
+const titleName = (collection: Collection) => collection.fields.find((f) => f.key === collection.title_field)?.name ?? t('collections.ItemList.item');
 
 function Cells({ row, columns, names, narrow, pick, chosen, toggle, leave }: {
   row: Row; columns: Column[]; names: RowSource['names']; narrow: boolean; pick: boolean; chosen: boolean; toggle: (wide: boolean) => void; leave: () => void;
 }) {
   const check = pick && (
     <span role="gridcell" class="pick">
-      <input type="checkbox" tabIndex={-1} aria-label={`Choose ${row.title}`} checked={chosen} onClick={(e) => toggle(e.shiftKey)} />
+      <input type="checkbox" tabIndex={-1} aria-label={t('collections.ItemList.choose', { title: row.title })} checked={chosen} onClick={(e) => toggle(e.shiftKey)} />
     </span>
   );
   const title = row.state === 'trashed'
@@ -551,7 +552,7 @@ function Cells({ row, columns, names, narrow, pick, chosen, toggle, leave }: {
         <span class="card">
           {title}
           <span role="gridcell"><Status row={row} /></span>
-          <span role="gridcell" class="card-more">{[row.scheduled_for && `Goes live ${shortDay(row.scheduled_for)}`, first && cellText(first, row, names), cellText({ key: '$updated_at' } as Column, row)].filter(Boolean).join(' · ')}</span>
+          <span role="gridcell" class="card-more">{[row.scheduled_for && t('collections.ItemList.goes_live', { scheduled_for: shortDay(row.scheduled_for) }), first && cellText(first, row, names), cellText({ key: '$updated_at' } as Column, row)].filter(Boolean).join(' · ')}</span>
         </span>
       </>
     );
@@ -569,7 +570,7 @@ function Status({ row }: { row: Row }) {
   const [state, more] = statusOf(row);
   return (
     <span class="row-status" title={[state, more].filter(Boolean).join(', ')}>
-      <span class={`state ${row.scheduled_for ? 'scheduled' : row.state}`}>{state === STATES.changed ? 'Changed' : state}</span>
+      <span class={`state ${row.scheduled_for ? 'scheduled' : row.state}`}>{state === STATES.changed ? t('collections.ItemList.changed') : state}</span>
       {more && <small>{row.scheduled_for ? shortDay(row.scheduled_for) : more}</small>}
     </span>
   );

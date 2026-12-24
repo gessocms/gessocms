@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { csrfFromCookie, isRecord } from './webauthn';
+import { t } from '../words';
 
 interface State { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
 interface Enrolment { secret: string; size: number; path: string }
@@ -15,10 +16,10 @@ async function request(path: string, body?: object): Promise<unknown> {
   });
   const data: unknown = await res.json().catch(() => null);
   if (res.ok) return data;
-  if (res.status === 429) throw new Error('Too many attempts. Wait a moment and try again.');
+  if (res.status === 429) throw new Error(t('auth.TwoFactor.too_many_attempts_wait_a'));
   const message = isRecord(data) && typeof data.message === 'string' ? data.message : '';
   if (res.status === 503 && message) throw new Error(message);
-  if (res.status !== 409 && res.status !== 422) throw new Error('Something went wrong. Reload and try again.');
+  if (res.status !== 409 && res.status !== 422) throw new Error(t('auth.TwoFactor.something_went_wrong_reload_and'));
   throw fieldProblem(refusedField(message), message);
 }
 
@@ -33,13 +34,13 @@ export function isState(v: unknown): v is State {
 
 export function enrolment(v: unknown): Enrolment {
   if (!isRecord(v) || typeof v.secret !== 'string' || !isRecord(v.qr)
-    || typeof v.qr.size !== 'number' || typeof v.qr.path !== 'string') throw new Error('Unexpected response from the server.');
+    || typeof v.qr.size !== 'number' || typeof v.qr.path !== 'string') throw new Error(t('auth.TwoFactor.unexpected_response_from_the_server'));
   return { secret: v.secret, size: v.qr.size, path: v.qr.path };
 }
 
 export function recoveryCodes(v: unknown): string[] {
   const codes = isRecord(v) && Array.isArray(v.recoveryCodes) ? v.recoveryCodes : [];
-  if (!codes.length || !codes.every((c) => typeof c === 'string')) throw new Error('Unexpected response from the server.');
+  if (!codes.length || !codes.every((c) => typeof c === 'string')) throw new Error(t('auth.TwoFactor.unexpected_response_from_the_server'));
   return codes;
 }
 
@@ -66,7 +67,7 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
 
   const load = async () => {
     const data = await request('');
-    if (!isState(data)) throw new Error('Unexpected response from the server.');
+    if (!isState(data)) throw new Error(t('auth.TwoFactor.unexpected_response_from_the_server'));
     setState(data);
   };
   const run = async (action: () => Promise<void>) => {
@@ -97,7 +98,7 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
         const data = await request('/' + change, { currentPassword: text('current'), code: text('code') });
         if (change === 'codes') setCodes(recoveryCodes(data));
         else {
-          setNotice('Two-step sign-in is off.');
+          setNotice(t('auth.TwoFactor.two_step_sign_in_is'));
           await load();
         }
         setChange(undefined);
@@ -115,22 +116,22 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
       {...errors.at('code')} />
     {errors.note('code')}
   </label>;
-  const passwordField = <label>Current password
+  const passwordField = <label>{t('auth.TwoFactor.current_password')}
     <input name="current" type="password" required autoComplete="current-password" {...errors.at('current')} />
     {errors.note('current')}
   </label>;
 
   if (codes) return <div class="credentials">
-    <Title>Save your recovery codes</Title>
-    <p>Each code signs you in once if you lose your phone. Keep them somewhere other than your phone. They won’t appear again.</p>
-    <ul class="recovery-codes" aria-label="Recovery codes">{codes.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
+    <Title>{t('auth.TwoFactor.save_your_recovery_codes')}</Title>
+    <p>{t('auth.TwoFactor.each_code_signs_you_in')}</p>
+    <ul class="recovery-codes" aria-label={t('auth.TwoFactor.recovery_codes')}>{codes.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
     <button type="button" onClick={async () => {
       try {
         await navigator.clipboard.writeText(codes.join('\n'));
         setCopied(true);
         setError('');
-      } catch { setError('Select and copy the codes manually.'); }
-    }}>{copied ? 'Copied' : 'Copy codes'}</button>
+      } catch { setError(t('auth.TwoFactor.select_and_copy_the_codes')); }
+    }}>{copied ? t('auth.TwoFactor.copied') : t('auth.TwoFactor.copy_codes')}</button>
     {error && <p role="alert">{error}</p>}
     {errors.rest()}
     <button type="button" class="secondary" disabled={busy} onClick={() => void run(async () => {
@@ -138,41 +139,41 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
       await load();
       setCodes(undefined);
       setCopied(false);
-    })}>I’ve saved my codes</button>
+    })}>{t('auth.TwoFactor.ive_saved_my_codes')}</button>
   </div>;
 
   return <form key={setup ? 'setup' : change} class="credentials" onSubmit={submit}>
-    <Title>{change === 'codes' ? 'New recovery codes' : change ? 'Turn off two-step sign-in' : 'Two-step sign-in'}</Title>
+    <Title>{change === 'codes' ? t('auth.TwoFactor.new_recovery_codes') : change ? t('auth.TwoFactor.turn_off_two_step_sign') : t('auth.TwoFactor.two_step_sign_in')}</Title>
     {setup ? <>
-      <p>Scan this with an authenticator app, then enter the six digits it shows.</p>
-      <svg class="qr" role="img" aria-label="QR code for your authenticator app" shape-rendering="crispEdges"
+      <p>{t('auth.TwoFactor.scan_this_with_an_authenticator')}</p>
+      <svg class="qr" role="img" aria-label={t('auth.TwoFactor.qr_code_for_your_authenticator')} shape-rendering="crispEdges"
         viewBox={`-4 -4 ${setup.size + 8} ${setup.size + 8}`}><path d={setup.path} /></svg>
-      <details><summary>Can’t scan it?</summary>
-        <p>Add an account by hand with this key: <code>{spaced(setup.secret)}</code></p>
+      <details><summary>{t('auth.TwoFactor.cant_scan_it')}</summary>
+        <p>{t('auth.TwoFactor.add_an_account_by_hand')} <code>{spaced(setup.secret)}</code></p>
       </details>
-      {codeField('Code from the app')}
+      {codeField(t('auth.TwoFactor.code_from_the_app'))}
     </> : change ? <>
-      <p>{change === 'codes' ? 'The codes you have now stop working.' : 'Your password alone will sign you in again.'}</p>
+      <p>{change === 'codes' ? t('auth.TwoFactor.the_codes_you_have_now') : t('auth.TwoFactor.your_password_alone_will_sign')}</p>
       {passwordField}
-      {codeField('Code from the app, or a recovery code')}
+      {codeField(t('auth.TwoFactor.code_from_the_app_or'))}
     </> : state?.enabled ? <>
-      <p>On. Signing in with your password also needs a code from your authenticator app.</p>
-      <p>{state.codesLeft === 1 ? '1 recovery code' : state.codesLeft + ' recovery codes'} left.</p>
+      <p>{t('auth.TwoFactor.on_signing_in_with_your')}</p>
+      <p>{state.codesLeft === 1 ? t('auth.TwoFactor.1_recovery_code') : state.codesLeft + t('auth.TwoFactor.recovery_codes_2')} {t('auth.TwoFactor.left')}</p>
     </> : state?.password ? <>
-      <p>{done ? 'This site asks your role for a second step. After your password, you enter a code from an app on your phone. You only set this up once. If you have a passkey for this site, you can sign out and use that instead.'
-        : 'Protect your account even if someone learns your password. You enter a code from an app on your phone after your password.'}</p>
+      <p>{done ? t('auth.TwoFactor.this_site_asks_your_role')
+        : t('auth.TwoFactor.protect_your_account_even_if')}</p>
       {passwordField}
-    </> : state && <p>You sign in with a passkey, which already needs your device and your fingerprint, face or PIN. There is nothing to add.</p>}
+    </> : state && <p>{t('auth.TwoFactor.you_sign_in_with_a')}</p>}
     {errors.rest()}
     {notice && <p role="status">{notice}</p>}
-    {!state && busy && <p role="status">Loading…</p>}
+    {!state && busy && <p role="status">{t('auth.TwoFactor.loading')}</p>}
     {state?.enabled && !change ? <>
-      <button type="button" onClick={() => { setNotice(''); setChange('codes'); }}>Get new recovery codes</button>
-      {!state.required && <button type="button" class="secondary" onClick={() => setChange('disable')}>Turn off</button>}
-      {state.required && <p>Your role requires it, so it can’t be turned off.</p>}
+      <button type="button" onClick={() => { setNotice(''); setChange('codes'); }}>{t('auth.TwoFactor.get_new_recovery_codes')}</button>
+      {!state.required && <button type="button" class="secondary" onClick={() => setChange('disable')}>{t('auth.TwoFactor.turn_off')}</button>}
+      {state.required && <p>{t('auth.TwoFactor.your_role_requires_it_so')}</p>}
     </> : state?.password && <button type="submit" disabled={busy}>
-      {busy ? 'Please wait…' : setup ? 'Turn on' : change === 'codes' ? 'Get new codes' : change ? 'Turn off' : 'Continue'}
+      {busy ? t('auth.TwoFactor.please_wait') : setup ? t('auth.TwoFactor.turn_on') : change === 'codes' ? t('auth.TwoFactor.get_new_codes') : change ? t('auth.TwoFactor.turn_off') : t('auth.TwoFactor.continue')}
     </button>}
-    {cancel && <button type="button" class="secondary" disabled={busy} onClick={cancel}>{setup || change ? 'Cancel' : 'Back to account'}</button>}
+    {cancel && <button type="button" class="secondary" disabled={busy} onClick={cancel}>{setup || change ? t('auth.TwoFactor.cancel') : t('auth.TwoFactor.back_to_account')}</button>}
   </form>;
 }

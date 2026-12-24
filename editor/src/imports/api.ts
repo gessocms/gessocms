@@ -2,6 +2,7 @@ import type { Checks } from '../collections/checks';
 import { request, RequestError } from '../api/request';
 import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';
+import { t } from '../words';
 
 export type State = 'reading' | 'review' | 'running' | 'cancelled' | 'failed' | 'done' | 'undoing' | 'undone';
 export type Step =
@@ -235,7 +236,7 @@ export async function undoJob(id: string, headers?: Record<string, string>): Pro
   if (isRecord(answer) && answer.error === 'undo_blocked') {
     throw new UndoBlocked(text('message'), Number(answer.total), answer.blockers as Blocker[]);
   }
-  throw new RequestError(text('message') || 'This did not work. Please try again.', res.status, text('error'));
+  throw new RequestError(text('message') || t('imports.api.this_did_not_work_please'), res.status, text('error'));
 }
 export const deleteJob = (id: string) => request<void>(of(id), { method: 'DELETE' });
 

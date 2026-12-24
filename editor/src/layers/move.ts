@@ -1,5 +1,6 @@
-import { isContainerKind, isNodeKind } from '../canvas/kinds';
+import { isContainerKind, isNodeKind, kindLabel } from '../canvas/kinds';
 import type { Node, NodeId, Op } from '../state';
+import { t } from '../words';
 
 export type DropWhere = 'before' | 'after' | 'inside';
 
@@ -49,10 +50,10 @@ export function siblingMoveOp(root: Node, id: NodeId, dir: 'up' | 'down'): Op | 
 }
 
 export function dropAnnounce(where: DropWhere, kind: string): string {
-  const label = kind === 'collection-list' ? 'collection list' : kind || 'block';
-  if (where === 'inside') return 'Drop inside ' + label;
-  if (where === 'before') return 'Drop before ' + label;
-  return 'Drop after ' + label;
+  const label = kind ? kindLabel(kind) : 'block';
+  if (where === 'inside') return t('layers.move.drop_inside') + label;
+  if (where === 'before') return t('layers.move.drop_before') + label;
+  return t('layers.move.drop_after') + label;
 }
 
 export function dropWhere(kind: string, yInRow: number, height: number): DropWhere {
@@ -147,7 +148,7 @@ export function createLayerDrag(opts: {
         dragging = true;
         dragEl?.classList.add('is-dragging');
         dragEl?.setAttribute('aria-grabbed', 'true');
-        opts.say('Dragging. Drop on a layer to reorder.');
+        opts.say(t('layers.move.dragging_drop_on_a_layer'));
       }
       const hit = document.elementFromPoint(e.clientX, e.clientY);
       const row = hit instanceof Element ? hit.closest('[data-layer-id]') : null;
@@ -175,7 +176,7 @@ export function createLayerDrag(opts: {
       const op = moveOp(root, id, targetId, where);
       if (op) {
         opts.apply(op);
-        opts.say('Moved');
+        opts.say(t('layers.move.moved'));
       }
     },
     cancel: end,

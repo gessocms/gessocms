@@ -54,7 +54,7 @@ export function addInEditMode(browser: Browser, bin: string): Promise<Record<str
       site_id: await siteId(editor),
     });
     await openPage(editor, base, id);
-    for (const kind of ['Collection list', 'Heading', 'Paragraph']) await addBlock(editor, kind);
+    for (const kind of ['List of posts', 'Heading', 'Text']) await addBlock(editor, kind);
     steps.order = await editor.evaluate(async () => {
       type Block = { kind: string; children: Block[] };
       const gesso = (globalThis as unknown as Editor).__gesso;
@@ -79,7 +79,7 @@ export function addSlowImage(browser: Browser, bin: string): Promise<{ seen: boo
       await new Promise((done) => setTimeout(done, 500));
       await route.continue();
     });
-    await addBlock(editor, 'Image');
+    await addBlock(editor, 'Picture');
     await button(editor.getByRole('dialog', { name: 'Choose an image' }), 'photo.png').click();
     const drawn = canvas.locator('#page img[src^="/media/"]').last();
     await drawn.waitFor({ state: 'attached' });
@@ -254,6 +254,7 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
 
     answers.push(true);
     await editor.goto(`${base}/editor/?tab=Components`);
+    await button(editor, 'New shared part').click();
     await editor.getByRole('combobox', { name: 'Page', exact: true }).selectOption({ label: 'Home' });
     const section = editor.getByRole('combobox', { name: 'Section', exact: true });
     await section.locator('option').nth(1).waitFor({ state: 'attached' });
@@ -262,10 +263,9 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     const preview = editor.frameLocator('.part-preview iframe');
     await preview.getByRole('heading').first().waitFor();
     steps.around = await preview.locator('.site-header, .site-footer').count();
-    await editor.getByLabel('Component name').first().fill('Opening');
-    await button(editor, 'Add component').click();
-    await button(editor, 'Save changes').click();
-    await editor.getByText('All changes saved').waitFor();
+    await editor.getByLabel('Name', { exact: true }).fill('Opening');
+    await button(editor, 'Create and edit').click();
+    await editor.waitForURL(/\?page=/);
 
     const site = await siteId(editor);
     const page = await call<Saved>(editor, 'POST', '/api/editor/pages', { title: 'Old', slug: 'old', site_id: site });

@@ -1,6 +1,7 @@
 import { Schema, type Attrs, type DOMOutputSpec, type MarkSpec, type Node, type NodeSpec } from 'prosemirror-model';
 import { tableNodes } from 'prosemirror-tables';
 import { count, embedUrl, fileKind, languageOf, linkOf, mediaId, relOf, SIZES } from './allow';
+import { t } from '../words';
 
 /**
  * The document the editor works on. `toDOM` writes the stored form of every
@@ -164,7 +165,7 @@ const nodes: Record<string, NodeSpec> = {
     toDOM: ({ attrs }) => {
       const { kind, src, name, width, height, size, upload } = attrs;
       const shown: DOMOutputSpec = kind === 'file'
-        ? ['a', { href: src || null, 'data-upload': upload }, name || 'File']
+        ? ['a', { href: src || null, 'data-upload': upload }, name || t('richtext.schema.file')]
         : [kind, { src: src || null, 'data-upload': upload, 'aria-label': name || null, width, height }];
       return ['figure', { 'data-size': size }, shown, ['figcaption', 0]];
     },

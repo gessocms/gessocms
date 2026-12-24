@@ -3,6 +3,7 @@ import { request } from '../api/request';
 import { Button, Table } from '../ui/controls';
 import { withApproval } from './approvals';
 import { exportNote } from './exportNote';
+import { t } from '../words';
 
 type Report = {
   owner: boolean;
@@ -32,7 +33,7 @@ function DailyViews({ today, days, entries }: { today: number; days: number; ent
   return (
     <>
       <figure class="traffic-chart">
-        <figcaption>Daily views · UTC</figcaption>
+        <figcaption>{t('pages.Traffic.daily_views_utc')}</figcaption>
         <div class="traffic-chart-plot" aria-hidden="true">
           <div class="traffic-chart-axis">
             <span>{max.toLocaleString()}</span>
@@ -40,7 +41,7 @@ function DailyViews({ today, days, entries }: { today: number; days: number; ent
           </div>
           <div class="traffic-chart-bars">
             {rows.map(({ date, count }) => (
-              <span key={date} title={`${date} · ${count.toLocaleString()} views`}>
+              <span key={date} title={t('pages.Traffic.views', { date, count: count.toLocaleString() })}>
                 <i style={{ height: `${(count / max) * 100}%` }} />
               </span>
             ))}
@@ -52,12 +53,12 @@ function DailyViews({ today, days, entries }: { today: number; days: number; ent
         </div>
       </figure>
       <details>
-        <summary>View daily counts</summary>
-        <Table caption="Daily page views in UTC">
+        <summary>{t('pages.Traffic.view_daily_counts')}</summary>
+        <Table caption={t('pages.Traffic.daily_page_views_in_utc')}>
           <thead>
             <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Views</th>
+              <th scope="col">{t('pages.Traffic.date')}</th>
+              <th scope="col">{t('pages.Traffic.views_2')}</th>
             </tr>
           </thead>
           <tbody>
@@ -103,7 +104,7 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
   async function toggle(enabled: boolean) {
     if (
       !enabled &&
-      !confirm('Stop collecting measurements and permanently delete this site’s page views and Web Vitals?')
+      !confirm(t('pages.Traffic.stop_collecting_measurements_and_permane'))
     )
       return;
     wait(true);
@@ -125,10 +126,10 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
   if (error)
     return (
       <p role="alert">
-        Unable to update traffic data. <Button onClick={() => refresh((v) => v + 1)}>Retry</Button>
+        {t('pages.Traffic.unable_to_update_traffic_data')} <Button onClick={() => refresh((v) => v + 1)}>{t('pages.Traffic.retry')}</Button>
       </p>
     );
-  if (!data) return <p>Loading traffic…</p>;
+  if (!data) return <p>{t('pages.Traffic.loading_traffic')}</p>;
   const selected = data.pages.find(([id]) => id === page);
   const all = data.pages.reduce((sum, row) => sum + row[3], 0);
   const total = data.days.reduce((sum, [, count]) => sum + count, 0);
@@ -136,8 +137,8 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
     <>
       <article>
         <div class="traffic-head">
-          <h3>Page views{page && ' · ' + (selected?.[1] || 'Selected page')}</h3>
-          {page && <Button onClick={() => filter('')}>All pages</Button>}
+          <h3>{t('pages.Traffic.page_views')}{page && ' · ' + (selected?.[1] || t('pages.Traffic.selected_page'))}</h3>
+          {page && <Button onClick={() => filter('')}>{t('pages.Traffic.all_pages')}</Button>}
         </div>
         {data.enabled ? (
           <>
@@ -145,30 +146,28 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
             {total ? (
               <DailyViews today={data.today} days={Number(days)} entries={data.days} />
             ) : (
-              <p>No views received for this period.</p>
+              <p>{t('pages.Traffic.no_views_received_for_this')}</p>
             )}
           </>
         ) : (
-          <p>Collection is off. A site owner can enable anonymous page views and Core Web Vitals.</p>
+          <p>{t('pages.Traffic.collection_is_off_a_site')}</p>
         )}
         {data.owner && (
           <details open={!data.enabled}>
-            <summary>Measurement settings</summary>
+            <summary>{t('pages.Traffic.measurement_settings')}</summary>
             <p>
-              Gesso adds a small script to the pages it serves. Each page load gets a new random ID. Gesso stores no
-              cookies and no full addresses, and respects Do Not Track.
+              {t('pages.Traffic.gesso_adds_a_small_script')}
             </p>
             {data.enabled && (
               <>
                 <p>
-                  ZIP exports and deploys to static hosts leave the script out, because nothing there can receive the
-                  numbers. For your own pages on this address, add:
+                  {t('pages.Traffic.zip_exports_and_deploys_to')}
                 </p>
                 <pre>{`<script type="module" src="/editor/assets/metrics.js" data-site="${siteId}" data-pages></script>`}</pre>
               </>
             )}
             <Button disabled={busy} onClick={() => toggle(!data.enabled)}>
-              {data.enabled ? 'Disable and delete data' : 'Enable measurements'}
+              {data.enabled ? t('pages.Traffic.disable_and_delete_data') : t('pages.Traffic.enable_measurements')}
             </Button>
           </details>
         )}
@@ -176,14 +175,14 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
       </article>
       {data.enabled && !page && all > 0 && (
         <article>
-          <h3>Views by page</h3>
-          <p>Select a page to filter the chart and Core Web Vitals.</p>
-          <Table caption="Page traffic">
+          <h3>{t('pages.Traffic.views_by_page')}</h3>
+          <p>{t('pages.Traffic.select_a_page_to_filter')}</p>
+          <Table caption={t('pages.Traffic.page_traffic')}>
             <thead>
               <tr>
-                <th scope="col">Page</th>
-                <th scope="col">Views</th>
-                <th scope="col">Share</th>
+                <th scope="col">{t('pages.Traffic.page')}</th>
+                <th scope="col">{t('pages.Traffic.views_2')}</th>
+                <th scope="col">{t('pages.Traffic.share')}</th>
               </tr>
             </thead>
             <tbody>
@@ -195,7 +194,7 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
                         {title} · /{slug}
                       </Button>
                     ) : (
-                      'Unassigned'
+                      t('pages.Traffic.unassigned')
                     )}
                   </th>
                   <td>{count.toLocaleString()}</td>
@@ -206,15 +205,15 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
           </Table>
           {data.pages.some((row) => !row[0]) && (
             <p>
-              Unassigned views come from pages that are not published in Gesso, or from tags added by hand.
+              {t('pages.Traffic.unassigned_views_come_from_pages')}
             </p>
           )}
         </article>
       )}
       {data.enabled && (
         <article>
-          <h3>Core Web Vitals</h3>
-          <p>75th percentile across reported page loads. INP requires an interaction.</p>
+          <h3>{t('pages.Traffic.core_web_vitals')}</h3>
+          <p>{t('pages.Traffic.75th_percentile_across_reported_page')}</p>
           <div class="report-stats">
             {vitalNames.map((key) => {
               const { p75, n } = data.vitals[key];
@@ -229,13 +228,13 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
                         ? p75.toFixed(3)
                         : key === 'lcp'
                           ? (p75 / 1000).toFixed(2) + ' s'
-                          : Math.round(p75) + ' ms'}
+                          : Math.round(p75) + t('pages.Traffic.ms')}
                   </strong>
                   <div class={`traffic-rating traffic-rating--${rating}`}>
-                    {{ empty: 'No data', good: 'Good', needs: 'Needs improvement', poor: 'Poor' }[rating]}
+                    {{ empty: t('pages.Traffic.no_data'), good: t('pages.Traffic.good'), needs: t('pages.Traffic.needs_improvement'), poor: t('pages.Traffic.poor') }[rating]}
                   </div>
                   <small>
-                    {n.toLocaleString()} {n === 1 ? 'sample' : 'samples'}
+                    {n.toLocaleString()} {n === 1 ? t('pages.Traffic.sample') : t('pages.Traffic.samples')}
                   </small>
                 </div>
               );

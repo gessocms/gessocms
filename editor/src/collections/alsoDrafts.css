@@ -10,5 +10,5 @@ fieldset.named-drafts.named-drafts:first-child { margin-top: 0; }
 .named-drafts.named-drafts input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--ink); }
 .named-drafts.named-drafts ul { display: grid; gap: 2px; margin: 0 0 8px; padding: 0 0 0 26px; list-style: none; }
 .named-drafts.named-drafts li { display: block; padding: 0; border: 0; color: var(--muted); font-size: var(--text-caption); line-height: 1.5; overflow-wrap: anywhere; }
-.named-drafts.named-drafts li.warn { color: #80500e; }
-.named-drafts.named-drafts li.stop { color: #a43024; }
+.named-drafts.named-drafts li.warn { color: var(--warn); }
+.named-drafts.named-drafts li.stop { color: var(--bad); }

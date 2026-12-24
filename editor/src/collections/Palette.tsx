@@ -9,6 +9,7 @@ import { commands, matching, type Command } from './commands';
 import { Icon, SEARCH } from './Icon';
 import { itemUrl, sinceText, STATES } from './model';
 import './palette.css';
+import { t } from '../words';
 
 const PAUSE_MS = 140;
 interface Found {
@@ -29,14 +30,16 @@ async function search(site: string, q: string, signal: AbortSignal): Promise<Com
   ]);
   return [
     ...items.map((item): Command => ({
-      id: 'item:' + item.id, kind: 'Items', name: item.title,
-      note: q ? STATES[item.state] : `Edited ${sinceText(item.updatedAt)}`, words: item.collectionId, url: itemUrl(item.id),
+      id: 'item:' + item.id, kind: 'items', name: item.title,
+      note: q ? STATES[item.state] : t('collections.Palette.edited', { updatedAt: sinceText(item.updatedAt) }), words: item.collectionId, url: itemUrl(item.id),
     })),
-    ...pages.map((page): Command => ({ id: 'page:' + page.id, kind: 'Pages', name: page.name, note: '/' + page.slug, page: page.id })),
+    ...pages.map((page): Command => ({ id: 'page:' + page.id, kind: 'pages', name: page.name, note: '/' + page.slug, page: page.id })),
   ];
 }
 
 /** Everything at the tips of the fingers: make something, find something, go somewhere. */
+const KINDS: Record<Command['kind'], string> = { do: t('collections.Palette.make_something_new'), items: t('collections.Palette.items'), pages: t('collections.Palette.pages'), collections: t('collections.Palette.collections'), screens: t('collections.Palette.screens') };
+
 export function Palette({ siteId, close, newPage }: { siteId: string; close: () => void; newPage: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -70,7 +73,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
   const first = matching(own, q);
   const names = new Map(collections?.map((c) => [c.id, c.name]));
   // The best commands stand above what was found, so Enter never waits for the server.
-  const list = [...first.filter((c) => c.kind === 'Do'), ...(found?.list ?? []), ...first.filter((c) => c.kind !== 'Do')];
+  const list = [...first.filter((c) => c.kind === 'do'), ...(found?.list ?? []), ...first.filter((c) => c.kind !== 'do')];
   const at = Math.min(active, list.length - 1);
   const waiting = !found || found.q !== q;
   useEffect(() => {
@@ -95,7 +98,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
     if (go(url)) scrollTo(0, 0);
   }
   return (
-    <dialog class="palette" ref={dialog} aria-label="Search and commands"
+    <dialog class="palette" ref={dialog} aria-label={t('collections.Palette.search_and_commands')}
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -107,9 +110,9 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
       <label class="palette-search">
         <Icon path={SEARCH} size={18} />
         <input
-          type="text" role="combobox" aria-label="Search content, pages and commands" aria-expanded aria-controls={id + '-list'} aria-autocomplete="list"
+          type="text" role="combobox" aria-label={t('collections.Palette.search_content_pages_and_commands')} aria-expanded aria-controls={id + '-list'} aria-autocomplete="list"
           aria-activedescendant={list.length ? `${id}-${at}` : undefined} autocomplete="off" spellcheck={false} autofocus
-          placeholder="Search, or type what you want to do" value={text}
+          placeholder={t('collections.Palette.search_or_type_what_you')} value={text}
           onInput={(event) => {
             type(event.currentTarget.value);
             move(0);
@@ -121,28 +124,28 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
             } else if (event.key === 'Enter' && !event.isComposing && list[at]) {
               event.preventDefault();
               // An answer to an earlier text must not be taken for this one.
-              if (waiting && ['Items', 'Pages'].includes(list[at].kind)) return;
+              if (waiting && ['items', 'pages'].includes(list[at].kind)) return;
               run(list[at], event.metaKey || event.ctrlKey);
             }
           }}
         />
-        <button type="button" onClick={close}>Close</button>
+        <button type="button" onClick={close}>{t('collections.Palette.close')}</button>
       </label>
-      <ul id={id + '-list'} role="listbox" aria-label="Results">
+      <ul id={id + '-list'} role="listbox" aria-label={t('collections.Palette.results')}>
         {list.map((command, i) => (
           <li
             key={command.id} id={`${id}-${i}`} role="option" aria-selected={i === at} class={list[i - 1]?.kind === command.kind ? undefined : 'is-first'}
-            data-kind={command.kind === 'Items' && !found?.q ? 'Last edited' : command.kind === 'Do' ? 'Make something new' : command.kind}
+            data-kind={command.kind === 'items' && !found?.q ? t('collections.Palette.last_edited') : KINDS[command.kind]}
             onPointerMove={() => i !== at && move(i)}
             onClick={(event) => run(command, event.metaKey || event.ctrlKey)}
           >
             <span>{command.name}</span>
-            <small>{[command.kind === 'Items' && names.get(command.words!), command.note].filter(Boolean).join(' · ')}</small>
+            <small>{[command.kind === 'items' && names.get(command.words!), command.note].filter(Boolean).join(' · ')}</small>
           </li>
         ))}
       </ul>
       <p role="status">
-        {found?.error && !waiting ? `Couldn’t search your content. ${found.error}` : !list.length ? (waiting ? 'Searching…' : `Nothing found for “${q}”`) : <span class="sr-only">{list.length === 1 ? '1 result' : `${list.length} results`}</span>}
+        {found?.error && !waiting ? t('collections.Palette.couldnt_search_your_content', { error: found.error }) : !list.length ? (waiting ? t('collections.Palette.searching') : t('collections.Palette.nothing_found_for', { q })) : <span class="sr-only">{list.length === 1 ? t('collections.Palette.1_result') : t('collections.Palette.results_2', { count: list.length })}</span>}
       </p>
     </dialog>
   );

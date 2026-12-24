@@ -211,6 +211,12 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409). Needs `manageAppearance`. `removed`: head tags left out, each `{ "tag", "reason" }` |
 | `GET` | `/sites/{id}/appearance/overrides` | — | `{ "pages": [{ "id", "title", "slug", "font", "colors" }], "home"? }`: pages with a font or colors of their own that hide the theme. `home` is a theme with the look of the home page. |
 | `POST` | `/sites/{id}/appearance/overrides` | `{ "pages": [id] }` (max 500) | Takes the font and colors off these drafts, after saving a named version of each. As `GET`, plus `changed`. Needs `manageAppearance`. 400 when the site has no theme. |
+| `GET` | `/sites/{id}/design` | — | Names for the look of the site: `{ "revision", "colors", "type", "space", "radius", "text", "buttons", "own", "warnings" }`. A color or a measure is `{ "id", "name", "value", "css", "builtIn", "changed" }`, a text or button style has `style` instead of `value`. |
+| `PUT` | `/sites/{id}/design` | `{ "revision", "own" }` | As `GET`. `own` holds only what the site adds or changes, by group. Needs `manageAppearance`. 409 `in_use` when a name that something uses is left out. `warnings` names colors that are hard to read together. |
+| `GET` | `/sites/{id}/parts` | `blocks`: ids, separated by commas | `{ "parts": [{ "id", "name", "revision", "updatedAt", "publishedAt", "hasUnpublishedEdits", "blocks"? }] }`: [shared parts](#shared-parts) |
+| `POST` | `/sites/{id}/parts` | `{ "name", "node"? }` | **201** and the part as an editor page. Its blocks get new ids. |
+| `GET` | `/sites/{id}/parts/{part}/uses` | — | `{ "places": [{ "kind", "id", "title", "name", "draft", "live", "trashed" }] }` |
+| `GET` | `/sections` | — | Ready-made sections by id: `{ "name", "about", "search", "texts", "tree" }` |
 | `POST` | `/sites/{id}/appearance/webfont` | — | fetches the saved web font again; the saved document. Needs `manageAppearance`. |
 | `GET` | `/sites/{id}/analytics/providers` | — | `{ "tags": [{ "provider", "id" }], "providers": [{ "id", "label" }] }` |
 | `PUT` | `/sites/{id}/analytics/providers` | `{ "tags": [{ "provider", "id" }] }` (max 8) | As `GET`, plus `staticExport`. Needs `manageSettings`, and a bypass reason while the site requires approval. 422 names the row as `tags.N` |
@@ -426,10 +432,34 @@ A `patch` is a list of ops, applied together or not at all:
 | `move` | `id`, `parent`, `index` |
 | `set` / `unset` | `id`, `prop`, `value` (`set` only): text, level, address and so on |
 | `set_style` / `unset_style` | `id`, `prop`, `value` (`set_style` only): a CSS property. `tablet:` in front applies it at 768 px and narrower, `mobile:` at 480 px and narrower, for example `mobile:font-size` |
+| `insert_section` | `parent`, `index`, `section`, `texts`?, `ids`?: a ready-made section with your words in it. `texts` maps the names from `/sections` to words. The answer holds the `insert` it became |
 | `set_content` | `id`, `content` |
 | `set_binding` | `id`, `binding`: `{ "collection", "field"?, "props"?, "list"? }`, or `null` to disconnect |
 
 A node in `insert` may carry its `binding`. A refused patch answers **422** with `"field": "patch"` or `"binding"` and the reason in `message`.
+
+#### Shared parts
+
+A shared part is edited, saved, reviewed and published through the routes for pages, with the id of the part. Its `kind` is `part`. A page shows it with a block:
+
+```json
+{
+  "id": "01J…",
+  "kind": "part",
+  "props": { "part": "01H…", "own": { "01K…": { "text": "Come by", "href": "/visit" } } },
+  "children": []
+}
+```
+
+`own` is what this page says itself, by the id a block has in the part: `text`, `href`, `src` and `alt`. The published page holds the blocks of the part and no trace of it. Publishing a page does not publish its parts.
+
+`around` in the appearance document lists the parts at the top and at the bottom of every page: `{ "header": [id], "footer": [id] }`.
+
+#### Names in styles
+
+A style value can use a name of the site design, such as `var(--site-c-sun)`, `var(--site-text-lead)`, `var(--site-space-l)` or `var(--site-radius-m)`. A name the site does not have is refused. `hover:` and `focus:` in front of a property apply it while a link or a button is pointed at or has the focus. They come after the screen size: `mobile:hover:color`.
+
+The property `look` gives a heading, text or link a text style and a button a button style: `{ "op": "set", "id": "01J…", "prop": "look", "value": "title" }`.
 
 #### Connecting a node to a collection
 

@@ -1,5 +1,6 @@
 import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';
+import { t } from '../words';
 
 export interface Backup {
   id: string;
@@ -71,16 +72,16 @@ export function formatBytes(bytes: number): string {
 async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
   if (isRecord(body) && typeof body.message === 'string' && body.message) return new Error(body.message);
-  if (res.status === 401) return new Error('Sign in again to continue.');
-  if (res.status === 403) return new Error('Only owners can manage backups.');
-  return new Error('Couldn’t complete that request. Try again.');
+  if (res.status === 401) return new Error(t('pages.backupsApi.sign_in_again_to_continue'));
+  if (res.status === 403) return new Error(t('pages.backupsApi.only_owners_can_manage_backups'));
+  return new Error(t('pages.backupsApi.couldnt_complete_that_request_try'));
 }
 
 export async function listBackups(cookie = document.cookie, get: typeof fetch = fetch): Promise<BackupList> {
   const res = await get('/api/editor/backups', { headers: { 'x-csrf-token': csrfFromCookie(cookie) } });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
-  if (!isBackupList(data)) throw new Error('Unexpected response from the server.');
+  if (!isBackupList(data)) throw new Error(t('pages.backupsApi.unexpected_response_from_the_server'));
   return data;
 }
 
@@ -92,14 +93,14 @@ export async function createBackup(cookie = document.cookie, post: typeof fetch 
   });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
-  if (!isBackup(data)) throw new Error('Unexpected response from the server.');
+  if (!isBackup(data)) throw new Error(t('pages.backupsApi.unexpected_response_from_the_server'));
   return data;
 }
 
 export const MAX_STORED_BACKUPS = 20;
 
 export function backupDownloadHref(id: string): string {
-  if (!/^gesso-\d+$/.test(id)) throw new Error('Unexpected response from the server.');
+  if (!/^gesso-\d+$/.test(id)) throw new Error(t('pages.backupsApi.unexpected_response_from_the_server'));
   return '/api/editor/backups/' + encodeURIComponent(id);
 }
 
@@ -137,7 +138,7 @@ export async function verifyBackup(
   });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
-  if (!isVerifyReport(data)) throw new Error('Unexpected response from the server.');
+  if (!isVerifyReport(data)) throw new Error(t('pages.backupsApi.unexpected_response_from_the_server'));
   return data;
 }
 

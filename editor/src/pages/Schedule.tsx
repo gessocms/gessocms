@@ -8,6 +8,7 @@ import { useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 import type { Kind } from './Approval';
 import { isAhead, keepTime, localInput, tomorrow, type Plan } from './plans';
+import { t } from '../words';
 
 export function Schedule({
   id,
@@ -57,7 +58,7 @@ export function Schedule({
         if (!c.signal.aborted) set(p);
       })
       .catch(() => {
-        if (!c.signal.aborted) fail('Could not load schedule.');
+        if (!c.signal.aborted) fail(t('pages.Schedule.could_not_load_schedule'));
       });
     return () => c.abort();
   }, [url, retry]);
@@ -66,7 +67,7 @@ export function Schedule({
   async function save(cancel: boolean, both = false) {
     const at = new Date(date);
     if (!cancel && (!(at.getTime() > Date.now()) || at.getHours() !== Number(date.slice(11, 13)))) {
-      return errors.fail(fieldProblem('publish_at', 'Choose a valid future time.'));
+      return errors.fail(fieldProblem('publish_at', t('pages.Schedule.choose_a_valid_future_time')));
     }
     wait(true);
     errors.clear();
@@ -78,7 +79,7 @@ export function Schedule({
       });
       const result: unknown = r.status === 204 ? null : await r.json().catch(() => null);
       if (!r.ok) {
-        throw isRecord(result) && typeof result.message === 'string' ? result : Error('Could not update schedule.');
+        throw isRecord(result) && typeof result.message === 'string' ? result : Error(t('pages.Schedule.could_not_update_schedule'));
       }
       const next = cancel ? null : (result as Plan);
       set(next);
@@ -114,29 +115,28 @@ export function Schedule({
       disabled={busy || !date || direct?.refused || (pending && date === planned && all === 1)}
       onClick={() => save(false)}
     >
-      {(pending ? 'Reschedule' : 'Schedule') + (all > 1 ? ` all ${all}` : '')}
+      {(pending ? t('pages.Schedule.reschedule') : t('pages.Schedule.schedule')) + (all > 1 ? t('pages.Schedule.all', { all }) : '')}
     </Button>
   );
   const off = pending && (others.length ? (
     <>
-      <Button disabled={busy} onClick={() => save(true)}>Cancel only this one</Button>
-      <Button disabled={busy} onClick={() => save(true, true)}>Cancel all {others.length + 1}</Button>
+      <Button disabled={busy} onClick={() => save(true)}>{t('pages.Schedule.cancel_only_this_one')}</Button>
+      <Button disabled={busy} onClick={() => save(true, true)}>{t('pages.Schedule.cancel_all', { value: others.length + 1 })}</Button>
     </>
   ) : (
     <Button disabled={busy} onClick={() => save(true)}>
-      Cancel schedule
+      {t('pages.Schedule.cancel_schedule')}
     </Button>
   ));
   const about = (
     <p>
-      The draft goes live as it is then. An edit that somebody has to approve stops the schedule. Keep Gesso running
-      to publish on time.
+      {t('pages.Schedule.the_draft_goes_live_as')}
     </p>
   );
   const form = (
     <>
       <label>
-        Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+        {t('pages.Schedule.local_time', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })}
         <Input
           type="datetime-local"
           value={date}
@@ -149,8 +149,7 @@ export function Schedule({
       </label>
       {others.length > 0 && (
         <p>
-          Planned for the same time: {others.slice(0, 5).map((other) => `“${other.title || 'Untitled'}”`).join(', ')}
-          {others.length > 5 && ` and ${others.length - 5} more`}.
+          {t('pages.Schedule.planned_for_the_same_time', { others: others.slice(0, 5).map((other) => `“${other.title || t('pages.Schedule.untitled')}”`).join(', '), value: others.length > 5 && t('pages.Schedule.and_more', { value: others.length - 5 }) })}
         </p>
       )}
     </>
@@ -160,19 +159,19 @@ export function Schedule({
       {plan && (
         <p role="status">
           {pending
-            ? 'Scheduled for '
+            ? t('pages.Schedule.scheduled_for')
             : plan.status === 'stale'
-              ? 'Schedule stopped · '
+              ? t('pages.Schedule.schedule_stopped')
               : plan.status === 'failed'
-                ? 'Publishing failed · '
-                : 'Published · Scheduled for '}
+                ? t('pages.Schedule.publishing_failed')
+                : t('pages.Schedule.published_scheduled_for')}
           {readable(new Date(plan.publish_at))}
-          {plan.reason ? ' · ' + plan.reason : plan.status === 'stale' && ' · the draft changed'}
+          {plan.reason ? ' · ' + plan.reason : plan.status === 'stale' && t('pages.Schedule.the_draft_changed')}
         </p>
       )}
       {stopped && (
         <Button disabled={busy} onClick={() => void keep(stopped)}>
-          Keep the time
+          {t('pages.Schedule.keep_the_time')}
         </Button>
       )}
       {plan !== undefined && direct && (
@@ -181,7 +180,7 @@ export function Schedule({
           {direct.more}
           {about}
           <div class="confirm-actions">
-            <Button disabled={busy} onClick={direct.close}>Close</Button>
+            <Button disabled={busy} onClick={direct.close}>{t('pages.Schedule.close')}</Button>
             {off}
             {go}
           </div>
@@ -195,7 +194,7 @@ export function Schedule({
             if (open) parentElement!.scrollIntoView({ block: 'nearest' });
           }}
         >
-          <summary>{pending ? 'Manage schedule' : stopped ? 'Choose another time' : 'Schedule publishing'}</summary>
+          <summary>{pending ? t('pages.Schedule.manage_schedule') : stopped ? t('pages.Schedule.choose_another_time') : t('pages.Schedule.schedule_publishing')}</summary>
           {about}
           {form}
           {go}
@@ -204,7 +203,7 @@ export function Schedule({
       )}
       {error && (
         <p role="alert">
-          {error} <Button onClick={() => reload(retry + 1)}>Retry</Button>
+          {error} <Button onClick={() => reload(retry + 1)}>{t('pages.Schedule.retry')}</Button>
         </p>
       )}
       {errors.rest()}

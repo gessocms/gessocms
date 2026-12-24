@@ -7,10 +7,10 @@
   display: flex;
   flex-direction: column;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 10px 45px #17151226, 0 2px 8px #17151212;
+  box-shadow: 0 10px 45px var(--shade-2), 0 2px 8px var(--shade-1);
   overflow: hidden;
   white-space: normal;
   font-size: var(--text-ui);
@@ -113,7 +113,7 @@
   line-height: 1;
 }
 .comments-close:hover { background: var(--wash); }
-.comment-people { margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: #fff; list-style: none; }
+.comment-people { margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); list-style: none; }
 .comment-people li { display: flex; align-items: center; min-height: 36px; padding: 4px 10px; border-radius: 6px; color: var(--ink); overflow-wrap: anywhere; cursor: pointer; }
 .comment-people li:is(:hover, [aria-selected=true]) { background: var(--wash); }
 .comments-context,
@@ -143,12 +143,12 @@
   color: inherit;
   font: inherit;
 }
-.comments-status button[aria-pressed=true] { background: #fff; border-color: var(--line); }
+.comments-status button[aria-pressed=true] { background: var(--surface); border-color: var(--line); }
 .comments-filters select { border-color: var(--line); max-width: 145px; }
 .comments-scroll { overflow: auto; overscroll-behavior: contain; }
 .comments-empty,
 .comments-error { margin: 0; padding: 20px 16px; color: var(--muted); }
-.comments-error { color: #a2202e; background: #fff2f3; padding-block: 10px; }
+.comments-error { color: var(--bad); background: var(--bad-wash); padding-block: 10px; }
 .comment-preview {
   display: grid;
   gap: 4px;
@@ -156,7 +156,7 @@
   padding: 12px 16px;
   border: 0;
   border-bottom: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   color: inherit;
   text-align: left;
 }
@@ -196,11 +196,11 @@
   border: 1px solid var(--ink);
   border-radius: 5px;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-weight: var(--medium);
   font-size: var(--text-ui);
 }
-.comments-panel .comments-secondary { border-color: var(--line); background: #fff; color: var(--ink); }
+.comments-panel .comments-secondary { border-color: var(--line); background: var(--surface); color: var(--ink); }
 .comments-panel .comments-secondary[aria-selected=true] { border-color: var(--ink); background: var(--wash); }
 .comments-panel .comments-secondary:hover { background: var(--paper); }
 .comment-link {

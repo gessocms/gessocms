@@ -71,6 +71,8 @@ export function boundTree(root: Node): Slim | null {
   const slim = (node: Node, whole: boolean): Slim | null => {
     const { id, kind, binding } = node;
     const children = node.children.flatMap((child) => slim(child, !!binding) ?? []);
+    // The blocks of a shared part may show something too, which the server knows.
+    if (kind === 'part') return { id, kind, props: node.props, children };
     if (!binding && !children.length && !whole) return null;
     const own = node.props as Record<string, unknown>;
     const props: Record<string, unknown> = {};

@@ -43,6 +43,19 @@ async fn design(owner: &Person, placement: &str, node: Value, extra: Value) {
     owner.put("/sites/s/appearance", body).await.expect(200);
 }
 
+/// Take the shared parts out of the header and the footer, and delete them.
+async fn no_parts(owner: &Person) {
+    let mut body = owner.get("/sites/s/appearance").await.expect(200).json();
+    body["around"] = json!({ "header": [], "footer": [] });
+    owner.put("/sites/s/appearance", body).await.expect(200);
+    let list = owner.get("/sites/s/parts").await.expect(200).json();
+    for part in list["parts"].as_array().unwrap() {
+        let path = format!("/pages/{}", part["id"].as_str().unwrap());
+        owner.delete(&path).await.expect(204);
+        owner.delete(&format!("{path}/permanent")).await.expect(204);
+    }
+}
+
 /// Published files whose name holds `id`, below `dir`.
 fn copies(dir: &Path, id: &str) -> usize {
     let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
@@ -61,15 +74,11 @@ async fn a_file_in_the_header_footer_or_icon_is_not_deleted_unasked() {
     let file = owner.upload(10).await;
     let (id, src) = (file["id"].as_str().unwrap(), &file["src"]);
     let picture = || part("image", json!({ "props": { "src": src } }));
+    let card = "the shared part \"Card\"";
     for (placement, node, extra, name) in [
-        ("header", picture(), json!({}), "the site header"),
-        ("footer", picture(), json!({}), "the site footer"),
-        (
-            "library",
-            picture(),
-            json!({}),
-            "the saved component \"Card\"",
-        ),
+        ("header", picture(), json!({}), card),
+        ("footer", picture(), json!({}), card),
+        ("library", picture(), json!({}), card),
         (
             "library",
             part("heading", json!({ "content": "Hi" })),
@@ -84,8 +93,8 @@ async fn a_file_in_the_header_footer_or_icon_is_not_deleted_unasked() {
         assert_eq!(refused["places"], json!([name]));
         let message = format!("This file is still used in {name}.");
         let told = refused["message"].as_str().unwrap();
-        // Only a file in a saved component is not on the live site.
-        let live = !name.starts_with("the saved");
+        // Only a file in a part that stands nowhere is not on the live site.
+        let live = placement != "library" || name != card;
         assert_eq!(
             told.strip_prefix(message.as_str()).unwrap(),
             if live {
@@ -98,6 +107,7 @@ async fn a_file_in_the_header_footer_or_icon_is_not_deleted_unasked() {
         assert_eq!(usage["places"][0]["name"], name);
         let unused = owner.get("/media?unused=true").await.json();
         assert_eq!(unused["items"], json!([]), "{name}");
+        no_parts(&owner).await;
     }
     let nothing = part("heading", json!({ "content": "Hi" }));
     design(&owner, "library", nothing, json!({})).await;
@@ -162,7 +172,7 @@ async fn a_collection_listed_only_in_the_header_or_footer_is_not_deleted() {
         )
     };
     let ask = json!({ "kind": "collection.delete", "targetId": collection });
-    for (placement, name) in [("header", "the site header"), ("footer", "the site footer")] {
+    for placement in ["header", "footer"] {
         design(&owner, placement, list(), json!({})).await;
         for refused in [
             owner.delete(&path).await.expect(409),
@@ -172,8 +182,10 @@ async fn a_collection_listed_only_in_the_header_or_footer_is_not_deleted() {
                 .expect(409),
         ] {
             assert_eq!(refused.json()["error"], "in_use");
-            assert_eq!(refused.json()["places"], json!([name]));
+            let part = "the shared part \"Card\"";
+            assert_eq!(refused.json()["places"], json!([part]));
         }
+        no_parts(&owner).await;
     }
     let nothing = part("heading", json!({ "content": "Hi" }));
     design(&owner, "header", nothing, json!({})).await;

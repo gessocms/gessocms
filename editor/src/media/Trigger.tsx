@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { loadMediaPicker } from './load';
+import { t } from '../words';
 
 type Picker = typeof import('./MediaPicker');
 
@@ -13,8 +14,8 @@ export function MediaButton() {
   const show = () => loadMediaPicker().then((m) => setOpen(() => m.MediaPicker), () => {});
   return (
     <>
-      <button type="button" class="icon-btn" title="Media library" onClick={show}>
-        Media
+      <button type="button" class="icon-btn" title={t('media.Trigger.media_library')} onClick={show}>
+        {t('media.Trigger.media')}
       </button>
       {Open && <Open onClose={() => setOpen(null)} />}
     </>

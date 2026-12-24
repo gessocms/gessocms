@@ -6,6 +6,7 @@ import type { FieldErrors } from '../ui/fieldErrors';
 import type { Node } from '../state/types';
 import type { Data, Theme } from './Appearance';
 import { contrast, palette, READABLE } from './themeColors';
+import { t } from '../words';
 
 /** What a site without a theme starts from. */
 export const plainTheme = (current: boolean): Theme => ({
@@ -16,9 +17,9 @@ export const plainTheme = (current: boolean): Theme => ({
 });
 
 const COLORS = [
-  ['ink', 'Text color'],
-  ['paper', 'Paper color'],
-  ['accent', 'Buttons and links'],
+  ['ink', t('pages.ThemeLook.text_color')],
+  ['paper', t('pages.ThemeLook.paper_color')],
+  ['accent', t('pages.ThemeLook.buttons_and_links')],
 ] as const;
 
 type Page = { id: string; title: string; slug: string | null; font: boolean; colors: boolean };
@@ -28,17 +29,17 @@ type Overrides = { pages: Page[]; home?: Theme };
 export function names(pages: { title: string }[]): string {
   const titles = pages.slice(0, 5).map((page) => page.title);
   const more = pages.length - titles.length;
-  const last = more ? `${more} more` : titles.pop();
-  return titles.length ? `${titles.join(', ')} and ${last}` : (last ?? '');
+  const last = more ? t('pages.ThemeLook.more', { more }) : titles.pop();
+  return titles.length ? t('pages.ThemeLook.and', { titles: titles.join(', '), last }) : (last ?? '');
 }
 
-const count = (n: number) => (n === 1 ? '1 page' : `${n} pages`);
+const count = (n: number) => (n === 1 ? t('pages.ThemeLook.1_page') : t('pages.ThemeLook.pages', { n }));
 
 /** Said when text is hard to read on the paper color. */
 export function contrastNote(theme: Theme): string {
   const found = contrast(theme.ink, theme.paper);
   if (found === null || found >= READABLE) return '';
-  return `Text is hard to read in these colors: contrast ${found.toFixed(1)}:1. Aim for ${READABLE}:1 or more.`;
+  return t('pages.ThemeLook.text_is_hard_to_read', { found: found.toFixed(1), READABLE });
 }
 
 /** Of the pages that follow the theme since now, where a text with a color of its own is lost on it. */
@@ -50,7 +51,7 @@ async function lostTexts(pages: Page[], theme: Theme | null): Promise<string[]> 
   for (const { id, title } of pages.slice(0, 50)) {
     const page = await request<{ root: Node }>('/pages/' + encodeURIComponent(id)).catch(() => null);
     const note = page && readingNoteOf(page.root, theme);
-    if (note) said.push(`On ${title}, ${note}`);
+    if (note) said.push(t('pages.ThemeLook.on', { title, note }));
   }
   return said;
 }
@@ -72,7 +73,7 @@ function PageOverrides({ siteId, theme, saved, onUse }: {
     const c = new AbortController();
     request<Overrides>(path, { signal: c.signal })
       .then(setFound)
-      .catch(() => c.signal.aborted || setError('Could not check which pages follow the theme.'));
+      .catch(() => c.signal.aborted || setError(t('pages.ThemeLook.could_not_check_which_pages')));
     return () => c.abort();
   }, [path, saved]);
   const pages = found?.pages ?? [];
@@ -94,43 +95,42 @@ function PageOverrides({ siteId, theme, saved, onUse }: {
     }
   }
   const all = pages.every((page) => page.font && page.colors);
-  const what = all ? 'font and colors' : pages.some((page) => page.colors) ? 'font or colors' : 'font';
+  const what = all ? t('pages.ThemeLook.font_and_colors') : pages.some((page) => page.colors) ? t('pages.ThemeLook.font_or_colors') : 'font';
   return (
     <div aria-live="polite">
       {error && <p role="alert">{error}</p>}
       {done > 0 && (
         <p class="ap-note">
-          {count(done)} now {done === 1 ? 'follows' : 'follow'} the theme. Publish {done === 1 ? 'it' : 'them'} to update
-          your site. To go back, open the page and choose Versions.
+          {t('pages.ThemeLook.now_the_theme_publish_to', { done: count(done), value: done === 1 ? t('pages.ThemeLook.follows') : t('pages.ThemeLook.follow'), value2: done === 1 ? t('pages.ThemeLook.it') : t('pages.ThemeLook.them') })}
         </p>
       )}
       {lost.length > 0 && (
         <div class="ap-note">
-          <strong>Some texts keep a color of their own</strong>
+          <strong>{t('pages.ThemeLook.some_texts_keep_a_color')}</strong>
           {lost.map((line) => (
             <p class="ap-low">{line}</p>
           ))}
-          <small>Open the page and change the color in Build → Design. The checklist before publishing names them too.</small>
+          <small>{t('pages.ThemeLook.open_the_page_and_change')}</small>
         </div>
       )}
       {pages.length > 0 && (
         <div class="ap-note">
           <strong>
-            {count(pages.length)} {pages.length === 1 ? 'does' : 'do'} not follow the theme
+            {t('pages.ThemeLook.not_follow_the_theme', { count: count(pages.length), value: pages.length === 1 ? t('pages.ThemeLook.does') : t('pages.ThemeLook.do') })}
           </strong>
           <p>
-            {names(pages)} {pages.length === 1 ? 'has its' : 'have their'} own {what}, so changes here do not show there.
+            {t('pages.ThemeLook.own_so_changes_here_do', { pages: names(pages), value: pages.length === 1 ? t('pages.ThemeLook.has_its') : t('pages.ThemeLook.have_their'), what })}
           </p>
           {onUse && found?.home && (
-            <Button onClick={() => onUse(found.home!)}>Start from the look of the home page</Button>
+            <Button onClick={() => onUse(found.home!)}>{t('pages.ThemeLook.start_from_the_look_of')}</Button>
           )}
           <Button disabled={busy || !saved} onClick={follow}>
-            {busy ? 'Changing pages…' : `Use the theme on ${count(pages.length)}`}
+            {busy ? t('pages.ThemeLook.changing_pages') : t('pages.ThemeLook.use_the_theme_on', { count: count(pages.length) })}
           </Button>
           <small>
             {saved
-              ? 'Gesso saves a version of each page first, then changes the drafts. Nothing goes live until you publish.'
-              : 'Save a theme first.'}
+              ? t('pages.ThemeLook.gesso_saves_a_version_of')
+              : t('pages.ThemeLook.save_a_theme_first')}
           </small>
         </div>
       )}
@@ -154,8 +154,8 @@ export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
   const low = contrastNote(theme);
   return (
     <>
-      <h1>Theme</h1>
-      <p>Saved theme changes go live on your published pages.</p>
+      <h1>{t('pages.ThemeLook.theme')}</h1>
+      <p>{t('pages.ThemeLook.saved_theme_changes_go_live')}</p>
       <PageOverrides
         siteId={siteId}
         theme={draft.theme}
@@ -165,23 +165,23 @@ export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
       <div class="ap-theme">
         <div>
           <label>
-            <span>Font</span>
+            <span>{t('pages.ThemeLook.font')}</span>
             <Select value={theme.font} onChange={(e) => set({ font: e.currentTarget.value })}>
               {fonts.map((f) => (
                 <option value={f.id}>{f.label}</option>
               ))}
             </Select>
           </label>
-          {draft.webfont_family && <small>The web font below replaces this one.</small>}
+          {draft.webfont_family && <small>{t('pages.ThemeLook.the_web_font_below_replaces')}</small>}
           {COLORS.map(([key, label]) => (
             <label>
               <span>{label}</span>
               <Input type="color" value={theme[key] ?? theme.ink} onInput={(e) => set({ [key]: e.currentTarget.value })} />
               <Input
-                aria-label={`${label}, hex value`}
+                aria-label={t('pages.ThemeLook.hex_value', { label })}
                 value={theme[key] ?? ''}
                 maxLength={7}
-                placeholder={key === 'accent' ? 'Same as text' : ''}
+                placeholder={key === 'accent' ? t('pages.ThemeLook.same_as_text') : ''}
                 onInput={(e) => set({ [key]: e.currentTarget.value.trim() || (key === 'accent' ? undefined : '') })}
                 {...errors.at(`theme.${key}`)}
               />
@@ -189,7 +189,7 @@ export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
             </label>
           ))}
           <label>
-            <span>Space around pages</span>
+            <span>{t('pages.ThemeLook.space_around_pages')}</span>
             <Input
               type="range"
               min="0"
@@ -197,18 +197,18 @@ export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
               value={theme.spacing}
               onInput={(e) => set({ spacing: Number(e.currentTarget.value) })}
             />
-            <output>{theme.spacing}px</output>
+            <output>{t('pages.ThemeLook.px', { spacing: theme.spacing })}</output>
           </label>
           {low && <p role="status" class="ap-low">{low}</p>}
         </div>
         <article class="ap-sample" style={{ color: theme.ink, background: theme.paper, fontFamily: font }}>
-          <strong>Sample heading</strong>
-          <p>Your text looks like this, with <span style={{ color: colors.link, textDecoration: 'underline' }}>a link</span> in it.</p>
-          <p style={{ color: colors.muted }}>Smaller notes are a little lighter.</p>
-          <span class="ap-button" style={{ color: colors['on-accent'], background: colors.accent }}>A button</span>
+          <strong>{t('pages.ThemeLook.sample_heading')}</strong>
+          <p>{t('pages.ThemeLook.your_text_looks_like_this', { span: <span style={{ color: colors.link, textDecoration: 'underline' }}>{t('pages.ThemeLook.a_link')}</span> })}</p>
+          <p style={{ color: colors.muted }}>{t('pages.ThemeLook.smaller_notes_are_a_little')}</p>
+          <span class="ap-button" style={{ color: colors['on-accent'], background: colors.accent }}>{t('pages.ThemeLook.a_button')}</span>
         </article>
       </div>
-      <Button onClick={() => change({ ...draft, theme: current ? plainTheme(true) : null })}>Reset theme</Button>
+      <Button onClick={() => change({ ...draft, theme: current ? plainTheme(true) : null })}>{t('pages.ThemeLook.reset_theme')}</Button>
     </>
   );
 }

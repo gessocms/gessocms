@@ -1,4 +1,5 @@
 import { fieldError, type Collection, type ContentApi, type PageRow, type Site } from './api';
+import { t } from '../../words';
 
 const PAGE = 50;
 
@@ -31,14 +32,14 @@ export function createMockContent(seed: { collections: Collection[]; pages: Page
     },
     async patchPage(id, body) {
       const page = pages.find((p) => p.id === id);
-      if (!page) throw fieldError(404, 'not found', null);
+      if (!page) throw fieldError(404, t('panels.content.mock.not_found'), null);
       if (body.title !== undefined) {
         if (!body.title.trim()) throw fieldError(422, 'required', 'title');
         page.title = body.title.trim();
       }
       if (body.slug !== undefined) {
         if (pages.some((p) => p.slug === body.slug && p.id !== id)) {
-          throw fieldError(409, 'A page with this slug already exists.', 'slug');
+          throw fieldError(409, t('panels.content.mock.a_page_with_this_slug'), 'slug');
         }
         page.slug = body.slug;
       }
@@ -47,13 +48,13 @@ export function createMockContent(seed: { collections: Collection[]; pages: Page
     },
     async trashPage(id) {
       const i = pages.findIndex((p) => p.id === id);
-      if (i < 0) throw fieldError(404, 'not found', null);
+      if (i < 0) throw fieldError(404, t('panels.content.mock.not_found'), null);
       trashed.push(pages[i]!);
       pages.splice(i, 1);
     },
     async restorePage(id) {
       const i = trashed.findIndex((p) => p.id === id);
-      if (i < 0) throw fieldError(404, 'not found', null);
+      if (i < 0) throw fieldError(404, t('panels.content.mock.not_found'), null);
       const page = trashed[i]!;
       trashed.splice(i, 1);
       pages.push(page);
@@ -61,7 +62,7 @@ export function createMockContent(seed: { collections: Collection[]; pages: Page
     },
     async purgePage(id) {
       const i = trashed.findIndex((p) => p.id === id);
-      if (i < 0) throw fieldError(404, 'not found', null);
+      if (i < 0) throw fieldError(404, t('panels.content.mock.not_found'), null);
       trashed.splice(i, 1);
     },
     async listCollections(siteId) {

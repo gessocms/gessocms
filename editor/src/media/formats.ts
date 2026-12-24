@@ -1,3 +1,5 @@
+import { t } from '../words';
+
 // The files the library takes. The server decides by what is in a file; this
 // list only helps to choose one and to say what it is.
 
@@ -14,17 +16,17 @@ const FORMATS: Record<string, [string, string, MediaKind]> = {
   'video/webm': ['WebM', 'webm', 'video'],
   'audio/mpeg': ['MP3', 'mp3', 'audio'],
   'audio/mp4': ['M4A', 'm4a', 'audio'],
-  'audio/ogg': ['Ogg', 'ogg', 'audio'],
+  'audio/ogg': [t('media.formats.ogg'), 'ogg', 'audio'],
   'audio/wav': ['WAV', 'wav', 'audio'],
   'application/pdf': ['PDF', 'pdf', 'document'],
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['Word', 'docx', 'document'],
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['Excel', 'xlsx', 'document'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': [t('media.formats.word'), 'docx', 'document'],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': [t('media.formats.excel'), 'xlsx', 'document'],
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['PowerPoint', 'pptx', 'document'],
-  'application/vnd.oasis.opendocument.text': ['OpenDocument text', 'odt', 'document'],
-  'application/vnd.oasis.opendocument.spreadsheet': ['OpenDocument sheet', 'ods', 'document'],
-  'text/plain': ['Text', 'txt', 'document'],
+  'application/vnd.oasis.opendocument.text': [t('media.formats.opendocument_text'), 'odt', 'document'],
+  'application/vnd.oasis.opendocument.spreadsheet': [t('media.formats.opendocument_sheet'), 'ods', 'document'],
+  'text/plain': [t('media.formats.text'), 'txt', 'document'],
   'text/csv': ['CSV', 'csv', 'document'],
-  'text/vtt': ['Captions (WebVTT)', 'vtt', 'document'],
+  'text/vtt': [t('media.formats.captions_webvtt'), 'vtt', 'document'],
 };
 
 export const KINDS: MediaKind[] = ['image', 'video', 'audio', 'document'];

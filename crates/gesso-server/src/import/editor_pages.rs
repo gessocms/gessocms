@@ -8,11 +8,10 @@ use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use axum::extract::{Path, Query, State};
 use axum::Json;
-use gesso_core::changes::{
-    block_kind, extras_from_seo, looks_like_anchor, looks_like_href, looks_like_img, NodeExtras,
-};
+use gesso_core::blocks::{self, PropType};
+use gesso_core::changes::{block_kind, extras_from_seo, NodeExtras};
 use gesso_core::content::{validate_id, validate_path, Binding, Node, Page};
-use gesso_core::css::{normalize_style_key, sanitize_style, split_breakpoint};
+use gesso_core::css::{normalize_style_key, sanitize_style, Key};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -169,11 +168,13 @@ pub fn to_editor(page: &Page) -> EditorPage {
         id: page.id.clone(),
         kind: if page.is_template() {
             "item_template"
+        } else if page.is_part() {
+            "part"
         } else {
             "page"
         },
         name: page.title.clone(),
-        slug: (!page.is_template()).then(|| page.slug.clone()),
+        slug: page.has_address().then(|| page.slug.clone()),
         collection_id: None,
         site_id: page.site_id.clone(),
         root,
@@ -205,7 +206,7 @@ pub(crate) fn convert(node: &Node, extras: &NodeExtras) -> EditorNode {
     }
     EditorNode {
         id: node.id.clone(),
-        kind: editor_kind(kind),
+        kind: editor_kind(kind).to_owned(),
         props,
         style: filter_style(&node.style),
         binding: node.binding.clone(),
@@ -213,109 +214,37 @@ pub(crate) fn convert(node: &Node, extras: &NodeExtras) -> EditorNode {
     }
 }
 
-fn editor_kind(kind: &str) -> String {
-    match kind {
-        "section" | "container" | "heading" | "text" | "image" | "button" | "link"
-        | "collection-list" | "embed" | "page" => kind.to_owned(),
-        _ => "container".into(),
+/// A block of a kind that is in no list, from an import, draws as a plain box.
+fn editor_kind(kind: &str) -> &str {
+    if blocks::block(kind).is_some() || kind == "page" {
+        kind
+    } else {
+        "container"
     }
 }
 
+/// What the editor knows about a block, from what the page stores for it.
 fn props_for(
     kind: &str,
     text: Option<&str>,
     extra: Option<&Map<String, Value>>,
 ) -> Map<String, Value> {
-    let mut props = Map::new();
-    let text = text.unwrap_or("");
-    match kind {
-        "heading" => {
-            props.insert("text".into(), Value::String(text.into()));
-            let level = extra
-                .and_then(|e| e.get("level"))
-                .and_then(Value::as_u64)
-                .unwrap_or(1)
-                .clamp(1, 6);
-            props.insert("level".into(), Value::from(level));
-        }
-        "text" => {
-            props.insert("text".into(), Value::String(text.into()));
-        }
-        "button" => {
-            props.insert("label".into(), Value::String(text.into()));
-            // Without an address this publishes as a plain button, not a link.
-            if let Some(href) = extra
-                .and_then(|e| e.get("href"))
-                .and_then(Value::as_str)
-                .filter(|s| looks_like_href(s))
-            {
-                props.insert("href".into(), Value::String(href.into()));
-            }
-        }
-        "link" => {
-            props.insert("text".into(), Value::String(text.into()));
-            if let Some(href) = extra
-                .and_then(|e| e.get("href"))
-                .and_then(Value::as_str)
-                .filter(|s| looks_like_href(s))
-            {
-                props.insert("href".into(), Value::String(href.into()));
-            }
-        }
-        "image" => {
-            let src = extra
-                .and_then(|e| e.get("src"))
-                .and_then(Value::as_str)
-                .or(Some(text).filter(|s| !s.is_empty()));
-            if let Some(src) = src.filter(|s| looks_like_img(s)) {
-                props.insert("src".into(), Value::String(src.into()));
-            }
-            if let Some(alt) = extra.and_then(|e| e.get("alt")).and_then(Value::as_str) {
-                props.insert("alt".into(), Value::String(alt.into()));
-            }
-        }
-        "embed" => {
-            if let Some(href) = extra
-                .and_then(|e| e.get("href"))
-                .and_then(Value::as_str)
-                .filter(|s| looks_like_href(s))
-            {
-                props.insert("href".into(), Value::String(href.into()));
-            }
-            if !text.is_empty() {
-                props.insert("text".into(), Value::String(text.into()));
-            }
-        }
-        _ => {}
-    }
-    if matches!(kind, "section" | "container") {
-        if let Some(anchor) = extra
-            .and_then(|e| e.get("anchor"))
-            .and_then(Value::as_str)
-            .filter(|s| looks_like_anchor(s))
-        {
-            props.insert("anchor".into(), Value::String(anchor.into()));
-        }
-        let lengths: &[&str] = if kind == "container" {
-            &["padding", "gap"]
-        } else {
-            &["padding"]
+    let Some(block) = blocks::block(editor_kind(kind)) else {
+        return Map::new();
+    };
+    let text = text.filter(|s| !s.is_empty()).map(Value::from);
+    let props = block.props.iter().filter_map(|(name, prop)| {
+        let stored = match extra.and_then(|extra| extra.get(name)) {
+            // The words of a block are in its text, and so is the address of
+            // some imported pictures.
+            _ if block.text.as_ref() == Some(name) => text.as_ref(),
+            None if prop.kind == PropType::Picture => text.as_ref(),
+            stored => stored,
         };
-        for key in lengths {
-            if let Some(v) = extra.and_then(|e| e.get(*key)).filter(|v| v.is_number()) {
-                props.insert((*key).into(), v.clone());
-            }
-        }
-    }
-    if let Some(format) = extra.and_then(|e| e.get("format")) {
-        props.insert("format".into(), format.clone());
-    }
-    if matches!(kind, "heading" | "text")
-        && extra.and_then(|e| e.get("rich")) == Some(&Value::Bool(true))
-    {
-        props.insert("rich".into(), Value::Bool(true));
-    }
-    props
+        let value = stored.and_then(|value| prop.in_editor(value));
+        Some((name.clone(), value.or_else(|| prop.default.clone())?))
+    });
+    props.collect()
 }
 
 /// Styles as the publisher reads them: one spelling per property, bare numbers
@@ -325,7 +254,7 @@ pub(crate) fn filter_style(style: &Map<String, Value>) -> Map<String, Value> {
         .iter()
         .filter_map(|(k, v)| {
             let key = normalize_style_key(k)?;
-            let value = crate::render::css_value(split_breakpoint(&key).1, v)?;
+            let value = crate::render::css_value(Key::split(&key).prop, v)?;
             sanitize_style(&key, &value)?;
             Some((key, Value::String(value)))
         })

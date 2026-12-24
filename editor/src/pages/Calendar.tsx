@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
+import { t } from '../words';
 
-const statuses = { pending: 'Scheduled', published: 'Published', stale: 'Draft changed', failed: 'Failed' };
+const statuses = { pending: t('pages.Calendar.scheduled'), published: t('pages.Calendar.published'), stale: t('pages.Calendar.draft_changed'), failed: t('pages.Calendar.failed') };
 type Entry = { kind: 'page' | 'item'; id: string; title: string };
 type Schedule = Entry & { at: number; status: keyof typeof statuses };
 type CalendarData = { schedules: Schedule[]; approvals: Entry[] };
@@ -49,17 +50,17 @@ export function Calendar({ siteId }: { siteId: string }) {
   const trailing = (7 - (first.getDay() + days) % 7) % 7;
   return <section class="publishing-calendar" aria-labelledby="publishing-title">
     <header class="publishing-calendar-heading">
-      <h1 id="publishing-title">Publishing calendar</h1>
-      <p>Scheduled publishes, and pages and items awaiting review. Times are shown in your local time.</p>
+      <h1 id="publishing-title">{t('pages.Calendar.publishing_calendar')}</h1>
+      <p>{t('pages.Calendar.scheduled_publishes_and_pages_and')}</p>
     </header>
     <div class="publishing-calendar-layout">
       <div class="publishing-month">
         <div class="publishing-month-controls">
           <h2 aria-live="polite">{monthLabel.format(first)}</h2>
           <div>
-            <button class="quiet" type="button" onClick={() => select(new Date())}>Today</button>
-            <button class="quiet" type="button" aria-label="Previous month" onClick={() => select(new Date(year, month - 1, 1))}>‹</button>
-            <button class="quiet" type="button" aria-label="Next month" onClick={() => select(new Date(year, month + 1, 1))}>›</button>
+            <button class="quiet" type="button" onClick={() => select(new Date())}>{t('pages.Calendar.today')}</button>
+            <button class="quiet" type="button" aria-label={t('pages.Calendar.previous_month')} onClick={() => select(new Date(year, month - 1, 1))}>‹</button>
+            <button class="quiet" type="button" aria-label={t('pages.Calendar.next_month')} onClick={() => select(new Date(year, month + 1, 1))}>›</button>
           </div>
         </div>
         <div class="publishing-grid">
@@ -72,7 +73,7 @@ export function Calendar({ siteId }: { siteId: string }) {
             const isToday = date.toDateString() === today.toDateString();
             return <button key={day} type="button" aria-pressed={selected.getDate() === day}
               aria-current={isToday ? 'date' : undefined}
-              aria-label={dayLabel.format(date) + (count ? ', scheduled entries: ' + count : '')}
+              aria-label={dayLabel.format(date) + (count ? t('pages.Calendar.scheduled_entries') + count : '')}
               onClick={() => select(date)}>
               <span>{day}</span>
               {count > 0 && <small aria-hidden="true">{count}</small>}
@@ -82,20 +83,20 @@ export function Calendar({ siteId }: { siteId: string }) {
         </div>
         <section class="publishing-day">
           <h2>{dayLabel.format(selected)}</h2>
-          {!current ? <p role="status">Loading schedule…</p> : !current.data ?
-            <p role="alert">Couldn’t load the calendar. <button type="button" class="quiet" onClick={() => { setResult(undefined); setRetry(value => value + 1); }}>Retry</button></p> :
+          {!current ? <p role="status">{t('pages.Calendar.loading_schedule')}</p> : !current.data ?
+            <p role="alert">{t('pages.Calendar.couldnt_load_the_calendar')} <button type="button" class="quiet" onClick={() => { setResult(undefined); setRetry(value => value + 1); }}>{t('pages.Calendar.retry')}</button></p> :
             daySchedules.length ? <ul>{daySchedules.map(item => <li key={item.id}>
               <a href={href(item)}>{item.title}</a>
               <span><time dateTime={new Date(item.at).toISOString()}>{timeLabel.format(item.at)}</time> · {statuses[item.status]}</span>
-            </li>)}</ul> : <p>No publishing entries for this day.</p>}
+            </li>)}</ul> : <p>{t('pages.Calendar.no_publishing_entries_for_this')}</p>}
         </section>
       </div>
       <section class="publishing-review">
-        <h2>Awaiting review</h2>
-        {!current ? <p role="status">Loading queue…</p> : !current.data ? <p>Review queue unavailable.</p> :
+        <h2>{t('pages.Calendar.awaiting_review')}</h2>
+        {!current ? <p role="status">{t('pages.Calendar.loading_queue')}</p> : !current.data ? <p>{t('pages.Calendar.review_queue_unavailable')}</p> :
           current.data.approvals.length ? <ul>{current.data.approvals.map(entry =>
             <li key={entry.id}><a href={href(entry) + '&review=1'}>{entry.title}</a></li>
-          )}</ul> : <p>Nothing awaits review.</p>}
+          )}</ul> : <p>{t('pages.Calendar.nothing_awaits_review')}</p>}
       </section>
     </div>
   </section>;

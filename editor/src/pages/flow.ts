@@ -3,6 +3,7 @@ import { fieldProblem } from '../ui/fieldErrors';
 import {
   patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, StaleDraft, trashPage, type Outcome,
 } from './api';
+import { t } from '../words';
 
 export const MAX_TITLE_BYTES = 120;
 export const MAX_SLUG_LEN = 64;
@@ -28,9 +29,9 @@ const BANNED_TITLE = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E
 
 export function titleError(title: string): string | null {
   const trimmed = title.trim();
-  if (!trimmed) return 'Title is required.';
-  if (BANNED_TITLE.test(trimmed)) return 'Title has characters that are not allowed.';
-  if (new TextEncoder().encode(trimmed).length > MAX_TITLE_BYTES) return 'Title is too long.';
+  if (!trimmed) return t('pages.flow.title_is_required');
+  if (BANNED_TITLE.test(trimmed)) return t('pages.flow.title_has_characters_that_are');
+  if (new TextEncoder().encode(trimmed).length > MAX_TITLE_BYTES) return t('pages.flow.title_is_too_long');
   return null;
 }
 
@@ -71,12 +72,12 @@ const RESERVED_SLUGS = new Set([
 export function slugError(path: string): string | null {
   if (path === '') return null;
   const slugs = path.split('/');
-  if (path.length > MAX_PATH_LEN || slugs.some((slug) => slug.length > MAX_SLUG_LEN)) return 'Slug is too long.';
+  if (path.length > MAX_PATH_LEN || slugs.some((slug) => slug.length > MAX_SLUG_LEN)) return t('pages.flow.slug_is_too_long');
   if (slugs.some((slug) => slug.startsWith('-') || slug.endsWith('-') || !/^[a-z0-9-]+$/.test(slug))) {
-    return 'Use lowercase letters, numbers, and hyphens, and “/” between levels.';
+    return t('pages.flow.use_lowercase_letters_numbers_and');
   }
-  if (slugs.length > MAX_PATH_SLUGS) return 'Use at most six levels.';
-  if (slugs.some((slug, i) => RESERVED_SLUGS.has(slug) && (slug !== 'media' || !i))) return 'That slug is reserved.';
+  if (slugs.length > MAX_PATH_SLUGS) return t('pages.flow.use_at_most_six_levels');
+  if (slugs.some((slug, i) => RESERVED_SLUGS.has(slug) && (slug !== 'media' || !i))) return t('pages.flow.that_slug_is_reserved');
   return null;
 }
 
@@ -117,10 +118,10 @@ export interface PublishDeps {
  */
 export async function runPublish(deps: PublishDeps): Promise<Outcome> {
   if (!deps.allowed) {
-    throw new Error("You don't have permission to do that.");
+    throw new Error(t('pages.flow.you_dont_have_permission_to'));
   }
   const page = deps.page;
-  if (!page) throw new Error('Open a page before publishing.');
+  if (!page) throw new Error(t('pages.flow.open_a_page_before_publishing'));
   return publishAfterFlush(deps.flush, deps.sticky, async () => {
     if (deps.action === 'unpublish') {
       const offline = await postUnpublish(page.id, deps.cookie, deps.post, deps.headers);
@@ -133,7 +134,7 @@ export async function runPublish(deps: PublishDeps): Promise<Outcome> {
       const same = await deps.pull();
       // Nothing to look at again after changing, say, the SEO title in this tab.
       if (e.you && same) return publish();
-      throw new Error(`${e.message} The latest version is on your canvas now. Check it, then publish again.`);
+      throw new Error(t('pages.flow.the_latest_version_is_on', { message: e.message }));
     });
     deps.setPublished(page.id, at);
     return live;
@@ -177,7 +178,7 @@ export interface PageMetaDeps {
 
 function requireAllowed({ allowed }: PageMetaDeps): void {
   if (!allowed) {
-    throw new Error("You don't have permission to do that.");
+    throw new Error(t('pages.flow.you_dont_have_permission_to'));
   }
 }
 

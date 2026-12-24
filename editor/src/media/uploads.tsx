@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { uploadMedia, type MediaItem, type MediaLimits } from './api';
 import { kindOfFile, sizeOf } from './formats';
+import { t } from '../words';
 
 export interface UploadJob {
   id: number;
@@ -16,9 +17,9 @@ export interface UploadJob {
 /** Why the server would refuse a file, known before anything is sent. */
 export function refusal(file: File, limits?: MediaLimits): string {
   const kind = kindOfFile(file);
-  if (!kind) return 'The library does not take files of this type.';
-  if (!file.size) return 'This file is empty.';
-  if (limits && file.size > limits[kind]) return `This file has ${sizeOf(file.size)}. The limit is ${sizeOf(limits[kind])}.`;
+  if (!kind) return t('media.uploads.the_library_does_not_take');
+  if (!file.size) return t('media.uploads.this_file_is_empty');
+  if (limits && file.size > limits[kind]) return t('media.uploads.this_file_has_the_limit', { size: sizeOf(file.size), limits: sizeOf(limits[kind]) });
   return '';
 }
 
@@ -80,7 +81,7 @@ export type Uploads = ReturnType<typeof useUploads>;
 export function UploadList({ uploads }: { uploads: Uploads }) {
   if (!uploads.jobs.length) return null;
   return (
-    <ul class="upload-list" aria-label="Uploads">
+    <ul class="upload-list" aria-label={t('media.uploads.uploads')}>
       {uploads.jobs.map(({ id, file, sent, state, error }) => (
         <li key={id}>
           <span class="upload-name">{file.name}</span>
@@ -88,16 +89,16 @@ export function UploadList({ uploads }: { uploads: Uploads }) {
             <span role="alert" class="load-error">{error}</span>
           ) : (
             <>
-              <progress max={1} value={sent} aria-label={`Upload of ${file.name}`} />
-              <small>{state === 'waiting' ? 'Waiting' : sent < 1 ? `${Math.floor(sent * 100)}% of ${sizeOf(file.size)}` : 'Checking the file…'}</small>
+              <progress max={1} value={sent} aria-label={t('media.uploads.upload_of', { name: file.name })} />
+              <small>{state === 'waiting' ? t('media.uploads.waiting') : sent < 1 ? t('media.uploads.of', { floor: Math.floor(sent * 100), size: sizeOf(file.size) }) : t('media.uploads.checking_the_file')}</small>
             </>
           )}
           <span class="asset-actions">
             {state === 'failed' && !refusal(file) && (
-              <button class="asset-action" type="button" aria-label={`Upload ${file.name} again`} onClick={() => uploads.retry(id)}>Try again</button>
+              <button class="asset-action" type="button" aria-label={t('media.uploads.upload_again', { name: file.name })} onClick={() => uploads.retry(id)}>{t('media.uploads.try_again')}</button>
             )}
-            <button class="asset-action" type="button" aria-label={`${state === 'failed' ? 'Remove' : 'Stop the upload of'} ${file.name}`} onClick={() => uploads.remove(id)}>
-              {state === 'failed' ? 'Remove' : 'Stop'}
+            <button class="asset-action" type="button" aria-label={`${state === 'failed' ? t('media.uploads.remove') : t('media.uploads.stop_the_upload_of')} ${file.name}`} onClick={() => uploads.remove(id)}>
+              {state === 'failed' ? t('media.uploads.remove') : t('media.uploads.stop')}
             </button>
           </span>
         </li>

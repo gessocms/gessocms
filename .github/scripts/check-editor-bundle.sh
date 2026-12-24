@@ -10,7 +10,7 @@
 # assets/pageAddress.js, loaded to rename a page or make it the home page;
 # assets/changes.js, loaded by a page's review to show what its draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
-# assets/library.js and assets/team.js, loaded by the dashboard;
+# assets/library.js, assets/sharedParts.js and assets/team.js, loaded by the dashboard;
 # assets/templates.js, loaded by the page library and the Pages tab for the
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
 # choose the item it is shown with;
@@ -30,6 +30,7 @@
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
 # assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls, with
+# assets/partFields.js for what a page says itself in a shared part,
 # assets/bind.js for the menu that connects a block to a field and
 # assets/listFields.js for the settings of a collection list; assets/edit.js, loaded by
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
@@ -87,15 +88,15 @@ declare -A ON_DEMAND=(
   # the list with its search, filters, columns, views and changes of many items, and the
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
   # (also in itemPanels, review and imports),
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-49664}"
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-49792}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-55296}"
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-56320}"
   # its history, what to look at before publishing, schedule and review when their button is pressed,
   ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-35840}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-43520}"
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-44032}"
   # Search and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-11776}"
   # Lists collections beside pages, with drafts of both and where everything stands.
@@ -128,8 +129,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-12288}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
   ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
-  # The sections of a page to save for reuse, with a preview.
-  ["${DIST}/assets/components.js"]="${COMPONENTS_BUDGET_BYTES:-6144}"
+  # Shared parts: the list with where each is used, and the way to a new one.
+  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-8704}"
+  # The words, links and pictures of a shared part on one page. Loads when one is selected.
+  ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
@@ -168,31 +171,32 @@ declare -A ON_DEMAND=(
   # block shows, and links to files of the library. Its text field can be typed in
   # before the writing editor has loaded. The rules for connecting parts to fields
   # (6.6 KB with their styles) are shared with bind.js and listFields.js; a browser
-  # loads them once.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-15872}"
+  # loads them once. The fields come from the registry of blocks (1.5 KB), which says what each one holds.
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-17920}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
   ["${DIST}/assets/listFields.js"]="${LIST_FIELDS_BUDGET_BYTES:-13312}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
-  # Includes the list of what formatted text may hold, which cleans text edited on the canvas.
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-5632}"
+  # Includes the list of what formatted text may hold, which cleans text edited on the canvas,
+  # and the ready-made sections (1 KB).
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
   ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-17408}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
-  # pages, items and files, with the styles of that list.
-  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-4096}"
+  # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
+  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-8704}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
   # (2 KB: how they are read, written, drawn and pasted). Loads with the first rich text field.
   # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.
   ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-124416}"
-  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-116736}"
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-117248}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
   # Every kind of file, a queue of uploads with their progress, and dropping
@@ -213,7 +217,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the
   # ring beside the form with its still picture (1.4 KB, see ringPanel.js).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9728}"
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9984}"
   # The still picture of a site's ring, for the sign-in page and the first site.
   ["${DIST}/assets/ringPanel.js"]="${RING_PANEL_BUDGET_BYTES:-1792}"
   # The ring in motion. Decoration: it never gets a bigger budget than this.
@@ -429,8 +433,9 @@ done
 # write stands where visitors get it, below a row that holds the first heading.
 # Films, recordings and files in a text look the way they are published (0.4 KB).
 # Says which part of the page visitors do not get while a list has nothing (0.2 KB).
+# Draws shared parts in place, and what links and buttons look like under the pointer (0.4 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-13312}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-13824}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

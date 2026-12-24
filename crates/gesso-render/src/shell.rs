@@ -12,6 +12,7 @@ use crate::model::{RenderNode, RenderNodeKind, RenderPage, RenderSite};
 use crate::phrases::{self, Phrases, ENGLISH};
 use crate::sanitize::{sanitize_url, UrlKind};
 use crate::theme::{self, SiteTheme};
+use gesso_core::design::Design;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fmt::Write as _;
@@ -25,6 +26,9 @@ pub struct SiteShell {
     /// before this existed keep a white window around their pages.
     #[serde(default)]
     pub fill: bool,
+    /// Names and styles of the theme that the site changed or added.
+    #[serde(default, skip_serializing_if = "Design::is_empty")]
+    pub design: Design,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub menu: Vec<MenuLink>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,15 +122,22 @@ fn fold_at(site: &RenderSite, header: &SiteHeader) -> u32 {
     (links + gaps + action + name + 48.0).clamp(480.0, 1120.0) as u32
 }
 
-/// Styles of the theme, header and footer of a page whose own CSS is `css`.
-pub(crate) fn stylesheet(site: &RenderSite, header: bool, footer: bool, css: &str) -> String {
+/// Styles of the theme, header and footer of a page whose other CSS is `css`.
+/// Without it, every name of the theme is there.
+pub(crate) fn stylesheet(
+    site: &RenderSite,
+    header: bool,
+    footer: bool,
+    css: Option<&[&str]>,
+) -> String {
     let shell = &site.shell;
     let fallback = SiteTheme::default();
     let theme = shell.theme.as_ref().unwrap_or(&fallback);
     let mut out = String::new();
     let fill = shell.fill && shell.theme.is_some();
-    if fill || header || footer || css.contains(theme::TOKEN) {
-        out.push_str(&theme::tokens(theme));
+    let uses = css.is_none_or(|css| css.iter().any(|css| css.contains(theme::TOKEN)));
+    if fill || header || footer || uses {
+        out.push_str(&theme::tokens(theme, &shell.design, css));
     }
     if fill {
         out.push_str(&theme::fill(theme));
@@ -291,18 +302,14 @@ pub struct DrawnShell {
     pub footer: String,
 }
 
-/// The same markup and styles a published page gets. The tokens are always
-/// there, because the open draft may start to use them.
+/// The same markup and styles a published page gets. All names and styles of
+/// the theme are there, because the open draft may start to use them.
 #[must_use]
 pub fn draw_shell(site: &RenderSite, slug: &str, ext: &ExtensionRuntime) -> DrawnShell {
     let shell = &site.shell;
     let mut out = DrawnShell {
-        css: stylesheet(
-            site,
-            shell.header.is_some(),
-            shell.footer.is_some(),
-            theme::TOKEN,
-        ),
+        css: crate::css::all_looks(&shell.design)
+            + &stylesheet(site, shell.header.is_some(), shell.footer.is_some(), None),
         ..DrawnShell::default()
     };
     write_header(&mut out.header, site, Some(slug), ext);
@@ -420,6 +427,7 @@ mod tests {
         site.shell = SiteShell {
             theme: Some(SiteTheme::default()),
             fill: true,
+            design: Design::default(),
             menu: vec![
                 MenuLink {
                     children: vec![link("Oak & ash", "/oak")],
@@ -533,6 +541,31 @@ mod tests {
         )));
         assert!(html.contains("--site-accent:#18181b;"), "{html}");
         assert!(!html.contains("html{background"));
+    }
+
+    /// A site that knows nothing of names and styles gets nothing of them.
+    #[test]
+    fn a_page_has_only_the_looks_and_names_it_uses() {
+        let page = |tree| {
+            let mut site = site("");
+            site.pages[0].tree = tree;
+            html(&site)
+        };
+        let text = |id: &str| RenderNode::new(id, RenderNodeKind::Text).with_text("Words");
+        let bare = page(text("a"));
+        assert!(
+            !bare.contains("--site-text") && !bare.contains(".t-") && !bare.contains("--site-c-")
+        );
+        let mut lead = text("a").with_style_prop("color", "#ff0000");
+        lead.look = Some("lead".into());
+        let dressed = page(lead);
+        assert!(dressed.contains("class=\"t-lead a\""), "{dressed}");
+        assert!(dressed.contains(";--site-text-lead:21px}"), "{dressed}");
+        assert!(!dressed.contains(".t-title"));
+        // A look that is gone leaves the block as it is without one.
+        let mut gone = text("a");
+        gone.look = Some("gone".into());
+        assert_eq!(page(gone), bare);
     }
 
     #[test]

@@ -125,7 +125,7 @@ describe('SaveQueue', () => {
     expect(copyText([{ patch: [{ op: 'set_binding', id: 'l', binding }] }] as unknown as Parameters<typeof copyText>[0])).toBe(
       'collection: posts / $url / sort: published desc / per page: 6',
     );
-    expect(overlapLabel('collection-list', 'style.mobile:gap')).toBe('Collection list gap (mobile)');
+    expect(overlapLabel('collection-list', 'style.mobile:gap')).toBe('List of posts gap (mobile)');
   });
 
   it.each([

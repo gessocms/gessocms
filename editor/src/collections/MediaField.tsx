@@ -9,6 +9,7 @@ import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
 import { moved, useSortable } from '../ui/sortable';
 import { CROSS, GRIP, Icon, LEFT, RIGHT } from './Icon';
+import { t } from '../words';
 
 type Picker = typeof import('../media/MediaPicker').MediaPicker;
 
@@ -42,8 +43,8 @@ function AltText({ item, learn, readOnly }: { item: MediaItem; learn: (item: Med
   const input = useRef<HTMLInputElement>(null);
   const open = text !== undefined;
   useLayoutEffect(() => input.current?.focus(), [open]);
-  if (readOnly) return <em class="media-alt">No alt text</em>;
-  if (!open) return <Button variant="ghost" class="media-alt" aria-label={`Describe ${item.name}`} onClick={() => type('')}>Add alt text</Button>;
+  if (readOnly) return <em class="media-alt">{t('collections.MediaField.no_alt_text')}</em>;
+  if (!open) return <Button variant="ghost" class="media-alt" aria-label={t('collections.MediaField.describe', { name: item.name })} onClick={() => type('')}>{t('collections.MediaField.add_alt_text')}</Button>;
   async function save() {
     if (!text?.trim()) return type(undefined);
     fail('');
@@ -55,7 +56,7 @@ function AltText({ item, learn, readOnly }: { item: MediaItem; learn: (item: Med
   }
   return (
     <span class="media-alt">
-      <Input ref={input} aria-label={`Alt text of ${item.name}`} placeholder="What it shows" maxLength={300} value={text} onInput={(e) => type(e.currentTarget.value)}
+      <Input ref={input} aria-label={t('collections.MediaField.alt_text_of', { name: item.name })} placeholder={t('collections.MediaField.what_it_shows')} maxLength={300} value={text} onInput={(e) => type(e.currentTarget.value)}
         onBlur={() => void save()}
         onKeyDown={(e) => {
           if (e.key === 'Escape') type(undefined);
@@ -86,14 +87,14 @@ export function MediaField({ id, name, value, onChange, several, anyKind, files,
   async function upload(list: FileList | null | undefined) {
     const taken = (file: File) => (anyKind ? kindOfFile(file) !== null : kindOfFile(file) === 'image');
     const images = [...(list ?? [])].filter(taken).slice(0, several ? undefined : 1);
-    if (!images.length) return fail(anyKind ? 'The library does not take files of this type.' : 'Only images can be added here.');
+    if (!images.length) return fail(anyKind ? t('collections.MediaField.the_library_does_not_take') : t('collections.MediaField.only_images_can_be_added'));
     fail('');
     send((n) => n + images.length);
     for (const file of images) {
       try {
         add(await uploadMedia(file, ''));
       } catch (cause) {
-        fail(`${file.name} was not uploaded. ${messageOf(cause)}`);
+        fail(t('collections.MediaField.was_not_uploaded', { name: file.name, cause: messageOf(cause) }));
       }
       send((n) => n - 1);
     }
@@ -101,19 +102,19 @@ export function MediaField({ id, name, value, onChange, several, anyKind, files,
   const pick = () =>
     void loadMediaPicker().then(
       (mod) => open(() => mod.MediaPicker),
-      () => fail('Couldn’t open the media library. Try again.'),
+      () => fail(t('collections.MediaField.couldnt_open_the_media_library')),
     );
   const [said, say] = useState('');
   const [, draw] = useState(0);
   const move = (from: number, to: number) => {
     onChange(moved(value, from, to));
-    say(`${files.get(value[from])?.name ?? 'File'} is now ${to + 1} of ${value.length}.`);
+    say(t('collections.MediaField.is_now_of', { name: files.get(value[from])?.name ?? t('collections.MediaField.file'), value: to + 1, count: value.length }));
   };
   const { list, handle, row, dragging } = useSortable(value.length, move, true);
   const sorts = several && !disabled && value.length > 1;
   const receives = !disabled && can('edit');
-  const [one, a] = anyKind ? ['file', 'a file'] : ['image', 'an image'];
-  const action = several ? (value.length ? 'Add or remove images' : 'Choose images') : value.length ? `Change ${one}` : `Choose ${a}`;
+  const [one, a] = anyKind ? [t('collections.MediaField.file'), t('collections.MediaField.a_file')] : [t('collections.MediaField.image'), t('collections.MediaField.an_image')];
+  const action = several ? (value.length ? t('collections.MediaField.add_or_remove_images') : t('collections.MediaField.choose_images')) : value.length ? t('collections.MediaField.change', { one }) : t('collections.MediaField.choose', { a });
   return (
     <div
       class={`media-field${over ? ' is-over' : ''}${several ? ' is-gallery' : ''}`}
@@ -134,7 +135,7 @@ export function MediaField({ id, name, value, onChange, several, anyKind, files,
         <ul ref={list as Ref<HTMLUListElement>}>
           {value.map((file, i) => {
             const item = files.get(file);
-            const called = item?.name ?? 'Missing file';
+            const called = item?.name ?? t('collections.MediaField.missing_file');
             return (
               <li key={file} class={row(i)}>
                 {/* A finger on the picture scrolls. The handle moves it for everybody. */}
@@ -143,9 +144,9 @@ export function MediaField({ id, name, value, onChange, several, anyKind, files,
                 ) : <span class="is-missing">{called}</span>}
                 {sorts && (
                   <span class="media-steps">
-                    <button type="button" aria-label={`Move ${called} forward`} disabled={!i} onClick={() => move(i, i - 1)}><Icon path={LEFT} size={14} /></button>
+                    <button type="button" aria-label={t('collections.MediaField.move_forward', { called })} disabled={!i} onClick={() => move(i, i - 1)}><Icon path={LEFT} size={14} /></button>
                     <small title={called}>{called}</small>
-                    <button type="button" aria-label={`Move ${called} back`} disabled={i === value.length - 1} onClick={() => move(i, i + 1)}><Icon path={RIGHT} size={14} /></button>
+                    <button type="button" aria-label={t('collections.MediaField.move_back', { called })} disabled={i === value.length - 1} onClick={() => move(i, i + 1)}><Icon path={RIGHT} size={14} /></button>
                   </span>
                 )}
                 {!sorts && <small title={called}>
@@ -161,7 +162,7 @@ export function MediaField({ id, name, value, onChange, several, anyKind, files,
                 {!disabled && (
                   <span class="media-tools">
                     {sorts && <button {...handle(i, called)}><Icon path={GRIP} /></button>}
-                    <Button variant="ghost" aria-label={`Remove ${called}`} onClick={() => onChange(value.filter((other) => other !== file))}><Icon path={CROSS} /></Button>
+                    <Button variant="ghost" aria-label={t('collections.MediaField.remove', { called })} onClick={() => onChange(value.filter((other) => other !== file))}><Icon path={CROSS} /></Button>
                   </span>
                 )}
               </li>
@@ -171,11 +172,11 @@ export function MediaField({ id, name, value, onChange, several, anyKind, files,
       )}
       {sorts && <span class="sr-only" role="status">{said}</span>}
       {!disabled && (
-        <Button id={id} aria-label={`${action} for ${name}`} aria-describedby={describedBy} onClick={pick}>{action}</Button>
+        <Button id={id} aria-label={t('collections.MediaField.for', { action, name })} aria-describedby={describedBy} onClick={pick}>{action}</Button>
       )}
-      {receives && !value.length && <small class="media-hint">or drop {several ? 'files' : 'a file'} here</small>}
-      {disabled && !value.length && <p class="muted">None</p>}
-      {sending > 0 && <p role="status">Uploading {sending === 1 ? a : `${sending} images`}…</p>}
+      {receives && !value.length && <small class="media-hint">{t('collections.MediaField.or_drop_here', { value: several ? t('collections.MediaField.files') : t('collections.MediaField.a_file') })}</small>}
+      {disabled && !value.length && <p class="muted">{t('collections.MediaField.none')}</p>}
+      {sending > 0 && <p role="status">{t('collections.MediaField.uploading', { value: sending === 1 ? a : t('collections.MediaField.images', { sending }) })}</p>}
       {error && <p class="field-error" role="alert">{error}</p>}
       {Library && (
         <Library

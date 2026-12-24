@@ -41,6 +41,20 @@ Publishing uses the draft you are looking at. If someone changed it a moment bef
 
 In **Build**, the Layers panel is the page tree: sections, containers, and blocks. Select a row to highlight it on the canvas and load it in Design. The canvas and the panel both scroll to what you select or add, and closed branches open for it. **Add** and **Remove** stay at the top. Reorder with **Move up** / **Move down**. Nested structure matches the published HTML. Removing a block does not delete comments that were attached to it; those threads stay under **All on page**.
 
+## Shared parts
+
+A shared part is a section that is stored once and stands on several pages.
+
+- **Make one.** In **Build**, select a section or a box and choose **Make a shared part**. The page uses the part from then on. Under **Shared parts** in the dashboard you can also start with an empty one, or with a copy of a section.
+- **Add it to a page.** In **Build**, choose it under **Add → Shared parts**.
+- **Change it.** Choose **Edit the shared part** in **Design**, or **Edit** in the list. It opens like a page and is saved, reviewed and published like one. Visitors see the change on every page once the part is published. When you publish a page with a part that has unpublished changes, the checklist says so and offers to publish both.
+- **Say something else on one page.** Select the part on that page. **Design** lists its words, links and pictures. What you type there is used on this page only, and stays when the part changes. **Use what the part says** takes it back.
+- **Go separate ways.** **Use as a normal section** puts a copy on the page that no longer follows the part.
+
+**Where it is used** lists the pages. A part that a page still shows cannot be deleted. A shared part cannot hold another one.
+
+**Ready-made sections** are something else: a finished section with its look, which becomes an ordinary part of your page. They are in the same menu, and below the blocks when you choose **+ Add** in **Edit**.
+
 ## New page
 
 **Menu → New page** asks for a title and a path. The path is made from the title: `Über uns` becomes `/uber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. Viewers cannot create pages.
@@ -99,9 +113,11 @@ In **Menu → Versions**, select **Compare** beside a saved version. The two rea
 
 In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
-The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Components** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
+The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Shared parts** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
 
 Color fields take a hex value, a CSS color or a color of the theme, such as **Theme accent**. New buttons use the theme.
+
+The editor has a light and a dark look of its own, which has nothing to do with your site. It follows your device until you choose one in **Account**, under **Colours of the editor**. The choice stays in this browser.
 
 ### Formatted text
 
@@ -157,7 +173,7 @@ When a field or a collection is gone, the layer has a red mark. Point at it, or 
 
 ### Show a collection on a page
 
-1. In **Build**, choose **Add → Collection list**.
+1. In **Build**, choose **Add → List of posts**.
 2. In **Design**, pick the **Collection**. The list fills with its published items, exactly as visitors will see them, in cards that show the fields you have.
 3. Try **Cards**, **Rows**, **Pictures** or **Links** under **Start from a layout**. Each replaces the blocks in the list.
 4. Adjust the settings:

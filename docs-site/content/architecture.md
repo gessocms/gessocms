@@ -50,6 +50,8 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `content::address`: every rule for paths, routes, reserved names and old addresses, and how a slug is made of a title. `content::value`: field values, their checks and the conversions between types. `content::binding`: how a node takes its content from a collection, and which connections are allowed.
 - `roles`: named permissions, and the roles that hold them.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
+- `blocks`: the blocks a page is made of, from `blocks.json`: names, properties, what counts as content and what an agent may set. `css`: the styles a block can have, from `styles.json`, and the prefixes for screens and states. `design`: the names for the look of a site, from `design.json`. The editor reads the same files, so a block, a style or a name is described once.
+- `parts`: shared parts, and how their blocks take the place of the block that stands for them. `sections`: the ready-made sections in `sections.json` and `insert_section`, the edit that names one. Both are tested with the same cases as their copies in the editor.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
 
 ### `gesso-db`
@@ -81,7 +83,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `audit`: the owner screen and CSV export of the audit log.
 - `secretbox`: encryption of saved secrets, and the server key.
 - `seo`: draft metadata, redirects, link targets.
-- `appearance`: theme, menu, site header and footer, shared components. `appearance/overrides` finds pages whose own font or colors hide the theme. A document without `look` is from before the site header and renders as it always did (`publish/tests/before_themes`).
+- `appearance`: theme, menu, site header and footer. `appearance/design` holds the names for colors, sizes, spaces, corners, text styles and buttons; `appearance/around` says which shared parts stand around every page, and turns the header and footer components of older documents into parts. `appearance/overrides` finds pages whose own font or colors hide the theme. A document without `look` is from before the site header and renders as it always did (`publish/tests/before_themes`).
 - `extensions`: nine first-party exporters (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.

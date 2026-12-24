@@ -1,0 +1,24 @@
+// A section that is edited once and stands on several pages.
+import { join, resolve } from 'node:path';
+import { surfaceOf, test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+import { engine } from '../support/engine.ts';
+import { shareSection } from '../support/shared-parts.ts';
+
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const BIN =
+  process.env.GESSO_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'debug', 'gesso');
+
+test('a shared part changes on every page at once, and a page keeps what it says itself', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  expect(await shareSection(browser, BIN)).toEqual({
+    names: ['Call us'],
+    before: [],
+    first: ['Ring us', 'We answer until six.'],
+    second: ['Come by', 'We answer until six.'],
+    stillPart: false,
+    uses: ['the page "Home"', 'the page "Visit", only on the live page'],
+  });
+});

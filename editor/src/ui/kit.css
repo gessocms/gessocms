@@ -1,0 +1,25 @@
+.g-field { display: grid; gap: 6px; }
+.g-field > label { font-size: var(--text-ui); font-weight: var(--medium); }
+.g-field > small { color: var(--muted); font-size: var(--text-caption); }
+.g-tabs > [role=tablist] { display: flex; gap: var(--space-4); overflow-x: auto; border-bottom: 1px solid var(--line); }
+.g-tabs [role=tab] { flex: none; min-height: 40px; padding: 8px 2px; border: 0; border-bottom: 2px solid transparent; color: var(--muted); background: none; font: inherit; font-size: var(--text-body); font-weight: var(--medium); cursor: pointer; }
+.g-tabs [role=tab]:hover { color: var(--ink); }
+.g-tabs [role=tab][aria-selected=true] { border-color: currentColor; color: var(--ink); }
+.g-tabs [role=tab]:focus-visible { outline-offset: -2px; }
+.g-tabs > [role=tabpanel] { padding-top: var(--space-4); }
+.g-empty { display: grid; justify-items: center; gap: var(--space-2); padding: clamp(24px, 6vw, 56px) var(--space-4); border: 1px dashed var(--line-strong); border-radius: var(--radius-panel); text-align: center; }
+.g-empty > h2 { margin: 0; font-size: var(--text-lead); }
+.g-empty > p { max-width: 44ch; margin: 0; color: var(--muted); }
+.g-empty > :is(button, a) { margin-top: var(--space-2); }
+.g-skeleton { display: grid; gap: var(--space-3); }
+.g-skeleton > i { height: 14px; border-radius: var(--radius-sm); background: var(--wash-strong); }
+.g-skeleton > i:nth-of-type(3n + 2) { width: 82%; }
+.g-skeleton > i:nth-of-type(3n) { width: 56%; }
+.g-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; color: var(--muted); background: var(--wash); font-size: var(--text-caption); font-weight: var(--medium); white-space: nowrap; }
+.g-badge::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ''; }
+.g-badge[data-tone=good] { color: var(--good); background: var(--good-wash); }
+.g-badge[data-tone=warn] { color: var(--warn); background: var(--warn-wash); }
+.g-badge[data-tone=bad] { color: var(--bad); background: var(--bad-wash); }
+.g-badge[data-tone=plan] { color: var(--plan); background: var(--plan-wash); }
+.g-card { padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-panel); }
+@media (max-width: 600px) { .g-tabs [role=tab] { min-height: 44px; } }

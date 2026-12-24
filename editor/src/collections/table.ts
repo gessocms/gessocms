@@ -6,6 +6,7 @@ import {
   type Collection, type Field, type FieldType, type Names, type Row, type Value,
 } from './model';
 import type { Choice } from './model';
+import { t } from '../words';
 
 export const NO_QUERY: ListQuery = { q: '', state: '', sort: '', filter: [] };
 export const LIST_KEYS = ['q', 'state', 'sort', 'filter'] as const;
@@ -65,12 +66,12 @@ const FIXED: Partial<Record<FieldType, number>> = { bool: 110, number: 110, date
 
 const own = (key: string, name: string, least: number, sorts = true): Column => ({ key, name, width: `${least}px`, least, sorts });
 const OWN: Column[] = [
-  own('$status', 'Status', 200, false),
-  own('$updated_at', 'Edited', 120),
-  own('$published_at', 'Publication date', 150),
-  own('$created_at', 'Created', 120),
-  own('$author', 'Created by', 150, false),
-  own('$slug', 'Address', 180),
+  own('$status', t('collections.table.status'), 200, false),
+  own('$updated_at', t('collections.table.edited'), 120),
+  own('$published_at', t('collections.table.publication_date'), 150),
+  own('$created_at', t('collections.table.created'), 120),
+  own('$author', t('collections.table.created_by'), 150, false),
+  own('$slug', t('collections.table.address'), 180),
 ];
 
 /** Every column that can be shown beside the title. */
@@ -148,11 +149,11 @@ function opsFor(type: FieldType): Op[] {
 export function filterFields(collection: Collection): FilterField[] {
   return [
     ...collection.fields.map((field) => ({ key: field.key, name: field.name, kind: field.type, ops: opsFor(field.type), field })),
-    { key: '$author', name: 'Created by', kind: 'person', ops: ['eq', 'ne'] },
-    { key: '$updated_at', name: 'Edited', kind: 'moment', ops: ['gte', 'lt'] },
-    { key: '$created_at', name: 'Created', kind: 'moment', ops: ['gte', 'lt'] },
-    { key: '$published_at', name: 'Publication date', kind: 'moment', ops: TIME },
-    { key: '$slug', name: 'Address', kind: 'text', ops: ['contains', 'eq'] },
+    { key: '$author', name: t('collections.table.created_by'), kind: 'person', ops: ['eq', 'ne'] },
+    { key: '$updated_at', name: t('collections.table.edited'), kind: 'moment', ops: ['gte', 'lt'] },
+    { key: '$created_at', name: t('collections.table.created'), kind: 'moment', ops: ['gte', 'lt'] },
+    { key: '$published_at', name: t('collections.table.publication_date'), kind: 'moment', ops: TIME },
+    { key: '$slug', name: t('collections.table.address'), kind: 'text', ops: ['contains', 'eq'] },
   ];
 }
 
@@ -160,14 +161,14 @@ export function opName(op: Op, kind: FilterKind): string {
   const time = kind === 'date' || kind === 'datetime' || kind === 'moment';
   switch (op) {
     case 'eq': return kind === 'multiref' ? 'includes' : 'is';
-    case 'ne': return kind === 'multiref' ? 'does not include' : 'is not';
+    case 'ne': return kind === 'multiref' ? t('collections.table.does_not_include') : t('collections.table.is_not');
     case 'contains': return 'contains';
-    case 'gt': return time ? 'is after' : 'is more than';
-    case 'gte': return time ? 'is on or after' : 'is at least';
-    case 'lt': return time ? 'is before' : 'is less than';
-    case 'lte': return time ? 'is on or before' : 'is at most';
-    case 'empty': return 'is empty';
-    case 'not_empty': return 'is not empty';
+    case 'gt': return time ? t('collections.table.is_after') : t('collections.table.is_more_than');
+    case 'gte': return time ? t('collections.table.is_on_or_after') : t('collections.table.is_at_least');
+    case 'lt': return time ? t('collections.table.is_before') : t('collections.table.is_less_than');
+    case 'lte': return time ? t('collections.table.is_on_or_before') : t('collections.table.is_at_most');
+    case 'empty': return t('collections.table.is_empty');
+    case 'not_empty': return t('collections.table.is_not_empty');
   }
 }
 export const takesValue = (op: Op) => op !== 'empty' && op !== 'not_empty';
@@ -177,11 +178,11 @@ export const isWhole = ({ op, value }: Filter) => !takesValue(op) || !isEmpty(va
 /** A filter in words, for its button above the table. */
 export function filterText(filter: Filter, all: FilterField[], names: Names, people: ReadonlyMap<string, string>): string {
   const by = all.find((f) => f.key === filter.field);
-  if (!by) return `${filter.field}: this field is gone`;
+  if (!by) return t('collections.table.this_field_is_gone', { field: filter.field });
   const start = `${by.name} ${opName(filter.op, by.kind)}`;
   if (!takesValue(filter.op)) return start;
   const { value } = filter;
-  const shown = by.kind === 'person' ? people.get(String(value)) ?? 'somebody else'
+  const shown = by.kind === 'person' ? people.get(String(value)) ?? t('collections.table.somebody_else')
     : by.kind === 'moment' || by.kind === 'datetime' ? dayOrMoment(value)
     : by.field ? valueText(by.field, value, names) : String(value);
   return `${start} ${shown}`;
@@ -196,7 +197,7 @@ export function cellText(column: Column, row: Row, names: Names = NO_NAMES, now 
   switch (column.key) {
     case '$status': return statusOf(row).join(', ');
     case '$slug': return row.slug;
-    case '$author': return row.author ?? 'Deleted account';
+    case '$author': return row.author ?? t('collections.table.deleted_account');
     case '$updated_at': return atLine(sinceText(row.updated_at, now));
     case '$created_at': return atLine(sinceText(row.created_at, now));
     case '$published_at': return row.first_published_at ? atLine(sinceText(row.first_published_at, now)) : '';
@@ -206,19 +207,19 @@ export function cellText(column: Column, row: Row, names: Names = NO_NAMES, now 
 
 /** The state of an item, and what it waits for. */
 export function statusOf(row: Pick<Row, 'state' | 'review' | 'scheduled_for'>): string[] {
-  const out = [row.scheduled_for ? 'Scheduled' : STATES[row.state]];
-  if (row.scheduled_for) out.push(`goes live ${momentText(row.scheduled_for)}`);
+  const out = [row.scheduled_for ? t('collections.table.scheduled') : STATES[row.state]];
+  if (row.scheduled_for) out.push(t('collections.table.goes_live', { scheduled_for: momentText(row.scheduled_for) }));
   else if (row.review && row.state !== 'published') out.push(REVIEWS[row.review].toLowerCase());
   return out;
 }
 
 export const TABS: { state: string; name: string }[] = [
-  { state: '', name: 'All' },
-  { state: 'draft', name: 'Drafts' },
-  { state: 'scheduled', name: 'Scheduled' },
-  { state: 'changed', name: 'Changed' },
-  { state: 'published', name: 'Published' },
-  { state: 'trashed', name: 'Trash' },
+  { state: '', name: t('collections.table.all') },
+  { state: 'draft', name: t('collections.table.drafts') },
+  { state: 'scheduled', name: t('collections.table.scheduled') },
+  { state: 'changed', name: t('collections.table.changed') },
+  { state: 'published', name: t('collections.table.published') },
+  { state: 'trashed', name: t('collections.table.trash') },
 ];
 export const countOf = (counts: Counts | undefined, state: string): number | undefined =>
   counts && (state ? counts[state as keyof Counts] : counts.draft + counts.published + counts.changed + counts.scheduled);
@@ -258,12 +259,12 @@ export function bulkActions(state: string): BulkAction[] {
   ];
 }
 export const BULK: Record<BulkAction, { name: string; doing: string; done: string }> = {
-  publish: { name: 'Publish', doing: 'Publishing', done: 'published' },
-  unpublish: { name: 'Unpublish', doing: 'Unpublishing', done: 'taken off the site' },
-  set: { name: 'Change a field', doing: 'Changing', done: 'changed' },
-  trash: { name: 'Move to trash', doing: 'Moving to the trash', done: 'moved to the trash' },
-  restore: { name: 'Restore', doing: 'Restoring', done: 'restored as drafts' },
-  delete: { name: 'Delete forever', doing: 'Deleting', done: 'deleted' },
+  publish: { name: t('collections.table.publish'), doing: t('collections.table.publishing'), done: 'published' },
+  unpublish: { name: t('collections.table.unpublish'), doing: t('collections.table.unpublishing'), done: t('collections.table.taken_off_the_site') },
+  set: { name: t('collections.table.change_a_field'), doing: t('collections.table.changing'), done: 'changed' },
+  trash: { name: t('collections.table.move_to_trash'), doing: t('collections.table.moving_to_the_trash'), done: t('collections.table.moved_to_the_trash') },
+  restore: { name: t('collections.table.restore'), doing: t('collections.table.restoring'), done: t('collections.table.restored_as_drafts') },
+  delete: { name: t('collections.table.delete_forever'), doing: t('collections.table.deleting'), done: 'deleted' },
 };
 
 export const refsById = (list: Choice[]) => new Map(list.map((ref) => [ref.id, ref]));

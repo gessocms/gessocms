@@ -1,0 +1,69 @@
+{
+  "section": {
+    "name": "Questions",
+    "about": "Questions and answers.",
+    "texts": {
+      "title": { "name": "Title", "default": "Questions" },
+      "more": { "name": "Link", "default": "" },
+      "questions": {
+        "name": "Questions",
+        "default": [{ "question": "A question?", "answer": "Its answer." }, { "question": "Another?", "answer": "Yes." }]
+      }
+    },
+    "tree": {
+      "kind": "section",
+      "style": { "gap": "8px" },
+      "children": [
+        { "kind": "heading", "props": { "level": 2 }, "says": { "text": "title" } },
+        {
+          "kind": "container",
+          "props": { "repeats": "question" },
+          "each": "questions",
+          "children": [
+            { "kind": "container", "children": [
+              { "kind": "heading", "props": { "level": 3 }, "says": { "text": "question" } },
+              { "kind": "text", "says": { "text": "answer" } }
+            ] }
+          ]
+        },
+        { "kind": "link", "props": { "text": "More" }, "says": { "href": "more" } }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "texts": { "title": "", "questions": [{ "question": "When?" }] },
+      "tree": {
+        "id": "n1", "kind": "section", "style": { "gap": "8px" }, "children": [
+          { "id": "n2", "kind": "heading", "props": { "level": 2, "text": "" }, "children": [] },
+          { "id": "n3", "kind": "container", "props": { "repeats": "question" }, "children": [
+            { "id": "n4", "kind": "container", "children": [
+              { "id": "n5", "kind": "heading", "props": { "level": 3, "text": "When?" }, "children": [] },
+              { "id": "n6", "kind": "text", "props": { "text": "Its answer." }, "children": [] }
+            ] }
+          ] },
+          { "id": "n7", "kind": "link", "props": { "text": "More" }, "children": [] }
+        ]
+      }
+    },
+    {
+      "texts": { "more": "/questions" },
+      "tree": {
+        "id": "n1", "kind": "section", "style": { "gap": "8px" }, "children": [
+          { "id": "n2", "kind": "heading", "props": { "level": 2, "text": "Questions" }, "children": [] },
+          { "id": "n3", "kind": "container", "props": { "repeats": "question" }, "children": [
+            { "id": "n4", "kind": "container", "children": [
+              { "id": "n5", "kind": "heading", "props": { "level": 3, "text": "A question?" }, "children": [] },
+              { "id": "n6", "kind": "text", "props": { "text": "Its answer." }, "children": [] }
+            ] },
+            { "id": "n7", "kind": "container", "children": [
+              { "id": "n8", "kind": "heading", "props": { "level": 3, "text": "Another?" }, "children": [] },
+              { "id": "n9", "kind": "text", "props": { "text": "Yes." }, "children": [] }
+            ] }
+          ] },
+          { "id": "n10", "kind": "link", "props": { "text": "More", "href": "/questions" }, "children": [] }
+        ]
+      }
+    }
+  ]
+}

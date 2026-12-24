@@ -1,4 +1,5 @@
 import type { Bound, Trial } from '../canvas/bound';
+import type { Parts } from '../parts/parts';
 import { canvasWidth, type DeviceId } from './device';
 import { findNode } from './find';
 import type { NodeId, Page, Patch } from './types';
@@ -9,6 +10,8 @@ export interface DocState {
   device: DeviceId;
   /** What the bindings of the page show. The canvas asks for it when they change. */
   bound?: Bound | null;
+  /** The shared parts of the site, with the blocks of those on the page. The canvas reads them. */
+  parts?: Parts;
   /** The item and values an item template is tried with. */
   trial?: Trial;
 }

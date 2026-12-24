@@ -6,6 +6,7 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { bypassHeader, type Change, type Send } from './approvals';
+import { t } from '../words';
 
 export const MIN_REASON = 3;
 
@@ -62,25 +63,24 @@ function ApprovalDialog<T>({
 
   if (sent) {
     return (
-      <Dialog title="Sent for review" class="approval-dialog" onDismiss={() => close()}>
+      <Dialog title={t('pages.ApprovalDialog.sent_for_review')} class="approval-dialog" onDismiss={() => close()}>
         <p role="status">
-          Nothing has changed on the site yet. The change is made when somebody else approves it. You can follow it in the
-          inbox.
+          {t('pages.ApprovalDialog.nothing_has_changed_on_the')}
         </p>
         <div class="confirm-actions">
           <Button variant="primary" onClick={() => close()}>
-            Done
+            {t('pages.ApprovalDialog.done')}
           </Button>
         </div>
       </Dialog>
     );
   }
   return (
-    <Dialog title="Approval required" class="approval-dialog" onDismiss={() => !busy && mayClose() && close()}>
+    <Dialog title={t('pages.ApprovalDialog.approval_required')} class="approval-dialog" onDismiss={() => !busy && mayClose() && close()}>
       <p>
         {change
-          ? 'This change would be visible on the site, so somebody else has to approve it first.'
-          : 'This would change the live site without a review. Only an owner can go ahead.'}
+          ? t('pages.ApprovalDialog.this_change_would_be_visible')
+          : t('pages.ApprovalDialog.this_would_change_the_live')}
       </p>
       {change && (
         <form
@@ -90,26 +90,26 @@ function ApprovalDialog<T>({
           }}
         >
           <label>
-            Message for the reviewer
+            {t('pages.ApprovalDialog.message_for_the_reviewer')}
             <textarea
               rows={3}
               maxLength={1000}
               value={message}
               disabled={busy}
-              placeholder="Optional"
+              placeholder={t('pages.ApprovalDialog.optional')}
               onInput={(event) => setMessage(event.currentTarget.value)}
               {...errors.at('message')}
             />
             {errors.note('message')}
           </label>
           <Button variant="primary" type="submit" disabled={busy}>
-            Send for review
+            {t('pages.ApprovalDialog.send_for_review')}
           </Button>
         </form>
       )}
       {can('bypassApproval') && (
         <details open={!change}>
-          <summary>Go ahead without approval</summary>
+          <summary>{t('pages.ApprovalDialog.go_ahead_without_approval')}</summary>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -117,7 +117,7 @@ function ApprovalDialog<T>({
             }}
           >
             <label>
-              Reason
+              {t('pages.ApprovalDialog.reason')}
               <Input
                 required
                 minLength={MIN_REASON}
@@ -127,9 +127,9 @@ function ApprovalDialog<T>({
                 onInput={(event) => setReason(event.currentTarget.value)}
               />
             </label>
-            <p>The reason is kept in the audit log.</p>
+            <p>{t('pages.ApprovalDialog.the_reason_is_kept_in')}</p>
             <Button variant="danger" type="submit" disabled={busy || reason.trim().length < MIN_REASON}>
-              Make this change now
+              {t('pages.ApprovalDialog.make_this_change_now')}
             </Button>
           </form>
         </details>

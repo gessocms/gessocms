@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { askBeforeBack } from './back';
+import { t } from '../words';
 
-export const LEAVE = 'Leave without saving? What you entered here will be lost.';
+export const LEAVE = t('ui.unsaved.leave_without_saving_what_you');
 /** For a key or link that the server shows a single time. */
-export const SHOWN_ONCE = 'Leave now? This will not be shown again, so copy it first.';
+export const SHOWN_ONCE = t('ui.unsaved.leave_now_this_will_not');
 
 /** What would be lost, by the form or panel that holds it. */
 const waiting = new Map<object, string>();

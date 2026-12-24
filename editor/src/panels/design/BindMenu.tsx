@@ -8,6 +8,7 @@ import {
 import { knownCollections, loadCollections } from './collections';
 import { host } from './host';
 import { Popover } from './Popover';
+import { t } from '../../words';
 
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
@@ -78,25 +79,25 @@ export function BindMenu({ id, part: first, anchor, close }: { id: string; part?
   };
 
   return (
-    <Popover label="Show a field" anchor={anchor} filled={!!groups.length} close={close}>
+    <Popover label={t('panels.design.BindMenu.show_a_field')} anchor={anchor} filled={!!groups.length} close={close}>
       <header>
         {parts.length > 1 ? (
-          <div class="bind-parts" role="group" aria-label="Part of the block">
+          <div class="bind-parts" role="group" aria-label={t('panels.design.BindMenu.part_of_the_block')}>
             {parts.map((p) => (
               <button type="button" key={p} aria-pressed={p === part} onClick={() => setPart(p)}>
-                {PART_NAMES[p]}{partSource(node, p) && <i title="Connected" />}
+                {PART_NAMES[p]}{partSource(node, p) && <i title={t('panels.design.BindMenu.connected')} />}
               </button>
             ))}
           </div>
-        ) : <strong>{PART_NAMES[part]} from a field</strong>}
-        <button type="button" class="bind-close" aria-label="Close" onClick={close}>×</button>
+        ) : <strong>{t('panels.design.BindMenu.from_a_field', { PART_NAMES: PART_NAMES[part] })}</strong>}
+        <button type="button" class="bind-close" aria-label={t('panels.design.BindMenu.close')} onClick={close}>×</button>
       </header>
-      {many && <input type="search" class="g-input" aria-label="Search fields" placeholder="Search fields" value={query} onInput={(e) => search(e.currentTarget.value)} />}
+      {many && <input type="search" class="g-input" aria-label={t('panels.design.BindMenu.search_fields')} placeholder={t('panels.design.BindMenu.search_fields')} value={query} onInput={(e) => search(e.currentTarget.value)} />}
       <div class="bind-list">
-        {failed && <p role="alert">Couldn’t load the fields. <button type="button" class="d-link" onClick={() => retry(attempt + 1)}>Try again</button></p>}
-        {!failed && !all && <p role="status">Loading fields…</p>}
-        {all && !groups.length && <p>{scopesAt(page, id, all).length ? 'This collection has no field that fits here.' : 'Put this block in a collection list to show the fields of its items.'}</p>}
-        {!!groups.length && !hits.length && <p role="status">No field matches “{query.trim()}”.</p>}
+        {failed && <p role="alert">{t('panels.design.BindMenu.couldnt_load_the_fields')} <button type="button" class="d-link" onClick={() => retry(attempt + 1)}>{t('panels.design.BindMenu.try_again')}</button></p>}
+        {!failed && !all && <p role="status">{t('panels.design.BindMenu.loading_fields')}</p>}
+        {all && !groups.length && <p>{scopesAt(page, id, all).length ? t('panels.design.BindMenu.this_collection_has_no_field') : t('panels.design.BindMenu.put_this_block_in_a')}</p>}
+        {!!groups.length && !hits.length && <p role="status">{t('panels.design.BindMenu.no_field_matches', { query: query.trim() })}</p>}
         {hits.map((group) => (
           <section key={group.collection + group.name} aria-label={group.name}>
             <h3>{group.name}</h3>
@@ -112,7 +113,7 @@ export function BindMenu({ id, part: first, anchor, close }: { id: string; part?
                   onClick={() => { store.apply(bindPart(node, part, group.collection, s)); close(); }}
                 >
                   <span>{s.name}</span>
-                  {part === 'image' && value?.image?.src ? <img src={value.image.src} alt="" /> : <small>{shown || (value ? 'Empty' : '')}</small>}
+                  {part === 'image' && value?.image?.src ? <img src={value.image.src} alt="" /> : <small>{shown || (value ? t('panels.design.BindMenu.empty') : '')}</small>}
                 </button>
               );
             })}
@@ -123,15 +124,15 @@ export function BindMenu({ id, part: first, anchor, close }: { id: string; part?
         <footer>
           {formats.length > 0 && (
             <label>
-              Written as
+              {t('panels.design.BindMenu.written_as')}
               <select class="g-select" value={format} onChange={(e) => store.apply(setFormat(node, e.currentTarget.value))}>
-                <option value="">As stored</option>
+                <option value="">{t('panels.design.BindMenu.as_stored')}</option>
                 {formats.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
               </select>
             </label>
           )}
           <button type="button" class="d-link" onClick={disconnect}>
-            {part === 'text' ? 'Disconnect and keep the text' : part === 'image' ? 'Disconnect and keep the image' : 'Disconnect and keep it as it is'}
+            {part === 'text' ? t('panels.design.BindMenu.disconnect_and_keep_the_text') : part === 'image' ? t('panels.design.BindMenu.disconnect_and_keep_the_image') : t('panels.design.BindMenu.disconnect_and_keep_it_as')}
           </button>
         </footer>
       )}

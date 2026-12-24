@@ -23,7 +23,7 @@ test('adding a block with the page selected saves and survives reload', async ({
 
   await screen.getByRole('treeitem', 'page').tap();
   const pending = live.page().waitForResponse((r) => r.url().includes('/changes') && r.request().method() === 'POST');
-  await browser.locator('select[aria-label="Add block"]').selectOption({ label: 'Paragraph' });
+  await browser.locator('select[aria-label="Add block"]').selectOption({ label: 'Text' });
   const res = await pending;
   expect(res.status()).toBe(201);
   await expect(screen.getByRole('treeitem', 'text · Paragraph')).toBeVisible();

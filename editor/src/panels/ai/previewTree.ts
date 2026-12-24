@@ -1,7 +1,8 @@
 import type { Node, Patch } from '../../state/types';
+import { t } from '../../words';
 
 export const PROPOSAL_CONFLICT =
-  'The page changed and this proposal no longer applies. Undo it or send a new prompt.';
+  t('panels.ai.previewTree.the_page_changed_and_this');
 
 /** Apply a proposal to a copy of the current page, so later edits stay in the preview. */
 export function previewTree(

@@ -22,7 +22,7 @@ test('inline text edit, add a block, undo, and Ctrl+Y redo', async ({ app, scree
   await expect(screen.getByRole('treeitem', 'heading · A quieter heading')).toBeVisible();
 
   await expect(screen.getByRole('combobox', 'Add block')).toBeVisible();
-  await browser.locator('select[aria-label="Add block"]').selectOption({ label: 'Paragraph' });
+  await browser.locator('select[aria-label="Add block"]').selectOption({ label: 'Text' });
   await expect(screen.getByRole('treeitem', 'text · Paragraph')).toBeVisible();
   await screen.getByRole('button', 'Remove block').tap();
   await expect(screen.getByRole('treeitem', 'text · Paragraph')).not.toBeVisible();

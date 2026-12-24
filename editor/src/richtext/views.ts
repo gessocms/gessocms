@@ -5,6 +5,7 @@ import { embedOf } from '../canvas/embed';
 import { fileKind, mediaId } from './allow';
 import { LANGUAGES } from './languages';
 import type { Uploads } from './uploads';
+import { t } from '../words';
 
 type Options = {
   uploads: Uploads | null;
@@ -58,7 +59,7 @@ class FigureView implements NodeView {
   private draw() {
     const { attrs, content, type } = this.node;
     setAttr(this.dom, 'data-size', attrs.size);
-    this.contentDOM.dataset.placeholder = 'Add a caption';
+    this.contentDOM.dataset.placeholder = t('richtext.views.add_a_caption');
     this.contentDOM.classList.toggle('is-empty', content.size === 0);
     const job = this.options.uploads?.get(attrs.upload);
     const shown = JSON.stringify([attrs, job?.state, job?.error]);
@@ -104,7 +105,7 @@ class FigureView implements NodeView {
     const frame = this.options.frame?.(url);
     if (frame) return frame;
     const card = make('div', 'rt-card');
-    card.append(make('strong', '', embedOf(url)?.title ?? 'Embed'), make('span', '', url), make('small', '', 'Plays on the published page'));
+    card.append(make('strong', '', embedOf(url)?.title ?? t('richtext.views.embed')), make('span', '', url), make('small', '', t('richtext.views.plays_on_the_published_page')));
     return card;
   }
 
@@ -115,16 +116,16 @@ class FigureView implements NodeView {
     const noun = nounOf(this.node);
     if (job?.state === 'busy' || job?.state === 'done') {
       card.classList.add('is-busy');
-      card.append(make('strong', '', `Uploading ${job.file.name || noun}…`));
+      card.append(make('strong', '', t('richtext.views.uploading', { name: job.file.name || noun })));
       return card;
     }
     card.classList.add('is-missing');
     const reason = job
       ? job.error
       : src
-        ? `This ${noun} is on ${new URL(src).host}. Your page only shows ${noun}s from your library.`
-        : `This ${noun} was not uploaded.`;
-    card.append(make('strong', '', job ? `${job.file.name || `The ${noun}`} was not uploaded` : `${noun[0].toUpperCase()}${noun.slice(1)} not included`), make('span', '', reason));
+        ? t('richtext.views.this_is_on_your_page', { noun, host: new URL(src).host, noun2: noun })
+        : t('richtext.views.this_was_not_uploaded', { noun });
+    card.append(make('strong', '', job ? t('richtext.views.was_not_uploaded', { name: job.file.name || t('richtext.views.the', { noun }) }) : t('richtext.views.not_included', { noun: noun[0].toUpperCase(), noun2: noun.slice(1) })), make('span', '', reason));
     if (this.options.readOnly()) return card;
     const actions = make('div', 'rt-card-actions');
     const add = (label: string, run: () => void) => {
@@ -134,9 +135,9 @@ class FigureView implements NodeView {
       actions.append(button);
     };
     const { uploads, replace } = this.options;
-    if (job) add('Try again', () => uploads?.retry(upload));
-    if (replace) add('Choose from library', () => replace(this.getPos() ?? 0));
-    add('Remove', () => {
+    if (job) add(t('richtext.views.try_again'), () => uploads?.retry(upload));
+    if (replace) add(t('richtext.views.choose_from_library'), () => replace(this.getPos() ?? 0));
+    add(t('richtext.views.remove'), () => {
       const pos = this.getPos();
       if (pos !== undefined) this.view.dispatch(this.view.state.tr.delete(pos, pos + this.node.nodeSize));
       this.view.focus();
@@ -180,7 +181,7 @@ class ItemView implements NodeView {
     const box = make('input');
     box.type = 'checkbox';
     box.disabled = options.readOnly();
-    box.setAttribute('aria-label', 'Done');
+    box.setAttribute('aria-label', t('richtext.views.done'));
     box.addEventListener('change', () => {
       const pos = getPos();
       if (pos !== undefined) view.dispatch(view.state.tr.setNodeAttribute(pos, 'checked', box.checked));
@@ -226,7 +227,7 @@ class CodeView implements NodeView {
     options: Options,
   ) {
     const { select } = this;
-    select.setAttribute('aria-label', 'Code language');
+    select.setAttribute('aria-label', t('richtext.views.code_language'));
     select.contentEditable = 'false';
     select.disabled = options.readOnly();
     for (const [value, name] of LANGUAGES) select.append(new Option(name, value));

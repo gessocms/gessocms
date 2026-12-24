@@ -15,6 +15,7 @@ import {
   type ProviderInfo,
 } from './models';
 import { previewOutcome, proposalChoice, PROPOSAL_CONFLICT } from './previewTree';
+import { t } from '../../words';
 
 declare global {
   var __gesso: GessoHost | undefined;
@@ -22,7 +23,7 @@ declare global {
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
-  if (!h) throw new Error('gesso not booted');
+  if (!h) throw new Error(t('panels.ai.AiPanel.gesso_not_booted'));
   return h;
 }
 
@@ -54,7 +55,7 @@ function csrf(): string {
 
 function messageOf(data: unknown, status: number): string {
   if (data && typeof data === 'object' && 'message' in data && typeof data.message === 'string') return data.message;
-  return `The server answered ${status}.`;
+  return t('panels.ai.AiPanel.the_server_answered', { status });
 }
 
 async function send(path: string, method: string, body?: unknown): Promise<unknown> {
@@ -149,7 +150,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
         sessionStorage.removeItem(key);
       }
     } catch {
-      setError('Browser storage is unavailable. Enter your prompt here.');
+      setError(t('panels.ai.AiPanel.browser_storage_is_unavailable_enter'));
     }
   }, [pageId, settingsOnly, editable]);
 
@@ -166,7 +167,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
         setEditing(!data.configured);
       })
       .catch((e: unknown) => {
-        if (live) setError(e instanceof Error ? e.message : 'Could not load the API key.');
+        if (live) setError(e instanceof Error ? e.message : t('panels.ai.AiPanel.could_not_load_the_api'));
       });
     return () => {
       live = false;
@@ -220,7 +221,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
     setNotice('');
     try {
       const data = await send('/api/editor/ai/key', 'PUT', payloadOf(provider, model, secret, baseUrl));
-      if (!isKey(data)) throw new Error('Unexpected response from the server.');
+      if (!isKey(data)) throw new Error(t('panels.ai.AiPanel.unexpected_response_from_the_server'));
       setKey(data);
       setSecret('');
       setEditing(false);
@@ -239,8 +240,8 @@ export function AiPanel({ settingsOnly = false } = {}) {
     setNotice('');
     try {
       const data = await send('/api/editor/ai/key/test', 'POST', payloadOf(provider, model, secret, baseUrl));
-      if (!isRecord(data) || data.ok !== true) throw new Error('The provider did not answer.');
-      setNotice('Connection succeeded.');
+      if (!isRecord(data) || data.ok !== true) throw new Error(t('panels.ai.AiPanel.the_provider_did_not_answer'));
+      setNotice(t('panels.ai.AiPanel.connection_succeeded'));
     } catch (err) {
       errors.fail(err);
     } finally {
@@ -249,20 +250,20 @@ export function AiPanel({ settingsOnly = false } = {}) {
   };
 
   const removeKey = async () => {
-    if (!editable || !confirm('Remove the saved API key? AI stops working until you add one again.')) return;
+    if (!editable || !confirm(t('panels.ai.AiPanel.remove_the_saved_api_key'))) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       const data = await send('/api/editor/ai/key', 'DELETE');
-      if (!isKey(data)) throw new Error('Unexpected response from the server.');
+      if (!isKey(data)) throw new Error(t('panels.ai.AiPanel.unexpected_response_from_the_server'));
       setKey(data);
       setEditing(true);
       host().clearPreview();
       setProposal(null);
       setConflict(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove the key.');
+      setError(err instanceof Error ? err.message : t('panels.ai.AiPanel.could_not_remove_the_key'));
     } finally {
       setBusy(false);
     }
@@ -280,10 +281,10 @@ export function AiPanel({ settingsOnly = false } = {}) {
       await host().flushPersist();
       const path = `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/ai/prompts`;
       const data = await send(path, 'POST', { prompt: text, selection });
-      if (!isRecord(data) || !isRecord(data.change)) throw new Error('Unexpected response from the server.');
+      if (!isRecord(data) || !isRecord(data.change)) throw new Error(t('panels.ai.AiPanel.unexpected_response_from_the_server'));
       const change = data.change;
-      if (typeof change.id !== 'string' || !isPatch(change.patch)) throw new Error('The model returned an invalid change.');
-      if (!pageRoot) throw new Error('No page is open.');
+      if (typeof change.id !== 'string' || !isPatch(change.patch)) throw new Error(t('panels.ai.AiPanel.the_model_returned_an_invalid'));
+      if (!pageRoot) throw new Error(t('panels.ai.AiPanel.no_page_is_open'));
       setProposal({ id: change.id, pageId, patch: change.patch });
       if (isRecord(data.prompt) && typeof data.prompt.id === 'string' && typeof data.prompt.body === 'string') {
         const row = { id: data.prompt.id, body: data.prompt.body };
@@ -293,7 +294,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       host().clearPreview();
       setProposal(null);
       setConflict(false);
-      setError(err instanceof Error ? err.message : 'The request failed.');
+      setError(err instanceof Error ? err.message : t('panels.ai.AiPanel.the_request_failed'));
     } finally {
       setBusy(false);
     }
@@ -319,7 +320,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
           try {
             host().store.applyKept(patch);
           } catch {
-            throw new Error('The change was kept, but the page did not update.');
+            throw new Error(t('panels.ai.AiPanel.the_change_was_kept_but'));
           }
           return saved;
         });
@@ -331,7 +332,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       setProposal(null);
       setConflict(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update the proposal.');
+      setError(err instanceof Error ? err.message : t('panels.ai.AiPanel.could_not_update_the_proposal'));
       // If someone changed the page, show the proposal on what it is now.
       void host().pullPage?.().catch(() => {});
     } finally {
@@ -340,14 +341,14 @@ export function AiPanel({ settingsOnly = false } = {}) {
   };
 
   const showSetup = !key.configured || editing;
-  const keyLine = key.has_key === false ? 'no API key' : key.hint ? `ends in ${key.hint}` : '';
+  const keyLine = key.has_key === false ? t('panels.ai.AiPanel.no_api_key') : key.hint ? t('panels.ai.AiPanel.ends_in', { hint: key.hint }) : '';
 
   return (
     <div class="ai-panel">
       {showSetup ? (
         <form class="ai-setup" onSubmit={saveKey}>
           <label class="field">
-            Provider
+            {t('panels.ai.AiPanel.provider')}
             <select
               value={provider}
               disabled={!editable || busy}
@@ -365,7 +366,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
           </label>
           {provider === 'custom' && (
             <label class="field">
-              Base URL
+              {t('panels.ai.AiPanel.base_url')}
               <input
                 type="url"
                 autoComplete="off"
@@ -380,8 +381,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
             </label>
           )}
           <label class="field">
-            Model
-            {presets.length > 0 ? (
+            {t('panels.ai.AiPanel.model', { value: presets.length > 0 ? (
               <select
                 value={customModel ? CUSTOM_MODEL : model}
                 disabled={!editable || busy}
@@ -397,25 +397,23 @@ export function AiPanel({ settingsOnly = false } = {}) {
                 {presets.map((m) => (
                   <option key={m.id} value={m.id}>{m.label}</option>
                 ))}
-                <option value={CUSTOM_MODEL}>Custom model ID</option>
+                <option value={CUSTOM_MODEL}>{t('panels.ai.AiPanel.custom_model_id')}</option>
               </select>
-            ) : null}
-            {(customModel || presets.length === 0) && (
+            ) : null, customModel: (customModel || presets.length === 0) && (
               <input
                 type="text"
                 autoComplete="off"
                 spellcheck={false}
-                placeholder={providerOf(catalog, provider)?.default_model ?? 'model id'}
+                placeholder={providerOf(catalog, provider)?.default_model ?? t('panels.ai.AiPanel.model_id')}
                 value={model}
                 disabled={!editable || busy}
                 onInput={(e) => setModel(e.currentTarget.value)}
                 {...errors.at('model')}
               />
-            )}
-            {errors.note('model')}
+            ), note: errors.note('model') })}
           </label>
           <label class="field">
-            API key{provider === 'custom' ? ' (optional)' : ''}
+            {t('panels.ai.AiPanel.api_key')}{provider === 'custom' ? t('panels.ai.AiPanel.optional') : ''}
             <input
               type="password"
               autoComplete="off"
@@ -428,12 +426,12 @@ export function AiPanel({ settingsOnly = false } = {}) {
             {errors.note('key')}
           </label>
           {provider === 'custom' && key.allow_local_ai === false && (
-            <p class="ai-note">Local and LAN addresses are blocked unless the server is started with --allow-local-ai.</p>
+            <p class="ai-note">{t('panels.ai.AiPanel.local_and_lan_addresses_are')}</p>
           )}
           {errors.rest()}
           <div class="ai-setup-actions">
-            <button class="btn-ai" type="button" disabled={!canSubmit} onClick={() => void testKey()}>Test connection</button>
-            <button class="btn-ai" type="submit" disabled={!canSubmit}>Save key</button>
+            <button class="btn-ai" type="button" disabled={!canSubmit} onClick={() => void testKey()}>{t('panels.ai.AiPanel.test_connection')}</button>
+            <button class="btn-ai" type="submit" disabled={!canSubmit}>{t('panels.ai.AiPanel.save_key')}</button>
           </div>
         </form>
       ) : (
@@ -441,30 +439,30 @@ export function AiPanel({ settingsOnly = false } = {}) {
           {providerLabel(catalog, key.provider)}
           {key.model ? ` · ${key.model}` : ''}
           {keyLine ? ` · ${keyLine}` : ''}
-          <button type="button" class="content-link" disabled={!editable || busy} onClick={() => setEditing(true)}>Edit</button>
-          <button type="button" class="content-link" disabled={!editable || busy} onClick={() => void removeKey()}>Remove</button>
+          <button type="button" class="content-link" disabled={!editable || busy} onClick={() => setEditing(true)}>{t('panels.ai.AiPanel.edit')}</button>
+          <button type="button" class="content-link" disabled={!editable || busy} onClick={() => void removeKey()}>{t('panels.ai.AiPanel.remove')}</button>
         </p>
       )}
 
       {!settingsOnly && <form class="ai-form" onSubmit={ask}>
-        <label class="sr-only" for="ai-prompt">Ask AI</label>
+        <label class="sr-only" for="ai-prompt">{t('panels.ai.AiPanel.ask_ai')}</label>
         <textarea
           id="ai-prompt"
           rows={4}
-          placeholder="Describe a change"
+          placeholder={t('panels.ai.AiPanel.describe_a_change')}
           value={prompt}
           disabled={!editable || busy || !key.configured}
           onInput={(e) => setPrompt(e.currentTarget.value)}
         />
-        <button class="btn-ai" type="submit" disabled={!editable || busy || !key.configured || !prompt.trim()}>Send</button>
+        <button class="btn-ai" type="submit" disabled={!editable || busy || !key.configured || !prompt.trim()}>{t('panels.ai.AiPanel.send')}</button>
       </form>}
 
       {proposal && (
         <div class="ai-proposal">
-          <p>Proposed change</p>
+          <p>{t('panels.ai.AiPanel.proposed_change')}</p>
           <div class="ai-actions">
-            <button type="button" disabled={busy || !proposalChoice(conflict).keep} onClick={() => void finish('keep')}>Keep</button>
-            <button type="button" disabled={busy || !proposalChoice(conflict).undo} onClick={() => void finish('undo')}>Undo</button>
+            <button type="button" disabled={busy || !proposalChoice(conflict).keep} onClick={() => void finish('keep')}>{t('panels.ai.AiPanel.keep')}</button>
+            <button type="button" disabled={busy || !proposalChoice(conflict).undo} onClick={() => void finish('undo')}>{t('panels.ai.AiPanel.undo')}</button>
           </div>
         </div>
       )}
@@ -475,7 +473,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
 
       {history.length > 0 && (
         <div class="ai-history">
-          <h2>History</h2>
+          <h2>{t('panels.ai.AiPanel.history')}</h2>
           <ul>
             {history.map((row) => (
               <li key={row.id}>

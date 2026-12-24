@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
+import { t } from '../words';
 
 export type ButtonProps = JSX.IntrinsicElements['button'] & {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -47,7 +48,7 @@ export function Dialog({ title, onDismiss, children, class: className = '' }: Di
     }}>
     <header class="g-dialog__header">
       <h2 class="g-dialog__title">{title}</h2>
-      <Button variant="ghost" aria-label="Close dialog" onClick={onDismiss}>×</Button>
+      <Button variant="ghost" aria-label={t('ui.controls.close_dialog')} onClick={onDismiss}>×</Button>
     </header>
     <div class="g-dialog__body">{children}</div>
   </dialog>;

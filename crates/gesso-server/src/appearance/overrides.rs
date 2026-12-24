@@ -330,7 +330,7 @@ fn describe(all: &[Page], parts: Parts) -> Overrides {
         (font || colors).then(|| Override {
             id: page.id.clone(),
             title: page.title.clone(),
-            slug: (!page.is_template()).then(|| page.slug.clone()),
+            slug: page.has_address().then(|| page.slug.clone()),
             font,
             colors,
         })

@@ -6,6 +6,7 @@ import { CROSS, FILTER, Icon, PLUS } from './Icon';
 import { ItemSearch } from './ItemPicker';
 import type { Choice, Collection, Names, Value } from './model';
 import { filterFields, filterText, isWhole, MAX_FILTERS, opName, takesValue, type FilterField } from './table';
+import { t } from '../words';
 
 interface Person { id: string; name: string }
 
@@ -29,19 +30,19 @@ export function Filters({ collection, query, set, names, people, siteId }: {
   const start = (field: FilterField): Filter => ({ field: field.key, op: field.ops[0], ...(field.kind === 'bool' && { value: true }) });
   return (
     <>
-      <Menu panel label={<><Icon path={FILTER} /> <span class="wide-only">Filter</span>{query.filter.length > 0 && <span class="count">{query.filter.length}</span>}</>} aria-label="Filter">
+      <Menu panel label={<><Icon path={FILTER} /> <span class="wide-only">{t('collections.Filters.filter')}</span>{query.filter.length > 0 && <span class="count">{query.filter.length}</span>}</>} aria-label={t('collections.Filters.filter')}>
         <div class="filters">
-          {!filters.length && <p class="muted">Show only items that match.</p>}
+          {!filters.length && <p class="muted">{t('collections.Filters.show_only_items_that_match')}</p>}
           {filters.map((filter, i) => {
             const by = all.find((f) => f.key === filter.field);
             return (
               <div class="filter" key={i}>
-                <Select aria-label="Field" value={by ? filter.field : ''} onChange={(e) => change(i, start(all.find((f) => f.key === e.currentTarget.value)!))}>
-                  {!by && <option value="">{filter.field} (gone)</option>}
+                <Select aria-label={t('collections.Filters.field')} value={by ? filter.field : ''} onChange={(e) => change(i, start(all.find((f) => f.key === e.currentTarget.value)!))}>
+                  {!by && <option value="">{t('collections.Filters.gone', { field: filter.field })}</option>}
                   {all.map((f) => <option key={f.key} value={f.key}>{f.name}</option>)}
                 </Select>
                 {by && (
-                  <Select aria-label="Condition" value={filter.op} onChange={(e) => {
+                  <Select aria-label={t('collections.Filters.condition')} value={filter.op} onChange={(e) => {
                     const op = e.currentTarget.value as Op;
                     change(i, { field: filter.field, op, ...(takesValue(op) && filter.value !== undefined && { value: filter.value }) });
                   }}>
@@ -53,7 +54,7 @@ export function Filters({ collection, query, set, names, people, siteId }: {
                     learn={(choice) => learn(new Map([...picked, [choice.id, choice]]))}
                     set={(value) => change(i, { ...filter, value })} />
                 )}
-                <Button variant="ghost" aria-label="Remove this filter" onClick={() => change(i, null)}><Icon path={CROSS} /></Button>
+                <Button variant="ghost" aria-label={t('collections.Filters.remove_this_filter')} onClick={() => change(i, null)}><Icon path={CROSS} /></Button>
               </div>
             );
           })}
@@ -62,12 +63,12 @@ export function Filters({ collection, query, set, names, people, siteId }: {
               if (!isWhole(f)) return true;
               set([...query.filter, f]);
               return false;
-            }))}><Icon path={PLUS} /> Add a filter</Button>
+            }))}><Icon path={PLUS} /> {t('collections.Filters.add_a_filter')}</Button>
             {filters.length > 0 && <Button variant="ghost" onClick={() => {
               setHalf([]);
               set([]);
-            }}>Clear</Button>}
-            <Button variant="ghost" data-close>Done</Button>
+            }}>{t('collections.Filters.clear')}</Button>}
+            <Button variant="ghost" data-close>{t('collections.Filters.done')}</Button>
           </div>
         </div>
       </Menu>
@@ -75,7 +76,7 @@ export function Filters({ collection, query, set, names, people, siteId }: {
         <span class="filter-chips">
           {query.filter.map((filter, i) => {
             const text = filterText(filter, all, known, persons);
-            return <span class="chosen" key={i}>{text}<button type="button" aria-label={`Remove filter: ${text}`} onClick={() => change(i, null)}><Icon path={CROSS} size={13} /></button></span>;
+            return <span class="chosen" key={i}>{text}<button type="button" aria-label={t('collections.Filters.remove_filter', { text })} onClick={() => change(i, null)}><Icon path={CROSS} size={13} /></button></span>;
           })}
         </span>
       )}
@@ -87,14 +88,14 @@ function FilterValue({ by, value, set, people, siteId, names, learn }: {
   by: FilterField; value: Value | undefined; set: (value: Value | undefined) => void; people: Person[]; siteId: string; names: Names; learn: (choice: Choice) => void;
 }) {
   const text = value === undefined || value === null ? '' : String(value);
-  const label = `Value for ${by.name}`;
+  const label = t('collections.Filters.value_for', { name: by.name });
   if (by.kind === 'bool') {
-    return <Select aria-label={label} value={text} onChange={(e) => set(e.currentTarget.value === 'true')}><option value="true">Yes</option><option value="false">No</option></Select>;
+    return <Select aria-label={label} value={text} onChange={(e) => set(e.currentTarget.value === 'true')}><option value="true">{t('collections.Filters.yes')}</option><option value="false">{t('collections.Filters.no')}</option></Select>;
   }
   if (by.kind === 'select') {
     return (
       <Select aria-label={label} value={text} onChange={(e) => set(e.currentTarget.value || undefined)}>
-        <option value="">Choose</option>
+        <option value="">{t('collections.Filters.choose')}</option>
         {by.field?.options.options?.map((o) => <option key={o.value} value={o.value}>{o.label || o.value}</option>)}
       </Select>
     );
@@ -103,14 +104,14 @@ function FilterValue({ by, value, set, people, siteId, names, learn }: {
     const me = globalThis.__gesso?.user;
     return (
       <Select aria-label={label} value={text} onChange={(e) => set(e.currentTarget.value || undefined)}>
-        <option value="">Choose</option>
-        {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === me ? ' (you)' : ''}</option>)}
+        <option value="">{t('collections.Filters.choose')}</option>
+        {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === me ? t('collections.Filters.you') : ''}</option>)}
       </Select>
     );
   }
   if (by.kind === 'ref' || by.kind === 'multiref') {
     const chosen = names.refs.get(text);
-    return text ? <Button onClick={() => set(undefined)}>{chosen?.title ?? 'Chosen item'} ×</Button> : (
+    return text ? <Button onClick={() => set(undefined)}>{chosen?.title ?? t('collections.Filters.chosen_item')} ×</Button> : (
       <ItemSearch siteId={siteId} slug={by.field?.options.collection ?? ''} label={label} creates={false} onPick={(choice) => {
         learn(choice);
         set(choice.id);

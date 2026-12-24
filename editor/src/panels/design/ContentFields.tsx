@@ -4,7 +4,9 @@ import { canPlug } from '../../canvas/bound';
 import type { PickedImage } from '../../media/api';
 import { loadMediaPicker } from '../../media/load';
 import { RichTextField } from '../../richtext/Lazy';
+import type { PartNode } from '../../parts/ops';
 import type { Node } from '../../state';
+import { useScreen } from '../../ui/loaded';
 import { SelectField } from './fields';
 import {
   applyAlt,
@@ -29,6 +31,7 @@ import { host } from './host';
 import { partSource } from './bind';
 import { knownCollections, loadCollections } from './collections';
 import { Plug } from './Plug';
+import { t } from '../../words';
 
 type Picker = typeof import('../../media/MediaPicker').MediaPicker;
 type ListSettings = typeof import('./ListFields').ListFields;
@@ -40,7 +43,22 @@ function loadListFields(): Promise<{ ListFields: ListSettings }> {
   return import.meta.env.DEV ? import('./ListFields') : import(/* @vite-ignore */ url);
 }
 
+function loadPartFields(): Promise<typeof import('../../parts/PartFields')> {
+  const url = './partFields.js';
+  return import.meta.env.DEV ? import('../../parts/PartFields') : import(/* @vite-ignore */ url);
+}
+
+function SharedPart({ node, canEdit }: { node: PartNode; canEdit: boolean }) {
+  const { screen, failed } = useScreen(loadPartFields);
+  if (screen) return <screen.PartFields node={node} canEdit={canEdit} />;
+  return <p class="d-hint" role={failed ? 'alert' : 'status'}>{failed ? t('panels.design.ContentFields.couldnt_load_the_shared_part') : t('panels.design.ContentFields.loading_the_shared_part')}</p>;
+}
+
 export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
+  return node.kind === 'part' ? <SharedPart node={node} canEdit={canEdit} /> : <BlockFields node={node} canEdit={canEdit} />;
+}
+
+function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit: boolean }) {
   const kind = selectedKind(node);
   const page = host().useDoc((s) => s.page);
   const siteId = page?.siteId;
@@ -68,7 +86,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
     if (!linked) return;
     const request = new AbortController();
     fetch('/api/editor/media/' + linked, { signal: request.signal })
-      .then(async (res) => setFileName(res.ok ? String((await res.json()).name) : res.status === 404 ? 'This file is no longer in the library.' : ''))
+      .then(async (res) => setFileName(res.ok ? String((await res.json()).name) : res.status === 404 ? t('panels.design.ContentFields.this_file_is_no_longer') : ''))
       .catch(() => {});
     return () => request.abort();
   }, [linked]);
@@ -99,7 +117,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
 
   useEffect(() => {
     if (!isList) return;
-    loadListFields().then((m) => setList(() => m.ListFields), () => setListError('Couldn’t load the settings of this list. Select it again to retry.'));
+    loadListFields().then((m) => setList(() => m.ListFields), () => setListError(t('panels.design.ContentFields.couldnt_load_the_settings_of')));
   }, [isList]);
 
   useEffect(() => {
@@ -108,7 +126,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
     setListError('');
     loadCollections(siteId).then(
       (all) => live && setCollections(all),
-      () => live && setListError('Couldn’t load collections. Select this block again to retry.'),
+      () => live && setListError(t('panels.design.ContentFields.couldnt_load_collections_select_this')),
     );
     return () => {
       live = false;
@@ -128,23 +146,23 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
 
   return (
     <details class="d-sec" open>
-      <summary>Content</summary>
+      <summary>{t('panels.design.ContentFields.content')}</summary>
       {listError && <p class="d-hint" role="alert">{listError}</p>}
       {broken && <p class="d-hint" role="status">{broken}</p>}
-      {isList && page && (List ? <List key={id} node={node} page={page} collections={collections} canEdit={canEdit} /> : !listError && <p class="d-note">Loading the settings of this list…</p>)}
+      {isList && page && (List ? <List key={id} node={node} page={page} collections={collections} canEdit={canEdit} /> : !listError && <p class="d-note">{t('panels.design.ContentFields.loading_the_settings_of_this')}</p>)}
       {(showsText || showText || showLabel) && (
         <Plug {...plug} part="text">
           {rich && (
-            <RichTextField key={id} label="Text" value={node.props.text} bare disabled={!canEdit} error={full} onUndo={(redo) => (redo ? host().store.redo() : host().store.undo())}
+            <RichTextField key={id} label={t('panels.design.ContentFields.text')} value={node.props.text} bare disabled={!canEdit} error={full} onUndo={(redo) => (redo ? host().store.redo() : host().store.undo())}
               onChange={(html) => setFull(applyRich(id, html))} />
           )}
           {showText && !rich && (
             <label class="d-row">
-              <span>Text</span>
+              <span>{t('panels.design.ContentFields.text')}</span>
               <textarea
                 class="g-input"
                 data-doc-input
-                aria-label="Text"
+                aria-label={t('panels.design.ContentFields.text')}
                 rows={3}
                 value={formatted ? wordsOf(formatted.props.text) : (node.props.text ?? '')}
                 disabled={!canEdit}
@@ -153,14 +171,14 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
               />
             </label>
           )}
-          {formatted && canEdit && <p class="d-note" id={`${problemId}-format`}>This heading has formatting. Typing here removes it; on the page it stays.</p>}
+          {formatted && canEdit && <p class="d-note" id={`${problemId}-format`}>{t('panels.design.ContentFields.this_heading_has_formatting_typing')}</p>}
           {showLabel && (
             <label class="d-row">
-              <span>Label</span>
+              <span>{t('panels.design.ContentFields.label')}</span>
               <input
                 class="g-input"
                 data-doc-input
-                aria-label="Button label"
+                aria-label={t('panels.design.ContentFields.button_label')}
                 value={node.props.label ?? ''}
                 disabled={!canEdit}
                 onInput={(e) => applyText(id, 'label', e.currentTarget.value)}
@@ -170,11 +188,11 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
         </Plug>
       )}
       {showText && !rich && node.kind === 'text' && canEdit && (
-        <button type="button" class="d-link d-go" onClick={() => startRich(node)}>Add formatting</button>
+        <button type="button" class="d-link d-go" onClick={() => startRich(node)}>{t('panels.design.ContentFields.add_formatting')}</button>
       )}
       {node.kind === 'heading' && isHeadingLevel(node.props.level) && (
         <SelectField
-          label="Level"
+          label={t('panels.design.ContentFields.level')}
           value={String(node.props.level)}
           options={LEVELS}
           disabled={!canEdit}
@@ -188,27 +206,27 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
         <>
           <Plug {...plug} part="image">
             <label class="d-row">
-              <span>Image</span>
+              <span>{t('panels.design.ContentFields.image')}</span>
               <button
                 type="button"
                 class="d-link"
                 disabled={!canEdit}
-                aria-label={node.props.src ? 'Replace image' : 'Choose image'}
+                aria-label={node.props.src ? t('panels.design.ContentFields.replace_image') : t('panels.design.ContentFields.choose_image')}
                 onClick={openPicker}
               >
-                {node.props.src ? 'Replace' : 'Choose'}
+                {node.props.src ? t('panels.design.ContentFields.replace') : t('panels.design.ContentFields.choose')}
               </button>
             </label>
           </Plug>
           <Plug {...plug} part="alt">
             <label class="d-row">
-              <span>Alt</span>
+              <span>{t('panels.design.ContentFields.alt')}</span>
               <input
                 class="g-input"
                 data-doc-input
-                aria-label="Alt text"
+                aria-label={t('panels.design.ContentFields.alt_text')}
                 value={node.props.alt ?? ''}
-                placeholder={partSource(node, 'image') ? 'From the media library' : undefined}
+                placeholder={partSource(node, 'image') ? t('panels.design.ContentFields.from_the_media_library') : undefined}
                 maxLength={300}
                 disabled={!canEdit || !!partSource(node, 'image')}
                 onInput={(e) => applyAlt(id, e.currentTarget.value)}
@@ -219,19 +237,19 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
       )}
       {node.kind === 'heading' && <Plug {...plug} part="href">
         {/* Words of a heading get their links while they are written. This one is of the whole heading. */}
-        {plug.can && <span class="d-row"><span>Link</span><span class="d-none">None</span></span>}
+        {plug.can && <span class="d-row"><span>{t('panels.design.ContentFields.link')}</span><span class="d-none">{t('panels.design.ContentFields.none')}</span></span>}
       </Plug>}
       {hasHref && (
         <Plug {...plug} part="href">
           <label class="d-row">
-            <span>URL</span>
+            <span>{t('panels.design.ContentFields.url')}</span>
             <input
               class="g-input"
               data-doc-input
               aria-label={
-                node.kind === 'button' ? 'Button URL' : node.kind === 'embed' ? 'Embed URL' : 'Link URL'
+                node.kind === 'button' ? t('panels.design.ContentFields.button_url') : node.kind === 'embed' ? t('panels.design.ContentFields.embed_url') : t('panels.design.ContentFields.link_url')
               }
-              placeholder={node.kind === 'embed' ? 'YouTube, Vimeo, Maps, or Calendly URL' : undefined}
+              placeholder={node.kind === 'embed' ? t('panels.design.ContentFields.youtube_vimeo_maps_or_calendly') : undefined}
               aria-invalid={problem ? true : undefined}
               aria-describedby={problem ? problemId : undefined}
               value={href}
@@ -249,7 +267,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           </label>
           {pages.length > 0 && (
             <SelectField
-              label="Page"
+              label={t('panels.design.ContentFields.page')}
               value={pages.find((p) => pageHref(p.slug) === href)?.id ?? ''}
               options={pages.map((p) => ({ value: p.id, label: pageName(p, pages, (each) => each.title) }))}
               disabled={!canEdit}
@@ -264,9 +282,9 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           )}
           {node.kind !== 'embed' && (
             <div class="d-row">
-              <span>File</span>
-              <button type="button" class="d-link" disabled={!canEdit} aria-label={linked ? 'Link to another file' : 'Link to a file'} onClick={openPicker}>
-                {linked ? 'Replace' : 'Choose'}
+              <span>{t('panels.design.ContentFields.file')}</span>
+              <button type="button" class="d-link" disabled={!canEdit} aria-label={linked ? t('panels.design.ContentFields.link_to_another_file') : t('panels.design.ContentFields.link_to_a_file')} onClick={openPicker}>
+                {linked ? t('panels.design.ContentFields.replace') : t('panels.design.ContentFields.choose')}
               </button>
             </div>
           )}
@@ -281,8 +299,8 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
       {node.kind === 'embed' && (showsText || can) && (
         <Plug {...plug} part="text">
           <label class="d-row">
-            <span>Title</span>
-            <input class="g-input" data-doc-input aria-label="Embed title" value={node.props.text ?? ''} disabled={!canEdit}
+            <span>{t('panels.design.ContentFields.title')}</span>
+            <input class="g-input" data-doc-input aria-label={t('panels.design.ContentFields.embed_title')} value={node.props.text ?? ''} disabled={!canEdit}
               onInput={(e) => applyText(id, 'text', e.currentTarget.value)} />
           </label>
         </Plug>

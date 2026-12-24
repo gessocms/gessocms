@@ -17,12 +17,12 @@ it('puts a new item of each collection one step away', () => {
 
 it('offers only what somebody may do', () => {
   const reviewer = commands(all, (permission) => permission === 'comment' || permission === 'approve');
-  expect(reviewer.some((c) => c.kind === 'Do')).toBe(false);
+  expect(reviewer.some((c) => c.kind === 'do')).toBe(false);
   expect(reviewer.map((c) => c.name)).toContain('Posts');
   expect(reviewer.map((c) => c.name)).toContain('Inbox');
   expect(reviewer.map((c) => c.name)).not.toContain('Fields of Posts');
   expect(reviewer.map((c) => c.name)).not.toContain('Team settings');
-  expect(reviewer.filter((c) => c.name === 'Team' && c.kind === 'Screens')).toEqual([]);
+  expect(reviewer.filter((c) => c.name === 'Team' && c.kind === 'screens')).toEqual([]);
 });
 
 it('finds names by the start of their words, without accents', () => {

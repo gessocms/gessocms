@@ -1,3 +1,5 @@
+import { t } from '../../words';
+
 export interface Site {
   id: string;
   name: string;
@@ -103,7 +105,7 @@ function pageRowFromEditor(v: unknown): PageRow {
   ) {
     return { id: v.id, site_id: v.siteId, slug: v.slug, title: v.name, updated_at: Date.now() };
   }
-  throw fieldError(500, 'invalid response', null);
+  throw fieldError(500, t('panels.content.api.invalid_response'), null);
 }
 
 function isCursor(v: unknown): v is string | null {
@@ -136,9 +138,9 @@ function parseError(status: number, data: unknown): FieldError {
     if (data.error === 'approval_required') error.code = data.error;
     return error;
   }
-  if (status === 401) return fieldError(status, 'sign in required', null);
-  if (status === 403) return fieldError(status, 'not allowed', null);
-  return fieldError(status, 'request failed', null);
+  if (status === 401) return fieldError(status, t('panels.content.api.sign_in_required'), null);
+  if (status === 403) return fieldError(status, t('panels.content.api.not_allowed'), null);
+  return fieldError(status, t('panels.content.api.request_failed'), null);
 }
 
 async function sendWith(extra: Record<string, string> | undefined, path: string, init?: RequestInit): Promise<unknown> {
@@ -169,7 +171,7 @@ export function createHttpContent(extra?: Record<string, string>): ContentApi {
   const send = (path: string, init?: RequestInit) => sendWith(extra, path, init);
   async function req<T>(path: string, guard: (v: unknown) => v is T, init?: RequestInit): Promise<T> {
     const data = await send(path, init);
-    if (!guard(data)) throw fieldError(500, 'invalid response', null);
+    if (!guard(data)) throw fieldError(500, t('panels.content.api.invalid_response'), null);
     return data;
   }
   return {

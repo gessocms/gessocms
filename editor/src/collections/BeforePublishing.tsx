@@ -3,6 +3,7 @@ import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { AlsoDrafts } from './AlsoDrafts';
 import { chosenAtFirst, LISTED, rememberLeft, worstOf, type Checks, type Finding } from './checks';
+import { t } from '../words';
 
 function List({ rows, reveal }: { rows: Finding[]; reveal?: (field: string) => void }) {
   return (
@@ -10,8 +11,8 @@ function List({ rows, reveal }: { rows: Finding[]; reveal?: (field: string) => v
       {rows.map((f) => (
         <li key={f.code + f.message}>
           <strong>{f.title}</strong> {f.message}
-          {reveal && f.fields?.[0] && <> <Button variant="ghost" onClick={() => reveal(f.fields![0])}>Go there</Button></>}
-          {f.code === 'site_links' && can('manageAppearance') && <> <a href="?tab=Navigation">Open Navigation</a></>}
+          {reveal && f.fields?.[0] && <> <Button variant="ghost" onClick={() => reveal(f.fields![0])}>{t('collections.BeforePublishing.go_there')}</Button></>}
+          {f.code === 'site_links' && can('manageAppearance') && <> <a href="?tab=Navigation">{t('collections.BeforePublishing.open_navigation')}</a></>}
         </li>
       ))}
     </ul>
@@ -41,19 +42,19 @@ export function Look({ id, checks, chosen, choose, reveal, blocking = true, brie
     <>
       {stops.length > 0 && (
         <section class="item-problems">
-          <h3>This keeps it from being published</h3>
+          <h3>{t('collections.BeforePublishing.this_keeps_it_from_being')}</h3>
           <List rows={stops} reveal={reveal} />
         </section>
       )}
       {listed && <AlsoDrafts drafts={drafts} chosen={chosen} choose={choose} />}
       {serious.length + minor.length > 0 ? (
         <section class="item-findings">
-          <h3>{serious.length ? 'Worth a look' : 'Good to know'}</h3>
+          <h3>{serious.length ? t('collections.BeforePublishing.worth_a_look') : t('collections.BeforePublishing.good_to_know')}</h3>
           <List rows={[...serious, ...minor]} reveal={reveal} />
         </section>
-      ) : !stops.length && !listed && !brief && <section class="item-findings"><h3>Nothing to fix on the finished page</h3></section>}
+      ) : !stops.length && !listed && !brief && <section class="item-findings"><h3>{t('collections.BeforePublishing.nothing_to_fix_on_the')}</h3></section>}
       {checks.path && (
-        <p class="see-finished"><a href={`/api/editor/items/${encodeURIComponent(id)}/preview`} target="_blank" rel="noopener">See the finished page</a></p>
+        <p class="see-finished"><a href={`/api/editor/items/${encodeURIComponent(id)}/preview`} target="_blank" rel="noopener">{t('collections.BeforePublishing.see_the_finished_page')}</a></p>
       )}
     </>
   );
@@ -72,21 +73,21 @@ export function BeforePublishing({ id, one, checks, live, busy, publish, reveal,
 }) {
   const [chosen, choose] = useState(() => chosenAtFirst(checks.drafts));
   const stopped = checks.findings.some((f) => f.level === 'stop') || worstOf(checks.drafts, chosen) === 'stop';
-  const go = live ? 'Publish changes' : 'Publish';
+  const go = live ? t('collections.BeforePublishing.publish_changes') : t('collections.BeforePublishing.publish');
   return (
-    <Dialog title={live ? `Publish the changes to this ${one}?` : `Publish this ${one}?`} class="item-review" onDismiss={() => !busy && close()}>
+    <Dialog title={live ? t('collections.BeforePublishing.publish_the_changes_to_this', { one }) : t('collections.BeforePublishing.publish_this', { one })} class="item-review" onDismiss={() => !busy && close()}>
       <Look id={id} checks={checks} chosen={chosen} choose={choose} reveal={(field) => {
         close();
         // The dialog gives the cursor back first.
         requestAnimationFrame(() => reveal(field));
       }} />
       <div class="confirm-actions">
-        <Button disabled={busy} onClick={close}>Keep editing</Button>
+        <Button disabled={busy} onClick={close}>{t('collections.BeforePublishing.keep_editing')}</Button>
         <Button variant="primary" disabled={busy || stopped} onClick={() => {
           rememberLeft(checks.drafts, chosen);
           publish([...chosen]);
         }}>
-          {busy ? 'Publishing…' : chosen.size ? `Publish all ${chosen.size + 1}` : go}
+          {busy ? t('collections.BeforePublishing.publishing') : chosen.size ? t('collections.BeforePublishing.publish_all', { value: chosen.size + 1 }) : go}
         </Button>
       </div>
     </Dialog>

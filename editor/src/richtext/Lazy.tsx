@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RichTextFieldProps } from './RichTextField';
+import { t } from '../words';
 
 type Entry = typeof import('./entry');
 
@@ -52,14 +53,14 @@ export function RichTextField(props: RichTextFieldProps) {
       <span>{props.label}</span>
       {failed ? (
         <span role="alert">
-          The editor could not be loaded.{' '}
-          <button type="button" class="content-link" onClick={() => retry(attempt + 1)}>Try again</button>
+          {t('richtext.Lazy.the_editor_could_not_be')}{' '}
+          <button type="button" class="content-link" onClick={() => retry(attempt + 1)}>{t('richtext.Lazy.try_again')}</button>
         </span>
       ) : (
         <>
           {plain.current && <textarea class="g-input rt-early" aria-label={props.label} rows={8} placeholder={props.placeholder}
             onInput={(e) => props.onChange(e.currentTarget.value && paragraphs(e.currentTarget.value))} />}
-          <span role="status" class="rt-opening" tabIndex={-1}>Opening the editor…</span>
+          <span role="status" class="rt-opening" tabIndex={-1}>{t('richtext.Lazy.opening_the_editor')}</span>
         </>
       )}
     </div>

@@ -1,0 +1,314 @@
+//! The blocks a page is made of, from `blocks.json`.
+//!
+//! That file is the only list. What an edit may set, what the editor offers,
+//! what an agent is told, and which properties count as content all come from
+//! it, so a new block is described once. How a block is drawn is code:
+//! `gesso-render/src/html.rs` for visitors, `editor/src/canvas/runtime.ts` on
+//! the canvas.
+
+use crate::changes::{looks_like_anchor, looks_like_href, looks_like_img, FORMATS};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+/// Longest word for "Add another ...".
+const MAX_WORD: usize = 40;
+
+/// Property names a later version will use: variants of a shared part, free
+/// style classes, and movement. No block may take one for something else.
+pub const RESERVED_PROPS: &[&str] = &["classes", "motion", "variant"];
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Block {
+    /// What people call it.
+    pub name: String,
+    /// One sentence for the menu it is chosen from, and for agents.
+    pub about: String,
+    /// Other words somebody may look for.
+    #[serde(default)]
+    pub search: String,
+    /// Whether a bare one may be added and removed without the permission to
+    /// change the design.
+    #[serde(default)]
+    pub plain: bool,
+    /// Whether it holds other blocks.
+    #[serde(default, rename = "box")]
+    pub holds: bool,
+    /// The property with the words of the block, which a page stores as its text.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Which styles of the site theme it can wear.
+    #[serde(default)]
+    pub looks: Option<Looks>,
+    /// Whether it looks different while it is pointed at or focused.
+    #[serde(default)]
+    pub states: bool,
+    /// Whether it can have styles. A shared part has none: its blocks do.
+    #[serde(default = "yes")]
+    pub styled: bool,
+    /// Whether agents may add it.
+    #[serde(default = "yes")]
+    pub agent: bool,
+    pub props: BTreeMap<String, Prop>,
+    #[serde(default)]
+    pub start: Start,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Looks {
+    Text,
+    Button,
+}
+
+/// What a new one starts with.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Start {
+    pub props: Map<String, Value>,
+    pub style: Map<String, Value>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Prop {
+    #[serde(rename = "type")]
+    pub kind: PropType,
+    /// What people call it. Empty for one that no screen shows.
+    #[serde(default)]
+    pub name: String,
+    /// Words, addresses and pictures, which writing may change. The rest is design.
+    #[serde(default)]
+    pub content: bool,
+    /// Whether an agent may set it.
+    #[serde(default)]
+    pub agent: bool,
+    /// Whether the editor needs it on every block of this kind.
+    #[serde(default)]
+    pub required: bool,
+    /// What the editor gets when the page has nothing stored.
+    #[serde(default)]
+    pub default: Option<Value>,
+    #[serde(default)]
+    pub min: Option<f64>,
+    #[serde(default)]
+    pub max: Option<f64>,
+    /// The values of a `choice`.
+    #[serde(default)]
+    pub options: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PropType {
+    Text,
+    /// A page of this site, a web address, a mail address or a phone number.
+    Url,
+    Picture,
+    Flag,
+    /// One of `options`.
+    Choice,
+    /// Between `min` and `max`.
+    Number,
+    /// Of a heading, 1 to 6.
+    Level,
+    /// Pixels as a number from 0 to `max`. Text with a unit is stored as well,
+    /// but does not show.
+    Length,
+    /// Part of an address after `#`.
+    Anchor,
+    /// How a bound date or number is written.
+    Format,
+    /// A text or button style of the site theme.
+    Look,
+    /// A short plain word for a button of the editor.
+    Word,
+    /// Id of a shared part.
+    Part,
+    /// What a page says differently in a shared part.
+    Own,
+}
+
+impl Prop {
+    /// Whether an edit may store `value`.
+    #[must_use]
+    pub fn accepts(&self, value: &Value) -> bool {
+        let text = value.as_str();
+        match self.kind {
+            PropType::Text => text.is_some(),
+            PropType::Url => text.is_some_and(looks_like_href),
+            PropType::Picture => text.is_some_and(looks_like_img),
+            PropType::Flag => value.is_boolean(),
+            PropType::Choice => text.is_some_and(|s| self.options.iter().any(|o| o == s)),
+            PropType::Number => value.as_f64().is_some_and(|n| self.in_range(n)),
+            PropType::Level => matches!(value.as_u64(), Some(1..=6)),
+            PropType::Length => value.is_number() || value.is_string(),
+            PropType::Anchor => text.is_some_and(looks_like_anchor),
+            PropType::Format => text.is_some_and(|s| FORMATS.contains(&s)),
+            PropType::Look => text.is_some_and(is_name),
+            PropType::Word => text.is_some_and(is_word),
+            PropType::Part => text.is_some_and(|s| crate::content::validate_id(s).is_ok()),
+            PropType::Own => crate::parts::is_own(value),
+        }
+    }
+
+    /// `value` as visitors get it, or `None` when it is left out. Pages from
+    /// imports and older versions hold values that no edit would store today.
+    #[must_use]
+    pub fn published(&self, value: &Value) -> Option<Value> {
+        match self.kind {
+            PropType::Level => {
+                let n = value
+                    .as_u64()
+                    .or_else(|| value.as_i64().map(|n| n.max(0) as u64))?;
+                Some(Value::from(n.clamp(1, 6)))
+            }
+            PropType::Length => {
+                let shows = value.as_f64().is_some_and(|n| self.in_range(n));
+                shows.then(|| value.clone())
+            }
+            _ => self.accepts(value).then(|| value.clone()),
+        }
+    }
+
+    /// `value` as the editor gets it.
+    #[must_use]
+    pub fn in_editor(&self, value: &Value) -> Option<Value> {
+        match self.kind {
+            PropType::Level => self.published(value),
+            PropType::Length => value.is_number().then(|| value.clone()),
+            PropType::Flag => (value == &Value::Bool(true)).then(|| value.clone()),
+            _ => self.accepts(value).then(|| value.clone()),
+        }
+    }
+
+    fn in_range(&self, n: f64) -> bool {
+        n.is_finite() && n >= self.min.unwrap_or(0.0) && self.max.is_none_or(|max| n <= max)
+    }
+}
+
+/// An id of a style in the site theme: `title`, `button-2`.
+#[must_use]
+pub fn is_name(s: &str) -> bool {
+    let b = s.as_bytes();
+    (1..=32).contains(&b.len())
+        && b[0].is_ascii_lowercase()
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+}
+
+fn is_word(s: &str) -> bool {
+    !s.trim().is_empty()
+        && s.chars().count() <= MAX_WORD
+        && !s
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '<' | '>' | '&'))
+}
+
+static BLOCKS: LazyLock<BTreeMap<String, Block>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("blocks.json")).expect("blocks.json describes every block")
+});
+
+/// Properties by name, whichever block has them.
+static PROPS: LazyLock<BTreeMap<&'static str, &'static Prop>> = LazyLock::new(|| {
+    let props = BLOCKS.values().flat_map(|block| &block.props);
+    props.map(|(name, prop)| (name.as_str(), prop)).collect()
+});
+
+/// The block with this `kind`. The page around all of them is not one.
+#[must_use]
+pub fn block(kind: &str) -> Option<&'static Block> {
+    BLOCKS.get(kind)
+}
+
+/// Every block with its kind, in alphabetical order.
+pub fn all() -> impl Iterator<Item = (&'static str, &'static Block)> {
+    BLOCKS.iter().map(|(kind, block)| (kind.as_str(), block))
+}
+
+/// A property of a kind of block.
+#[must_use]
+pub fn prop(kind: &str, name: &str) -> Option<&'static Prop> {
+    block(kind)?.props.get(name)
+}
+
+/// The property to read a stored value with. Imports left some on blocks of
+/// another kind, where they have always been published.
+#[must_use]
+pub fn stored_prop(kind: &str, name: &str) -> Option<&'static Prop> {
+    prop(kind, name).or_else(|| PROPS.get(name).copied())
+}
+
+/// The property that holds the words of a block.
+#[must_use]
+pub fn text_prop(kind: &str) -> &'static str {
+    let own = block(kind).and_then(|block| block.text.as_deref());
+    own.unwrap_or("text")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::css::{sanitize_style, Key};
+    use serde_json::json;
+
+    #[test]
+    fn every_block_is_described_in_full() {
+        for (kind, block) in all() {
+            assert!(
+                !block.name.is_empty() && block.about.ends_with('.'),
+                "{kind}"
+            );
+            if let Some(text) = &block.text {
+                assert_eq!(block.props[text].kind, PropType::Text, "{kind}");
+            }
+            assert_eq!(block.looks.is_some(), block.props.contains_key("look"));
+            for (name, prop) in &block.props {
+                assert!(!RESERVED_PROPS.contains(&name.as_str()), "{kind} {name}");
+                assert!(crate::content::validate_field_key(name).is_ok(), "{name}");
+                // Only one meaning, because a page may hold it on any block.
+                assert_eq!(PROPS[name.as_str()].kind, prop.kind, "{kind} {name}");
+                assert_eq!(prop.kind == PropType::Choice, !prop.options.is_empty());
+                assert!(!prop.content || !prop.name.is_empty(), "{kind} {name}");
+            }
+            for (name, value) in &block.start.props {
+                assert!(block.props[name].accepts(value), "{kind} {name}");
+            }
+            for (key, value) in &block.start.style {
+                let value = value.as_str().unwrap();
+                assert!(sanitize_style(key, value).is_some(), "{kind} {key}");
+                assert!(block.states || Key::split(key).state.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn stored_values_are_read_as_before() {
+        let read =
+            |name: &str, value: Value| stored_prop("heading", name).unwrap().published(&value);
+        assert_eq!(read("level", json!(9)), Some(json!(6)));
+        assert_eq!(read("level", json!(-3)), Some(json!(1)));
+        assert_eq!(read("padding", json!(256)), Some(json!(256)));
+        assert_eq!(read("padding", json!(257)), None);
+        assert_eq!(read("gap", json!("16px")), None);
+        assert_eq!(read("href", json!("javascript:alert(1)")), None);
+        assert_eq!(read("anchor", json!("prices")), Some(json!("prices")));
+    }
+
+    #[test]
+    fn a_word_for_the_button_is_short_and_plain() {
+        let word = prop("container", "repeats").unwrap();
+        for good in ["price", "question", "Preis", "pessoa"] {
+            assert!(word.accepts(&json!(good)), "{good}");
+        }
+        for bad in [json!(""), json!("<b>"), json!("x".repeat(41)), json!(1)] {
+            assert!(!word.accepts(&bad), "{bad}");
+        }
+    }
+}

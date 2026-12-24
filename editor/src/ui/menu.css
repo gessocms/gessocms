@@ -1,8 +1,8 @@
-.menu { position: fixed; inset: auto; margin: 0; padding: 6px; min-width: 190px; max-width: min(360px, calc(100vw - 16px)); max-height: min(70dvh, 480px); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); background: var(--surface); box-shadow: 0 12px 36px #1916341c; }
+.menu { position: fixed; inset: auto; margin: 0; padding: 6px; min-width: 190px; max-width: min(360px, calc(100vw - 16px)); max-height: min(70dvh, 480px); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); background: var(--surface); box-shadow: 0 12px 36px var(--shade-2); }
 .menu-panel { max-width: calc(100vw - 16px); max-height: min(80dvh, 640px); padding: var(--space-4); }
 .menu:not(.menu-panel) :is(button, a) { display: flex; width: 100%; align-items: center; justify-content: flex-start; gap: var(--space-3); padding: 9px 12px; min-height: 38px; border: 0; border-radius: var(--radius-sm); color: inherit; background: none; box-shadow: none; font: inherit; font-size: var(--text-body); text-align: left; text-decoration: none; cursor: pointer; }
 .menu:not(.menu-panel) :is(button, a):is(:hover, :focus-visible) { background: var(--wash); outline-offset: -2px; }
-.menu button.danger { color: #a12618; }
+.menu button.danger { color: var(--bad); }
 .menu:not(.menu-panel) button:disabled { opacity: .55; cursor: default; }
 .menu hr { margin: 6px 0; border: 0; border-top: 1px solid var(--line); }
 .menu .menu-title { margin: 6px 12px; color: var(--muted); font-size: var(--text-caption); }

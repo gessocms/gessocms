@@ -16,7 +16,7 @@ use crate::stop::Watch;
 use crate::targets::Doc;
 use crate::{
     approvals, begin_immediate, collections, items, map_db_err, now_ms, parse_object, parse_some,
-    redirects, schedules, DbError, MAX_PAGE_BYTES,
+    parts, redirects, schedules, DbError, MAX_PAGE_BYTES,
 };
 use futures_util::stream::BoxStream;
 use futures_util::TryStreamExt;
@@ -278,7 +278,7 @@ async fn item_ready(
 /// would give.
 pub async fn check_ready(conn: &mut SqliteConnection, doc: &Doc) -> Result<(), DbError> {
     match doc {
-        Doc::Page(page) if page.is_template() => Ok(()),
+        Doc::Page(page) if !page.has_address() => Ok(()),
         Doc::Page(page) => {
             page_ready(conn, &doc.target(), &page.site_id, &page.slug, &page.seo).await
         }
@@ -483,9 +483,11 @@ pub async fn filled_in(
     Ok(ids.into_iter().collect())
 }
 
-/// Every published page of a site, ordered by slug, for `gesso publish`.
+/// Every published page of a site with its shared parts in place, ordered by
+/// slug, for `gesso publish`.
 pub async fn list_rows(pool: &SqlitePool, site_id: &str) -> Result<Vec<PublishedRow>, DbError> {
-    Ok(sqlx::query_as!(
+    let mut conn = pool.acquire().await?;
+    let mut rows = sqlx::query_as!(
         PublishedRow,
         r#"
         SELECT id AS "id!", site_id AS "site_id!", published_slug AS "slug!",
@@ -498,16 +500,20 @@ pub async fn list_rows(pool: &SqlitePool, site_id: &str) -> Result<Vec<Published
         "#,
         site_id
     )
-    .fetch_all(pool)
-    .await?)
+    .fetch_all(&mut *conn)
+    .await?;
+    parts::place_in(&mut conn, site_id, rows.iter_mut(), parts::Version::Live).await?;
+    Ok(rows)
 }
 
-/// One published page by its published slug (`""` is the home page).
+/// One published page by its published slug (`""` is the home page), with its
+/// shared parts in place.
 pub async fn page_by_slug(
     pool: &SqlitePool,
     site_id: &str,
     slug: &str,
 ) -> Result<Option<PublishedPage>, DbError> {
+    let mut conn = pool.acquire().await?;
     let row = sqlx::query_as!(
         PublishedRow,
         r#"
@@ -521,9 +527,13 @@ pub async fn page_by_slug(
         site_id,
         slug
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
-    row.map(to_published).transpose()
+    let mut page = row.map(to_published).transpose()?;
+    if let Some(page) = &mut page {
+        parts::place_one(&mut conn, page, parts::Version::Live).await?;
+    }
+    Ok(page)
 }
 
 /// The published version of one page, whatever its address is.
@@ -623,6 +633,7 @@ pub async fn template_rows(
     pool: &SqlitePool,
     site_id: &str,
 ) -> Result<Vec<(String, PublishedRow)>, DbError> {
+    let mut conn = pool.acquire().await?;
     let rows: Vec<TemplateRow> = sqlx::query_as(
         "SELECT c.id AS collection, p.id, p.site_id, p.published_slug, p.published_title,
                 p.published_tree_json, p.published_seo_json, p.published_at
@@ -631,7 +642,7 @@ pub async fn template_rows(
          ORDER BY c.id",
     )
     .bind(site_id)
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
     let each = rows.into_iter().map(|r| {
         let row = PublishedRow {
@@ -645,7 +656,10 @@ pub async fn template_rows(
         };
         (r.collection, row)
     });
-    Ok(each.collect())
+    let mut rows: Vec<(String, PublishedRow)> = each.collect();
+    let each = rows.iter_mut().map(|(_, row)| row);
+    parts::place_in(&mut conn, site_id, each, parts::Version::Live).await?;
+    Ok(rows)
 }
 
 #[derive(sqlx::FromRow)]

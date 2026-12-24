@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { kindLabel } from '../canvas/kinds';
 import { store, useDoc, type Node, type Op } from '../state';
 import { extraText, nodeLabel } from './label';
+import { t } from '../words';
 
 const EMPTY = new Set<string>();
 type LayerDrag = {
@@ -17,6 +18,7 @@ export function LayersPanel() {
   const page = useDoc((s) => s.page);
   const selection = useDoc((s) => s.selection);
   const problems = useDoc((s) => s.bound?.problems);
+  const parts = useDoc((s) => s.parts);
   const [Tools, setTools] = useState<ComponentType | null>(null);
   const [editErr, setEditErr] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
@@ -152,22 +154,22 @@ export function LayersPanel() {
   if (!page) {
     return (
       <div class="slot slot-layers">
-        <p class="slot-label">Layers</p>
+        <p class="slot-label">{t('layers.LayersPanel.layers')}</p>
       </div>
     );
   }
 
   return (
     <div class="layers-panel">
-      {editErr ? <p class="load-error" role="alert">Couldn't load editing tools.</p> : Tools ? <Tools /> : null}
+      {editErr ? <p class="load-error" role="alert">{t('layers.LayersPanel.couldnt_load_editing_tools')}</p> : Tools ? <Tools /> : null}
       <p id="layers-hint" class="sr-only">
-        Drag to reorder. Alt+Arrow moves among siblings.
+        {t('layers.LayersPanel.drag_to_reorder_altarrow_moves')}
       </p>
       <div ref={liveRef} class="sr-only" aria-live="polite" />
       <div
         ref={treeRef}
         role="tree"
-        aria-label="Page layers"
+        aria-label={t('layers.LayersPanel.page_layers')}
         aria-describedby="layers-hint"
         class="layers-tree"
         onKeyDown={onKeyDown}
@@ -175,7 +177,7 @@ export function LayersPanel() {
         {rows.map(({ node, level }, i) => {
           const kids = node.children.length > 0;
           const open = kids && !collapsed.has(node.id);
-          const extra = extraText(node);
+          const extra = node.kind === 'part' ? parts?.[node.props.part]?.name : extraText(node);
           const problem = problems?.[node.id];
           const selected = selection === node.id;
           const tab = selected || (!selection && i === 0) ? 0 : -1;
@@ -185,7 +187,7 @@ export function LayersPanel() {
               role="treeitem"
               class="layer"
               tabIndex={tab}
-              aria-label={nodeLabel(node) + (problem ? '. Connection broken: ' + problem : '')}
+              aria-label={nodeLabel(node, parts) + (problem ? t('layers.LayersPanel.connection_broken') + problem : '')}
               aria-selected={selected}
               aria-expanded={kids ? open : undefined}
               aria-level={level}
@@ -206,7 +208,7 @@ export function LayersPanel() {
                   type="button"
                   class="layer-twist"
                   data-twist=""
-                  aria-label={open ? 'Collapse' : 'Expand'}
+                  aria-label={open ? t('layers.LayersPanel.collapse') : t('layers.LayersPanel.expand')}
                   tabIndex={-1}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {

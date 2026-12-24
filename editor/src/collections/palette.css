@@ -1,6 +1,6 @@
-.palette { width: min(640px, calc(100vw - 24px)); max-height: min(70dvh, 560px); margin-top: min(12dvh, 110px); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-panel); color: var(--ink); background: var(--surface); box-shadow: 0 24px 80px #0003; }
+.palette { width: min(640px, calc(100vw - 24px)); max-height: min(70dvh, 560px); margin-top: min(12dvh, 110px); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-panel); color: var(--ink); background: var(--surface); box-shadow: 0 24px 80px var(--shade-3); }
 .palette[open] { display: flex; flex-direction: column; }
-.palette::backdrop { background: #18181b55; }
+.palette::backdrop { background: var(--scrim); }
 .palette-search { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-4); border-bottom: 1px solid var(--line); color: var(--muted); }
 .palette .palette-search input { flex: 1; min-width: 0; height: 54px; padding: 0; border: 0; outline: 0; color: var(--ink); background: none; font: inherit; font-size: var(--text-lead); }
 .palette-search button { padding: 6px 0; border: 0; color: var(--muted); background: none; font: inherit; font-size: var(--text-ui); cursor: pointer; }

@@ -1,0 +1,28 @@
+{
+  "opening": {
+    "name": "Opening",
+    "about": "The first thing visitors see: what you do, for whom, and what to do next.",
+    "search": "hero top start header introduction",
+    "texts": {
+      "title": { "name": "Title", "default": "Say what you do in one sentence" },
+      "lead": { "name": "Introduction", "default": "Add two or three sentences: for whom it is, and what is good about it." },
+      "button": { "name": "Button", "default": "Get in touch" },
+      "link": { "name": "Where the button leads", "default": "/contact" }
+    },
+    "tree": {
+      "kind": "section",
+      "style": {
+        "display": "flex",
+        "flex-direction": "column",
+        "align-items": "flex-start",
+        "gap": "var(--site-space-l)",
+        "padding": "var(--site-space-section) var(--site-gutter)"
+      },
+      "children": [
+        { "kind": "heading", "props": { "level": 1, "look": "title" }, "says": { "text": "title" } },
+        { "kind": "text", "props": { "look": "lead" }, "says": { "text": "lead" } },
+        { "kind": "button", "props": { "look": "main" }, "says": { "label": "button", "href": "link" } }
+      ]
+    }
+  }
+}

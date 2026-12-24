@@ -1,5 +1,6 @@
 import type { Node } from '../state/types';
 import { Threads } from './Threads';
+import { t } from '../words';
 
 /** The comments of an item load this file too. */
 export { Threads };
@@ -50,9 +51,9 @@ export function Comments({
         },
         async save() {
           await host.flushPersist();
-          if (host.saveError()) throw Error('Save the page before commenting on this block.');
+          if (host.saveError()) throw Error(t('pages.Comments.save_the_page_before_commenting'));
         },
-        hint: 'Select a block on the canvas to see its comments.',
+        hint: t('pages.Comments.select_a_block_on_the'),
       }}
     />
   );

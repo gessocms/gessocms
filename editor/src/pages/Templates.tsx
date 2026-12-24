@@ -9,6 +9,7 @@ import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
 import './page-address.css';
 import './templates.css';
+import { t } from '../words';
 
 export interface Template {
   id: string;
@@ -50,11 +51,11 @@ const change = (collection: Designed, body: object) =>
 export function DesignButton({ collection, class: className }: { collection: Designed; class?: string }) {
   const [asking, ask] = useState(false);
   const one = singularOf(collection);
-  if (collection.template_page_id) return <a class={className} href={openHref(collection.template_page_id)}>Edit the {one} page design</a>;
+  if (collection.template_page_id) return <a class={className} href={openHref(collection.template_page_id)}>{t('pages.Templates.edit_the_page_design', { one })}</a>;
   if (!can('manageSchema')) return null;
   return (
     <>
-      <button type="button" class={className} onClick={() => ask(true)}>Design the {one} page</button>
+      <button type="button" class={className} onClick={() => ask(true)}>{t('pages.Templates.design_the_page', { one })}</button>
       {asking && <Start collection={collection} close={() => ask(false)} />}
     </>
   );
@@ -87,11 +88,11 @@ function Start({ collection, close }: { collection: Designed; close: () => void 
     }
   }
   return (
-    <Dialog title={`Design the ${one} page`} class="address-form" onDismiss={dismiss}>
+    <Dialog title={t('pages.Templates.design_the_page', { one })} class="address-form" onDismiss={dismiss}>
       <form onSubmit={submit}>
-        <p>One design shows every {one}. It starts with the fields you have, and you can change it like any page.</p>
+        <p>{t('pages.Templates.one_design_shows_every_it', { one })}</p>
         <label>
-          Address of every {one}
+          {t('pages.Templates.address_of_every', { one })}
           <span class="address-path">
             <span aria-hidden="true">/</span>
             <Input value={route} maxLength={120} autoCapitalize="none" spellcheck={false} disabled={busy}
@@ -100,11 +101,11 @@ function Start({ collection, close }: { collection: Designed; close: () => void 
           </span>
         </label>
         {errors.note('route')}
-        <p id="route-note">The last part is the address of each {one}.</p>
+        <p id="route-note">{t('pages.Templates.the_last_part_is_the', { one })}</p>
         {errors.rest()}
         <div class="confirm-actions">
-          <Button disabled={busy} onClick={dismiss}>Cancel</Button>
-          <Button variant="primary" type="submit" disabled={busy || !route.trim()}>{busy ? 'Creating…' : 'Start designing'}</Button>
+          <Button disabled={busy} onClick={dismiss}>{t('pages.Templates.cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !route.trim()}>{busy ? t('pages.Templates.creating') : t('pages.Templates.start_designing')}</Button>
         </div>
       </form>
     </Dialog>
@@ -130,29 +131,29 @@ export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: Co
   }, [siteId, turn]);
 
   if (failed) {
-    return <section class="item-designs" aria-label="Item templates"><h2>Item templates</h2>
-      <p role="alert">Couldn’t load the item templates. <button type="button" class="quiet" onClick={() => reload(turn + 1)}>Try again</button></p></section>;
+    return <section class="item-designs" aria-label={t('pages.Templates.item_templates')}><h2>{t('pages.Templates.item_templates')}</h2>
+      <p role="alert">{t('pages.Templates.couldnt_load_the_item_templates')} <button type="button" class="quiet" onClick={() => reload(turn + 1)}>{t('pages.Templates.try_again')}</button></p></section>;
   }
   if (!state?.collections.length) return null;
   const rows = state.collections.map((collection) => ({ collection, designs: state.templates.filter((t) => t.collection_id === collection.id) }));
   if (!designer && !state.templates.length) return null;
   return (
     <section class="item-designs" aria-labelledby="item-designs">
-      <h2 id="item-designs">Item templates</h2>
-      <p>One design for every item of a collection. These have no address of their own.</p>
+      <h2 id="item-designs">{t('pages.Templates.item_templates')}</h2>
+      <p>{t('pages.Templates.one_design_for_every_item')}</p>
       <div class="page-cards">
         {rows.flatMap(({ collection, designs }) => designs.map((design) => (
           <article class="page-card" key={design.id}>
             <a href={openHref(design.id)}>
               <Thumbnail page={design} />
               <div class="card-meta">
-                <span class={'state ' + (design.published_at ? 'published' : 'draft')}>{design.published_at ? 'Published' : 'Draft'}</span>
+                <span class={'state ' + (design.published_at ? 'published' : 'draft')}>{design.published_at ? t('pages.Templates.published') : t('pages.Templates.draft')}</span>
                 <strong>{design.title}</strong>
-                <small>{collection.name}{design.assigned ? collection.route ? ` · /${collection.route}/…` : ' · no address yet' : ' · not in use'}</small>
+                <small>{collection.name}{design.assigned ? collection.route ? ` · /${collection.route}/…` : t('pages.Templates.no_address_yet') : t('pages.Templates.not_in_use')}</small>
               </div>
             </a>
             <div class="card-actions">
-              <time dateTime={new Date(design.updated_at).toISOString()}>Edited {shortDay(design.updated_at)}</time>
+              <time dateTime={new Date(design.updated_at).toISOString()}>{t('pages.Templates.edited', { updated_at: shortDay(design.updated_at) })}</time>
               {designer && <Actions collection={collection} design={design} done={() => reload(turn + 1)} />}
             </div>
           </article>
@@ -160,7 +161,7 @@ export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: Co
         {designer && rows.filter((r) => !r.designs.length).map(({ collection }) => (
           <div class="page-card no-design" key={collection.id}>
             <div>
-              <p>Items of “{collection.name}” {collection.route ? 'use the built-in layout.' : 'have no page of their own yet.'}</p>
+              <p>{t('pages.Templates.items_of', { name: collection.name })} {collection.route ? t('pages.Templates.use_the_built_in_layout') : t('pages.Templates.have_no_page_of_their')}</p>
               <DesignButton collection={{ ...collection, template_page_id: null }} class="g-button g-button--secondary" />
             </div>
           </div>
@@ -182,22 +183,22 @@ function Actions({ collection, design, done }: { collection: Designed; design: T
       await act();
       done();
     } catch (cause) {
-      fail(cause instanceof Error ? cause.message : 'That didn’t work. Try again.');
+      fail(cause instanceof Error ? cause.message : t('pages.Templates.that_didnt_work_try_again'));
     }
     wait(false);
   };
   return (
     <>
-      {!design.assigned && <button type="button" disabled={busy} aria-label={`Use ${design.title}`} onClick={() => void run(() => change(collection, { template_page_id: design.id }))}>Use this</button>}
-      <button type="button" disabled={busy} aria-label={`Duplicate ${design.title}`} onClick={() => void run(() => create(collection, design.id))}>Duplicate</button>
-      {!design.assigned && <button type="button" disabled={busy} aria-label={`Delete ${design.title}`} onClick={() => remove(true)}>Delete</button>}
+      {!design.assigned && <button type="button" disabled={busy} aria-label={t('pages.Templates.use', { title: design.title })} onClick={() => void run(() => change(collection, { template_page_id: design.id }))}>{t('pages.Templates.use_this')}</button>}
+      <button type="button" disabled={busy} aria-label={t('pages.Templates.duplicate', { title: design.title })} onClick={() => void run(() => create(collection, design.id))}>{t('pages.Templates.duplicate_2')}</button>
+      {!design.assigned && <button type="button" disabled={busy} aria-label={t('pages.Templates.delete', { title: design.title })} onClick={() => remove(true)}>{t('pages.Templates.delete_2')}</button>}
       {failed && <p role="alert">{failed}</p>}
       {removing && (
-        <Dialog title="Move to trash" class="address-form" onDismiss={() => remove(false)}>
-          <p>No item is shown with “{design.title}”. You can restore it from the trash in the Content panel of any page.</p>
+        <Dialog title={t('pages.Templates.move_to_trash')} class="address-form" onDismiss={() => remove(false)}>
+          <p>{t('pages.Templates.no_item_is_shown_with', { title: design.title })}</p>
           <div class="confirm-actions">
-            <Button onClick={() => remove(false)}>Cancel</Button>
-            <Button variant="danger" onClick={() => { remove(false); void run(() => request(`/pages/${encodeURIComponent(design.id)}`, { method: 'DELETE' })); }}>Move to trash</Button>
+            <Button onClick={() => remove(false)}>{t('pages.Templates.cancel')}</Button>
+            <Button variant="danger" onClick={() => { remove(false); void run(() => request(`/pages/${encodeURIComponent(design.id)}`, { method: 'DELETE' })); }}>{t('pages.Templates.move_to_trash')}</Button>
           </div>
         </Dialog>
       )}

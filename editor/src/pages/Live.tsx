@@ -5,6 +5,7 @@ import { Button, Dialog, Select } from '../ui/controls';
 import type { Outcome } from './api';
 import { withApproval } from './approvals';
 import { deployLine, frontLine, livePage, makeHome, readStatus, rebuild, type LivePage, type Status } from './liveApi';
+import { t } from '../words';
 
 /** What the last publish or unpublish did. Without a path the page is offline. */
 export type Result = Outcome & { name: string; id: string; /** What happened to an item template, which never has a path. */ template?: 'publish' | 'unpublish' };
@@ -93,14 +94,14 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
   if (!result && !news && !repaired) return null;
   const link = result?.path && (result.url ?? new URL(result.path, location.origin).href);
   const title = failed
-    ? 'The live site was not updated'
+    ? t('pages.Live.the_live_site_was_not')
     : state === 'building'
-      ? 'Updating the live site…'
+      ? t('pages.Live.updating_the_live_site')
       : !result
-        ? deployFailed ? 'The site was not sent to your host'
-          : deploy ? 'Sending the site to your host…' : 'The live site is up to date'
-        : result.template ? `“${result.name}” is ${result.template === 'publish' ? 'published' : 'offline'}`
-        : result.path ? `${result.name} is ${deploy ? 'published' : 'live'}` : `The page “${result.name}” is offline`;
+        ? deployFailed ? t('pages.Live.the_site_was_not_sent')
+          : deploy ? t('pages.Live.sending_the_site_to_your') : t('pages.Live.the_live_site_is_up')
+        : result.template ? t('pages.Live.is', { name: result.name, value: result.template === 'publish' ? t('pages.Live.published') : t('pages.Live.offline') })
+        : result.path ? t('pages.Live.is_2', { name: result.name, value: deploy ? t('pages.Live.published') : t('pages.Live.live') }) : t('pages.Live.the_page_is_offline', { name: result.name });
   const tone = failed || (!result && deployFailed) ? 'failed' : state === 'building' || (!result && deploy) ? 'building' : 'ok';
   return <div class="live-card" ref={card} data-state={tone}
     role={failed ? 'alert' : 'status'}>
@@ -111,29 +112,29 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
     <div>
       <strong>{title}</strong>
       {failed
-        ? <p>{error} Your changes are saved. Visitors still see the previous version.</p>
+        ? <p>{t('pages.Live.your_changes_are_saved_visitors', { error })}</p>
         : state === 'building'
-          ? <p>You can keep working. This takes longer on a large site.</p>
+          ? <p>{t('pages.Live.you_can_keep_working_this')}</p>
           : link ? <p><a href={link} target="_blank" rel="noopener">{link}</a></p> : (front || templateLine(result)) && <p>{front || templateLine(result)}</p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
       <div class="live-actions">
-        {failed && <Button variant="primary" disabled={busy} onClick={retry}>{busy ? 'Trying…' : 'Try again'}</Button>}
+        {failed && <Button variant="primary" disabled={busy} onClick={retry}>{busy ? t('pages.Live.trying') : t('pages.Live.try_again')}</Button>}
         {!failed && link && state === 'ok' && <>
-          <a class="g-button g-button--primary" href={link} target="_blank" rel="noopener">View page</a>
-          <Button onClick={() => navigator.clipboard.writeText(link).then(() => copy('Copied'), () => copy('Copy it from above'))}>
-            {copied || 'Copy link'}
+          <a class="g-button g-button--primary" href={link} target="_blank" rel="noopener">{t('pages.Live.view_page')}</a>
+          <Button onClick={() => navigator.clipboard.writeText(link).then(() => copy(t('pages.Live.copied')), () => copy(t('pages.Live.copy_it_from_above')))}>
+            {copied || t('pages.Live.copy_link')}
           </Button>
         </>}
       </div>
     </div>
-    <Button variant="ghost" aria-label="Dismiss" onClick={dismiss}>×</Button>
+    <Button variant="ghost" aria-label={t('pages.Live.dismiss')} onClick={dismiss}>×</Button>
   </div>;
 }
 
 const templateLine = (result?: Result) =>
   !result?.template ? '' : result.template === 'publish'
-    ? 'Every item that uses this template shows it now.'
-    : 'Its items use the built-in layout until you publish a template again.';
+    ? t('pages.Live.every_item_that_uses_this')
+    : t('pages.Live.its_items_use_the_built');
 
 /** Opens the published page, at the address visitors use now. */
 export function ViewLive({ id }: { id: string }) {
@@ -142,7 +143,7 @@ export function ViewLive({ id }: { id: string }) {
     void livePage(id).then(setPage, () => {});
   }, [id]);
   const link = page?.url ?? page?.path;
-  return link ? <button type="button" onClick={() => open(link, '_blank', 'noopener')}>View live page</button> : null;
+  return link ? <button type="button" onClick={() => open(link, '_blank', 'noopener')}>{t('pages.Live.view_live_page')}</button> : null;
 }
 
 type Action = 'unpublish' | 'trash';
@@ -159,7 +160,7 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
   const [next, choose] = useState(page.pages[0]?.id ?? '');
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
-  const verb = action === 'trash' ? 'Move to trash' : 'Unpublish';
+  const verb = action === 'trash' ? t('pages.Live.move_to_trash') : t('pages.Live.unpublish');
   async function go() {
     wait(true);
     try {
@@ -171,25 +172,24 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
       wait(false);
     }
   }
-  const what = page.home ? 'your home page' : name ? `“${name}”` : 'this page';
-  return <Dialog class="leave-home" title={action === 'trash' ? `Move ${what} to the trash?` : `Unpublish ${what}?`} onDismiss={() => answer(false)}>
+  const what = page.home ? t('pages.Live.your_home_page') : name ? `“${name}”` : t('pages.Live.this_page');
+  return <Dialog class="leave-home" title={action === 'trash' ? t('pages.Live.move_to_the_trash', { what }) : t('pages.Live.unpublish_2', { what })} onDismiss={() => answer(false)}>
     {!page.home ? <p>
-      Visitors see this page at {page.path} now. They will find nothing there from then on, also when they follow a link.
-      Restoring it from the trash brings it back as a draft.
+      {t('pages.Live.visitors_see_this_page_at', { path: page.path })}
     </p> : page.pages.length ? <>
-      <p>This page is the front door of your site. Choose what visitors see there instead.</p>
-      <label>New home page
+      <p>{t('pages.Live.this_page_is_the_front')}</p>
+      <label>{t('pages.Live.new_home_page')}
         <Select value={next} disabled={busy} onChange={e => choose(e.currentTarget.value)}>
           {page.pages.map(p => <option key={p.id} value={p.id}>{pageName(p, page.pages, (each) => each.title)}</option>)}
-          <option value="">None, show a list of all pages</option>
+          <option value="">{t('pages.Live.none_show_a_list_of')}</option>
         </Select>
       </label>
-      {next && <p>Its current address keeps working and leads to the front page.</p>}
-    </> : <p>It is the only live page, so visitors will find no site at all until you publish again.</p>}
+      {next && <p>{t('pages.Live.its_current_address_keeps_working')}</p>}
+    </> : <p>{t('pages.Live.it_is_the_only_live')}</p>}
     {error && <p role="alert">{error}</p>}
     <div class="confirm-actions">
-      <Button disabled={busy} onClick={() => answer(false)}>Keep it</Button>
-      <Button variant="danger" disabled={busy} onClick={go}>{busy ? 'One moment…' : verb}</Button>
+      <Button disabled={busy} onClick={() => answer(false)}>{t('pages.Live.keep_it')}</Button>
+      <Button variant="danger" disabled={busy} onClick={go}>{busy ? t('pages.Live.one_moment') : verb}</Button>
     </div>
   </Dialog>;
 }
@@ -202,7 +202,7 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
 export async function leave(id: string, action: Action, siteId?: string | null, name?: string): Promise<boolean> {
   const page = await livePage(id);
   if (!page.path && action === 'trash') return true;
-  if (!page.home && action === 'unpublish') return confirm('Unpublish this page? Its draft will stay in the editor.');
+  if (!page.home && action === 'unpublish') return confirm(t('pages.Live.unpublish_this_page_its_draft'));
   const box = document.body.appendChild(document.createElement('div'));
   const answer = await new Promise<boolean>(resolve =>
     render(<LeaveSite page={page} action={action} siteId={siteId} name={name} answer={resolve} />, box));

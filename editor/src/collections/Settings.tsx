@@ -9,13 +9,14 @@ import { differs, useUnsaved } from '../ui/unsaved';
 import { collectionsChanged, createTemplate, listTemplates, patchCollection } from './api';
 import { CROSS, Icon, PLUS } from './Icon';
 import { designUrl, lower, plural, type Collection, type FieldType, type Settings, type SortKey } from './model';
-import { announce } from './notice';
+import { announce } from '../ui/notice';
 import { DeleteCollection } from './Home';
+import { t } from '../words';
 
 const TEXTS: FieldType[] = ['text', 'longtext', 'richtext'];
 const UNSORTED: FieldType[] = ['richtext', 'image', 'gallery', 'file', 'multiref', 'repeater', 'json'];
 const OWN_SORTS: [string, string][] = [
-  ['$published_at', 'Publication date'], ['$updated_at', 'Last edited'], ['$created_at', 'Created'], ['$title', 'Title'], ['$position', 'By hand'],
+  ['$published_at', t('collections.Settings.publication_date')], ['$updated_at', t('collections.Settings.last_edited')], ['$created_at', t('collections.Settings.created')], ['$title', t('collections.Settings.title')], ['$position', t('collections.Settings.by_hand')],
 ];
 
 interface Draft {
@@ -69,7 +70,7 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
       done();
       set(draftOf(result.value));
       saved(result.value);
-      announce('The settings are saved.');
+      announce(t('collections.Settings.the_settings_are_saved'));
     } catch (cause) {
       errors.fail(cause);
     } finally {
@@ -100,30 +101,30 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
   return (
     <form class="collection-settings" onSubmit={save}>
       <section>
-        <h2>Names</h2>
+        <h2>{t('collections.Settings.names')}</h2>
         <div class="stack">
           <div class="pair">
             <label>
-              Collection
+              {t('collections.Settings.collection')}
               <Input required maxLength={64} value={draft.name} disabled={off} onInput={(e) => change({ name: e.currentTarget.value })} {...errors.at('name')} />
               {errors.note('name')}
             </label>
             <label>
-              One of them
-              <Input maxLength={64} value={draft.singular} disabled={off} placeholder="Post" onInput={(e) => change({ singular: e.currentTarget.value })} {...errors.at('singular_name')} />
+              {t('collections.Settings.one_of_them')}
+              <Input maxLength={64} value={draft.singular} disabled={off} placeholder={t('collections.Settings.post')} onInput={(e) => change({ singular: e.currentTarget.value })} {...errors.at('singular_name')} />
               {errors.note('singular_name')}
             </label>
           </div>
           <label>
-            What it is for
+            {t('collections.Settings.what_it_is_for')}
             <Input maxLength={500} value={draft.description} disabled={off} onInput={(e) => change({ description: e.currentTarget.value })} {...errors.at('description')} />
             {errors.note('description')}
-            <small>Readers of the feed see it too.</small>
+            <small>{t('collections.Settings.readers_of_the_feed_see')}</small>
           </label>
           <label>
-            Field that names an item
+            {t('collections.Settings.field_that_names_an_item')}
             <Select value={draft.title} disabled={off} onChange={(e) => change({ title: e.currentTarget.value })} {...errors.at('title_field')}>
-              <option value="">None, use the address</option>
+              <option value="">{t('collections.Settings.none_use_the_address')}</option>
               {readers(['text', 'longtext']).map((f) => <option key={f.id} value={f.key}>{f.name}</option>)}
             </Select>
             {errors.note('title_field')}
@@ -131,39 +132,36 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
         </div>
       </section>
       <section>
-        <h2>Pages</h2>
+        <h2>{t('collections.Settings.pages')}</h2>
         <div class="stack">
           <label class="check">
             <input type="checkbox" checked={draft.pages} disabled={off} onChange={(e) => change({ pages: e.currentTarget.checked })} />
-            <span>Every {one} has a page of its own<small>Without one, {many} only show up in lists and in other items.</small></span>
+            <span>{t('collections.Settings.every_has_a_page_of', { one })}<small>{t('collections.Settings.without_one_only_show_up', { many })}</small></span>
           </label>
           {draft.pages && (
             <>
               <label>
-                Address
-                <span class="address-input"><span aria-hidden="true">/</span>
+                {t('collections.Settings.address', { span: <span class="address-input"><span aria-hidden="true">/</span>
                   <Input value={draft.route} disabled={off} spellcheck={false} autocapitalize="off" onInput={(e) => change({ route: e.currentTarget.value })} {...errors.at('route', 'route-note')} />
-                </span>
-                <small id="route-note" class="field-help">
+                </span>, small: <small id="route-note" class="field-help">
                   {collection.route !== null && draft.route !== collection.route && collection.live
-                    ? `${collection.live.toLocaleString()} live ${collection.live === 1 ? 'page moves' : 'pages move'}. The old addresses lead to the new ones.`
-                    : `A ${one} is at /${draft.route ? draft.route + '/' : ''}its-name/`}
-                </small>
-                {errors.note('route')}
+                    ? t('collections.Settings.live_the_old_addresses_lead', { live: collection.live.toLocaleString(), value: collection.live === 1 ? t('collections.Settings.page_moves') : t('collections.Settings.pages_move') })
+                    : t('collections.Settings.a_is_at_its_name', { one, value: draft.route ? draft.route + '/' : '' })}
+                </small>, note: errors.note('route') })}
               </label>
               <label>
-                Design
+                {t('collections.Settings.design')}
                 <Select value={draft.template} disabled={off || !templates.value} onChange={(e) => change({ template: e.currentTarget.value })} {...errors.at('template')}>
-                  <option value="">{templates.value ? 'The built-in layout' : 'Loading…'}</option>
+                  <option value="">{templates.value ? t('collections.Settings.the_built_in_layout') : t('collections.Settings.loading')}</option>
                   {templates.value?.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
                 </Select>
                 {errors.note('template')}
               </label>
               {designer && (
                 <p class="template-tools">
-                  {draft.template && <a class="g-button g-button--secondary" href={designUrl(draft.template)}>Edit the design</a>}
-                  <Button disabled={off || dirty} onClick={() => void design()}><Icon path={PLUS} /> New design from the fields</Button>
-                  {dirty && <small class="field-help">Save the settings first.</small>}
+                  {draft.template && <a class="g-button g-button--secondary" href={designUrl(draft.template)}>{t('collections.Settings.edit_the_design')}</a>}
+                  <Button disabled={off || dirty} onClick={() => void design()}><Icon path={PLUS} /> {t('collections.Settings.new_design_from_the_fields')}</Button>
+                  {dirty && <small class="field-help">{t('collections.Settings.save_the_settings_first')}</small>}
                 </p>
               )}
             </>
@@ -171,36 +169,36 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
         </div>
       </section>
       <section>
-        <h2>Usual order</h2>
-        <p>For lists on pages, feeds and programs that do not ask for another one.</p>
+        <h2>{t('collections.Settings.usual_order')}</h2>
+        <p>{t('collections.Settings.for_lists_on_pages_feeds')}</p>
         <Sorts collection={collection} sort={settings.sort ?? []} set={(sort) => setting({ sort })} off={off} />
         {errors.note('settings.sort')}
       </section>
       <section>
-        <h2>Search and social</h2>
-        <p>What is used when a {one} does not say it itself.</p>
+        <h2>{t('collections.Settings.search_and_social')}</h2>
+        <p>{t('collections.Settings.what_is_used_when_a', { one })}</p>
         <div class="stack">
-          {picker('Search title', 'title', TEXTS, 'The name of the item')}
-          {picker('Search description', 'description', TEXTS, 'Nothing')}
-          {picker('Image when shared', 'image', ['image', 'gallery'], 'None')}
+          {picker(t('collections.Settings.search_title'), 'title', TEXTS, t('collections.Settings.the_name_of_the_item'))}
+          {picker(t('collections.Settings.search_description'), 'description', TEXTS, t('collections.Settings.nothing'))}
+          {picker(t('collections.Settings.image_when_shared'), 'image', ['image', 'gallery'], t('collections.Settings.none'))}
         </div>
       </section>
       <section>
-        <h2>For readers and programs</h2>
+        <h2>{t('collections.Settings.for_readers_and_programs')}</h2>
         <div class="stack">
           <label class="check">
             <input type="checkbox" checked={settings.feed} disabled={off} onChange={(e) => setting({ feed: e.currentTarget.checked })} />
-            <span>Make a feed (RSS)<small>People and services can subscribe to new {many}.</small></span>
+            <span>{t('collections.Settings.make_a_feed_rss')}<small>{t('collections.Settings.people_and_services_can_subscribe', { many })}</small></span>
           </label>
           {settings.feed && (
             <label class="check">
               <input type="checkbox" checked={settings.feed_full} disabled={off} onChange={(e) => setting({ feed_full: e.currentTarget.checked })} />
-              <span>Put the whole text into the feed<small>Otherwise it holds the description and a link.</small></span>
+              <span>{t('collections.Settings.put_the_whole_text_into')}<small>{t('collections.Settings.otherwise_it_holds_the_description')}</small></span>
             </label>
           )}
           <label class="check">
             <input type="checkbox" checked={settings.public_api} disabled={off} onChange={(e) => setting({ public_api: e.currentTarget.checked })} />
-            <span>Published {many} can be read with the public API<small>Drafts never can.</small></span>
+            <span>{t('collections.Settings.published_can_be_read_with', { many })}<small>{t('collections.Settings.drafts_never_can')}</small></span>
           </label>
         </div>
       </section>
@@ -210,15 +208,15 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
           <Button disabled={busy || !dirty} onClick={() => {
             set(first);
             errors.clear();
-          }}>Undo changes</Button>
-          <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save settings'}</Button>
+          }}>{t('collections.Settings.undo_changes')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? t('collections.Settings.saving') : t('collections.Settings.save_settings')}</Button>
         </div>
       )}
       {designer && (
         <section class="danger-zone">
-          <h2>Delete</h2>
-          <p>The collection goes with its fields and all items.</p>
-          <Button variant="danger" onClick={() => remove(true)}>Delete {collection.name}</Button>
+          <h2>{t('collections.Settings.delete')}</h2>
+          <p>{t('collections.Settings.the_collection_goes_with_its')}</p>
+          <Button variant="danger" onClick={() => remove(true)}>{t('collections.Settings.delete_2', { name: collection.name })}</Button>
         </section>
       )}
       {removing && <DeleteCollection collection={collection} close={() => remove(false)} done={() => {
@@ -233,34 +231,34 @@ function Sorts({ collection, sort, set, off }: { collection: Collection; sort: S
   const fields = collection.fields.filter((f) => !UNSORTED.includes(f.type));
   const type = (key: string) => collection.fields.find((f) => f.key === key)?.type;
   const directions = (key: string): [string, string] =>
-    key.endsWith('_at') || type(key) === 'date' || type(key) === 'datetime' ? ['Oldest first', 'Newest first']
-      : key === '$position' ? ['First to last', 'Last to first']
-      : type(key) === 'number' ? ['Smallest first', 'Largest first'] : ['A to Z', 'Z to A'];
+    key.endsWith('_at') || type(key) === 'date' || type(key) === 'datetime' ? [t('collections.Settings.oldest_first'), t('collections.Settings.newest_first')]
+      : key === '$position' ? [t('collections.Settings.first_to_last'), t('collections.Settings.last_to_first')]
+      : type(key) === 'number' ? [t('collections.Settings.smallest_first'), t('collections.Settings.largest_first')] : [t('collections.Settings.a_to_z'), t('collections.Settings.z_to_a')];
   return (
     <div class="sorts">
-      {!sort.length && <p class="muted">Newest first, by the first time they were published.</p>}
+      {!sort.length && <p class="muted">{t('collections.Settings.newest_first_by_the_first')}</p>}
       {sort.map(({ field, dir }, i) => {
         const [up, down] = directions(field);
         const change = (next: Partial<SortKey>) => set(sort.map((s, at) => (at === i ? { ...s, ...next } : s)));
         return (
           <div key={i}>
-            <Select aria-label={i ? `Then by` : 'Order by'} value={field} disabled={off} onChange={(e) => {
+            <Select aria-label={i ? t('collections.Settings.then_by') : t('collections.Settings.order_by')} value={field} disabled={off} onChange={(e) => {
               const next = e.currentTarget.value;
               change({ field: next, dir: next.endsWith('_at') ? 'desc' : 'asc' });
             }}>
               {OWN_SORTS.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               {fields.map((f) => <option key={f.id} value={f.key}>{f.name}</option>)}
             </Select>
-            <Select aria-label="Direction" value={dir} disabled={off} onChange={(e) => change({ dir: e.currentTarget.value as SortKey['dir'] })}>
+            <Select aria-label={t('collections.Settings.direction')} value={dir} disabled={off} onChange={(e) => change({ dir: e.currentTarget.value as SortKey['dir'] })}>
               <option value="asc">{up}</option>
               <option value="desc">{down}</option>
             </Select>
-            <Button variant="ghost" aria-label="Remove this order" disabled={off} onClick={() => set(sort.filter((_, at) => at !== i))}><Icon path={CROSS} /></Button>
+            <Button variant="ghost" aria-label={t('collections.Settings.remove_this_order')} disabled={off} onClick={() => set(sort.filter((_, at) => at !== i))}><Icon path={CROSS} /></Button>
           </div>
         );
       })}
       {sort.length < 3 && <Button disabled={off} onClick={() => set([...sort, sort.length ? { field: '$title', dir: 'asc' } : { field: '$published_at', dir: 'desc' }])}>
-        <Icon path={PLUS} /> {sort.length ? 'Then by' : 'Choose an order'}
+        <Icon path={PLUS} /> {sort.length ? t('collections.Settings.then_by') : t('collections.Settings.choose_an_order')}
       </Button>}
     </div>
   );

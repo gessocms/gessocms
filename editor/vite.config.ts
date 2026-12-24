@@ -1,5 +1,8 @@
 import preact from '@preact/preset-vite';
 import { defineConfig, type Plugin } from 'vite';
+import { blockRegistry } from './plugins/blocks.ts';
+import { sectionCatalogue } from './plugins/sections.ts';
+import { wordCatalogue } from './plugins/words.ts';
 
 type Hash = { update(data: string): { digest(encoding: 'base64'): string } };
 
@@ -37,7 +40,8 @@ const ENTRIES = {
   extensions: 'src/pages/Extensions.tsx',
   appearance: 'src/pages/Appearance.tsx',
   linkPicker: 'src/richtext/LinkPicker.tsx',
-  components: 'src/pages/Components.tsx',
+  sharedParts: 'src/pages/SharedParts.tsx',
+  partFields: 'src/parts/PartFields.tsx',
   forms: 'src/pages/Forms.tsx',
   imports: 'src/imports/Imports.tsx',
   importReview: 'src/imports/Review.tsx',
@@ -195,14 +199,19 @@ function canvasDocument(): Plugin {
   };
 }
 
+type WordFiles = Parameters<typeof wordCatalogue>[0];
+const words = wordCatalogue(await load<WordFiles>('node:fs'), decodeURIComponent(new URL('./src/words', import.meta.url).pathname));
+
 export default defineConfig({
-  plugins: [preact(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
+  plugins: [words, preact(), blockRegistry(), sectionCatalogue(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {
     outDir: 'dist',
     emptyOutDir: true,
     target: 'es2022',
+    // All of them know light-dark(). The stand-in for older ones does not work in the sandbox of the canvas.
+    cssTarget: ['chrome123', 'firefox121', 'safari17.5'],
     // Every ES2022 browser supports <link rel="modulepreload"> natively (and without it the
     // chunk just loads normally), so the polyfill is dead weight in the initial bundle.
     modulePreload: { polyfill: false },
@@ -223,5 +232,5 @@ export default defineConfig({
     },
   },
   // The allowlist and the published look of rich text belong to the renderer.
-  server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4848' }, fs: { allow: ['.', '../crates/gesso-render/src'] } },
+  server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4848' }, fs: { allow: ['.', '../crates/gesso-core/src', '../crates/gesso-render/src'] } },
 });

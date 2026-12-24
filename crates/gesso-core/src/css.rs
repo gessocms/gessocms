@@ -5,91 +5,38 @@
 //! rejected so a style string cannot fetch a remote resource or break out of
 //! a declaration.
 
-/// Sorted allowlist. Unknown properties are not treated as CSS.
-pub const CSS_PROPS: &[&str] = &[
-    "align-items",
-    "align-self",
-    "aspect-ratio",
-    "background",
-    "background-color",
-    "background-image",
-    "background-position",
-    "background-repeat",
-    "background-size",
-    "border",
-    "border-bottom",
-    "border-color",
-    "border-left",
-    "border-radius",
-    "border-right",
-    "border-style",
-    "border-top",
-    "border-width",
-    "bottom",
-    "box-shadow",
-    "color",
-    "column-gap",
-    "cursor",
-    "display",
-    "filter",
-    "flex",
-    "flex-basis",
-    "flex-direction",
-    "flex-grow",
-    "flex-shrink",
-    "flex-wrap",
-    "font-family",
-    "font-size",
-    "font-style",
-    "font-weight",
-    "gap",
-    "grid-column",
-    "grid-row",
-    "grid-template-columns",
-    "grid-template-rows",
-    "height",
-    "justify-content",
-    "left",
-    "letter-spacing",
-    "line-height",
-    "margin",
-    "margin-bottom",
-    "margin-left",
-    "margin-right",
-    "margin-top",
-    "max-height",
-    "max-width",
-    "min-height",
-    "min-width",
-    "object-fit",
-    "object-position",
-    "opacity",
-    "order",
-    "overflow",
-    "overflow-wrap",
-    "overflow-x",
-    "overflow-y",
-    "padding",
-    "padding-bottom",
-    "padding-left",
-    "padding-right",
-    "padding-top",
-    "position",
-    "right",
-    "row-gap",
-    "text-align",
-    "text-decoration",
-    "text-overflow",
-    "text-transform",
-    "top",
-    "transform",
-    "transition",
-    "visibility",
-    "white-space",
-    "width",
-    "word-break",
-    "z-index",
-];
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+/// What is known about one property, from `styles.json`. That file is the only
+/// list of styles: the publisher, the built-in AI and the canvas follow it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct StyleProp {
+    /// Whether an agent may set it.
+    pub agent: bool,
+    /// Whether a bare number means pixels.
+    pub px: bool,
+    /// The names of the site theme that fit: `color`, `type`, `space` or `radius`.
+    pub theme: Option<String>,
+    /// Whether it may differ while a link or button is pointed at or focused.
+    pub states: bool,
+}
+
+static STYLES: LazyLock<BTreeMap<String, StyleProp>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("styles.json")).expect("styles.json lists CSS properties")
+});
+
+/// Every property a style map may set, in alphabetical order.
+pub fn style_props() -> impl Iterator<Item = (&'static str, &'static StyleProp)> {
+    STYLES.iter().map(|(name, prop)| (name.as_str(), prop))
+}
+
+#[must_use]
+pub fn style_prop(name: &str) -> Option<&'static StyleProp> {
+    STYLES.get(name)
+}
 
 const FUNCS: &[&str] = &[
     "calc",
@@ -120,31 +67,90 @@ const NAMED_COLOR: &[&str] = &[
 pub const TABLET_MAX_PX: u32 = 768;
 pub const MOBILE_MAX_PX: u32 = 480;
 
-/// Split `tablet:font-size` into its prefix (colon included) and property.
-pub fn split_breakpoint(key: &str) -> (&'static str, &str) {
-    for prefix in ["tablet:", "mobile:"] {
-        if let Some(prop) = key.strip_prefix(prefix) {
-            return (prefix, prop);
+/// Conditions a later version will know. A key that names one is refused in an
+/// edit, kept where it is already stored, and never published, so pages need no
+/// migration once it gets a meaning.
+const RESERVED: &[&str] = &[
+    "active",
+    "checked",
+    "current",
+    "dark",
+    "disabled",
+    "enter",
+    "open",
+    "parent-hover",
+    "visited",
+];
+
+/// A style key: `[tablet:|mobile:][hover:|focus:]property`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Key<'a> {
+    /// `""`, `"tablet:"` or `"mobile:"`.
+    pub width: &'static str,
+    /// `""`, `"hover:"` or `"focus:"`.
+    pub state: &'static str,
+    pub prop: &'a str,
+}
+
+impl<'a> Key<'a> {
+    #[must_use]
+    pub fn split(key: &'a str) -> Self {
+        fn take(rest: &mut &str, known: [&'static str; 2]) -> &'static str {
+            for prefix in known {
+                if let Some(after) = rest.strip_prefix(prefix) {
+                    *rest = after;
+                    return prefix;
+                }
+            }
+            ""
         }
+        let mut prop = key;
+        let width = take(&mut prop, ["tablet:", "mobile:"]);
+        let state = take(&mut prop, ["hover:", "focus:"]);
+        Self { width, state, prop }
     }
-    ("", key)
 }
 
-/// [`normalize_prop`] for a style-map key, keeping its breakpoint prefix.
+/// [`normalize_prop`] for a style-map key, keeping its prefixes. A state only
+/// takes the properties that `styles.json` lists for it.
 pub fn normalize_style_key(raw: &str) -> Option<String> {
-    let (prefix, prop) = split_breakpoint(raw);
-    normalize_prop(prop).map(|prop| format!("{prefix}{prop}"))
+    let key = Key::split(raw);
+    let prop = normalize_prop(key.prop)?;
+    if !key.state.is_empty() && !style_prop(&prop)?.states {
+        return None;
+    }
+    Some(format!("{}{}{prop}", key.width, key.state))
 }
 
-/// [`sanitize_css`] for a style-map key that may carry a breakpoint prefix.
+/// Whether `key` is written for a later version: see [`RESERVED`].
+#[must_use]
+pub fn is_reserved_key(key: &str) -> bool {
+    let mut parts: Vec<&str> = key.split(':').collect();
+    let prop = parts.pop().unwrap_or_default();
+    let known = |p: &&str| matches!(*p, "tablet" | "mobile" | "hover" | "focus");
+    normalize_prop(prop).is_some()
+        && parts.iter().all(|p| known(p) || RESERVED.contains(p))
+        && !parts.iter().all(known)
+}
+
+/// [`sanitize_css`] for a style-map key that may carry prefixes.
 pub fn sanitize_style<'a>(key: &str, raw: &'a str) -> Option<&'a str> {
-    sanitize_css(&normalize_prop(split_breakpoint(key).1)?, raw)
+    let key = normalize_style_key(key)?;
+    sanitize_css(Key::split(&key).prop, raw)
+}
+
+/// Whether a stored declaration is safe to keep, including one that only a
+/// later version understands.
+#[must_use]
+pub fn may_store(key: &str, raw: &str) -> bool {
+    sanitize_style(key, raw).is_some()
+        || (is_reserved_key(key) && sanitize_css_value(raw).is_some())
 }
 
 /// True when `prop` is a CSS property the Design tab (or a stored page style
 /// map) may set. Content props like `text` are not CSS.
 pub fn is_css_prop(prop: &str) -> bool {
-    CSS_PROPS.binary_search(&prop).is_ok()
+    STYLES.contains_key(prop)
 }
 
 /// Lowercase kebab-case form of a CSS property, or `None` if it is not CSS.
@@ -630,10 +636,33 @@ mod tests {
     }
 
     #[test]
-    fn props_are_sorted() {
-        let mut sorted = CSS_PROPS.to_vec();
-        sorted.sort_unstable();
-        sorted.dedup();
-        assert_eq!(CSS_PROPS, sorted.as_slice());
+    fn states_take_only_the_properties_listed_for_them() {
+        assert_eq!(
+            normalize_style_key("mobile:hover:backgroundColor").as_deref(),
+            Some("mobile:hover:background-color")
+        );
+        assert_eq!(sanitize_style("focus:color", "#fff"), Some("#fff"));
+        for bad in ["hover:padding", "hover:mobile:color", "hover:focus:color"] {
+            assert!(normalize_style_key(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_key_for_a_later_version_is_kept_but_has_no_meaning_yet() {
+        for key in ["dark:color", "tablet:dark:hover:color", "disabled:opacity"] {
+            assert!(is_reserved_key(key), "{key}");
+            assert!(normalize_style_key(key).is_none(), "{key}");
+            assert!(may_store(key, "#fff"), "{key}");
+            assert!(!may_store(key, "url(https://x)"), "{key}");
+        }
+        for key in [
+            "color",
+            "mobile:color",
+            "print:color",
+            "dark:onclick",
+            "dark:",
+        ] {
+            assert!(!is_reserved_key(key), "{key}");
+        }
     }
 }

@@ -5,12 +5,16 @@
 
 #![forbid(unsafe_code)]
 
+pub mod blocks;
 pub mod changes;
 pub mod content;
 pub mod css;
+pub mod design;
 pub mod merge;
+pub mod parts;
 pub mod ring;
 pub mod roles;
+pub mod sections;
 
 /// Crate version, from Cargo.toml.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

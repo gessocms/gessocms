@@ -1,5 +1,6 @@
 import { request } from '../api/request';
 import { livePage } from './liveApi';
+import { t } from '../words';
 
 /** Where visitors can go on this site, by path without slashes around it. */
 export interface Addresses {
@@ -36,6 +37,6 @@ export function addressHint(href: string, known: Addresses | undefined): string 
   const slug = PAGE.exec(path)?.[1];
   if (!known || !slug || known.live.has(slug)) return '';
   return known.drafts.has(slug)
-    ? `The page at ${path} is a draft. Visitors see this link once it is published.`
-    : `No page has the address ${path}, so visitors who follow this link find nothing.`;
+    ? t('pages.addresses.the_page_at_is_a', { path })
+    : t('pages.addresses.no_page_has_the_address', { path });
 }

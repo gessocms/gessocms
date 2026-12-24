@@ -41,9 +41,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::content::{
-    address, is_template_slug, validate_path, Item, Site, Target, TargetKind,
-};
+use gesso_core::content::{address, is_address, validate_path, Item, Site, Target, TargetKind};
 use gesso_core::roles::Permission;
 use gesso_db::published::{self, Approval};
 use gesso_db::{items, revisions::Author, DbError};
@@ -411,7 +409,7 @@ async fn publish(
     let (exported, error) = owed.pay_and_tell().await;
     let missing = media::missing_images(&state, &draft).await?;
     let (path, url) = address_of(&state, &about).await?;
-    let slug = Some(&about.slug).filter(|slug| !is_template_slug(slug));
+    let slug = Some(&about.slug).filter(|slug| is_address(slug));
     Ok(Json(json!({
         "id": target.id,
         "slug": slug,
@@ -573,6 +571,7 @@ async fn unpublish(
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    crate::content::parts::check_unused(&mut tx, &target).await?;
     if gesso_db::approvals::guards_live(&mut tx, &target).await? {
         let action = target.event("unpublish");
         bypass.admit(&mut tx, &user, &target.id, &action).await?;

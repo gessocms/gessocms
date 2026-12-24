@@ -75,7 +75,9 @@ fn response(state: &AppState, p: &Page, site: &Site) -> Json<Value> {
         public.as_str()
     };
     // A template is not a page of the site.
-    let url = (!p.is_template()).then(|| format!("{base}{}", url_path(&p.slug)));
+    let url = p
+        .has_address()
+        .then(|| format!("{base}{}", url_path(&p.slug)));
     Json(json!({
         "revision": revision(p),
         "title": p.title,
@@ -186,7 +188,7 @@ async fn save(
         .ok_or_else(ApiError::not_found)?;
     let m = edit.metadata;
     let redirects = sources(&m.redirects)?;
-    if page.is_template() && !redirects.is_empty() {
+    if !page.has_address() && !redirects.is_empty() {
         return Err(Fail::field(
             "redirects",
             "A template has no address to redirect to.",
@@ -297,7 +299,7 @@ async fn link_targets(
     let page = pages::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let current = (!page.is_template()).then_some(page.slug);
+    let current = page.has_address().then_some(page.slug);
     let mut published = BTreeSet::new();
     let mut drafts = BTreeSet::new();
     let mut listed: Vec<(String, Vec<String>)> = Vec::new();
@@ -376,7 +378,7 @@ async fn comparison(State(state): State<AppState>, Path(id): Path<String>) -> Re
     let side = |page: &Page| {
         json!({
             "title": page.title,
-            "slug": (!page.is_template()).then_some(&page.slug),
+            "slug": page.has_address().then_some(&page.slug),
             "metadata": metadata(page),
             "root": crate::import::to_editor(page).root,
         })

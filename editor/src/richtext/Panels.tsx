@@ -15,6 +15,7 @@ import { nounOf } from './views';
 import { schema } from './schema';
 import { choose, search, slash, type Block } from './slash';
 import { Bar, Menu, Tool } from './Toolbar';
+import { t } from '../words';
 
 type Common = { view: EditorView; state: EditorState };
 /** Choose something of this site, starting with a search for `words`. */
@@ -90,7 +91,7 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
     e.preventDefault();
     if (address) return apply(make(address));
     if (words) return void pick(words);
-    setError(href.trim() ? 'Use a web address, an email address, or a path such as /about.' : 'Enter an address.');
+    setError(href.trim() ? t('richtext.Panels.use_a_web_address_an') : t('richtext.Panels.enter_an_address'));
     input.current?.focus();
   };
   const pick = async (words?: string) => {
@@ -101,15 +102,15 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
 
   return (
     <Float at={pos === null ? atSelection(view) : atNode(view, pos)} side="bottom" align="start" class="rt-form">
-      <form ref={box} aria-label={link ? 'Edit link' : 'Add a link'} onSubmit={submit}
+      <form ref={box} aria-label={link ? t('richtext.Panels.edit_link') : t('richtext.Panels.add_a_link')} onSubmit={submit}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
           e.preventDefault();
           close();
           view.focus();
         }}>
-        <label for={`${id}-href`}>Link to</label>
-        <Input ref={input} id={`${id}-href`} value={href} placeholder={pickLink ? 'Type an address, or search this site' : 'Paste or type an address'} inputMode="url" autocomplete="off" spellcheck={false}
+        <label for={`${id}-href`}>{t('richtext.Panels.link_to')}</label>
+        <Input ref={input} id={`${id}-href`} value={href} placeholder={pickLink ? t('richtext.Panels.type_an_address_or_search') : t('richtext.Panels.paste_or_type_an_address')} inputMode="url" autocomplete="off" spellcheck={false}
           aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined}
           onInput={(e) => {
             setHref(e.currentTarget.value);
@@ -118,17 +119,17 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
         {error && <p id={`${id}-error`} role="alert">{error}</p>}
         {needsLabel && (
           <>
-            <label for={`${id}-label`}>Text to show</label>
-            <Input id={`${id}-label`} value={label} placeholder="The address, if left empty" onInput={(e) => setLabel(e.currentTarget.value)} />
+            <label for={`${id}-label`}>{t('richtext.Panels.text_to_show')}</label>
+            <Input id={`${id}-label`} value={label} placeholder={t('richtext.Panels.the_address_if_left_empty')} onInput={(e) => setLabel(e.currentTarget.value)} />
           </>
         )}
         <label class="rt-option">
-          <input type="checkbox" checked={blank} onChange={(e) => setBlank(e.currentTarget.checked)} /> Open in a new tab
+          <input type="checkbox" checked={blank} onChange={(e) => setBlank(e.currentTarget.checked)} /> {t('richtext.Panels.open_in_a_new_tab')}
         </label>
         <div class="rt-actions">
-          {pickLink && <Button variant="ghost" onClick={() => pick()}>Choose from this site…</Button>}
-          {link && <Button variant="danger" onClick={() => apply(null)}>Remove link</Button>}
-          <Button type="submit" variant="primary">{words ? 'Search this site' : link ? 'Save' : 'Add link'}</Button>
+          {pickLink && <Button variant="ghost" onClick={() => pick()}>{t('richtext.Panels.choose_from_this_site')}</Button>}
+          {link && <Button variant="danger" onClick={() => apply(null)}>{t('richtext.Panels.remove_link')}</Button>}
+          <Button type="submit" variant="primary">{words ? t('richtext.Panels.search_this_site') : link ? t('richtext.Panels.save') : t('richtext.Panels.add_link')}</Button>
         </div>
       </form>
     </Float>
@@ -146,15 +147,15 @@ export function LinkCard({ view, state, edit }: Common & { edit: () => void }) {
       const b = view.coordsAtPos(to, -1);
       return new DOMRect(a.left, a.top, a.top === b.top ? b.right - a.left : 0, b.bottom - a.top);
     }}>
-      <Bar label="Link" onEscape={() => view.focus()}>
-        <a class="rt-address" href={link.href} target="_blank" rel="noopener noreferrer" title={`Open ${link.href}`}>
+      <Bar label={t('richtext.Panels.link')} onEscape={() => view.focus()}>
+        <a class="rt-address" href={link.href} target="_blank" rel="noopener noreferrer" title={t('richtext.Panels.open', { href: link.href })}>
           {link.href.replace(/^(https?:\/\/(www\.)?|mailto:|tel:)/, '')}
         </a>
-        <Tool label="Edit link" onClick={edit}>Edit</Tool>
-        <Tool label="Remove link" onClick={() => {
+        <Tool label={t('richtext.Panels.edit_link')} onClick={edit}>{t('richtext.Panels.edit')}</Tool>
+        <Tool label={t('richtext.Panels.remove_link')} onClick={() => {
           setLink(null)(view.state, view.dispatch);
           view.focus();
-        }}>Remove</Tool>
+        }}>{t('richtext.Panels.remove')}</Tool>
       </Bar>
     </Float>
   );
@@ -172,7 +173,7 @@ export function EmbedForm({ view, close }: { view: EditorView; close: () => void
     e.preventDefault();
     const url = embedUrl(value);
     if (!url) {
-      setError('Use the address of a YouTube or Vimeo video, a Google Maps embed, or a Calendly page.');
+      setError(t('richtext.Panels.use_the_address_of_a'));
       input.current?.focus();
       return;
     }
@@ -182,14 +183,14 @@ export function EmbedForm({ view, close }: { view: EditorView; close: () => void
   };
   return (
     <Float at={atSelection(view)} side="bottom" align="start" class="rt-form">
-      <form ref={box} aria-label="Add an embed" onSubmit={submit}
+      <form ref={box} aria-label={t('richtext.Panels.add_an_embed')} onSubmit={submit}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
           e.preventDefault();
           close();
           view.focus();
         }}>
-        <label for={id}>Address of the video, map or calendar</label>
+        <label for={id}>{t('richtext.Panels.address_of_the_video_map')}</label>
         <Input ref={input} id={id} value={value} placeholder="https://youtu.be/…" inputMode="url" autocomplete="off" spellcheck={false}
           aria-invalid={!!error} aria-describedby={`${id}-note`}
           onInput={(e) => {
@@ -197,19 +198,19 @@ export function EmbedForm({ view, close }: { view: EditorView; close: () => void
             setError('');
           }} />
         <p id={`${id}-note`} role={error ? 'alert' : undefined} class={error ? undefined : 'rt-note'}>
-          {error || (kind ? `${kind.title} found.` : 'Visitors load it from the provider when they open the page.')}
+          {error || (kind ? t('richtext.Panels.found', { title: kind.title }) : t('richtext.Panels.visitors_load_it_from_the'))}
         </p>
-        <div class="rt-actions"><Button type="submit" variant="primary">Add embed</Button></div>
+        <div class="rt-actions"><Button type="submit" variant="primary">{t('richtext.Panels.add_embed')}</Button></div>
       </form>
     </Float>
   );
 }
 
 const SIZE_NAMES = [
-  { value: null, label: 'Original size' },
-  { value: 'small', label: 'Small' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'full', label: 'Full width' },
+  { value: null, label: t('richtext.Panels.original_size') },
+  { value: 'small', label: t('richtext.Panels.small') },
+  { value: 'medium', label: t('richtext.Panels.medium') },
+  { value: 'full', label: t('richtext.Panels.full_width') },
 ];
 
 /** Tools for the selected picture, file or embed. */
@@ -240,7 +241,7 @@ export function FigureBar({ view, state, editLink, replace }: Common & { editLin
   return (
     <Float at={picture || attrs.kind === 'video' ? onPicture(atNode(view, pos)) : atNode(view, pos)} class={writing ? 'rt-form' : 'rt-tools'}>
       {writing ? (
-        <form aria-label={file ? 'Name' : 'Alt text'} onSubmit={(e) => {
+        <form aria-label={file ? t('richtext.Panels.name') : t('richtext.Panels.alt_text')} onSubmit={(e) => {
           e.preventDefault();
           // A link without words could not be seen.
           set({ [words]: field.current?.value.trim() || (attrs.kind === 'file' ? attrs.name : '') });
@@ -250,27 +251,27 @@ export function FigureBar({ view, state, editLink, replace }: Common & { editLin
           e.preventDefault();
           done();
         }}>
-          <label for={id}>{file ? 'Name' : 'Alt text'}</label>
+          <label for={id}>{file ? t('richtext.Panels.name') : t('richtext.Panels.alt_text')}</label>
           <Input ref={field} id={id} defaultValue={attrs[words]} maxLength={500} aria-describedby={`${id}-note`} />
           <p id={`${id}-note`} class="rt-note">
-            {file ? (player ? `Read out to people who cannot see the ${noun}.` : 'What visitors read on the link.')
-              : 'Say what the picture shows, for people who cannot see it. Leave it empty if it is only decoration.'}
+            {file ? (player ? t('richtext.Panels.read_out_to_people_who', { noun }) : t('richtext.Panels.what_visitors_read_on_the'))
+              : t('richtext.Panels.say_what_the_picture_shows')}
           </p>
           <div class="rt-actions">
-            <Button variant="ghost" onClick={done}>Cancel</Button>
-            <Button type="submit" variant="primary">Save</Button>
+            <Button variant="ghost" onClick={done}>{t('richtext.Panels.cancel')}</Button>
+            <Button type="submit" variant="primary">{t('richtext.Panels.save')}</Button>
           </div>
         </form>
       ) : (
         <Bar label={noun[0].toUpperCase() + noun.slice(1)} onEscape={() => view.focus()}>
-          {player && <Tool label={`Play or pause the ${noun}`} onClick={() => void (player.paused ? player.play().catch(() => {}) : player.pause())}>Play</Tool>}
-          {(!file || attrs.kind === 'video') && <Menu label="Size" text={SIZE_NAMES.find((s) => s.value === attrs.size)?.label ?? 'Original size'} one onClose={() => view.focus()}
+          {player && <Tool label={t('richtext.Panels.play_or_pause_the', { noun })} onClick={() => void (player.paused ? player.play().catch(() => {}) : player.pause())}>{t('richtext.Panels.play')}</Tool>}
+          {(!file || attrs.kind === 'video') && <Menu label={t('richtext.Panels.size')} text={SIZE_NAMES.find((s) => s.value === attrs.size)?.label ?? t('richtext.Panels.original_size')} one onClose={() => view.focus()}
             items={SIZE_NAMES.map((s) => ({ id: s.label, label: s.label, checked: s.value === attrs.size, run: () => set({ size: s.value }) }))} />}
-          {picture && <Tool label={attrs.alt ? `Alt text: ${attrs.alt}` : 'No alt text yet'} class={attrs.alt ? '' : 'is-missing'} onClick={() => setWriting(true)}>Alt text</Tool>}
-          {file && <Tool label={attrs.name ? `Name: ${attrs.name}` : 'No name yet'} class={attrs.name ? '' : 'is-missing'} onClick={() => setWriting(true)}>Name</Tool>}
-          {picture && <Tool label="Link" icon="link" pressed={!!attrs.href} onClick={() => editLink(pos)} />}
-          {(picture || file) && replace && <Tool label={`Replace ${noun}`} onClick={() => replace(pos)}>Replace</Tool>}
-          <Tool label={`Remove ${noun}`} icon="trash" onClick={() => {
+          {picture && <Tool label={attrs.alt ? t('richtext.Panels.alt_text_2', { alt: attrs.alt }) : t('richtext.Panels.no_alt_text_yet')} class={attrs.alt ? '' : 'is-missing'} onClick={() => setWriting(true)}>{t('richtext.Panels.alt_text')}</Tool>}
+          {file && <Tool label={attrs.name ? t('richtext.Panels.name_2', { name: attrs.name }) : t('richtext.Panels.no_name_yet')} class={attrs.name ? '' : 'is-missing'} onClick={() => setWriting(true)}>{t('richtext.Panels.name')}</Tool>}
+          {picture && <Tool label={t('richtext.Panels.link')} icon="link" pressed={!!attrs.href} onClick={() => editLink(pos)} />}
+          {(picture || file) && replace && <Tool label={t('richtext.Panels.replace', { noun })} onClick={() => replace(pos)}>{t('richtext.Panels.replace_2')}</Tool>}
+          <Tool label={t('richtext.Panels.remove_2', { noun })} icon="trash" onClick={() => {
             removeAt(pos)(view.state, view.dispatch);
             view.focus();
           }} />
@@ -291,18 +292,18 @@ export function TableBar({ view, state }: Common) {
   const item = (id: string, label: string, command: Command, danger = false) => ({ id, label, danger, disabled: !command(state), run: () => run(command) });
   return (
     <Float at={atNode(view, table.pos)} side="bottom" class="rt-tools" align="start">
-      <Bar label="Table" onEscape={() => view.focus()}>
-        <Tool label="Add a row below" onClick={() => run(addRowAfter)}><Icon name="plus" />Row</Tool>
-        <Tool label="Add a column after" onClick={() => run(addColumnAfter)}><Icon name="plus" />Column</Tool>
-        <Tool label="First row is a heading" pressed={hasHeadingRow(table.node)} onClick={() => run(toggleHeadingRow)}>Heading row</Tool>
-        <Menu label="More table tools" icon="more" onClose={() => view.focus()} items={[
-          item('row-above', 'Add a row above', addRowBefore),
-          item('column-before', 'Add a column before', addColumnBefore),
-          item('merge', 'Merge selected cells', mergeCells),
-          item('split', 'Split cell', splitCell),
-          item('row', 'Remove row', deleteRow, true),
-          item('column', 'Remove column', deleteColumn, true),
-          item('table', 'Remove table', deleteTable, true),
+      <Bar label={t('richtext.Panels.table')} onEscape={() => view.focus()}>
+        <Tool label={t('richtext.Panels.add_a_row_below')} onClick={() => run(addRowAfter)}><Icon name="plus" />{t('richtext.Panels.row')}</Tool>
+        <Tool label={t('richtext.Panels.add_a_column_after')} onClick={() => run(addColumnAfter)}><Icon name="plus" />{t('richtext.Panels.column')}</Tool>
+        <Tool label={t('richtext.Panels.first_row_is_a_heading')} pressed={hasHeadingRow(table.node)} onClick={() => run(toggleHeadingRow)}>{t('richtext.Panels.heading_row')}</Tool>
+        <Menu label={t('richtext.Panels.more_table_tools')} icon="more" onClose={() => view.focus()} items={[
+          item('row-above', t('richtext.Panels.add_a_row_above'), addRowBefore),
+          item('column-before', t('richtext.Panels.add_a_column_before'), addColumnBefore),
+          item('merge', t('richtext.Panels.merge_selected_cells'), mergeCells),
+          item('split', t('richtext.Panels.split_cell'), splitCell),
+          item('row', t('richtext.Panels.remove_row'), deleteRow, true),
+          item('column', t('richtext.Panels.remove_column'), deleteColumn, true),
+          item('table', t('richtext.Panels.remove_table'), deleteTable, true),
         ]} />
       </Bar>
     </Float>
@@ -321,22 +322,22 @@ export function FindBar({ view, state, close }: Common & { close: () => void }) 
     input.current?.select();
   }, []);
   return (
-    <div class="rt-find" role="search" aria-label="Find in text" onKeyDown={(e) => {
+    <div class="rt-find" role="search" aria-label={t('richtext.Panels.find_in_text')} onKeyDown={(e) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       close();
     }}>
-      <Input ref={input} type="text" aria-label="Find in text" placeholder="Find in text" autocomplete="off" enterKeyHint="search"
+      <Input ref={input} type="text" aria-label={t('richtext.Panels.find_in_text')} placeholder={t('richtext.Panels.find_in_text')} autocomplete="off" enterKeyHint="search"
         onInput={(e) => find(view, e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key !== 'Enter') return;
           e.preventDefault();
           step(view, e.shiftKey ? -1 : 1);
         }} />
-      <output aria-live="polite">{query.trim() ? (hits.length ? `${at + 1} of ${hits.length}` : 'Not found') : ''}</output>
-      <Tool label="Previous match" icon="up" disabled={!hits.length} onClick={() => step(view, -1)} />
-      <Tool label="Next match" icon="down" disabled={!hits.length} onClick={() => step(view, 1)} />
-      <Tool label="Close find" icon="close" onClick={close} />
+      <output aria-live="polite">{query.trim() ? (hits.length ? t('richtext.Panels.of', { value: at + 1, count: hits.length }) : t('richtext.Panels.not_found')) : ''}</output>
+      <Tool label={t('richtext.Panels.previous_match')} icon="up" disabled={!hits.length} onClick={() => step(view, -1)} />
+      <Tool label={t('richtext.Panels.next_match')} icon="down" disabled={!hits.length} onClick={() => step(view, 1)} />
+      <Tool label={t('richtext.Panels.close_find')} icon="close" onClick={close} />
     </div>
   );
 }
@@ -359,7 +360,7 @@ export function SlashMenu({ view, state, id, blocks }: Common & { id: string; bl
       return new DOMRect(left, top, 0, bottom - top);
     }}>
       {hits.length ? (
-        <div ref={list} id={id} role="listbox" aria-label="Blocks" onMouseDown={(e) => e.preventDefault()}>
+        <div ref={list} id={id} role="listbox" aria-label={t('richtext.Panels.blocks')} onMouseDown={(e) => e.preventDefault()}>
           {hits.map((block, i) => (
             <div key={block.id} id={`${id}-${block.id}`} role="option" aria-selected={i === open.at} onClick={() => choose(view, block)}>
               <Icon name={block.icon} />
@@ -368,7 +369,7 @@ export function SlashMenu({ view, state, id, blocks }: Common & { id: string; bl
           ))}
         </div>
       ) : (
-        <p class="rt-note" role="status">No block called “{open.query}”</p>
+        <p class="rt-note" role="status">{t('richtext.Panels.no_block_called', { query: open.query })}</p>
       )}
     </Float>
   );

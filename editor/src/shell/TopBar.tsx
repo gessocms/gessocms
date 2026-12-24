@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { DEVICES, store, useDoc } from '../state';
 import { loadPages } from './lazyPages';
+import { t } from '../words';
 
 type Actions = typeof import('../pages/entry');
 
@@ -22,7 +23,7 @@ function PageActions() {
       live = false;
     };
   }, []);
-  return View ? <View /> : <button type="button" class="publish" disabled>Publish</button>;
+  return View ? <View /> : <button type="button" class="publish" disabled>{t('shell.TopBar.publish')}</button>;
 }
 
 export function TopBar({ pageName }: { pageName: string }) {
@@ -32,24 +33,24 @@ export function TopBar({ pageName }: { pageName: string }) {
   const canRedo = store.canRedo();
   return (
     <header class="topbar">
-      <button class="wordmark home-link" aria-label="Dashboard" title="Dashboard" onClick={async () => {
+      <button class="wordmark home-link" aria-label={t('shell.TopBar.dashboard')} title={t('shell.TopBar.dashboard')} onClick={async () => {
         try {
           await globalThis.__gesso?.flushPersist();
           location.assign(location.pathname);
         } catch (e) {
           alert(e instanceof Error ? e.message : e);
         }
-      }}>gesso<i /></button>
+      }}>{t('shell.TopBar.gesso')}<i /></button>
       <span class="page-name">{pageName}</span>
       {/* assets/saves.js draws the save status and who else is here. */}
       <span id="saves" class="saves" />
-      <div class="history" role="group" aria-label="History">
+      <div class="history" role="group" aria-label={t('shell.TopBar.history')}>
         <button
           type="button"
           class="icon-btn"
-          aria-label="Undo"
-          title="Undo"
-          aria-keyshortcuts="Control+Z Meta+Z"
+          aria-label={t('shell.TopBar.undo')}
+          title={t('shell.TopBar.undo')}
+          aria-keyshortcuts={t('shell.TopBar.controlz_metaz')}
           disabled={!canUndo}
           onClick={() => store.undo()}
         >
@@ -61,9 +62,9 @@ export function TopBar({ pageName }: { pageName: string }) {
         <button
           type="button"
           class="icon-btn"
-          aria-label="Redo"
-          title="Redo"
-          aria-keyshortcuts="Control+Shift+Z Control+Y Meta+Shift+Z"
+          aria-label={t('shell.TopBar.redo')}
+          title={t('shell.TopBar.redo')}
+          aria-keyshortcuts={t('shell.TopBar.controlshiftz_controly_metashiftz')}
           disabled={!canRedo}
           onClick={() => store.redo()}
         >
@@ -73,7 +74,7 @@ export function TopBar({ pageName }: { pageName: string }) {
           </svg>
         </button>
       </div>
-      <div class="devices" role="group" aria-label="Canvas width">
+      <div class="devices" role="group" aria-label={t('shell.TopBar.canvas_width')}>
         {DEVICES.map((d) => (
           <button
             key={d.id}

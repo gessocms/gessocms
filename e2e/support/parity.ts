@@ -121,8 +121,22 @@ const article = ({ image, film, sound, paper }: Files) =>
     `<figure><a href="${paper}">A price list with a name that is longer than a phone is wide</a><figcaption>For 2026</figcaption></figure>`,
   ].join('');
 
+/** A shared part, and what one page says instead of its words. */
+interface Shared {
+  id: string;
+  own: Record<string, Json>;
+}
+
+/** The section that becomes the shared part. */
+const PART = {
+  id: 'part-box', kind: 'section', props: { padding: 16 }, style: { 'background-color': 'var(--site-accent)', color: '#ffffff', 'border-radius': 'var(--site-radius-l)' }, children: [
+    { id: 'part-title', kind: 'heading', props: { level: 2, text: 'Call us', look: 'heading' }, style: {}, children: [] },
+    { id: 'part-go', kind: 'button', props: { label: 'Call', href: '/contact', look: 'second' }, style: { 'hover:opacity': '0.8' }, children: [] },
+  ],
+};
+
 /** A page that uses every block and most ways of styling one. */
-function everything(files: Files): Block {
+function everything(files: Files, shared?: Shared): Block {
   const { image } = files;
   let n = 0;
   const block = (kind: string, props: Json, style: Record<string, string> = {}, children: Block[] = [], binding?: Json): Block => ({
@@ -164,6 +178,10 @@ function everything(files: Files): Block {
       ]),
       block('image', { src: image, alt: 'Narrow' }, { width: '240px', 'mobile:width': '100%', 'border-radius': '8px' }),
     ]),
+    // The looks a site has names for, and measures from its design.
+    ...['title', 'heading', 'subheading', 'lead', 'body', 'small'].map((look) => block('text', { text: `As ${look}`, look }, { margin: 'var(--site-space-s) 0' })),
+    ...['main', 'second', 'quiet'].map((look) => block('button', { label: `As ${look}`, href: '/x', look }, { 'mobile:padding': 'var(--site-space-l)', 'hover:color': '#111111' })),
+    ...(shared ? [block('part', { part: shared.id }), block('part', { part: shared.id, own: shared.own })] : []),
     block('embed', { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', text: 'A video' }, { 'max-width': '560px', margin: '24px 0' }),
     block('collection-list', {}, { ...row, 'flex-wrap': 'wrap' }, [
       block('container', {}, { flex: '1', 'min-width': '180px' }, [
@@ -293,11 +311,15 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   }
   if (!photo) return;
   const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${home.id}`);
+  const part = await call<{ id: string; root: Block }>(page, 'POST', `${site}/parts`, { name: 'Call', node: PART });
+  await call(page, 'POST', `/api/editor/pages/${part.id}/publish`, {});
+  const [title, go] = part.root.children[0].children;
+  const shared = { id: part.id, own: { [title.id]: { text: 'Call this shop' }, [go.id]: { href: '/shop' } } };
   await call(page, 'POST', `${site}/pages/${home.id}/changes`, {
     keep: true,
     patch: [
       ...root.children.map(({ id }) => ({ op: 'remove', id })),
-      { op: 'insert', parent: root.id, index: 0, node: everything(await filesOf(page, photo.src)) },
+      { op: 'insert', parent: root.id, index: 0, node: everything(await filesOf(page, photo.src), shared) },
     ],
   });
   const look = await call(page, 'GET', `${site}/appearance`);
@@ -541,7 +563,7 @@ export function designItems(browser: Browser, bin: string) {
     await canvas.locator('body').press('ControlOrMeta+z');
     await title.getByText('Alpha', { exact: true }).waitFor();
 
-    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Collection list' });
+    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'List of posts' });
     await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
     const names = canvas.getByRole('heading', { level: 3 });
     await names.nth(1).waitFor();
@@ -570,7 +592,7 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     const canvas = editor.frameLocator('iframe[title="Page canvas"]');
     await canvas.getByRole('heading', { name: 'Written slowly.' }).waitFor();
     const add = (label: string) => editor.locator('select[aria-label="Add block"]').selectOption({ label });
-    await add('Collection list');
+    await add('List of posts');
     await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
     // It starts with a layout made from the fields.
     await canvas.getByRole('heading', { name: 'Alpha' }).waitFor();
@@ -620,7 +642,7 @@ export function writeOnPage(browser: Browser, bin: string) {
     await editor.goto(`${base}/editor/?page=${home.id}#design`);
     const canvas = editor.frameLocator('iframe[title="Page canvas"]');
     await canvas.locator('[data-node-id]').first().waitFor();
-    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Paragraph' });
+    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Text' });
     await editor.locator('textarea[aria-label="Text"]').fill('Fish & chips');
     await editor.getByRole('button', { name: 'Add formatting' }).click();
     await editor.getByRole('textbox', { name: 'Text', exact: true }).waitFor();

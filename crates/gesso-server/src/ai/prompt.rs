@@ -1,13 +1,17 @@
 //! Prompt sent to the provider. The page tree is the apply-tree (the same
 //! shape a change patch addresses), plus the selection when that id exists.
 
+use gesso_core::blocks::{self, PropType};
 use gesso_core::changes::Node;
 use gesso_core::content::Shape;
+use gesso_core::css::style_props;
+use gesso_core::sections;
+use std::sync::LazyLock;
 
 pub const MAX_INSTRUCTION: usize = 4000;
 const MAX_TREE_BYTES: usize = 48 * 1024;
 
-const SYSTEM: &str = "\
+const INTRO: &str = "\
 You edit a page by returning a JSON array of change operations and nothing else. \
 No markdown, no prose. If nothing should change, return [].
 
@@ -18,20 +22,13 @@ Operations use an \"op\" field:
 - {\"op\":\"unset_style\",\"id\":\"...\",\"prop\":\"font-size\"}
 - {\"op\":\"set_content\",\"id\":\"...\",\"content\":\"...\"}
 - {\"op\":\"insert\",\"parent\":\"...\",\"index\":0,\"node\":{\"id\":\"n1\",\"kind\":\"text\",\"props\":{\"text\":\"...\"},\"children\":[]}}
+- {\"op\":\"insert_section\",\"parent\":\"...\",\"index\":0,\"section\":\"opening\",\"texts\":{\"title\":\"...\"}}
 - {\"op\":\"remove\",\"id\":\"...\"}
 - {\"op\":\"move\",\"id\":\"...\",\"parent\":\"...\",\"index\":0}
 - {\"op\":\"set_binding\",\"id\":\"...\",\"binding\":{\"collection\":\"posts\",\"field\":\"title\"}}
+";
 
-Kinds: section, container, heading, text, image, button, link, embed, collection-list.
-Props by kind: heading text and level (1 through 6); text text; image src and alt; \
-button label and href; link href and text; embed href (YouTube, Vimeo, Maps, or Calendly) \
-and optional text; section padding; container padding and gap.
-Style props: align-items, background-color, border-color, border-radius, border-style, \
-border-width, box-shadow, color, column-gap, display, flex-direction, flex-wrap, \
-font-family, font-size, font-weight, gap, height, justify-content, letter-spacing, \
-line-height, margin, margin-bottom, margin-left, margin-right, margin-top, max-height, \
-max-width, min-height, min-width, opacity, padding, padding-bottom, padding-left, \
-padding-right, padding-top, row-gap, text-align, width.
+const RULES: &str = "\
 A style prop applies at every width. Prefix it with tablet: (768px and narrower) or mobile: \
 (480px and narrower) to override it on small screens, for example mobile:flex-direction. \
 Rows of columns need a mobile:flex-direction of column or a flex-wrap of wrap.
@@ -47,6 +44,38 @@ A new node's id may be a short placeholder of letters, digits, hyphens, or under
 The server replaces every placeholder with a real id, including references to it in this array. \
 Do not remove the root. Do not emit scripts, event handlers, or javascript: URLs.\
 ";
+
+/// The blocks and styles come from the registry, so the model is told exactly
+/// what its answer is checked against.
+static SYSTEM: LazyLock<String> = LazyLock::new(|| {
+    let mut kinds = String::new();
+    for (kind, block) in blocks::all().filter(|(_, block)| block.agent) {
+        let props = block.props.iter().filter(|(_, prop)| prop.agent);
+        let props: Vec<String> = props
+            .map(|(name, prop)| match prop.kind {
+                PropType::Level => format!("{name} (1 through 6)"),
+                PropType::Length => format!("{name} (pixels)"),
+                PropType::Choice => format!("{name} ({})", prop.options.join(", ")),
+                _ => name.clone(),
+            })
+            .collect();
+        let props = match props.is_empty() {
+            true => "none".to_owned(),
+            false => props.join(", "),
+        };
+        kinds.push_str(&format!("- {kind}: {} Props: {props}.\n", block.about));
+    }
+    let styles = style_props().filter(|(_, prop)| prop.agent);
+    let styles: Vec<&str> = styles.map(|(name, _)| name).collect();
+    format!(
+        "{INTRO}\nKinds of block, and the props each one takes:\n{kinds}\
+         Style props: {}.\n\n\
+         Ready-made sections for insert_section, with the texts each one takes. They have the look \
+         of the site already, so prefer one of them to a section of your own:\n{}\n\n{RULES}",
+        styles.join(", "),
+        sections::told()
+    )
+});
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptError {
@@ -84,7 +113,7 @@ pub fn build(
         "Selection: {selected}\n\nInstruction:\n{instruction}\n\nCollections:\n{collections}\n\nPage tree:\n{tree_json}"
     );
     Ok(BuiltPrompt {
-        system: SYSTEM.to_owned(),
+        system: SYSTEM.clone(),
         user,
     })
 }
@@ -154,6 +183,11 @@ mod tests {
         assert!(built.user.contains("Make it shorter."));
         assert!(built.user.contains("\"id\":\"heading1\""));
         assert!(!built.user.starts_with(' '));
+        assert!(built.system.contains("props each one takes:\n- button: "));
+        assert!(built.system.contains("Props: level (1 through 6), text."));
+        assert!(built
+            .system
+            .contains("Style props: align-items, background-color, "));
         let _: Value =
             serde_json::from_str(built.user.split("Page tree:\n").nth(1).unwrap()).unwrap();
     }

@@ -1,20 +1,22 @@
+import { t } from '../words';
+
 export type Category = 'seo' | 'content' | 'publishing' | 'analytics' | 'security';
 export type Permission = 'render:html' | 'seo:meta' | 'forms:hook' | 'analytics:read';
 export type MarketTab = 'discover' | 'installed' | 'integrations';
 
 export const CATEGORIES: { id: Category | 'all'; label: string }[] = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: t('pages.marketplace.all') },
   { id: 'seo', label: 'SEO' },
-  { id: 'content', label: 'Content' },
-  { id: 'publishing', label: 'Publishing' },
-  { id: 'analytics', label: 'Analytics' },
-  { id: 'security', label: 'Security' },
+  { id: 'content', label: t('pages.marketplace.content') },
+  { id: 'publishing', label: t('pages.marketplace.publishing') },
+  { id: 'analytics', label: t('pages.marketplace.analytics') },
+  { id: 'security', label: t('pages.marketplace.security') },
 ];
 
 export const TABS: { id: MarketTab; label: string }[] = [
-  { id: 'discover', label: 'Discover' },
-  { id: 'installed', label: 'Installed' },
-  { id: 'integrations', label: 'API & Integrations' },
+  { id: 'discover', label: t('pages.marketplace.discover') },
+  { id: 'installed', label: t('pages.marketplace.installed') },
+  { id: 'integrations', label: t('pages.marketplace.api_integrations') },
 ];
 
 export const PERMISSIONS: { id: Permission; label: string }[] = [

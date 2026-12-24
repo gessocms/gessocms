@@ -1,0 +1,17 @@
+{
+  "controls.close_dialog": "Close dialog",
+  "fieldErrors.enter_a_name_of_up": "Enter a name of up to 64 characters.",
+  "fieldErrors.enter_an_email_address_such": "Enter an email address, such as name@example.com.",
+  "fieldErrors.fill_in_this_field": "Fill in this field.",
+  "fieldErrors.there_are_too_many_of": "There are too many of these already.",
+  "fieldErrors.this_is_not_a_valid": "This is not a valid {message}. Check it and try again.",
+  "fieldErrors.this_is_too_long": "This is too long.",
+  "fieldErrors.use_a_public_https_address": "Use a public https:// address. Addresses inside a private network are refused.",
+  "fieldErrors.use_lowercase_letters_numbers_and": "Use lowercase letters, numbers, and hyphens.",
+  "loaded.try_again": "Try again",
+  "notice.dismiss": "Dismiss",
+  "sortable.drag_or_press_an_arrow": "Drag, or press an arrow key",
+  "sortable.move_of": "Move {name}, {value} of {count}",
+  "unsaved.leave_now_this_will_not": "Leave now? This will not be shown again, so copy it first.",
+  "unsaved.leave_without_saving_what_you": "Leave without saving? What you entered here will be lost."
+}

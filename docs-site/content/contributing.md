@@ -40,7 +40,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-Editor changes also need `npm run lint` and `npm run build` in `editor/`. Docs-only changes need `zola build` in `docs-site/`.
+Editor changes also need `npm run lint`, `npm test` and `npm run build` in `editor/`. New texts of the editor go into its catalogue: run `node scripts/words.mjs` there. Docs-only changes need `zola build` in `docs-site/`.
 
 ## Where things live
 

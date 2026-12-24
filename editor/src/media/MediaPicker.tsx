@@ -8,16 +8,17 @@ import type { Leave, MediaDetails } from './MediaDetails';
 import { Thumb } from './Thumb';
 import { UploadList, useUploads } from './uploads';
 import './media.css';
+import { t } from '../words';
 
-const message = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
+const message = (error: unknown) => (error instanceof Error ? error.message : t('media.MediaPicker.something_went_wrong'));
 
 /** [filter, one, several] */
 const WORDS: Record<MediaKind | 'any', [string, string, string]> = {
-  any: ['All', 'a file', 'files'],
-  image: ['Images', 'an image', 'images'],
-  video: ['Videos', 'a video', 'videos'],
-  audio: ['Audio', 'a recording', 'recordings'],
-  document: ['Documents', 'a document', 'documents'],
+  any: [t('media.MediaPicker.all'), t('media.MediaPicker.a_file'), t('media.MediaPicker.files_2')],
+  image: [t('media.MediaPicker.images'), t('media.MediaPicker.an_image'), t('media.MediaPicker.images_2')],
+  video: [t('media.MediaPicker.videos'), t('media.MediaPicker.a_video'), t('media.MediaPicker.videos_2')],
+  audio: [t('media.MediaPicker.audio'), t('media.MediaPicker.a_recording'), t('media.MediaPicker.recordings_2')],
+  document: [t('media.MediaPicker.documents'), t('media.MediaPicker.a_document'), t('media.MediaPicker.documents_2')],
 };
 
 const factsOf = (item: MediaItem) =>
@@ -80,10 +81,10 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     uploaded.current = [item, ...uploaded.current.filter((other) => other.id !== item.id)];
     if (!shown || shown === item.kind) setItems((old) => [item, ...old.filter((other) => other.id !== item.id)]);
     sent.current += 1;
-    setNotice(`Uploaded ${sent.current === 1 ? item.name : `${sent.current} files`}.`);
+    setNotice(t('media.MediaPicker.uploaded_2', { value: sent.current === 1 ? item.name : `${sent.current} files` }));
   });
   useUnsaved(files.length > 0);
-  useUnsaved(uploads.busy, 'Leave now? Uploads that are still running will stop.');
+  useUnsaved(uploads.busy, t('media.MediaPicker.leave_now_uploads_that_are'));
   const { mayClose } = useUnsavedInside();
   const leave: Leave = useRef([]);
   const mayChoose = () => leave.current.every((ask) => ask());
@@ -98,7 +99,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       const url = './mediaDetails.js';
       void (import.meta.env.DEV ? import('./MediaDetails') : import(/* @vite-ignore */ url)).then(
         (mod: typeof import('./MediaDetails')) => setDetails(() => mod.MediaDetails),
-        () => setError('The details could not be loaded. Reload the page and try again.'),
+        () => setError(t('media.MediaPicker.the_details_could_not_be')),
       );
     }
     return true;
@@ -188,12 +189,12 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     setNotice('');
     if (!chosen.length) return;
     const wrong = only && chosen.find((other) => kindOfFile(other) !== only);
-    if (wrong) return setError(`${wrong.name} is not ${WORDS[only][1]}.`);
+    if (wrong) return setError(t('media.MediaPicker.is_not', { name: wrong.name, WORDS: WORDS[only][1] }));
     setFiles(chosen);
   };
   const upload = (e: Event) => {
     e.preventDefault();
-    if (!files.length) return setError(`Choose ${one} first.`);
+    if (!files.length) return setError(t('media.MediaPicker.choose_first', { one }));
     // A new file shows up in the list, whatever that is limited to now.
     const kinds = new Set(files.map(kindOfFile));
     const open = !only && kind && (kinds.size > 1 || !kinds.has(kind)) ? 'any' as const : undefined;
@@ -233,7 +234,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       setItems((old) => old.filter((x) => x.id !== item.id));
       uploaded.current = uploaded.current.filter((x) => x.id !== item.id);
       if (selected?.id === item.id) select(undefined);
-      setNotice(`Deleted ${item.name}.`);
+      setNotice(t('media.MediaPicker.deleted', { name: item.name }));
     } catch (err) {
       if (err instanceof MediaInUseError && !force) {
         setWarning(err.message);
@@ -252,7 +253,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     const host = globalThis.__gesso;
     let reloading = false;
     try {
-      if (!host) throw new Error('The editor is unavailable. Reload and try again.');
+      if (!host) throw new Error(t('media.MediaPicker.the_editor_is_unavailable_reload'));
       await host.flushPersist();
       const saveError = host.saveError();
       if (saveError) throw new Error(saveError);
@@ -274,8 +275,8 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       cancelReplacement();
       refresh((value) => value + 1);
       setNotice(result.draftsUpdated
-        ? `Updated ${result.referencesUpdated} ${result.referencesUpdated === 1 ? 'reference' : 'references'} across ${result.draftsUpdated} ${result.draftsUpdated === 1 ? 'draft' : 'drafts'}.`
-        : 'No saved drafts still use this file.');
+        ? t('media.MediaPicker.updated_across', { referencesUpdated: result.referencesUpdated, value: result.referencesUpdated === 1 ? t('media.MediaPicker.reference') : t('media.MediaPicker.references'), draftsUpdated: result.draftsUpdated, value2: result.draftsUpdated === 1 ? t('media.MediaPicker.draft') : t('media.MediaPicker.drafts') })
+        : t('media.MediaPicker.no_saved_drafts_still_use'));
     } catch (err) {
       setReplaceError(message(err));
     } finally {
@@ -283,7 +284,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     }
   };
 
-  const title = chosen ? 'Choose images' : pick ? `Choose ${WORDS[only ?? 'any'][1]}` : 'Media library';
+  const title = chosen ? t('media.MediaPicker.choose_images') : pick ? t('media.MediaPicker.choose', { WORDS: WORDS[only ?? 'any'][1] }) : t('media.MediaPicker.media_library');
   const filtered = !!(needle || type || unused);
   const list = items.filter((item) => item.id !== source?.id);
   return (
@@ -320,11 +321,11 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
         <button
           type="button"
           class={chosen ? 'asset-action' : 'icon-btn'}
-          aria-label={chosen ? undefined : 'Close media library'}
+          aria-label={chosen ? undefined : t('media.MediaPicker.close_media_library')}
           disabled={replacing}
           onClick={dismiss}
         >
-          {chosen ? 'Done' : '×'}
+          {chosen ? t('media.MediaPicker.done') : '×'}
         </button>
       </header>
       {canUpload && !source && (
@@ -335,29 +336,29 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
             type="file"
             multiple
             tabIndex={-1}
-            aria-label="Files to upload"
+            aria-label={t('media.MediaPicker.files_to_upload')}
             accept={accepts(only)}
             onChange={() => take(file.current?.files)}
           />
           <button type="button" class="file-pick" onClick={() => file.current?.click()}>
-            {files.length === 0 ? `Choose ${several} or drop them here` : files.length === 1 ? files[0].name : `${files.length} files`}
+            {files.length === 0 ? t('media.MediaPicker.choose_or_drop_them_here', { several }) : files.length === 1 ? files[0].name : t('media.MediaPicker.files', { count: files.length })}
           </button>
           {files.length === 1 && kindOfFile(files[0]) === 'image' && (
             <input
               type="text"
-              aria-label="Alt text"
-              placeholder="Alt text (optional)"
+              aria-label={t('media.MediaPicker.alt_text')}
+              placeholder={t('media.MediaPicker.alt_text_optional')}
               maxLength={300}
               value={alt}
               onInput={(e) => setAlt(e.currentTarget.value)}
             />
           )}
-          <button type="submit">Upload</button>
+          <button type="submit">{t('media.MediaPicker.upload')}</button>
           {limits && !files.length && (
             <small>
               {only
-                ? `Up to ${sizeOf(limits[only])} each.`
-                : `Images up to ${sizeOf(limits.image)}, documents up to ${sizeOf(limits.document)}, audio and video up to ${sizeOf(limits.video)}.`}
+                ? t('media.MediaPicker.up_to_each', { limits: sizeOf(limits[only]) })
+                : t('media.MediaPicker.images_up_to_documents_up', { image: sizeOf(limits.image), document: sizeOf(limits.document), video: sizeOf(limits.video) })}
             </small>
           )}
         </form>
@@ -366,22 +367,22 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       {error && <p role="alert" class="load-error">{error}</p>}
       {notice && <p class="asset-notice" role="status">{notice}</p>}
       {source && (
-        <section class="asset-replace" aria-label={`Replace ${one} in drafts`}>
-          <h3>Replace {source.name} in drafts</h3>
-          <p>{replacement ? <>Use <strong>{replacement.name}</strong> in all saved drafts. This cancels any scheduled publishes for affected drafts. Published pages keep the current file.</>
-            : `Choose another of the ${several} in the library.`}</p>
+        <section class="asset-replace" aria-label={t('media.MediaPicker.replace_in_drafts', { one })}>
+          <h3>{t('media.MediaPicker.replace_in_drafts_2', { name: source.name })}</h3>
+          <p>{replacement ? <>{t('media.MediaPicker.use_in_all_saved_drafts', { strong: <strong>{replacement.name}</strong> })}</>
+            : t('media.MediaPicker.choose_another_of_the_in', { several })}</p>
           {replaceError && <p role="alert">{replaceError}</p>}
           <div class="asset-actions">
-            <button class="asset-action" type="button" disabled={replacing} onClick={cancelReplacement}>Cancel replacement</button>
+            <button class="asset-action" type="button" disabled={replacing} onClick={cancelReplacement}>{t('media.MediaPicker.cancel_replacement')}</button>
             {replacement && <button class="asset-action asset-confirm" type="button" disabled={replacing} onClick={() => void applyReplacement()}>
-              {replacing ? 'Replacing…' : 'Confirm replacement'}
+              {replacing ? t('media.MediaPicker.replacing') : t('media.MediaPicker.confirm_replacement')}
             </button>}
           </div>
         </section>
       )}
       <fieldset class="asset-toolbar" disabled={replacing}>
         {!only && !source && (
-          <div class="asset-kinds" role="group" aria-label="Kind of file">
+          <div class="asset-kinds" role="group" aria-label={t('media.MediaPicker.kind_of_file')}>
             {(['any', ...KINDS] as const).map((choice) => (
               <button key={choice} type="button" aria-pressed={(kind ?? 'any') === choice} onClick={() => changeFilters({ kind: choice })}>
                 {WORDS[choice][0]}
@@ -393,17 +394,17 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
           ref={searchInput}
           type="search"
           maxLength={300}
-          aria-label={`Search ${several}`}
-          placeholder={`Search ${several}`}
+          aria-label={t('media.MediaPicker.search', { several })}
+          placeholder={t('media.MediaPicker.search', { several })}
           value={query}
           onInput={(e) => changeFilters({ query: e.currentTarget.value })}
         />
         <select
-          aria-label={shown === 'image' ? 'Image format' : 'File format'}
+          aria-label={shown === 'image' ? t('media.MediaPicker.image_format') : t('media.MediaPicker.file_format')}
           value={type}
           onChange={(e) => changeFilters({ type: e.currentTarget.value })}
         >
-          <option value="">All formats</option>
+          <option value="">{t('media.MediaPicker.all_formats')}</option>
           {formatsOf(shown).map(([mime, label]) => (
             <option key={mime} value={mime}>
               {label}
@@ -411,25 +412,25 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
           ))}
         </select>
         {!pick && !source && (
-          <button class="asset-action" type="button" aria-pressed={unused} onClick={() => changeFilters({ unused: !unused })}>Unused only</button>
+          <button class="asset-action" type="button" aria-pressed={unused} onClick={() => changeFilters({ unused: !unused })}>{t('media.MediaPicker.unused_only')}</button>
         )}
         {(query || type || unused) && (
           <button
             type="button"
             class="asset-clear"
-            aria-label="Clear filters"
+            aria-label={t('media.MediaPicker.clear_filters')}
             onClick={() => {
               searchInput.current?.focus();
               showAll();
             }}
           >
-            Clear
+            {t('media.MediaPicker.clear')}
           </button>
         )}
       </fieldset>
       <div class={selected && !source ? 'asset-body has-details' : 'asset-body'}>
         <div>
-          <ul class="media-grid" aria-label={`Uploaded ${several}`}>
+          <ul class="media-grid" aria-label={t('media.MediaPicker.uploaded', { several })}>
             {list.map((item) => (
               <li key={item.id}>
                 <button
@@ -457,31 +458,31 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
           </ul>
           {loading ? (
             <p role="status" class="asset-empty">
-              Loading {several}…
+              {t('media.MediaPicker.loading', { several })}
             </p>
           ) : (
             !list.length &&
             !listFailed && (
               <p class="asset-empty">
-                {source ? `No other ${several} found.` : filtered
-                  ? `No ${several} match these filters.`
+                {source ? t('media.MediaPicker.no_other_found', { several }) : filtered
+                  ? t('media.MediaPicker.no_match_these_filters', { several })
                   : canUpload
-                    ? `Upload ${one} to ${shown ? 'see it here' : 'start your library'}.`
-                    : `No ${several} in the library yet.`}
+                    ? t('media.MediaPicker.upload_to', { one, value: shown ? t('media.MediaPicker.see_it_here') : t('media.MediaPicker.start_your_library') })
+                    : t('media.MediaPicker.no_in_the_library_yet', { several })}
               </p>
             )
           )}
           {listFailed && (
             <p role="alert" class="asset-empty">
-              Couldn’t load the {several}.{' '}
+              {t('media.MediaPicker.couldnt_load_the', { several })}{' '}
               <button type="button" onClick={() => void load(next ?? undefined)}>
-                Try again
+                {t('media.MediaPicker.try_again')}
               </button>
             </p>
           )}
           {next && !listFailed && (
             <button class="asset-more" type="button" disabled={loading || replacing} onClick={() => void load(next)}>
-              Load more
+              {t('media.MediaPicker.load_more')}
             </button>
           )}
         </div>
@@ -493,7 +494,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
               setItems((old) => old.map((other) => (other.id === item.id ? item : other)));
               uploaded.current = uploaded.current.map((other) => (other.id === item.id ? item : other));
               select(item);
-              setNotice(`Saved ${item.name}.`);
+              setNotice(t('media.MediaPicker.saved', { name: item.name }));
             } : undefined}
             revision={revision}
             replace={canUpload ? () => startReplacement(selected) : undefined}
@@ -507,7 +508,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
             }}
           />
         ) : (
-          <section class="asset-details" role="status">Loading…</section>
+          <section class="asset-details" role="status">{t('media.MediaPicker.loading_2')}</section>
         ))}
       </div>
     </dialog>

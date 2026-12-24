@@ -96,6 +96,14 @@ describe('what a reviewer reads', () => {
 it('names styles by screen width', () => {
   expect(styleName('background-color')).toBe('Background color');
   expect(styleName('tablet:padding-top')).toBe('Padding top on tablets');
+  expect(styleName('hover:color')).toBe('Color while pointed at');
+  expect(styleName('mobile:focus:color')).toBe('Color on phones with the keyboard focus');
+});
+
+it('says what a page says itself in a shared part', () => {
+  const part = (text?: string): Node => ({ id: 'q', kind: 'part', props: { part: 'x', ...(text && { own: { a: { text } } }) }, children: [] });
+  const page = (block: Node): Node => ({ id: 'p', kind: 'page', props: {}, children: [block] });
+  expect(describeBlocks(page(part()), page(part('Come <b>by</b>')))[0].details).toEqual([{ what: 'What this page says itself', before: '', after: 'Come by' }]);
 });
 
 it('marks only the words that differ', () => {

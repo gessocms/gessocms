@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { tabFromHash } from './hash';
 import { TABS, type TabId } from './tabDefinitions';
+import { t } from '../words';
 
 export function Tabs({ panels }: { panels: Record<TabId, ComponentChildren> }) {
   const [tab, setTab] = useState<TabId>(() => tabFromHash(location.hash));
@@ -32,7 +33,7 @@ export function Tabs({ panels }: { panels: Record<TabId, ComponentChildren> }) {
 
   return (
     <>
-      <div role="tablist" aria-label="Inspector" class="tabs" onKeyDown={onKeyDown}>
+      <div role="tablist" aria-label={t('shell.Tabs.inspector')} class="tabs" onKeyDown={onKeyDown}>
         {TABS.map((t) => (
           <button
             key={t.id}

@@ -8,12 +8,15 @@ use crate::http::{
 use crate::policy::Bypass;
 use crate::publish::{owe, Owed};
 use crate::webhooks::Event;
+use around::Around;
 use axum::{
     extract::{Path, State},
     routing::{get, post},
     Extension, Json, Router,
 };
+use gesso_core::blocks;
 use gesso_core::changes::{apply_mut, looks_like_href, Node, Op};
+use gesso_core::design::Design;
 use gesso_core::roles::Permission;
 use gesso_db::{approvals, DbError};
 use gesso_render::{
@@ -28,6 +31,8 @@ use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeMap, HashSet};
 use std::net::IpAddr;
 
+mod around;
+mod design;
 mod overrides;
 
 pub fn router() -> Router<AppState> {
@@ -41,6 +46,7 @@ pub fn router() -> Router<AppState> {
             "/sites/{site_id}/analytics/providers",
             get(read_analytics).put(save_analytics),
         )
+        .merge(design::router())
         .merge(overrides::router())
 }
 
@@ -53,9 +59,21 @@ const CURRENT_LOOK: u8 = 1;
 #[serde(deny_unknown_fields)]
 pub(crate) struct Appearance {
     revision: u32,
+    /// How sites kept shared parts before they were pages. They are drawn as
+    /// before, and the next write makes parts of them.
+    #[serde(default)]
     components: Vec<Component>,
+    /// Shared parts on every page. Absent keeps them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    around: Option<Around>,
+    /// The blocks of those parts, as visitors get them.
+    #[serde(skip)]
+    placed: (Vec<Value>, Vec<Value>),
     links: Vec<MenuEntry>,
     theme: Option<Theme>,
+    /// Names and styles the site changed or added. Only [`design`] writes it.
+    #[serde(default, skip_serializing_if = "Design::is_empty")]
+    design: Design,
     /// [`CURRENT_LOOK`], or absent on a site from before. Absent keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<u8>,
@@ -263,18 +281,7 @@ fn color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 fn valid_node(n: &Node) -> bool {
-    matches!(
-        n.kind.as_str(),
-        "section"
-            | "container"
-            | "heading"
-            | "text"
-            | "button"
-            | "link"
-            | "image"
-            | "collection-list"
-            | "embed"
-    ) && n.children.iter().all(valid_node)
+    blocks::block(&n.kind).is_some() && n.children.iter().all(valid_node)
 }
 impl Appearance {
     fn valid(&self) -> bool {
@@ -360,8 +367,10 @@ impl Appearance {
         self.theme.is_none()
             && self.links.is_empty()
             && self.components.is_empty()
+            && self.around.is_none()
             && self.webfont_url.is_none()
             && self.webfont_family.is_none()
+            && self.design.is_empty()
     }
 
     pub(crate) fn revision(&self) -> u32 {
@@ -415,6 +424,11 @@ impl Appearance {
 
     /// The document `was` again, as a change of this one.
     pub(crate) fn back_to(&self, mut was: Self) -> Self {
+        // Its components are shared parts by now.
+        if self.around.is_some() && was.around.is_none() {
+            was.components.clear();
+            was.around.clone_from(&self.around);
+        }
         was.revision = self.revision;
         was
     }
@@ -447,6 +461,7 @@ impl Appearance {
         if !self.is_current() {
             return SiteShell {
                 theme,
+                design: self.design.clone(),
                 ..SiteShell::default()
             };
         }
@@ -454,6 +469,7 @@ impl Appearance {
         SiteShell {
             fill: theme.is_some(),
             theme,
+            design: self.design.clone(),
             menu: menu(&self.links, offline),
             header: header
                 .map_or(!self.links.is_empty(), |h| h.show)
@@ -521,12 +537,13 @@ impl Appearance {
             .filter(|s| !s.is_empty())
     }
 
-    /// Blocks before and after the page: shared components, and the plain menu
+    /// Blocks before and after the page: shared parts, and the plain menu
     /// of a site from before [`CURRENT_LOOK`].
     // Use the same rendering, URL and CSS policies as the page body.
     pub fn globals(&self) -> (Vec<Value>, Vec<Value>) {
-        let mut before = self.placed("header");
-        let after = self.placed("footer");
+        let (mut before, mut after) = (self.stored("header"), self.stored("footer"));
+        before.extend(self.placed.0.iter().cloned());
+        after.extend(self.placed.1.iter().cloned());
         if !self.links.is_empty() && !self.is_current() {
             let mut groups: Vec<Value> = vec![];
             for (i, l) in self.links.iter().enumerate() {
@@ -544,7 +561,7 @@ impl Appearance {
         (before, after)
     }
 
-    fn placed(&self, placement: &str) -> Vec<Value> {
+    fn stored(&self, placement: &str) -> Vec<Value> {
         self.components
             .iter()
             .filter(|c| c.placement == placement)
@@ -738,11 +755,38 @@ pub(crate) async fn load_in(conn: &mut SqliteConnection, id: &str) -> Result<App
         sqlx::query("UPDATE site_appearance SET document=? WHERE site_id=?")
             .bind(body)
             .bind(id)
-            .execute(conn)
+            .execute(&mut *conn)
             .await?;
+    }
+    if let Some(around) = &appearance.around {
+        appearance.placed = around::blocks(conn, id, around).await?;
     }
     Ok(appearance)
 }
+/// Make shared parts of the components that sites had before, in one
+/// transaction for each site. The pages stay as they are.
+pub(crate) async fn make_parts(pool: &SqlitePool) -> Result<(), DbError> {
+    let sites: Vec<String> = sqlx::query_scalar(
+        "SELECT site_id FROM site_appearance
+         WHERE json_array_length(document, '$.components') > 0",
+    )
+    .fetch_all(pool)
+    .await?;
+    for id in sites {
+        let mut tx = gesso_db::begin_immediate(pool).await?;
+        let mut doc = load_in(&mut tx, &id).await?;
+        around::from_components(&mut tx, &id, &mut doc).await?;
+        sqlx::query("UPDATE site_appearance SET document = ? WHERE site_id = ?")
+            .bind(serde_json::to_string(&doc)?)
+            .bind(&id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        tracing::info!(site = %id, "the shared parts of the site have drafts of their own now");
+    }
+    Ok(())
+}
+
 async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Appearance>> {
     gesso_db::sites::get(&s.pool, &id)
         .await?
@@ -761,6 +805,8 @@ impl Appearance {
             return Err(ApiError::forbidden("Only an owner can turn on plugins.").into());
         }
         let current = previous.is_blank().then_some(CURRENT_LOOK);
+        self.design = previous.design.clone();
+        self.around = self.around.take().or_else(|| previous.around.clone());
         self.look = self.look.or(previous.look).or(current);
         self.header = self.header.take().or_else(|| previous.header.clone());
         self.footer = self.footer.take().or_else(|| previous.footer.clone());
@@ -806,6 +852,7 @@ pub(crate) async fn write_in(
     if doc.revision != previous.revision {
         return Err(stale());
     }
+    around::settle(conn, id, &previous, &mut doc).await?;
     doc.revision = doc.revision.checked_add(1).ok_or_else(ApiError::internal)?;
     sqlx::query(
         "INSERT INTO site_appearance (site_id, revision, document) VALUES (?, ?, ?)
@@ -819,6 +866,9 @@ pub(crate) async fn write_in(
     .await
     .map_err(DbError::from)?;
     let changed = previous.changed(&doc);
+    if let Some(around) = &doc.around {
+        doc.placed = around::blocks(conn, id, around).await?;
+    }
     gesso_db::audit::record(
         &mut *conn,
         "appearance.update",

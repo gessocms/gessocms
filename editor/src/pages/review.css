@@ -12,9 +12,9 @@
 .page-review li { display: flex; align-items: baseline; gap: var(--space-4); padding: 12px 0; border-top: 1px solid var(--line); }
 .page-review details + ul { margin-top: 0; }
 .page-review details + ul > li:first-child { border-top: 0; padding-top: 0; }
-.page-review li span { color: #206341; background: #eff8f1; font-size: var(--text-caption); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+.page-review li span { color: var(--good); background: var(--wash); font-size: var(--text-caption); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
 .page-review li a { color: inherit; }
-.page-review li .attention { background: #fff4df; color: #80500e; }
+.page-review li .attention { background: var(--warn-wash); color: var(--warn); }
 .page-review footer {
   display: flex; gap: 8px; flex-wrap: wrap; align-items: center; position: sticky; bottom: 0; background: var(--surface);
   margin: var(--pad) calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: var(--space-4) var(--pad); border-top: 1px solid var(--line);
@@ -30,7 +30,7 @@
 .publish-time label { display: grid; gap: 6px; margin: 12px 0; }
 .publish-time input { min-width: 0; width: 100%; }
 .publish-time button + button { margin-left: 8px; }
-.publish-time [role=alert] { color: #a43024; }
+.publish-time [role=alert] { color: var(--bad); }
 
 .editorial-review { border-block: 1px solid var(--line); padding: 14px 0; margin-bottom: 14px; }
 .editorial-review summary { cursor: pointer; font-weight: 500; }
@@ -40,8 +40,8 @@
 .editorial-review textarea { color: inherit; font: inherit; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); resize: vertical; }
 .editorial-review > div, .editorial-review > section { display: flex; gap: 8px; flex-wrap: wrap; }
 .editorial-review > section > p { flex: 1 0 100%; }
-.page-review .review-said { margin: 0 0 14px; padding: 12px 14px; color: #206341; background: #eff8f1; border-radius: var(--radius-control); scroll-margin-block: 84px 96px; outline: none; }
-.editorial-review [role=alert] { color: #a43024; }
+.page-review .review-said { margin: 0 0 14px; padding: 12px 14px; color: var(--good); background: var(--wash); border-radius: var(--radius-control); scroll-margin-block: 84px 96px; outline: none; }
+.editorial-review [role=alert] { color: var(--bad); }
 
 .review-more { border-bottom: 1px solid var(--line); padding: 0 0 14px; margin-bottom: 14px; }
 .review-more summary { cursor: pointer; font-weight: 500; }
@@ -57,25 +57,25 @@
 .address-prompt > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .address-prompt .g-input { flex: 1 1 200px; }
 .address-prompt p { margin: 0; color: var(--muted); line-height: 1.5; }
-.address-prompt [role=alert] { color: #a43024; }
+.address-prompt [role=alert] { color: var(--bad); }
 .leave-home label { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
 :is(.leave-home, .address-dialog, .confirm-dialog) .confirm-actions { margin-top: var(--space-6); }
 
 .live-card {
   position: fixed; z-index: 40; right: var(--space-4); bottom: var(--space-4); width: min(400px, calc(100vw - 32px));
   display: flex; align-items: start; gap: var(--space-3); padding: var(--space-4); overflow-wrap: anywhere; text-align: left; white-space: normal;
-  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: 0 12px 36px #0002;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: 0 12px 36px var(--shade-2);
   font-size: var(--text-body); animation: live-in .25s ease-out;
 }
 .live-card > div { flex: 1; min-width: 0; }
-.live-card > svg { flex: none; color: #2c8a57; }
+.live-card > svg { flex: none; color: var(--good); }
 .live-card[data-state=ok] > svg path { stroke-dasharray: 16; animation: live-tick .4s .15s ease-out backwards; }
 .live-card[data-state=building] > svg { color: var(--muted); }
-.live-card[data-state=failed] > svg { color: #b42318; }
+.live-card[data-state=failed] > svg { color: var(--bad); }
 .live-card strong { font-weight: var(--medium); }
 .live-card p { margin: 4px 0 0; color: var(--muted); line-height: 1.5; }
 .live-card p a { color: inherit; }
-.live-card .attention { color: #80500e; }
+.live-card .attention { color: var(--warn); }
 .live-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .live-actions:empty { display: none; }
 @media (max-width: 900px) { .shell .live-card { bottom: 66px; } }

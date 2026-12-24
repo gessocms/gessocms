@@ -1,6 +1,6 @@
 // The dashboard as people use it: each screen, and what happens to what they type there.
 import type { Browser, Locator, Page } from 'playwright-core';
-import { SETTINGS_TABS, SITE_TABS } from '../../editor/src/pages/settingsTabs.ts';
+import { SETTINGS_SCREENS, SITE_SCREENS } from '../../editor/src/pages/tabs.ts';
 import { call, publishAndVisit, upload, withSite, type Site } from './parity.ts';
 import { checkScreen } from './screen-check.ts';
 
@@ -68,7 +68,7 @@ export function checkScreens(browser: Browser, bin: string): Promise<{ opened: n
     let errors: string[] = [];
     editor.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
     editor.on('pageerror', (error) => errors.push(error.message));
-    const tabs = [...SITE_TABS, ...SETTINGS_TABS.map(([id]) => id)];
+    const tabs = [...SITE_SCREENS, ...SETTINGS_SCREENS];
     for (const tab of tabs) {
       errors = [];
       for (const width of WIDTHS) {

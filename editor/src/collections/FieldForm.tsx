@@ -13,6 +13,7 @@ import { cleanOptions, conversionNote, draftOf, inputOf, keyOf, limitNames, newD
 import { CROSS, GRIP, Icon, PLUS } from './Icon';
 import { itemUrl, lower, NO_NAMES, typeOf, type Collection, type Field, type FieldOptions, type FieldType, type SubField } from './model';
 import { TypeList } from './Schema';
+import { t } from '../words';
 
 interface Conversion {
   converted: number;
@@ -64,14 +65,14 @@ export function FieldForm({ siteId, collection, field, type, close, saved, back,
   }
   if (loss) {
     return (
-      <Dialog title="Some values would be lost" onDismiss={() => busy || lose(undefined)}>
+      <Dialog title={t('collections.FieldForm.some_values_would_be_lost')} onDismiss={() => busy || lose(undefined)}>
         <p>
-          As {lower(typeOf(draft.type).name)}, {loss.lost === 1 ? 'one value' : `${loss.lost.toLocaleString()} values`} of {draft.name} cannot stay whole.
-          {loss.converted > loss.lost && ` ${(loss.converted - loss.lost).toLocaleString()} others can.`}
+          {t('collections.FieldForm.as_of_cannot_stay_whole', { name: lower(typeOf(draft.type).name), value: loss.lost === 1 ? t('collections.FieldForm.one_value') : t('collections.FieldForm.values', { lost: loss.lost.toLocaleString() }), name2: draft.name })}
+          {loss.converted > loss.lost && t('collections.FieldForm.others_can', { value: (loss.converted - loss.lost).toLocaleString() })}
         </p>
         <table class="loss">
-          <caption class="sr-only">Values that would be lost</caption>
-          <thead><tr><th>Item</th><th>What it holds now</th></tr></thead>
+          <caption class="sr-only">{t('collections.FieldForm.values_that_would_be_lost')}</caption>
+          <thead><tr><th>{t('collections.FieldForm.item')}</th><th>{t('collections.FieldForm.what_it_holds_now')}</th></tr></thead>
           <tbody>
             {loss.examples.map((e, i) => (
               <tr key={i}>
@@ -81,18 +82,18 @@ export function FieldForm({ siteId, collection, field, type, close, saved, back,
             ))}
           </tbody>
         </table>
-        {loss.lost > loss.examples.length && <p>And {(loss.lost - loss.examples.length).toLocaleString()} more.</p>}
-        <p>They are changed in drafts and on the site. It cannot be undone.</p>
+        {loss.lost > loss.examples.length && <p>{t('collections.FieldForm.and_more', { value: (loss.lost - loss.examples.length).toLocaleString() })}</p>}
+        <p>{t('collections.FieldForm.they_are_changed_in_drafts')}</p>
         {errors.rest()}
         <div class="confirm-actions">
-          <Button disabled={busy} onClick={() => lose(undefined)}>Go back</Button>
-          <Button variant="danger" disabled={busy} onClick={() => void save(true)}>{busy ? 'Converting…' : 'Convert and lose them'}</Button>
+          <Button disabled={busy} onClick={() => lose(undefined)}>{t('collections.FieldForm.go_back')}</Button>
+          <Button variant="danger" disabled={busy} onClick={() => void save(true)}>{busy ? t('collections.FieldForm.converting') : t('collections.FieldForm.convert_and_lose_them')}</Button>
         </div>
       </Dialog>
     );
   }
   return (
-    <Dialog title={field ? field.name : `New field: ${lower(typeOf(draft.type).name)}`} class="field-form" onDismiss={() => !busy && mayClose() && close()}>
+    <Dialog title={field ? field.name : t('collections.FieldForm.new_field', { name: lower(typeOf(draft.type).name) })} class="field-form" onDismiss={() => !busy && mayClose() && close()}>
       <form class="stack" onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -100,10 +101,10 @@ export function FieldForm({ siteId, collection, field, type, close, saved, back,
         <FieldInputs siteId={siteId} draft={draft} set={set} errors={errors} busy={busy} was={field} focus />
         {errors.rest()}
         <div class="confirm-actions">
-          {remove && <Button variant="danger" class="is-left" disabled={busy} onClick={() => mayClose() && remove()}>Delete field</Button>}
-          {back && <Button class="is-left" disabled={busy} onClick={() => mayClose() && back()}>Another kind</Button>}
-          <Button disabled={busy} onClick={() => mayClose() && close()}>Cancel</Button>
-          <Button variant="primary" type="submit" disabled={busy || !draft.name.trim()}>{busy ? 'Saving…' : field ? 'Save field' : 'Add field'}</Button>
+          {remove && <Button variant="danger" class="is-left" disabled={busy} onClick={() => mayClose() && remove()}>{t('collections.FieldForm.delete_field')}</Button>}
+          {back && <Button class="is-left" disabled={busy} onClick={() => mayClose() && back()}>{t('collections.FieldForm.another_kind')}</Button>}
+          <Button disabled={busy} onClick={() => mayClose() && close()}>{t('collections.FieldForm.cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !draft.name.trim()}>{busy ? t('collections.FieldForm.saving') : field ? t('collections.FieldForm.save_field') : t('collections.FieldForm.add_field')}</Button>
         </div>
       </form>
     </Dialog>
@@ -135,21 +136,21 @@ function FieldInputs({ siteId, draft, set, errors, busy, was, inside = false, fo
   return (
     <>
       <label>
-        Name
+        {t('collections.FieldForm.name')}
         <Input required autofocus={focus} maxLength={64} value={draft.name} disabled={busy} placeholder={typeOf(type).name}
           onInput={(e) => change({ name: e.currentTarget.value })} {...at('name')} />
         {note('name')}
       </label>
       {was && typesFor(was.type).length > 1 && (
         <label>
-          Kind
+          {t('collections.FieldForm.kind')}
           <Select value={type} disabled={busy} onChange={(e) => {
             const next = e.currentTarget.value as FieldType;
             set(next === was.type ? { ...draftOf(was), name: draft.name, help: draft.help, required: draft.required } : retype(draft, next));
           }} {...at('type')}>
-            {typesFor(was.type).map((each) => <option key={each} value={each}>{typeOf(each).name}{each === was.type ? '' : ', converted'}</option>)}
+            {typesFor(was.type).map((each) => <option key={each} value={each}>{typeOf(each).name}{each === was.type ? '' : t('collections.FieldForm.converted')}</option>)}
           </Select>
-          {type !== was.type && <small class="field-help">{conversionNote(was.type, type)} You see what would be lost before anything changes.</small>}
+          {type !== was.type && <small class="field-help">{t('collections.FieldForm.you_see_what_would_be', { type: conversionNote(was.type, type) })}</small>}
           {note('type')}
         </label>
       )}
@@ -157,16 +158,16 @@ function FieldInputs({ siteId, draft, set, errors, busy, was, inside = false, fo
       {can('multiple') && (
         <label class="check">
           <input type="checkbox" checked={!!options.multiple} disabled={busy} onChange={(e) => option({ multiple: e.currentTarget.checked || undefined, default: undefined })} />
-          <span>More than one can be chosen</span>
+          <span>{t('collections.FieldForm.more_than_one_can_be')}</span>
         </label>
       )}
       {can('collection') && (
         <label>
-          Points into
+          {t('collections.FieldForm.points_into')}
           <Select required value={options.collection ?? ''} disabled={busy || !collections} onChange={(e) => option({ collection: e.currentTarget.value || undefined })} {...at('options.collection')}>
-            <option value="">{collections ? 'Choose a collection' : 'Loading…'}</option>
+            <option value="">{collections ? t('collections.FieldForm.choose_a_collection') : t('collections.FieldForm.loading')}</option>
             {collections?.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
-            {collections && options.collection && !collections.some((c) => c.slug === options.collection) && <option value={options.collection}>{options.collection} (deleted)</option>}
+            {collections && options.collection && !collections.some((c) => c.slug === options.collection) && <option value={options.collection}>{t('collections.FieldForm.deleted', { collection: options.collection })}</option>}
           </Select>
           {note('options.collection')}
         </label>
@@ -174,25 +175,25 @@ function FieldInputs({ siteId, draft, set, errors, busy, was, inside = false, fo
       {type === 'repeater' && !inside && <SubFields siteId={siteId} fields={options.fields ?? []} set={(fields) => option({ fields })} busy={busy} problem={note('options.fields')} />}
       <label class="check">
         <input type="checkbox" checked={draft.required} disabled={busy} onChange={(e) => change({ required: e.currentTarget.checked })} />
-        <span>{inside ? 'Every row needs it' : 'Needed to publish'}{!inside && <small>A draft can be saved without it.</small>}</span>
+        <span>{inside ? t('collections.FieldForm.every_row_needs_it') : t('collections.FieldForm.needed_to_publish')}{!inside && <small>{t('collections.FieldForm.a_draft_can_be_saved')}</small>}</span>
       </label>
       {can('unique') && (
         <label class="check">
           <input type="checkbox" checked={!!options.unique} disabled={busy} onChange={(e) => option({ unique: e.currentTarget.checked || undefined })} />
-          <span>No two items may have the same value</span>
+          <span>{t('collections.FieldForm.no_two_items_may_have')}</span>
         </label>
       )}
       <label>
-        Help for people who write
+        {t('collections.FieldForm.help_for_people_who_write')}
         <Input maxLength={500} value={draft.help} disabled={busy} onInput={(e) => change({ help: e.currentTarget.value })} {...at('help')} />
         {note('help')}
       </label>
       <details class="more-fields">
-        <summary>More options</summary>
+        <summary>{t('collections.FieldForm.more_options')}</summary>
         <div class="stack">
           {can('placeholder') && (
             <label>
-              Example in the empty field
+              {t('collections.FieldForm.example_in_the_empty_field')}
               <Input maxLength={64} value={options.placeholder ?? ''} disabled={busy} onInput={(e) => option({ placeholder: e.currentTarget.value })} {...at('options.placeholder')} />
               {note('options.placeholder')}
             </label>
@@ -211,20 +212,20 @@ function FieldInputs({ siteId, draft, set, errors, busy, was, inside = false, fo
           )}
           {can('pattern') && (
             <label>
-              Pattern
+              {t('collections.FieldForm.pattern')}
               <Input class="mono" spellcheck={false} value={options.pattern ?? ''} placeholder="[A-Z]{2}-\d{4}" disabled={busy} onInput={(e) => option({ pattern: e.currentTarget.value })} {...at('options.pattern')} />
-              <small class="field-help">A regular expression that the whole text has to match.</small>
+              <small class="field-help">{t('collections.FieldForm.a_regular_expression_that_the')}</small>
               {note('options.pattern')}
             </label>
           )}
           {can('default') && <Default draft={draft} siteId={siteId} set={(value) => option({ default: value })} busy={busy} />}
           {note('options.default')}
           <label>
-            Key
+            {t('collections.FieldForm.key')}
             <Input class="mono" spellcheck={false} maxLength={64} value={draft.auto ? key : draft.key} disabled={busy}
               onInput={(e) => change({ key: e.currentTarget.value, auto: !was && !e.currentTarget.value })} {...at('key')} />
             <small class="field-help">
-              {was && key !== was.key ? 'All values stay, and the pages of this site follow. Programs that read the old key have to be changed.' : 'What programs call this field. It is made from the name.'}
+              {was && key !== was.key ? t('collections.FieldForm.all_values_stay_and_the') : t('collections.FieldForm.what_programs_call_this_field')}
             </small>
             {note('key')}
           </label>
@@ -242,7 +243,7 @@ function Default({ draft, siteId, set, busy }: { draft: Draft; siteId: string; s
   const time = type === 'date' || type === 'datetime';
   const now = options.default === '$now';
   const field: SubField = {
-    key: 'default', name: 'A new item starts with', type,
+    key: 'default', name: t('collections.FieldForm.a_new_item_starts_with'), type,
     options: { options: cleanOptions(type, options).options, multiple: options.multiple },
   };
   return (
@@ -250,7 +251,7 @@ function Default({ draft, siteId, set, busy }: { draft: Draft; siteId: string; s
       {time && (
         <label class="check">
           <input type="checkbox" checked={now} disabled={busy} onChange={(e) => set(e.currentTarget.checked ? '$now' : undefined)} />
-          <span>A new item starts with {type === 'date' ? 'the day' : 'the moment'} it is made</span>
+          <span>{t('collections.FieldForm.a_new_item_starts_with_2', { value: type === 'date' ? t('collections.FieldForm.the_day') : t('collections.FieldForm.the_moment') })}</span>
         </label>
       )}
       {!now && <FieldControl field={field} path="default" value={options.default} onChange={set} form={{ ...PLAIN, siteId, readOnly: busy }} />}
@@ -271,13 +272,13 @@ function Choices({ options, set, busy, problem }: { options: FieldOptions; set: 
   }
   return (
     <fieldset class="choices">
-      <legend>Choices</legend>
+      <legend>{t('collections.FieldForm.choices')}</legend>
       <div ref={box}>
         <ol ref={list as never}>
           {choices.map((choice, i) => (
             <li key={i} class={row(i)}>
-              <button {...handle(i, choice.label || choice.value || `choice ${i + 1}`)}><Icon path={GRIP} /></button>
-              <Input data-choice aria-label={`Choice ${i + 1}`} maxLength={200} value={labels ? choice.label ?? '' : choice.value} placeholder={labels ? 'Shown' : 'Name'} disabled={busy}
+              <button {...handle(i, choice.label || choice.value || t('collections.FieldForm.choice_2', { value: i + 1 }))}><Icon path={GRIP} /></button>
+              <Input data-choice aria-label={t('collections.FieldForm.choice', { value: i + 1 })} maxLength={200} value={labels ? choice.label ?? '' : choice.value} placeholder={labels ? t('collections.FieldForm.shown') : t('collections.FieldForm.name')} disabled={busy}
                 onInput={(e) => {
                   const text = e.currentTarget.value;
                   change(choices.map((c, at) => (at === i ? (labels ? { ...c, label: text } : { ...c, value: text }) : c)));
@@ -295,24 +296,24 @@ function Choices({ options, set, busy, problem }: { options: FieldOptions; set: 
                   add(i + 1);
                 }} />
               {labels && (
-                <Input class="mono" aria-label={`Stored value of choice ${i + 1}`} maxLength={200} value={choice.value} placeholder="Stored" disabled={busy}
+                <Input class="mono" aria-label={t('collections.FieldForm.stored_value_of_choice', { value: i + 1 })} maxLength={200} value={choice.value} placeholder={t('collections.FieldForm.stored')} disabled={busy}
                   onInput={(e) => change(choices.map((c, at) => (at === i ? { ...c, value: e.currentTarget.value } : c)))} />
               )}
-              <Button variant="ghost" aria-label={`Remove ${choice.label || choice.value || `choice ${i + 1}`}`} disabled={busy || choices.length === 1} onClick={() => change(choices.filter((_, at) => at !== i))}><Icon path={CROSS} /></Button>
+              <Button variant="ghost" aria-label={t('collections.FieldForm.remove', { label: choice.label || choice.value || t('collections.FieldForm.choice_2', { value: i + 1 }) })} disabled={busy || choices.length === 1} onClick={() => change(choices.filter((_, at) => at !== i))}><Icon path={CROSS} /></Button>
             </li>
           ))}
         </ol>
       </div>
       {problem}
       <div class="choices-tools">
-        <Button disabled={busy || choices.length >= 200} onClick={() => add(choices.length)}><Icon path={PLUS} /> Add a choice</Button>
+        <Button disabled={busy || choices.length >= 200} onClick={() => add(choices.length)}><Icon path={PLUS} /> {t('collections.FieldForm.add_a_choice')}</Button>
         <label class="check">
           <input type="checkbox" checked={labels} disabled={busy} onChange={(e) => {
             const on = e.currentTarget.checked;
             showLabels(on);
             change(choices.map((c) => (on ? { value: c.value, label: c.label || c.value } : { value: c.value })));
           }} />
-          <span>Store another value than the name</span>
+          <span>{t('collections.FieldForm.store_another_value_than_the')}</span>
         </label>
       </div>
     </fieldset>
@@ -338,17 +339,17 @@ function SubFields({ siteId, fields, set, busy, problem }: {
   const drafts = useRef<Record<number, Draft>>({});
   return (
     <fieldset class="sub-fields">
-      <legend>Fields of a row</legend>
+      <legend>{t('collections.FieldForm.fields_of_a_row')}</legend>
       <ol ref={list as never}>
         {fields.map((f, i) => (
           <li key={i} class={row(i)}>
             <div>
-              <button {...handle(i, f.name || `field ${i + 1}`)}><Icon path={GRIP} /></button>
+              <button {...handle(i, f.name || t('collections.FieldForm.field', { value: i + 1 }))}><Icon path={GRIP} /></button>
               <button type="button" class="field-open" aria-expanded={open === i} onClick={() => show(open === i ? undefined : i)}>
                 <Icon path={typeOf(f.type).icon} size={16} />
-                <span><strong>{f.name || 'Without a name'}</strong><small>{typeOf(f.type).name}{f.required && ' · every row needs it'}</small></span>
+                <span><strong>{f.name || t('collections.FieldForm.without_a_name')}</strong><small>{typeOf(f.type).name}{f.required && t('collections.FieldForm.every_row_needs_it_2')}</small></span>
               </button>
-              <Button variant="ghost" aria-label={`Remove ${f.name || `field ${i + 1}`}`} disabled={busy} onClick={() => {
+              <Button variant="ghost" aria-label={t('collections.FieldForm.remove_2', { name: f.name || t('collections.FieldForm.field', { value: i + 1 }) })} disabled={busy} onClick={() => {
                 show(undefined);
                 drafts.current = {};
                 set(fields.filter((_, at) => at !== i));
@@ -370,7 +371,7 @@ function SubFields({ siteId, fields, set, busy, problem }: {
         drafts.current = { [fields.length]: { ...draft, name } };
         set([...fields, { name, key: keyOf({ ...draft, name }), type, options: draft.options }]);
         show(fields.length);
-      }} /> : <Button disabled={busy || fields.length >= 32} onClick={() => add(true)}><Icon path={PLUS} /> Add a field to the row</Button>}
+      }} /> : <Button disabled={busy || fields.length >= 32} onClick={() => add(true)}><Icon path={PLUS} /> {t('collections.FieldForm.add_a_field_to_the')}</Button>}
     </fieldset>
   );
 }

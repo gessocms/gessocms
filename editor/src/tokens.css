@@ -14,16 +14,57 @@
   --leading-title: 1.25;
   --tracking-title: -.035em;
 
-  --ink: #18181b;
-  --muted: #62626b;
-  --bg: #fafafa;
-  --surface: #fff;
+  /*
+   * Every colour of the editor. The second value is the one of the dark look, which
+   * `color-scheme` in foundation.css chooses. tokens.test.ts checks what can be read on what.
+   */
+  --ink: light-dark(#18181b, #ededf0);
+  --muted: light-dark(#62626b, #a8a8b1);
+  --bg: light-dark(#fafafa, #131315);
+  --surface: light-dark(#fff, #1c1c1f);
   --paper: var(--surface);
-  --wash: #f1f1f3;
-  --line: #e4e4e7;
-  --signal: #ff4823;
-  --accent: #aa361b;
-  --focus: #52525b;
+  --wash: light-dark(#f1f1f3, #29292d);
+  --wash-strong: light-dark(#e4e4e7, #37373c);
+  --line: light-dark(#e4e4e7, #35353a);
+  --line-strong: light-dark(#c4c4cb, #54545c);
+  --signal: light-dark(#ff4823, #ff6a4a);
+  --accent: light-dark(#aa361b, #ff9d85);
+  --accent-wash: light-dark(#fdf3f0, #3a211b);
+  --accent-line: light-dark(#e9c3b8, #6e4034);
+  --focus: light-dark(#52525b, #b9b9c2);
+  /* On a filled button, a toast and the like. */
+  --on-ink: light-dark(#fff, #18181b);
+  --ink-hover: light-dark(#313135, #fff);
+  /* What went well, needs a look, went wrong, and is still to come. */
+  --good: light-dark(#0f6b45, #84d8a8);
+  --good-wash: light-dark(#e8f6ee, #16301f);
+  --warn: light-dark(#7a4a08, #f0c27a);
+  --warn-wash: light-dark(#fff4e0, #3a2b10);
+  --warn-line: light-dark(#ecd3a4, #66502a);
+  --bad: light-dark(#a12618, #ff9d8f);
+  --bad-wash: light-dark(#fdf0ee, #3f1d18);
+  --bad-line: light-dark(#e6b8b1, #74392f);
+  --plan: light-dark(#234a9b, #a9c6ff);
+  --plan-wash: light-dark(#e9f0fd, #1a2b4f);
+  --shade-1: light-dark(#0000000a, #0006);
+  --shade-2: light-dark(#0000001f, #0009);
+  --shade-3: light-dark(#0003, #000c);
+  --scrim: light-dark(#18181b66, #000a);
+  /* The published page, which has colours of its own, and what imitates another site. */
+  --page: #fff;
+  --page-ink: #18181b;
+  --search-link: light-dark(#1a0dab, #99b8ff);
+  --found: #ffd84d;
+  --found-now: #ffb52e;
+  --cover-1: #ded8ca;
+  --cover-2: #ff5934;
+  --cover-3: #252620;
+  --cover-4: #c3c9f6;
+  --cover-5: #dbe5b7;
+  --cover-6: #f7cfc2;
+  --cover-7: #cfe3e6;
+  --cover-8: #efe2a4;
+  --cover-9: #e3d5ee;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -34,6 +75,16 @@
   --radius-sm: 6px;
   --radius-control: 8px;
   --radius-panel: 12px;
-  --shadow-control: 0 1px 2px #00000008;
-  --shadow-panel: 0 2px 8px #00000006;
+  --shadow-control: 0 1px 2px var(--shade-1);
+  --shadow-panel: 0 2px 8px var(--shade-1);
+}
+
+/* Writing in the whole window has quieter colours, and a switch of its own. */
+.rt--full {
+  --surface: light-dark(#fdfcfa, #1b1b1d);
+  --bg: light-dark(#f6f4f0, #232326);
+  --ink: light-dark(#23211e, #e8e5df);
+  --muted: light-dark(#6d6962, #a5a199);
+  --wash: light-dark(#f0ede7, #2e2e32);
+  --line: light-dark(#e5e1d9, #38383c);
 }

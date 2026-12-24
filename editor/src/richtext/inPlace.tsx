@@ -9,6 +9,7 @@ import { RichText } from './RichText';
 import tools from './richtext.css?inline';
 import text from './text.css?inline';
 import type { Picture } from './uploads';
+import { t } from '../words';
 
 /**
  * The writing editor inside the canvas, loaded there as `assets/write.js`. The text is written in
@@ -103,7 +104,7 @@ export function write(place: Place): Writing {
   const draw = () =>
     render(
       <RichText
-        label="Text of this block"
+        label={t('richtext.inPlace.text_of_this_block')}
         mode="page"
         mount={place.block}
         value={value}

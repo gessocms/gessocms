@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { t } from '../words';
 
 type Dialog = typeof import('./VersionsDialog');
 
@@ -16,8 +17,8 @@ export function VersionsButton() {
     );
   return (
     <>
-      <button type="button" class="icon-btn" title="Versions" onClick={show}>
-        Versions
+      <button type="button" class="icon-btn" title={t('versions.Trigger.versions')} onClick={show}>
+        {t('versions.Trigger.versions')}
       </button>
       {Open && <Open onClose={() => setOpen(null)} />}
     </>

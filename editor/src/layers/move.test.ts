@@ -87,7 +87,7 @@ describe('dropAnnounce', () => {
     expect(dropAnnounce('before', 'heading')).toBe('Drop before heading');
     expect(dropAnnounce('after', 'text')).toBe('Drop after text');
     expect(dropAnnounce('inside', 'section')).toBe('Drop inside section');
-    expect(dropAnnounce('inside', 'collection-list')).toBe('Drop inside collection list');
+    expect(dropAnnounce('inside', 'collection-list')).toBe('Drop inside list of posts');
   });
 });
 

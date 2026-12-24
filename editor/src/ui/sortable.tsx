@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { t } from '../words';
 
 /**
  * Move the cursor to something that the next drawing brings. It is there before
@@ -85,8 +86,8 @@ export function useSortable(count: number, move: (from: number, to: number) => v
     type: 'button',
     class: 'sort-handle',
     'data-handle': true,
-    title: 'Drag, or press an arrow key',
-    'aria-label': `Move ${name}, ${at + 1} of ${count}`,
+    title: t('ui.sortable.drag_or_press_an_arrow'),
+    'aria-label': t('ui.sortable.move_of', { name, value: at + 1, count }),
     onKeyDown(event) {
       const line = tiles && event.key.startsWith('Arrow') ? across() : 1;
       const steps: Record<string, number> = { ArrowUp: at - line, ArrowDown: at + line, Home: 0, End: count - 1 };

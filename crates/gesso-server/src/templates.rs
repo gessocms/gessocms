@@ -19,7 +19,8 @@ use axum::http::{header, HeaderName};
 use axum::response::Html;
 use axum::routing::get;
 use axum::{Json, Router};
-use gesso_core::changes::{extras_into_seo, looks_like_href, NodeExtras};
+use gesso_core::blocks;
+use gesso_core::changes::{extras_into_seo, NodeExtras};
 use gesso_core::content::{
     new_id, validate_field_key, validate_id, validate_slug, value, Binding, Collection, Field,
     FieldOptions, FieldType, Item, ItemStatus, Node, Page, Settings, Shape, SortKey, MAX_NAME_LEN,
@@ -37,18 +38,6 @@ use std::str::FromStr;
 #[derive(Embed)]
 #[folder = "$CARGO_MANIFEST_DIR/../../templates"]
 struct Files;
-
-const KINDS: &[&str] = &[
-    "section",
-    "container",
-    "heading",
-    "text",
-    "image",
-    "button",
-    "link",
-    "collection-list",
-    "embed",
-];
 
 /// A starter site loaded from `templates/{id}.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -435,7 +424,7 @@ fn check_tree(
         return Err(LoadError::Invalid("node id"));
     }
     // A page of several sections has a root of its own around them.
-    if !KINDS.contains(&node.kind.as_str()) && !(depth == 0 && node.kind == "page") {
+    if blocks::block(&node.kind).is_none() && !(depth == 0 && node.kind == "page") {
         return Err(LoadError::Invalid("kind"));
     }
     if !node.props.is_empty() && !props_ok(&node.kind, &node.props) {
@@ -454,79 +443,20 @@ fn check_tree(
 }
 
 fn props_ok(kind: &str, props: &Map<String, Value>) -> bool {
-    for (key, value) in props {
-        match key.as_str() {
-            "href" if matches!(kind, "button" | "link" | "embed") => {
-                let Some(s) = value.as_str() else {
-                    return false;
-                };
-                if kind == "embed" {
-                    if gesso_render::parse_embed(s).is_none() {
-                        return false;
-                    }
-                } else if !looks_like_href(s) {
-                    return false;
-                }
-            }
-            "src" if kind == "image" => {
-                if !value
-                    .as_str()
-                    .is_some_and(gesso_core::changes::looks_like_img)
-                {
-                    return false;
-                }
-            }
-            "alt" if kind == "image" => {
-                if !value.is_string() {
-                    return false;
-                }
-            }
-            "label" if kind == "button" => {
-                if !value
-                    .as_str()
-                    .is_some_and(|s| !s.is_empty() && s.len() <= 200)
-                {
-                    return false;
-                }
-            }
-            "text" if matches!(kind, "heading" | "text" | "link" | "button" | "embed") => {
-                if !value.is_string() {
-                    return false;
-                }
-            }
-            "level" if kind == "heading" => {
-                let Some(n) = value.as_u64() else {
-                    return false;
-                };
-                if !(1..=6).contains(&n) {
-                    return false;
-                }
-            }
-            "format" if matches!(kind, "heading" | "text") => {
-                if !value
-                    .as_str()
-                    .is_some_and(|s| gesso_core::changes::FORMATS.contains(&s))
-                {
-                    return false;
-                }
-            }
-            "rich" if matches!(kind, "heading" | "text") => {
-                if !value.is_boolean() {
-                    return false;
-                }
-            }
-            "anchor" => {
-                if !value
-                    .as_str()
-                    .is_some_and(gesso_core::changes::looks_like_anchor)
-                {
-                    return false;
-                }
-            }
-            _ => return false,
-        }
-    }
-    true
+    props.iter().all(|(key, value)| {
+        let key = if key == "text" {
+            blocks::text_prop(kind)
+        } else {
+            key
+        };
+        let words = value.as_str().unwrap_or_default();
+        let good = match (kind, key) {
+            ("embed", "href") => gesso_render::parse_embed(words).is_some(),
+            ("button", "label") => !words.is_empty() && words.len() <= 200,
+            _ => true,
+        };
+        good && blocks::prop(kind, key).is_some_and(|prop| prop.accepts(value))
+    })
 }
 
 fn named(value: &Value, site_name: &str) -> Value {

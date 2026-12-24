@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { Button } from './controls';
+import { t } from '../words';
 
 /** What was asked for, or why it did not come. */
 export interface Loaded<T> {
@@ -36,7 +37,7 @@ export function useLoaded<T>(read: (signal: AbortSignal) => Promise<T>, deps: un
 export function LoadError({ children, retry }: { children: string; retry: () => void }) {
   return (
     <p class="load-problem" role="alert">
-      {children} <Button onClick={retry}>Try again</Button>
+      {children} <Button onClick={retry}>{t('ui.loaded.try_again')}</Button>
     </p>
   );
 }

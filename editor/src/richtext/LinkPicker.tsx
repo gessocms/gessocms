@@ -5,6 +5,7 @@ import { createHttpContent, type PageRow } from '../panels/content/api';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFound, type Target } from './links';
 import './linkPicker.css';
+import { t } from '../words';
 
 type Library = typeof import('../media/MediaPicker').MediaPicker;
 
@@ -75,10 +76,10 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
   const hits = pages
     .filter((p) => words.every((w) => `${p.title} /${p.slug}`.toLowerCase().includes(w)))
     .map(({ id, title, slug }): Target => ({
-      id, href: `/${slug}`, label: title || `/${slug}`, title: (title || 'Untitled page') + (slug ? '' : ' (home page)'), note: `/${slug}`,
+      id, href: `/${slug}`, label: title || `/${slug}`, title: (title || t('richtext.LinkPicker.untitled_page')) + (slug ? '' : t('richtext.LinkPicker.home_page')), note: `/${slug}`,
     }));
   const found = useFound(q);
-  const groups = [['', hits], ['Items', found?.items ?? []], ['Files', found?.files ?? []]] as const;
+  const groups = [['', hits], [t('richtext.LinkPicker.items'), found?.items ?? []], [t('richtext.LinkPicker.files'), found?.files ?? []]] as const;
   const pick = ({ href, label }: Target) => onPick({ href, label });
   /** What Enter takes, once everything has answered for the words that are there now. */
   const settled = found?.q === q && state !== 'loading';
@@ -91,9 +92,9 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
   }, [eager, first, settled]);
   if (Files) return <Files onChoose={(file) => onPick({ href: file.src, label: file.name })} onClose={() => setFiles(null)} />;
   return (
-    <Dialog title="Link to a page, an item or a file" class="rt-picker" onDismiss={onClose}>
+    <Dialog title={t('richtext.LinkPicker.link_to_a_page_an')} class="rt-picker" onDismiss={onClose}>
       <div onKeyDown={(e) => step(e, e.currentTarget)}>
-        <Input ref={input} type="search" aria-label="Search pages, items and files" placeholder="Search pages, items and files" value={query}
+        <Input ref={input} type="search" aria-label={t('richtext.LinkPicker.search_pages_items_and_files')} placeholder={t('richtext.LinkPicker.search_pages_items_and_files')} value={query}
           onInput={(e) => {
             setQuery(e.currentTarget.value);
             hurry(false);
@@ -107,7 +108,7 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
           {groups.map(([name, list]) => list.length > 0 && (
             <Fragment key={name}>
               {name && <p id={`link-${name}`}>{name}</p>}
-              <ul aria-labelledby={name ? `link-${name}` : undefined} aria-label={name ? undefined : 'Pages'}>
+              <ul aria-labelledby={name ? `link-${name}` : undefined} aria-label={name ? undefined : t('richtext.LinkPicker.pages')}>
                 {list.map((target) => (
                   <li key={target.id}>
                     <button type="button" class={target === first ? 'is-first' : undefined} onClick={() => pick(target)}>
@@ -119,22 +120,22 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
               </ul>
             </Fragment>
           ))}
-          {state === 'loading' && <p role="status">Loading pages…</p>}
+          {state === 'loading' && <p role="status">{t('richtext.LinkPicker.loading_pages')}</p>}
           {state === 'failed' && (
             <p role="alert">
-              The pages could not be loaded. <Button onClick={() => retry(attempt + 1)}>Try again</Button>
+              {t('richtext.LinkPicker.the_pages_could_not_be')} <Button onClick={() => retry(attempt + 1)}>{t('richtext.LinkPicker.try_again')}</Button>
             </p>
           )}
-          {found && !found.items && <p role="alert">The items of your collections could not be searched.</p>}
-          {found && !found.files && <p role="alert">The library could not be searched.</p>}
-          {state === 'ready' && settled && !groups.some(([, list]) => list.length) && <p role="status">{q ? `Nothing matches “${q}”.` : 'This site has no pages yet.'}</p>}
+          {found && !found.items && <p role="alert">{t('richtext.LinkPicker.the_items_of_your_collections')}</p>}
+          {found && !found.files && <p role="alert">{t('richtext.LinkPicker.the_library_could_not_be')}</p>}
+          {state === 'ready' && settled && !groups.some(([, list]) => list.length) && <p role="status">{q ? t('richtext.LinkPicker.nothing_matches', { q }) : t('richtext.LinkPicker.this_site_has_no_pages')}</p>}
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
       <p class="rt-picker-more">
-        {onType && <Button onClick={onType}>Type an address</Button>}
-        <Button onClick={() => loadMediaPicker().then((m) => setFiles(() => m.MediaPicker), () => setError('The library could not be opened. Try again.'))}>
-          Choose a file from the library
+        {onType && <Button onClick={onType}>{t('richtext.LinkPicker.type_an_address')}</Button>}
+        <Button onClick={() => loadMediaPicker().then((m) => setFiles(() => m.MediaPicker), () => setError(t('richtext.LinkPicker.the_library_could_not_be_2')))}>
+          {t('richtext.LinkPicker.choose_a_file_from_the')}
         </Button>
       </p>
     </Dialog>

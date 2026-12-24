@@ -2,15 +2,15 @@
 .collections { min-width: 0; font-size: var(--text-body); }
 /* As strong as the rule for all paragraphs of the dashboard, so one class is enough to differ. */
 .dashboard main :where(.collections) p { margin: 0; color: var(--muted); font-size: var(--text-body); }
-.collections :is(p, small).field-error, .g-dialog .field-error { color: #a12618; }
+.collections :is(p, small).field-error, .g-dialog .field-error { color: var(--bad); }
 .dashboard main :where(.collections) p + p { margin-top: var(--space-2); }
 .collections input:is([type=checkbox], [type=radio]) { flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--ink); cursor: pointer; }
 .collections :where(.g-button) { font-size: var(--text-ui); white-space: nowrap; }
 .collections .muted { color: var(--muted); }
 .collections .mono { font-family: var(--mono); font-size: var(--text-caption); }
-.collections .count { min-width: 18px; padding: 0 5px; border-radius: 9px; color: #fff; background: var(--ink); font-size: 11px; line-height: 18px; text-align: center; }
+.collections .count { min-width: 18px; padding: 0 5px; border-radius: 9px; color: var(--on-ink); background: var(--ink); font-size: 11px; line-height: 18px; text-align: center; }
 .collections :is(.g-input, .g-select) { width: 100%; font-size: var(--text-body); }
-.collections .state.trashed { color: #a12618; background: #ffeeeb; }
+.collections .state.trashed { color: var(--bad); background: var(--bad-wash); }
 
 .collection-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); }
 .collection-head > div:first-child { min-width: 0; }
@@ -32,7 +32,6 @@
 .collections .stack > .confirm-actions { margin-top: var(--space-2); }
 .confirm-actions .is-left { margin-right: auto; }
 .collections .wide-dialog { width: min(860px, calc(100% - 32px)); }
-.collections .load-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid #e6b8b1; border-radius: var(--radius-control); color: #a12618; background: #fff8f7; }
 
 .view-tabs { display: flex; gap: var(--space-1); margin-bottom: var(--space-4); overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .view-tabs :is(button, a) { flex: none; padding: 9px 12px; border: 0; color: var(--muted); background: none; font: inherit; font-size: var(--text-ui); text-decoration: none; box-shadow: none; cursor: pointer; }
@@ -41,13 +40,6 @@
 .view-tabs :is(button, a):focus-visible { outline-offset: -2px; }
 .view-tabs span { margin-left: 6px; color: var(--muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; font-weight: var(--regular); }
 
-.notices { position: fixed; z-index: 30; right: 16px; bottom: 16px; left: calc(var(--rail) + 16px); display: grid; justify-items: center; pointer-events: none; }
-.notice { display: flex; align-items: center; gap: var(--space-3); max-width: 560px; padding: 8px 8px 8px 16px; border-radius: var(--radius-control); color: #fff; background: var(--ink); box-shadow: 0 8px 32px #0003; font-size: var(--text-ui); pointer-events: auto; }
-.notice > span { padding-block: 6px; overflow-wrap: anywhere; }
-.collections .notice :is(a, .g-button) { flex: none; min-height: 32px; padding: 6px 8px; color: #fff; font-size: var(--text-ui); font-weight: var(--medium); text-decoration: underline; text-underline-offset: 3px; }
-.collections .notice .g-button:enabled:hover { background: #3f3f46; }
-.collections .notice .g-button:last-child { width: 32px; font-size: 18px; text-decoration: none; }
-.notice :focus-visible { outline-color: #fff; outline-offset: -2px; }
 
 /* Home */
 .collections-home { max-width: 1040px; }
@@ -82,11 +74,5 @@
   .collection-list li { flex-wrap: wrap; row-gap: var(--space-2); }
   .collection-open { flex-basis: 100%; }
   .collection-facts { flex: 1; flex-wrap: wrap; gap: 2px var(--space-3); }
-  .notices { left: 16px; }
 }
 @media (max-width: 1100px) and (min-width: 701px) { .collection-facts .mono { display: none; } }
-@media (max-width: 600px) {
-  .notice { flex-wrap: wrap; row-gap: 0; }
-  .notice > span { flex: 1 1 calc(100% - 56px); }
-  .notice > :is(a, .g-button:not(:last-child)) { order: 1; margin-left: -8px; }
-}

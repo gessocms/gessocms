@@ -9,25 +9,26 @@ import { Button, Dialog } from '../ui/controls';
 import { follow } from '../ui/route';
 import { draftsOf, fetchAgain, getJob, publishPage, publishRest, type Job, type Report } from './api';
 import { count, linkTo, listOf, oldAddress } from './logic';
+import { t } from '../words';
 
 function Row({ title, children, action }: { title: string; children: ComponentChildren; action?: ComponentChildren }) {
   return <li><div><h3>{title}</h3><p>{children}</p></div>{action}</li>;
 }
 
 type Hidden = NonNullable<Job['next']>['hidden'][number];
-const named = ({ path }: Hidden) => (path ? `the page /${path}/` : 'the start page');
+const named = ({ path }: Hidden) => (path ? t('imports.NextSteps.the_page', { path }) : t('imports.NextSteps.the_start_page'));
 
 /** The page leads on to other drafts, so they can go out in the same step. */
 function Together({ page, drafts, publish, close }: { page: Hidden; drafts: NamedDraft[]; publish: (also: string[]) => void; close: () => void }) {
   const [also, choose] = useState<ReadonlySet<string>>(() => chosenAtFirst(drafts));
-  return <Dialog title={`Publish ${named(page)}?`} class="import-dialog" onDismiss={close}>
+  return <Dialog title={t('imports.NextSteps.publish', { page: named(page) })} class="import-dialog" onDismiss={close}>
     <AlsoDrafts drafts={drafts} chosen={also} choose={choose} />
     <div class="confirm-actions">
-      <Button onClick={close}>Cancel</Button>
+      <Button onClick={close}>{t('imports.NextSteps.cancel')}</Button>
       <Button variant="primary" disabled={worstOf(drafts, also) === 'stop'} onClick={() => {
         rememberLeft(drafts, also);
         publish([...also]);
-      }}>{also.size ? `Publish all ${also.size + 1}` : 'Publish'}</Button>
+      }}>{also.size ? t('imports.NextSteps.publish_all', { value: also.size + 1 }) : t('imports.NextSteps.publish_2')}</Button>
     </div>
   </Dialog>;
 }
@@ -67,52 +68,52 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
   const files = job.progress.find((p) => p.step === 'file')?.failed ?? 0;
   const { menu } = report;
   const steps: ComponentChildren[] = [];
-  if (address) steps.push(<Row key="address" title="The public address is set">Search engines, feeds and shared links use {address} from now on.</Row>);
+  if (address) steps.push(<Row key="address" title={t('imports.NextSteps.the_public_address_is_set')}>{t('imports.NextSteps.search_engines_feeds_and_shared', { address })}</Row>);
   else if (next.needs_address) {
     steps.push(<li key="address" class="import-address"><AddressPrompt siteId={siteId} owner={can('manageSettings')} suggested={oldAddress(report.site_url)}
-      note={'Without it there is no feed and no sitemap.' + (oldAddress(report.site_url) ? ' Keep this one if the site takes the place of the old one.' : '')}
+      note={t('imports.NextSteps.without_it_there_is_no') + (oldAddress(report.site_url) ? t('imports.NextSteps.keep_this_one_if_the') : '')}
       saved={(site) => keep(site.publicUrl ?? '')} /></li>);
   }
   if (files) {
-    steps.push(<Row key="files" title={`${count(files, 'file is', 'files are')} missing`}
-      action={job.can.fetch_again && <Button disabled={busy} onClick={() => void act(fetchAgain)}>Try again</Button>}>
-      {job.can.fetch_again ? `The old site did not hand ${files === 1 ? 'it' : 'them'} out. Once it does, ${files === 1 ? 'it goes where it belongs' : 'they go where they belong'}, and what you have changed since stays.`
-        : 'The export is not on the server any more. Upload it again to bring in what is missing, or add the files in Media.'}
+    steps.push(<Row key="files" title={t('imports.NextSteps.missing', { files: count(files, t('imports.NextSteps.file_is'), t('imports.NextSteps.files_are')) })}
+      action={job.can.fetch_again && <Button disabled={busy} onClick={() => void act(fetchAgain)}>{t('imports.NextSteps.try_again')}</Button>}>
+      {job.can.fetch_again ? t('imports.NextSteps.the_old_site_did_not', { value: files === 1 ? t('imports.NextSteps.it') : t('imports.NextSteps.them'), value2: files === 1 ? t('imports.NextSteps.it_goes_where_it_belongs') : t('imports.NextSteps.they_go_where_they_belong') })
+        : t('imports.NextSteps.the_export_is_not_on')}
     </Row>);
   }
   for (const page of next.hidden) {
     const may = can('publish') && !next.needs_approval;
-    steps.push(<Row key={page.id} title={`Publish ${named(page)}`}
-      action={may ? <Button disabled={busy} onClick={() => void look(page)}>Publish it</Button> : undefined}>
-      <a href={linkTo('page', page.id)}>{page.title || 'Untitled'}</a> is a draft of this site, so {page.path ? 'visitors find no list of what is online now' : 'visitors have nothing to start from'}.
-      {!may && ` ${next.needs_approval ? 'This site asks for approval first, so send it for review.' : 'Ask somebody who may publish.'}`}
+    steps.push(<Row key={page.id} title={t('imports.NextSteps.publish_3', { page: named(page) })}
+      action={may ? <Button disabled={busy} onClick={() => void look(page)}>{t('imports.NextSteps.publish_it')}</Button> : undefined}>
+      <a href={linkTo('page', page.id)}>{page.title || t('imports.NextSteps.untitled')}</a> {t('imports.NextSteps.is_a_draft_of_this', { value: page.path ? t('imports.NextSteps.visitors_find_no_list_of') : t('imports.NextSteps.visitors_have_nothing_to_start') })}
+      {!may && ` ${next.needs_approval ? t('imports.NextSteps.this_site_asks_for_approval') : t('imports.NextSteps.ask_somebody_who_may_publish')}`}
     </Row>);
   }
   if (next.drafts) {
-    const what = `${count(next.drafts, 'entry or page was', 'entries and pages were')} public or planned at the old site`;
+    const what = t('imports.NextSteps.public_or_planned_at_the', { drafts: count(next.drafts, t('imports.NextSteps.entry_or_page_was'), t('imports.NextSteps.entries_and_pages_were')) });
     const may = job.can.publish && can('publish');
-    steps.push(<Row key="drafts" title="Put the drafts online"
-      action={may && <Button disabled={busy} onClick={() => void act(publishRest)}>Publish {next.drafts === 1 ? 'it' : `all ${next.drafts.toLocaleString()}`}</Button>}>
-      {what}. {may ? 'They keep their dates.' : next.needs_approval ? 'This site asks for approval first, so send them for review.'
-        : can('publish') ? 'Publish them from their lists.' : 'Ask somebody who may publish.'}
+    steps.push(<Row key="drafts" title={t('imports.NextSteps.put_the_drafts_online')}
+      action={may && <Button disabled={busy} onClick={() => void act(publishRest)}>{t('imports.NextSteps.publish_2')} {next.drafts === 1 ? t('imports.NextSteps.it') : t('imports.NextSteps.all', { drafts: next.drafts.toLocaleString() })}</Button>}>
+      {what}. {may ? t('imports.NextSteps.they_keep_their_dates') : next.needs_approval ? t('imports.NextSteps.this_site_asks_for_approval_2')
+        : can('publish') ? t('imports.NextSteps.publish_them_from_their_lists') : t('imports.NextSteps.ask_somebody_who_may_publish')}
     </Row>);
   }
   if (next.planned) {
-    steps.push(<Row key="planned" title={`${count(next.planned, 'entry goes', 'entries go')} online by ${next.planned === 1 ? 'itself' : 'themselves'}`}
-      action={<a href="?tab=Calendar" onClick={follow}>Open the calendar</a>}>On the day that was planned at the old site.</Row>);
+    steps.push(<Row key="planned" title={t('imports.NextSteps.online_by', { planned: count(next.planned, t('imports.NextSteps.entry_goes'), t('imports.NextSteps.entries_go')), value: next.planned === 1 ? t('imports.NextSteps.itself') : t('imports.NextSteps.themselves') })}
+      action={<a href="?tab=Calendar" onClick={follow}>{t('imports.NextSteps.open_the_calendar')}</a>}>{t('imports.NextSteps.on_the_day_that_was')}</Row>);
   }
   if (menu) {
     const names = menu.links.filter((link) => !link.depth).map((link) => link.label);
-    steps.push(<Row key="menu" title="Look at the menu" action={<a href="?tab=Navigation" onClick={follow}>Open Navigation</a>}>
-      It leads to {listOf(names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} more`] : names)}.
-      {menu.left_out.length > 0 && ` ${listOf(menu.left_out.slice(0, 5))} ${menu.left_out.length === 1 ? 'leads' : 'lead'} nowhere here, so ${menu.left_out.length === 1 ? 'it is' : 'they are'} not in it.`}
+    steps.push(<Row key="menu" title={t('imports.NextSteps.look_at_the_menu')} action={<a href="?tab=Navigation" onClick={follow}>{t('imports.NextSteps.open_navigation')}</a>}>
+      {t('imports.NextSteps.it_leads_to', { value: listOf(names.length > 6 ? [...names.slice(0, 5), t('imports.NextSteps.more', { value: names.length - 5 })] : names) })}
+      {menu.left_out.length > 0 && t('imports.NextSteps.nowhere_here_so_not_in', { left_out: listOf(menu.left_out.slice(0, 5)), value: menu.left_out.length === 1 ? t('imports.NextSteps.leads') : t('imports.NextSteps.lead'), value2: menu.left_out.length === 1 ? t('imports.NextSteps.it_is') : t('imports.NextSteps.they_are') })}
     </Row>);
   } else if (!next.has_menu) {
-    steps.push(<Row key="menu" title="Add a menu" action={<a href="?tab=Navigation" onClick={follow}>Open Navigation</a>}>Visitors have no way yet from one page to the next.</Row>);
+    steps.push(<Row key="menu" title={t('imports.NextSteps.add_a_menu')} action={<a href="?tab=Navigation" onClick={follow}>{t('imports.NextSteps.open_navigation')}</a>}>{t('imports.NextSteps.visitors_have_no_way_yet')}</Row>);
   }
   if (!steps.length) return null;
   return <section class="settings-section" aria-labelledby="import-next">
-    <h2 id="import-next">What to do next</h2>
+    <h2 id="import-next">{t('imports.NextSteps.what_to_do_next')}</h2>
     {error && <p role="alert">{error}</p>}
     <ol class="import-next">{steps}</ol>
     {asking && <Together {...asking} close={() => ask(undefined)} publish={(also) => {

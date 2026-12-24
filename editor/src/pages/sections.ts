@@ -1,4 +1,5 @@
 import type { Node } from '../state/types';
+import { t } from '../words';
 
 const isBox = (node: Node) => node.kind === 'section' || node.kind === 'container';
 
@@ -27,7 +28,7 @@ export function sections(root: Node): { node: Node; name: string }[] {
   const taken = new Map<string, number>();
   return parts.map((node, i) => {
     const text = first(node, (n) => n.kind === 'heading') || first(node, () => true);
-    const name = text.length > 60 ? text.slice(0, 59).trimEnd() + '…' : text || `Section ${i + 1}`;
+    const name = text.length > 60 ? text.slice(0, 59).trimEnd() + '…' : text || t('pages.sections.section', { value: i + 1 });
     const count = (taken.get(name) ?? 0) + 1;
     taken.set(name, count);
     return { node, name: count > 1 ? `${name} (${count})` : name };

@@ -7,6 +7,7 @@ import { shortDay } from '../ui/time';
 import { forgetUnsaved, useUnsaved } from '../ui/unsaved';
 import { activityLine } from './activity';
 import './overview.css';
+import { t } from '../words';
 
 type Page = { id: string; name: string; status: string; updatedAt: number };
 type Draft = Page & { kind?: 'item'; note: string };
@@ -16,17 +17,17 @@ type Batch = { pages: Page[]; more: boolean };
 type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
 type Counts = { total: number; live: number; draft: number; published: number; changed: number; scheduled: number };
 type Summary = Counts & { items: Counts };
-const STATUS = [['published', 'Published'], ['changed', 'Unpublished changes'], ['scheduled', 'Scheduled'], ['draft', 'Drafts']] as const;
+const STATUS = [['published', t('pages.Overview.published')], ['changed', t('pages.Overview.unpublished_changes')], ['scheduled', t('pages.Overview.scheduled')], ['draft', t('pages.Overview.drafts')]] as const;
 const href = (id: string, kind = 'page') => `?${kind}=` + encodeURIComponent(id);
 
 /** Nobody counts back more than a month, so that gets its date. */
 export function ago(at: number, now = Date.now()) {
   const minutes = Math.floor((now - at) / 60000);
   if (minutes >= 43200) return shortDay(at, now);
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return minutes + ' min ago';
-  if (minutes < 1440) return Math.floor(minutes / 60) + ' hr ago';
-  return Math.floor(minutes / 1440) === 1 ? '1 day ago' : Math.floor(minutes / 1440) + ' days ago';
+  if (minutes < 1) return t('pages.Overview.just_now');
+  if (minutes < 60) return minutes + t('pages.Overview.min_ago');
+  if (minutes < 1440) return Math.floor(minutes / 60) + t('pages.Overview.hr_ago');
+  return Math.floor(minutes / 1440) === 1 ? t('pages.Overview.1_day_ago') : Math.floor(minutes / 1440) + t('pages.Overview.days_ago');
 }
 
 async function read<T>(path: string, signal: AbortSignal, base = 'dashboard/'): Promise<T> {
@@ -43,7 +44,7 @@ function ChoosePage({ prompt, close }: { prompt: string; close: () => void }) {
     const controller = new AbortController();
     setBatch(undefined);
     void read<Batch>('pages?offset=' + offset, controller.signal).then(setBatch).catch(() => {
-      if (!controller.signal.aborted) fail('Couldn’t load pages.');
+      if (!controller.signal.aborted) fail(t('pages.Overview.couldnt_load_pages'));
     });
     return () => controller.abort();
   }, [offset]);
@@ -53,21 +54,21 @@ function ChoosePage({ prompt, close }: { prompt: string; close: () => void }) {
       sessionStorage.setItem('gesso:prompt:' + id, prompt);
       forgetUnsaved();
       location.assign(href(id) + '&assist=1#ai');
-    } catch { fail('Allow browser storage to carry your prompt into the editor.'); }
+    } catch { fail(t('pages.Overview.allow_browser_storage_to_carry')); }
   }
-  return <Dialog title="Choose a page" onDismiss={close}>
+  return <Dialog title={t('pages.Overview.choose_a_page')} onDismiss={close}>
     <div class="overview-chooser">
-      <p>Review your prompt in the editor before sending it.</p>
+      <p>{t('pages.Overview.review_your_prompt_in_the')}</p>
       {error && <p role="alert">{error}</p>}
       {batch?.pages.map(p => <Button variant="ghost" key={p.id} onClick={() => open(p.id)}>{p.name}<span>{p.status}</span></Button>)}
-      {batch && !batch.pages.length && <p>Create a page first to continue.</p>}
-      {offset > 0 && <Button variant="ghost" onClick={() => move(offset - 12)}>Previous</Button>}
-      {batch?.more && <Button variant="ghost" onClick={() => move(offset + 12)}>Next</Button>}
+      {batch && !batch.pages.length && <p>{t('pages.Overview.create_a_page_first_to')}</p>}
+      {offset > 0 && <Button variant="ghost" onClick={() => move(offset - 12)}>{t('pages.Overview.previous')}</Button>}
+      {batch?.more && <Button variant="ghost" onClick={() => move(offset + 12)}>{t('pages.Overview.next')}</Button>}
     </div>
   </Dialog>;
 }
 
-const IDEAS = ['Draft a post', 'Rewrite a heading', 'Improve copy'];
+const IDEAS = [t('pages.Overview.draft_a_post'), t('pages.Overview.rewrite_a_heading'), t('pages.Overview.improve_copy')];
 
 function Composer() {
   const [prompt, setPrompt] = useState('');
@@ -77,7 +78,7 @@ function Composer() {
   return <>
     <form class="overview-prompt" onSubmit={e => { e.preventDefault(); if (prompt.trim()) choose(true); }}>
       <span class="spark" aria-hidden="true">✦</span>
-      <textarea ref={input} aria-label="Ask Gesso" placeholder="Ask Gesso to refine copy, rewrite a heading, or improve a page…"
+      <textarea ref={input} aria-label={t('pages.Overview.ask_gesso')} placeholder={t('pages.Overview.ask_gesso_to_refine_copy')}
         value={prompt} onInput={e => setPrompt(e.currentTarget.value)} />
       <div class="prompt-actions">
         {IDEAS.map(label =>
@@ -85,7 +86,7 @@ function Composer() {
             setPrompt(label + ' ');
             input.current?.focus();
           }}>{label}</button>)}
-        <button class="prompt-send" aria-label="Continue" type="submit" disabled={!prompt.trim()}>↑</button>
+        <button class="prompt-send" aria-label={t('pages.Overview.continue')} type="submit" disabled={!prompt.trim()}>↑</button>
       </div>
     </form>
     {chooser && <ChoosePage prompt={prompt.trim()} close={() => choose(false)} />}
@@ -96,21 +97,21 @@ function Composer() {
 function draftsOf(pages: Page[], items: Found[], collections: Collection[]): Draft[] {
   const names = new Map(collections.map(c => [c.id, c.name]));
   return [
-    ...pages.map(p => ({ ...p, note: 'Page' })),
+    ...pages.map(p => ({ ...p, note: t('pages.Overview.page') })),
     ...items.filter(i => i.state === 'draft').map(i => ({
-      id: i.id, name: i.title, status: i.state, updatedAt: i.updatedAt, kind: 'item' as const, note: names.get(i.collectionId) ?? 'Item',
+      id: i.id, name: i.title, status: i.state, updatedAt: i.updatedAt, kind: 'item' as const, note: names.get(i.collectionId) ?? t('pages.Overview.item'),
     })),
   ].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
 }
 
 function Content({ collections, select }: { collections: Collection[]; select: (tab: string) => void }) {
   return <section class="overview-card overview-content">
-    <header><h2>Content</h2><button onClick={() => select('Collections')}>Collections ↗</button></header>
+    <header><h2>{t('pages.Overview.content')}</h2><button onClick={() => select('Collections')}>{t('pages.Overview.collections_2')}</button></header>
     {collections.slice(0, 8).map(c => <div key={c.id}>
       <a href={'?collection=' + encodeURIComponent(c.id)} onClick={follow}>{c.name}</a>
-      <span>{c.items.toLocaleString()} {c.items === 1 ? 'item' : 'items'}, {c.live.toLocaleString()} live</span>
+      <span>{t('pages.Overview.live', { items: c.items.toLocaleString(), value: c.items === 1 ? t('pages.Overview.item_2') : t('pages.Overview.items'), live: c.live.toLocaleString() })}</span>
       {can('edit') && <a class="g-button g-button--secondary" href={`?collection=${encodeURIComponent(c.id)}&new=${newItemId()}`} onClick={follow}>
-        New {(c.singular_name || 'item').toLowerCase()}</a>}
+        {t('pages.Overview.new', { singular_name: (c.singular_name || 'item').toLowerCase() })}</a>}
     </div>)}
   </section>;
 }
@@ -137,21 +138,21 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
   }, [siteId]);
 
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good Morning' : hour < 18 ? 'Good Afternoon' : 'Good Evening';
+  const greeting = hour < 12 ? t('pages.Overview.good_morning') : hour < 18 ? t('pages.Overview.good_afternoon') : t('pages.Overview.good_evening');
   const writer = can('edit');
   const counts = data?.summary;
   return <section class="overview">
     <h1>{greeting}{name && ', ' + name}</h1>
-    <p class="overview-subtitle">{writer ? 'What are we working on today?' : 'Here’s what’s happening on your site.'}</p>
+    <p class="overview-subtitle">{writer ? t('pages.Overview.what_are_we_working_on') : t('pages.Overview.heres_whats_happening_on_your')}</p>
     {writer && <Composer />}
-    {error ? <p role="alert">Couldn’t load the overview. <a href="">Reload</a></p> :
-      !data || !counts ? <p role="status">Loading site activity…</p> :
+    {error ? <p role="alert">{t('pages.Overview.couldnt_load_the_overview')} <a href="">{t('pages.Overview.reload')}</a></p> :
+      !data || !counts ? <p role="status">{t('pages.Overview.loading_site_activity')}</p> :
       <div class="overview-grid">
         <section class="overview-card">
-          <header><h2>Recent activity</h2><button onClick={() => select(recent ? 'Activity' : 'Pages')}>View all ↗</button></header>
+          <header><h2>{t('pages.Overview.recent_activity')}</h2><button onClick={() => select(recent ? 'Activity' : 'Pages')}>{t('pages.Overview.view_all')}</button></header>
           <nav class="overview-tabs">
-            <button aria-pressed={recent} onClick={() => showRecent(true)}>Recent</button>
-            <button aria-pressed={!recent} onClick={() => showRecent(false)}>Drafts</button>
+            <button aria-pressed={recent} onClick={() => showRecent(true)}>{t('pages.Overview.recent')}</button>
+            <button aria-pressed={!recent} onClick={() => showRecent(false)}>{t('pages.Overview.drafts')}</button>
           </nav>
           {recent ? data.events.map(ev => {
             const { who, what } = activityLine(ev.action, ev.actor);
@@ -162,20 +163,20 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
               <time>{ago(ev.at)}</time>
             </a>;
           }) : data.drafts.map(p => <a key={p.id} class="overview-event" href={href(p.id, p.kind)}>
-            <span class="draft-icon">▤</span><span><b>{p.name}</b><small>{p.note} · edited {ago(p.updatedAt)}</small></span>→
+            <span class="draft-icon">▤</span><span><b>{p.name}</b><small>{t('pages.Overview.edited', { note: p.note, updatedAt: ago(p.updatedAt) })}</small></span>→
           </a>)}
-          {recent && !data.events.length && <p>No recent activity.</p>}
-          {!recent && !data.drafts.length && <p>No drafts yet.</p>}
+          {recent && !data.events.length && <p>{t('pages.Overview.no_recent_activity')}</p>}
+          {!recent && !data.drafts.length && <p>{t('pages.Overview.no_drafts_yet')}</p>}
         </section>
         <section class="overview-card site-overview">
-          <header><h2>Site overview</h2><button onClick={() => select('Pages')}>Pages ↗</button></header>
-          {data.homeless && counts.live + counts.items.live > 0 && <p>Search engines, feeds and shared links need the public address of this site. <button onClick={() => select('Site settings')}>Add it</button></p>}
-          <div class="overview-muted">Total pages</div>
+          <header><h2>{t('pages.Overview.site_overview')}</h2><button onClick={() => select('Pages')}>{t('pages.Overview.pages_2')}</button></header>
+          {data.homeless && counts.live + counts.items.live > 0 && <p>{t('pages.Overview.search_engines_feeds_and_shared')} <button onClick={() => select('Site settings')}>{t('pages.Overview.add_it')}</button></p>}
+          <div class="overview-muted">{t('pages.Overview.total_pages')}</div>
           <strong class="overview-count">{counts.total}</strong>
-          <progress aria-label="Published pages including pending changes" value={counts.live} max={counts.total || 1} />
+          <progress aria-label={t('pages.Overview.published_pages_including_pending_change')} value={counts.live} max={counts.total || 1} />
           <div class="overview-rule" />
           <table class="status-totals">
-            <thead><tr><th scope="col">Publishing status</th><th scope="col">Pages</th>{counts.items.total > 0 && <th scope="col">Items</th>}</tr></thead>
+            <thead><tr><th scope="col">{t('pages.Overview.publishing_status')}</th><th scope="col">{t('pages.Overview.pages')}</th>{counts.items.total > 0 && <th scope="col">{t('pages.Overview.items_2')}</th>}</tr></thead>
             <tbody>{STATUS.map(([key, label]) => <tr key={key} class={`status-total ${key}`}>
               <th scope="row">{label}</th><td>{counts[key].toLocaleString()}</td>{counts.items.total > 0 && <td>{counts.items[key].toLocaleString()}</td>}
             </tr>)}</tbody>

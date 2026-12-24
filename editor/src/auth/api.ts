@@ -1,5 +1,6 @@
 import type { InviteRole, Role } from './roles';
 import { creationOptions, csrfFromCookie, isRecord, requestOptions, responseBody } from './webauthn';
+import { t } from '../words';
 
 export interface Status {
   setupRequired: boolean;
@@ -50,7 +51,7 @@ export async function call<T>(path: string, body?: unknown, guard?: (v: unknown)
   });
   if (!res.ok) throw await refusal(res);
   const data: unknown = await res.json();
-  if (guard && !guard(data)) throw new Error('unexpected response');
+  if (guard && !guard(data)) throw new Error(t('auth.api.unexpected_response'));
   return data;
 }
 
@@ -75,7 +76,7 @@ export async function completeRegistration(options: unknown, kind: 'setup' | 'in
   const publicKey = creationOptions(options);
   const c = await navigator.credentials.create({ publicKey });
   if (!(c instanceof PublicKeyCredential) || !(c.response instanceof AuthenticatorAttestationResponse)) {
-    throw new Error('no credential');
+    throw new Error(t('auth.api.no_credential'));
   }
   const r = c.response;
   const body = responseBody(c.id, { clientDataJSON: r.clientDataJSON, attestationObject: r.attestationObject });
@@ -87,7 +88,7 @@ export async function assertion(path: '/login/begin' | '/password/begin' | '/key
   const publicKey = requestOptions(await call(path, body), path === '/keys/verify');
   const c = await navigator.credentials.get({ publicKey });
   if (!(c instanceof PublicKeyCredential) || !(c.response instanceof AuthenticatorAssertionResponse)) {
-    throw new Error('no credential');
+    throw new Error(t('auth.api.no_credential'));
   }
   const r = c.response;
   return responseBody(c.id, { clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature });
@@ -102,7 +103,7 @@ export const logoutOthers = () => call('/logout/others', {});
 export async function createInvite(role: InviteRole): Promise<string> {
   const data = await call('/invites', { role });
   if (!isRecord(data) || typeof data.token !== 'string' || !data.token || data.role !== role) {
-    throw new Error('unexpected invite');
+    throw new Error(t('auth.api.unexpected_invite'));
   }
   const url = new URL('/editor/', location.origin);
   url.searchParams.set('invite', data.token);
@@ -111,7 +112,7 @@ export async function createInvite(role: InviteRole): Promise<string> {
 
 export async function passwordStatus(): Promise<{ enabled: boolean; passkeys: number }> {
   const data = await call('/password');
-  if (!isRecord(data) || typeof data.enabled !== 'boolean') throw new Error('unexpected status');
+  if (!isRecord(data) || typeof data.enabled !== 'boolean') throw new Error(t('auth.api.unexpected_status'));
   const passkeys = typeof data.passkeys === 'number' ? data.passkeys : 0;
   return { enabled: data.enabled, passkeys };
 }
@@ -155,7 +156,7 @@ export async function acceptInvite(body: {
 }
 
 const recoveryKey = (data: unknown): string => {
-  if (!isRecord(data) || typeof data.recoveryKey !== 'string' || !data.recoveryKey) throw new Error('missing key');
+  if (!isRecord(data) || typeof data.recoveryKey !== 'string' || !data.recoveryKey) throw new Error(t('auth.api.missing_key'));
   return data.recoveryKey;
 };
 

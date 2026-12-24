@@ -3,6 +3,7 @@ import { Button, Input } from '../ui/controls';
 import type { FieldErrors } from '../ui/fieldErrors';
 import type { Data } from './Appearance';
 import { Goal } from './Goal';
+import { t } from '../words';
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ComponentChildren }) {
   return (
@@ -26,14 +27,12 @@ export function SiteHeader({ draft, current, change, errors, goal }: {
   if (!current)
     return (
       <div class="ap-note">
-        <strong>Your menu is a plain list of links above each page</strong>
+        <strong>{t('pages.SiteHeader.your_menu_is_a_plain')}</strong>
         <p>
-          Gesso can put it in a header with the name of your site instead. The header takes its font and colors from the
-          theme and folds into a menu button on phones. If your pages already have a header of their own, remove it from
-          them.
+          {t('pages.SiteHeader.gesso_can_put_it_in')}
         </p>
         <Button onClick={() => change({ ...draft, look: 1, header: { show: true, center: false, line: true } })}>
-          Use the site header
+          {t('pages.SiteHeader.use_the_site_header')}
         </Button>
       </div>
     );
@@ -48,24 +47,24 @@ export function SiteHeader({ draft, current, change, errors, goal }: {
   };
   return (
     <>
-      <h2>Header</h2>
+      <h2>{t('pages.SiteHeader.header')}</h2>
       <Check checked={header.show} onChange={(show) => setHeader({ show })}>
-        Show the site name and menu on top of every page
+        {t('pages.SiteHeader.show_the_site_name_and')}
       </Check>
       {header.show && (
         <>
-          <Check checked={header.center} onChange={(center) => setHeader({ center })}>Center the name above the menu</Check>
-          <Check checked={header.line} onChange={(line) => setHeader({ line })}>Line under the header</Check>
+          <Check checked={header.center} onChange={(center) => setHeader({ center })}>{t('pages.SiteHeader.center_the_name_above_the')}</Check>
+          <Check checked={header.line} onChange={(line) => setHeader({ line })}>{t('pages.SiteHeader.line_under_the_header')}</Check>
           <div class="ap-row">
             <Input
-              aria-label="Header button label"
-              placeholder="Button label, like Book a table"
+              aria-label={t('pages.SiteHeader.header_button_label')}
+              placeholder={t('pages.SiteHeader.button_label_like_book_a')}
               maxLength={60}
               value={button.label}
               onInput={(e) => setButton({ label: e.currentTarget.value })}
               {...errors.at('header.label')}
             />
-            <Goal name="Header button destination" value={button.href} input={goal.props}
+            <Goal name={t('pages.SiteHeader.header_button_destination')} value={button.href} input={goal.props}
               change={(href, label) => setButton({ href: href.trim(), label: button.label || label.slice(0, 60) })}
             />
             {errors.note('header.label')}
@@ -73,20 +72,20 @@ export function SiteHeader({ draft, current, change, errors, goal }: {
           </div>
         </>
       )}
-      <h2>Footer</h2>
-      <Check checked={footer.show} onChange={(show) => setFooter({ show })}>Show a footer with the site name</Check>
+      <h2>{t('pages.SiteHeader.footer')}</h2>
+      <Check checked={footer.show} onChange={(show) => setFooter({ show })}>{t('pages.SiteHeader.show_a_footer_with_the')}</Check>
       {footer.show && (
         <>
           <div class="ap-row">
             <Input
-              aria-label="Footer text"
-              placeholder="A line about you, or your address"
+              aria-label={t('pages.SiteHeader.footer_text')}
+              placeholder={t('pages.SiteHeader.a_line_about_you_or')}
               maxLength={300}
               value={footer.text}
               onInput={(e) => setFooter({ text: e.currentTarget.value })}
             />
           </div>
-          <Check checked={footer.menu} onChange={(menu) => setFooter({ menu })}>Repeat the menu in the footer</Check>
+          <Check checked={footer.menu} onChange={(menu) => setFooter({ menu })}>{t('pages.SiteHeader.repeat_the_menu_in_the')}</Check>
         </>
       )}
     </>

@@ -6,6 +6,7 @@ import { useCollections } from './collectionList';
 import { CROSS, Icon } from './Icon';
 import { itemUrl, lower, singular, STATES, titleField, type Choice } from './model';
 import './fields.css';
+import { t } from '../words';
 
 const PAUSE_MS = 160;
 
@@ -115,7 +116,7 @@ export function ItemSearch({ siteId, slug, label, not = [], onPick, disabled, cr
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         autocomplete="off"
-        placeholder={target ? `Search ${lower(target.name)}` : 'Search'}
+        placeholder={target ? t('collections.ItemPicker.search', { name: lower(target.name) }) : t('collections.ItemPicker.search_2')}
         disabled={disabled || busy}
         value={text}
         onFocus={() => show(true)}
@@ -153,17 +154,17 @@ export function ItemSearch({ siteId, slug, label, not = [], onPick, disabled, cr
             ))}
             {canMake && (
               <li id={at(items.length)} role="option" aria-selected={active === items.length} class="make" onPointerDown={(e) => e.preventDefault()} onClick={() => void make()}>
-                <span>Create “{q}”</span>
-                <small>New {lower(singular(target!))}, as a draft</small>
+                <span>{t('collections.ItemPicker.create', { q })}</span>
+                <small>{t('collections.ItemPicker.new_as_a_draft', { target: lower(singular(target!)) })}</small>
               </li>
             )}
           </ul>
           {error ? <p role="alert">{error}</p>
-            : !found ? <p role="status">Searching…</p>
-            : !size && <p role="status">{q ? `Nothing called “${q}”` : target && !target.items ? `No ${lower(target.name)} yet. Type a name to add one.` : 'Nothing more to choose'}</p>}
+            : !found ? <p role="status">{t('collections.ItemPicker.searching')}</p>
+            : !size && <p role="status">{q ? t('collections.ItemPicker.nothing_called', { q }) : target && !target.items ? t('collections.ItemPicker.no_yet_type_a_name', { name: lower(target.name) }) : t('collections.ItemPicker.nothing_more_to_choose')}</p>}
           {found?.next && (
             <button type="button" class="g-button g-button--ghost" onPointerDown={(e) => e.preventDefault()} onClick={() => void more()}>
-              Show more
+              {t('collections.ItemPicker.show_more')}
             </button>
           )}
         </div>
@@ -174,13 +175,13 @@ export function ItemSearch({ siteId, slug, label, not = [], onPick, disabled, cr
 
 /** An item that was chosen, with a way to it and a way to take it out. */
 export function ChosenItem({ choice, id, remove, disabled }: { choice?: Choice; id: string; remove: () => void; disabled?: boolean }) {
-  const name = choice?.title ?? 'Missing item';
+  const name = choice?.title ?? t('collections.ItemPicker.missing_item');
   return (
     <span class={choice && choice.state !== 'trashed' ? 'chosen' : 'chosen is-missing'}>
-      {choice ? <a href={itemUrl(id)} target="_blank" title="Open in a new tab">{name}</a> : <span>{name}</span>}
+      {choice ? <a href={itemUrl(id)} target="_blank" title={t('collections.ItemPicker.open_in_a_new_tab')}>{name}</a> : <span>{name}</span>}
       {choice && choice.state !== 'published' && choice.state !== 'changed' && <small>{STATES[choice.state]}</small>}
       {!disabled && (
-        <button type="button" aria-label={`Remove ${name}`} onClick={remove}>
+        <button type="button" aria-label={t('collections.ItemPicker.remove', { name })} onClick={remove}>
           <Icon path={CROSS} size={13} />
         </button>
       )}

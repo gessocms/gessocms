@@ -47,8 +47,8 @@ export type StyleName =
   | 'border-bottom'
   | 'text-decoration';
 
-/** A bare name applies at every width. A prefix overrides it at 768px (tablet) or 480px (mobile) and below. */
-export type StyleKey = StyleName | `${'tablet' | 'mobile'}:${StyleName}`;
+/** A bare name applies at every width. A prefix overrides it at 768px (tablet) or 480px (mobile) and below, or while a link or button is pointed at or has the focus. */
+export type StyleKey = `${'' | 'tablet:' | 'mobile:'}${'' | 'hover:' | 'focus:'}${StyleName}`;
 
 /** Parts of a node that take a value of their own from an item. */
 export type BoundProp = 'href' | 'src' | 'alt' | 'label' | 'datetime';
@@ -108,17 +108,25 @@ type Len = number | string;
 /** How a bound date or number is written. */
 export type Format = 'date:iso' | 'date:long' | 'date:medium' | 'number:0' | 'number:2';
 
+/** What a page says differently in a shared part, by the id a block has in the part. */
+export type OwnWords = Record<string, { text?: string; href?: string; src?: string; alt?: string }>;
+
+/** Every block of the registry, with its properties. `blocks/registry.test.ts` compares the two. */
 export type Node =
   | NodeBase<'page', {}>
-  | NodeBase<'section', { padding?: Len; anchor?: string }>
-  | NodeBase<'container', { padding?: Len; gap?: Len; anchor?: string }>
-  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean; format?: Format }>
-  | NodeBase<'text', { text: string; rich?: boolean; format?: Format }>
+  | NodeBase<'section', { padding?: Len; anchor?: string; repeats?: string }>
+  | NodeBase<'container', { padding?: Len; gap?: Len; anchor?: string; repeats?: string }>
+  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean; format?: Format; look?: string }>
+  | NodeBase<'text', { text: string; rich?: boolean; format?: Format; look?: string }>
   | NodeBase<'image', { src?: string; alt?: string }>
-  | NodeBase<'button', { label: string; href?: string; format?: Format }>
-  | NodeBase<'link', { href?: string; text?: string; format?: Format }>
+  | NodeBase<'button', { label: string; href?: string; format?: Format; look?: string }>
+  | NodeBase<'link', { href?: string; text?: string; format?: Format; look?: string }>
   | NodeBase<'embed', { href?: string; text?: string }>
-  | NodeBase<'collection-list', {}>;
+  | NodeBase<'collection-list', {}>
+  | NodeBase<'part', { part: string; own?: OwnWords }>;
+
+/** The words, links and pictures given to a ready-made section, by their name in its catalogue. */
+export type SectionTexts = Record<string, string | Record<string, string>[]>;
 
 export type Patch = Op[];
 
@@ -131,7 +139,14 @@ type SetOp = {
 }[Node['kind']];
 
 export type Op =
-  | { op: 'insert'; parent: NodeId; index: number; node: Node }
+  | {
+      op: 'insert';
+      parent: NodeId;
+      index: number;
+      node: Node;
+      /** The ready-made section that `node` was built from. It is saved by this name. */
+      section?: { name: string; texts: SectionTexts };
+    }
   | { op: 'remove'; id: NodeId }
   | { op: 'move'; id: NodeId; parent: NodeId; index: number }
   | SetOp
@@ -144,9 +159,9 @@ export type Op =
 export interface Page {
   id: string;
   name: string;
-  /** Null for an item template, which has no address of its own. */
+  /** Null for an item template and a shared part, which have no address of their own. */
   slug?: string | null;
-  kind?: 'page' | 'item_template';
+  kind?: 'page' | 'item_template' | 'part';
   /** The collection an item template lays out. */
   collectionId?: string | null;
   root: Node;

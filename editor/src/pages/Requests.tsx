@@ -4,6 +4,7 @@ import { Button, Dialog, Table } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { requestHint, rowName, shown, STATUS_LABELS, type RequestSummary, type RequestView } from './requestLogic';
+import { t } from '../words';
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -49,21 +50,21 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
   }
 
   return (
-    <Dialog title={view?.title ?? 'Review request'} class="request-dialog" onDismiss={() => !busy && mayClose() && close()}>
-      {!view && !error && <p role="status">Loading the request…</p>}
+    <Dialog title={view?.title ?? t('pages.Requests.review_request')} class="request-dialog" onDismiss={() => !busy && mayClose() && close()}>
+      {!view && !error && <p role="status">{t('pages.Requests.loading_the_request')}</p>}
       {view && (
         <>
           <p ref={status} tabIndex={-1}>
-            <strong>{STATUS_LABELS[view.status]}</strong> · {view.requestedBy || 'Former member'}, {when(view.requestedAt)}
+            <strong>{STATUS_LABELS[view.status]}</strong> · {view.requestedBy || t('pages.Requests.former_member')}, {when(view.requestedAt)}
           </p>
           {view.message && <blockquote>{view.message}</blockquote>}
           {view.changes.length > 0 && (
-            <Table caption="What would change">
+            <Table caption={t('pages.Requests.what_would_change')}>
               <thead>
                 <tr>
-                  <th scope="col">What</th>
-                  <th scope="col">Now</th>
-                  <th scope="col">After</th>
+                  <th scope="col">{t('pages.Requests.what')}</th>
+                  <th scope="col">{t('pages.Requests.now')}</th>
+                  <th scope="col">{t('pages.Requests.after')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -77,23 +78,23 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
               </tbody>
             </Table>
           )}
-          {view.moreChanges > 0 && <p>And {view.moreChanges} more differences.</p>}
+          {view.moreChanges > 0 && <p>{t('pages.Requests.and_more_differences', { moreChanges: view.moreChanges })}</p>}
           {view.reviewedAt !== null && (
             <p>
-              {view.reviewedBy || 'Gesso'}, {when(view.reviewedAt)}
+              {view.reviewedBy || t('pages.Requests.gesso')}, {when(view.reviewedAt)}
             </p>
           )}
           {view.note && <blockquote>{view.note}</blockquote>}
           {requestHint(view) && <p>{requestHint(view)}</p>}
           {(view.canApprove || view.canDecline) && (
             <label>
-              Note
+              {t('pages.Requests.note')}
               <textarea
                 rows={2}
                 maxLength={1000}
                 value={note}
                 disabled={busy}
-                placeholder="Optional. The person who asked can read it."
+                placeholder={t('pages.Requests.optional_the_person_who_asked')}
                 onInput={(event) => setNote(event.currentTarget.value)}
                 {...errors.at('note')}
               />
@@ -104,17 +105,17 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
           <div class="confirm-actions">
             {view.canWithdraw && (
               <Button disabled={busy} onClick={() => void decide('withdraw')}>
-                Withdraw request
+                {t('pages.Requests.withdraw_request')}
               </Button>
             )}
             {view.canDecline && (
               <Button variant="danger" disabled={busy} onClick={() => void decide('decline')}>
-                Decline
+                {t('pages.Requests.decline')}
               </Button>
             )}
             {view.canApprove && !view.outdated && (
               <Button variant="primary" disabled={busy} onClick={() => void decide('approve')}>
-                Approve and apply
+                {t('pages.Requests.approve_and_apply')}
               </Button>
             )}
           </div>
@@ -156,12 +157,12 @@ export function DecidedRequests({ siteId, open }: { siteId: string; open: (id: s
         <p role="alert">
           {error}{' '}
           <button class="quiet" onClick={() => void load()}>
-            Try again
+            {t('pages.Requests.try_again')}
           </button>
         </p>
       )}
-      {!rows && busy && <p role="status">Loading decisions…</p>}
-      {rows?.length === 0 && <p>No decisions yet.</p>}
+      {!rows && busy && <p role="status">{t('pages.Requests.loading_decisions')}</p>}
+      {rows?.length === 0 && <p>{t('pages.Requests.no_decisions_yet')}</p>}
       {rows && rows.length > 0 && (
         <ul class="inbox-list">
           {rows.map((row) => (
@@ -185,7 +186,7 @@ export function DecidedRequests({ siteId, open }: { siteId: string; open: (id: s
       )}
       {next && (
         <button class="quiet" disabled={busy} onClick={() => void load(next)}>
-          Older decisions
+          {t('pages.Requests.older_decisions')}
         </button>
       )}
     </>

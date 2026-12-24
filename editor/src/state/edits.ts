@@ -12,6 +12,7 @@ import {
 import { canEdit } from './role';
 import { createDoc, type DocStore } from './store';
 import type { Node, NodeId, Page, Patch } from './types';
+import { t } from '../words';
 
 export interface EditOptions {
   /** Refuse edits unless the signed-in role may write. */
@@ -57,7 +58,7 @@ export function enableEditing(doc: DocStore, options: EditOptions = {}): DocStor
   const commit = (patch: Patch, kept: boolean) => {
     if (locked()) return;
     const { page, selection } = doc.getState();
-    if (!page) throw new Error('no page loaded');
+    if (!page) throw new Error(t('state.edits.no_page_loaded'));
     if (patch.length === 0) return;
     const { inverse, next } = invertPatch(page.root, patch);
     const now = Date.now();

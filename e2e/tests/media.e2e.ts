@@ -83,7 +83,7 @@ test('filter unused images and replace a saved draft image from the media librar
   await screen.getByLabel('Page slug').fill('gallery-qa');
   await screen.getByRole('button', 'Create').tap();
   await browser.locator('.quick-add').click();
-  await browser.locator('.insert-sheet button:has-text("Image")').click();
+  await browser.locator('.insert-sheet button:has-text("Picture")').click();
   await thumb.click();
   const image = browser.frameLocator('iframe[title="Page canvas"]').getByRole('img', 'A red door');
   await expect(image).toBeVisible();

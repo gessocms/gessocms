@@ -5,6 +5,7 @@
 //! heading, text, image, button, link, collection list.
 
 use crate::shelf::Html;
+use gesso_core::blocks::Looks;
 use gesso_core::content::{Binding, ListConfig, SortKey};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -333,6 +334,9 @@ pub struct RenderNode {
     pub kind: RenderNodeKind,
     #[serde(default)]
     pub style: Style,
+    /// Id of the text or button style of the site it wears.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
     /// Literal text. A binding takes its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -368,12 +372,25 @@ pub struct RenderNode {
 }
 
 impl RenderNode {
+    /// Which styles of the site it can wear.
+    #[must_use]
+    pub fn looks(&self) -> Option<Looks> {
+        match self.kind {
+            RenderNodeKind::Heading | RenderNodeKind::Text | RenderNodeKind::Link => {
+                Some(Looks::Text)
+            }
+            RenderNodeKind::Button => Some(Looks::Button),
+            _ => None,
+        }
+    }
+
     #[must_use]
     pub fn new(id: impl Into<String>, kind: RenderNodeKind) -> Self {
         Self {
             id: id.into(),
             kind,
             style: Style::default(),
+            look: None,
             text: None,
             rich: false,
             binding: None,
@@ -507,7 +524,8 @@ pub enum RenderNodeKind {
     Unknown,
 }
 
-/// CSS props plus optional tablet/mobile overrides.
+/// CSS props plus optional overrides for narrow windows and for states, which
+/// can have widths of their own.
 ///
 /// Property names are CSS kebab-case (`font-size`). Values are sanitized before
 /// they are emitted; `url(` is rejected so background images cannot inject CSS.
@@ -519,6 +537,38 @@ pub struct Style {
     pub tablet: Option<Box<Style>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mobile: Option<Box<Style>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover: Option<Box<Style>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<Box<Style>>,
+}
+
+impl Style {
+    /// From a stored style map, whose keys can start with a width and a state.
+    /// Names and values are checked when they are written.
+    #[must_use]
+    pub fn of(map: &BTreeMap<String, String>) -> Self {
+        let mut style = Self::default();
+        for (key, value) in map {
+            style.set(key, value.clone());
+        }
+        style
+    }
+
+    pub fn set(&mut self, key: &str, value: String) {
+        let key = gesso_core::css::Key::split(key);
+        let state = match key.state {
+            "hover:" => self.hover.get_or_insert_default(),
+            "focus:" => self.focus.get_or_insert_default(),
+            _ => self,
+        };
+        let place = match key.width {
+            "tablet:" => state.tablet.get_or_insert_default(),
+            "mobile:" => state.mobile.get_or_insert_default(),
+            _ => state,
+        };
+        place.props.insert(key.prop.to_owned(), value);
+    }
 }
 
 /// An image and its resized variants (see the media issue: 480 / 960 / 1600),

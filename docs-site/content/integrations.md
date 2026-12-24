@@ -27,7 +27,7 @@ The address of the contact form is printed in every page, so it must not hold a 
 
 Owners install, enable, disable, and configure them (`GET /api/editor/sites/{id}/extensions` and the install / enable / config routes). Everyone else can read the catalog.
 
-The appearance document still holds global **header/footer** components, **navigation** links, and a **theme**. Those also take effect on the next export. See [First site](@/first-site.md#reuse-content-and-style-your-site).
+The appearance document says which **shared parts** stand around every page, and holds the **navigation** links and the **theme**. Those also take effect on the next export. See [First site](@/first-site.md#reuse-content-and-style-your-site).
 
 WASM plugins via wasmtime remain <span class="planned">planned</span>. There is no store and no third-party download.
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import type { MediaItem } from '../media/api';
+import { t } from '../words';
 
 /** Something of this site that a link can lead to. */
 export interface Target {
@@ -34,7 +35,7 @@ async function findItems(q: string, signal: AbortSignal): Promise<Target[]> {
   if (!id) return [];
   const { items } = await request<{ items: Item[] }>(`/sites/${encodeURIComponent(id)}/find?${new URLSearchParams({ q, limit: '20' })}`, { signal });
   return items.flatMap(({ id, title, path, state }) =>
-    path ? { id, href: path, label: title || path, title: (title || 'Untitled') + (state === 'draft' ? ' (draft)' : ''), note: path } : []);
+    path ? { id, href: path, label: title || path, title: (title || t('richtext.links.untitled')) + (state === 'draft' ? ' (draft)' : ''), note: path } : []);
 }
 
 /** Files of the library. Only for a word, as the library has its own screen to look around in. */

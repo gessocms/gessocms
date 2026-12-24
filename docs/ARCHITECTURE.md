@@ -49,6 +49,8 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `content::address`: every rule for paths, routes, reserved names and old addresses, and how a slug is made of a title. `content::value`: field values, their checks and the conversions between types. `content::binding`: how a node takes its content from a collection, and which connections are allowed.
 - `roles`: named permissions and the roles that hold them (owner, editor, contributor, reviewer, viewer). Handlers call `user.require(Permission::…)`; nothing compares roles.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
+- `blocks`: the blocks a page is made of, from `blocks.json`: names, properties, what counts as content and what an agent may set. `css`: the styles a block can have, from `styles.json`, and the prefixes for screens and states. `design`: the names for the look of a site, from `design.json`. The editor reads the same files, so a block, a style or a name is described once.
+- `parts`: shared parts, and how their blocks take the place of the block that stands for them. `sections`: the ready-made sections in `sections.json` and `insert_section`, the edit that names one. Both are tested with the same cases as their copies in the editor.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
 
 ### `gesso-db`
@@ -84,7 +86,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `audit`: owner screen and CSV export. Rows are written with `gesso_db::audit::record` in the transaction of the change; `record_edit` keeps one row per sitting of draft saves, and `changes` words old and new values.
 - `secretbox`: the server key (`GESSO_SECRET` or `{data_dir}/secret.key`), sealing per purpose, and the startup migration of plain values.
 - `seo`: draft metadata, redirects, link targets.
-- `appearance`: theme, menu, site header and footer, shared components. `appearance/overrides` finds pages whose own font or colors hide the theme. A document without `look` is from before the site header and renders as it always did (`publish/tests/before_themes`).
+- `appearance`: theme, menu, site header and footer. `appearance/design` holds the names for colors, sizes, spaces, corners, text styles and buttons; `appearance/around` says which shared parts stand around every page, and turns the header and footer components of older documents into parts. `appearance/overrides` finds pages whose own font or colors hide the theme. A document without `look` is from before the site header and renders as it always did (`publish/tests/before_themes`).
 - `extensions`: nine first-party exporters (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.
@@ -119,11 +121,14 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
 - `src/richtext`: the writing editor (ProseMirror), loaded as `assets/richtext.js` with the first rich text field. `html.ts` reads and writes the same HTML as the server, and `agree.test.ts` runs both against `crates/gesso-render/tests/richtext_cases.json`. `Lazy.tsx` is what other panels import.
 - `src/auth`: sign-in gate, account, password, optional passkeys. `ringShape.ts` (shape and still picture), `ringMotion.ts` (what moves, without a browser) and `ring.ts` (canvas, loaded on demand) draw the ring beside the form. `ringCode` and `gesso_core::ring::code` turn a site name into the same 12 bits; both are tested with `ring_cases.json`. See [the rules](../editor/DESIGN.md#the-ring).
-- `src/ui`: controls, `unsaved.ts`, `fieldErrors.tsx`.
+- `src/ui`: controls, `kit.tsx`, `theme.ts` (light or dark), `unsaved.ts`, `fieldErrors.tsx`. All colors are in `src/tokens.css`.
+- `src/blocks`, `src/parts`, `src/sections`: the registry, shared parts and ready-made sections, from the files of `gesso-core`.
 
 A form that holds typed input calls `useUnsaved(dirty)`. The person is then asked before the screen changes, the browser goes back or the tab closes; a dialog also asks `mayClose()` before it closes. Whoever changes the screen asks `mayLeave()` first. `useFieldErrors()` shows a refusal at the field the server names in `"field"` and moves the focus there, and shows the rest with `rest()`. So a server rule that is about one value answers with its field. `src/ui/forms.test.ts` finds a form that does not warn or that drops an error. `e2e/tests/screens.e2e.ts` opens every screen in `settingsTabs.ts` at three widths.
 
 `src/versions/describe.ts` words what changed between two page trees. The review of a draft uses it with `GET /api/editor/pages/{id}/comparison`.
+
+Every text of the editor is in `src/words/en`, in one file for each folder of `src`. Code says `t('pages.Site.save')`, and `plugins/words.ts` puts the text itself there when the editor is built, so nothing is looked up while it runs. Write the text in the code as usual and run `node scripts/words.mjs` in `editor/`: it moves the text and makes the name. `checks/words.test.mjs` fails on a text outside the catalogue and on a label (a button, a menu entry, a title) that is new and has no meaning in `checks/labels.json`, or that has a word we no longer use.
 
 ## Frontend stack
 

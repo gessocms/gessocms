@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { t } from '../words';
 
 /** `recover` runs on the sign-in page; `back` gets the name to sign in with, `refused` hears that the key was wrong. */
 export type AccessProps = { mode: 'settings'; back: () => void }
@@ -14,6 +15,6 @@ export function PasswordAccess(props: AccessProps) {
     );
   }, []);
   if (Form) return <Form {...props} />;
-  if (failed) return <><p role="alert">Couldn’t load password settings.</p><button onClick={() => props.back()}>Back</button></>;
-  return <p role="status">Loading…</p>;
+  if (failed) return <><p role="alert">{t('auth.PasswordAccess.couldnt_load_password_settings')}</p><button onClick={() => props.back()}>{t('auth.PasswordAccess.back')}</button></>;
+  return <p role="status">{t('auth.PasswordAccess.loading')}</p>;
 }

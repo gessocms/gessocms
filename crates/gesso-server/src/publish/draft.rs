@@ -15,6 +15,7 @@ use axum::Json;
 use gesso_core::content::value::references;
 use gesso_core::content::{address, Collection, Shape, Target, TargetKind};
 use gesso_db::listing::{self, Choice};
+use gesso_db::parts;
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::targets::Doc;
 use gesso_db::{addresses, items, DbError};
@@ -82,6 +83,14 @@ fn as_row(page: &gesso_core::content::Page) -> Result<PublishedRow, DbError> {
     })
 }
 
+/// Put the shared parts in the row of a draft. One that was never published has
+/// to go live with it, so its draft is shown.
+async fn place(pool: &sqlx::SqlitePool, row: &mut PublishedRow) -> Result<(), DbError> {
+    let mut conn = pool.acquire().await?;
+    let site = row.site_id.clone();
+    parts::place_in(&mut conn, &site, std::iter::once(row), parts::Version::Next).await
+}
+
 impl Draft {
     async fn load(state: &AppState, target: &Target, sample: Option<&str>) -> Res<Self> {
         let pool = &state.pool;
@@ -112,7 +121,8 @@ impl Draft {
         let mut rows = published::list_rows(pool, &facts.site).await?;
         let mut templates = published::template_rows(pool, &facts.site).await?;
         if let Doc::Page(page) = &doc {
-            let row = as_row(page)?;
+            let mut row = as_row(page)?;
+            place(pool, &mut row).await?;
             match &facts.collection {
                 Some(id) => {
                     templates.retain(|(collection, _)| collection != id);
@@ -317,6 +327,10 @@ pub(super) async fn checks(
     if matches!(draft.doc, Doc::Item { .. }) {
         findings.extend(deleted_files(&state, &draft.doc).await?);
     }
+    if let Doc::Page(page) = &draft.doc {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        findings.extend(hidden_parts(part_drafts(&mut conn, page).await?));
+    }
     let own = draft.path.as_deref();
     let paths = Paths::load(&state, &draft.facts.site, &draft.rows, own).await?;
     let drafts = named_drafts(&state, &draft).await?;
@@ -335,8 +349,12 @@ pub(super) async fn checks(
             hidden = links(&draft, &paths, &html, &mut found);
         }
         hidden.around.extend(draft.site.menu_drafts.iter().cloned());
-        // A sample item says nothing about where a template would be.
-        let own = matches!(draft.doc, Doc::Item { .. }) || draft.shape.is_none();
+        // A sample item says nothing about where a template would be, and a
+        // shared part has no place of its own.
+        let own = match &draft.doc {
+            Doc::Item { .. } => true,
+            Doc::Page(page) => page.has_address(),
+        };
         let path = draft.path.filter(|_| own);
         Ok((path, draft.facts, draft.rows, found, hidden))
     })
@@ -358,6 +376,35 @@ pub(super) async fn checks(
         "findings": findings,
         "drafts": with.0,
     })))
+}
+
+/// Id and name of the shared parts of a page that visitors do not get yet.
+async fn part_drafts(
+    conn: &mut SqliteConnection,
+    page: &gesso_core::content::Page,
+) -> Result<Vec<(String, String)>, DbError> {
+    let used = gesso_core::parts::used(&page.tree, &page.seo);
+    if used.is_empty() {
+        return Ok(Vec::new());
+    }
+    let all = parts::list_in(conn, &page.site_id).await?;
+    let hidden = all.into_iter();
+    let hidden = hidden.filter(|part| part.published_at.is_none() && used.contains(&part.id));
+    Ok(hidden.map(|part| (part.id, part.title)).collect())
+}
+
+fn hidden_parts(hidden: Vec<(String, String)>) -> Option<Finding> {
+    let names = quoted(hidden.iter().map(|(_, name)| name.as_str()));
+    let (are, them) = match hidden.len() {
+        0 => return None,
+        1 => ("is", "it"),
+        _ => ("are", "them"),
+    };
+    let message = format!(
+        "{names} {are} not published yet. Visitors do not see {them} here until you publish {them} too."
+    );
+    let found = Finding::new(Level::Warn, "part_draft", "Shared parts", message);
+    Some(found.drafts(hidden.into_iter().map(|(id, _)| id).collect()))
 }
 
 /// Files of the library that a draft still shows, but nobody gets.
@@ -400,7 +447,7 @@ async fn named_drafts(state: &AppState, draft: &Draft) -> Res<Vec<Choice>> {
 struct Offer {
     id: String,
     title: String,
-    /// `item`, `template` or `page`.
+    /// `item`, `template`, `part` for a shared part, or `page`.
     kind: &'static str,
     /// Where visitors would find it, if it gets a page.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -460,7 +507,11 @@ impl Offers {
         self.0.push(Offer {
             id: id.to_owned(),
             title,
-            kind: if page { "page" } else { "template" },
+            kind: match kind.as_str() {
+                "page" => "page",
+                "part" => "part",
+                _ => "template",
+            },
             path: page.then(|| address::url_path(&slug)),
             collection: None,
             of: None,
@@ -514,6 +565,14 @@ impl Offers {
         if matches!(draft.doc, Doc::Item { .. }) {
             if let Some(shape) = draft.shape() {
                 return self.around(&mut conn, &shape.collection, named).await;
+            }
+        }
+        if let Doc::Page(page) = &draft.doc {
+            if page.is_part() {
+                return Ok(());
+            }
+            for (id, _) in part_drafts(&mut conn, page).await? {
+                self.page(&mut conn, &id, true).await?;
             }
         }
         if draft.shape.is_some() {

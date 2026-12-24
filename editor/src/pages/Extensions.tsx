@@ -25,6 +25,7 @@ import {
   type SchemaField,
 } from './marketplace';
 import './extensions.css';
+import { t } from '../words';
 
 function err(e: unknown): FieldError | null {
   if (e && typeof e === 'object' && 'message' in e && 'status' in e) {
@@ -43,8 +44,8 @@ function fromWorkspace(tab: string): MarketTab {
 function Badge({ item }: { item: ExtensionItem }) {
   return (
     <div class="ext-meta">
-      {item.verified && <span class="ext-badge ext-badge-on">Verified</span>}
-      {official(item) && <span class="ext-badge">Official</span>}
+      {item.verified && <span class="ext-badge ext-badge-on">{t('pages.Extensions.verified')}</span>}
+      {official(item) && <span class="ext-badge">{t('pages.Extensions.official')}</span>}
       <span class="ext-badge">{item.category}</span>
       <span class="ext-badge">v{item.version}</span>
     </div>
@@ -164,8 +165,8 @@ function ConfigPanel({
   if (!item.installed) {
     return (
       <aside class="ext-config">
-        <h2>Configure</h2>
-        <p>Install this extension to edit its settings.</p>
+        <h2>{t('pages.Extensions.configure')}</h2>
+        <p>{t('pages.Extensions.install_this_extension_to_edit')}</p>
       </aside>
     );
   }
@@ -173,7 +174,7 @@ function ConfigPanel({
     return (
       <aside class="ext-config">
         <h2>{item.name}</h2>
-        <p>No settings.</p>
+        <p>{t('pages.Extensions.no_settings')}</p>
       </aside>
     );
   }
@@ -209,7 +210,7 @@ function ConfigPanel({
       ))}
       {errors.rest()}
       <Button variant="primary" type="submit" disabled={!canConfigure || busy}>
-        Save
+        {t('pages.Extensions.save')}
       </Button>
     </form>
   );
@@ -253,7 +254,7 @@ export function Extensions({
         if (live) setCatalog(c);
       })
       .catch((e) => {
-        if (live) setLoadErr(err(e)?.message ?? 'Couldn’t load extensions.');
+        if (live) setLoadErr(err(e)?.message ?? t('pages.Extensions.couldnt_load_extensions'));
       });
     return () => {
       live = false;
@@ -270,7 +271,7 @@ export function Extensions({
     setBusy(id);
     setActionErr(null);
     fn()
-      .catch((e) => setActionErr(err(e)?.message ?? 'Request failed'))
+      .catch((e) => setActionErr(err(e)?.message ?? t('pages.Extensions.request_failed')))
       .finally(() => setBusy(null));
   };
 
@@ -287,7 +288,7 @@ export function Extensions({
       if (!res.ok) throw Error();
       setProbe(JSON.stringify(await res.json(), null, 2).slice(0, 4000));
     } catch {
-      setProbe('Endpoint unavailable. Check the public site configuration.');
+      setProbe(t('pages.Extensions.endpoint_unavailable_check_the_public'));
     } finally {
       setBusy(null);
     }
@@ -295,9 +296,9 @@ export function Extensions({
 
   return (
     <section class="extension-view">
-      {titled && <h1>Extensions</h1>}
-      <p>First-party add-ons for published HTML. CSP-safe, no inline scripts.</p>
-      <div class="analysis-tabs" role="tablist" aria-label="Marketplace">
+      {titled && <h1>{t('pages.Extensions.extensions')}</h1>}
+      <p>{t('pages.Extensions.first_party_add_ons_for')}</p>
+      <div class="analysis-tabs" role="tablist" aria-label={t('pages.Extensions.marketplace')}>
         {TABS.map((t) => (
           <Button
             key={t.id}
@@ -313,15 +314,15 @@ export function Extensions({
           <input
             class="g-input"
             type="search"
-            placeholder="Search"
+            placeholder={t('pages.Extensions.search')}
             value={state.query}
-            aria-label="Search extensions"
+            aria-label={t('pages.Extensions.search_extensions')}
             onInput={(e) => dispatch({ type: 'query', query: (e.target as HTMLInputElement).value })}
           />
         )}
       </div>
       {state.tab === 'discover' && (
-        <div class="catalog-filter" role="group" aria-label="Category">
+        <div class="catalog-filter" role="group" aria-label={t('pages.Extensions.category')}>
           {CATEGORIES.map((c) => (
             <button
               key={c.id}
@@ -336,9 +337,9 @@ export function Extensions({
       )}
       {loadErr && <p role="alert">{loadErr}</p>}
       {actionErr && <p role="alert">{actionErr}</p>}
-      {!loadErr && !catalog && <p>Loading…</p>}
+      {!loadErr && !catalog && <p>{t('pages.Extensions.loading')}</p>}
       {catalog && state.tab !== 'integrations' && shown.length === 0 && (
-        <p>{state.tab === 'installed' ? 'Nothing installed yet.' : 'No extensions match.'}</p>
+        <p>{state.tab === 'installed' ? t('pages.Extensions.nothing_installed_yet') : t('pages.Extensions.no_extensions_match')}</p>
       )}
       {catalog && state.tab === 'discover' && (
         <div class="ext-grid">
@@ -350,7 +351,7 @@ export function Extensions({
               <Pills item={item} />
               {item.installed ? (
                 <Button disabled={!can || busy === item.id} onClick={() => dispatch({ type: 'select', id: item.id })}>
-                  Configure
+                  {t('pages.Extensions.configure')}
                 </Button>
               ) : (
                 <Button
@@ -360,7 +361,7 @@ export function Extensions({
                     run(item.id, () => change((extra) => client.install(siteId, item.id, extra)))
                   }
                 >
-                  Install
+                  {t('pages.Extensions.install')}
                 </Button>
               )}
             </article>
@@ -384,9 +385,9 @@ export function Extensions({
                       run(item.id, () => change((extra) => client.enable(siteId, item.id, !item.enabled, extra)))
                     }
                   >
-                    {item.enabled ? 'Disable' : 'Enable'}
+                    {item.enabled ? t('pages.Extensions.disable') : t('pages.Extensions.enable')}
                   </Button>
-                  <Button onClick={() => dispatch({ type: 'select', id: item.id })}>Settings</Button>
+                  <Button onClick={() => dispatch({ type: 'select', id: item.id })}>{t('pages.Extensions.settings')}</Button>
                   <Button
                     disabled={!can || busy === item.id}
                     onClick={() =>
@@ -398,7 +399,7 @@ export function Extensions({
                       })
                     }
                   >
-                    Uninstall
+                    {t('pages.Extensions.uninstall')}
                   </Button>
                 </div>
               </article>
@@ -416,8 +417,8 @@ export function Extensions({
       )}
       {catalog && state.tab === 'integrations' && (
         <>
-          <h2>Content API</h2>
-          <p>Connect apps to published content on this host. These read-only endpoints work without an editor session.</p>
+          <h2>{t('pages.Extensions.content_api')}</h2>
+          <p>{t('pages.Extensions.connect_apps_to_published_content')}</p>
           {catalog.integrations.map((row) => (
             <article key={row.id}>
               <h3>{row.name}</h3>
@@ -432,25 +433,25 @@ export function Extensions({
                 disabled={busy === 'probe'}
                 onClick={() => test(path === '/graphql' ? path + '?query=%7B__typename%7D' : path)}
               >
-                Test endpoint
+                {t('pages.Extensions.test_endpoint')}
               </Button>
             </article>
           ))}
           {probe && <pre aria-live="polite">{probe}</pre>}
           <article>
-            <h3>Permission scopes</h3>
+            <h3>{t('pages.Extensions.permission_scopes')}</h3>
             <ul class="ext-scopes">
               <li>
-                <code>render:html</code> — insert markup into published pages
+                <code>render:html</code> {t('pages.Extensions.insert_markup_into_published_pages')}
               </li>
               <li>
-                <code>seo:meta</code> — head tags and crawl files
+                <code>seo:meta</code> {t('pages.Extensions.head_tags_and_crawl_files')}
               </li>
               <li>
-                <code>forms:hook</code> — static form actions
+                <code>forms:hook</code> {t('pages.Extensions.static_form_actions')}
               </li>
               <li>
-                <code>analytics:read</code> — export-time content stats
+                <code>analytics:read</code> {t('pages.Extensions.export_time_content_stats')}
               </li>
             </ul>
           </article>

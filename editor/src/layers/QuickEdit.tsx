@@ -3,20 +3,25 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { host } from '../panels/design/host';
 import type { Node } from '../state';
 import type { PickedImage } from '../media/api';
-import { insertOp, makeBlock, type BlockKind } from './blocks';
-import { extraText } from './label';
+import menu from 'virtual:blocks/menu';
+import { blockName, OFFERED, blockOf, type BlockKind } from '../blocks/registry';
+import { sectionOp, SECTIONS } from '../sections/catalogue';
+import { insertOp, makeBlock } from './blocks';
+import { extraText, nodeLabel } from './label';
+import { t } from '../words';
 
-const choices = [
-  ['heading', 'Heading', 'H', 'Introduce a new topic'],
-  ['text', 'Paragraph', 'T', 'Write a passage of text'],
-  ['button', 'Button', '▭', 'Add a call to action'],
-  ['link', 'Link', '↗', 'Point to another page'],
-  ['image', 'Image', '▧', 'Upload or choose a photo'],
-  ['embed', 'Embed', '▣', 'YouTube, Vimeo, Maps, or Calendly'],
-  ['collection-list', 'Collection list', '☰', 'Show the items of a collection'],
-] as const;
-
-const name = (node: Node) => choices.find(([kind]) => kind === node.kind)![1];
+const SIGNS: Partial<Record<BlockKind, string>> = {
+  heading: 'H',
+  text: 'T',
+  button: '▭',
+  link: '↗',
+  image: '▧',
+  embed: '▣',
+  'collection-list': '☰',
+  part: '◫',
+};
+/** What a writer adds. Boxes are for building the page. */
+const CHOICES = OFFERED.filter((kind) => kind === 'collection-list' || !blockOf(kind)?.box);
 
 /** A block somebody can edit. A list holds those that every one of its items shows. */
 interface Entry {
@@ -27,7 +32,8 @@ interface Entry {
 export function entries(node: Node): Entry[] {
   const inside = node.children.flatMap(entries);
   if (node.kind === 'collection-list') return [{ node, inside }];
-  return choices.some(([kind]) => kind === node.kind) ? [{ node, inside: [] }, ...inside] : inside;
+  if (node.kind === 'part') return [{ node, inside: [] }];
+  return CHOICES.some((kind) => kind === node.kind) ? [{ node, inside: [] }, ...inside] : inside;
 }
 
 const everyNode = (list: Entry[]): Node[] => list.flatMap(({ node, inside }) => [node, ...everyNode(inside)]);
@@ -44,7 +50,8 @@ type Fields = typeof import('../panels/design/ContentFields').ContentFields;
 type Props = { root: Node; selection: string | null; writer: boolean };
 
 export function QuickEdit({ root, selection, writer }: Props) {
-  const { store } = host();
+  const { store, useDoc } = host();
+  const parts = useDoc((s) => s.parts);
   const [picker, setPicker] = useState<{ View: Picker; replace?: string }>();
   const [Fields, setFields] = useState<Fields | null>(null);
   const [error, setError] = useState('');
@@ -102,7 +109,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
       const mod = import.meta.env.DEV ? await import('../media/MediaPicker') : await import(/* @vite-ignore */ url);
       setPicker({ View: mod.MediaPicker, replace });
     } catch {
-      setError('Couldn’t open the media library. Try again.');
+      setError(t('layers.QuickEdit.couldnt_open_the_media_library'));
     }
   };
 
@@ -112,38 +119,49 @@ export function QuickEdit({ root, selection, writer }: Props) {
     const node = makeBlock(kind);
     if (node.kind === 'image' && image) node.props = { src: image.src, alt: image.alt };
     const op = insertOp(root, selection, node, !!selected);
-    if (!op) return setError('Choose a different place to insert this block.');
+    if (!op) return setError(t('layers.QuickEdit.choose_a_different_place_to'));
     added.current = node.id;
     store.apply([op]);
     store.select(node.id);
   };
 
+  const addSection = (id: string) => {
+    dialog.current?.close();
+    const op = sectionOp(root, selection, id);
+    if (!op) return setError(t('layers.QuickEdit.this_section_could_not_be'));
+    const first = entries(op.node)[0]?.node.id ?? op.node.id;
+    added.current = first;
+    store.apply([op]);
+    store.select(first);
+  };
+
   const row = ({ node, inside }: Entry): VNode => {
-    const [, label, icon] = choices.find(([kind]) => kind === node.kind)!;
+    const label = blockName(node.kind);
+    const words = node.kind === 'part' ? nodeLabel(node, parts) : told(node, label);
     const open = node.id === selection;
     return <div key={node.id} class="quick-item" ref={open ? active : undefined} onInput={() => (added.current = null)}>
       <button class="quick-row" aria-expanded={open} onClick={() => store.select(open ? null : node.id)}>
-        <i aria-hidden="true">{icon}</i>
-        <span><small>{label}</small><strong>{told(node, label)}</strong></span>
+        <i aria-hidden="true">{SIGNS[node.kind as BlockKind] ?? '▫'}</i>
+        <span><small>{label}</small><strong>{words}</strong></span>
       </button>
       {open && <fieldset disabled={!writer}>
-        {node.kind === 'image' && <button onClick={() => void choose(node.id)}>Choose image</button>}
+        {node.kind === 'image' && <button onClick={() => void choose(node.id)}>{t('layers.QuickEdit.choose_image')}</button>}
         {Fields && <Fields node={node} canEdit={writer} />}
         <div class="quick-order">
           {(['up', 'down'] as const).map(dir => {
             const op = move?.siblingMoveOp(root, node.id, dir) ?? null;
-            return <button key={dir} disabled={!op} onClick={() => op && store.apply([op])}>Move {dir}</button>;
+            return <button key={dir} disabled={!op} onClick={() => op && store.apply([op])}>{t('layers.QuickEdit.move', { dir })}</button>;
           })}
           <button onClick={() => {
-            if (confirm('Remove this ' + label.toLowerCase() + '?')) {
+            if (confirm(t('layers.QuickEdit.remove_this') + label.toLowerCase() + '?')) {
               store.apply([{ op: 'remove', id: node.id }]);
               store.select(null);
             }
-          }}>Remove</button>
+          }}>{t('layers.QuickEdit.remove')}</button>
         </div>
       </fieldset>}
       {inside.length > 0 && <details class="quick-inside" open={everyNode(inside).some((each) => each.id === selection) || undefined}>
-        <summary>What each item shows ({everyNode(inside).length})</summary>
+        <summary>{t('layers.QuickEdit.what_each_item_shows', { count: everyNode(inside).length })}</summary>
         {inside.map(row)}
       </details>}
     </div>;
@@ -151,20 +169,25 @@ export function QuickEdit({ root, selection, writer }: Props) {
 
   return <div class="quick">
     <header>
-      <h2>Page content</h2>
-      {writer && <button class="quick-add" onClick={() => dialog.current?.showModal()}>+ Add</button>}
+      <h2>{t('layers.QuickEdit.page_content')}</h2>
+      {writer && <button class="quick-add" onClick={() => dialog.current?.showModal()}>{t('layers.QuickEdit.add')}</button>}
     </header>
-    <p>{writer ? 'Click text on the page to edit it, or choose an item below.' : 'Choose an item to view its content.'}</p>
+    <p>{writer ? t('layers.QuickEdit.click_text_on_the_page') : t('layers.QuickEdit.choose_an_item_to_view')}</p>
     {error && <p role="alert">{error}</p>}
-    {!items.length && <p>There’s no editable content here yet.</p>}
+    {!items.length && <p>{t('layers.QuickEdit.theres_no_editable_content_here')}</p>}
     {items.map(row)}
-    <dialog ref={dialog} class="insert-sheet" aria-label="Add content">
-      <header><h2>Add content</h2><button aria-label="Close" onClick={() => dialog.current?.close()}>×</button></header>
-      <p>{selected ? 'Insert after “' + (extraText(selected) || name(selected)) + '”' :
-        selection && selection !== root.id ? 'Add to the selected section' : 'Add to the end of the page'}</p>
-      {choices.map(([kind, label, icon, detail]) =>
+    <dialog ref={dialog} class="insert-sheet" aria-label={t('layers.QuickEdit.add_content')}>
+      <header><h2>{t('layers.QuickEdit.add_content')}</h2><button aria-label={t('layers.QuickEdit.close')} onClick={() => dialog.current?.close()}>×</button></header>
+      <p>{selected ? t('layers.QuickEdit.insert_after') + (extraText(selected) || blockName(selected.kind)) + '”' :
+        selection && selection !== root.id ? t('layers.QuickEdit.add_to_the_selected_section') : t('layers.QuickEdit.add_to_the_end_of')}</p>
+      {CHOICES.map((kind) =>
         <button class="quick-row" key={kind} onClick={() => add(kind)}>
-          <i aria-hidden="true">{icon}</i><span><strong>{label}</strong><small>{detail}</small></span>
+          <i aria-hidden="true">{SIGNS[kind] ?? '▫'}</i><span><strong>{blockName(kind)}</strong><small>{menu[kind].about}</small></span>
+        </button>)}
+      <h3>{t('layers.QuickEdit.ready_made_sections')}</h3>
+      {SECTIONS.map(({ id, name, about }) =>
+        <button class="quick-row" key={id} onClick={() => addSection(id)}>
+          <i aria-hidden="true">▤</i><span><strong>{name}</strong><small>{about}</small></span>
         </button>)}
     </dialog>
     {picker && <picker.View onClose={() => setPicker(undefined)} onPick={image => {

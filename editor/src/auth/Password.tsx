@@ -4,6 +4,7 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { LEAVE, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import type { AccessProps } from './PasswordAccess';
 import { RecoveryKey } from './RecoveryKey';
+import { t } from '../words';
 
 /** Password settings, or a new password for someone who cannot sign in. */
 export function Password(props: AccessProps) {
@@ -26,7 +27,7 @@ export function Password(props: AccessProps) {
       void passwordStatus().then((s) => {
         setEnabled(s.enabled);
         setPasskeys(s.passkeys);
-      }, () => setError('Couldn’t check your password settings.'));
+      }, () => setError(t('auth.Password.couldnt_check_your_password_settings')));
     }
   }, [settings]);
 
@@ -39,11 +40,11 @@ export function Password(props: AccessProps) {
     } catch (e) {
       if (!settings) props.refused();
       if (e instanceof Explained) errors.fail(e);
-      else if (e instanceof Error && e.message === '429') errors.fail(Error('Too many attempts. Wait a moment and try again.'));
-      else if (resetKey) errors.fail(Error('This link no longer works. It may be used or expired. Ask for a new one.'));
-      else if (!settings) errors.fail(fieldProblem('key', 'Couldn’t reset your password. Check your recovery key and try again.'));
-      else if (useCurrent) errors.fail(fieldProblem('current', 'Couldn’t update access. Check your current password and try again.'));
-      else errors.fail(Error('Couldn’t update access. Confirm with this account’s passkey and try again.'));
+      else if (e instanceof Error && e.message === '429') errors.fail(Error(t('auth.Password.too_many_attempts_wait_a')));
+      else if (resetKey) errors.fail(Error(t('auth.Password.this_link_no_longer_works')));
+      else if (!settings) errors.fail(fieldProblem('key', t('auth.Password.couldnt_reset_your_password_check')));
+      else if (useCurrent) errors.fail(fieldProblem('current', t('auth.Password.couldnt_update_access_check_your')));
+      else errors.fail(Error(t('auth.Password.couldnt_update_access_confirm_with')));
     } finally {
       setBusy(false);
     }
@@ -54,9 +55,9 @@ export function Password(props: AccessProps) {
     const data = new FormData(form);
     const password = String(data.get('password'));
     if (!password.trim() || [...password].length < 15 || new TextEncoder().encode(password).length > 512) {
-      return errors.fail(fieldProblem('password', 'Use at least 15 characters and no more than 512 bytes.'));
+      return errors.fail(fieldProblem('password', t('auth.Password.use_at_least_15_characters')));
     }
-    if (password !== data.get('confirm')) return errors.fail(fieldProblem('confirm', 'Passwords do not match.'));
+    if (password !== data.get('confirm')) return errors.fail(fieldProblem('confirm', t('auth.Password.passwords_do_not_match')));
     void run(async () => {
       if (settings) return setKey(await setPassword(password, useCurrent ? String(data.get('current') ?? '') : undefined));
       const account = await recoverAccount(resetKey || String(data.get('key')).trim(), password);
@@ -74,56 +75,56 @@ export function Password(props: AccessProps) {
       await endSession();
       props.back(signInAs);
     } catch {
-      setError('Couldn’t open the sign-in page. Check your connection and try again.');
+      setError(t('auth.Password.couldnt_open_the_sign_in'));
       setBusy(false);
     }
   };
 
   if (key) return (
     <div class="credentials">
-      <Title>Save your recovery key</Title>
-      <p>Your password is set. Store this single-use key in a safe place. It replaces any previous key and won’t appear again.</p>
+      <Title>{t('auth.Password.save_your_recovery_key')}</Title>
+      <p>{t('auth.Password.your_password_is_set_store')}</p>
       <RecoveryKey value={key} />
-      {signInAs && <p>Next, sign in as <strong>{signInAs}</strong> with your new password.</p>}
+      {signInAs && <p>{t('auth.Password.next_sign_in_as_with', { strong: <strong>{signInAs}</strong> })}</p>}
       {error && <p role="alert">{error}</p>}
-      <button class="secondary" disabled={busy} onClick={() => void done()}>{settings ? 'I’ve saved my key' : 'Continue to sign in'}</button>
+      <button class="secondary" disabled={busy} onClick={() => void done()}>{settings ? t('auth.Password.ive_saved_my_key') : t('auth.Password.continue_to_sign_in')}</button>
     </div>
   );
 
   return (
     <form class="credentials" onInput={() => type(true)} onSubmit={e => { e.preventDefault(); submit(e.currentTarget); }}>
-      <Title>{settings ? 'Password and recovery' : resetKey ? 'Choose a new password' : 'Reset your password'}</Title>
-      {settings && <p>{disabled ? 'Password access is off. Your former recovery key no longer works.'
-        : enabled ? 'Password access is on. Changing your password replaces your recovery key.'
-        : 'Add a password and get a single-use recovery key. Your account name is shown above.'}</p>}
+      <Title>{settings ? t('auth.Password.password_and_recovery') : resetKey ? t('auth.Password.choose_a_new_password') : t('auth.Password.reset_your_password')}</Title>
+      {settings && <p>{disabled ? t('auth.Password.password_access_is_off_your')
+        : enabled ? t('auth.Password.password_access_is_on_changing')
+        : t('auth.Password.add_a_password_and_get')}</p>}
       {settings && <p>{useCurrent
-        ? 'Enter your current password. This signs out other sessions.'
-        : 'Changes require your passkey and sign out other sessions.'}</p>}
-      {!settings && <p>{resetKey ? 'This link works once. It signs out every device that uses this account.'
-        : 'Use your saved key to reset your password and sign out all sessions. Your passkey will still work.'}</p>}
+        ? t('auth.Password.enter_your_current_password_this')
+        : t('auth.Password.changes_require_your_passkey_and')}</p>}
+      {!settings && <p>{resetKey ? t('auth.Password.this_link_works_once_it')
+        : t('auth.Password.use_your_saved_key_to')}</p>}
       {(!settings || enabled !== undefined) && <>
-        {!settings && !resetKey && <label>Recovery key<input name="key" required type="password" autoComplete="off" {...errors.at('key')} /></label>}
+        {!settings && !resetKey && <label>{t('auth.Password.recovery_key')}<input name="key" required type="password" autoComplete="off" {...errors.at('key')} /></label>}
         {errors.note('key')}
-        {useCurrent && enabled && <label>Current password<input name="current" required type="password" autoComplete="current-password" {...errors.at('current')} /></label>}
+        {useCurrent && enabled && <label>{t('auth.Password.current_password')}<input name="current" required type="password" autoComplete="current-password" {...errors.at('current')} /></label>}
         {errors.note('current')}
-        <label>New password<input name="password" required type="password" autoComplete="new-password" {...errors.at('password', 'password-hint')} /></label>
-        <small id="password-hint">Use at least 15 characters.</small>
+        <label>{t('auth.Password.new_password')}<input name="password" required type="password" autoComplete="new-password" {...errors.at('password', 'password-hint')} /></label>
+        <small id="password-hint">{t('auth.Password.use_at_least_15_characters_2')}</small>
         {errors.note('password')}
-        <label>Confirm password<input name="confirm" required type="password" autoComplete="new-password" {...errors.at('confirm')} /></label>
+        <label>{t('auth.Password.confirm_password')}<input name="confirm" required type="password" autoComplete="new-password" {...errors.at('confirm')} /></label>
         {errors.note('confirm')}
         {errors.rest()}
-        <button type="submit" disabled={busy}>{busy ? 'Please wait…' : !settings ? 'Reset password' : useCurrent ? 'Save password' : 'Verify with passkey and save'}</button>
+        <button type="submit" disabled={busy}>{busy ? t('auth.Password.please_wait') : !settings ? t('auth.Password.reset_password') : useCurrent ? t('auth.Password.save_password') : t('auth.Password.verify_with_passkey_and_save')}</button>
         {settings && enabled && passkeys > 0 && <button type="button" disabled={busy} class="secondary" onClick={() => {
-          if (confirm('Disable password sign-in and invalidate the recovery key?')) void run(async () => {
+          if (confirm(t('auth.Password.disable_password_sign_in_and'))) void run(async () => {
             await disablePassword();
             setEnabled(false);
             setDisabled(true);
           });
-        }}>Disable password sign-in</button>}
+        }}>{t('auth.Password.disable_password_sign_in')}</button>}
       </>}
       {error && <p role="alert">{error}</p>}
-      {!settings && !resetKey && <p>Lost the key too? Ask an owner of this site for a reset link. Owners can run <code>gesso reset-owner</code> on the server.</p>}
-      <button type="button" disabled={busy} class="secondary" onClick={() => { if (mayClose()) props.back(); }}>{settings ? 'Back to account' : 'Back to sign in'}</button>
+      {!settings && !resetKey && <p>{t('auth.Password.lost_the_key_too_ask', { code: <code>{t('auth.Password.gesso_reset_owner')}</code> })}</p>}
+      <button type="button" disabled={busy} class="secondary" onClick={() => { if (mayClose()) props.back(); }}>{settings ? t('auth.Password.back_to_account') : t('auth.Password.back_to_sign_in')}</button>
     </form>
   );
 }

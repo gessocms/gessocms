@@ -48,9 +48,9 @@ Choose **History** on a page to see who edited or published it. **Activity** sho
 
 ## Reuse content and style your site
 
-Use **Collections** for content that repeats, such as articles or products: see [Collections](@/collections.md). Use **Components** for parts of a page that you need again, such as a call to action. Choose a page and one of its sections, look at the preview, give the component a name, and save your changes. Sections are named by their first heading. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
+Use **Collections** for content that repeats, such as articles or products: see [Collections](@/collections.md). Use **Shared parts** for a section that stands on several pages, such as a call to action: you edit it once, and every page shows the change. See [Shared parts](@/editor.md#shared-parts).
 
-To share a component across pages, assign it to the global header or footer. Check the contents before saving, since a section taken from a draft can appear on every exported page. Under **Navigation**, **Add link** lists your pages, items and files: type part of a name and choose one, or **Type an address** for another website. Drag or use the arrows to reorder links, and choose **Nest** for a child link.
+A shared part can also stand at the top or at the bottom of every page. Choose that under **Shared parts**, then **Save changes**. Under **Navigation**, **Add link** lists your pages, items and files: type part of a name and choose one, or **Type an address** for another website. Drag or use the arrows to reorder links, and choose **Nest** for a child link.
 
 ### Header, footer and menu
 
@@ -64,7 +64,7 @@ A site made with an earlier version keeps its plain list of links. Choose **Use 
 
 A page with a font or colors of its own hides the theme. **Themes** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts, after saving a version of each page called *Before following the site theme*. A single text with a color of its own keeps it. Gesso names the ones that are hard to read in the theme, there and in the checklist before publishing. Your live site changes when you publish the pages.
 
-Choose **Save changes** before leaving each screen. Global components, navigation, themes and plugins go live on your published pages right away. A folder you made with `gesso publish --out` changes when you [export again](@/publish.md).
+Choose **Save changes** before leaving each screen. Navigation, themes, plugins and what stands around every page go live on your published pages right away. A folder you made with `gesso publish --out` changes when you [export again](@/publish.md).
 
 ## Collect responses
 

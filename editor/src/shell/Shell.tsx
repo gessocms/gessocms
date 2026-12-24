@@ -7,6 +7,7 @@ import '../panels/design/design.css';
 import { store, useDoc } from '../state';
 import { handleDocZ } from '../state/keys';
 import { TopBar } from './TopBar';
+import { t } from '../words';
 
 function Inspector() {
   const [View, setView] = useState<ComponentType | null>(null);
@@ -16,7 +17,7 @@ function Inspector() {
     void (import.meta.env.DEV ? import('./BuildInspector') : import(/* @vite-ignore */ url))
       .then(m => setView(() => m.BuildInspector), () => fail(true));
   }, []);
-  return View ? <View /> : <p>{failed ? 'Couldn’t load the inspector.' : 'Opening inspector…'}</p>;
+  return View ? <View /> : <p>{failed ? t('shell.Shell.couldnt_load_the_inspector') : t('shell.Shell.opening_inspector')}</p>;
 }
 
 export function Shell({ error }: { error: string | null }) {
@@ -25,17 +26,17 @@ export function Shell({ error }: { error: string | null }) {
   return (
     <div class={build ? 'shell' : 'shell writing'}>
       <TopBar pageName={pageName} />
-      <aside class="layers" aria-label={build ? 'Layers' : 'Page content'}>
+      <aside class="layers" aria-label={build ? t('shell.Shell.layers') : t('shell.Shell.page_content')}>
         <LayersPanel />
       </aside>
-      <main class="canvas" aria-label="Canvas">
+      <main class="canvas" aria-label={t('shell.Shell.canvas')}>
         {error ? (
           <p class="load-error" role="alert">{error}</p>
         ) : (
           <CanvasSlot />
         )}
       </main>
-      <aside class="panel" aria-label="Inspector">
+      <aside class="panel" aria-label={t('shell.Shell.inspector')}>
         {build && <Inspector />}
       </aside>
     </div>

@@ -3,6 +3,7 @@ import { Button, Select } from '../ui/controls';
 
 import type { Node } from '../state/types';
 import './seo.css';
+import { t } from '../words';
 
 type Page = { id: string; slug: string; title: string };
 type Batch = { pages: Page[]; next_after: string | null };
@@ -29,48 +30,48 @@ export function buildChecks(page: Page, pages: Page[], { headings, missingAlt }:
   );
   return [
     {
-      label: 'Page title',
+      label: t('pages.Seo.page_title'),
       passed: Boolean(title) && title.length <= 60,
       detail: !title
-        ? 'Add a descriptive title.'
+        ? t('pages.Seo.add_a_descriptive_title')
         : title.length > 60
-          ? 'Shorten the title to about 60 characters.'
-          : 'The title is 60 characters or fewer.',
+          ? t('pages.Seo.shorten_the_title_to_about')
+          : t('pages.Seo.the_title_is_60_characters'),
     },
     {
-      label: 'Unique title',
+      label: t('pages.Seo.unique_title'),
       passed: Boolean(title) && !duplicate,
       detail: !title
-        ? 'Add a title that distinguishes this page from other pages.'
+        ? t('pages.Seo.add_a_title_that_distinguishes')
         : duplicate
-          ? 'Another page uses this title. Give this page a distinct title.'
-          : 'No other page uses this title.',
+          ? t('pages.Seo.another_page_uses_this_title')
+          : t('pages.Seo.no_other_page_uses_this'),
     },
     {
-      label: 'URL slug',
+      label: t('pages.Seo.url_slug'),
       passed: !page.slug.includes('_') && page.slug.length <= 75,
       detail: page.slug.includes('_')
-        ? 'Replace underscores with hyphens.'
+        ? t('pages.Seo.replace_underscores_with_hyphens')
         : page.slug.length > 75
-          ? 'Consider a shorter, more descriptive URL.'
-          : 'The URL is concise and contains no underscores.',
+          ? t('pages.Seo.consider_a_shorter_more_descriptive')
+          : t('pages.Seo.the_url_is_concise_and'),
     },
     {
-      label: 'Main heading',
+      label: t('pages.Seo.main_heading'),
       passed: headings === 1,
       detail:
         headings === 1
-          ? 'The page has one main heading.'
+          ? t('pages.Seo.the_page_has_one_main')
           : headings
-            ? 'Keep one main heading and change the others to subheadings.'
-            : 'Add a descriptive H1 heading to the page.',
+            ? t('pages.Seo.keep_one_main_heading_and')
+            : t('pages.Seo.add_a_descriptive_h1_heading'),
     },
     {
-      label: 'Image descriptions',
+      label: t('pages.Seo.image_descriptions'),
       passed: missingAlt === 0,
       detail: missingAlt
-        ? `${missingAlt} ${missingAlt === 1 ? 'image has' : 'images have'} no alt text. Describe meaningful images and leave decorative images empty.`
-        : 'No missing image descriptions.',
+        ? t('pages.Seo.no_alt_text_describe_meaningful', { missingAlt, value: missingAlt === 1 ? t('pages.Seo.image_has') : t('pages.Seo.images_have') })
+        : t('pages.Seo.no_missing_image_descriptions'),
     },
   ];
 }
@@ -84,8 +85,8 @@ function Settings({ id, writer, onSaved }: { id: string; writer: boolean; onSave
     const module = import.meta.env.DEV ? import('./Metadata') : import(/* @vite-ignore */ url);
     module.then((m) => mount(() => m.Metadata)).catch(() => fail(true));
   }, []);
-  if (failed) return <p role="alert">Reload the editor to open metadata settings.</p>;
-  return Panel ? <Panel key={id} id={id} writer={writer} onSaved={onSaved} /> : <p>Loading metadata…</p>;
+  if (failed) return <p role="alert">{t('pages.Seo.reload_the_editor_to_open')}</p>;
+  return Panel ? <Panel key={id} id={id} writer={writer} onSaved={onSaved} /> : <p>{t('pages.Seo.loading_metadata')}</p>;
 }
 
 export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
@@ -169,22 +170,22 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
   return (
     <section class="seo-page">
       <header class="seo-heading">
-        <h1>SEO</h1>
-        <p>Review titles, URLs, headings and image descriptions in your page drafts.</p>
+        <h1>{t('pages.Seo.seo')}</h1>
+        <p>{t('pages.Seo.review_titles_urls_headings_and')}</p>
       </header>
       {listError ? (
         <p role="alert">
-          Couldn’t load page data. <Button onClick={recheck}>Retry</Button>
+          {t('pages.Seo.couldnt_load_page_data')} <Button onClick={recheck}>{t('pages.Seo.retry')}</Button>
         </p>
       ) : pages === null && !id ? (
-        <p role="status">Loading pages…</p>
+        <p role="status">{t('pages.Seo.loading_pages')}</p>
       ) : pages?.length === 0 ? (
-        <p>No pages yet. Create a page to start reviewing SEO.</p>
+        <p>{t('pages.Seo.no_pages_yet_create_a')}</p>
       ) : (
         <div class="seo-panel">
           <div class="seo-toolbar">
             <label>
-              Inspect page
+              {t('pages.Seo.inspect_page')}
               <Select
                 value={id}
                 disabled={!pages}
@@ -194,52 +195,52 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
                   choose(event.currentTarget.value);
                 }}
               >
-                <option value="">Choose a page</option>
-                {!pages && <option value={id}>Refreshing page list…</option>}
+                <option value="">{t('pages.Seo.choose_a_page')}</option>
+                {!pages && <option value={id}>{t('pages.Seo.refreshing_page_list')}</option>}
                 {pages?.map((entry) => (
                   <option key={entry.id} value={entry.id}>
-                    {entry.title || 'Untitled page'} · /{entry.slug}
+                    {entry.title || t('pages.Seo.untitled_page')} · /{entry.slug}
                   </option>
                 ))}
               </Select>
             </label>
             {id && (
               <Button onClick={recheck} disabled={!pages || (!content && !contentError)}>
-                Recheck page
+                {t('pages.Seo.recheck_page')}
               </Button>
             )}
           </div>
           {id && <Settings id={id} writer={writer} onSaved={recheck} />}
           {!id ? (
             <div class="seo-empty">
-              <p>Choose a page to check its headings and images.</p>
+              <p>{t('pages.Seo.choose_a_page_to_check')}</p>
               {flagged && flagged.length > 0 ? (
                 <>
-                  <h3>Titles and URLs to review</h3>
+                  <h3>{t('pages.Seo.titles_and_urls_to_review')}</h3>
                   {flagged.map((p) => (
                     <Button key={p.id} onClick={() => choose(p.id)}>
-                      {p.title || 'Untitled'} · /{p.slug}
+                      {p.title || t('pages.Seo.untitled')} · /{p.slug}
                     </Button>
                   ))}
                 </>
               ) : (
-                <p>No title or URL issues found.</p>
+                <p>{t('pages.Seo.no_title_or_url_issues')}</p>
               )}
             </div>
           ) : contentError ? (
-            <p role="alert">Couldn’t inspect this page. Recheck to try again.</p>
+            <p role="alert">{t('pages.Seo.couldnt_inspect_this_page_recheck')}</p>
           ) : !checks.length ? (
-            <p role="status">Checking page…</p>
+            <p role="status">{t('pages.Seo.checking_page')}</p>
           ) : (
             <div class="seo-results">
               <div class="seo-progress">
                 <div>
-                  <h2>Improvement checklist</h2>
+                  <h2>{t('pages.Seo.improvement_checklist')}</h2>
                   <p role="status">
-                    {passed} of {checks.length} checks passed
+                    {t('pages.Seo.of_checks_passed', { passed, count: checks.length })}
                   </p>
                 </div>
-                <progress aria-label="SEO checks passed" value={passed} max={checks.length} />
+                <progress aria-label={t('pages.Seo.seo_checks_passed')} value={passed} max={checks.length} />
               </div>
               <ul class="seo-checks">
                 {checks.map((check) => (
@@ -251,12 +252,12 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
                       <strong>{check.label}</strong>
                       <p>{check.detail}</p>
                     </div>
-                    <span class="seo-check-status">{check.passed ? 'Passed' : 'Needs attention'}</span>
+                    <span class="seo-check-status">{check.passed ? t('pages.Seo.passed') : t('pages.Seo.needs_attention')}</span>
                   </li>
                 ))}
               </ul>
               <a class="g-button g-button--secondary seo-edit" href={'?page=' + encodeURIComponent(id)}>
-                Edit page
+                {t('pages.Seo.edit_page')}
               </a>
             </div>
           )}
