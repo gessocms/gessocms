@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@e2e-dev/web": "*",
+    "axe-core": "^4.14.1",
     "e2e": "^0.26.1"
   }
 }

@@ -132,8 +132,8 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
       <a class="skip" href="#screen" onClick={(event) => { event.preventDefault(); main.current?.focus(); }}>{t('pages.frame.skip')}</a>
       <header class="dash-bar">
         <span class="wordmark">{t('pages.Dashboard.gesso')}<i /></span>
-        <button class="page-search" aria-label={t('pages.frame.find')} aria-keyshortcuts={t('pages.Dashboard.metak_controlk')} onClick={search}>
-          <Icon path={SEARCH} size={17} /> <span>{t('pages.frame.find')}</span> <kbd>{/Mac|iP/.test(navigator.platform) ? '⌘ K' : t('pages.Dashboard.ctrl_k')}</kbd>
+        <button class="page-search" aria-keyshortcuts={t('pages.Dashboard.metak_controlk')} onClick={search}>
+          <Icon path={SEARCH} size={17} /> <span>{t('pages.frame.find')}</span> <kbd aria-hidden="true">{/Mac|iP/.test(navigator.platform) ? '⌘ K' : t('pages.Dashboard.ctrl_k')}</kbd>
         </button>
         {state.desk?.url && <a class="view-site" href={state.desk.url} target="_blank" rel="noopener"><Icon path={OUT} size={15} /> {t('pages.frame.view_site')}</a>}
         {site.id && <Bell siteId={site.id} state={state} />}

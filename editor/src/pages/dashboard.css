@@ -203,7 +203,7 @@
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); padding: 12px 0 8px; }
 .card-meta strong { order: -2; flex: 1 1 100%; overflow: hidden; font-size: var(--text-lead); font-weight: var(--medium); text-overflow: ellipsis; white-space: nowrap; }
 .card-meta small { order: -1; flex: 1 1 100%; overflow: hidden; margin-bottom: 4px; color: var(--muted); font-size: var(--text-ui); text-overflow: ellipsis; white-space: nowrap; }
-.card-actions { display: flex; align-items: center; gap: var(--space-4); min-height: 32px; }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 32px; white-space: nowrap; }
 .card-actions time { margin-right: auto; color: var(--muted); font-size: var(--text-caption); }
 .card-actions :is(button, a, summary) { padding: 5px 0; border: 0; color: var(--ink); background: none; font-size: var(--text-ui); font-weight: var(--medium); text-decoration: none; cursor: pointer; }
 .card-actions :is(button, a, summary):hover { text-decoration: underline; text-underline-offset: 3px; }

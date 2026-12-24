@@ -33,15 +33,17 @@ export function TopBar({ pageName }: { pageName: string }) {
   const canRedo = store.canRedo();
   return (
     <header class="topbar">
-      <button class="wordmark home-link" aria-label={t('shell.TopBar.dashboard')} title={t('shell.TopBar.dashboard')} onClick={async () => {
+      <button class="home-link" aria-label={t('shell.TopBar.dashboard')} title={t('shell.TopBar.dashboard')} onClick={async () => {
         try {
           await globalThis.__gesso?.flushPersist();
           location.assign(location.pathname);
         } catch (e) {
           alert(e instanceof Error ? e.message : e);
         }
-      }}>{t('shell.TopBar.gesso')}<i /></button>
-      <span class="page-name">{pageName}</span>
+      }}>
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+      </button>
+      <h1 class="page-name">{pageName}</h1>
       {/* assets/saves.js draws the save status and who else is here. */}
       <span id="saves" class="saves" />
       <div class="history" role="group" aria-label={t('shell.TopBar.history')}>

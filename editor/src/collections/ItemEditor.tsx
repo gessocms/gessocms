@@ -537,13 +537,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         }}
       >
         <div class="item-main">
-          {bigTitle ? (
+          <h1 class="sr-only">{called}</h1>
+          {bigTitle && (
             <TitleField
               id={bigTitle.key} label={bigTitle.name} value={title} fresh={item.untouched} readOnly={readOnly}
               problem={problem(bigTitle.key)} placeholder={bigTitle.options.placeholder || bigTitle.name}
               set={(value) => set(bigTitle.key, value)}
             />
-          ) : <h1 class="sr-only">{called}</h1>}
+          )}
           {middle.map(control)}
         </div>
         <aside class="item-side" aria-label={t('collections.ItemEditor.details')}>

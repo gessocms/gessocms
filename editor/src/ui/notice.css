@@ -1,5 +1,5 @@
 /* The left side stays free for the menu, where a screen has one. */
-.notices { position: fixed; z-index: 30; right: 16px; bottom: 16px; left: calc(var(--rail, 0px) + 16px); display: grid; justify-items: center; pointer-events: none; }
+.notices { position: fixed; z-index: 30; right: 16px; bottom: calc(var(--foot, 0px) + 16px); left: calc(var(--rail, 0px) + 16px); display: grid; justify-items: center; pointer-events: none; }
 .notice { display: flex; align-items: center; gap: var(--space-3); max-width: 560px; padding: 8px 8px 8px 16px; border-radius: var(--radius-control); color: var(--on-ink); background: var(--ink); box-shadow: 0 8px 32px var(--shade-3); font-size: var(--text-ui); pointer-events: auto; }
 .notice > span { padding-block: 6px; overflow-wrap: anywhere; }
 .notices .notice :is(a, .g-button) { flex: none; min-height: 32px; padding: 6px 8px; color: var(--on-ink); font-size: var(--text-ui); font-weight: var(--medium); text-decoration: underline; text-underline-offset: 3px; }

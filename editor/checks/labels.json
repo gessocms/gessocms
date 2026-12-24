@@ -173,10 +173,6 @@
       "means": "Change what is there: texts, links and pictures."
     },
     {
-      "label": "Find a text, a page, a setting",
-      "means": "Search everything in the workspace."
-    },
-    {
       "label": "Go to",
       "means": "The menu of the workspace."
     },
@@ -1291,7 +1287,6 @@
     "choice",
     "files",
     "for",
-    "gesso",
     "import your content",
     "it",
     "one line",

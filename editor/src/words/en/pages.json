@@ -328,7 +328,7 @@
   "Library.search_pages": "Search pages",
   "Library.trash": "Trash",
   "Library.untitled": "Untitled",
-  "Library.view_live": "View {name} live",
+  "Library.view_live": "View live: {name}",
   "Library.view_live_2": "View live",
   "Library.your_changes_are_not_saved": "Your changes are not saved yet, and are kept in this browser:",
   "Live.copied": "Copied",

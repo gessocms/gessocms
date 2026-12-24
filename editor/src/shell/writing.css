@@ -1,6 +1,6 @@
-.shell .editor-mode { display: flex; gap: 2px; padding: 3px; background: none; border-radius: 0; }
-.editor-mode button { border: 0; color: var(--muted); background: none; padding: 8px 16px; border-radius: 4px; font-size: var(--text-ui); font-weight: var(--medium); cursor: pointer; }
-.editor-mode button[aria-pressed=true] { background: var(--ink); color: var(--on-ink); box-shadow: none; }
+.shell .editor-mode { display: flex; gap: 2px; padding: 3px; background: var(--wash); border-radius: var(--radius-control); }
+.editor-mode button { border: 0; color: var(--muted); background: none; min-height: 34px; padding: 0 14px; border-radius: 6px; font-size: var(--text-ui); font-weight: var(--medium); cursor: pointer; }
+.editor-mode button[aria-pressed=true] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 3px var(--shade-2); }
 .writing .layers-tree, .writing .panel { display: none; }
 @media (min-width: 1121px) {
   div.shell.writing { grid-template-columns: clamp(304px,26vw,392px) minmax(0,1fr); grid-template-areas: 'top top' 'layers canvas'; }
@@ -10,7 +10,7 @@
 .quick { color: var(--ink); padding: 0 22px 36px; }
 .quick header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .quick > header { position: sticky; top: 0; z-index: 2; margin: 0 -22px; padding: 22px 22px 10px; background: var(--paper); }
-.quick h2 { margin: 0; font-size: 24px; font-weight: var(--medium); letter-spacing: -.055em; line-height: 1.3; }
+.quick h2 { margin: 0; font-size: var(--text-lead); font-weight: var(--heading); letter-spacing: -.02em; line-height: 1.3; }
 .quick p { color: var(--muted); line-height: 1.55; font-size: var(--text-ui); margin: 2px 0 22px; overflow-wrap: anywhere; }
 .quick button { border: 0; background: transparent; color: inherit; cursor: pointer; }
 .quick button:disabled { opacity: .35; cursor: default; }
@@ -28,7 +28,7 @@
 .quick-row[aria-expanded]::after { content: ''; width: 6px; height: 6px; margin: 0 6px; border: solid var(--line-strong); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .quick-row[aria-expanded=true]::after { transform: rotate(225deg); }
 .quick-item:last-of-type { border-bottom: 1px solid var(--line); }
-.quick .quick-item small:not([role]) { font: 10px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.quick .quick-item small:not([role]) { font-size: var(--text-caption); }
 .quick-inside { margin: 0 0 14px 11px; padding-inline-start: 24px; border-inline-start: 1px solid var(--line); }
 .quick-inside summary { padding: 8px 0; color: var(--muted); font-size: var(--text-ui); cursor: pointer; }
 .quick-inside .quick-row { padding: 10px 0; }
@@ -43,19 +43,13 @@
 .insert-sheet p { margin: 6px 0 12px; }
 @media (max-width: 1120px) {
   .shell.writing:has([data-panel="Page content"][aria-pressed=true]) .layers { display: block; }
-  .shell .editor-mode { margin-left: auto; }
-  .editor-mode button { padding: 7px 10px; }
+  .editor-mode button { padding: 0 12px; }
 }
 @media (max-width: 620px) {
-  .shell .editor-mode { position: fixed; bottom: 58px; right: 12px; z-index: 3; border: 1px solid var(--line); box-shadow: 0 3px 14px var(--shade-1); }
-  .shell .slot.slot-canvas { padding-bottom: 50px; }
   .quick, .shell .tabpanel, .shell .layers-tree { padding-bottom: 60px; }
 }
 
 
 @media(max-width: 620px) {
-  .shell .editor-mode { position: static; box-shadow: none; border: none; }
-  .shell .editor-mode button { padding-inline: 7px; font-size: var(--text-caption); }
-  .shell .slot.slot-canvas { padding-bottom: 12px; }
-  .shell .page-name { display: none; }
+  .shell .slot.slot-canvas { padding: 12px 8px; }
 }

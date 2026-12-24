@@ -78,7 +78,7 @@
 }
 .ap-save {
   position: sticky;
-  bottom: 0;
+  bottom: var(--foot, 0px);
   background: var(--surface);
   border-top: 1px solid var(--line);
   padding: 14px;

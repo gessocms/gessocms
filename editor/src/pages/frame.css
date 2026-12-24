@@ -62,15 +62,19 @@
 .account--screen > label { margin-top: 28px; }
 
 @media (max-width: 900px) {
-  .studio { --rail: 0px; --gutter: 20px; --bar: 64px; }
+  .studio { --rail: 0px; --gutter: 20px; --bar: 64px; --foot: calc(73px + env(safe-area-inset-bottom)); }
   .studio .dash-bar { padding-inline: var(--gutter); }
   .studio .dash-bar .wordmark { position: static; margin-right: auto; }
   .studio .page-search { flex: none; order: 1; margin: 0; padding: 0 11px; }
-  .studio .page-search :is(span, kbd) { display: none; }
+  .studio .page-search kbd { display: none; }
+  .studio .page-search span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .bell { order: 2; }
   .studio main.workspace { padding-bottom: 104px; }
-  .studio .go-to { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; z-index: 7; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 22px; border: 0; border-radius: 24px; color: var(--on-ink); background: var(--ink); box-shadow: 0 8px 24px var(--shade-2); font-size: 15px; font-weight: var(--medium); transform: translateX(-50%); cursor: pointer; }
-  .studio .site-nav { inset: auto 12px calc(74px + env(safe-area-inset-bottom)) 12px; display: none; width: auto; max-height: calc(100dvh - 110px); padding: 16px 10px 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 16px 48px var(--shade-2); }
+  .studio .go-to { position: fixed; inset: auto 16px calc(12px + env(safe-area-inset-bottom)); z-index: 7; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; border: 0; border-radius: var(--radius-control); color: var(--ink); background: none; font-size: 15px; font-weight: var(--medium); cursor: pointer; }
+  /* The bar behind it, down to the edge of the screen. */
+  .studio .go-to::before { content: ''; position: absolute; z-index: -2; inset: -12px -16px calc(-12px - env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+  .studio .go-to::after { content: ''; position: absolute; z-index: -1; inset: 0; border: 1px solid var(--line-strong); border-radius: inherit; }
+  .studio .site-nav { inset: auto 12px calc(var(--foot) + 8px) 12px; display: none; width: auto; max-height: calc(100dvh - 110px); padding: 16px 10px 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 16px 48px var(--shade-2); }
   .studio .site-nav[data-open] { display: flex; }
   .site-nav a { min-height: 44px; }
   .site-id { margin-bottom: 8px; }

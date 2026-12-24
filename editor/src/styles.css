@@ -228,6 +228,9 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .signin { background: var(--paper); grid-template-columns: 1fr 1fr; padding: 0; }
 .ring { position: relative; overflow: hidden; width: 100%; height: 100%; background: var(--wash-strong); }
 .ring :is(div, svg, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Drawn in dark ink. On a dark wall the ink turns light and the dot keeps its colour. */
+[data-theme=dark] .ring :is(div, canvas) { filter: invert(1) hue-rotate(180deg); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .ring :is(div, canvas) { filter: invert(1) hue-rotate(180deg); } }
 .ring canvas { visibility: hidden; cursor: grab; touch-action: pan-y pinch-zoom; }
 .ring canvas:active { cursor: grabbing; }
 .ring.live canvas { visibility: visible; }
