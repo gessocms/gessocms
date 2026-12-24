@@ -2152,7 +2152,10 @@ mod tests {
             .await
             .unwrap();
         let found = list_items(&pool, &c.id, &end).await.unwrap();
-        assert_eq!(slugs(&found.items).concat(), "s3s4s5s6");
+        // They begin with the same letters, so their order is that of the ids.
+        let mut found = slugs(&found.items);
+        found.sort_unstable();
+        assert_eq!(found.concat(), "s3s4s5s6");
 
         let mut tx = crate::begin_immediate(&pool).await.unwrap();
         for (n, id) in ids[..3].iter().enumerate() {

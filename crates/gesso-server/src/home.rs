@@ -370,7 +370,8 @@ pub(crate) async fn front_in(
     Ok(front.bind(site).fetch_optional(conn).await?)
 }
 
-/// Whether visitors can open a page of the site beside `page`.
+/// Whether visitors can open a page of the site other than `page`. It stops at
+/// the first one, so it costs the same on every site.
 pub(crate) async fn other_page_in(
     conn: &mut SqliteConnection,
     site: &str,
@@ -387,7 +388,7 @@ pub(crate) async fn other_page_in(
 /// Whether visitors can open anything of the site: a page, or an item that has
 /// a page of its own. Both have the look and the menu around them.
 pub(crate) async fn is_public(conn: &mut SqliteConnection, site: &str) -> Result<bool, DbError> {
-    Ok(front_in(conn, site).await?.is_some()
+    Ok(other_page_in(conn, site, "").await?
         || sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM collections c JOIN items i ON i.collection_id = c.id
              WHERE c.site_id = ? AND c.route IS NOT NULL
