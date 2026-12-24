@@ -26,7 +26,7 @@ export function listSources(scopes: readonly Scope[], all: readonly Collection[]
   const fields = scopes.flatMap(({ collection, row }) =>
     collection.fields.flatMap((f) =>
       SEVERAL.includes(f.type) && f !== row
-        ? [{ value: `${collection.slug}.${f.key}`, name: `${f.name} of this ${collection.singular.toLowerCase()}` }]
+        ? [{ value: `${collection.slug}.${f.key}`, name: t('panels.design.lists.of_this', { name: f.name, singular: collection.singular.toLowerCase() }) }]
         : [],
     ),
   );

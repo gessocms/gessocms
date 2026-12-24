@@ -74,9 +74,9 @@ export function describe(row?: Target): [state: string, text: string] {
   if (row.lastStatus === 'running') {
     return ['running', deployLine({ state: 'running', kind: row.kind, progress: row.progress })];
   }
-  if (row.lastStatus === 'failed') return ['failed', `Last deploy failed. ${row.lastError ?? ''}`.trim()];
-  if (row.outdated && row.lastDeployedAt) return ['waiting', `New changes are not sent yet. Deployed ${when(row.lastDeployedAt)}`];
-  return row.lastDeployedAt ? ['ok', `Deployed ${when(row.lastDeployedAt)}`] : ['off', t('pages.Deploy.ready_never_deployed')];
+  if (row.lastStatus === 'failed') return ['failed', t('pages.Deploy.last_deploy_failed', { lastError: row.lastError ?? '' }).trim()];
+  if (row.outdated && row.lastDeployedAt) return ['waiting', t('pages.Deploy.new_changes_are_not_sent', { lastDeployedAt: when(row.lastDeployedAt) })];
+  return row.lastDeployedAt ? ['ok', t('pages.Deploy.deployed', { lastDeployedAt: when(row.lastDeployedAt) })] : ['off', t('pages.Deploy.ready_never_deployed')];
 }
 
 async function read(): Promise<Target[]> {
@@ -93,7 +93,7 @@ async function send(path: string, method: string, body: unknown, problem: string
   } catch (cause) {
     const refused = cause instanceof RequestError && cause.status === 422;
     if (refused && cause.field) throw cause;
-    throw new Error(refused ? `${problem} The server said: ${cause.message}.` : `${problem} Try again.`);
+    throw new Error(refused ? t('pages.Deploy.the_server_said', { problem, message: cause.message }) : t('pages.Deploy.try_again', { problem }));
   }
 }
 

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { Button } from './controls';
-import './kit.css';
 import { t } from '../words';
 
 /** What was asked for, or why it did not come. */

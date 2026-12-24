@@ -29,23 +29,23 @@ export function commands(collections: Collection[], may: (permission: Permission
   if (may('edit')) {
     for (const c of collections) {
       const one = lower(singular(c));
-      out.push({ id: 'new:' + c.id, kind: 'do', name: `New ${one}`, note: c.name, words: `create add write ${c.name}`, url: `${collectionUrl(c.id)}&new=${newItemId()}` });
+      out.push({ id: 'new:' + c.id, kind: 'do', name: t('collections.commands.new', { one }), note: c.name, words: t('collections.commands.create_add_write', { name: c.name }), url: `${collectionUrl(c.id)}&new=${newItemId()}` });
     }
     out.push({ id: 'new-page', kind: 'do', name: t('collections.commands.new_page'), words: t('collections.commands.create_add'), newPage: true });
   }
   for (const c of collections) {
-    out.push({ id: c.id, kind: 'collections', name: c.name, note: `${c.items.toLocaleString()} ${c.items === 1 ? 'item' : 'items'}`, words: singular(c), url: collectionUrl(c.id) });
+    out.push({ id: c.id, kind: 'collections', name: c.name, note: `${c.items.toLocaleString()} ${c.items === 1 ? t('collections.commands.item') : t('collections.commands.items')}`, words: singular(c), url: collectionUrl(c.id) });
     if (may('manageSchema')) {
-      out.push({ id: 'fields:' + c.id, kind: 'collections', name: `Fields of ${c.name}`, words: t('collections.commands.schema_structure'), url: collectionUrl(c.id, 'fields') });
-      out.push({ id: 'settings:' + c.id, kind: 'collections', name: `Settings of ${c.name}`, words: t('collections.commands.address_route_feed_rss_seo'), url: collectionUrl(c.id, 'settings') });
+      out.push({ id: 'fields:' + c.id, kind: 'collections', name: t('collections.commands.fields_of', { name: c.name }), words: t('collections.commands.schema_structure'), url: collectionUrl(c.id, 'fields') });
+      out.push({ id: 'settings:' + c.id, kind: 'collections', name: t('collections.commands.settings_of', { name: c.name }), words: t('collections.commands.address_route_feed_rss_seo'), url: collectionUrl(c.id, 'settings') });
     }
   }
   for (const [tab, name] of Object.entries(SITE_TABS)) {
     if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, url: tabUrl(tab) });
   }
   if (may('manageSettings')) {
-    for (const [tab, name] of Object.entries(SETTINGS_TABS)) out.push({ id: tab, kind: 'screens', name, words: `settings ${name}`, url: tabUrl(tab) });
-  } else out.push({ id: 'Site settings', kind: 'screens', name: tabLabel(t('collections.commands.site_settings')), url: tabUrl(t('collections.commands.site_settings')) });
+    for (const [tab, name] of Object.entries(SETTINGS_TABS)) out.push({ id: tab, kind: 'screens', name, words: t('collections.commands.settings', { name }), url: tabUrl(tab) });
+  } else out.push({ id: 'Site settings', kind: 'screens', name: tabLabel('Site settings'), url: tabUrl('Site settings') });
   return out;
 }
 

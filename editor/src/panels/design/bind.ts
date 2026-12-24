@@ -88,7 +88,7 @@ export function sourcesFor(part: Part, kind: Node['kind'], { collection, row, li
       row.type === 'gallery'
         ? part === 'image' ? [{ source: row.key, name: t('panels.design.bind.this_image'), type: 'image' }] : []
         : (row.options.fields ?? []).flatMap((f) => (fits(part, kind, f.type) ? [{ source: `${row.key}.${f.key}`, name: f.name, type: f.type }] : []));
-    groups.unshift({ name: `Each of “${row.name}”`, sources });
+    groups.unshift({ name: t('panels.design.bind.each_of', { name: row.name }), sources });
   }
   for (const f of collection.fields) {
     if (f === row) continue;
@@ -112,7 +112,7 @@ export function sourcesFor(part: Part, kind: Node['kind'], { collection, row, li
   });
   own.unshift(...system.filter((s) => s.source === '$title' || s.source === '$url' && part === 'href'));
   const rest = system.filter((s) => !own.includes(s));
-  if (rest.length) groups.push({ name: `Every ${(collection.singular || 'item').toLowerCase()}`, sources: rest });
+  if (rest.length) groups.push({ name: t('panels.design.bind.every', { singular: (collection.singular || 'item').toLowerCase() }), sources: rest });
   return groups.filter((g) => g.sources.length);
 }
 
@@ -171,8 +171,8 @@ const isDate = (type: string) => type === 'date' || type === 'datetime';
 export function formatsFor(type: string | undefined): { value: Format; label: string }[] {
   if (type && isDate(type)) {
     return [
-      { value: 'date:long', label: '4 March 2027' },
-      { value: 'date:medium', label: '4 Mar 2027' },
+      { value: 'date:long', label: t('panels.design.bind.4_march_2027') },
+      { value: 'date:medium', label: t('panels.design.bind.4_mar_2027') },
       { value: 'date:iso', label: '2027-03-04' },
     ];
   }

@@ -43,13 +43,13 @@ export function Views({ collection, views, reload, active, query, columns, open,
         ))}
         {(view || worth) && <hr />}
         {view && <button type="button" onClick={close}>{t('collections.Views.show_everything_again')}</button>}
-        {view && changed && mayChange && <button type="button" onClick={() => void act(() => patchView(view.id, { query: now }), `“${view.name}” now shows this.`)}>{t('collections.Views.save_the_changes_to', { name: view.name })}</button>}
+        {view && changed && mayChange && <button type="button" onClick={() => void act(() => patchView(view.id, { query: now }), t('collections.Views.now_shows_this', { name: view.name }))}>{t('collections.Views.save_the_changes_to', { name: view.name })}</button>}
         {(worth || changed || !views.length) && <button type="button" onClick={() => name('new')}>{t('collections.Views.save_this_as_a_view')}</button>}
         {view && mayChange && <button type="button" onClick={() => name(view)}>{t('collections.Views.rename')}</button>}
         {view && mayChange && <button type="button" class="danger" onClick={() => void act(async () => {
           await deleteView(view.id);
           close();
-        }, `The view “${view.name}” was deleted. Its items are still there.`)}>{t('collections.Views.delete_the_view')}</button>}
+        }, t('collections.Views.the_view_was_deleted_its', { name: view.name }))}>{t('collections.Views.delete_the_view')}</button>}
       </Menu>
       {naming && (
         <NameView
@@ -60,7 +60,7 @@ export function Views({ collection, views, reload, active, query, columns, open,
               : await patchView(naming.id, { name: called, shared });
             reload();
             mark(saved.id);
-            announce(`The view “${saved.name}” is saved.`);
+            announce(t('collections.Views.the_view_is_saved', { name: saved.name }));
           }}
         />
       )}

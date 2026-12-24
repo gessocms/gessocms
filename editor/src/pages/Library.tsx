@@ -234,11 +234,11 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const team = can('manageTeam');
   const writer = can('edit');
   const groups = {
-    Content: [t('pages.Library.pages'), ...(site.id ? [t('pages.Library.collections'), t('pages.Library.calendar')] : []), t('pages.Library.media'), ...(site.id ? [t('pages.Library.forms')] : []),
-      ...(site.id && writer && can('manageSchema') ? [t('pages.Library.import')] : [])],
-    ...(site.id ? { Appearance: [t('pages.Library.themes'), t('pages.Library.components'), t('pages.Library.navigation')] } : {}),
-    Extensions: [t('pages.Library.marketplace'), ...(site.id ? [t('pages.Library.plugins'),t('pages.Library.integrations')] : []), ...(writer ? [t('pages.Library.ai_settings')] : [])],
-    Workspace: [...(team ? [t('pages.Library.team')] : []), t('pages.Library.activity')],
+    Content: ['Pages', ...(site.id ? ['Collections', 'Calendar'] : []), 'Media', ...(site.id ? ['Forms'] : []),
+      ...(site.id && writer && can('manageSchema') ? ['Import'] : [])],
+    ...(site.id ? { Appearance: ['Themes', 'Components', 'Navigation'] } : {}),
+    Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations'] : []), ...(writer ? ['AI settings'] : [])],
+    Workspace: [...(team ? ['Team'] : []), 'Activity'],
   };
   const [Overview, setOverview] = useState<typeof import('./Overview').Overview | null>(null);
   useEffect(() => {
@@ -255,7 +255,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
     void (import.meta.env.DEV ? import('./Calendar') : import(/* @vite-ignore */ url))
       .then(mod => setCalendar(() => mod.Calendar), () => failCalendar(true));
   }, [tab, Calendar]);
-  const extra = ![t('pages.Library.overview'), t('pages.Library.pages'), t('pages.Library.activity'), t('pages.Library.team'), t('pages.Library.calendar'), t('pages.Library.inbox')].includes(tab);
+  const extra = !['Overview', 'Pages', 'Activity', 'Team', 'Calendar', 'Inbox'].includes(tab);
   useEffect(() => {
     if (!extra || Workspace) return;
     const url = './workspace.js';
@@ -328,9 +328,9 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
       <div class="site-id"><b>{site.name.split(/\s+/).slice(0,2).map(n => n[0]).join('').toUpperCase() || 'G'}</b>
         <strong>{site.name || t('pages.Library.gesso')}</strong>
       </div>
-      {destination(t('pages.Library.overview'))}
-      {site.id && can('comment') && destination(t('pages.Library.inbox'))}
-      {site.id && destination(t('pages.Library.analytics'))}
+      {destination('Overview')}
+      {site.id && can('comment') && destination('Inbox')}
+      {site.id && destination('Analytics')}
       {Object.entries(groups).map(([group, labels]) => <details open key={group}>
         <summary>{GROUPS[group]}</summary>
         {labels.map(label => label === 'Media' ? <div class="nav-media" key={label}>{media}</div>
@@ -339,8 +339,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
           </div> : destination(label))}
       </details>)}
       <div class="nav-bottom">
-        {site.id && destination(t('pages.Library.site_settings'), t('pages.Library.settings'))}
-        {destination(t('pages.Library.account'), name || t('pages.Library.account'))}
+        {site.id && destination('Site settings', t('pages.Library.settings'))}
+        {destination('Account', name || tabLabel('Account'))}
       </div>
     </nav>
     {writer && site.id && <LeftEdits />}
@@ -398,9 +398,9 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
                 </time>
                 {p.live && <a href={p.live} target="_blank" rel="noopener" aria-label={t('pages.Library.view_live', { name: p.name })}>{t('pages.Library.view_live_2')}</a>}
                 <button onClick={() => setPreview(p)}>{t('pages.Library.preview')}</button>
-                <button onClick={() => { if (!select(t('pages.Library.activity'))) return; setPage(p); window.scrollTo(0, 0); }}>{t('pages.Library.history')}</button>
+                <button onClick={() => { if (!select('Activity')) return; setPage(p); window.scrollTo(0, 0); }}>{t('pages.Library.history')}</button>
                 {writer && <CardMenu page={p} siteId={site.id} done={() => refresh(n => n + 1)}
-                  trashed={() => { say(`“${p.name}” is in the trash.`); refresh(n => n + 1); }} />}
+                  trashed={() => { say(t('pages.Library.is_in_the_trash', { name: p.name })); refresh(n => n + 1); }} />}
               </div>
             </article>)}
           </div>}

@@ -30,7 +30,7 @@ const source = (binding: Binding | null | undefined) => {
 function valueOf(op: Op): string {
   switch (op.op) {
     case 'insert':
-      return textOf(op.node) || `New ${kindLabel(op.node.kind)}`;
+      return textOf(op.node) || t('api.pageEdits.new', { kind: kindLabel(op.node.kind) });
     case 'remove':
       return t('api.pageEdits.removed');
     case 'move':

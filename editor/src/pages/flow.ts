@@ -134,7 +134,7 @@ export async function runPublish(deps: PublishDeps): Promise<Outcome> {
       const same = await deps.pull();
       // Nothing to look at again after changing, say, the SEO title in this tab.
       if (e.you && same) return publish();
-      throw new Error(`${e.message} The latest version is on your canvas now. Check it, then publish again.`);
+      throw new Error(t('pages.flow.the_latest_version_is_on', { message: e.message }));
     });
     deps.setPublished(page.id, at);
     return live;

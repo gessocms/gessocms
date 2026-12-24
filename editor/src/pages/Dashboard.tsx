@@ -64,7 +64,7 @@ function FirstSite() {
     try {
       const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected);
       unsaved.done();
-      location.assign(moving ? tabUrl(t('pages.Dashboard.import')) : '?page=' + encodeURIComponent(page.id));
+      location.assign(moving ? tabUrl('Import') : '?page=' + encodeURIComponent(page.id));
     } catch (err) {
       errors.fail(err);
       setBusy(false);
@@ -118,7 +118,7 @@ export function Dashboard() {
   // One function for good: panels reload their data when it changes.
   const select = useCallback((next: string) => {
     // Collections and Import have screens of their own behind the first one.
-    if (next === current.current && (![t('pages.Dashboard.collections'), t('pages.Dashboard.import')].includes(next) || location.search === tabUrl(next))) return true;
+    if (next === current.current && (!['Collections', 'Import'].includes(next) || location.search === tabUrl(next))) return true;
     return go(tabUrl(next));
   }, []);
   useEffect(() => onRoute(() => setTab(tabOf(location.search))), []);
@@ -159,7 +159,7 @@ export function Dashboard() {
       .then(mod => setPalette(() => mod.Palette), () => {
         // Without it, the pages can still be searched.
         search(false);
-        if (select(t('pages.Dashboard.pages'))) requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
+        if (select('Pages')) requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
       });
   }
   useEffect(() => {

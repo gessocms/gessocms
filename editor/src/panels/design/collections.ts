@@ -80,7 +80,7 @@ export function knownCollections(siteId: string | undefined): Collection[] | nul
 
 export async function loadCollections(siteId: string, get: typeof fetch = fetch): Promise<Collection[]> {
   const res = await get(`/api/editor/sites/${encodeURIComponent(siteId)}/collections`);
-  if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+  if (!res.ok) throw new Error(t('panels.design.collections.the_server_answered', { status: res.status }));
   const all = collectionsFrom(await res.json());
   known = { siteId, all };
   return all;

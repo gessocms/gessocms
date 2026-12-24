@@ -45,7 +45,7 @@ function Tools({ siteId, all, collection, set, reload }: {
       const copy = await duplicateCollection(collection.id);
       collectionsChanged();
       reload();
-      announce(`${copy.name} has the same fields and settings, and no items yet.`);
+      announce(t('collections.Home.has_the_same_fields_and', { name: copy.name }));
     } catch (cause) {
       announce(messageOf(cause));
     }
@@ -88,7 +88,7 @@ export function DeleteCollection({ collection, close, done }: { collection: Coll
       const gone = await withApproval('manageSchema', change, (extra) => deleteCollection(collection.id, extra).then(() => true));
       if (!gone) return close();
       collectionsChanged();
-      announce(`${name} was deleted.`);
+      announce(t('collections.Home.was_deleted', { name }));
       done();
     } catch (cause) {
       fail(messageOf(cause));
@@ -100,14 +100,14 @@ export function DeleteCollection({ collection, close, done }: { collection: Coll
     <Dialog title={t('collections.Home.delete_2', { name })} onDismiss={() => busy || close()}>
       <p>
         {items
-          ? t('collections.Home.this_deletes_for_good_it', { items: count(items, 'item'), value: live ? t('collections.Home.and_takes_off_the_site', { live: count(live, 'page') }) : '' })
+          ? t('collections.Home.this_deletes_for_good_it', { items: count(items, t('collections.Home.item')), value: live ? t('collections.Home.and_takes_off_the_site', { live: count(live, t('collections.Home.page')) }) : '' })
           : t('collections.Home.the_collection_has_no_items')}
       </p>
       {error && <p class="field-error" role="alert">{error}</p>}
       <div class="confirm-actions">
         <Button disabled={busy} onClick={close}>{t('collections.Home.keep_it')}</Button>
         <Button variant="danger" disabled={busy} onClick={() => void remove()}>
-          {items ? t('collections.Home.delete_and', { name, items: count(items, 'item') }) : t('collections.Home.delete_3', { name })}
+          {items ? t('collections.Home.delete_and', { name, items: count(items, t('collections.Home.item')) }) : t('collections.Home.delete_3', { name })}
         </Button>
       </div>
     </Dialog>
@@ -153,7 +153,7 @@ export function Home({ siteId }: { siteId: string }) {
                 </span>
               </a>
               <span class="collection-facts">
-                <span>{count(c.items, 'item')}</span>
+                <span>{count(c.items, t('collections.Home.item'))}</span>
                 <span>{c.live ? t('collections.Home.live', { live: c.live.toLocaleString() }) : t('collections.Home.none_live')}</span>
                 {c.route && <span class="mono">/{c.route}/</span>}
               </span>

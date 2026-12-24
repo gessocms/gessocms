@@ -36,12 +36,12 @@ export function leftovers(root: Node, found?: Lists | null): string[][] {
   if (unset || (slugs.length && found !== undefined)) {
     const problems = [
       unset === 1 ? t('pages.leftovers.choose_a_collection_for_the') : '',
-      unset > 1 ? `Choose a collection for ${unset} lists, or they and the blocks in them will not be published.` : '',
+      unset > 1 ? t('pages.leftovers.choose_a_collection_for_lists', { unset }) : '',
       slugs.length && found === null ? t('pages.leftovers.could_not_check_for_published') : '',
       ...(found ? slugs.filter((slug) => !found[slug]?.items.length) : []).map((slug) =>
         found?.[slug]
-          ? `${found[slug].name} has no published items, so its list shows nothing.`
-          : `The collection “${slug}” no longer exists, so its list shows nothing.`,
+          ? t('pages.leftovers.has_no_published_items_so', { name: found[slug].name })
+          : t('pages.leftovers.the_collection_no_longer_exists', { slug }),
       ),
     ];
     rows.push([t('pages.leftovers.collection_lists'), problems.filter(Boolean).join(' ')]);
@@ -53,7 +53,7 @@ export function leftovers(root: Node, found?: Lists | null): string[][] {
     node.children.forEach(visit);
   };
   visit(root);
-  if (samples.size) rows.push([t('pages.leftovers.sample_addresses'), `Replace ${[...samples].join(', ')} with your own.`]);
+  if (samples.size) rows.push([t('pages.leftovers.sample_addresses'), t('pages.leftovers.replace_with_your_own', { value: [...samples].join(', ') })]);
   return rows;
 }
 

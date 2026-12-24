@@ -19,7 +19,7 @@ const fields: Record<string, [label: string, example: string]> = {
   goatcounter: [t('pages.Services.code'), 'mysite'],
   simple_analytics: [t('pages.Services.domain_optional'), 'example.com'],
   google: [t('pages.Services.measurement_id'), 'G-XXXXXXXXXX'],
-  cloudflare: [t('pages.Services.site_token'), '32 letters and digits'],
+  cloudflare: [t('pages.Services.site_token'), t('pages.Services.32_letters_and_digits')],
 };
 
 export function Services({ siteId }: { siteId: string }) {

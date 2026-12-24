@@ -88,7 +88,7 @@ function FilterValue({ by, value, set, people, siteId, names, learn }: {
   by: FilterField; value: Value | undefined; set: (value: Value | undefined) => void; people: Person[]; siteId: string; names: Names; learn: (choice: Choice) => void;
 }) {
   const text = value === undefined || value === null ? '' : String(value);
-  const label = `Value for ${by.name}`;
+  const label = t('collections.Filters.value_for', { name: by.name });
   if (by.kind === 'bool') {
     return <Select aria-label={label} value={text} onChange={(e) => set(e.currentTarget.value === 'true')}><option value="true">{t('collections.Filters.yes')}</option><option value="false">{t('collections.Filters.no')}</option></Select>;
   }

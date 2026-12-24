@@ -8,9 +8,9 @@ import { t } from '../words';
 /** What it is, and where visitors find it. */
 function about({ kind, path, collection, sample, scheduled_for }: NamedDraft): string {
   const what = kind === 'template' ? t('collections.AlsoDrafts.design_of_these_pages')
-    : kind === 'page' ? (path === '/' ? t('collections.AlsoDrafts.front_page') : `Page at ${path}`)
+    : kind === 'page' ? (path === '/' ? t('collections.AlsoDrafts.front_page') : t('collections.AlsoDrafts.page_at', { path }))
     : [collection, sample && t('collections.AlsoDrafts.sample_text')].filter(Boolean).join(', ');
-  return scheduled_for ? `${what}, planned for ${readable(Date.parse(scheduled_for))}` : what;
+  return scheduled_for ? t('collections.AlsoDrafts.planned_for', { what, parse: readable(Date.parse(scheduled_for)) }) : what;
 }
 
 /** What to look at in one of them. What is only good to know takes one quiet line. */

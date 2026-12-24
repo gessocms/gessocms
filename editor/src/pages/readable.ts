@@ -1,5 +1,6 @@
 import type { Node } from '../state/types';
 import { contrast, palette, READABLE } from './themeColors';
+import { t } from '../words';
 
 /** Lowest contrast for large text in WCAG 2.2 AA. */
 const LARGE = 3;
@@ -60,6 +61,6 @@ export function readingNote(texts: string[]): string {
   if (!texts.length) return '';
   const named = texts.slice(0, 3).map((text) => `“${text}”`);
   const more = texts.length - named.length;
-  const last = more ? `${more} more` : named.pop();
-  return `${named.length ? `${named.join(', ')} and ${last} are` : `${last} is`} hard to read against the color behind.`;
+  const last = more ? t('pages.readable.more', { more }) : named.pop();
+  return t('pages.readable.hard_to_read_against_the', { value: named.length ? t('pages.readable.and_are', { named: named.join(', '), last }) : `${last} is` });
 }

@@ -64,11 +64,11 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
   useEffect(() => setRoute(c.route ?? ''), [c.route]);
   const { counts } = c;
   const about = [
-    count(counts.total, 'entry', 'entries'),
-    counts.public && `${counts.public.toLocaleString()} public`,
-    counts.renamed && `${counts.renamed.toLocaleString()} with a new address`,
-    counts.reused + counts.known > 0 && `${(counts.reused + counts.known).toLocaleString()} here already`,
-    counts.skipped && target !== 'skip' && `${counts.skipped.toLocaleString()} left out`,
+    count(counts.total, t('imports.Review.entry'), t('imports.Review.entries_2')),
+    counts.public && t('imports.Review.public', { public: counts.public.toLocaleString() }),
+    counts.renamed && t('imports.Review.with_a_new_address', { renamed: counts.renamed.toLocaleString() }),
+    counts.reused + counts.known > 0 && t('imports.Review.here_already_2', { value: (counts.reused + counts.known).toLocaleString() }),
+    counts.skipped && target !== 'skip' && t('imports.Review.left_out_2', { skipped: counts.skipped.toLocaleString() }),
   ].filter(Boolean).join(' · ');
   const id = 'import-' + c.source;
   return <section class="settings-card import-collection" aria-labelledby={id}>
@@ -98,8 +98,8 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
           <thead><tr><th scope="col">{t('imports.Review.in_the_export')}</th><th scope="col">{t('imports.Review.example')}</th><th scope="col">{t('imports.Review.goes_to')}</th></tr></thead>
           <tbody>{c.fields.map((f) => <tr key={f.source}>
             <th scope="row">{f.name}<small>{t('imports.Review.in_of', { kind: kindOf(f.kind), filled: f.filled.toLocaleString(), total: counts.total.toLocaleString() })}</small></th>
-            <td data-label="Example">{f.sample || <span class="import-none">{t('imports.Review.empty')}</span>}</td>
-            <td data-label="Goes to"><span class="import-to"><Select aria-label={t('imports.Review.where_goes', { name: f.name })} value={fieldTargetOf(f)}
+            <td data-label={t('imports.Review.example')}>{f.sample || <span class="import-none">{t('imports.Review.empty')}</span>}</td>
+            <td data-label={t('imports.Review.goes_to')}><span class="import-to"><Select aria-label={t('imports.Review.where_goes', { name: f.name })} value={fieldTargetOf(f)}
               onChange={(event) => change(withField(choices, c.source, f.source, event.currentTarget.value))}>
               <option value="new">{t('imports.Review.new_field')}</option>
               {f.can_date && <option value="published">{t('imports.Review.day_of_publication')}</option>}
@@ -129,7 +129,7 @@ function WhatGoesLive({ plan, choices, change }: { plan: Plan; choices: Choices;
   const silent = choices.publish === 'as_before' ? plan.collections.filter((c) => c.is_silent && c.target !== 'skip') : [];
   return <><Radios name="import-publish" legend={t('imports.Review.what_goes_online')} value={choices.publish} change={(publish) => change({ ...choices, publish })} options={[
     ['as_before', t('imports.Review.publish_what_was_public'), n || !silent.length
-      ? `${count(n, t('imports.Review.entry_or_page_goes'), t('imports.Review.entries_and_pages_go'))} online when the import is done. Drafts and private ones stay drafts.`
+      ? t('imports.Review.online_when_the_import_is', { n: count(n, t('imports.Review.entry_or_page_goes'), t('imports.Review.entries_and_pages_go')) })
       : t('imports.Review.the_file_does_not_say')],
     ['drafts', t('imports.Review.bring_everything_in_as_drafts'), t('imports.Review.nothing_changes_for_visitors_you')],
   ]} />
@@ -148,7 +148,7 @@ function MenuChoice({ menu, on, change }: { menu: Plan['menu']; on: boolean; cha
       ? t('imports.Review.this_site_asks_for_approval_2')
       : t('imports.Review.you_may_not_change_the')}</p>;
   }
-  const old = menu.name ? `the menu of the old site, “${menu.name}”` : t('imports.Review.a_menu_that_leads_to');
+  const old = menu.name ? t('imports.Review.the_menu_of_the_old', { name: menu.name }) : t('imports.Review.a_menu_that_leads_to');
   return <div class="import-menu">
     <Check on={on} change={change}>{menu.is_first
       ? t('imports.Review.set_up_a_header_with', { old })
@@ -249,7 +249,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       <h2>{t('imports.Review.what_visitors_see')}</h2>
       <WhatGoesLive plan={plan} choices={choices} change={change} />
       {plan.scheduled > 0 && plan.publish.allowed && choices.publish === 'as_before' && <Check on={choices.schedule} change={(schedule) => void change({ ...choices, schedule })}>
-        {t('imports.Review.publish_later_on_the_day', { scheduled: count(plan.scheduled, 'entry', 'entries') })}
+        {t('imports.Review.publish_later_on_the_day', { scheduled: count(plan.scheduled, t('imports.Review.entry'), t('imports.Review.entries_2')) })}
       </Check>}
       {plan.can_start && plan.site_front !== null && <Check on={choices.start_page} change={(start_page) => void change({ ...choices, start_page })}>
         {plan.home !== null || choices.start_page ? t('imports.Review.use_the_start_page_of') : t('imports.Review.make_the_import_the_home')} {plan.site_front ? `“${plan.site_front}”` : t('imports.Review.the_one_you_have')} {t('imports.Review.moves_to_another_address_or')}
@@ -265,13 +265,13 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
     </section>}
     {pages.counts.total > 0 && <section class="settings-section">
       <h2>{t('imports.Review.pages')}</h2>
-      <Check on={choices.pages} change={(on) => void change({ ...choices, pages: on })}>{t('imports.Review.import', { total: count(pages.counts.total, 'page') })}</Check>
+      <Check on={choices.pages} change={(on) => void change({ ...choices, pages: on })}>{t('imports.Review.import', { total: count(pages.counts.total, t('imports.Review.page')) })}</Check>
       {choices.pages && <Fold title={t('imports.Review.pages_and_their_addresses')}><Samples list={pages.list} total={pages.counts.total} /></Fold>}
     </section>}
     {(conflicts.total > 0 || aside.total > 0 || choices.on_conflict === 'skip') && <section class="settings-section">
       <h2>{t('imports.Review.addresses_in_use')}</h2>
-      {aside.total > 0 && <p>{t('imports.Review.of_this_site_that_nobody', { total: count(aside.total, 'draft', 'drafts'), value: aside.total === 1 ? t('imports.Review.makes') : t('imports.Review.make'), value2: listOf([...aside.list.slice(0, 5).map((path) => `/${path}/`), ...(aside.total > 5 ? [`${aside.total - 5} more`] : [])]), value3: aside.total === 1 ? t('imports.Review.it_gets') : t('imports.Review.they_get') })}</p>}
-      {conflicts.total > 0 && <p>{t('imports.Review.of_the_import_taken_already', { total: count(conflicts.total, 'address', 'addresses'), value: conflicts.total === 1 ? t('imports.Review.is') : t('imports.Review.are') })}</p>}
+      {aside.total > 0 && <p>{t('imports.Review.of_this_site_that_nobody', { total: count(aside.total, t('imports.Review.draft'), t('imports.Review.drafts')), value: aside.total === 1 ? t('imports.Review.makes') : t('imports.Review.make'), value2: listOf([...aside.list.slice(0, 5).map((path) => `/${path}/`), ...(aside.total > 5 ? [t('imports.Review.more', { value: aside.total - 5 })] : [])]), value3: aside.total === 1 ? t('imports.Review.it_gets') : t('imports.Review.they_get') })}</p>}
+      {conflicts.total > 0 && <p>{t('imports.Review.of_the_import_taken_already', { total: count(conflicts.total, t('imports.Review.address'), t('imports.Review.addresses')), value: conflicts.total === 1 ? t('imports.Review.is') : t('imports.Review.are') })}</p>}
       {(conflicts.total > 0 || choices.on_conflict === 'skip') && <Radios name="import-conflict" legend={t('imports.Review.addresses_in_use')} value={choices.on_conflict} change={(on_conflict) => void change({ ...choices, on_conflict })} options={[
         ['rename', t('imports.Review.import_them_under_a_free'), t('imports.Review.the_old_addresses_go_on')],
         ['skip', t('imports.Review.leave_them_out'), t('imports.Review.only_what_has_an_address')],
@@ -285,18 +285,18 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
     </section>}
     {(files.total > 0 || (files.unused > 0 && !known)) && <section class="settings-section">
       <h2>{t('imports.Review.pictures_and_files')}</h2>
-      <p>{t('imports.Review.into_your_media_library', { total: count(files.total, 'file'), value: files.total === 1 ? t('imports.Review.goes') : t('imports.Review.go'), value2: files.download > 0 && t('imports.Review.of_them_from_the_web', { download: files.download.toLocaleString() }) })}
+      <p>{t('imports.Review.into_your_media_library', { total: count(files.total, t('imports.Review.file')), value: files.total === 1 ? t('imports.Review.goes') : t('imports.Review.go'), value2: files.download > 0 && t('imports.Review.of_them_from_the_web', { download: files.download.toLocaleString() }) })}
         {files.unused > 0 && t('imports.Review.in_the_old_library_but', { unused: count(files.unused, t('imports.Review.more_file_is'), t('imports.Review.more_files_are')), value: files.unused === 1 ? t('imports.Review.it') : t('imports.Review.them') })}</p>
       {hosts.length > 0 && <fieldset class="import-checks"><legend>{t('imports.Review.fetch_files_from')}</legend>
         {hosts.map((h) => <Check key={h.name} on={!choices.skip_hosts.includes(h.name)}
-          change={(on) => void change({ ...choices, skip_hosts: toggled(choices.skip_hosts, h.name, !on) })}>{h.name} ({count(h.files, 'file')})</Check>)}
+          change={(on) => void change({ ...choices, skip_hosts: toggled(choices.skip_hosts, h.name, !on) })}>{h.name} ({count(h.files, t('imports.Review.file'))})</Check>)}
       </fieldset>}
     </section>}
     {people.length > 0 && <section class="settings-section">
       <h2>{t('imports.Review.writers')}</h2>
       <p>{t('imports.Review.their_names_come_along_choose')}</p>
       <ul class="import-people">{people.map((p) => <li key={p.slug}><label>
-        <span>{p.name}<small>{count(p.items, 'entry', 'entries')}</small></span>
+        <span>{p.name}<small>{count(p.items, t('imports.Review.entry'), t('imports.Review.entries_2'))}</small></span>
         <Select value={choices.people[p.slug] ?? ''} onChange={(event) => {
           const { [p.slug]: _, ...rest } = choices.people;
           const id = event.currentTarget.value;
@@ -328,7 +328,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       <div class="settings-actions">
         <Button variant="primary" disabled={busy || starting || plan.problems.length > 0} onClick={() => void run()}>{starting ? t('imports.Review.starting') : t('imports.Review.start_the_import')}</Button>
         <span role="status">{busy ? t('imports.Review.working_it_out_again')
-          : t('imports.Review.and_you_can_take_it', { items: count(plan.counts.items, 'entry', 'entries'), pages: count(plan.counts.pages, 'page') })}</span>
+          : t('imports.Review.and_you_can_take_it', { items: count(plan.counts.items, t('imports.Review.entry'), t('imports.Review.entries_2')), pages: count(plan.counts.pages, t('imports.Review.page')) })}</span>
       </div>
     </section>
   </>;

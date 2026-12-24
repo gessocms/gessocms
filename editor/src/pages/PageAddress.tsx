@@ -43,7 +43,7 @@ const pathOf = (slug: string) => (slug ? `/${slug}/` : '/');
 export function addressNote(live: LivePage | undefined, slug: string): string {
   const path = pathOf(slug.trim());
   if (!live?.path || live.path === path) return '';
-  return `Visitors find this page at ${path} once you publish it again. ${live.path} will lead there.`;
+  return t('pages.PageAddress.visitors_find_this_page_at', { path, path2: live.path });
 }
 
 function useLivePage(id: string) {

@@ -77,7 +77,7 @@ export function overall(job: Pick<Job, 'progress' | 'state'>): { part: number; s
     done += settled(step, undoing) * weight(step);
   }
   const next = steps.find((step) => step.step !== 'front' && settled(step, undoing) < step.total);
-  return { part: all ? done / all : 0, step: next ? STEPS[next.step] : undoing || !toPublish ? 'Finishing' : 'Putting it online' };
+  return { part: all ? done / all : 0, step: next ? STEPS[next.step] : undoing || !toPublish ? t('imports.logic.finishing') : t('imports.logic.putting_it_online') };
 }
 
 /** "7 posts, 2 categories and 3 pages" */
@@ -85,15 +85,15 @@ export function found(plan: Plan): string {
   const parts = plan.collections
     .filter((c) => c.counts.total)
     // The names of an export are the plural, in any language. A file has any name.
-    .map((c) => (c.counts.total === 1 || c.kind === 'other' ? `${count(c.counts.total, 'entry', 'entries')} in ${c.kind === 'other' ? c.name : c.name.toLowerCase()}`
+    .map((c) => (c.counts.total === 1 || c.kind === 'other' ? t('imports.logic.in', { total: count(c.counts.total, t('imports.logic.entry_2'), t('imports.logic.entries_2')), value: c.kind === 'other' ? c.name : c.name.toLowerCase() })
       : `${c.counts.total.toLocaleString()} ${c.name.toLowerCase()}`));
-  if (plan.pages.counts.total) parts.push(count(plan.pages.counts.total, 'page'));
-  if (plan.files.total) parts.push(count(plan.files.total, 'file'));
+  if (plan.pages.counts.total) parts.push(count(plan.pages.counts.total, t('imports.logic.page_2')));
+  if (plan.files.total) parts.push(count(plan.files.total, t('imports.logic.file_2')));
   return listOf(parts) || 'nothing';
 }
 
 export function listOf(parts: string[]): string {
-  return parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return parts.length < 2 ? (parts[0] ?? '') : t('imports.logic.and', { parts: parts.slice(0, -1).join(', '), parts2: parts[parts.length - 1] });
 }
 
 const FORMS = /contact-form|wpcf7|wpforms|gravityform|ninja[-_]form|formidable|forminator|fluentform|caldera|mc4wp|^feedback$/;
@@ -104,23 +104,23 @@ export function staysBehind(plan: Plan, format: string | null): string[] {
   const of = (kind: Note['kind']) => plan.notes.filter((note) => note.kind === kind);
   const names = (list: Note[]) => {
     const all = [...new Set(list.map((note) => note.name))];
-    return listOf(all.length > 4 ? [...all.slice(0, 3), `${all.length - 3} more`] : all);
+    return listOf(all.length > 4 ? [...all.slice(0, 3), t('imports.logic.more', { value: all.length - 3 })] : all);
   };
   const codes = [...of('shortcode'), ...of('block').filter((note) => note.name !== 'Elementor')];
   const types = of('content_type').filter((note) => note.name !== 'trash');
-  if (plan.comments.total) out.push(`${count(plan.comments.total, 'comment')} by visitors. This site has no comments.`);
+  if (plan.comments.total) out.push(t('imports.logic.by_visitors_this_site_has', { total: count(plan.comments.total, t('imports.logic.comment')) }));
   if ([...codes, ...types].some((note) => FORMS.test(note.name))) out.push(t('imports.logic.forms_and_what_people_sent'));
   if (types.some((note) => note.name.startsWith('shop_'))) out.push(t('imports.logic.orders_coupons_and_other_data'));
   const plugins = codes.filter((note) => !FORMS.test(note.name));
-  if (plugins.length) out.push(`What plugins showed inside the text: ${names(plugins)}.`);
+  if (plugins.length) out.push(t('imports.logic.what_plugins_showed_inside_the', { plugins: names(plugins) }));
   const fields = of('field').filter((note) => note.detail.startsWith('Pages have no'));
-  if (fields.length) out.push(`Custom fields of pages: ${names(fields)}. Those of entries come along.`);
+  if (fields.length) out.push(t('imports.logic.custom_fields_of_pages_those', { fields: names(fields) }));
   for (const c of plan.collections) {
     const lost = c.target === 'skip' ? [] : c.fields.filter((f) => f.target === 'skip' && f.filled);
-    if (lost.length) out.push(`Fields of ${c.name} that go nowhere here: ${listOf(lost.map((f) => f.name))}.`);
+    if (lost.length) out.push(t('imports.logic.fields_of_that_go_nowhere', { name: c.name, lost: listOf(lost.map((f) => f.name)) }));
   }
   // What is here already shows its files.
-  if (plan.files.unused && !plan.known) out.push(`${count(plan.files.unused, 'file')} of the old library that nothing shows.`);
+  if (plan.files.unused && !plan.known) out.push(t('imports.logic.of_the_old_library_that', { unused: count(plan.files.unused, t('imports.logic.file_2')) }));
   if (format === 'WordPress') out.push(t('imports.logic.the_theme_plugins_and_their'));
   if (format === 'Ghost') out.push(t('imports.logic.the_theme_and_its_settings'));
   return out;
@@ -256,14 +256,14 @@ export function results(job: Pick<Job, 'progress'>): string[] {
     const p = of(step);
     if (!p?.total) return;
     if (p.reused === p.total) {
-      lines.push(`${count(p.reused, one, many)}, here already`);
+      lines.push(t('imports.logic.here_already', { reused: count(p.reused, one, many) }));
       return;
     }
     const extra = [
-      p.published && `${p.published.toLocaleString()} online`,
-      p.reused && `${p.reused.toLocaleString()} here already`,
-      p.skipped && `${p.skipped.toLocaleString()} left out`,
-      p.failed && `${p.failed.toLocaleString()} failed`,
+      p.published && t('imports.logic.online', { published: p.published.toLocaleString() }),
+      p.reused && t('imports.logic.here_already_2', { reused: p.reused.toLocaleString() }),
+      p.skipped && t('imports.logic.left_out', { skipped: p.skipped.toLocaleString() }),
+      p.failed && t('imports.logic.failed', { failed: p.failed.toLocaleString() }),
     ].filter((part): part is string => !!part);
     lines.push(count(p.done, fresh + one, fresh + many) + (extra.length ? ` (${extra.join(', ')})` : ''));
   };

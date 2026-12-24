@@ -125,7 +125,7 @@ export interface AuditDetail {
 /** The detail as a reader needs it. The export has every row as it was recorded. */
 export function detailText({ event, detail, edits = 1, since }: AuditDetail): string {
   const text = detail?.trim() ?? '';
-  if (edits > 1 && since) return `${edits} saves since ${time(since)}`;
+  if (edits > 1 && since) return t('pages.auditLogic.saves_since', { edits, since: time(since) });
   if (!text || ID.test(text)) return '';
   const both = /\bfrom (none|").* to (none|")/s.test(text);
   if (both) return upper(text);

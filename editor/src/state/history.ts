@@ -1,6 +1,5 @@
 import { applyPatch, findNode, findParent, MAX_OPS } from './patch';
 import type { Node, NodeId, Op, Patch } from './types';
-import { t } from '../words';
 
 export const MAX_HISTORY = 100;
 export const MAX_HISTORY_BYTES = 256 * 1024;
@@ -27,7 +26,7 @@ function indexOf(parent: Node, id: NodeId): number {
 
 /** Inverse of `patch` on `root`, plus the tree after applying `patch` (one walk, not two). */
 export function invertPatch(root: Node, patch: Patch): { inverse: Patch; next: Node } {
-  if (patch.length > MAX_OPS) throw new Error(t('state.history.too_many_ops'));
+  if (patch.length > MAX_OPS) throw new Error('too many ops');
   const inverse: Patch = [];
   let cur = root;
   for (const op of patch) {

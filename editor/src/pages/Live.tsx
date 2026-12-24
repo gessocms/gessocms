@@ -100,8 +100,8 @@ export function Live({ result, close }: { result?: Result; close: () => void }) 
       : !result
         ? deployFailed ? t('pages.Live.the_site_was_not_sent')
           : deploy ? t('pages.Live.sending_the_site_to_your') : t('pages.Live.the_live_site_is_up')
-        : result.template ? `“${result.name}” is ${result.template === 'publish' ? 'published' : 'offline'}`
-        : result.path ? `${result.name} is ${deploy ? 'published' : 'live'}` : `The page “${result.name}” is offline`;
+        : result.template ? t('pages.Live.is', { name: result.name, value: result.template === 'publish' ? t('pages.Live.published') : t('pages.Live.offline') })
+        : result.path ? t('pages.Live.is_2', { name: result.name, value: deploy ? t('pages.Live.published') : t('pages.Live.live') }) : t('pages.Live.the_page_is_offline', { name: result.name });
   const tone = failed || (!result && deployFailed) ? 'failed' : state === 'building' || (!result && deploy) ? 'building' : 'ok';
   return <div class="live-card" ref={card} data-state={tone}
     role={failed ? 'alert' : 'status'}>

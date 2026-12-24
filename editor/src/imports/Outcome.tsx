@@ -118,14 +118,14 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
   }
   return <>
     {done && <section class="settings-card">
-      <h2>{failed ? t('imports.Outcome.imported_except_for', { failed: count(failed, 'thing') }) : t('imports.Outcome.everything_is_here')}</h2>
+      <h2>{failed ? t('imports.Outcome.imported_except_for', { failed: count(failed, t('imports.Outcome.thing')) }) : t('imports.Outcome.everything_is_here')}</h2>
       <ul class="import-results">{results(job).map((line) => <li key={line}>{line}</li>)}</ul>
       {report?.drafts_because ? <p>{DRAFTS[report.drafts_because]}</p>
         : online > 0 && !silent && <p>{!job.next || job.next.hidden.length + job.next.drafts === 0 ? t('imports.Outcome.what_was_public_before_is')
           : t('imports.Outcome.visitors_do_not_find_everything')}</p>}
-      {silent && <p>{t('imports.Outcome.came_in_as_drafts_because', { count: count(silent.count, 'entry', 'entries') })}</p>}
-      {untitled && <p>{t('imports.Outcome.no_title_in_the_file', { count: count(untitled.count, t('imports.Outcome.entry_has'), t('imports.Outcome.entries_have')), value: untitled.count === 1 ? t('imports.Outcome.a_draft') : t('imports.Outcome.drafts'), value2: listOf([...untitled.items.slice(0, 5).map((one) => one.title), ...(untitled.count > 5 ? [`${(untitled.count - 5).toLocaleString()} more`] : [])]) })}</p>}
-      {report && report.unused_files > 0 && <p>{t('imports.Outcome.of_the_old_library_stayed', { unused_files: count(report.unused_files, 'file'), value: report.unused_files === 1 ? t('imports.Outcome.it') : t('imports.Outcome.them') })}</p>}
+      {silent && <p>{t('imports.Outcome.came_in_as_drafts_because', { count: count(silent.count, t('imports.Outcome.entry'), t('imports.Outcome.entries_2')) })}</p>}
+      {untitled && <p>{t('imports.Outcome.no_title_in_the_file', { count: count(untitled.count, t('imports.Outcome.entry_has'), t('imports.Outcome.entries_have')), value: untitled.count === 1 ? t('imports.Outcome.a_draft') : t('imports.Outcome.drafts'), value2: listOf([...untitled.items.slice(0, 5).map((one) => one.title), ...(untitled.count > 5 ? [t('imports.Outcome.more', { value: (untitled.count - 5).toLocaleString() })] : [])]) })}</p>}
+      {report && report.unused_files > 0 && <p>{t('imports.Outcome.of_the_old_library_stayed', { unused_files: count(report.unused_files, t('imports.Outcome.file')), value: report.unused_files === 1 ? t('imports.Outcome.it') : t('imports.Outcome.them') })}</p>}
     </section>}
     {done && report && <NextSteps job={job} report={report} siteId={siteId} changed={changed} />}
     {done && <Made job={job} />}

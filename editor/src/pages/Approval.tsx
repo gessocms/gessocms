@@ -31,9 +31,9 @@ type Action = 'submit' | 'approve' | 'request_changes' | 'withdraw';
 export function decided(action: Action, next: Pick<ApprovalState, 'required' | 'submitted_by'>, publisher: boolean): string {
   const author = next.submitted_by || t('pages.Approval.the_author');
   if (action === 'approve') {
-    return `You approved this draft. ${publisher ? t('pages.Approval.you_can_publish_it_now') : t('pages.Approval.an_editor_or_owner_can')}`;
+    return t('pages.Approval.you_approved_this_draft', { value: publisher ? t('pages.Approval.you_can_publish_it_now') : t('pages.Approval.an_editor_or_owner_can') });
   }
-  if (action === 'request_changes') return `You asked for changes. ${author} finds your note here and in the inbox.`;
+  if (action === 'request_changes') return t('pages.Approval.you_asked_for_changes_finds', { author });
   if (action === 'submit') return t('pages.Approval.you_sent_this_draft_for');
   return next.required ? t('pages.Approval.you_withdrew_this_draft_from') : t('pages.Approval.this_page_can_be_published');
 }
@@ -76,7 +76,7 @@ export function approvalHint(value: Pick<ApprovalState, 'status' | 'conflict' | 
   if (value.conflict === 'edited') {
     return t('pages.Approval.you_changed_this_draft_since');
   }
-  return `Somebody who can approve will find this ${kind} in the inbox and the publishing calendar.`;
+  return t('pages.Approval.somebody_who_can_approve_will', { kind });
 }
 
 export function Approval({

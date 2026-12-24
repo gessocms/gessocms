@@ -48,8 +48,8 @@ const SETTINGS: Record<string, string> = {
   redirects: t('versions.describe.old_addresses_that_lead_here'),
 };
 const FORMATS: Record<string, string> = {
-  'date:long': '4 March 2027',
-  'date:medium': '4 Mar 2027',
+  'date:long': t('versions.describe.4_march_2027'),
+  'date:medium': t('versions.describe.4_mar_2027'),
   'date:iso': '2027-03-04',
   'number:0': '1,235',
   'number:2': '1,234.50',
@@ -127,7 +127,7 @@ function details(before: Node, after: Node): Detail[] {
 
 const more = (node: Node) => {
   const count = size(node);
-  return count ? `, with ${count} ${count === 1 ? 'block' : 'blocks'} inside` : '';
+  return count ? t('versions.describe.with_inside', { count, value: count === 1 ? t('versions.describe.block') : t('versions.describe.blocks') }) : '';
 };
 
 /**

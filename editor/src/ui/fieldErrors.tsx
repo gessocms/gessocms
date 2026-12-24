@@ -25,7 +25,7 @@ const ABOUT: Record<string, string> = { 'invalid email': 'email', 'invalid name'
 function plain(message: string): string {
   if (Object.hasOwn(PLAIN, message)) return PLAIN[message];
   if (/^\w+ is not allowed$/i.test(message)) return t('ui.fieldErrors.use_a_public_https_address');
-  if (/^invalid [\w ]+$/.test(message)) return `This is not a valid ${message.slice(8)}. Check it and try again.`;
+  if (/^invalid [\w ]+$/.test(message)) return t('ui.fieldErrors.this_is_not_a_valid', { message: message.slice(8) });
   return message;
 }
 

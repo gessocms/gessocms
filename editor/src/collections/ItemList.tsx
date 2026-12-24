@@ -552,7 +552,7 @@ function Cells({ row, columns, names, narrow, pick, chosen, toggle, leave }: {
         <span class="card">
           {title}
           <span role="gridcell"><Status row={row} /></span>
-          <span role="gridcell" class="card-more">{[row.scheduled_for && `Goes live ${shortDay(row.scheduled_for)}`, first && cellText(first, row, names), cellText({ key: '$updated_at' } as Column, row)].filter(Boolean).join(' · ')}</span>
+          <span role="gridcell" class="card-more">{[row.scheduled_for && t('collections.ItemList.goes_live', { scheduled_for: shortDay(row.scheduled_for) }), first && cellText(first, row, names), cellText({ key: '$updated_at' } as Column, row)].filter(Boolean).join(' · ')}</span>
         </span>
       </>
     );

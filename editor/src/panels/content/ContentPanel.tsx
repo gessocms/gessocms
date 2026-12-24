@@ -204,7 +204,7 @@ export function ContentPanel() {
   };
 
   const purgeTrashed = (page: PageRow) => {
-    if (!api || busy || !confirm(`Delete “${page.title}” forever, with its saved versions and comments? This cannot be undone.`)) return;
+    if (!api || busy || !confirm(t('panels.content.ContentPanel.delete_forever_with_its_saved', { title: page.title }))) return;
     setBusy(true);
     setErrors({});
     api

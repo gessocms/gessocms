@@ -178,7 +178,7 @@ export const isWhole = ({ op, value }: Filter) => !takesValue(op) || !isEmpty(va
 /** A filter in words, for its button above the table. */
 export function filterText(filter: Filter, all: FilterField[], names: Names, people: ReadonlyMap<string, string>): string {
   const by = all.find((f) => f.key === filter.field);
-  if (!by) return `${filter.field}: this field is gone`;
+  if (!by) return t('collections.table.this_field_is_gone', { field: filter.field });
   const start = `${by.name} ${opName(filter.op, by.kind)}`;
   if (!takesValue(filter.op)) return start;
   const { value } = filter;
@@ -208,7 +208,7 @@ export function cellText(column: Column, row: Row, names: Names = NO_NAMES, now 
 /** The state of an item, and what it waits for. */
 export function statusOf(row: Pick<Row, 'state' | 'review' | 'scheduled_for'>): string[] {
   const out = [row.scheduled_for ? t('collections.table.scheduled') : STATES[row.state]];
-  if (row.scheduled_for) out.push(`goes live ${momentText(row.scheduled_for)}`);
+  if (row.scheduled_for) out.push(t('collections.table.goes_live', { scheduled_for: momentText(row.scheduled_for) }));
   else if (row.review && row.state !== 'published') out.push(REVIEWS[row.review].toLowerCase());
   return out;
 }

@@ -166,7 +166,7 @@ export function RichText(props: RichTextProps) {
   useLayoutEffect(() => {
     const send = latest.current.onUpload;
     uploads.current = send
-      ? new Uploads((f) => (latest.current.onUpload ?? send)(f), (job) => setNotice(job.state === 'failed' ? `${job.file.name} was not uploaded. ${job.error}` : ''))
+      ? new Uploads((f) => (latest.current.onUpload ?? send)(f), (job) => setNotice(job.state === 'failed' ? t('richtext.RichText.was_not_uploaded', { name: job.file.name, error: job.error }) : ''))
       : null;
     const v = createView({
       value: latest.current.value,

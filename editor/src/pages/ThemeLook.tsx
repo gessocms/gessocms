@@ -29,17 +29,17 @@ type Overrides = { pages: Page[]; home?: Theme };
 export function names(pages: { title: string }[]): string {
   const titles = pages.slice(0, 5).map((page) => page.title);
   const more = pages.length - titles.length;
-  const last = more ? `${more} more` : titles.pop();
-  return titles.length ? `${titles.join(', ')} and ${last}` : (last ?? '');
+  const last = more ? t('pages.ThemeLook.more', { more }) : titles.pop();
+  return titles.length ? t('pages.ThemeLook.and', { titles: titles.join(', '), last }) : (last ?? '');
 }
 
-const count = (n: number) => (n === 1 ? '1 page' : `${n} pages`);
+const count = (n: number) => (n === 1 ? t('pages.ThemeLook.1_page') : t('pages.ThemeLook.pages', { n }));
 
 /** Said when text is hard to read on the paper color. */
 export function contrastNote(theme: Theme): string {
   const found = contrast(theme.ink, theme.paper);
   if (found === null || found >= READABLE) return '';
-  return `Text is hard to read in these colors: contrast ${found.toFixed(1)}:1. Aim for ${READABLE}:1 or more.`;
+  return t('pages.ThemeLook.text_is_hard_to_read', { found: found.toFixed(1), READABLE });
 }
 
 /** Of the pages that follow the theme since now, where a text with a color of its own is lost on it. */
@@ -51,7 +51,7 @@ async function lostTexts(pages: Page[], theme: Theme | null): Promise<string[]> 
   for (const { id, title } of pages.slice(0, 50)) {
     const page = await request<{ root: Node }>('/pages/' + encodeURIComponent(id)).catch(() => null);
     const note = page && readingNoteOf(page.root, theme);
-    if (note) said.push(`On ${title}, ${note}`);
+    if (note) said.push(t('pages.ThemeLook.on', { title, note }));
   }
   return said;
 }

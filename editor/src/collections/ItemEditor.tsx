@@ -118,7 +118,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const named = titleField(collection);
   const bigTitle = named && (named.type === 'text' || named.type === 'longtext') ? named : undefined;
   const title = named ? String(content.data[named.key] ?? '') : '';
-  const called = title.trim() || doc.title || `Untitled ${lower(singular(collection))}`;
+  const called = title.trim() || doc.title || t('collections.ItemEditor.untitled_2', { collection: lower(singular(collection)) });
   const one = lower(singular(collection));
 
   const link = new URLSearchParams(location.search);
@@ -247,7 +247,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       await item.flush();
       const kept = await keepTime('item', item.id, stopped);
       setPlan(kept);
-      announce(`“${called}” goes live ${momentText(kept.publish_at)} after all.`);
+      announce(t('collections.ItemEditor.goes_live_after_all', { called, publish_at: momentText(kept.publish_at) }));
       // The button is gone with its notice. The new notice has one in its place.
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.item-note button')?.focus());
     } catch (cause) {
@@ -262,7 +262,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     // Said once per item, and only when nothing else is to do.
     const homeless = !before && !list && site && !site.url && path;
     announce({
-      text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`)
+      text: (before ? t('collections.ItemEditor.the_changes_to_are_live', { called }) : t('collections.ItemEditor.is_published', { called }))
         + (homeless ? t('collections.ItemEditor.feeds_and_search_engines_need') : ''),
       link: href ? { label: t('collections.ItemEditor.view_it'), href } : undefined,
       action: list ? { label: t('collections.ItemEditor.add_the_list_to_the'), run: () => go('?tab=Navigation') }
@@ -285,7 +285,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     try {
       await item.flush();
       const copy = await duplicateItem(item.id);
-      if (go(itemUrl(copy.id))) announce(`This is a copy of “${called}”. It is a draft.`);
+      if (go(itemUrl(copy.id))) announce(t('collections.ItemEditor.this_is_a_copy_of', { called }));
     } catch (cause) {
       if (!queue.problem) announce(messageOf(cause));
     }
@@ -347,7 +347,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       show(undefined);
       // The button that opened the note is gone.
       if (note) requestAnimationFrame(() => document.querySelector<HTMLElement>('.publish-split button')?.focus());
-      announce({ text: `“${called}” is sent for review${note && t('collections.ItemEditor.with_your_note')}. Somebody else can approve it now.`, action: { label: t('collections.ItemEditor.look_at_the_review'), run: () => show({ what: 'publish' }) } });
+      announce({ text: t('collections.ItemEditor.is_sent_for_review_somebody', { called, note: note && t('collections.ItemEditor.with_your_note') }), action: { label: t('collections.ItemEditor.look_at_the_review'), run: () => show({ what: 'publish' }) } });
     } catch (cause) {
       if (note) return messageOf(cause);
       if (!queue.problem) announce(messageOf(cause));

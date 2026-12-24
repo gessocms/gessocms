@@ -269,7 +269,7 @@ function Scheduling({ item, checks, busy, wait, reveal, close }: PanelProps) {
               if (plan && checks) rememberLeft(checks.drafts, also);
               close();
               announce(plan
-                ? `“${doc.title || t('collections.ItemPanels.untitled')}” goes live ${momentText(plan.publish_at)}${also.size ? `, with ${also.size} more` : ''}.`
+                ? t('collections.ItemPanels.goes_live', { title: doc.title || t('collections.ItemPanels.untitled'), publish_at: momentText(plan.publish_at), value: also.size ? t('collections.ItemPanels.with_more', { size: also.size }) : '' })
                 : t('collections.ItemPanels.the_schedule_is_cancelled_the'));
             },
           }} />
@@ -382,7 +382,7 @@ function History({ item, close }: PanelProps) {
                       () => item.write((seen) => request(`${path}/${encodeURIComponent(row.id)}/restore`, { method: 'POST', body: seen })),
                       () => {
                         close();
-                        announce(`The draft is as in “${titled(row)}” again. Visitors see it once you publish.`);
+                        announce(t('collections.ItemPanels.the_draft_is_as_in', { row: titled(row) }));
                       },
                     )}>{busy ? t('collections.ItemPanels.restoring') : t('collections.ItemPanels.restore_this_version')}</Button>
                   </div>
@@ -455,7 +455,7 @@ function Preview({ item, site, close }: PanelProps) {
       .then(show, (cause) => fail(messageOf(cause)));
   }, []);
   const one = lower(singular(collection));
-  const title = `Preview of ${doc.title || one}`;
+  const title = t('collections.ItemPanels.preview_of', { title: doc.title || one });
   const paged = template || collection.route;
   return (
     <Dialog title={t('collections.ItemPanels.preview')} class={paged ? 'item-preview' : ''} onDismiss={close}>
@@ -499,7 +499,7 @@ function Trash({ item, trashed, close }: PanelProps) {
   const undo = () =>
     void restoreItem(item.id).then(() => {
       collectionsChanged();
-      announce({ text: `“${doc.title || t('collections.ItemPanels.untitled')}” is back${doc.live ? t('collections.ItemPanels.as_a_draft') : ''}.` });
+      announce({ text: t('collections.ItemPanels.is_back', { title: doc.title || t('collections.ItemPanels.untitled'), value: doc.live ? t('collections.ItemPanels.as_a_draft') : '' }) });
     }, (cause) => announce(messageOf(cause)));
   async function remove() {
     wait(true);
@@ -508,7 +508,7 @@ function Trash({ item, trashed, close }: PanelProps) {
       const change = { siteId: collection.site_id, kind: 'item.delete' as const, targetId: item.id };
       const done = await withApproval('delete', change, (extra) => trashItem(item.id, used, extra).then(() => true));
       if (!done) return close();
-      const text = `“${doc.title || t('collections.ItemPanels.untitled')}” is in the trash.`;
+      const text = t('collections.ItemPanels.is_in_the_trash', { title: doc.title || t('collections.ItemPanels.untitled') });
       // References that were taken out elsewhere do not come back by themselves.
       announce(used ? text : { text, action: { label: t('collections.ItemPanels.undo'), run: undo } });
       trashed();

@@ -37,7 +37,7 @@ async function failure(res: Response): Promise<Error> {
     401: t('versions.api.sign_in_again_to_continue'),
     403: t('versions.api.you_dont_have_permission_to'),
   };
-  return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
+  return new Error(byStatus[res.status] ?? t('versions.api.the_server_answered', { status: res.status }));
 }
 
 function headers(cookie: string): HeadersInit {

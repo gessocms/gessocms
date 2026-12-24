@@ -31,7 +31,7 @@ async function search(site: string, q: string, signal: AbortSignal): Promise<Com
   return [
     ...items.map((item): Command => ({
       id: 'item:' + item.id, kind: 'items', name: item.title,
-      note: q ? STATES[item.state] : `Edited ${sinceText(item.updatedAt)}`, words: item.collectionId, url: itemUrl(item.id),
+      note: q ? STATES[item.state] : t('collections.Palette.edited', { updatedAt: sinceText(item.updatedAt) }), words: item.collectionId, url: itemUrl(item.id),
     })),
     ...pages.map((page): Command => ({ id: 'page:' + page.id, kind: 'pages', name: page.name, note: '/' + page.slug, page: page.id })),
   ];
@@ -135,7 +135,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
         {list.map((command, i) => (
           <li
             key={command.id} id={`${id}-${i}`} role="option" aria-selected={i === at} class={list[i - 1]?.kind === command.kind ? undefined : 'is-first'}
-            data-kind={command.kind === 'items' && !found?.q ? 'Last edited' : KINDS[command.kind]}
+            data-kind={command.kind === 'items' && !found?.q ? t('collections.Palette.last_edited') : KINDS[command.kind]}
             onPointerMove={() => i !== at && move(i)}
             onClick={(event) => run(command, event.metaKey || event.ctrlKey)}
           >

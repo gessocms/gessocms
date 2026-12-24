@@ -27,7 +27,7 @@ export function ago(at: number, now = Date.now()) {
   if (minutes < 1) return t('pages.Overview.just_now');
   if (minutes < 60) return minutes + t('pages.Overview.min_ago');
   if (minutes < 1440) return Math.floor(minutes / 60) + t('pages.Overview.hr_ago');
-  return Math.floor(minutes / 1440) === 1 ? '1 day ago' : Math.floor(minutes / 1440) + t('pages.Overview.days_ago');
+  return Math.floor(minutes / 1440) === 1 ? t('pages.Overview.1_day_ago') : Math.floor(minutes / 1440) + t('pages.Overview.days_ago');
 }
 
 async function read<T>(path: string, signal: AbortSignal, base = 'dashboard/'): Promise<T> {
@@ -106,7 +106,7 @@ function draftsOf(pages: Page[], items: Found[], collections: Collection[]): Dra
 
 function Content({ collections, select }: { collections: Collection[]; select: (tab: string) => void }) {
   return <section class="overview-card overview-content">
-    <header><h2>{t('pages.Overview.content')}</h2><button onClick={() => select(t('pages.Overview.collections'))}>{t('pages.Overview.collections_2')}</button></header>
+    <header><h2>{t('pages.Overview.content')}</h2><button onClick={() => select('Collections')}>{t('pages.Overview.collections_2')}</button></header>
     {collections.slice(0, 8).map(c => <div key={c.id}>
       <a href={'?collection=' + encodeURIComponent(c.id)} onClick={follow}>{c.name}</a>
       <span>{t('pages.Overview.live', { items: c.items.toLocaleString(), value: c.items === 1 ? t('pages.Overview.item_2') : t('pages.Overview.items'), live: c.live.toLocaleString() })}</span>
@@ -149,7 +149,7 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
       !data || !counts ? <p role="status">{t('pages.Overview.loading_site_activity')}</p> :
       <div class="overview-grid">
         <section class="overview-card">
-          <header><h2>{t('pages.Overview.recent_activity')}</h2><button onClick={() => select(recent ? t('pages.Overview.activity') : t('pages.Overview.pages'))}>{t('pages.Overview.view_all')}</button></header>
+          <header><h2>{t('pages.Overview.recent_activity')}</h2><button onClick={() => select(recent ? 'Activity' : 'Pages')}>{t('pages.Overview.view_all')}</button></header>
           <nav class="overview-tabs">
             <button aria-pressed={recent} onClick={() => showRecent(true)}>{t('pages.Overview.recent')}</button>
             <button aria-pressed={!recent} onClick={() => showRecent(false)}>{t('pages.Overview.drafts')}</button>
@@ -169,8 +169,8 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
           {!recent && !data.drafts.length && <p>{t('pages.Overview.no_drafts_yet')}</p>}
         </section>
         <section class="overview-card site-overview">
-          <header><h2>{t('pages.Overview.site_overview')}</h2><button onClick={() => select(t('pages.Overview.pages'))}>{t('pages.Overview.pages_2')}</button></header>
-          {data.homeless && counts.live + counts.items.live > 0 && <p>{t('pages.Overview.search_engines_feeds_and_shared')} <button onClick={() => select(t('pages.Overview.site_settings'))}>{t('pages.Overview.add_it')}</button></p>}
+          <header><h2>{t('pages.Overview.site_overview')}</h2><button onClick={() => select('Pages')}>{t('pages.Overview.pages_2')}</button></header>
+          {data.homeless && counts.live + counts.items.live > 0 && <p>{t('pages.Overview.search_engines_feeds_and_shared')} <button onClick={() => select('Site settings')}>{t('pages.Overview.add_it')}</button></p>}
           <div class="overview-muted">{t('pages.Overview.total_pages')}</div>
           <strong class="overview-count">{counts.total}</strong>
           <progress aria-label={t('pages.Overview.published_pages_including_pending_change')} value={counts.live} max={counts.total || 1} />

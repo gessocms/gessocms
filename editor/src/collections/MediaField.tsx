@@ -94,7 +94,7 @@ export function MediaField({ id, name, value, onChange, several, anyKind, files,
       try {
         add(await uploadMedia(file, ''));
       } catch (cause) {
-        fail(`${file.name} was not uploaded. ${messageOf(cause)}`);
+        fail(t('collections.MediaField.was_not_uploaded', { name: file.name, cause: messageOf(cause) }));
       }
       send((n) => n - 1);
     }
@@ -108,13 +108,13 @@ export function MediaField({ id, name, value, onChange, several, anyKind, files,
   const [, draw] = useState(0);
   const move = (from: number, to: number) => {
     onChange(moved(value, from, to));
-    say(`${files.get(value[from])?.name ?? t('collections.MediaField.file')} is now ${to + 1} of ${value.length}.`);
+    say(t('collections.MediaField.is_now_of', { name: files.get(value[from])?.name ?? t('collections.MediaField.file'), value: to + 1, count: value.length }));
   };
   const { list, handle, row, dragging } = useSortable(value.length, move, true);
   const sorts = several && !disabled && value.length > 1;
   const receives = !disabled && can('edit');
-  const [one, a] = anyKind ? ['file', t('collections.MediaField.a_file')] : ['image', t('collections.MediaField.an_image')];
-  const action = several ? (value.length ? t('collections.MediaField.add_or_remove_images') : t('collections.MediaField.choose_images')) : value.length ? `Change ${one}` : `Choose ${a}`;
+  const [one, a] = anyKind ? [t('collections.MediaField.file'), t('collections.MediaField.a_file')] : [t('collections.MediaField.image'), t('collections.MediaField.an_image')];
+  const action = several ? (value.length ? t('collections.MediaField.add_or_remove_images') : t('collections.MediaField.choose_images')) : value.length ? t('collections.MediaField.change', { one }) : t('collections.MediaField.choose', { a });
   return (
     <div
       class={`media-field${over ? ' is-over' : ''}${several ? ' is-gallery' : ''}`}

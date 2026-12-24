@@ -13,12 +13,12 @@ import { t } from '../words';
 
 /** Dashboard section that edits each part of the page that is not in its own tree. */
 const SECTIONS: Record<string, string> = {
-  header: t('canvas.Canvas.components'),
-  nav: t('canvas.Canvas.navigation'),
-  'site-header': t('canvas.Canvas.navigation'),
-  'site-footer': t('canvas.Canvas.navigation'),
-  footer: t('canvas.Canvas.components'),
-  extension: t('canvas.Canvas.plugins'),
+  header: 'Components',
+  nav: 'Navigation',
+  'site-header': 'Navigation',
+  'site-footer': 'Navigation',
+  footer: 'Components',
+  extension: 'Plugins',
 };
 /** Longest the first paint waits for the theme, header and footer, so the page does not jump. */
 const HOLD_MS = 800;

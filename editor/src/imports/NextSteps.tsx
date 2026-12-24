@@ -16,7 +16,7 @@ function Row({ title, children, action }: { title: string; children: ComponentCh
 }
 
 type Hidden = NonNullable<Job['next']>['hidden'][number];
-const named = ({ path }: Hidden) => (path ? `the page /${path}/` : t('imports.NextSteps.the_start_page'));
+const named = ({ path }: Hidden) => (path ? t('imports.NextSteps.the_page', { path }) : t('imports.NextSteps.the_start_page'));
 
 /** The page leads on to other drafts, so they can go out in the same step. */
 function Together({ page, drafts, publish, close }: { page: Hidden; drafts: NamedDraft[]; publish: (also: string[]) => void; close: () => void }) {
@@ -90,7 +90,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     </Row>);
   }
   if (next.drafts) {
-    const what = `${count(next.drafts, t('imports.NextSteps.entry_or_page_was'), t('imports.NextSteps.entries_and_pages_were'))} public or planned at the old site`;
+    const what = t('imports.NextSteps.public_or_planned_at_the', { drafts: count(next.drafts, t('imports.NextSteps.entry_or_page_was'), t('imports.NextSteps.entries_and_pages_were')) });
     const may = job.can.publish && can('publish');
     steps.push(<Row key="drafts" title={t('imports.NextSteps.put_the_drafts_online')}
       action={may && <Button disabled={busy} onClick={() => void act(publishRest)}>{t('imports.NextSteps.publish_2')} {next.drafts === 1 ? t('imports.NextSteps.it') : t('imports.NextSteps.all', { drafts: next.drafts.toLocaleString() })}</Button>}>
@@ -105,7 +105,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
   if (menu) {
     const names = menu.links.filter((link) => !link.depth).map((link) => link.label);
     steps.push(<Row key="menu" title={t('imports.NextSteps.look_at_the_menu')} action={<a href="?tab=Navigation" onClick={follow}>{t('imports.NextSteps.open_navigation')}</a>}>
-      {t('imports.NextSteps.it_leads_to', { value: listOf(names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} more`] : names) })}
+      {t('imports.NextSteps.it_leads_to', { value: listOf(names.length > 6 ? [...names.slice(0, 5), t('imports.NextSteps.more', { value: names.length - 5 })] : names) })}
       {menu.left_out.length > 0 && t('imports.NextSteps.nowhere_here_so_not_in', { left_out: listOf(menu.left_out.slice(0, 5)), value: menu.left_out.length === 1 ? t('imports.NextSteps.leads') : t('imports.NextSteps.lead'), value2: menu.left_out.length === 1 ? t('imports.NextSteps.it_is') : t('imports.NextSteps.they_are') })}
     </Row>);
   } else if (!next.has_menu) {

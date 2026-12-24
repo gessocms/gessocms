@@ -77,7 +77,7 @@ function Marketplace(props: Props) {
       {Object.entries(KINDS).map(([kind, label]) =>
         <button key={kind} aria-pressed={filter === kind} onClick={() => choose(kind)}>{label}</button>)}
     </div>
-    {filter === 'plugins' ? <Workspace {...props} tab={t('pages.Workspace.plugins')} inside /> : <div class="catalog">
+    {filter === 'plugins' ? <Workspace {...props} tab="Plugins" inside /> : <div class="catalog">
       {catalog.filter(item => !filter || Boolean(item.layout) === (filter === 'layouts')).map(item =>
         <article key={item.id}>
           <div aria-hidden="true" class={'cover cover-' + item.id}>{item.layout ? item.id === 'article' ? t('pages.Workspace.aa') : '↗' : <i />}</div>
@@ -103,12 +103,12 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const { Analytics } = import.meta.env.DEV ? await import('./Analytics') : await import(/* @vite-ignore */ url);
     return () => <Analytics siteId={siteId} writer={writer} />;
   }
-  if ([t('pages.Workspace.plugins'),t('pages.Workspace.integrations')].includes(tab)) {
+  if (['Plugins','Integrations'].includes(tab)) {
     const url = './extensions.js';
     const { Extensions } = import.meta.env.DEV ? await import('./Extensions') : await import(/* @vite-ignore */ url);
     return () => <Extensions tab={tab} siteId={siteId} writer={writer} titled={!props.inside} />;
   }
-  if ([t('pages.Workspace.themes'), t('pages.Workspace.components'), t('pages.Workspace.navigation')].includes(tab)) {
+  if (['Themes', 'Components', 'Navigation'].includes(tab)) {
     const url = './appearance.js';
     const { Appearance } = import.meta.env.DEV ? await import('./Appearance') : await import(/* @vite-ignore */ url);
     return () => <Appearance tab={tab} siteId={siteId} writer={writer} />;
@@ -160,12 +160,12 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   }
   const url = './account.js?v=2';
   const { Account } = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
-  return () => <Account close={() => select(t('pages.Workspace.pages'))} />;
+  return () => <Account close={() => select('Pages')} />;
 }
 
 
 /** Screens that show a panel of the editor, which has no title of its own. */
-const TITLED = [t('pages.Workspace.ai_settings'), t('pages.Workspace.account')];
+const TITLED = ['AI settings', 'Account'];
 
 function SettingsShell({ tab, select, owner, children }: {
   tab: string; select: (tab: string) => void; owner: boolean; children: ComponentChildren;

@@ -14,11 +14,11 @@ const message = (error: unknown) => (error instanceof Error ? error.message : t(
 
 /** [filter, one, several] */
 const WORDS: Record<MediaKind | 'any', [string, string, string]> = {
-  any: [t('media.MediaPicker.all'), t('media.MediaPicker.a_file'), 'files'],
-  image: [t('media.MediaPicker.images'), t('media.MediaPicker.an_image'), 'images'],
-  video: [t('media.MediaPicker.videos'), t('media.MediaPicker.a_video'), 'videos'],
-  audio: [t('media.MediaPicker.audio'), t('media.MediaPicker.a_recording'), 'recordings'],
-  document: [t('media.MediaPicker.documents'), t('media.MediaPicker.a_document'), 'documents'],
+  any: [t('media.MediaPicker.all'), t('media.MediaPicker.a_file'), t('media.MediaPicker.files_2')],
+  image: [t('media.MediaPicker.images'), t('media.MediaPicker.an_image'), t('media.MediaPicker.images_2')],
+  video: [t('media.MediaPicker.videos'), t('media.MediaPicker.a_video'), t('media.MediaPicker.videos_2')],
+  audio: [t('media.MediaPicker.audio'), t('media.MediaPicker.a_recording'), t('media.MediaPicker.recordings_2')],
+  document: [t('media.MediaPicker.documents'), t('media.MediaPicker.a_document'), t('media.MediaPicker.documents_2')],
 };
 
 const factsOf = (item: MediaItem) =>
@@ -81,7 +81,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     uploaded.current = [item, ...uploaded.current.filter((other) => other.id !== item.id)];
     if (!shown || shown === item.kind) setItems((old) => [item, ...old.filter((other) => other.id !== item.id)]);
     sent.current += 1;
-    setNotice(`Uploaded ${sent.current === 1 ? item.name : `${sent.current} files`}.`);
+    setNotice(t('media.MediaPicker.uploaded_2', { value: sent.current === 1 ? item.name : `${sent.current} files` }));
   });
   useUnsaved(files.length > 0);
   useUnsaved(uploads.busy, t('media.MediaPicker.leave_now_uploads_that_are'));
@@ -189,12 +189,12 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     setNotice('');
     if (!chosen.length) return;
     const wrong = only && chosen.find((other) => kindOfFile(other) !== only);
-    if (wrong) return setError(`${wrong.name} is not ${WORDS[only][1]}.`);
+    if (wrong) return setError(t('media.MediaPicker.is_not', { name: wrong.name, WORDS: WORDS[only][1] }));
     setFiles(chosen);
   };
   const upload = (e: Event) => {
     e.preventDefault();
-    if (!files.length) return setError(`Choose ${one} first.`);
+    if (!files.length) return setError(t('media.MediaPicker.choose_first', { one }));
     // A new file shows up in the list, whatever that is limited to now.
     const kinds = new Set(files.map(kindOfFile));
     const open = !only && kind && (kinds.size > 1 || !kinds.has(kind)) ? 'any' as const : undefined;
@@ -234,7 +234,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       setItems((old) => old.filter((x) => x.id !== item.id));
       uploaded.current = uploaded.current.filter((x) => x.id !== item.id);
       if (selected?.id === item.id) select(undefined);
-      setNotice(`Deleted ${item.name}.`);
+      setNotice(t('media.MediaPicker.deleted', { name: item.name }));
     } catch (err) {
       if (err instanceof MediaInUseError && !force) {
         setWarning(err.message);
@@ -275,7 +275,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       cancelReplacement();
       refresh((value) => value + 1);
       setNotice(result.draftsUpdated
-        ? `Updated ${result.referencesUpdated} ${result.referencesUpdated === 1 ? 'reference' : 'references'} across ${result.draftsUpdated} ${result.draftsUpdated === 1 ? 'draft' : 'drafts'}.`
+        ? t('media.MediaPicker.updated_across', { referencesUpdated: result.referencesUpdated, value: result.referencesUpdated === 1 ? t('media.MediaPicker.reference') : t('media.MediaPicker.references'), draftsUpdated: result.draftsUpdated, value2: result.draftsUpdated === 1 ? t('media.MediaPicker.draft') : t('media.MediaPicker.drafts') })
         : t('media.MediaPicker.no_saved_drafts_still_use'));
     } catch (err) {
       setReplaceError(message(err));
@@ -284,7 +284,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     }
   };
 
-  const title = chosen ? t('media.MediaPicker.choose_images') : pick ? `Choose ${WORDS[only ?? 'any'][1]}` : t('media.MediaPicker.media_library');
+  const title = chosen ? t('media.MediaPicker.choose_images') : pick ? t('media.MediaPicker.choose', { WORDS: WORDS[only ?? 'any'][1] }) : t('media.MediaPicker.media_library');
   const filtered = !!(needle || type || unused);
   const list = items.filter((item) => item.id !== source?.id);
   return (
@@ -494,7 +494,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
               setItems((old) => old.map((other) => (other.id === item.id ? item : other)));
               uploaded.current = uploaded.current.map((other) => (other.id === item.id ? item : other));
               select(item);
-              setNotice(`Saved ${item.name}.`);
+              setNotice(t('media.MediaPicker.saved', { name: item.name }));
             } : undefined}
             revision={revision}
             replace={canUpload ? () => startReplacement(selected) : undefined}

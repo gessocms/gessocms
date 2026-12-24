@@ -128,7 +128,7 @@ function label({ status, offline, note, noun }: SaveView): string {
     case 'stopped':
       return t('api.SaveStatus.needs_attention');
     case 'loading':
-      return offline ? t('api.SaveStatus.offline') : `Loading the saved ${noun}…`;
+      return offline ? t('api.SaveStatus.offline') : t('api.SaveStatus.loading_the_saved', { noun });
     default:
       return offline ? t('api.SaveStatus.offline') : note || t('api.SaveStatus.saved');
   }

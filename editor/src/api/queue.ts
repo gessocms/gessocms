@@ -190,13 +190,13 @@ async function readOutcome<D>(
     problem: { reason, message, field, clash },
   });
   if (status === 401) return stop('signin', t('api.queue.youre_signed_out_sign_in'));
-  if (status === 403) return stop('denied', `You don’t have permission to edit this ${noun}.`);
-  if (status === 404 || status === 410) return stop('gone', `This ${noun} was deleted.`);
+  if (status === 403) return stop('denied', t('api.queue.you_dont_have_permission_to', { noun }));
+  if (status === 404 || status === 410) return stop('gone', t('api.queue.this_was_deleted', { noun }));
   if (isRecord(body) && body.error === 'other_account') return stop('signin', OTHER_ACCOUNT);
   const clash = status === 409 && isRecord(body) ? readClash(body, theirs) : null;
-  if (clash) return stop('conflict', said || `Someone else changed this ${noun}.`, clash);
+  if (clash) return stop('conflict', said || t('api.queue.someone_else_changed_this', { noun }), clash);
   // Named, the message stands next to its input and needs no introduction.
-  return stop('rejected', !said ? t('api.queue.the_server_refused_this_edit') : field ? said : `The server refused this edit: ${said}`);
+  return stop('rejected', !said ? t('api.queue.the_server_refused_this_edit') : field ? said : t('api.queue.the_server_refused_this_edit_2', { said }));
 }
 
 export class Queue<O, D, T extends Target = Target> {

@@ -76,15 +76,15 @@ export function ListFields({ node, page, collections, canEdit }: { node: Node; p
       {collection && <Filters collection={collection} settings={settings} canEdit={canEdit} change={change} page={page} all={all} />}
       {node.binding && (
         <>
-          <Whole label={t('panels.design.ListFields.show')} name="Number of items" empty={t('panels.design.ListFields.all_items')} value={settings.limit} min={1} max={MAX_ITEMS} disabled={!canEdit} set={(limit) => change({ limit })} />
-          <Whole label={t('panels.design.ListFields.skip_first')} name="Items to skip" empty={t('panels.design.ListFields.none')} value={settings.offset} min={0} max={100_000} disabled={!canEdit} set={(offset) => change({ offset: offset || undefined })} />
+          <Whole label={t('panels.design.ListFields.show')} name={t('panels.design.ListFields.number_of_items')} empty={t('panels.design.ListFields.all_items')} value={settings.limit} min={1} max={MAX_ITEMS} disabled={!canEdit} set={(limit) => change({ limit })} />
+          <Whole label={t('panels.design.ListFields.skip_first')} name={t('panels.design.ListFields.items_to_skip')} empty={t('panels.design.ListFields.none')} value={settings.offset} min={0} max={100_000} disabled={!canEdit} set={(offset) => change({ offset: offset || undefined })} />
           <label class="list-check">
             <input type="checkbox" checked={!!settings.per_page} disabled={!canEdit || (!!paged && paged.id !== node.id) || (nested && !settings.per_page)}
               onChange={(e) => change({ per_page: e.currentTarget.checked ? 12 : undefined })} />
             {t('panels.design.ListFields.split_over_several_pages')}
           </label>
           {paged && paged.id !== node.id && <p class="d-note">{t('panels.design.ListFields.another_list_on_this_page')}</p>}
-          {settings.per_page && <Whole label={t('panels.design.ListFields.per_page')} name="Items per page" empty="12" value={settings.per_page} min={1} max={MAX_PER_PAGE} disabled={!canEdit} set={(n) => n && change({ per_page: n })} />}
+          {settings.per_page && <Whole label={t('panels.design.ListFields.per_page')} name={t('panels.design.ListFields.items_per_page')} empty="12" value={settings.per_page} min={1} max={MAX_PER_PAGE} disabled={!canEdit} set={(n) => n && change({ per_page: n })} />}
           <label class="d-row">
             <span>{t('panels.design.ListFields.if_empty')}</span>
             <input class="g-input" data-doc-input aria-label={t('panels.design.ListFields.text_when_nothing_fits')} placeholder={t('panels.design.ListFields.show_nothing')} maxLength={250} value={settings.empty ?? ''}

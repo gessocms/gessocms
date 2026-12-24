@@ -64,7 +64,7 @@ export function SiteHeader({ draft, current, change, errors, goal }: {
               onInput={(e) => setButton({ label: e.currentTarget.value })}
               {...errors.at('header.label')}
             />
-            <Goal name="Header button destination" value={button.href} input={goal.props}
+            <Goal name={t('pages.SiteHeader.header_button_destination')} value={button.href} input={goal.props}
               change={(href, label) => setButton({ href: href.trim(), label: button.label || label.slice(0, 60) })}
             />
             {errors.note('header.label')}

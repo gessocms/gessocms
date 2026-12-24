@@ -167,7 +167,7 @@ export class OpenItem {
     this.doc = doc;
     this.content = next;
     if (others || queue.base !== doc.revision) queue.synced(doc.revision);
-    if (changed) this.say(this.editor && !this.editor.you ? `${this.editor.name}’s changes loaded` : t('collections.desk.latest_changes_loaded'));
+    if (changed) this.say(this.editor && !this.editor.you ? t('collections.desk.s_changes_loaded', { name: this.editor.name }) : t('collections.desk.latest_changes_loaded'));
     else this.tell();
   }
 

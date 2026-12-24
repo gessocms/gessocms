@@ -37,7 +37,7 @@ export function Kits({ choose, chosen }: { choose: (id: string) => void; chosen?
   );
 }
 
-const names = (list: string[]) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+const names = (list: string[]) => (list.length > 1 ? t('collections.NewCollection.and', { list: list.slice(0, -1).join(', '), at: list.at(-1) }) : list[0]);
 
 export function NewCollection({ siteId, kit: first, known, close }: {
   siteId: string;
@@ -80,7 +80,7 @@ export function NewCollection({ siteId, kit: first, known, close }: {
       });
       collectionsChanged();
       done();
-      announce(kit ? `${made.name} is ready. Write the first one.` : `${made.name} is ready. Add the fields it needs.`);
+      announce(kit ? t('collections.NewCollection.is_ready_write_the_first', { name: made.name }) : t('collections.NewCollection.is_ready_add_the_fields', { name: made.name }));
       go(collectionUrl(made.id, kit ? undefined : 'fields'));
     } catch (cause) {
       errors.fail(cause);

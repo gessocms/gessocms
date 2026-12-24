@@ -2,21 +2,5 @@
   "device.desktop": "Desktop",
   "device.mobile": "Mobile",
   "device.tablet": "Tablet",
-  "edits.no_page_loaded": "no page loaded",
-  "history.too_many_ops": "too many ops",
-  "patch.cannot_move_a_node_into": "cannot move a node into itself",
-  "patch.cannot_move_the_root": "cannot move the root",
-  "patch.cannot_remove_the_root": "cannot remove the root",
-  "patch.invalid_binding": "invalid binding",
-  "patch.invalid_content": "invalid content",
-  "patch.invalid_kind": "invalid kind",
-  "patch.invalid_node": "invalid node",
-  "patch.invalid_node_id": "invalid node id",
-  "patch.invalid_prop_name": "invalid prop name",
-  "patch.string_too_long": "string too long",
-  "patch.too_many_children": "too many children",
-  "patch.too_many_ops": "too many ops",
-  "patch.tree_too_deep": "tree too deep",
-  "patch.tree_too_large": "tree too large",
-  "patch.value_too_large": "value too large"
+  "edits.no_page_loaded": "no page loaded"
 }

@@ -88,8 +88,8 @@ export function appearanceProblem(draft: Data): Problem | null {
 export function fontStatus(font: Webfont | null | undefined): string {
   if (!font) return '';
   if (font.css)
-    return `Served from your own site: ${font.files} ${font.files === 1 ? 'file' : 'files'}, ${Math.ceil(font.bytes / 1024)} KB. Visitors never contact the font service.`;
-  return `Loaded from the font service. ${font.reason ?? ''}`.trim();
+    return t('pages.Appearance.served_from_your_own_site', { files: font.files, value: font.files === 1 ? t('pages.Appearance.file') : t('pages.Appearance.files'), ceil: Math.ceil(font.bytes / 1024) });
+  return t('pages.Appearance.loaded_from_the_font_service', { reason: font.reason ?? '' }).trim();
 }
 export function Appearance({ tab, siteId, writer }: { tab: string; siteId: string; writer: boolean }) {
   const [ready, setReady] = useState(false),
@@ -227,7 +227,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                 }}
                 {...errors.at(`links.${i}.label`)}
               />
-              <Goal name="Link destination" value={l.href} input={goal.props}
+              <Goal name={t('pages.Appearance.link_destination')} value={l.href} input={goal.props}
                 change={(href, label) => {
                   const a = [...draft.links];
                   a[i] = { ...l, href, label: l.label || label.slice(0, 60) };

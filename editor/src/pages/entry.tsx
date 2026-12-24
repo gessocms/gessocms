@@ -110,7 +110,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   };
   const build = useBuildMode();
   const [focus, setFocus] = useState(false);
-  const [section, setSection] = useState(t('pages.entry.canvas'));
+  const [section, setSection] = useState('Canvas');
   const [tools, setTools] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const toMenu = () => menu.current?.querySelector('button')?.focus();
@@ -235,11 +235,11 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           {[false, true].map(on => (
             <button key={String(on)} aria-pressed={build === on}
               title={on ? t('pages.entry.design_layouts_manage_collections_and') : t('pages.entry.edit_text_links_and_images')}
-              onClick={() => { setSection(t('pages.entry.canvas')); setFocus(false); switchMode(on); }}>{on ? t('pages.entry.build') : t('pages.entry.edit')}</button>
+              onClick={() => { setSection('Canvas'); setFocus(false); switchMode(on); }}>{on ? t('pages.entry.build') : t('pages.entry.edit')}</button>
           ))}
         </div>
         <nav class="editor-switch" aria-label={t('pages.entry.editor_panels')}>
-          {(build ? [t('pages.entry.layers'), t('pages.entry.canvas'), t('pages.entry.inspector')] : [t('pages.entry.canvas'), t('pages.entry.page_content')]).map(name => (
+          {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(name => (
             <button type="button" key={name} data-panel={name} aria-pressed={section === name}
               onClick={() => { setSection(name); setTools(false); }}>{PANELS[name]}</button>
           ))}
@@ -260,7 +260,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       </button>}
       {comments && page?.id === comments.id && <comments.View key={page.id} pageId={page.id}
         initialThread={comments.thread} onClose={() => { setComments(undefined); if (commentsButton.current?.offsetParent) commentsButton.current.focus(); else toMenu(); }}
-        onReveal={() => setSection(t('pages.entry.canvas'))} />}
+        onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
         <panel.View page={page} review={panel.review} saved={() => { mark(page.id); void h.pullPage?.(); }}
           close={() => show(undefined)} publish={(headers, also) => { show(undefined); publish('publish', headers, also); }} />

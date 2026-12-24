@@ -16,9 +16,18 @@ export const sources = () => readdirSync(SRC, { recursive: true }).filter((file)
 /** Attributes and properties that hold words. The others hold names, addresses and settings. */
 const SAID = /^(label|title|placeholder|alt|help|hint|error|message|about|detail|details|text|caption|empty|description|desc|summary|heading|intro|note|action|confirm|busy|done|question|reason|what|why|said|name|aria-(label|description|valuetext|roledescription|placeholder))$/;
 /** Of those, the ones that hold other things as well. A single word there is no text, unless it is written like one. */
-const NEVER = /^(class|className|id|key|role|type|kind|href|src|rel|target|name|method|d|viewBox|style|for|htmlFor|value|pattern|accept|inputMode|autocomplete|autoComplete|data-.*|path|icon|slug|url|sandbox|srcset|as|part|slot|fill|stroke|transform|step|enterkeyhint|enterKeyHint|spellcheck|autocapitalize|event|keys|group|excludes|content|marks|chain|combo|run)$/;
+const NEVER = /^(class|className|id|key|role|type|kind|href|src|rel|target|name|method|d|viewBox|style|for|htmlFor|value|pattern|accept|inputMode|autocomplete|autoComplete|data-(?!label$|kind$|note$).*|path|icon|slug|url|sandbox|srcset|as|part|slot|fill|stroke|transform|step|enterkeyhint|enterKeyHint|spellcheck|autocapitalize|event|tab|keys|group|excludes|content|marks|chain|combo|run|font)$/;
 /** Calls whose words nobody reads: they look something up, or compare. */
 const LOOKUP = /^(querySelector|querySelectorAll|closest|matches|getItem|setItem|removeItem|addEventListener|removeEventListener|createElement|setAttribute|getAttribute|removeAttribute|hasAttribute|toggleAttribute|setProperty|getPropertyValue|removeProperty|includes|startsWith|endsWith|indexOf|split|has|get|getElementById|import|execCommand|supports|matchMedia|getContext|RegExp|warn|debug|info|dispatchEvent|Event|CustomEvent|request|call|fetch|post|cssText|replaceSync|insertRule|Intl|formatToParts|createHTMLDocument|parseFromString|createContextualFragment|append|getData|setData|css|h)$/;
+
+/**
+ * Names of screens and panels, which the code hands on and compares. What people
+ * read for them is in pages/settingsTabs.ts and pages/entry.tsx.
+ */
+const NAMES = new Set([
+  'Overview', 'Inbox', 'Analytics', 'Pages', 'Collections', 'Calendar', 'Forms', 'Import', 'Themes', 'Components', 'Navigation', 'Marketplace', 'Plugins', 'Integrations',
+  'Media', 'AI settings', 'Team', 'Activity', 'Account', 'Site settings', 'Mail', 'Webhooks', 'Audit log', 'Backups', 'Layers', 'Canvas', 'Inspector', 'Page content',
+]);
 
 /** What stands between the tags as it is, or one or another of it. */
 const THROUGH = new Set(['ConditionalExpression', 'LogicalExpression', 'TemplateLiteral', 'BinaryExpression', 'ParenthesizedExpression']);
@@ -30,7 +39,7 @@ const isWord = (text) => /\p{L}{2}/u.test(text) && !CODE.test(text.trim());
 function reads(text) {
   const bare = text.trim();
   if (!isWord(bare)) return false;
-  if (/^[\d.]+(px|fr|em|rem|%)?\s|^(Mod|Ctrl|Shift|Alt)-|\b\d*fr\b/.test(bare)) return false; // Measures and keys.
+  if (/^[\d.]+(px|fr|em|rem|%)(\s|$)|^(Mod|Ctrl|Shift|Alt)-|\b\d*fr\b|, (serif|sans-serif|monospace)$/.test(bare)) return false; // Measures, fonts and keys.
   if (/^(https?:|\/|\.\/|#|data:|\.[a-z]|--|@|\[|<)/.test(bare) || /[{};=]|=>|::|^var\(|^calc\(|px\b.*[;)]|\b(rgba?|minmax|repeat|translate)\(/.test(bare)) return false;
   if (/^[A-Z][a-z]+(?:[A-Z][a-z]*)+$/.test(bare)) return false; // ArrowDown
   if (/^[A-Z][\p{Ll}’']+\S*$/u.test(bare)) return true;
@@ -81,7 +90,7 @@ export function jsxText(source) {
 export function texts(file, code) {
   const found = [];
   const add = (node, how, parts, context) => found.push({ start: node.start, end: node.end, how, parts, context });
-  const said = (path) => {
+  const said = (path, text) => {
     // The nearest thing with a name says what a text is for.
     for (let at = path.length - 1; at >= 0; at--) {
       const { node, key } = path[at];
@@ -96,10 +105,11 @@ export function texts(file, code) {
           break;
         }
         case 'Property':
-          if (key === 'value') return { place: 'prop', name: String(node.key.name ?? node.key.value ?? '') };
+          if (key === 'value') return { place: 'prop', name: String(node.key.name ?? node.key.value ?? ''), constant: nameOf(path.slice(0, at).findLast((step) => step.node.type === 'VariableDeclarator')?.node.id), listed: path.slice(at + 1).some((step) => step.node.type === 'ArrayExpression') };
           return { place: 'key', name: '' };
         case 'CallExpression':
         case 'NewExpression':
+          if (key === 'arguments' && nameOf(node.callee) === 'setAttribute' && node.arguments[0].type === 'Literal' && text !== node.arguments[0]) return { place: 'attr', name: node.arguments[0].value };
           if (key === 'arguments') return { place: 'call', name: nameOf(node.callee) };
           break;
         case 'BinaryExpression':
@@ -114,7 +124,7 @@ export function texts(file, code) {
         case 'VariableDeclarator':
           return { place: 'var', name: nameOf(node.id) };
         case 'AssignmentExpression':
-          return { place: 'var', name: nameOf(node.left) };
+          return { place: 'var', name: nameOf(node.left), within: path.slice(at + 1).some((step) => step.node.type === 'TemplateLiteral') };
         case 'AssignmentPattern':
           return { place: 'attr', name: nameOf(node.left) };
         case 'ReturnStatement':
@@ -131,11 +141,23 @@ export function texts(file, code) {
   const isText = (text, context) => {
     const { place, name } = context;
     if (!isWord(text) || place === 'compare' || place === 'key') return false;
+    if (NAMES.has(text) && !context.within && (/^(call|return|var|top)$/.test(place) || (place === 'child' && !context.direct) || context.constant === 'SECTIONS' || context.listed)) return false;
+    if (name === 'Error' && /^\p{Ll}/u.test(text)) return false; // For whoever reads the code.
     if (place === 'child') return context.direct || reads(text);
-    if (place !== 'call' && NEVER.test(name) && !(name === 'name' && place === 'prop')) return false;
+    if (/^(name|value|step)$/.test(name) && place !== 'call' && /^\p{Lu}\S* \S|^(\S+ ){2}/u.test(text)) return reads(text);
+    if (place !== 'call' && NEVER.test(name) && !(name === 'name' && (place === 'prop' || /^[A-Z]/.test(context.element ?? '')))) return false;
     if (place === 'call' && LOOKUP.test(name)) return false;
     if (place === 'attr' && /^aria-(label|description|valuetext)$|^(title|placeholder|alt|label|help)$/.test(name)) return true;
     return reads(text);
+  };
+  /** `${n} ${n === 1 ? 'page' : 'pages'} left`, `count(n, 'page')`: a word in another text, or one that follows a number. */
+  const partOfSentence = (path) => {
+    let at = path.length - 1;
+    const up = path[at];
+    if (up?.node.type === 'CallExpression') return up.key === 'arguments' && nameOf(up.node.callee) === 'count';
+    let counted = false;
+    for (; at >= 0 && path[at].node.type === 'ConditionalExpression' && path[at].key !== 'test'; at--) counted ||= /^[=!]==\s*1$/.test(code.slice(path[at].node.test.left?.end, path[at].node.test.end).trim());
+    return counted || (path[at]?.node.type === 'TemplateLiteral' && path[at].node.quasis.some((quasi) => reads(`5${quasi.value.cooked}5`)));
   };
   const walk = (node, path) => {
     if (Array.isArray(node)) return node.forEach((one) => one && walk(one, path));
@@ -147,17 +169,17 @@ export function texts(file, code) {
     if (node.type === 'CallExpression' && node.callee.name === 't') return node.arguments[1] && walk(node.arguments[1], []);
     if (node.type === 'Literal') {
       if (typeof node.value === 'string') {
-        const context = said(path);
+        const context = said(path, node);
         const up = path.at(-1)?.node;
-        if (isText(node.value, context)) add(node, up?.type === 'JSXAttribute' ? 'attr' : 'js', [node.value], context);
+        if (isText(node.value, context) || (isWord(node.value) && !NEVER.test(context.name) && partOfSentence(path))) add(node, up?.type === 'JSXAttribute' ? 'attr' : 'js', [node.value], context);
       }
       return;
     }
     if (node.type === 'TemplateLiteral') {
       const parts = node.quasis.flatMap((quasi, at) => [quasi.value.cooked, node.expressions[at]]).filter((part) => part && part !== '');
-      const context = said(path);
-      const words = parts.map((part) => (typeof part === 'string' ? part : '{x}')).join('');
-      if (parts.some((part) => typeof part === 'string' && isWord(part)) && isText(words, context) && /[\p{L}]{2}[\s,.:;!?…]|[\s“]\p{L}{2}|^\p{Lu}/u.test(words)) add(node, 'js', parts, context);
+      const context = said(path, node);
+      const words = parts.map((part) => (typeof part === 'string' ? part : '5')).join('');
+      if (parts.some((part) => typeof part === 'string' && isWord(part)) && (isText(words, context) || (/^5 \p{Ll}{2,}( 5)?$/u.test(words) && !NEVER.test(context.name) && !/^(compare|key)$/.test(context.place))) && /[\p{L}]{2}[\s,.:;!?…]|[\s“]\p{L}{2}|^\p{Lu}/u.test(words)) add(node, 'js', parts, context);
       return walk(node.expressions, [...path, { node, key: 'expressions' }]);
     }
     if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
@@ -199,7 +221,6 @@ export function texts(file, code) {
 
 export const read = (file) => readFileSync(join(SRC, file), 'utf8');
 
-/** Names of screens and the like that the code compares or stores. What is shown for them has a text of its own. */
 if (process.argv[1] === import.meta.filename) {
   let n = 0;
   for (const file of sources()) {

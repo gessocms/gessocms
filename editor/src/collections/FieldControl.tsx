@@ -323,7 +323,7 @@ function Moment({ change, value, name, ...props }: Plain<string> & { name: strin
 
 function ManyChoices({ id, disabled, choices, value, change }: Plain<Value | undefined> & { choices: { value: string; label?: string }[] }) {
   const chosen = Array.isArray(value) ? value.map(String) : [];
-  const gone = chosen.filter((each) => !choices.some((c) => c.value === each)).map((each) => ({ value: each, label: `${each} (no longer a choice)` }));
+  const gone = chosen.filter((each) => !choices.some((c) => c.value === each)).map((each) => ({ value: each, label: t('collections.FieldControl.no_longer_a_choice_2', { each }) }));
   return (
     <div class="many-choices">
       {[...choices, ...gone].map((choice, i) => (
@@ -387,7 +387,7 @@ function Rows({ field, path, value, onChange, form, id }: Props & { id: string }
     set(rows.filter((_, i) => i !== at));
     if (rowText(field, row, form.names)) {
       announce({
-        text: `Row ${at + 1} was removed from ${field.name}.`,
+        text: t('collections.FieldControl.row_was_removed_from', { value: at + 1, name: field.name }),
         action: { label: t('collections.FieldControl.undo'), run: () => latest.current.insert(Math.min(at, latest.current.rows.length), row) },
       });
     }

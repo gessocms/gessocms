@@ -52,7 +52,7 @@ const QUESTIONS: Record<Exclude<BulkAction, 'set'>, (n: number) => string> = {
   unpublish: () => t('collections.Bulk.they_leave_the_site_at'),
   trash: () => t('collections.Bulk.they_leave_the_site_at_2'),
   restore: () => t('collections.Bulk.they_come_back_as_drafts'),
-  delete: (n) => `${n === 1 ? t('collections.Bulk.it_is') : t('collections.Bulk.they_are')} deleted for good, with versions and comments. It cannot be undone.`,
+  delete: (n) => t('collections.Bulk.deleted_for_good_with_versions', { value: n === 1 ? t('collections.Bulk.it_is') : t('collections.Bulk.they_are') }),
 };
 
 type How = 'add' | 'remove' | 'set';

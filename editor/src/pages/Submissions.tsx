@@ -78,7 +78,7 @@ export function Submissions({ form, path }: { form: SiteForm; path: string }) {
     {notice && <p role="status">{notice}</p>}
     {!rows && busy && <p role="status">{t('pages.Submissions.loading_submissions')}</p>}
     {rows?.length === 0 && next === null && <p>{t('pages.Submissions.no_submissions_yet')}</p>}
-    {rows && rows.length > 0 && <Table caption={`${form.title} submissions`}>
+    {rows && rows.length > 0 && <Table caption={t('pages.Submissions.submissions', { title: form.title })}>
       <thead><tr>
         <th scope="col"><input type="checkbox" aria-label={t('pages.Submissions.select_all_shown')} checked={rows.every(row => chosen.has(row.id))}
           onChange={event => choose(new Set(event.currentTarget.checked ? rows.map(row => row.id) : []))} /></th>

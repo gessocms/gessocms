@@ -99,7 +99,7 @@ export function Differences({ notes, lost, links, comments, menus }: {
     {comments.total > 0 && <Fold title={count(comments.total, t('imports.parts.comment_stays'), t('imports.parts.comments_stay')) + t('imports.parts.behind')}>
       <p>{t('imports.parts.gesso_has_no_comments_by')}</p>
     </Fold>}
-    {menus.length > 0 && <Fold title={count(menus.length, 'menu') + t('imports.parts.of_the_old_site')}>
+    {menus.length > 0 && <Fold title={count(menus.length, t('imports.parts.menu')) + t('imports.parts.of_the_old_site')}>
       <p>{t('imports.parts.these_are_links_with_the', { value: menus.length === 1 ? t('imports.parts.its') : t('imports.parts.their') })}</p>
       {menus.map((menu) => <div key={menu.name}>
         <h3>{menu.name}</h3>

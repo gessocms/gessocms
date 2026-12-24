@@ -70,7 +70,7 @@ export function buildChecks(page: Page, pages: Page[], { headings, missingAlt }:
       label: t('pages.Seo.image_descriptions'),
       passed: missingAlt === 0,
       detail: missingAlt
-        ? `${missingAlt} ${missingAlt === 1 ? t('pages.Seo.image_has') : t('pages.Seo.images_have')} no alt text. Describe meaningful images and leave decorative images empty.`
+        ? t('pages.Seo.no_alt_text_describe_meaningful', { missingAlt, value: missingAlt === 1 ? t('pages.Seo.image_has') : t('pages.Seo.images_have') })
         : t('pages.Seo.no_missing_image_descriptions'),
     },
   ];

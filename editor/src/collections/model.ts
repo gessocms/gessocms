@@ -265,8 +265,8 @@ export const momentText = (at: string | number) => {
 export function sinceText(at: number, now = Date.now()): string {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return t('collections.model.just_now');
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)} hr ago`;
+  if (minutes < 60) return t('collections.model.min_ago', { minutes });
+  if (minutes < 1440) return t('collections.model.hr_ago', { floor: Math.floor(minutes / 60) });
   return shortDay(at, now);
 }
 

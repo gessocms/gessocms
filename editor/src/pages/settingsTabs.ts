@@ -39,11 +39,11 @@ export const tabLabel = (tab: string): string => SITE_TABS[tab] ?? SETTINGS_TABS
 /** The dashboard screen that an address names. `request`, `item` and `panel` are links in notification mail too. */
 export function tabOf(search: string): string {
   const link = new URLSearchParams(search);
-  if (link.has('request')) return t('pages.settingsTabs.inbox');
-  if (link.has('item') || link.has('collection')) return t('pages.settingsTabs.collections');
-  if (link.get('panel') === 'forms') return t('pages.settingsTabs.forms');
+  if (link.has('request')) return 'Inbox';
+  if (link.has('item') || link.has('collection')) return 'Collections';
+  if (link.get('panel') === 'forms') return 'Forms';
   const tab = link.get('tab') ?? '';
-  return Object.hasOwn(SITE_TABS, tab) || Object.hasOwn(SETTINGS_TABS, tab) ? tab : t('pages.settingsTabs.overview');
+  return Object.hasOwn(SITE_TABS, tab) || Object.hasOwn(SETTINGS_TABS, tab) ? tab : 'Overview';
 }
 
 export const tabUrl = (tab: string) => '?tab=' + encodeURIComponent(tab);

@@ -100,17 +100,17 @@ export function inspectPage(
       missing
         ? missingSources(missing)
         : alt
-          ? `Review missing alt text on ${alt} ${alt === 1 ? 'image' : 'images'}. Decorative images may stay blank.`
+          ? t('pages.Review.review_missing_alt_text_on', { alt, value: alt === 1 ? t('pages.Review.image') : t('pages.Review.images_2') })
           : '',
     ],
     [
       t('pages.Review.links_and_buttons'),
       [
         targets === null ? t('pages.Review.could_not_verify_internal_link') : '',
-        links ? `${links} ${links === 1 ? t('pages.Review.destination_is') : t('pages.Review.destinations_are')} missing or set to #.` : '',
-        missingPages.size ? `Fix links to missing pages (${[...missingPages].join(', ')}).` : '',
+        links ? t('pages.Review.missing_or_set_to', { links, value: links === 1 ? t('pages.Review.destination_is') : t('pages.Review.destinations_are') }) : '',
+        missingPages.size ? t('pages.Review.fix_links_to_missing_pages', { value: [...missingPages].join(', ') }) : '',
         draftPages.size
-          ? `Publish these draft destinations or update their links (${[...draftPages].join(', ')}).`
+          ? t('pages.Review.publish_these_draft_destinations_or', { value: [...draftPages].join(', ') })
           : '',
       ]
         .filter(Boolean)
@@ -118,20 +118,18 @@ export function inspectPage(
     ],
     ...only(t('pages.Review.deleted_files'), [
       targets?.missingImages &&
-        `${targets.missingImages} ${targets.missingImages === 1 ? t('pages.Review.file_was') : t('pages.Review.files_were')} deleted from the media library and will not be published. Choose another file or remove it from the page.`,
+        t('pages.Review.deleted_from_the_media_library', { missingImages: targets.missingImages, value: targets.missingImages === 1 ? t('pages.Review.file_was') : t('pages.Review.files_were') }),
     ]),
     ...only(t('pages.Review.embeds'), [
-      embeds && `${embeds} ${embeds === 1 ? t('pages.Review.embed_has') : t('pages.Review.embeds_have')} no link yet and will not be published.`,
+      embeds && t('pages.Review.no_link_yet_and_will', { embeds, value: embeds === 1 ? t('pages.Review.embed_has') : t('pages.Review.embeds_have') }),
       refused &&
-        `${refused} ${refused === 1 ? t('pages.Review.embed_has_a_link') : t('pages.Review.embeds_have_links')} that cannot be shown and will not be published. Use a YouTube, Vimeo, Google Maps or Calendly link.`,
+        t('pages.Review.that_cannot_be_shown_and', { refused, value: refused === 1 ? t('pages.Review.embed_has_a_link') : t('pages.Review.embeds_have_links') }),
     ]),
     ...found.filter(({ code }) => !code.startsWith('link_') && !(code === 'list_drafts' && offered.length))
-      .map(({ code, title, message }) => [title, message, ...(code === 'site_links' ? [t('pages.Review.navigation')] : [])]),
+      .map(({ code, title, message }) => [title, message, ...(code === 'site_links' ? ['Navigation'] : [])]),
     ...(targets?.unsupported ?? []).map(({ host, sources }) => [
       t('pages.Review.old_addresses'),
-      `Not forwarded on ${HOSTS[host] ?? host}: ${sources.slice(0, 5).join(', ')}${
-        sources.length > 5 ? ` and ${sources.length - 5} more` : ''
-      }. Links to them find no page there.`,
+      t('pages.Review.not_forwarded_on_links_to', { HOSTS: HOSTS[host] ?? host, sources: sources.slice(0, 5).join(', '), value: sources.length > 5 ? t('pages.Review.and_more', { value: sources.length - 5 }) : '' }),
     ]),
   ];
 }
@@ -156,13 +154,13 @@ function only(label: string, found: (string | 0 | undefined)[]): string[][] {
 }
 
 function missingSources(count: number) {
-  return `${count} ${count === 1 ? t('pages.Review.image_needs') : t('pages.Review.images_need')} a source.`;
+  return t('pages.Review.a_source', { count, value: count === 1 ? t('pages.Review.image_needs') : t('pages.Review.images_need') });
 }
 
 /** What the button does to the site. */
 export function effect(template: boolean, also: number): string {
   const own = template ? t('pages.Review.publishing_changes_the_page_of') : t('pages.Review.publishing_replaces_what_visitors_see');
-  if (also) return `${own} This also puts ${also} ${also === 1 ? 'draft' : 'drafts'} online.`;
+  if (also) return t('pages.Review.this_also_puts_online', { own, also, value: also === 1 ? t('pages.Review.draft') : t('pages.Review.drafts') });
   return template ? own : own + t('pages.Review.other_pages_stay_as_they');
 }
 

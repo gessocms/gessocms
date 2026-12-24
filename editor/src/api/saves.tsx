@@ -185,7 +185,7 @@ function start(host: GessoHost): Saves {
     queue.synced(raw.revision);
     if (!changed) return;
     const by = live?.revision === raw.revision ? live?.editedBy : null;
-    say(by && !by.you ? `${by.name}’s changes loaded` : t('api.saves.latest_changes_loaded'));
+    say(by && !by.you ? t('api.saves.s_changes_loaded', { name: by.name }) : t('api.saves.latest_changes_loaded'));
   };
 
   let pulling = false;

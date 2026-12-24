@@ -175,7 +175,7 @@ export function ItemSearch({ siteId, slug, label, not = [], onPick, disabled, cr
 
 /** An item that was chosen, with a way to it and a way to take it out. */
 export function ChosenItem({ choice, id, remove, disabled }: { choice?: Choice; id: string; remove: () => void; disabled?: boolean }) {
-  const name = choice?.title ?? 'Missing item';
+  const name = choice?.title ?? t('collections.ItemPicker.missing_item');
   return (
     <span class={choice && choice.state !== 'trashed' ? 'chosen' : 'chosen is-missing'}>
       {choice ? <a href={itemUrl(id)} target="_blank" title={t('collections.ItemPicker.open_in_a_new_tab')}>{name}</a> : <span>{name}</span>}

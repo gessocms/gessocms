@@ -277,7 +277,7 @@ function Choices({ options, set, busy, problem }: { options: FieldOptions; set: 
         <ol ref={list as never}>
           {choices.map((choice, i) => (
             <li key={i} class={row(i)}>
-              <button {...handle(i, choice.label || choice.value || `choice ${i + 1}`)}><Icon path={GRIP} /></button>
+              <button {...handle(i, choice.label || choice.value || t('collections.FieldForm.choice_2', { value: i + 1 }))}><Icon path={GRIP} /></button>
               <Input data-choice aria-label={t('collections.FieldForm.choice', { value: i + 1 })} maxLength={200} value={labels ? choice.label ?? '' : choice.value} placeholder={labels ? t('collections.FieldForm.shown') : t('collections.FieldForm.name')} disabled={busy}
                 onInput={(e) => {
                   const text = e.currentTarget.value;
@@ -344,7 +344,7 @@ function SubFields({ siteId, fields, set, busy, problem }: {
         {fields.map((f, i) => (
           <li key={i} class={row(i)}>
             <div>
-              <button {...handle(i, f.name || `field ${i + 1}`)}><Icon path={GRIP} /></button>
+              <button {...handle(i, f.name || t('collections.FieldForm.field', { value: i + 1 }))}><Icon path={GRIP} /></button>
               <button type="button" class="field-open" aria-expanded={open === i} onClick={() => show(open === i ? undefined : i)}>
                 <Icon path={typeOf(f.type).icon} size={16} />
                 <span><strong>{f.name || t('collections.FieldForm.without_a_name')}</strong><small>{typeOf(f.type).name}{f.required && t('collections.FieldForm.every_row_needs_it_2')}</small></span>

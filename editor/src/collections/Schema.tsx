@@ -74,8 +74,8 @@ function facts(field: Field, collection: Collection): string[] {
     field.key === collection.title_field && t('collections.Schema.names_the_item'),
     field.required && t('collections.Schema.needed_to_publish'),
     options.unique && t('collections.Schema.no_two_the_same'),
-    options.collection && `from ${options.collection}`,
-    options.options && (options.options.length === 1 ? t('collections.Schema.one_choice') : `${options.options.length} choices`),
+    options.collection && t('collections.Schema.from', { collection: options.collection }),
+    options.options && (options.options.length === 1 ? t('collections.Schema.one_choice') : t('collections.Schema.choices', { count: options.options.length })),
     options.fields && options.fields.map((f) => f.name).join(', '),
   ].filter((text): text is string => !!text);
 }
@@ -152,7 +152,7 @@ function Fields({ siteId, collection, set, reload }: {
           saved={(name) => {
             close();
             reload();
-            announce(editing ? `${name} was saved.` : `${name} was added.`);
+            announce(editing ? t('collections.Schema.was_saved', { name }) : t('collections.Schema.was_added', { name }));
           }}
         />
       )}
@@ -180,7 +180,7 @@ function DeleteField({ collection, field, close, done }: { collection: Collectio
       const change = { siteId: collection.site_id, kind: 'field.delete' as const, targetId: field.id };
       const gone = await withApproval('manageSchema', change, (extra) => deleteField(field.id, extra).then(() => true));
       if (!gone) return close();
-      announce(`${field.name} was deleted.`);
+      announce(t('collections.Schema.was_deleted', { name: field.name }));
       done();
     } catch (cause) {
       fail(messageOf(cause));
@@ -188,7 +188,7 @@ function DeleteField({ collection, field, close, done }: { collection: Collectio
       wait(false);
     }
   }
-  const items = used === undefined ? '' : `${used.toLocaleString()} ${used === 1 ? 'item' : 'items'}`;
+  const items = used === undefined ? '' : `${used.toLocaleString()} ${used === 1 ? t('collections.Schema.item') : t('collections.Schema.items')}`;
   return (
     <Dialog title={t('collections.Schema.delete', { name: field.name })} onDismiss={() => busy || close()}>
       {used === undefined && !unknown ? <p role="status">{t('collections.Schema.checking_what_it_holds')}</p>

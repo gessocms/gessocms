@@ -35,7 +35,7 @@ export type LivePage = {
 
 /** What visitors who open the site find there, after a page went offline. */
 export function frontLine({ front, live }: Pick<LivePage, 'front' | 'live'>): string {
-  if (front !== null) return `Your home page is “${front}”.`;
+  if (front !== null) return t('pages.liveApi.your_home_page_is', { front });
   return live
     ? t('pages.liveApi.your_site_has_no_home')
     : t('pages.liveApi.no_page_is_live_now');
@@ -96,16 +96,16 @@ export function addressDoubt(raw: string): string {
   }
   // One name alone: no domain, and no IP address either.
   if (host === 'localhost' || !/^[a-z\d-]+$/.test(host)) return '';
-  return `“${host}” has no ending such as .com, so visitors cannot find it on the internet. Save again if it is right.`;
+  return t('pages.liveApi.has_no_ending_such_as', { host });
 }
 
 /** One line about a deploy that is running, missing or went wrong; empty when there is nothing to say. */
 export function deployLine(run: DeployRun | null): string {
   if (!run) return '';
   const host = HOSTS[run.kind] ?? run.kind;
-  if (run.state === 'failed') return `Sending to ${host} failed. ${run.error ?? t('pages.liveApi.an_owner_can_see_why')}`;
+  if (run.state === 'failed') return t('pages.liveApi.sending_to_failed', { host, error: run.error ?? t('pages.liveApi.an_owner_can_see_why') });
   if (run.state === 'success') return '';
-  if (run.state === 'outdated') return `${host[0]!.toUpperCase()}${host.slice(1)} still has the previous version. An owner can deploy it under Settings.`;
+  if (run.state === 'outdated') return t('pages.liveApi.still_has_the_previous_version', { host: host[0]!.toUpperCase(), host2: host.slice(1) });
   const { done, total } = run.progress ?? { done: 0, total: 0 };
-  return total ? `Sending to ${host}: ${done} of ${total} files` : `Sending to ${host}…`;
+  return total ? t('pages.liveApi.sending_to_of_files', { host, done, total }) : t('pages.liveApi.sending_to', { host });
 }

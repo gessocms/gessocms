@@ -97,6 +97,7 @@
   "RichText.uploading": "Uploading {value}…",
   "RichText.use_dark_colors": "Use dark colors",
   "RichText.use_light_colors": "Use light colors",
+  "RichText.was_not_uploaded": "{name} was not uploaded. {error}",
   "RichText.word": "word",
   "RichText.words": "words",
   "RichText.write_paste_or_type_to": "Write, paste, or type / to add a block",
@@ -206,8 +207,16 @@
   "view.write_or_type_to_add": "Write, or type / to add a block",
   "views.add_a_caption": "Add a caption",
   "views.choose_from_library": "Choose from library",
+  "views.code_language": "Code language",
+  "views.done": "Done",
   "views.embed": "Embed",
+  "views.not_included": "{noun}{noun2} not included",
   "views.plays_on_the_published_page": "Plays on the published page",
   "views.remove": "Remove",
-  "views.try_again": "Try again"
+  "views.the": "The {noun}",
+  "views.this_is_on_your_page": "This {noun} is on {host}. Your page only shows {noun2}s from your library.",
+  "views.this_was_not_uploaded": "This {noun} was not uploaded.",
+  "views.try_again": "Try again",
+  "views.uploading": "Uploading {name}…",
+  "views.was_not_uploaded": "{name} was not uploaded"
 }

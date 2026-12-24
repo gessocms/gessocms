@@ -55,7 +55,7 @@ function csrf(): string {
 
 function messageOf(data: unknown, status: number): string {
   if (data && typeof data === 'object' && 'message' in data && typeof data.message === 'string') return data.message;
-  return `The server answered ${status}.`;
+  return t('panels.ai.AiPanel.the_server_answered', { status });
 }
 
 async function send(path: string, method: string, body?: unknown): Promise<unknown> {
@@ -341,7 +341,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
   };
 
   const showSetup = !key.configured || editing;
-  const keyLine = key.has_key === false ? t('panels.ai.AiPanel.no_api_key') : key.hint ? `ends in ${key.hint}` : '';
+  const keyLine = key.has_key === false ? t('panels.ai.AiPanel.no_api_key') : key.hint ? t('panels.ai.AiPanel.ends_in', { hint: key.hint }) : '';
 
   return (
     <div class="ai-panel">

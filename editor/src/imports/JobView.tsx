@@ -16,7 +16,7 @@ const START = '?tab=Import';
 const WHY: Record<string, string> = {
   edited: t('imports.JobView.changed_since_the_import'),
   added: t('imports.JobView.added_to_an_imported_collection'),
-  value: 'has a value in an imported field',
+  value: t('imports.JobView.has_a_value_in_an'),
   refers: t('imports.JobView.refers_to_imported_content'),
 };
 

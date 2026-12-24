@@ -259,7 +259,7 @@ export function bootCanvas(
       seen.add(node.id);
     }
     const name = main || str(parts.href) || str(binding?.href) || str(parts.alt);
-    if (shown?.hidden === true) return missing(v, problem || `No ${sourceName(name)} here, so visitors do not see this`);
+    if (shown?.hidden === true) return missing(v, problem || t('canvas.runtime.no_here_so_visitors_do', { name: sourceName(name) }));
 
     if (kind === 'part') {
       // Its blocks are edited in the part, so a click on them picks the part.
@@ -316,11 +316,11 @@ export function bootCanvas(
         }
         return v;
       }
-      if (!binding) v.attrs['data-note'] = `Choose a collection for this list in the ${direct ? t('canvas.runtime.page_content') : t('canvas.runtime.design')} panel`;
+      if (!binding) v.attrs['data-note'] = t('canvas.runtime.choose_a_collection_for_this', { value: direct ? t('canvas.runtime.page_content') : t('canvas.runtime.design') });
       else if (problem) v.attrs['data-note'] = problem;
       else if (list) {
         v.attrs['data-note'] =
-          (field ? `This item has nothing in “${sourceName(field)}”, so ` : t('canvas.runtime.no_published_item_fits_this')) + (empty.trim() ? `visitors read “${empty.trim()}”` : alone ? t('canvas.runtime.visitors_do_not_see_this') : t('canvas.runtime.it_is_empty_on_your'));
+          (field ? t('canvas.runtime.this_item_has_nothing_in', { field: sourceName(field) }) : t('canvas.runtime.no_published_item_fits_this')) + (empty.trim() ? t('canvas.runtime.visitors_read', { empty: empty.trim() }) : alone ? t('canvas.runtime.visitors_do_not_see_this') : t('canvas.runtime.it_is_empty_on_your'));
       }
     }
 

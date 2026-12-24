@@ -87,7 +87,7 @@ export function useSortable(count: number, move: (from: number, to: number) => v
     class: 'sort-handle',
     'data-handle': true,
     title: t('ui.sortable.drag_or_press_an_arrow'),
-    'aria-label': `Move ${name}, ${at + 1} of ${count}`,
+    'aria-label': t('ui.sortable.move_of', { name, value: at + 1, count }),
     onKeyDown(event) {
       const line = tiles && event.key.startsWith('Arrow') ? across() : 1;
       const steps: Record<string, number> = { ArrowUp: at - line, ArrowDown: at + line, Home: 0, End: count - 1 };

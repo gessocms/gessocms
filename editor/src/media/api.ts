@@ -139,7 +139,7 @@ async function failure(res: Response): Promise<Error> {
     413: t('media.api.that_file_is_too_large'),
     415: t('media.api.the_library_does_not_take'),
   };
-  return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
+  return new Error(byStatus[res.status] ?? t('media.api.the_server_answered', { status: res.status }));
 }
 
 /** A page or an item that shows a file. */
