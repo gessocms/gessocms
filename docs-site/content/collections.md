@@ -86,7 +86,7 @@ Two people can work on one item. Different fields are combined. When both change
 
 An item has a draft and a live version, like a page. **Publish** puts the draft on the site and into every list that shows it. What is missing is marked at its field.
 
-When a visitor would notice something, such as a picture without alt text or a broken link, Gesso says so first. **Go there** opens the field. Drafts that visitors would miss are ticked under **Also publish** and go online in the same step: what the item names, such as its author, its design, the page that lists it, the front page, and what those pages link to. Other pages of the menu are offered without a tick. A draft that you leave out stays on the list without a tick from then on. An item that is live already is published at once when [nothing is new to look at](@/publish.md#check-before-you-publish).
+When a visitor would notice something, such as a picture without alt text or a broken link, Gesso says so first. **Go there** opens the field. Drafts that visitors would miss are ticked under **Also publish** and go online in the same step: what the item names, such as its author, its design, the page that lists it, the home page, and what those pages link to. Other pages of the menu are offered without a tick. A draft that you leave out stays on the list without a tick from then on. An item that is live already is published at once when [nothing is new to look at](@/publish.md#check-before-you-publish).
 
 After that, edits wait in the draft until you choose **Publish** again. **Put the old version back online** in the card that follows is [the way back](@/publish.md#put-the-old-version-back).
 

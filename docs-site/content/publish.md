@@ -71,7 +71,7 @@ Otherwise the publish panel opens. From top to bottom it has one sentence about 
 
 Drafts that an agent such as Claude made, and that nobody has read, say so in the panel and in the lists. They are never ticked for you.
 
-Visitors only see what is published. When a list on the page would be empty, a link would lead nowhere, or the site has no front page yet, the drafts that are missing are named under **Also publish**. Those with a tick go out in the same step, and nothing goes out that is not named there.
+Visitors only see what is published. When a list on the page would be empty, a link would lead nowhere, or the site has no home page yet, the drafts that are missing are named under **Also publish**. Those with a tick go out in the same step, and nothing goes out that is not named there.
 
 Gesso looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **See the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
 
