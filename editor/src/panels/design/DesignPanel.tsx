@@ -1,13 +1,15 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { kindLabel } from '../../canvas/kinds';
-import type { StyleName } from '../../state';
+import type { Named } from '../../look/names';
+import type { StyleKey, StyleName } from '../../state';
 import { can } from '../../state/role';
-import { applyStyles } from './apply';
-import { allSides, atDevice, isLinked, narrower, oneSide, overrides, sideNames, styleAt } from './breakpoints';
+import { useNames } from '../../look/site';
+import { useHard } from './hard';
+import { applyStyles, wearOps } from './apply';
+import { allSides, atDevice, isLinked, narrower, oneSide, overrides, sideNames, stateAt, styleAt, type State } from './breakpoints';
 import { host } from './host';
-import { palette } from '../../pages/themeColors';
-import { ColorField, LengthField, SelectField, SpacingField } from './fields';
+import { ColorField, LengthField, OpacityField, SelectField, SpacingField } from './fields';
 import { parseColor, parseShadow, readProp, readSides, serializeShadow, type Unit } from './style';
 import { t } from '../../words';
 
@@ -69,6 +71,13 @@ const BORDERS = [
   { value: 'dotted', label: 'dotted' },
 ];
 
+const LINES = [
+  { value: 'none', label: 'none' },
+  { value: 'underline', label: 'underline' },
+  { value: 'line-through', label: 'line through' },
+];
+const STATES: [State, string][] = [['', 'Normal'], ['hover:', 'Pointed at'], ['focus:', 'Keyboard focus']];
+
 type Fields = typeof import('./ContentFields').ContentFields;
 
 function loadFields(): Promise<{ ContentFields: Fields }> {
@@ -83,29 +92,15 @@ const WHERE = {
 };
 type Options = readonly { value: string; label: string }[];
 
-/** Colors of the site theme, to show what a block that follows it looks like. */
-function useTheme(siteId: string | undefined): Record<string, string> {
-  const [colors, setColors] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!siteId) return;
-    const c = new AbortController();
-    fetch('/api/editor/sites/' + encodeURIComponent(siteId) + '/appearance', { signal: c.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((doc) => doc && setColors(palette(doc.theme ?? { ink: '', paper: '' })))
-      .catch(() => {});
-    return () => c.abort();
-  }, [siteId]);
-  return colors;
-}
-
 export function DesignPanel() {
-  const { useDoc, findNode } = host();
+  const { useDoc, findNode, store } = host();
   const selection = useDoc((s) => s.selection);
   const root = useDoc((s) => s.page?.root);
-  const theme = useTheme(useDoc((s) => s.page?.siteId));
+  const names = useNames(useDoc((s) => s.page?.siteId));
   const at = atDevice(useDoc((s) => s.device));
   const node = root && selection ? findNode(root, selection) : undefined;
   const canEdit = can('edit');
+  const [state, setState] = useState<State>('');
   const [linked, setLinked] = useState({ padding: true, margin: true });
   const [Fields, setFields] = useState<Fields | null>(null);
 
@@ -116,6 +111,8 @@ export function DesignPanel() {
   useEffect(() => {
     setLinked({ padding: true, margin: true });
   }, [node?.id, at]);
+  useEffect(() => setState(''), [node?.id]);
+  const hard = useHard(root, node?.id, names);
 
   if (!node) return <div class="d-empty">
     <strong>{t('panels.design.DesignPanel.select_a_layer')}</strong>
@@ -125,6 +122,11 @@ export function DesignPanel() {
 
   const id = node.id;
   const p = styleAt(node, at);
+  const styles = names && (node.kind === 'button' ? names.buttons : ['text', 'heading', 'link'].includes(node.kind) ? names.text : undefined);
+  const worn = 'look' in node.props ? node.props.look : undefined;
+  const look = styles?.find((one) => one.id === worn);
+  /** What the chosen style sets, where the block says nothing itself. */
+  const from = look ? styleAt({ style: look.style, props: {} } as typeof node, at) : {};
   const own = overrides(node, at);
   const shadow = parseShadow(readProp(p, 'box-shadow')) ?? { inset: false, x: '', y: '', blur: '', spread: '', color: '' };
 
@@ -156,12 +158,14 @@ export function DesignPanel() {
       </div>
     );
   };
+  const { space, radius, type, colors } = names ?? {};
+  const sizes: { [P in StyleName]?: Named[] } = { 'font-size': type, gap: space, 'border-radius': radius };
   const length = (label: string, prop: StyleName, units?: readonly Unit[]) =>
-    cell(label, [prop], <LengthField label={label} units={units} fallback={units && ''} value={readProp(p, prop)} onChange={(v) => set(prop, v)} />);
+    cell(label, [prop], <LengthField label={label} units={units} fallback={units && ''} names={sizes[prop]} from={from[prop]} value={readProp(p, prop)} onChange={(v) => set(prop, v)} />);
   const select = (label: string, prop: StyleName, options: Options) =>
-    cell(label, [prop], <SelectField label={label} options={options} value={readProp(p, prop)} onChange={(v) => set(prop, v)} />);
+    cell(label, [prop], <SelectField label={label} options={options} empty={from[prop] ? `— (${from[prop]})` : undefined} value={readProp(p, prop)} onChange={(v) => set(prop, v)} />);
   const color = (label: string, prop: StyleName) =>
-    cell(label, [prop], <ColorField label={label} theme={theme} value={readProp(p, prop)} onChange={(v) => {
+    cell(label, [prop], <ColorField label={label} names={colors} from={from[prop]} value={readProp(p, prop)} onChange={(v) => {
       if (!v.trim() || parseColor(v)) set(prop, v);
     }} />);
   const spacing = (label: string, box: 'padding' | 'margin') => {
@@ -170,6 +174,8 @@ export function DesignPanel() {
       <SpacingField
         label={label}
         sides={sides}
+        names={space}
+        from={readSides(from, box)}
         linked={linked[box] && isLinked(node, at, box)}
         onLinked={(link) => {
           setLinked({ ...linked, [box]: link });
@@ -181,6 +187,7 @@ export function DesignPanel() {
     ));
   };
 
+  const stateful = node.kind === 'link' || node.kind === 'button';
   const textLayer = ['text', 'heading', 'link', 'button'].includes(node.kind);
   const typography = (
     <details class="d-sec" open={textLayer}>
@@ -192,8 +199,25 @@ export function DesignPanel() {
       {length(t('panels.design.DesignPanel.tracking'), 'letter-spacing')}
       {select(t('panels.design.DesignPanel.alignment'), 'text-align', ALIGNS)}
       {color(t('panels.design.DesignPanel.text_color'), 'color')}
+      {stateful && select('Line', 'text-decoration', LINES)}
     </details>
   );
+
+  // Beside the values for a state are those the block has the rest of the time.
+  const now = stateAt(node.style, at, state);
+  const usual = { ...from, ...p, ...stateAt(look?.style, at, state) };
+  const inState = (prop: StyleName, field: (value: string, change: (value: string) => void) => ComponentChildren) => {
+    const key = `${at}${state}${prop}` as StyleKey;
+    const mine = Object.hasOwn(node.style ?? {}, key);
+    return (
+      <div class={mine ? 'd-cell is-own' : 'd-cell'}>
+        {field(now[prop] ?? '', (value) => applyStyles(id, [{ prop: key, value }]))}
+        {mine && <button type="button" class="d-link" aria-label="Reset" onClick={() => applyStyles(id, [{ prop: key, value: '' }])}>{t('panels.design.DesignPanel.reset_2')}</button>}
+      </div>
+    );
+  };
+  const colorInState = (label: string, prop: StyleName) =>
+    inState(prop, (value, change) => <ColorField label={label} names={colors} from={usual[prop]} value={value} onChange={change} />);
 
   return (
     <fieldset key={id} class="d" disabled={!canEdit}>
@@ -209,6 +233,33 @@ export function DesignPanel() {
           </button>
         )}
       </div>
+      {hard && <p class="d-weak" role="status">Hard to read: contrast {Math.floor(hard.ratio * 10) / 10}. {hard.needed} or more can be read by most people.</p>}
+      {styles && (
+        <div class="d-look">
+          <SelectField label={node.kind === 'button' ? 'Button style' : 'Text style'} empty="None" value={worn ?? ''}
+            options={styles.map((one) => ({ value: one.id, label: one.name }))}
+            onChange={(v) => {
+              const ops = wearOps(node, styles.find((one) => one.id === v));
+              if (ops.length) store.apply(ops);
+            }} />
+          {look && <small>{can('manageAppearance') ? <a href={`?tab=Themes#${node.kind === 'button' ? 'buttons' : 'text'}`}>Change “{look.name}” everywhere</a> : `“${look.name}” is the same everywhere.`}</small>}
+        </div>
+      )}
+      {stateful && (
+        <div class="d-states" role="group" aria-label="When these values show">
+          {STATES.map(([value, label]) => <button type="button" key={value} aria-pressed={state === value} onClick={() => setState(value)}>{label}</button>)}
+        </div>
+      )}
+      {state ? (
+        <section class="d-sec">
+          <p class="d-hint">{state === 'hover:' ? 'What changes while a visitor points at it.' : 'What changes when a visitor reaches it with the keyboard. The browser adds a ring around it.'}</p>
+          {colorInState(t('panels.design.DesignPanel.text_color'), 'color')}
+          {colorInState(t('panels.design.DesignPanel.fill'), 'background-color')}
+          {colorInState(t('panels.design.DesignPanel.border_color'), 'border-color')}
+          {inState('text-decoration', (value, change) => <SelectField label="Line" options={LINES} empty={usual['text-decoration'] ? `— (${usual['text-decoration']})` : undefined} value={value} onChange={change} />)}
+          {inState('opacity', (value, change) => <OpacityField value={value} from={usual.opacity} onChange={change} />)}
+        </section>
+      ) : <>
       {textLayer && typography}
       <details class="d-sec" open={!textLayer && node.kind !== 'image'}>
         <summary>{t('panels.design.DesignPanel.layout')}</summary>
@@ -259,7 +310,7 @@ export function DesignPanel() {
             <LengthField label={t('panels.design.DesignPanel.shadow_y')} value={shadow.y} onChange={(v) => setShadow({ ...shadow, y: v })} />
             <LengthField label={t('panels.design.DesignPanel.blur')} value={shadow.blur} onChange={(v) => setShadow({ ...shadow, blur: v })} />
             <LengthField label={t('panels.design.DesignPanel.spread')} value={shadow.spread} onChange={(v) => setShadow({ ...shadow, spread: v })} />
-            <ColorField label={t('panels.design.DesignPanel.shadow')} theme={theme} value={shadow.color} onChange={(v) => setShadow({ ...shadow, color: v })} />
+            <ColorField label={t('panels.design.DesignPanel.shadow')} names={colors} value={shadow.color} onChange={(v) => setShadow({ ...shadow, color: v })} />
             <label class="d-row">
               <span>{t('panels.design.DesignPanel.inset')}</span>
               <input
@@ -272,19 +323,10 @@ export function DesignPanel() {
           </div>
         ))}
         {cell(t('panels.design.DesignPanel.opacity'), ['opacity'], (
-          <label class="d-row">
-            <span>{t('panels.design.DesignPanel.opacity')}</span>
-            <input
-              data-doc-input
-              aria-label={t('panels.design.DesignPanel.opacity')}
-              inputMode="decimal"
-              value={readProp(p, 'opacity')}
-              maxLength={8}
-              onInput={(e) => set('opacity', e.currentTarget.value)}
-            />
-          </label>
+          <OpacityField value={readProp(p, 'opacity')} from={from.opacity} onChange={(v) => set('opacity', v)} />
         ))}
       </details>
+      </>}
       </>}
     </fieldset>
   );

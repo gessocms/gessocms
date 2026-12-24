@@ -1,3 +1,4 @@
+import type { LookStyle, Named } from '../look/names';
 import type { Node } from '../state/types';
 import { contrast, palette, READABLE } from './themeColors';
 import { t } from '../words';
@@ -10,10 +11,16 @@ const PLAIN = { ink: '#18181b', paper: '#ffffff' };
 type Color = string | null;
 type Around = { color: Color; back: Color };
 
-type Named = { id: string; css: string; value: string; builtIn: boolean; changed: boolean };
-type Look = { id: string; style: Record<string, string> };
-/** The names and styles of the site, as `GET /sites/{id}/design` sends them. */
-export interface SiteDesign { colors: Named[]; type: Named[]; text: Look[]; buttons: Look[] }
+type Look = Pick<LookStyle, 'id' | 'style'>;
+/** What is needed of the names and styles of a site. */
+export type SiteDesign = { colors: Omit<Named, 'name'>[]; type: Omit<Named, 'name'>[]; text: Look[]; buttons: Look[] };
+/** A block whose words are hard to tell from what is behind them. */
+export interface Hard {
+  id: string;
+  words: string;
+  ratio: number;
+  needed: number;
+}
 
 /** The value behind a name, or the text as it is. */
 const meant = (value: string, names: Record<string, string>) => names[value.trim()] ?? value;
@@ -33,13 +40,13 @@ function isLarge(node: Node, size: string): boolean {
   return node.kind === 'heading' && (node.props.level ?? 1) <= 3;
 }
 
-/** Texts whose color is too close to the color behind them, from top to bottom. */
-export function hardToRead(root: Node, theme?: { ink: string; paper: string; accent?: string } | null, design?: SiteDesign | null): string[] {
+/** Blocks whose color is too close to the color behind them, from top to bottom. */
+export function hardParts(root: Node, theme?: { ink: string; paper: string; accent?: string } | null, design?: SiteDesign | null): Hard[] {
   const colors: Record<string, string> = palette(theme ?? PLAIN);
   // The others follow from the theme, which may be one that is not saved yet.
   const own = design?.colors.filter((name) => name.changed || !name.builtIn) ?? [];
   const names = Object.fromEntries([...own, ...(design?.type ?? [])].map(({ css, value }) => [css, value]));
-  const found: string[] = [];
+  const found: Hard[] = [];
   const visit = (node: Node, around: Around) => {
     // What the block says itself wins over the style it wears.
     const worn = 'look' in node.props && node.props.look;
@@ -58,14 +65,17 @@ export function hardToRead(root: Node, theme?: { ink: string; paper: string; acc
     const text = 'text' in node.props ? node.props.text : 'label' in node.props ? node.props.label : '';
     const words = typeof text === 'string' ? text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '';
     const needed = isLarge(node, meant(style['font-size'] ?? '', names)) ? LARGE : READABLE;
-    if (node.kind !== 'embed' && words && color && back && contrast(color, back)! < needed) {
-      found.push(words.length > 40 ? words.slice(0, 39).trimEnd() + '…' : words);
-    }
+    const ratio = node.kind !== 'embed' && words && color && back ? contrast(color, back) : null;
+    if (ratio && ratio < needed) found.push({ id: node.id, words, ratio, needed });
     for (const child of node.children) visit(child, { color, back });
   };
   visit(root, { color: colors.ink, back: colors.paper });
   return found;
 }
+
+/** Their words, shortened. */
+export const hardToRead = (...about: Parameters<typeof hardParts>): string[] =>
+  hardParts(...about).map(({ words }) => (words.length > 40 ? words.slice(0, 39).trimEnd() + '…' : words));
 
 /** What is hard to read on a page in a theme, or an empty text. */
 export const readingNoteOf = (...about: Parameters<typeof hardToRead>) => readingNote(hardToRead(...about));

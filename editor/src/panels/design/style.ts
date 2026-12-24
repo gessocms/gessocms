@@ -1,5 +1,3 @@
-import { t } from '../../words';
-
 /** Length units the Design tab can emit. */
 export type Unit = '' | 'px' | '%' | 'rem' | 'em' | 'vh' | 'vw' | 'auto';
 
@@ -58,30 +56,27 @@ const RGB = /^rgba?\(\s*[\d.%+\-/\s,]+\)$/i;
 const HSL = /^hsla?\(\s*[\d.%+\-/\s,]+\)$/i;
 const NAMED = /^(inherit|transparent|currentcolor|black|white)$/i;
 
-/** Colors that follow the site theme. People see the label, the page stores the value. */
-export const THEME_COLORS = [
-  ['ink', t('panels.design.style.theme_text')],
-  ['paper', t('panels.design.style.theme_paper')],
-  ['accent', t('panels.design.style.theme_accent')],
-  ['on-accent', t('panels.design.style.text_on_accent')],
-  ['link', t('panels.design.style.theme_link')],
-  ['muted', t('panels.design.style.theme_muted_text')],
-  ['surface', t('panels.design.style.theme_surface')],
-  ['line', t('panels.design.style.theme_line')],
-].map(([name, label]) => ({ name, label, value: `var(--site-${name})` }));
+const THEMED = /^var\(--site-[a-z][a-z\d-]*\)$/;
 
-export const themeColor = (raw: string) => {
+/** A name of the site to choose instead of a value: its label, what it stands for, and what a block stores. */
+export interface Choice {
+  name: string;
+  value: string;
+  css: string;
+}
+
+/** The name behind what is stored, or behind its label as somebody types it. */
+export const chosen = (raw: string, names: readonly Choice[]): Choice | undefined => {
   const s = raw.trim().toLowerCase();
-  return THEME_COLORS.find((c) => c.value === s || c.label.toLowerCase() === s);
+  return names.find((c) => c.css === s) ?? names.find((c) => c.name.toLowerCase() === s);
 };
 
-export function parseColor(raw: string): string | null {
+export function parseColor(raw: string, names: readonly Choice[] = []): string | null {
   const s = raw.trim();
   if (!s) return null;
-  const theme = themeColor(s);
-  if (theme) return theme.value;
-  if (HEX.test(s) || RGB.test(s) || HSL.test(s) || NAMED.test(s)) return s;
-  return null;
+  const named = chosen(s, names);
+  if (named) return named.css;
+  return [HEX, RGB, HSL, NAMED, THEMED].some((known) => known.test(s)) ? s : null;
 }
 
 /** Native `<input type="color">` needs #rrggbb. */

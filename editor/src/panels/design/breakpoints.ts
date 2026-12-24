@@ -22,7 +22,7 @@ function resets(prop: string): RegExp | null {
 }
 
 /** The styles in force at a device, by bare name, in the order the published CSS applies them. */
-export function styleAt(node: Node, at: At): Record<string, string> {
+export function styleAt(node: Pick<Node, 'style' | 'props'>, at: At): Record<string, string> {
   const own: Record<string, unknown> = { ...node.style };
   // Older pages keep these two as numbers beside the style.
   for (const key of ['padding', 'gap']) if (!(key in own) && key in node.props) own[key] = Reflect.get(node.props, key);
@@ -36,6 +36,18 @@ export function styleAt(node: Node, at: At): Record<string, string> {
       if (cleared) for (const k of Object.keys(out)) if (cleared.test(k)) delete out[k];
       out[prop] = readProp(own, key);
     }
+  }
+  return out;
+}
+
+/** While a visitor points at a link or button, or reaches it with the keyboard. */
+export type State = '' | 'hover:' | 'focus:';
+
+/** What a link or button changes in a state, in force at a device, by bare name. */
+export function stateAt(style: object = {}, at: At, state: State): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const layer of ORDER.slice(0, ORDER.indexOf(at) + 1)) {
+    for (const key of Object.keys(style)) if (key.startsWith(layer + state)) out[key.slice(layer.length + state.length)] = readProp(style, key);
   }
   return out;
 }

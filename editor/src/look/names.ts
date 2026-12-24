@@ -1,0 +1,64 @@
+/** The names for the look of a site, and the text and button styles made of them. */
+export interface Named {
+  id: string;
+  name: string;
+  /** What it stands for now, such as `#eeddcc` or `24px`. */
+  value: string;
+  /** What a style is set to. */
+  css: string;
+  builtIn: boolean;
+  changed: boolean;
+}
+export interface LookStyle {
+  id: string;
+  name: string;
+  style: Record<string, string>;
+  builtIn: boolean;
+  changed: boolean;
+}
+/** Text and what is behind it that are hard to tell apart. */
+export interface Weak {
+  group: 'colors' | Family;
+  id: string;
+  name: string;
+  state: '' | 'hover' | 'focus';
+  behind: string;
+  text: string;
+  background: string;
+  ratio: number;
+  needed: number;
+}
+export type Group = 'colors' | 'type' | 'space' | 'radius';
+export type Family = 'text' | 'buttons';
+
+export type OwnName = { id: string; name: string; value?: string };
+export type OwnLook = { id: string; name: string; style: Record<string, string> };
+/** What a site stores: only what it adds or changes. A later version may have put more in it. */
+export type Own = { [G in Group]?: OwnName[] } & { [F in Family]?: OwnLook[] };
+
+/** The names of a site, as `GET /sites/{id}/design` sends them. */
+export type Names = { revision: number; own: Own; warnings: Weak[] } & Record<Group, Named[]> & Record<Family, LookStyle[]>;
+
+const VARIABLE: Record<Group, string> = { colors: 'c', type: 'text', space: 'space', radius: 'radius' };
+
+/** What a style is set to for the name `id`. */
+export const cssOf = (group: Group, id: string, builtIn: boolean) =>
+  `var(--site-${group === 'colors' && builtIn ? '' : VARIABLE[group] + '-'}${id})`;
+
+/** An id for a new name. It never changes, so it says what the first name was. */
+export function idFor(name: string, taken: readonly string[]): string {
+  const plain = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z\d]+/g, '-').replace(/^[-\d]+|-+$/g, '').slice(0, 24).replace(/-$/, '') || 'own';
+  for (let n = 1; ; n++) {
+    const id = n > 1 ? `${plain}-${n}` : plain;
+    if (!taken.includes(id)) return id;
+  }
+}
+
+/** Put one name or style in, take one out, or leave everything as it is. */
+export function withOne<K extends Group | Family>(own: Own, group: K, id: string, next: NonNullable<Own[K]>[number] | null): Own {
+  const all = (own[group] ?? []) as { id: string }[];
+  const at = all.findIndex((one) => one.id === id);
+  const list = at < 0 ? (next ? [...all, next] : all) : next ? all.map((one, i) => (i === at ? next : one)) : all.filter((one) => one.id !== id);
+  const { [group]: _, ...rest } = own;
+  return (list.length ? { ...rest, [group]: list } : rest) as Own;
+}
