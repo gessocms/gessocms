@@ -136,6 +136,7 @@ mod tests {
             id: name.into(),
             name: name.into(),
             role: Role::Owner,
+            design: false,
             created_at: 0,
         };
         let methods = Methods {

@@ -283,6 +283,7 @@ pub async fn in_review(pool: &SqlitePool, site_id: &str) -> Result<Vec<Entered>,
 pub struct Invitation {
     pub id: String,
     pub role: String,
+    pub design: bool,
     pub created: i64,
     pub expires: i64,
     pub used: Option<i64>,
@@ -293,7 +294,7 @@ pub async fn invitations(pool: &SqlitePool, offset: i64) -> Result<Vec<Invitatio
     Ok(sqlx::query_as!(
         Invitation,
         r#"
-        SELECT i.public_id AS "id!", i.role AS "role!", i.created_at AS "created!",
+        SELECT i.public_id AS "id!", i.role AS "role!", i.may_design AS "design!: bool", i.created_at AS "created!",
                i.expires_at AS "expires!", i.used_at AS "used?",
                coalesce(u.display_name,u.name) AS "sender?: String"
         FROM invites i LEFT JOIN users u ON u.id=i.created_by

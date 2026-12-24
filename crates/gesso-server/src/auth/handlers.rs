@@ -19,7 +19,7 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Extension, Json, Router};
-use gesso_core::roles::Role;
+use gesso_core::roles::{Access, Permission, Role};
 use gesso_db::users::{self, Audit, NewAccount, NewPasswordAccount};
 use gesso_db::{audit, sessions, DbError};
 use serde::Deserialize;
@@ -239,7 +239,8 @@ fn valid_name(raw: &str) -> Res<String> {
 }
 
 fn user_json(u: &users::User) -> Value {
-    json!({ "id": u.id, "name": u.name, "role": u.role, "createdAt": u.created_at })
+    json!({ "id": u.id, "name": u.name, "role": u.role, "design": u.access().can(Permission::Design),
+        "createdAt": u.created_at })
 }
 
 /// Display name plus unique email used for password sign-in.
@@ -450,7 +451,7 @@ fn me_json(user: &sessions::SessionUser) -> Value {
         "id": user.user_id,
         "name": user.name,
         "role": user.role,
-        "permissions": user.role.permissions(),
+        "permissions": user.access().permissions(),
     })
 }
 
@@ -832,6 +833,9 @@ async fn verify_login(
 #[serde(deny_unknown_fields)]
 struct CreateInviteBody {
     role: Role,
+    /// An editor who may change the design.
+    #[serde(default)]
+    design: bool,
     #[serde(default)]
     ttl_hours: Option<u32>,
 }
@@ -856,7 +860,7 @@ async fn list_invites(
     let rows = gesso_db::dashboard::invitations(&state.pool, i64::from(q.offset)).await?;
     let more = rows.len() > 20;
     let invites = rows.into_iter().take(20).map(|i|json!({
-        "id":i.id,"role":i.role,"createdAt":i.created,"expiresAt":i.expires,"usedAt":i.used,"sender":i.sender
+        "id":i.id,"role":i.role,"design":i.design,"createdAt":i.created,"expiresAt":i.expires,"usedAt":i.used,"sender":i.sender
     })).collect::<Vec<_>>();
     Ok(Json(json!({"invites":invites,"more":more})))
 }
@@ -892,7 +896,10 @@ async fn create_invite(
     users::create_invite(
         &state.pool,
         &session::hash_token(&token),
-        body.role,
+        Access {
+            role: body.role,
+            design: body.design,
+        },
         &me.user_id,
         t,
         expires_at,
@@ -901,7 +908,7 @@ async fn create_invite(
     .await?;
     // The plaintext token is shown once; only its hash is stored.
     Ok(Json(
-        json!({ "token": token, "role": body.role, "expiresAt": expires_at }),
+        json!({ "token": token, "role": body.role, "design": body.design, "expiresAt": expires_at }),
     ))
 }
 
@@ -981,6 +988,8 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
 #[serde(deny_unknown_fields)]
 struct RoleBody {
     role: Role,
+    /// Whether an editor may change the design. Stays as it is without it.
+    design: Option<bool>,
 }
 
 impl WireBody for RoleBody {
@@ -1002,7 +1011,7 @@ async fn set_role(
         actor: Some(&me.user_id),
         ip: Some(&ip_s),
     };
-    users::set_role(&state.pool, &id, body.role, by).await?;
+    users::set_role(&state.pool, &id, body.role, body.design, by).await?;
     Ok(Json(json!({ "ok": true })))
 }
 

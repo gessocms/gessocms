@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE invites SET used_at = ?\n           WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?\n           RETURNING role AS \"role!\", created_by",
+  "query": "UPDATE invites SET used_at = ?\n           WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?\n           RETURNING role AS \"role!\", may_design AS \"design!: bool\", created_by",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,19 @@
         }
       },
       {
-        "name": "created_by",
+        "name": "design!: bool",
         "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "may_design"
+          }
+        }
+      },
+      {
+        "name": "created_by",
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -31,8 +42,9 @@
     },
     "nullable": [
       false,
+      false,
       true
     ]
   },
-  "hash": "dca4a8836d2b2541071b4683ba76f6ae6930cc3abdbb623c8f5fdedbd757ff24"
+  "hash": "a950dacd6bbc8294bf4d1cebb78c9ea42b243f6ecff34279116f70becf575416"
 }

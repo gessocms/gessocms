@@ -334,7 +334,7 @@ mod tests {
         let id = new_id();
         let name = format!("{}-{id}", role_str(role));
         let role = role_str(role);
-        sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, 1)")
+        sqlx::query("INSERT INTO users (id, name, role, may_design, created_at) VALUES (?1, ?2, ?3, ?3 = 'editor', 1)")
             .bind(&id)
             .bind(&name)
             .bind(role)

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!\", name AS \"name!\", role AS \"role!\", created_at AS \"created_at!\"\n           FROM users ORDER BY created_at ASC, id ASC",
+  "query": "SELECT id AS \"id!\", name AS \"name!\", role AS \"role!\",\n                  may_design AS \"design!: bool\", created_at AS \"created_at!\"\n           FROM users ORDER BY created_at ASC, id ASC",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "created_at!",
+        "name": "design!: bool",
         "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "may_design"
+          }
+        }
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -55,8 +66,9 @@
       true,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "9d71b6d4e46b97133a38b60e19986c08488638ab05acf664d2cdad6e1c47e79e"
+  "hash": "44dd1a7b31d5d6f34d16e3e33d76ec2efdba4ccad3bcca3b2d7023f1b79b4f64"
 }

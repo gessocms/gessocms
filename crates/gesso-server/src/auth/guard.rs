@@ -19,7 +19,7 @@ pub struct AuthUser(pub SessionUser);
 
 impl AuthUser {
     pub fn can(&self, permission: Permission) -> bool {
-        self.0.role.can(permission)
+        self.0.access().can(permission)
     }
 
     /// 403 unless this person holds `permission`.

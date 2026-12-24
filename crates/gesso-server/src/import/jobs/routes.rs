@@ -505,7 +505,7 @@ async fn make_plan(state: &AppState, job: &Job, user: &AuthUser) -> Res<Made> {
         current,
         choices,
         plan,
-        rights: Rights::of(user.0.role, approval),
+        rights: Rights::of(user.0.access(), approval),
     })
 }
 

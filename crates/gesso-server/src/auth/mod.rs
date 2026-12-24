@@ -37,7 +37,7 @@ pub(crate) fn hash_secret(raw: &str) -> [u8; 32] {
 #[cfg(test)]
 pub(crate) async fn test_session(pool: &sqlx::SqlitePool, name: &str, role: &str) -> String {
     let id = gesso_core::content::new_id();
-    sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, 0)")
+    sqlx::query("INSERT INTO users (id, name, role, may_design, created_at) VALUES (?1, ?2, ?3, ?3 = 'editor', 0)")
         .bind(&id)
         .bind(name)
         .bind(role)

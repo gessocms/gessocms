@@ -23,7 +23,7 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Collection, Item, ItemStatus, Target};
-use gesso_core::roles::{Permission, Role};
+use gesso_core::roles::{Access, Permission, Role};
 use gesso_db::published::Approval;
 use gesso_db::usage;
 use gesso_db::{approvals, audit, collections, items, DbError};
@@ -795,8 +795,8 @@ struct Stored {
     digest: String,
     status: String,
     requested_by: Option<String>,
-    /// Role of the requester today.
-    requester: Option<Role>,
+    /// What the requester may do today.
+    requester: Option<Access>,
 }
 
 async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
@@ -812,6 +812,7 @@ async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
         status: String,
         requested_by: Option<String>,
         role: Option<String>,
+        may_design: Option<bool>,
     }
     #[derive(Deserialize)]
     struct Payload {
@@ -821,7 +822,7 @@ async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
     validate_id(id).map_err(|_| ApiError::not_found())?;
     let row: Row = sqlx::query_as(
         "SELECT r.site_id, r.kind, r.target_id, r.title, r.payload, r.base, r.digest, r.status,
-                r.requested_by, u.role
+                r.requested_by, u.role, u.may_design
          FROM review_requests r LEFT JOIN users u ON u.id = r.requested_by WHERE r.id = ?",
     )
     .bind(id)
@@ -843,7 +844,14 @@ async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
         digest: row.digest,
         status: row.status,
         requested_by: row.requested_by,
-        requester: row.role.as_deref().and_then(Role::parse),
+        requester: row
+            .role
+            .as_deref()
+            .and_then(Role::parse)
+            .map(|role| Access {
+                role,
+                design: row.may_design.unwrap_or_default(),
+            }),
     })
 }
 
@@ -865,7 +873,7 @@ impl Stored {
             && approvals::edited_by(conn, &item, me).await?
         {
             Some("edited")
-        } else if !user.can(needed) && !self.requester.is_some_and(|role| role.can(needed)) {
+        } else if !user.can(needed) && !self.requester.is_some_and(|who| who.can(needed)) {
             Some("permission")
         } else {
             None

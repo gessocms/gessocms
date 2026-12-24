@@ -463,11 +463,11 @@ struct Rights {
 }
 
 impl Rights {
-    fn of(role: gesso_core::roles::Role, approval: bool) -> Self {
+    fn of(access: gesso_core::roles::Access, approval: bool) -> Self {
         Self {
-            publish: role.can(Permission::Publish),
+            publish: access.can(Permission::Publish),
             approval,
-            look: role.can(Permission::ManageAppearance) && !approval,
+            look: access.can(Permission::ManageAppearance) && !approval,
         }
     }
 }
@@ -477,17 +477,17 @@ async fn rights(state: &AppState, job: &Job) -> Result<Rights, Stop> {
         Some(id) => gesso_db::users::get(&state.pool, id).await?,
         None => None,
     };
-    let role = user
-        .map(|u| u.role)
-        .filter(|role| role.can(Permission::Edit) && role.can(Permission::ManageSchema));
-    let Some(role) = role else {
+    let access = user
+        .map(|u| u.access())
+        .filter(|a| a.can(Permission::Edit) && a.can(Permission::ManageSchema));
+    let Some(access) = access else {
         return Err(Stop::problem(
             "The person who started this import may no longer change collections and content.",
         ));
     };
     let mut conn = state.pool.acquire().await?;
     let approval = gesso_db::approvals::required(&mut conn, &job.site_id).await?;
-    Ok(Rights::of(role, approval))
+    Ok(Rights::of(access, approval))
 }
 
 /// `5 January 2027, 08:00 UTC`

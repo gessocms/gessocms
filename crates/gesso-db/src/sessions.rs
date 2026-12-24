@@ -4,7 +4,7 @@
 
 use crate::users::parse_role;
 use crate::DbError;
-use gesso_core::roles::Role;
+use gesso_core::roles::{Access, Role};
 use sqlx::SqlitePool;
 
 /// The signed-in user behind a session.
@@ -13,11 +13,22 @@ pub struct SessionUser {
     pub user_id: String,
     pub name: String,
     pub role: Role,
+    /// An editor who may change the design.
+    pub design: bool,
     /// Signed in with a passkey, or with a password and a second step.
     pub strong: bool,
     /// The role requires that, and this session was started without it. Such
     /// a session may only set up two-step sign-in.
     pub needs_two_factor: bool,
+}
+
+impl SessionUser {
+    pub fn access(&self) -> Access {
+        Access {
+            role: self.role,
+            design: self.design,
+        }
+    }
 }
 
 pub async fn create(
@@ -47,6 +58,7 @@ pub async fn lookup(
 ) -> Result<Option<SessionUser>, DbError> {
     let row = sqlx::query!(
         r#"SELECT u.id AS "id!", u.name AS "name!", u.role AS "role!",
+                  u.may_design AS "design!: bool",
                   s.strong AS "strong!: bool",
                   (SELECT value FROM meta WHERE key = 'two_factor_roles') AS "policy?: String"
            FROM sessions s JOIN users u ON u.id = s.user_id
@@ -62,6 +74,7 @@ pub async fn lookup(
             user_id: r.id,
             name: r.name,
             role,
+            design: r.design,
             strong: r.strong,
             needs_two_factor: !r.strong && crate::two_factor::covers(r.policy.as_deref(), role),
         })
