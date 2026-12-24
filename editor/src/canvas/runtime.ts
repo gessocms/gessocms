@@ -115,7 +115,7 @@ export function bootCanvas(
   };
   /** Where a node is drawn: in a list, with which values, or in which part of the site. */
   type At = import('../richtext/inPlace').Place['at'];
-  type Place = { inList: boolean; values: Fields; region: string; drawn: Fields; like?: () => CanvasNode | undefined };
+  type Place = { inList: boolean; values: Fields; region: string; drawn: Fields; like?: () => CanvasNode[] };
   /** One element of the published page. */
   type View = {
     key: string;
@@ -393,7 +393,7 @@ export function bootCanvas(
     const outer = [hides, fills];
     if (kind === 'section') hides = fills = false;
     v.children = node.children.flatMap((c, i) => {
-      const like = () => place.like?.()?.children[i] ?? node.children.find((o) => o !== c && o.kind === c.kind && !vacant(o));
+      const like = () => [...(place.like?.() ?? []).flatMap((o) => o.children[i] ?? []), ...node.children.filter((o) => o !== c && o.kind === c.kind)];
       return draw(c, { ...at, like }, seen) ?? [];
     });
     if (kind === 'section') {
@@ -424,7 +424,8 @@ export function bootCanvas(
     const awaited = waits(node);
     if (awaited) {
       // As tall as it will be, with what stands in the same place next to it as an example.
-      const like = place.like?.();
+      // Another one next to it may wait for its words as well.
+      const like = place.like?.().find((o) => !waits(o) && plain(o));
       const words = like ? plain(like) : '';
       v.text = '';
       v.attrs['data-ghost'] = words ? t('canvas.runtime.like_words', { words: words.length > 40 ? words.slice(0, 40) + '…' : words }) : t('canvas.runtime.write_here');
@@ -644,10 +645,11 @@ export function bootCanvas(
     paint();
   }
 
-  function findKind(n: CanvasNode, id: string): string | null {
-    if (n.id === id) return names[n.kind] ?? n.kind;
+  /** An entry of a list is called what it is, such as a price, and not a box. */
+  function findKind(n: CanvasNode, id: string, word = ''): string | null {
+    if (n.id === id) return word || (names[n.kind] ?? n.kind);
     for (const c of n.children) {
-      const k = findKind(c, id);
+      const k = findKind(c, id, str(n.props.repeats));
       if (k) return k;
     }
     return null;
@@ -661,6 +663,20 @@ export function bootCanvas(
   function nodeAt(target: EventTarget | null): string | null {
     const el = hit(target);
     return el?.getAttribute('data-node-id') ?? el?.getAttribute('data-copy') ?? null;
+  }
+
+  /**
+   * What a click means while somebody writes. A box says nothing by itself, so on its empty part that
+   * is the entry it belongs to, such as the whole price.
+   */
+  function meant(target: EventTarget | null): HTMLElement | null {
+    const el = hit(target);
+    const id = nodeAt(el);
+    const path: CanvasNode[] = [];
+    const walk = (n: CanvasNode): boolean => (n.id === id || n.children.some(walk)) && path.push(n) > 0;
+    if (!direct || !tree || !walk(tree) || !/^(container|columns|section)$/.test(path[0].kind)) return el;
+    const entry = path.find((_, i) => str(path[i + 1]?.props.repeats))?.id;
+    return (entry && el!.closest<HTMLElement>(['data-node-id', 'data-copy'].map((name) => `[${name}="${CSS.escape(entry)}"]`).join())) || el;
   }
 
   /** The line that opens a text stands for all of it. */
@@ -681,11 +697,27 @@ export function bootCanvas(
     return range.getBoundingClientRect();
   }
 
+  /** What a frame goes around. Whoever writes sees the words in it, and nothing of the box they stand in. */
+  function framed(el: Element): DOMRect {
+    const r = box(el);
+    if (!direct) return r;
+    let [x, y, width, height] = [r.left, r.top, r.width, r.height];
+    if (/^(heading|text|link)$/.test(el instanceof HTMLElement ? drawn.get(el)?.view.kind ?? '' : '') || el.localName === 'summary') {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const words = range.getBoundingClientRect();
+      if (words.width && words.height) [x, y, width, height] = [words.left, words.top, words.width, words.height];
+    }
+    // Outside of it where the window has the room, so nothing of it is covered.
+    const more = x > 5 && x + width < innerWidth - 5 ? 5 : 0;
+    return new DOMRect(x - more, y - more, width + 2 * more, height + 2 * more);
+  }
+
   // The overlay is fixed, so it can never widen the page it is drawn over.
   function place(over: HTMLElement, el: Element | null): void {
     over.hidden = !el;
     if (!el) return;
-    const r = box(el);
+    const r = framed(el);
     over.style.top = r.top + 'px';
     over.style.left = r.left + 'px';
     over.style.width = r.width + 'px';
@@ -694,11 +726,12 @@ export function bootCanvas(
   }
 
   function paint(): void {
-    const at = selected();
-    place(sel, at);
+    if (!locked?.isConnected) locked = null;
+    // One thing at a time: what stands around the page, or something on it.
+    const at = locked ? null : selected();
+    place(sel, at && editing?.id === selId ? editing!.el : at);
     selLabel.textContent = at && tree ? findKind(tree, selId!) ?? '' : '';
     if (!hovered?.isConnected || preview) hovered = null;
-    if (!locked?.isConnected) locked = null;
     place(hover, hovered === at ? null : hovered);
     tip.textContent = REGIONS[hovered?.getAttribute('data-region') ?? '']?.[0] ?? '';
     place(lock, locked);
@@ -777,6 +810,7 @@ export function bootCanvas(
     if (text === editing.sent) return;
     editing.sent = text;
     report(text, el.textContent?.length ?? 0);
+    paint();
   }
 
   /** The text of the block that is being edited, as the editor keeps it now. */
@@ -838,6 +872,19 @@ export function bootCanvas(
     return !!tree && walk(tree);
   }
 
+  /** The next text of the same entry, such as the amount of a price, that still waits for its words. */
+  function nextEmpty(id: string): string | undefined {
+    const entryOf = (n: CanvasNode, entry?: CanvasNode): CanvasNode | undefined => {
+      if (n.id === id) return entry;
+      const child = n.children.find((c) => within(c, id));
+      return child && entryOf(child, str(n.props.repeats) ? child : entry);
+    };
+    const flat = (n: CanvasNode): CanvasNode[] => [n, ...n.children.flatMap(flat)];
+    const entry = tree && entryOf(tree);
+    const all = entry ? flat(entry) : [];
+    return all.slice(all.findIndex((n) => n.id === id) + 1).find((n) => /^(heading|text|link)$/.test(n.kind) && waits(n))?.id;
+  }
+
   /** Whether the focus, or a click, is still about the text that is being written. */
   const writingAt = (at: EventTarget | null) =>
     !!editing?.writer && at instanceof Element && (editing.el.contains(at) || at.id === 'tools');
@@ -874,15 +921,17 @@ export function bootCanvas(
       hands = loaded.gessoHands?.({
         page,
         ui: byId('ui')!,
-        now: () => ({ tree: tree as unknown as import('../state/types').Node | null, id: selId, writing: editing ? (editing.writer ? 'text' : 'line') : '', editable: editable && !preview, design }),
+        now: () => ({ tree: tree as unknown as import('../state/types').Node | null, id: locked ? null : selId, direct, writing: editing ? (editing.writer ? 'text' : 'line') : '', editable: editable && !preview, design }),
         find: (id) => (id === selId ? selected() : find(id)),
         at: (target) => nodeAt(target),
         box,
+        framed,
         from() {
           const el = selected()?.closest<HTMLElement>('[data-item]');
           return el ? { item: el.dataset.item!, one: el.dataset.one! } : null;
         },
         pick(id) {
+          if (editing?.id !== id) stopEdit();
           picked = null;
           pick(id);
           if (veiled.has(id)) render();
@@ -928,7 +977,7 @@ export function bootCanvas(
       },
       change: report,
       undo,
-      leave: () => stopEdit(),
+      leave: () => (stopEdit(), hands?.focus()),
       ask: async (what, words) => (await ask(what, { words })).value ?? null,
       upload: async (file) => {
         const { value, error } = await ask('upload', { file });
@@ -988,7 +1037,8 @@ export function bootCanvas(
   function select(id: string | null): boolean {
     const was = selId;
     selId = id;
-    if (editing?.writer && selId !== editing.id) stopEdit();
+    if (id !== was) locked = null;
+    if (editing && (!id || (editing.writer && selId !== editing.id))) stopEdit();
     return selId !== was && (follow = !!selId);
   }
 
@@ -1006,6 +1056,12 @@ export function bootCanvas(
   /** The selection that a message brings, unless something was picked here after it was sent. */
   const chosen = (d: Fields, id: unknown) => ((num(d.picks) ?? 0) !== picks ? selId : typeof id === 'string' ? id : null);
 
+  /** The topmost place that differs: words that came or went, or a block with a mark. */
+  function firstChange(): Element | null {
+    const all = [...page.querySelectorAll('ins, del'), ...marks.map(find)].filter((el): el is Element => !!el);
+    return all.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] ?? null;
+  }
+
   function setTree(raw: unknown, nextSel: string | null, nextMarks: unknown, nextEdit: unknown): void {
     tree = readNode(raw);
     const moved = select(nextSel);
@@ -1017,6 +1073,9 @@ export function bootCanvas(
     }
     render();
     if (moved) bringIn();
+    // Nobody has to look for what changed.
+    const change = dyed && firstChange()?.getBoundingClientRect();
+    if (change) scrollTo(0, scrollY + change.top - innerHeight / 3);
     reach();
   }
 
@@ -1041,7 +1100,7 @@ export function bootCanvas(
     if (type === 'gesso:scale') byId('ui')!.style.setProperty('--z', '' + (1 / (num(d.scale) || 1)));
     if (type === 'gesso:mode') {
       direct = d.direct === true;
-      page.classList.toggle('direct', direct);
+      document.body.classList.toggle('direct', direct);
       if (tree) render();
     }
     if (type === 'gesso:tree') {
@@ -1072,7 +1131,9 @@ export function bootCanvas(
       const sample = d.sample === true;
       if (find(d.id)) begin(d.id, sample);
       else next = { id: d.id, sample };
-    } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
+    } else if (type === 'gesso:done') stopEdit(), paint();
+    else if (type === 'gesso:focus') hands?.focus();
+    else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
     else if (type === 'gesso:answer') {
       const n = num(d.n) ?? 0;
       waiting.get(n)?.(d as Fields);
@@ -1082,7 +1143,7 @@ export function bootCanvas(
 
   page.addEventListener('mousemove', (e) => {
     if (preview) return;
-    const el = whole(hit(e.target));
+    const el = whole(meant(e.target));
     if (el === hovered) return;
     hovered = el;
     paint();
@@ -1107,15 +1168,17 @@ export function bootCanvas(
       open.textContent = REGIONS[region ?? '']?.[1] ?? '';
       // The words of a shared part are for everybody who writes.
       open.hidden = !opens.includes(region) && !(editable && lock.dataset.part);
-      const id = nodeAt(e.target);
+      picked = meant(e.target);
+      const id = nodeAt(picked);
       if (!id) return paint();
-      picked = hit(e.target);
       pick(id);
       paint();
       if (hit(e.target)?.dataset.text === 'rich' && editable) void loadWriter();
       if (direct && editable && e.target instanceof HTMLElement) {
         startEdit(e.target, id, { x: e.clientX, y: e.clientY });
         if (!editing) return;
+        // The tools make room at once. The second click of a double one would land on them.
+        paint();
         const range = document.caretRangeFromPoint?.(e.clientX, e.clientY);
         const s = getSelection();
         if (range && s && e.target.contains(range.startContainer)) s.removeAllRanges(), s.addRange(range);
@@ -1129,7 +1192,7 @@ export function bootCanvas(
       if (!editable || writingAt(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
-      const id = nodeAt(e.target);
+      const id = nodeAt(meant(e.target));
       if (!id) return;
       pick(id);
       paint();
@@ -1154,7 +1217,12 @@ export function bootCanvas(
     if (event.defaultPrevented || preview) return;
     const key = event.key.toLowerCase();
     if (key === 'escape') parent.postMessage({ type: 'gesso:exit-focus' }, '*');
-    else if ((event.metaKey || event.ctrlKey) && !event.altKey && (key === 'z' || (key === 'y' && !event.shiftKey))) {
+    if (key === 'enter' && (event.metaKey || event.ctrlKey)) {
+      // On to what puts the page online.
+      event.preventDefault();
+      if (editing) stopEdit(), paint();
+      parent.postMessage({ type: 'gesso:go' }, '*');
+    } else if ((event.metaKey || event.ctrlKey) && !event.altKey && (key === 'z' || (key === 'y' && !event.shiftKey))) {
       // One history for the page, wherever the focus is.
       event.preventDefault();
       undo(key === 'y' || event.shiftKey);
@@ -1174,12 +1242,20 @@ export function bootCanvas(
         e.preventDefault();
         stopEdit();
         paint();
+        hands?.focus();
       } else if (e.key === ' ' && !e.isComposing && editing.el.localName === 'summary') {
         // The browser would fold the text instead of writing a space.
         e.preventDefault();
         document.execCommand('insertText', false, ' ');
-      } else if (e.key === 'Enter' && !e.shiftKey) {
-        // Only a list of lines goes on with Enter. Anywhere else the cursor stays where it is.
+      } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+        // From the name of a new price to its amount. Then a list of lines goes on with Enter.
+        const goOn = !e.isComposing && !!(editing.el.textContent ?? '').trim() && atEnd(editing.el) && nextEmpty(editing.id);
+        if (goOn) {
+          e.preventDefault();
+          begin(goOn);
+          return;
+        }
+        if (e.key === 'Tab') return;
         e.preventDefault();
         if (!e.isComposing && atEnd(editing.el) && (editing.el.textContent ?? '').trim() && inLines(editing.id)) {
           parent.postMessage({ type: 'gesso:act', what: 'again', id: editing.id }, '*');

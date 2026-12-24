@@ -7,6 +7,8 @@ import {
   count, fieldTargetOf, found, goesOnline, kindOf, listOf, listPages, staysBehind, targetOf, toggled, withCollection, withField, withKind,
 } from './logic';
 import { Differences, Fold, More } from './parts';
+import { Problem } from '../ui/loaded';
+import { shortDay } from '../ui/time';
 import { t } from '../words';
 
 type Change = (next: Choices) => void;
@@ -91,7 +93,7 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
         <span aria-hidden="true">{route ? '/…/' : ''}</span></span>
       <small id={id + '-route'}>{c.route ? '' : t('imports.Review.empty_the_entries_get_no')}{t('imports.Review.every_entry_gets_a_page')}</small>
     </label>}
-    {into && c.missing_required.length > 0 && <p role="alert">{t('imports.Review.asks_for_which_this_export', { name: into.name, missing_required: listOf(c.missing_required) })}</p>}
+    {into && c.missing_required.length > 0 && <Problem>{t('imports.Review.asks_for_which_this_export', { name: into.name, missing_required: listOf(c.missing_required) })}</Problem>}
     {target !== 'skip' && <>
       <Fold title={t('imports.Review.fields')}>
         <Table caption={t('imports.Review.fields_of') + c.name} class="import-fields">
@@ -218,7 +220,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
   }
 
   if (!plan || !choices) {
-    return error ? <p role="alert">{error} <Button onClick={() => again((n) => n + 1)}>{t('imports.Review.try_again')}</Button></p>
+    return error ? <Problem retry={() => again((n) => n + 1)}>{error}</Problem>
       : <p role="status">{t('imports.Review.working_out_what_will_be')}</p>;
   }
   const { pages, files, people, conflicts, redirects, known, aside } = plan;
@@ -235,7 +237,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
     </section>
     {known && <section class="settings-section">
       <h2>{t('imports.Review.here_already')}</h2>
-      <p>{t('imports.Review.of_this_export_came_in', { entries: count(known.entries, t('imports.Review.entry_or_page'), t('imports.Review.entries_and_pages')), value: new Date(known.at).toLocaleDateString(undefined, { dateStyle: 'long' }) })}</p>
+      <p>{t('imports.Review.of_this_export_came_in', { entries: count(known.entries, t('imports.Review.entry_or_page'), t('imports.Review.entries_and_pages')), value: shortDay(known.at) })}</p>
       <Radios name="import-known" legend={t('imports.Review.here_already')} value={choices.known} change={(next) => void change({ ...choices, known: next })} options={[
         ['skip', t('imports.Review.leave_them_out'), t('imports.Review.also_those_that_were_changed')],
         ['copy', t('imports.Review.import_them_once_more'), t('imports.Review.as_copies_with_addresses_that')],
@@ -323,8 +325,8 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
         links={{ broken: plan.links.broken, list: plan.links.list.map((l) => ({ href: l.href, place: l.origin })) }} />
     </section>}
     <section class="settings-card import-start">
-      {plan.problems.map((problem) => <p key={problem} role="alert">{problem}</p>)}
-      {error && <p role="alert">{error}</p>}
+      {plan.problems.map((problem) => <Problem key={problem}>{problem}</Problem>)}
+      {error && <Problem>{error}</Problem>}
       <div class="settings-actions">
         <Button variant="primary" disabled={busy || starting || plan.problems.length > 0} onClick={() => void run()}>{starting ? t('imports.Review.starting') : t('imports.Review.start_the_import')}</Button>
         <span role="status">{busy ? t('imports.Review.working_it_out_again')

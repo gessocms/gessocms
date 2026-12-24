@@ -11,8 +11,8 @@ const BIN =
 
 /** One more action than this and the test fails. Fewer is fine. */
 const JOBS: [string, Job, number, unknown][] = [
-  // The prices stay a draft until somebody writes them, and the card says that a button leads there.
-  ['a shop goes online with its own phone number, hours and address', 'online', 4, { pages: 3, broken: ['/prices'], missing: [], madeUp: [] }],
+  // Three entries and one button. The prices of the example stay a draft, and nothing leads there.
+  ['a shop goes online with its own phone number, hours and address', 'online', 4, { pages: 2, broken: [], prices: 404, missing: [], madeUp: [] }],
   ['a typo is corrected on a page that is live', 'typo', 5, 'A new first line'],
   ['a typo is corrected from the public address of the page', 'typoThere', 4, 'A new first line'],
   ['a page of one’s own goes online and into the menu', 'page', 7, { text: 1, menu: 1 }],
@@ -25,6 +25,9 @@ const JOBS: [string, Job, number, unknown][] = [
   ['a price list gets one more price that looks like the others', 'price', 2, { prices: 4, alike: true }],
 ];
 
+/** With the keyboard alone the way there counts too: this many keys at most, from the start screen to the published page. */
+const KEYS: Partial<Record<Job, number>> = { typo: 60, typoThere: 40, page: 50 };
+
 for (const [name, job, most, result] of JOBS) {
   test(name, { timeout: 180_000 }, async ({ app }) => {
     await app.open('/healthz');
@@ -36,6 +39,7 @@ for (const [name, job, most, result] of JOBS) {
         if (result instanceof RegExp) expect(done.result as string).toMatch(result);
         else expect(done.result).toEqual(result);
         expect(done.actions).toBeLessThan(most + 1);
+        expect(done.keys).toBeLessThan((KEYS[job] ?? 200) + 1);
       }
     }
   });

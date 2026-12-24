@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Button } from './controls';
+import { Button, Close } from './controls';
 import './notice.css';
 import { t } from '../words';
 
@@ -19,6 +19,13 @@ const changed = () => watchers.forEach((watcher) => watcher());
 /** Say what just happened, on this screen or the next one. */
 export function announce(notice: Notice | string): void {
   current = typeof notice === 'string' ? { text: notice } : notice;
+  changed();
+}
+
+/** Take it away, unless something else is said by now. */
+export function withdraw(notice: Notice): void {
+  if (current !== notice) return;
+  current = undefined;
   changed();
 }
 
@@ -72,9 +79,7 @@ export function Notices() {
               {notice.action.label}
             </Button>
           )}
-          <Button variant="ghost" aria-label={t('ui.notice.dismiss')} onClick={close}>
-            ×
-          </Button>
+          <Close label={t('ui.notice.dismiss')} onClick={close} />
         </div>
       )}
     </div>

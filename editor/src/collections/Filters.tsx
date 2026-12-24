@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { Button, Input, Select } from '../ui/controls';
+import { Button, Close, Input, Select } from '../ui/controls';
 import { Menu } from '../ui/Menu';
 import type { Filter, ListQuery, Op } from './api';
 import { CROSS, FILTER, Icon, PLUS } from './Icon';
@@ -30,7 +30,9 @@ export function Filters({ collection, query, set, names, people, siteId }: {
   const start = (field: FilterField): Filter => ({ field: field.key, op: field.ops[0], ...(field.kind === 'bool' && { value: true }) });
   return (
     <>
-      <Menu panel label={<><Icon path={FILTER} /> <span class="wide-only">{t('collections.Filters.filter')}</span>{query.filter.length > 0 && <span class="count">{query.filter.length}</span>}</>} aria-label={t('collections.Filters.filter')}>
+      <Menu panel label={<><Icon path={FILTER} /> <span>{t('collections.Filters.filter')}</span>{query.filter.length > 0 && <span class="count">{query.filter.length}</span>}</>} aria-label={t('collections.Filters.filter')} onOpen={() => {
+        if (!filters.length) setHalf([start(all[0])]);
+      }}>
         <div class="filters">
           {!filters.length && <p class="muted">{t('collections.Filters.show_only_items_that_match')}</p>}
           {filters.map((filter, i) => {
@@ -54,7 +56,7 @@ export function Filters({ collection, query, set, names, people, siteId }: {
                     learn={(choice) => learn(new Map([...picked, [choice.id, choice]]))}
                     set={(value) => change(i, { ...filter, value })} />
                 )}
-                <Button variant="ghost" aria-label={t('collections.Filters.remove_this_filter')} onClick={() => change(i, null)}><Icon path={CROSS} /></Button>
+                <Close label={t('collections.Filters.remove_this_filter')} onClick={() => change(i, null)} />
               </div>
             );
           })}
@@ -111,7 +113,7 @@ function FilterValue({ by, value, set, people, siteId, names, learn }: {
   }
   if (by.kind === 'ref' || by.kind === 'multiref') {
     const chosen = names.refs.get(text);
-    return text ? <Button onClick={() => set(undefined)}>{chosen?.title ?? t('collections.Filters.chosen_item')} ×</Button> : (
+    return text ? <Button onClick={() => set(undefined)}>{chosen?.title ?? t('collections.Filters.chosen_item')} <Icon path={CROSS} size={13} /></Button> : (
       <ItemSearch siteId={siteId} slug={by.field?.options.collection ?? ''} label={label} creates={false} onPick={(choice) => {
         learn(choice);
         set(choice.id);

@@ -14,7 +14,7 @@ test('a shop adds a section and a map, and gets a message through its form', { t
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
   expect(await openShop(browser, BIN)).toEqual({
-    before: ['Replace “0555 0100”, “12 Garden Street” and “Tuesday to Saturday, 9:00 to 18:00” with your own.'],
+    before: ['Still from the example: the phone number, the opening hours and the address.'],
     folds: 3,
     map: 'https://www.google.com/maps?q=Gartenstra%C3%9Fe+12%2C+K%C3%B6ln&output=embed',
     answer: true,

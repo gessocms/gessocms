@@ -5,17 +5,25 @@ import type { NamedDraft } from './checks';
 import type { Done, Subject } from './subject';
 
 export interface Went {
-  what: 'online' | 'offline' | 'back' | 'planned';
+  what: 'online' | 'offline' | 'back' | 'planned' | 'draft';
+  /** What became of the draft, when that is all that happened. */
+  said?: { title: string; line: string };
+  /** Takes it back, as long as nothing was written since. */
+  undo?: () => void;
   /** When it goes online by itself. */
   at?: string;
   subject: Subject;
   /** Absent for what has not happened yet. */
   done?: Done;
-  /** Problems that visitors saw before as well. */
-  older?: number;
+  /** Names what visitors saw before as well: our words that are left, and older problems. */
+  older?: string;
+  /** The menu leads there from now on. */
+  menu?: boolean;
+  /** A shared part that no page shows to visitors yet. */
+  unseen?: boolean;
   /** Opens the list of them. */
   look?: () => void;
-  /** A list that went online with it, and that the menu does not lead to. */
+  /** The page that lists it, when the menu did not lead there. */
   list?: string;
   /** Shared parts on it with something that visitors do not see yet. */
   parts?: Pick<NamedDraft, 'id' | 'title'>[];
@@ -26,23 +34,35 @@ export interface Went {
 }
 
 let current: Went | undefined;
+/** What went online last. The way back stays in the menu of the page after the card is gone. */
+let last: Went | undefined;
 const watchers = new Set<() => void>();
 
 export function tell(went: Went | undefined): void {
   current = went;
+  if (went) last = went.what === 'online' && went.done?.canPutBack ? went : undefined;
+  // The menu around the page on the canvas may have a new entry, or one less.
+  if (went?.done) globalThis.dispatchEvent?.(new Event('gesso:went'));
   watchers.forEach((watcher) => watcher());
 }
 
-export function useWent(): Went | undefined {
-  const [went, set] = useState(current);
+/** The card that shows now. */
+export const showing = (): Went | undefined => current;
+
+function useNews<T>(read: () => T): T {
+  const [, draw] = useState(0);
   useEffect(() => {
-    const update = () => set(current);
+    const update = () => draw((n) => n + 1);
     watchers.add(update);
     update();
     return () => void watchers.delete(update);
   }, []);
-  return went;
+  return read();
 }
+
+export const useWent = (): Went | undefined => useNews(() => current);
+/** What can be put back on this page or post. */
+export const useOlder = (id?: string): Went | undefined => useNews(() => (last?.subject.id === id ? last : undefined));
 
 /** The shared parts among the drafts that did not go out too. */
 export const partsLeft = (drafts: NamedDraft[], gone?: ReadonlySet<string>) =>

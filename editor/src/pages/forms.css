@@ -1,21 +1,54 @@
-.site-forms { max-width: 1200px; margin: 0 auto; display: grid; gap: var(--space-6); }
-.site-forms-heading, .site-forms-row, .site-forms-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.site-forms-heading, .site-forms-row { justify-content: space-between; }
-.dashboard .workspace .site-forms-heading h1 { margin: 0; }
-.site-forms-panel { border: 1px solid var(--line); border-radius: var(--radius-panel); padding: var(--space-6); display: grid; gap: var(--space-4); min-width: 0; }
-.site-forms-panel h2, .site-forms-panel p { margin: 0; overflow-wrap: anywhere; }
-.site-forms-panel h2 { font-size: var(--text-lead); }
-.site-forms-row { display: flex; }
-.site-forms-row p { margin-top: var(--space-2); color: var(--muted); }
-.site-forms-actions a { color: var(--ink); }
-.site-forms-fields, .site-forms-list { display: grid; gap: var(--space-3); }
-.site-forms-list { list-style: none; margin: 0; padding: 0; }
-.site-forms-field { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); margin: 0; padding: var(--space-3); min-width: 0; }
-.site-forms-panel label { display: grid; gap: var(--space-2); }
-.site-forms-field label:first-of-type { flex: 1 1 12rem; }
-.site-forms-panel .site-forms-checkbox { display: flex; align-items: center; min-height: 36px; margin: 0; }
-.site-forms-panel .site-forms-checkbox input { width: 16px; height: 16px; min-height: 0; margin: 0; }
-.site-forms td { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 8rem; }
-.site-forms-panel > .g-button { justify-self: start; }
-.site-forms-options { flex: 1 1 100%; }
-.site-forms-options textarea, .site-forms-panel textarea { font: inherit; width: 100%; box-sizing: border-box; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
+/* Fields of a form, one under the other, with the same space between all of them. */
+.form-fields { display: grid; gap: var(--space-4); min-width: 0; }
+.form-fields label:not(.check) { display: grid; gap: 6px; min-width: 0; font-size: var(--text-ui); font-weight: var(--medium); }
+.form-fields textarea { width: 100%; box-sizing: border-box; font: inherit; font-weight: var(--regular); }
+.dashboard main .form-fields p { margin: 0; font-size: var(--text-body); }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.form-add { justify-self: start; }
+.site-forms-fields { display: grid; gap: var(--space-3); }
+.dashboard .site-forms-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) auto 40px; align-items: start; gap: var(--space-3) var(--space-4); min-width: 0; margin: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.studio .site-forms-field > .check, .studio .site-forms-field > .g-close { align-items: center; margin-top: 25px; min-height: 40px; }
+.site-forms-options { grid-column: 1 / -1; }
+
+.site-forms { margin-top: var(--space-8); }
+.workspace .site-forms h2 { margin: 0 0 var(--space-2); font-size: var(--text-lead); }
+.site-forms-row strong { font-size: 15px; font-weight: var(--medium); }
+
+/* Messages stand like the rows of a list of posts. */
+.dashboard .messages-mail { margin: 0 0 10px; color: var(--muted); font-size: var(--text-ui); }
+.dashboard .g-empty + .messages-mail { margin-top: var(--space-3); }
+.messages-mail a { color: inherit; font-weight: var(--medium); text-underline-offset: 3px; }
+.messages-tools { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding-left: 14px; font-size: var(--text-ui); }
+.messages-tools label { display: flex; align-items: center; gap: 14px; color: var(--muted); cursor: pointer; }
+.message-list { margin: 0 0 var(--space-4); padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); list-style: none; }
+.message + .message { border-top: 1px solid var(--line); }
+.message.is-chosen { background: var(--wash); }
+.message-row { display: flex; align-items: center; }
+.message-row:hover { background: var(--bg); }
+.message-pick { display: grid; flex: none; place-items: center; width: 44px; height: 46px; cursor: pointer; }
+.message-open { display: grid; flex: 1; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-4); min-width: 0; min-height: 46px; padding: 0 14px 0 0; border: 0; color: var(--ink); background: none; font-size: var(--text-body); text-align: left; }
+.message-open > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-open strong { font-weight: var(--regular); }
+.is-new .message-open strong { font-weight: var(--heading); }
+.message-new { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--ink); vertical-align: 1px; }
+.message-text, .message-form, .message-open time { color: var(--muted); }
+.message-form, .message-open time { font-size: var(--text-ui); }
+.message-open:focus-visible { outline-offset: -2px; }
+.message-body { padding: var(--space-2) 14px var(--space-4) 44px; }
+.message-body dl { display: grid; gap: var(--space-3); margin: 0; }
+.message-body dt { color: var(--muted); font-size: var(--text-ui); }
+.message-body dd { max-width: 72ch; margin: 2px 0 0; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dashboard main .message-body > p { margin: var(--space-4) 0 var(--space-3); font-size: var(--text-ui); }
+.message-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (max-width: 700px) {
+  .dashboard .site-forms-field { grid-template-columns: minmax(0, 1fr) 40px; }
+  .site-forms-field > label:not(.check) { grid-column: 1 / -1; }
+  .studio .site-forms-field > .check, .studio .site-forms-field > .g-close { margin-top: 0; }
+  .messages-tools { padding-left: 10px; }
+  .message-list { margin-inline: -4px; border-width: 1px 0; border-radius: 0; }
+  .message-row { align-items: stretch; }
+  .message-pick { height: auto; padding-top: 14px; place-items: start center; }
+  .message-open { grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); padding-block: 12px; }
+  .message-text { grid-column: 1 / -1; grid-row: 2; }
+  .message-form { grid-column: 1 / -1; grid-row: 3; }
+}

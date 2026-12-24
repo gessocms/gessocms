@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { SHOWN_ONCE, useUnsavedInside, useUnsaved } from '../ui/unsaved';
 import { makeLink, readLinks, type Draft, type PreviewLink } from './api';
@@ -41,8 +42,7 @@ export function ShareDialog({ draft, close }: { draft: Draft; close: () => void 
               busy={busy} off={!!value?.demo} setBusy={setBusy} made={made} />}
       <section class="share-given" aria-labelledby="share-given">
         <h3 id="share-given">{WORDS.given}</h3>
-        {!value && !given.error && <p role="status">{WORDS.loading}</p>}
-        {given.error && <LoadError retry={given.reload}>{given.error}</LoadError>}
+        {given.error ? <LoadError retry={given.reload}>{WORDS.notLoaded}</LoadError> : !value && <Skeleton label={WORDS.loading} />}
         {value && <Given links={value.links} name={(link) => WORDS.scope(link, draft.noun)} fresh={ready?.id}
           gone={(id) => given.set({ ...value, links: value.links.filter((link) => link.id !== id) })} />}
       </section>

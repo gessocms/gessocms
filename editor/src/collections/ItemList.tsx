@@ -2,13 +2,16 @@ import { tone } from '../publish/standing';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { messageOf } from '../api/message';
-import { request } from '../api/request';
+import { request, RequestError } from '../api/request';
 import { thumbnail } from '../media/api';
 import { can } from '../state/role';
 import { withApproval } from '../pages/approvals';
 import { Button } from '../ui/controls';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
+import { StillOpen } from '../pages/StillOpen';
+import { Screen } from '../ui/Screen';
+import { Skeleton } from '../ui/kit';
 import { follow, go, stay, useSearch } from '../ui/route';
 import { createTemplate, csvUrl, getCollection, listParams, listViews, onCollections, orderItems, type ListQuery, type View } from './api';
 import { BulkBar } from './Bulk';
@@ -41,8 +44,11 @@ function noneText(state: string, one: string): string {
 }
 
 export function ItemList({ siteId, id }: { siteId: string; id: string }) {
-  const { value: collection, error, reload } = useLoaded((signal) => getCollection(id, signal), [id]);
-  if (error) return <LoadError retry={reload}>{t('collections.ItemList.couldnt_open_this_collection_it')}</LoadError>;
+  // Only the answer that there is none means that it is gone.
+  const missing = (cause: unknown) => { if (cause instanceof RequestError && cause.status === 404) return null; throw cause; };
+  const { value: collection, error, reload } = useLoaded((signal) => getCollection(id, signal).catch(missing), [id]);
+  if (collection === null) return <Problem>{t('collections.ItemList.couldnt_open_this_collection_it')}</Problem>;
+  if (error) return <LoadError retry={reload}>{t('collections.ItemList.list_did_not_load')}</LoadError>;
   if (!collection) return <p role="status">{t('collections.ItemList.opening')}</p>;
   return <List siteId={siteId} collection={collection} />;
 }
@@ -143,12 +149,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
   const never = nothing && !query.state && countOf(source.counts, '') === 0;
   const actions = bulkActions(query.state);
   return (
-    <section class="item-list">
-      <header class="collection-head">
-        <div>
-          <h1>{collection.name}</h1>
-        </div>
-        <div class="collection-tools">
+    <Screen class="item-list" title={collection.name} actions={<>
           <Menu variant="ghost" aria-label={t('collections.ItemList.more_for', { name: collection.name })} label={<Icon path={MORE} size={18} />}>
             <a href={csvUrl(collection.id, query)} download>{t('collections.ItemList.export_as_csv', { value: isNarrowed(query) || query.state ? t('collections.ItemList.this_list') : t('collections.ItemList.all') })}</a>
             <button type="button" onClick={() => show({ sort: manual ? '' : '$position' })}>{manual ? t('collections.ItemList.leave_the_order_by_hand') : t('collections.ItemList.show_the_order_by_hand')}</button>
@@ -160,9 +161,9 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
             <a href={collectionUrl(collection.id, 'settings')} onClick={follow}>{t('collections.ItemList.settings')}</a>
           </Menu>
           {can('edit') && <Button variant="primary" onClick={() => go(newItemUrl(collection.id))}><Icon path={PLUS} /> {t('collections.ItemList.new', { one })}</Button>}
-        </div>
-      </header>
-      <div class="view-tabs" role="group" aria-label={t('collections.ItemList.status')}>
+    </>}>
+      {can('publish') && !!collection.route && <StillOpen siteId={siteId} list={collection.route} />}
+      <div class="view-toggle" role="group" aria-label={t('collections.ItemList.status')}>
         {TABS.map(({ state, name }) => {
           const n = countOf(source.counts, state);
           return (
@@ -181,7 +182,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
       </div>
       {manual && can('edit') && !isNarrowed(query) && !query.state && <p class="list-hint">{t('collections.ItemList.drag_a_row_by_the', { icon: <Icon path={GRIP} /> })}</p>}
       {source.error && <LoadError retry={reload}>{t('collections.ItemList.couldnt_load_the_list')}</LoadError>}
-      {source.busy && <p role="status" class="list-wait">{t('collections.ItemList.loading', { collection: plural(collection) })}</p>}
+      {source.busy && <Skeleton rows label={t('collections.ItemList.loading', { collection: plural(collection) })} />}
       {empty && !source.error && (
         <div class="list-empty">
           {never ? (
@@ -219,7 +220,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
           }}
         />
       )}
-    </section>
+    </Screen>
   );
 }
 
@@ -263,7 +264,7 @@ function ColumnMenu({ all, keys, set, reset }: { all: Column[]; keys: string[]; 
   const shown = keys.flatMap((key) => all.find((c) => c.key === key) ?? []);
   const rest = all.filter((c) => !keys.includes(c.key));
   return (
-    <Menu panel label={<><Icon path={COLUMNS} /> <span class="wide-only">{t('collections.ItemList.columns')}</span></>} aria-label={t('collections.ItemList.columns')}>
+    <Menu panel class="column-menu" label={<><Icon path={COLUMNS} /> <span>{t('collections.ItemList.columns')}</span></>} aria-label={t('collections.ItemList.columns')}>
       <fieldset class="column-choice" data-stay>
         <legend>{t('collections.ItemList.columns_beside_the_title')}</legend>
         {[...shown, ...rest].map((column) => {
@@ -452,7 +453,7 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
   }
   const count = chosenCount(selection, total);
   const { key: sorted, down } = sortOf(query.sort);
-  const template = [pick && '40px', 'minmax(230px, 2.2fr)', ...columns.map((c) => c.width), manual && '44px'].filter(Boolean).join(' ');
+  const template = [pick && '40px', 'minmax(230px, 3fr)', ...columns.map((c) => c.width), manual && '44px'].filter(Boolean).join(' ');
   const least = (pick ? 40 : 0) + 230 + columns.reduce((sum, c) => sum + c.least, 0) + (manual ? 44 : 0);
   const head = (key: string, name: string, sorts: boolean) => (
     <span role="columnheader" key={key} aria-sort={sorted === key ? (down ? 'descending' : 'ascending') : sorts ? 'none' : undefined}>

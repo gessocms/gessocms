@@ -1,8 +1,7 @@
 import { pageName } from './pageName';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, Dialog, Select } from '../ui/controls';
-import { EditorAddress } from './EditorAddress';
+import { Button, Close, Dialog, Select } from '../ui/controls';
 import { withApproval } from './approvals';
 import { messageOf } from '../api/message';
 import { can } from '../state/role';
@@ -11,6 +10,7 @@ import { loadZone, plannedText } from '../publish/siteZone';
 import { putBack, tell, useWent } from '../publish/went';
 import { PartsLeft } from '../publish/PartsLeft';
 import { deployLine, frontLine, livePage, makeHome, readStatus, rebuild, type LivePage, type Status } from './liveApi';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 const SEEN = 'gesso:seen-failure';
@@ -62,12 +62,14 @@ export function Live() {
   }, [went]);
 
   // The answer to the publish request is as good as a status until the next poll.
-  const state = status?.state ?? result?.staticExport ?? 'ok';
+  // What became of a draft has nothing to do with the live site.
+  const said = went?.said;
+  const state = said ? 'ok' : status?.state ?? result?.staticExport ?? 'ok';
   const error = status ? status.error : result?.error;
   const waits = went?.done?.hostGetsItAt;
   // A host that never got anything has no status yet.
-  const deploy = deployLine(status?.deploy ?? (waits && waits > Date.now() ? { state: 'outdated', kind: '', dueAt: waits } : null));
-  const deployFailed = status?.deploy?.state === 'failed';
+  const deploy = said ? '' : deployLine(status?.deploy ?? (waits && waits > Date.now() ? { state: 'outdated', kind: '', dueAt: waits } : null));
+  const deployFailed = !said && status?.deploy?.state === 'failed';
   const failed = state === 'failed';
   const problem = String(failed ? status?.finishedAt : status?.deploy?.at);
   const news = failed || deployFailed ? seen !== problem : state === 'building' || status?.deploy?.state === 'running';
@@ -82,6 +84,16 @@ export function Live() {
     return () => clearInterval(timer);
   }, [done, went]);
 
+  // On a phone the card lies over the end of every menu.
+  useEffect(() => {
+    if (!went || failed || !matchMedia('(max-width: 760px)').matches) return;
+    const opens = ({ target }: Event) => {
+      if (!card.current?.contains(target as Element) && (target as Element).closest?.('[aria-expanded], [aria-haspopup]')) dismiss();
+    };
+    document.addEventListener('click', opens);
+    return () => document.removeEventListener('click', opens);
+  }, [went, failed]);
+
   function dismiss() {
     fix(false);
     if (failed || deployFailed) {
@@ -90,11 +102,11 @@ export function Live() {
     }
     tell(undefined);
   }
-  async function back() {
+  async function back(work: () => Promise<void>) {
     setBacking(true);
     refuse('');
     try {
-      await putBack(went!);
+      await work();
     } catch (cause) {
       refuse(messageOf(cause));
     } finally {
@@ -116,7 +128,7 @@ export function Live() {
   }
   if (!went && !news && !repaired) return null;
   const link = result?.path && (result.url ?? new URL(result.path, location.origin).href);
-  const title = failed
+  const title = said ? said.title : failed
     ? t('pages.Live.the_live_site_was_not')
     : state === 'building'
       ? t('pages.Live.updating_the_live_site')
@@ -126,11 +138,12 @@ export function Live() {
         : went.what === 'planned' ? t('publish.said.planned', { when: plannedText(went.at!, true) })
         : went.what === 'back' ? t('publish.said.isBack')
         : went.what === 'offline' ? t('pages.Live.is_off_the_site', { name: went.subject.name })
-        : t('publish.said.published');
-  const line = !went || failed ? ''
+        : went.menu ? (went.subject.kind === 'item' && went.list ? t('publish.said.listInMenu', { list: went.list }) : t('publish.said.inMenu')) : t('publish.said.published');
+  const line = said ? said.line : !went || failed ? ''
     : went.what === 'online' && went.subject.lays ? t('publish.said.design')
-    : went.what === 'online' && went.subject.part ? t('publish.said.part')
+    : went.what === 'online' && went.subject.part ? went.unseen ? t('publish.said.partUnseen') : t('publish.said.part')
     : went.what === 'back' ? [
+      t('publish.said.inDraft'),
       went.plan?.again && t('publish.said.again', { when: plannedText(went.plan.publishAt, true) }),
       went.plan && !went.plan.again && t('publish.said.planOver', { when: plannedText(went.plan.publishAt, true) }),
       went.noticesLeft && t('publish.said.left'),
@@ -153,39 +166,34 @@ export function Live() {
         : state === 'building'
           ? <p>{t('pages.Live.you_can_keep_working_this')}</p>
           : line && <p>{line}</p>}
-      {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{t('publish.problems.older', { count: went.older })}</Button></p>}
-      {homeless && <p>{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
+      {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{went.older}</Button></p>}
+      {homeless && <p class="live-address">{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
       {!failed && !!went?.parts?.length && <p><PartsLeft parts={went.parts} /></p>}
-      {!!went?.list && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
+      {!!went?.list && !went.menu && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
-      {refused && <p class="field-error" role="alert">{refused}</p>}
+      {refused && <Problem>{refused}</Problem>}
       <div class="live-actions">
         {failed && <Button variant="primary" disabled={busy} onClick={retry}>{busy ? t('pages.Live.trying') : t('pages.Live.try_again')}</Button>}
+        {went?.undo && <Button onClick={() => { went.undo!(); dismiss(); }}>{t('pages.Live.undo')}</Button>}
         {!failed && link && <a class="g-button" href={link} target="_blank" rel="noopener">{t('publish.said.view')}</a>}
         {!failed && link && went?.what === 'online' && (
-          <Button variant="ghost" onClick={() => navigator.clipboard.writeText(link).then(() => copy(t('pages.Live.copied')), () => copy(t('pages.Live.copy_it_from_the_page')))}>
+          <Button variant="ghost" class="live-copy" onClick={() => navigator.clipboard.writeText(link).then(() => copy(t('pages.Live.copied')), () => copy(t('pages.Live.copy_it_from_the_page')))}>
             {copied || t('pages.Live.copy_link')}
           </Button>
         )}
         {!failed && went?.what === 'online' && result?.canPutBack && (
-          <Button disabled={backing} onClick={() => void back()}>{backing ? t('publish.said.backing') : t('publish.said.back')}</Button>
+          <Button class="live-back" disabled={backing} onClick={() => void back(() => putBack(went))}>{backing ? t('publish.said.backing') : t('publish.said.back')}</Button>
+        )}
+        {!failed && went?.what === 'back' && went.subject.backToLive && can('edit') && (
+          <Button disabled={backing} onClick={() => void back(() => went.subject.backToLive!())}>{t('versions.history.back')}</Button>
         )}
       </div>
-      {!failed && link && went?.what === 'online' && <EditorAddress label={t('pages.Live.to_change_it_again')} />}
     </div>
-    <Button variant="ghost" aria-label={t('pages.Live.dismiss')} onClick={dismiss}>×</Button>
+    <Close label={t('pages.Live.dismiss')} onClick={dismiss} />
   </div>;
 }
 
-/** Opens the published page, at the address visitors use now. */
-export function ViewLive({ id }: { id: string }) {
-  const [page, setPage] = useState<LivePage>();
-  useEffect(() => {
-    void livePage(id).then(setPage, () => {});
-  }, [id]);
-  const link = page?.url ?? page?.path;
-  return link ? <button type="button" onClick={() => open(link, '_blank', 'noopener')}>{t('pages.Live.view_live_page')}</button> : null;
-}
+export { livePage } from './liveApi';
 
 type Action = 'unpublish' | 'trash';
 /** Go on, and end this plan. */
@@ -233,7 +241,7 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
       {next && <p>{t('pages.Live.its_current_address_keeps_working')}</p>}
     </> : <p>{t('pages.Live.it_is_the_only_live')}</p>}
     {page.plan && <p>{endsPlan(page.plan)}</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
     <div class="confirm-actions">
       <Button disabled={busy} onClick={() => answer(undefined)}>{t('pages.Live.keep_it')}</Button>
       <Button variant="danger" disabled={busy} onClick={go}>{busy ? t('pages.Live.one_moment') : verb}</Button>

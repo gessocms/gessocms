@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
 import { tabUrl } from '../pages/settingsTabs';
+import { Button, Close } from '../ui/controls';
 import { stay, useSearch } from '../ui/route';
 import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import { deleteMedia, getMedia, listMedia, MediaInUseError, replaceDraftMedia, toPicked, type MediaItem, type MediaLimits, type PickedImage } from './api';
@@ -11,6 +12,8 @@ import type { Leave, MediaDetails } from './MediaDetails';
 import { Thumb } from './Thumb';
 import { UploadList, useUploads } from './uploads';
 import './media.css';
+import { LoadError, Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 
@@ -349,18 +352,11 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
         take(event.clipboardData.files);
       }}
     >
-      <header class="asset-header">
-        {inline ? <h1>{t('pages.settingsTabs.media')}</h1> : <h2>{title}</h2>}
-        {!inline && <button
-          type="button"
-          class={chosen ? 'asset-action' : 'icon-btn'}
-          aria-label={chosen ? undefined : t('media.MediaPicker.close_media_library')}
-          disabled={replacing}
-          onClick={dismiss}
-        >
-          {chosen ? t('media.MediaPicker.done') : '×'}
-        </button>}
-      </header>
+      {!inline && <header class="asset-header">
+        <h2>{title}</h2>
+        {chosen ? <Button disabled={replacing} onClick={dismiss}>{t('media.MediaPicker.done')}</Button>
+          : <Close label={t('media.MediaPicker.close_media_library')} disabled={replacing} onClick={dismiss} />}
+      </header>}
       {canUpload && !source && (
         <div class="media-upload">
           <input
@@ -374,26 +370,26 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
             onChange={() => take(file.current?.files)}
           />
           <button type="button" class="file-pick" onClick={() => file.current?.click()}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M4 15v5h16v-5" /></svg>
             {pick && !chosen ? t('media.MediaPicker.new_from_this_device', { one }) : t('media.MediaPicker.choose_or_drop_them_here', { several })}
           </button>
-          {limits && (
-            <small>
-              {only
-                ? t('media.MediaPicker.up_to_each', { limits: sizeOf(limits[only]) })
-                : t('media.MediaPicker.images_up_to_documents_up', { image: sizeOf(limits.image), document: sizeOf(limits.document), video: sizeOf(limits.video) })}
-            </small>
-          )}
+          <small>
+            {t('media.MediaPicker.drop')}{' '}
+            {limits && (only
+              ? t('media.MediaPicker.up_to_each', { limits: sizeOf(limits[only]) })
+              : t('media.MediaPicker.images_up_to_documents_up', { image: sizeOf(limits.image), document: sizeOf(limits.document), video: sizeOf(limits.video) }))}
+          </small>
         </div>
       )}
       <UploadList uploads={uploads} />
-      {error && <p role="alert" class="load-error">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       {notice && <p class="asset-notice" role="status">{notice}</p>}
       {source && (
         <section class="asset-replace" aria-label={t('media.MediaPicker.replace_in_drafts', { one })}>
           <h3>{t('media.MediaPicker.replace_in_drafts_2', { name: source.name })}</h3>
           <p>{replacement ? <>{t('media.MediaPicker.use_in_all_saved_drafts', { strong: <strong>{replacement.name}</strong> })}</>
             : t('media.MediaPicker.choose_another_of_the_in', { several })}</p>
-          {replaceError && <p role="alert">{replaceError}</p>}
+          {replaceError && <Problem>{replaceError}</Problem>}
           <div class="asset-actions">
             <button class="asset-action" type="button" disabled={replacing} onClick={cancelReplacement}>{t('media.MediaPicker.cancel_replacement')}</button>
             {replacement && <button class="asset-action asset-confirm" type="button" disabled={replacing} onClick={() => void applyReplacement()}>
@@ -404,7 +400,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       )}
       <fieldset class="asset-toolbar" disabled={replacing}>
         {!only && !source && (
-          <div class="asset-kinds" role="group" aria-label={t('media.MediaPicker.kind_of_file')}>
+          <div class="view-toggle" role="group" aria-label={t('media.MediaPicker.kind_of_file')}>
             {(['any', ...KINDS] as const).map((choice) => (
               <button key={choice} type="button" aria-pressed={(kind ?? 'any') === choice} onClick={() => changeFilters({ kind: choice })}>
                 {WORDS[choice][0]}
@@ -422,6 +418,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
           onInput={(e) => changeFilters({ query: e.currentTarget.value })}
         />
         <select
+          class="g-select"
           aria-label={shown === 'image' ? t('media.MediaPicker.image_format') : t('media.MediaPicker.file_format')}
           value={type}
           onChange={(e) => changeFilters({ type: e.currentTarget.value })}
@@ -479,11 +476,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
               </li>
             ))}
           </ul>
-          {loading ? (
-            <p role="status" class="asset-empty">
-              {t('media.MediaPicker.loading', { several })}
-            </p>
-          ) : (
+          {loading ? <Skeleton label={t('media.MediaPicker.loading', { several })} /> : (
             !list.length &&
             !listFailed && (
               <p class="asset-empty">
@@ -496,17 +489,10 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
             )
           )}
           {listFailed && (
-            <p role="alert" class="asset-empty">
-              {t('media.MediaPicker.couldnt_load_the', { several })}{' '}
-              <button type="button" onClick={() => void load(next ?? undefined)}>
-                {t('media.MediaPicker.try_again')}
-              </button>
-            </p>
+            <LoadError retry={() => void load(next ?? undefined)}>{t('media.MediaPicker.couldnt_load_the', { several })}</LoadError>
           )}
           {next && !listFailed && (
-            <button class="asset-more" type="button" disabled={loading || replacing} onClick={() => void load(next)}>
-              {t('media.MediaPicker.load_more')}
-            </button>
+            <Button class="asset-more" disabled={loading || replacing} onClick={() => void load(next)}>{t('media.MediaPicker.load_more')}</Button>
           )}
         </div>
         {selected && !source && (Details ? (
@@ -531,7 +517,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
             }}
           />
         ) : (
-          <section class="asset-details" role="status">{t('media.MediaPicker.loading_2')}</section>
+          <section class="asset-details"><Skeleton label={t('media.MediaPicker.loading_2')} /></section>
         ))}
       </div>
     </Box>

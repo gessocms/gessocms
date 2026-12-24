@@ -19,6 +19,7 @@ body { font-size: var(--text-ui); }
   letter-spacing: -.025em;
 }
 :where(strong,b,th) { font-weight: var(--medium); }
+:where(code,pre,samp) { font-family: var(--mono); }
 :where(time,kbd,output) { font-variant-numeric: tabular-nums; }
 ::placeholder { color: var(--muted); opacity: 1; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

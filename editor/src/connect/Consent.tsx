@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { Button } from '../ui/controls';
+import { Skeleton } from '../ui/kit';
+import { Problem } from '../ui/loaded';
 import { LevelChoice } from './LevelChoice';
 import { shortDay } from '../ui/time';
 import { askedFor, hasRoom, isFaulty, preselected, replaces, wayBack, webAddress, type Asked, type Faulty, type Level } from './logic';
@@ -68,7 +70,7 @@ export function Consent() {
     {leaving ? <p role="status">{words.leaving}</p>
       : faulty ? <>
         <h1>{words.failed}</h1>
-        <p role="alert">{faulty.problem}</p>
+        <Problem>{faulty.problem}</Problem>
         <dl>
           <div><dt>{words.who(faulty.app)}</dt><dd>{faulty.from}</dd></div>
           <div><dt>{words.asksBack}</dt><dd>{place(faulty)}</dd></div>
@@ -80,13 +82,13 @@ export function Consent() {
       </>
       : !asked && error ? <>
         <h1>{words.failed}</h1>
-        <p role="alert">{error}</p>
+        <Problem>{error}</Problem>
         <div class="settings-actions">
           {again}
           {editor}
         </div>
       </>
-      : !asked ? <p role="status">{words.checking}</p>
+      : !asked ? <Skeleton label={words.checking} lines={6} />
       : <form onSubmit={(e) => { e.preventDefault(); void decide(true); }}>
         <h1>{words.title(asked.app, asked.site)}</h1>
         <p>{words.as(asked.person)}</p>
@@ -104,8 +106,8 @@ export function Consent() {
           </span>
         </label>}
         <p>{NEVER_SEES} {words.end}</p>
-        {full && <p role="alert">{words.full} <a href="/editor/?tab=AI%20apps" target="_blank" rel="noopener">{words.apps}</a></p>}
-        {error && <p role="alert">{error}</p>}
+        {full && <Problem>{words.full} <a href="/editor/?tab=AI%20apps" target="_blank" rel="noopener">{words.apps}</a></Problem>}
+        {error && <Problem>{error}</Problem>}
         <div class="settings-actions">
           {full ? again
             : <Button variant="primary" type="submit" disabled={busy}>{busy ? words.connecting : words.connect}</Button>}

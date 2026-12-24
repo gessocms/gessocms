@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
+import { CROSS, Icon } from '../collections/Icon';
 import { t } from '../words';
 
 export type ButtonProps = JSX.IntrinsicElements['button'] & {
@@ -8,6 +9,11 @@ export type ButtonProps = JSX.IntrinsicElements['button'] & {
 
 export function Button({ variant = 'secondary', type = 'button', className = '', class: extra = className, ...props }: ButtonProps) {
   return <button {...props} type={type} class={`g-button g-button--${variant}${extra ? ` ${extra}` : ''}`} />;
+}
+
+/** The one cross that closes a window, a note or a panel. */
+export function Close({ label, class: extra = '', ...props }: Omit<ButtonProps, 'label'> & { label: string }) {
+  return <Button {...props} variant="ghost" class={`g-close${extra && ' ' + extra}`} aria-label={label}><Icon path={CROSS} /></Button>;
 }
 
 export type InputProps = JSX.IntrinsicElements['input'];
@@ -48,7 +54,7 @@ export function Dialog({ title, onDismiss, children, class: className = '' }: Di
     }}>
     <div class="g-dialog__header">
       <h2 class="g-dialog__title">{title}</h2>
-      <Button variant="ghost" aria-label={t('ui.controls.close_dialog')} onClick={onDismiss}>×</Button>
+      <Close label={t('ui.controls.close_dialog')} onClick={onDismiss} />
     </div>
     <div class="g-dialog__body">{children}</div>
   </dialog>;

@@ -39,7 +39,8 @@ import { t } from '../../words';
 type Picker = typeof import('../../media/MediaPicker').MediaPicker;
 type ListSettings = typeof import('./ListFields').ListFields;
 
-const LEVELS = HEADING_LEVELS.map((n) => ({ value: String(n), label: `h${n}` }));
+const RANKS: Record<number, string> = { 1: t('panels.design.ContentFields.rank_1'), 2: t('panels.design.ContentFields.rank_2'), 3: t('panels.design.ContentFields.rank_3') };
+const LEVELS = HEADING_LEVELS.map((n) => ({ value: String(n), label: RANKS[n] ? `${n} · ${RANKS[n]}` : String(n) }));
 
 function loadListFields(): Promise<{ ListFields: ListSettings }> {
   const url = './listFields.js';

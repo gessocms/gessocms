@@ -114,6 +114,10 @@ pub(crate) struct Appearance {
     /// Head tags the last save left out. In replies only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     removed: Vec<RemovedTag>,
+    /// No page and no post is online, so nobody sees any of this. In the reply to a read
+    /// only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    offline: bool,
 }
 
 /// Where the web font's files come from.
@@ -266,6 +270,10 @@ impl StarterLook {
         self.document().valid()
     }
 
+    pub(crate) fn footer_text(&self) -> Option<&str> {
+        self.footer.as_ref().map(|footer| footer.text.as_str())
+    }
+
     /// Paths of the menu and the header button.
     #[cfg(test)]
     pub(crate) fn addresses(&self) -> Vec<&str> {
@@ -412,6 +420,17 @@ impl Appearance {
         let button = button.flat_map(|button| [&mut button.label, &mut button.href]);
         let text = self.footer.iter_mut().map(|footer| &mut footer.text);
         button.chain(text).collect()
+    }
+
+    /// Those of them that visitors read.
+    pub(crate) fn shown_words(&self) -> Vec<&str> {
+        let header = self.header.iter().filter(|header| header.show);
+        let button = header.flat_map(|header| &header.button);
+        let button = button.flat_map(|button| [&*button.label, &*button.href]);
+        let footer = self.footer.iter().filter(|footer| footer.show);
+        button
+            .chain(footer.map(|footer| footer.text.as_str()))
+            .collect()
     }
 
     /// The shared parts that stand above and below every page.
@@ -886,10 +905,10 @@ pub(crate) async fn make_parts(pool: &SqlitePool) -> Result<(), DbError> {
 }
 
 async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Appearance>> {
-    gesso_db::sites::get(&s.pool, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    Ok(Json(load(&s.pool, &id).await?))
+    let mut doc = load_site(&s, &id).await?;
+    let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
+    doc.offline = !crate::home::is_public(&mut conn, &id).await?;
+    Ok(Json(doc))
 }
 impl Appearance {
     /// Normalize a change before it is stored. `trusted` people may also change
@@ -897,6 +916,7 @@ impl Appearance {
     /// tags that were left out.
     fn clean(&mut self, previous: &Appearance, trusted: bool) -> Res<Vec<RemovedTag>> {
         self.removed.clear();
+        self.offline = false;
         let removed = apply_head_html(self, previous, trusted)?;
         apply_analytics(self, previous, trusted)?;
         if !self.plugins.is_empty() && !trusted {

@@ -1,14 +1,15 @@
 .history-dialog { width: min(1280px, calc(100% - 32px)); max-height: 94vh; }
-.history-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.history-body { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
 .history-body [role=listbox] { max-height: 60vh; margin: 0; padding: 2px; overflow: auto; list-style: none; border-radius: var(--radius-control); }
-.history-body [role=listbox]:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.history-body [role=listbox]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .history-body [role=option] { padding: 9px 11px; border-radius: var(--radius-sm); cursor: pointer; }
 .history-body [role=option]:hover { background: var(--wash); }
-.history-body [role=option][aria-selected=true] { background: var(--accent-wash); box-shadow: inset 3px 0 var(--accent); }
+.history-body [role=option][aria-selected=true] { background: var(--wash-strong); box-shadow: inset 3px 0 var(--ink); }
 .history-body [role=group] > ul { margin: 0; padding: 0; list-style: none; }
 .history-day { display: block; padding: var(--space-3) 11px var(--space-1); color: var(--muted); font-size: var(--text-caption); font-weight: var(--medium); }
 .history-body .g-badge { margin-top: var(--space-1); }
 .history-body [role=option] strong { display: block; font-size: var(--text-ui); font-weight: var(--medium); overflow-wrap: anywhere; }
+.history-body [role=option] > span:not(.g-badge) { display: block; margin: 1px 0; font-size: var(--text-caption); line-height: 1.45; overflow-wrap: anywhere; }
 .history-body [role=option] small { display: block; color: var(--muted); font-size: var(--text-caption); }
 .history-body .history-hint.history-hint { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-caption); }
 .history-body .view-toggle { display: inline-flex; margin-bottom: var(--space-3); }
@@ -20,6 +21,7 @@
 .history-save label { display: grid; gap: 6px; }
 .history-save > :nth-child(n + 3) { grid-column: 1 / -1; }
 @media (max-width: 760px) {
+  .history-hint { display: none; }
   .history-dialog { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
   .history-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .history-body [role=listbox] { max-height: 26vh; border-bottom: 1px solid var(--line); border-radius: 0; }

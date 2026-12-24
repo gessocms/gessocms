@@ -82,7 +82,7 @@ test('filter unused images and replace a saved draft image from the media librar
 
   await screen.getByRole('button', 'New page').tap();
   await screen.getByLabel('Page title').fill('Gallery');
-  await screen.getByLabel('Page slug').fill('gallery-qa');
+  await screen.getByLabel('Page address').fill('gallery-qa');
   await screen.getByRole('button', 'Create').tap();
   await browser.locator('.quick-add').click();
   await browser.locator('.insert-sheet button:has(strong:text-is("Picture"))').click();

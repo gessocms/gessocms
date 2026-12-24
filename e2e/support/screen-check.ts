@@ -50,7 +50,9 @@ export function checkScreen(options: { headings: boolean }): Problem[] {
     const layers: Rgba[][] = [];
     for (let at: Element | null = el; at; at = at.parentElement) {
       const style = getComputedStyle(at);
-      const stops = colorsIn(style.backgroundImage).map(rgba);
+      // The arrow of a select is drawn beside the text, never behind it.
+      const drawn = style.backgroundRepeat.includes('no-repeat') && /^\d+px \d+px$/.test(style.backgroundSize) && parseFloat(style.backgroundSize) < 16;
+      const stops = drawn ? [] : colorsIn(style.backgroundImage).map(rgba);
       if (stops.length) layers.push(stops);
       const color = rgba(style.backgroundColor);
       if (color[3] > 0) layers.push([color]);

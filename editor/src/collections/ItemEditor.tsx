@@ -11,7 +11,7 @@ import { besideIt, stateLine, tone, waits } from '../publish/standing';
 import { plannedText } from '../publish/siteZone';
 import { knowZone } from '../publish/siteZone';
 import type { Mending, Subject } from '../publish/subject';
-import { tell } from '../publish/went';
+import { putBack, tell, useOlder } from '../publish/went';
 import { STATE } from '../pages/reviewStates';
 import { readSite } from '../pages/liveApi';
 import { isAhead, keepTime, stopped, type Plan } from '../pages/plans';
@@ -22,14 +22,14 @@ import { Menu } from '../ui/Menu';
 import { follow as followLink, go, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { AddressField, followsTitle, useAddress } from './AddressField';
-import { checkAddress, duplicateItem, getCollection, itemBackToLive, placeOf, publishItem, restoreItem, sendForReview, type Place } from './api';
+import { checkAddress, duplicateItem, getCollection, itemBackToLive, placeOf, publishItem, restoreItem, sendForReview, undoItemChange, type Place } from './api';
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
 import { FieldControl, TextArea, type FormContext } from './FieldControl';
-import { CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
+import { AWAY, CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
 import { newItemId } from './ids';
 import { lastQuery, listUrl } from './lastList';
 import {
-  collectionUrl, isWide, itemUrl, lower, sinceText, singular, titleField, type Field, type ItemDoc, type Problem, type Value,
+  collectionUrl, isWide, itemUrl, lower, sinceText, singular, titleField, type Field, type ItemDoc, type Problem as ItemProblem, type Value,
 } from './model';
 import { announce } from '../ui/notice';
 import { PublishedOn } from './PublishedOn';
@@ -38,6 +38,9 @@ import { PUBLISHED_AT, SEO, SLUG } from './wire';
 import { propName } from './words';
 import { opened } from './opened';
 import './item.css';
+import { LoadError, Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
+import { Screen } from '../ui/Screen';
 import { t } from '../words';
 
 export { stuck, sweepItems };
@@ -75,12 +78,10 @@ export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: s
   if (error) {
     const missing = error instanceof RequestError && error.status === 404;
     return missing ? <Missing id={id} retry={() => retry((n) => n + 1)} /> : (
-      <p role="alert">
-        {t('collections.ItemEditor.couldnt_open_this_item', { error: messageOf(error) })} <Button onClick={() => retry((n) => n + 1)}>{t('collections.ItemEditor.try_again')}</Button>
-      </p>
+      <Screen><LoadError retry={() => retry((n) => n + 1)}>{t('collections.ItemEditor.couldnt_open_this_item')}</LoadError></Screen>
     );
   }
-  return item ? <Desk key={item.id} siteId={siteId} item={item} /> : <p role="status">{t('collections.ItemEditor.opening')}</p>;
+  return item ? <Desk key={item.id} siteId={siteId} item={item} /> : <Screen><Skeleton label={t('collections.ItemEditor.opening')} lines={5} /></Screen>;
 }
 
 function Missing({ id, retry }: { id: string; retry: () => void }) {
@@ -94,15 +95,13 @@ function Missing({ id, retry }: { id: string; retry: () => void }) {
     }
   }
   return (
-    <div class="item-missing">
-      <h1>{t('collections.ItemEditor.this_item_is_not_here')}</h1>
-      <p>{t('collections.ItemEditor.it_is_in_the_trash')}</p>
-      {error && <p class="field-error" role="alert">{error}</p>}
+    <Screen form title={t('collections.ItemEditor.this_item_is_not_here')} about={t('collections.ItemEditor.it_is_in_the_trash')}>
+      {error && <Problem>{error}</Problem>}
       <p>
         {can('delete') && !error && <Button variant="primary" onClick={() => void restore()}>{t('collections.ItemEditor.look_in_the_trash_and')}</Button>}{' '}
         <Button onClick={() => go('?tab=Collections')}>{t('collections.ItemEditor.all_collections')}</Button>
       </p>
-    </div>
+    </Screen>
   );
 }
 
@@ -162,7 +161,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const [round, again] = useState(0);
   const { approval, setApproval, plan, setPlan } = usePublishing(item, round);
   const [strict, insist] = useState(false);
-  const [refused, setRefused] = useState<Problem[]>([]);
+  const [refused, setRefused] = useState<ItemProblem[]>([]);
   const [busy, wait] = useState(false);
   const [site, setSite] = useState<SiteInfo>();
   const [place, setPlace] = useState<Place>();
@@ -264,7 +263,23 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       insist(false);
       return done;
     },
+    async backToLive() {
+      tell(undefined);
+      await backToLive();
+    },
   };
+  const older = useOlder(item.id);
+  async function putOld() {
+    if (busy || !older) return;
+    wait(true);
+    try {
+      await putBack(older);
+    } catch (cause) {
+      announce(messageOf(cause));
+    } finally {
+      wait(false);
+    }
+  }
   const mend: Mending = {
     has: ({ fields: at = [] }) => at.length > 0,
     reveal: ({ fields: at = [] }) => reveal(at[0]!),
@@ -290,12 +305,26 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   }
   async function backToLive() {
     try {
-      await item.write((seen) => itemBackToLive(item.id, seen));
+      let change: string | null = null;
+      await item.write(async (seen) => {
+        const { draft, changeId } = await itemBackToLive(item.id, seen);
+        change = changeId;
+        return draft;
+      });
       show(undefined);
       insist(false);
-      announce(t('versions.history.backDone'));
+      const undo = change && { label: t('collections.ItemPanels.undo'), run: () => void unback(change!) };
+      announce({ text: t('versions.history.backDone'), action: undo || undefined });
     } catch (cause) {
       if (!queue.problem) announce(messageOf(cause));
+    }
+  }
+  /** The server refuses it once something was written on top. The history has the changes all the same. */
+  async function unback(change: string) {
+    try {
+      await item.write((seen) => undoItemChange(siteId, item.id, change, seen));
+    } catch (cause) {
+      announce(cause instanceof RequestError && cause.status === 409 ? t('versions.history.backLate') : messageOf(cause));
     }
   }
   async function keep(stopped: Plan) {
@@ -319,7 +348,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     }
   }
   function refuse(cause: unknown) {
-    const found = cause instanceof RequestError && Array.isArray(cause.body.problems) ? (cause.body.problems as Problem[]) : [];
+    const found = cause instanceof RequestError && Array.isArray(cause.body.problems) ? (cause.body.problems as ItemProblem[]) : [];
     if (found.length) {
       setRefused(found);
       requestAnimationFrame(() => reveal(found[0].field));
@@ -355,8 +384,19 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const schedules = !item.gone && publisher && ready && !clean;
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
   const look = () => show({ what: 'publish' });
+  const visible = doc.live && doc.path ? (site?.url?.replace(/\/$/, '') ?? '') + doc.path : undefined;
+  // The button that published is gone, and with it the place of the keyboard.
+  const seen = useRef<HTMLAnchorElement>(null);
+  const waited = useRef('');
+  useEffect(() => {
+    if (!clean) waited.current = item.id;
+    else if (waited.current === item.id && !panel && document.activeElement === document.body) {
+      waited.current = '';
+      seen.current?.focus({ preventScroll: true });
+    }
+  }, [clean, item.id, !panel]);
   const main = item.gone ? null
-    : publisher && ready ? { label: busy ? t('publish.checking') : clean ? t('publish.done') : due ? t('publish.schedule') : t('publish.button'), run: () => void publish(), off: clean }
+    : publisher && ready ? clean ? null : { label: busy ? t('publish.checking') : due ? t('publish.schedule') : t('publish.button'), run: () => void publish(), off: false }
     : deciding ? { label: t('pages.review.look'), run: look, off: false }
     : sends ? { label: t('pages.review.send'), run: () => void send(), off: busy }
     : approval && approval.status !== 'unenrolled' && !clean ? { label: STATE[approval.status], run: look, off: false }
@@ -425,7 +465,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     <article class="item-screen">
       <header class="item-head">
         <a class="item-back" href={listUrl(collection.id)} onClick={followLink}>
-          <Icon path={LEFT} /> {collection.name}
+          <Icon path={LEFT} /> <span>{collection.name}</span>
         </a>
         {place && place.number > 0 && place.total > 1 && (
           <nav class="item-place" aria-label={t('collections.ItemEditor.other', { name: lower(collection.name) })}>
@@ -442,7 +482,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.untouched && (
             <SaveStatus
               view={{
-                noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: item.people, note: item.note,
+                noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: item.people.filter(({ you }) => !you), note: item.note,
                 waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(),
                 elsewhere: stuck(item.id).map(({ page, name }) => ({ href: itemUrl(page), name: name || t('collections.ItemEditor.untitled') })),
               }}
@@ -454,7 +494,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </span>
         <span class="item-actions">
           {(can('comment') || talks.length > 0) && !item.fresh && (
-            <Button variant="ghost" aria-label={talks.length ? t('collections.ItemEditor.comments_open', { count: talks.length }) : t('collections.ItemEditor.comments')} title={t('collections.ItemEditor.comments')}
+            <Button variant="ghost" class="wide-only" aria-label={talks.length ? t('collections.ItemEditor.comments_open', { count: talks.length }) : t('collections.ItemEditor.comments')} title={t('collections.ItemEditor.comments')}
               aria-expanded={panel?.what === 'comments'} onClick={() => show(panel?.what === 'comments' ? undefined : { what: 'comments' })}>
               <Icon path={COMMENT} size={18} />{talks.length > 0 && <span class="count">{talks.length}</span>}
             </Button>
@@ -464,9 +504,11 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           )}
           {!item.fresh && (
             <Menu variant="ghost" aria-label={t('collections.ItemEditor.more_for_this', { one })} label={<Icon path={MORE} size={18} />}>
-              {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">{t('collections.ItemEditor.view_it_on_the_site')}</a>}
+              {(can('comment') || talks.length > 0) && <button type="button" class="narrow-only" onClick={() => show({ what: 'comments' })}>{t('collections.ItemEditor.comments')}{talks.length > 0 && <small>{talks.length}</small>}</button>}
+              {visible && <a href={visible} target="_blank" rel="noopener">{t('collections.ItemEditor.view_it_on_the_site')}</a>}
               {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{t('publish.others.own')}</button>}
               {doc.live && !clean && !readOnly && <button type="button" onClick={() => void backToLive()}>{t('versions.history.back')}</button>}
+              {older && publisher && <button type="button" onClick={() => void putOld()}>{t('publish.said.back')}</button>}
               <button type="button" onClick={() => show({ what: 'history' })}>{t('versions.history.title')}</button>
               {can('edit') && doc.path && <button type="button" onClick={() => {
                 sharePreview({ kind: 'item', id: item.id, siteId: collection.site_id, noun: one, save: () => item.flush() }).catch((cause) => announce(messageOf(cause)));
@@ -481,6 +523,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           <span class="publish-split">
             {/* Not disabled while it works, or the focus would have no way back from the dialog. */}
             {main && <Button variant="primary" disabled={main.off} aria-disabled={busy || undefined} onClick={main.run}>{main.label}</Button>}
+            {/* Nothing waits any more: where Publish was is the way to what visitors see. */}
+            {clean && !main && visible && <a class="g-button" ref={seen} href={visible} target="_blank" rel="noopener" title={t('collections.ItemEditor.view_it_on_the_site')}><Icon path={AWAY} />{t('pages.entry.view')}</a>}
             {schedules && (
               <Menu variant="primary" aria-label={t('collections.ItemEditor.more_ways_to_publish')} title={t('collections.ItemEditor.more_ways_to_publish')} label={<Icon path={EXPAND} />}>
                 <button type="button" onClick={() => void publish('day')}><Icon path={CALENDAR} /> {t('publish.later')}</button>

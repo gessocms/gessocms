@@ -6,9 +6,11 @@ import { othersText } from '../publish/others';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { requestHint, rowName, shown, STATUS_LABELS, type RequestSummary, type RequestView } from './requestLogic';
+import { Problem } from '../ui/loaded';
+import { readable } from '../ui/time';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
-const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** One request: what would change, and the decision. */
 export function RequestDialog({ id, close, decided }: { id: string; close: () => void; decided: () => void }) {
@@ -53,11 +55,11 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
 
   return (
     <Dialog title={view?.title ?? t('pages.Requests.review_request')} class="request-dialog" onDismiss={() => !busy && mayClose() && close()}>
-      {!view && !error && <p role="status">{t('pages.Requests.loading_the_request')}</p>}
+      {!view && !error && <Skeleton label={t('pages.Requests.loading_the_request')} />}
       {view && (
         <>
           <p ref={status} tabIndex={-1}>
-            <strong>{STATUS_LABELS[view.status]}</strong> · {view.requestedBy || t('pages.Requests.former_member')}, {when(view.requestedAt)}
+            <strong>{STATUS_LABELS[view.status]}</strong> · {view.requestedBy || t('pages.Requests.former_member')}, {readable(view.requestedAt)}
           </p>
           {view.message && <blockquote>{view.message}</blockquote>}
           {view.changes.length > 0 && (
@@ -84,7 +86,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
           {view.moreChanges > 0 && <p>{t('pages.Requests.and_more_differences', { moreChanges: view.moreChanges })}</p>}
           {view.reviewedAt !== null && (
             <p>
-              {view.reviewedBy || t('pages.Requests.gesso')}, {when(view.reviewedAt)}
+              {view.reviewedBy || t('pages.Requests.gesso')}, {readable(view.reviewedAt)}
             </p>
           )}
           {view.note && <blockquote>{view.note}</blockquote>}
@@ -124,7 +126,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
           </div>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
     </Dialog>
   );
 }
@@ -157,14 +159,9 @@ export function DecidedRequests({ siteId, open }: { siteId: string; open: (id: s
   return (
     <>
       {error && (
-        <p role="alert">
-          {error}{' '}
-          <button class="quiet" onClick={() => void load()}>
-            {t('pages.Requests.try_again')}
-          </button>
-        </p>
+        <Problem retry={() => void load()}>{error}</Problem>
       )}
-      {!rows && busy && <p role="status">{t('pages.Requests.loading_decisions')}</p>}
+      {!rows && busy && <Skeleton label={t('pages.Requests.loading_decisions')} />}
       {rows?.length === 0 && <p>{t('pages.Requests.no_decisions_yet')}</p>}
       {rows && rows.length > 0 && (
         <ul class="inbox-list">
@@ -181,7 +178,7 @@ export function DecidedRequests({ siteId, open }: { siteId: string; open: (id: s
                 {row.note && <p>{row.note}</p>}
               </div>
               {row.reviewedAt !== null && (
-                <time dateTime={new Date(row.reviewedAt).toISOString()}>{when(row.reviewedAt)}</time>
+                <time dateTime={new Date(row.reviewedAt).toISOString()}>{readable(row.reviewedAt)}</time>
               )}
             </li>
           ))}

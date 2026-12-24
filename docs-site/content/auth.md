@@ -206,7 +206,7 @@ With **Require**, passwords and passkeys stop working for everybody except the o
 
 ## Team invites
 
-Owners open **Settings → People**, pick a role, and choose **Create invite link**. Copy the link and share it privately. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password.
+Owners open **Settings → People**, pick a role, and choose **Create invite link**. Copy the link and share it privately. The page behind it says who invites to which site and in which role. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password.
 
 A localhost invite only works on the machine running Gesso. For remote teammates, host the editor at a shared HTTPS origin first.
 

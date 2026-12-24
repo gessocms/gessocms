@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import type { Node } from '../state';
-import { entries, partsOfPage, told } from './QuickEdit';
+import { counted, entries, partsOfPage, told } from './QuickEdit';
 
 const block = (id: string, kind: string, children: Node[] = [], binding?: object) =>
   ({ id, kind, props: {}, style: {}, children, ...(binding && { binding }) }) as unknown as Node;
@@ -16,6 +16,15 @@ it('keeps what the items of a list show with the list', () => {
   expect(told(block('empty', 'text'), 'Paragraph')).toBe('Paragraph');
 });
 
+it('keeps the lines of one price together', () => {
+  const card = (n: number) => block(`card${n}`, 'container', [block(`photo${n}`, 'image'), block(`words${n}`, 'container', [block(`name${n}`, 'heading'), block(`cost${n}`, 'text')])]);
+  const prices = { ...block('plans', 'container', [card(1), card(2)]), props: { repeats: 'price' } } as Node;
+  const faq = { ...block('faq', 'container', [block('q', 'accordion', [block('answer', 'text')]), block('line', 'container')]), props: { repeats: 'question' } } as Node;
+  const lines = entries(block('page', 'page', [block('title', 'heading'), prices, faq]));
+  const seen = (all: typeof lines): unknown[] => all.map(({ node, inside, word }) => (word ? { [word]: node.id, has: seen(inside) } : node.id));
+  expect(seen(lines)).toEqual(['title', { price: 'card1', has: ['photo1', 'name1', 'cost1'] }, { price: 'card2', has: ['photo2', 'name2', 'cost2'] }, { question: 'q', has: ['answer'] }]);
+});
+
 it('lists a page by its sections, by what each one says first', () => {
   const words = (id: string, kind: string, text: string) => ({ ...block(id, kind), props: { text } }) as Node;
   const prices = { ...block('plans', 'container', [block('a', 'container'), block('b', 'container')]), props: { repeats: 'price' } } as Node;
@@ -26,7 +35,7 @@ it('lists a page by its sections, by what each one says first', () => {
   ]);
   expect(partsOfPage(page).map(({ title, about }) => [title, about])).toEqual([
     ['Fresh flowers', 'Since 1998'],
-    ['Prices', '2 × price'],
+    ['Prices', '2 prices'],
     ['Section', 'Only decoration'],
   ]);
 });
@@ -36,5 +45,16 @@ it('names a section without words by what is in it', () => {
   const list = block('list', 'collection-list', [title], { collection: 'posts' });
   const gallery = { ...block('g', 'gallery', [block('x', 'image'), block('y', 'image')]), props: { repeats: 'picture' } } as Node;
   const page = block('page', 'page', [block('a', 'section', [list]), block('b', 'section', [gallery]), block('c', 'section', [block('f', 'form')])]);
-  expect(partsOfPage(page).map(({ title, about }) => [title, about])).toEqual([['Posts', 'List of posts'], ['Gallery', '2 × picture'], ['Form', 'Section']]);
+  expect(partsOfPage(page).map(({ title, about }) => [title, about])).toEqual([['Posts', 'List of posts'], ['Gallery', '2 pictures'], ['Form', 'Section']]);
+});
+
+it('counts the entries of a section in plain words, also in words somebody chose', () => {
+  expect([counted('price', 3), counted('price', 1), counted('person', 2), counted('Preis', 3)]).toEqual(['3 prices', '1 price', '2 people', '3 × Preis']);
+});
+
+it('has a plural for every word that Gesso itself uses', () => {
+  const files = import.meta.glob<string>(['../../../templates/*.json', '../../../crates/gesso-core/src/sections.json'], { eager: true, query: '?raw', import: 'default' });
+  const words = Object.values(files).flatMap((text) => [...text.matchAll(/"repeats": *"([^"]+)"/g)].map(([, word]) => word!));
+  expect(words.length).toBeGreaterThan(20);
+  expect([...new Set(words)].filter((word) => counted(word, 2).includes('×'))).toEqual([]);
 });

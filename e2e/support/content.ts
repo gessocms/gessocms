@@ -49,10 +49,10 @@ function picture(page: Page, name: string, hue: number): Promise<string> {
 export function firstPost(browser: Browser, bin: string) {
   return withSite(browser, bin, 'north-studio', async ({ base, editor, visitor }) => {
     await editor.goto(`${base}/editor/?tab=Collections`);
-    await button(editor, 'New collection').click();
+    await button(editor, 'New content type').click();
     await editor.getByRole('button', { name: /^Posts/ }).click();
     await editor.getByText('Also add Authors and Tags').waitFor();
-    await button(editor, 'Create collection').click();
+    await button(editor, 'Create').click();
     await editor.getByRole('heading', { name: 'No posts yet' }).waitFor();
     const made = (await collectionsOf(editor)).map((c) => c.slug);
 
@@ -92,10 +92,13 @@ export function firstPost(browser: Browser, bin: string) {
     const together = await Promise.all(
       offered.map(async (each) => `${(await each.innerText()).replace('\n', ', ')}${(await each.locator('input').isChecked()) ? '' : ' (left out)'}`),
     );
+    // Visitors find the first one through the menu, unless somebody unticks it.
+    const menu = await ask.getByLabel('Show “Posts” in the menu').isChecked();
     await all.click();
-    await editor.locator('.live-card').getByText('Published.').waitFor();
+    await editor.locator('.live-card').getByText('Published, and “Posts” is in the menu.').waitFor();
     const live = await read(editor, id);
-    await visitor.goto(`${base}/blog/`);
+    await visitor.goto(`${base}/blog/creme-brulee-at-home/`);
+    await visitor.locator('header').getByRole('link', { name: 'Posts', exact: true }).click();
     await visitor.getByRole('link', { name: 'Crème brûlée at home' }).click();
     await visitor.getByRole('link', { name: 'Ada Smith' }).click();
     const found = await visitor.getByRole('link', { name: 'Crème brûlée at home' }).count();
@@ -104,7 +107,7 @@ export function firstPost(browser: Browser, bin: string) {
     // The site is live, but feeds and search engines cannot use it yet.
     await editor.goto(`${base}/editor/`);
     await editor.getByRole('link', { name: 'Add the web address' }).click();
-    await editor.getByLabel('Public address').waitFor();
+    await editor.getByLabel('Web address of the site').waitFor();
     return {
       made,
       slug: written.slug,
@@ -112,6 +115,7 @@ export function firstPost(browser: Browser, bin: string) {
       state: [written.state, live.state],
       author: typeof live.data.author,
       together,
+      menu,
       found,
       again,
     };
@@ -164,7 +168,7 @@ export function keepWriting(browser: Browser, bin: string) {
 
       // Different fields are combined without a question.
       await open(edda, base, id);
-      await edda.getByLabel('Excerpt').fill('By Edda');
+      await edda.getByLabel('Summary').fill('By Edda');
       await saved(edda);
       await titleOf(later).fill('Tides of March');
       await saved(later);
@@ -257,7 +261,9 @@ export function longText(browser: Browser, bin: string) {
       await editor.keyboard.press('Enter');
       await editor.evaluate(() => scrollBy(0, 200));
       await editor.keyboard.press('Backspace');
-      out[width] = [up, await seen()];
+      // Nothing of the text shows above the bar.
+      const top = await editor.evaluate(() => !!document.elementFromPoint(innerWidth / 2, 2)?.closest('.item-head'));
+      out[width] = [up, await seen(), top];
     }
     return out;
   });
@@ -311,7 +317,7 @@ export function picturesAndDate(browser: Browser, bin: string) {
     // The list, the front page and what that links to go out with the first of them.
     await button(editor, 'Publish').click();
     await button(editor.getByRole('dialog', { name: 'Put this product online' }), 'Publish').click();
-    await editor.locator('.live-card').getByText('Published.').waitFor();
+    await editor.locator('.live-card').getByText('is in the menu.').waitFor();
     const next = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data: { name: 'Ash stool', price: 90 } });
     await open(editor, base, next.id);
     await button(editor, 'Publish').click();
@@ -322,7 +328,7 @@ export function picturesAndDate(browser: Browser, bin: string) {
     await saved(editor);
     await button(editor, 'Publish').click();
     await button(editor, 'Put the old version back online').waitFor();
-    await editor.locator('.live-card').getByText('Search engines and feeds need the public address of the site.').waitFor();
+    await editor.locator('.live-card').getByText('Search engines and feeds need the web address of the site.').waitFor();
 
     await visitor.goto(`${base}/products/`);
     const listed = visitor.getByRole('link', { name: /Oak chair|Ash bench/ });
@@ -381,7 +387,7 @@ export function longList(browser: Browser, bin: string) {
     await editor.locator('.bulk-bar').getByText('2 posts chosen').waitFor();
     const ticked = await editor.locator('.grid-row input:checked').count();
     await editor.keyboard.press('Escape');
-    await button(editor, 'Clear').click();
+    await button(editor, 'Choose nothing').click();
     await editor.getByLabel('Choose all').check();
     await editor.locator('.bulk-bar').getByRole('button', { name: 'Publish', exact: true }).click();
     await editor.getByRole('dialog', { name: /^Publish/ }).locator('.g-button--primary').click();

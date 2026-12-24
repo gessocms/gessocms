@@ -7,6 +7,9 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { AddressPrompt } from './Address';
 import { deployLine, type DeployRun, type Site } from './liveApi';
+import { LoadError, Problem } from '../ui/loaded';
+import { readable } from '../ui/time';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 type Kind = 'cloudflare' | 'netlify' | 's3' | 'webhook';
@@ -67,7 +70,6 @@ const HOSTS: Host[] = [
   },
 ];
 
-const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** How a host is doing, in one line and as a colour. */
 export function describe(row?: Target): [state: string, text: string] {
@@ -76,8 +78,8 @@ export function describe(row?: Target): [state: string, text: string] {
     return ['running', deployLine({ state: 'running', kind: row.kind, progress: row.progress })];
   }
   if (row.lastStatus === 'failed') return ['failed', t('pages.Deploy.last_deploy_failed', { lastError: row.lastError ?? '' }).trim()];
-  if (row.outdated && row.lastDeployedAt) return ['waiting', t('pages.Deploy.new_changes_are_not_sent', { lastDeployedAt: when(row.lastDeployedAt) })];
-  return row.lastDeployedAt ? ['ok', t('pages.Deploy.deployed', { lastDeployedAt: when(row.lastDeployedAt) })] : ['off', t('pages.Deploy.ready_never_deployed')];
+  if (row.outdated && row.lastDeployedAt) return ['waiting', t('pages.Deploy.new_changes_are_not_sent', { lastDeployedAt: readable(row.lastDeployedAt) })];
+  return row.lastDeployedAt ? ['ok', t('pages.Deploy.deployed', { lastDeployedAt: readable(row.lastDeployedAt) })] : ['off', t('pages.Deploy.ready_never_deployed')];
 }
 
 async function read(): Promise<Target[]> {
@@ -188,8 +190,8 @@ export function Deploy({ site, saved }: { site: Site; saved: (site: Site) => voi
   };
   if (!targets) {
     return failed
-      ? <p role="alert">{t('pages.Deploy.couldnt_load_the_deploy_settings')} <Button onClick={() => void load()}>{t('pages.Deploy.retry')}</Button></p>
-      : <p role="status">{t('pages.Deploy.loading_deploy_settings')}</p>;
+      ? <LoadError retry={() => void load()}>{t('pages.Deploy.couldnt_load_the_deploy_settings')}</LoadError>
+      : <Skeleton label={t('pages.Deploy.loading_deploy_settings')} />;
   }
   return <section class="settings-section">
     <header>
@@ -203,7 +205,7 @@ export function Deploy({ site, saved }: { site: Site; saved: (site: Site) => voi
         <Button onClick={() => { ask(undefined); void start(asking); }}>{t('pages.Deploy.deploy_without_it')}</Button>
       </div>
     </Dialog>}
-    {failed && <p role="alert">{t('pages.Deploy.the_connection_was_interrupted_what')}</p>}
+    {failed && <Problem>{t('pages.Deploy.the_connection_was_interrupted_what')}</Problem>}
     <ul class="settings-list">
       {HOSTS.map(host => <HostCard key={host.kind} host={host} row={targets.find(t => t.kind === host.kind)} reload={load}
         deploy={async () => {

@@ -8,6 +8,7 @@ import { withApproval } from './approvals';
 import { MAX_SLUG_LEN, runPatchPage } from './flow';
 import { livePage, makeHome, type LivePage } from './liveApi';
 import './page-address.css';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 export interface PageRef {
@@ -161,7 +162,7 @@ function MakeHome({ page, answer }: { page: PageRef; answer: (value?: boolean) =
   return (
     <Dialog title={t('pages.PageAddress.make_home_page')} class="address-form" onDismiss={() => !busy && answer()}>
       {failed ? (
-        <p role="alert">{t('pages.PageAddress.couldnt_check_where_this_page')}</p>
+        <Problem>{t('pages.PageAddress.couldnt_check_where_this_page')}</Problem>
       ) : !live ? (
         <p role="status">{t('pages.PageAddress.checking_the_live_site')}</p>
       ) : live.home ? (

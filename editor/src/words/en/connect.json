@@ -47,7 +47,6 @@
   "words.claude_on_the_web_and_2": "Claude on the web and ChatGPT cannot reach this site directly. Easiest: Claude Code on a computer in the same network.",
   "words.command_for_claude_code": "Command for Claude Code",
   "words.connect": "Connect",
-  "words.connect_an_ai_app": "Connect an AI app",
   "words.connect_it_again": " Connect it again.",
   "words.connect_to": "Connect {app} to {site}?",
   "words.connected": "Connected",

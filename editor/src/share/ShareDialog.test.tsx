@@ -214,7 +214,7 @@ describe('every link of a site', () => {
   it('says when there is none, and lets a failed list be loaded again', async () => {
     down = true;
     await show();
-    expect(box.querySelector('[role=alert]')?.textContent).toContain('busy');
+    expect(box.querySelector('[role=alert]')?.textContent).toContain('Couldn’t load the links.');
     down = false;
     given.links = [];
     await press(button('Try again'));

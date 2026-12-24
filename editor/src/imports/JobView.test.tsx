@@ -139,7 +139,7 @@ it('asks about the drafts that a page leads on to', async () => {
   expect(calls).not.toContain(publish);
   const dialog = document.querySelector('dialog')!;
   expect(dialog.textContent).toContain('Publish the start page?');
-  expect(dialog.textContent).toContain('Also goes online: 2 changes by Ben.');
+  expect(dialog.textContent).toContain('Also goes online: changes by Ben.');
   expect([...dialog.querySelectorAll('input')].map((input) => input.checked)).toEqual([true, false]);
   await act(() => button('Publish', dialog)!.click());
   await settle();

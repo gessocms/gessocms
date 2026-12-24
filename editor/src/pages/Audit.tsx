@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { Button, Input, Select, Table } from '../ui/controls';
 import { auditQuery, detailText, eventName, NO_FILTER, subjectName, type AuditFilter } from './auditLogic';
+import { readable } from '../ui/time';
+import { LoadError } from '../ui/loaded';
+import { Empty, Skeleton } from '../ui/kit';
+import { Screen } from '../ui/Screen';
 import { t } from '../words';
 
 interface Entry {
@@ -38,13 +41,13 @@ export function Audit() {
   const [categories, setCategories] = useState<string[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failed, fail] = useState(false);
   const latest = useRef(0);
 
   async function load(wanted: AuditFilter, before?: number) {
     const mine = ++latest.current;
     setBusy(true);
-    setError('');
+    fail(false);
     try {
       const batch = await request<Batch>('/audit' + auditQuery(wanted, before));
       // A slower answer to an older filter must not replace a newer one.
@@ -52,8 +55,8 @@ export function Audit() {
       setEntries((old) => (before === undefined ? batch.entries : [...(old ?? []), ...batch.entries]));
       setNext(batch.nextBefore);
       setCategories(batch.categories);
-    } catch (cause) {
-      if (mine === latest.current) setError(messageOf(cause));
+    } catch {
+      if (mine === latest.current) fail(true);
     } finally {
       if (mine === latest.current) setBusy(false);
     }
@@ -74,13 +77,8 @@ export function Audit() {
   const set = (change: Partial<AuditFilter>) => setFilter((old) => ({ ...old, ...change }));
   const filtered = Object.values(filter).some(Boolean);
   return (
-    <section class="settings-panel settings-wide">
-      <header class="settings-toolbar">
-        <p>{t('pages.Audit.sign_ins_changes_to_people')}</p>
-        <a class="g-button g-button--secondary" href={'/api/editor/audit.csv' + auditQuery(filter)} download>
-          {t('pages.Audit.export_csv')}
-        </a>
-      </header>
+    <Screen class="settings-screen settings-wide" about={t('pages.Audit.sign_ins_changes_to_people')}
+      actions={<a class="g-button" href={'/api/editor/audit.csv' + auditQuery(filter)} download>{t('pages.Audit.export_csv')}</a>}>
       <form class="settings-filters" role="search" onSubmit={(event) => event.preventDefault()}>
         <label>
           {t('pages.Audit.category')}
@@ -141,13 +139,9 @@ export function Audit() {
         </label>
         {filtered && <Button onClick={() => setFilter(NO_FILTER)}>{t('pages.Audit.clear_filters')}</Button>}
       </form>
-      {error && (
-        <p role="alert">
-          {error} <Button onClick={() => void load(filter)}>{t('pages.Audit.retry')}</Button>
-        </p>
-      )}
-      {!entries && busy && <p role="status">{t('pages.Audit.loading_the_audit_log')}</p>}
-      {entries?.length === 0 && <p>{filtered ? t('pages.Audit.nothing_matches_these_filters') : t('pages.Audit.nothing_recorded_yet')}</p>}
+      {failed && <LoadError retry={() => void load(filter)}>{t('pages.Audit.failed')}</LoadError>}
+      {!entries && busy && <Skeleton rows label={t('pages.Audit.loading_the_audit_log')} />}
+      {entries?.length === 0 && <Empty title={filtered ? t('pages.Audit.nothing_matches_these_filters') : t('pages.Audit.nothing_recorded_yet')} />}
       {entries && entries.length > 0 && (
         <Table caption={t('pages.Audit.audit_log')}>
           <thead>
@@ -165,7 +159,7 @@ export function Audit() {
               <tr key={entry.id}>
                 <td>
                   <time dateTime={new Date(entry.at).toISOString()}>
-                    {new Date(entry.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })}
+                    {readable(entry.at)}
                   </time>
                 </td>
                 <td title={entry.event}>{eventName(entry.event)}</td>
@@ -183,6 +177,6 @@ export function Audit() {
           {t('pages.Audit.older_entries')}
         </Button>
       )}
-    </section>
+    </Screen>
   );
 }

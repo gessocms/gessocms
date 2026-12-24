@@ -15,6 +15,7 @@ export const COMMENT = 'M4 5h16v11H9l-5 4z';
 export const CLOCK = 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 8v4l3 2';
 export const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z';
 export const CALENDAR = 'M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5';
+export const AWAY = 'M7 17L17 7 M9 7h8v8';
 export const CHECK = 'M5 12l5 5 9-10';
 
 export function Icon({ path, size = 16 }: { path: string; size?: number }) {

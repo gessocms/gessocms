@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Node } from '../state/types';
-import { describeBlocks, describeSettings, styleName, wordDiff } from './describe';
+import { apart, describeBlocks, describeSettings, gistOf, gistOfDetails, styleName, wordDiff } from './describe';
 
 const page = (...children: Node[]): Node => ({ id: 'root', kind: 'page', props: {}, children });
 const text = (id: string, value: string, more: Partial<Node> = {}) =>
@@ -36,6 +36,13 @@ describe('what a reviewer reads', () => {
       { id: 'new', kind: 'added', title: 'Section, with 3 blocks inside', details: [{ what: 'Text', before: '', after: 'First\nSecond' }] },
       { id: 'old', kind: 'removed', title: 'Section, with 1 block inside', details: [{ what: 'Text', before: 'Old words', after: '' }] },
     ]);
+  });
+
+  it('names an entry of a list by what it is', () => {
+    const prices = (...rows: Node[]): Node => ({ id: 'list', kind: 'container', props: { repeats: 'price' }, children: rows });
+    const row = (id: string, name: string, amount: string): Node => ({ id, kind: 'container', props: {}, children: [text(id + '1', name), text(id + '2', amount)] });
+    const [change] = describeBlocks(page(prices(row('a', 'Cut', '€40'))), page(prices(row('a', 'Cut', '€40'), row('b', 'Balayage', '€90'))));
+    expect(change).toMatchObject({ kind: 'added', title: 'Price · Balayage' });
   });
 
   it('cuts a long title between two words', () => {
@@ -77,7 +84,7 @@ describe('what a reviewer reads', () => {
     ]);
     // The same connection, read from another answer of the server.
     expect(describeBlocks(page(old), page(structuredClone(old)))).toEqual([]);
-    expect(describeBlocks(page(), page(before))[0].details).toContainEqual({ what: 'Collection', before: '', after: 'posts' });
+    expect(describeBlocks(page(), page(before))[0].details).toContainEqual({ what: 'Content type', before: '', after: 'posts' });
   });
 
   it('compares the settings that visitors and search engines see', () => {
@@ -112,4 +119,29 @@ it('marks only the words that differ', () => {
   });
   expect(wordDiff('one', 'one two')).toEqual({ start: 'one', was: '', now: ' two', end: '' });
   expect(wordDiff('a a', 'a')).toEqual({ start: 'a', was: ' a', now: '', end: '' });
+});
+
+describe('a change in a few words', () => {
+  it('says the first change of the words, and how many more there are', () => {
+    const price = (value: string, color: string) => page(text('a', 'Cuts', { style: { color } }), text('b', value));
+    expect(gistOf(price('€4', '#000'), price('€48', '#000'))).toBe('“€4” is now “€48”');
+    expect(gistOf(price('€4', '#000'), price('€48', '#fff'))).toBe('“€4” is now “€48”, and 1 more');
+    expect(gistOf(price('€4', '#000'), price('€4', '#000'))).toBe('');
+  });
+  it('names what came, what went and what only looks different', () => {
+    const [short, long] = [page(text('a', 'Cuts')), page(text('a', 'Cuts'), text('b', 'Colour'))];
+    expect(gistOf(short, long)).toMatch(/^New: .*Colour$/);
+    expect(gistOf(long, short)).toMatch(/^Removed: .*Colour$/);
+    expect(gistOf(short, page(text('a', 'Cuts', { style: { color: '#fff' } })))).toMatch(/^Changed: .*Cuts$/);
+  });
+  it('begins a long text shortly before the place where it differs', () => {
+    const long = 'We are open from Tuesday to Saturday and on the first Sunday of';
+    const [was, is] = apart(`${long} May`, `${long} June`);
+    expect([was, is]).toEqual(['…Sunday of May', '…Sunday of June']);
+  });
+  it('tells a field that was empty from one that was changed', () => {
+    expect(gistOfDetails([{ what: 'Title', before: '', after: 'Spring' }])).toBe('New: Spring');
+    expect(gistOfDetails([{ what: 'Cover', before: '/a.png', after: '/b.png', image: true }, { what: 'Title', before: 'A', after: '' }])).toBe('Changed: Cover, and 1 more');
+    expect(gistOfDetails([])).toBe('');
+  });
 });

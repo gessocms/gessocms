@@ -4,10 +4,9 @@
 //! what visitors saw, and the drafts that something was about to replace. They
 //! are thinned out when one is written, never by a timer.
 
-use crate::changes::SaveError;
+use crate::changes::{self, SaveError, Saved};
 use crate::pending::{self, Who};
 use crate::revisions::{self, Author, Base, Clash};
-use crate::rights::{Because, Right};
 use crate::sessions::Asked;
 use crate::targets::Doc;
 use crate::{audit, clamp_limit, now_ms, DbError};
@@ -73,6 +72,7 @@ fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
         name: row.name,
         author_id: row.author_id,
         author_name: row.author_name,
+        put_back: false,
         created_at: row.created_at,
     })
 }
@@ -187,7 +187,27 @@ pub async fn list(
     )
     .fetch_all(pool)
     .await?;
-    rows.into_iter().map(to_summary).collect()
+    // A version that was put back keeps the moment when visitors first saw it.
+    // So does one whose fields were renamed or deleted while it was online, but
+    // that one took nobody's place.
+    let again: Vec<String> = sqlx::query_scalar(
+        "SELECT v.id FROM versions v WHERE v.target_id = ? AND v.kind = 'published'
+             AND v.replaced IS NOT NULL
+             AND EXISTS (SELECT 1 FROM versions o WHERE o.target_id = v.target_id
+                 AND o.kind = 'published' AND o.live_at = v.live_at
+                 AND o.created_at < v.created_at)",
+    )
+    .bind(&target.id)
+    .fetch_all(pool)
+    .await?;
+    let mut listed = rows
+        .into_iter()
+        .map(to_summary)
+        .collect::<Result<Vec<_>, _>>()?;
+    for version in &mut listed {
+        version.put_back = again.contains(&version.id);
+    }
+    Ok(listed)
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
@@ -625,7 +645,8 @@ pub async fn preview(pool: &SqlitePool, mut doc: Doc, version_id: &str) -> Resul
     Ok(doc)
 }
 
-/// Write a stored snapshot back onto the draft after checking it again.
+/// Write a stored snapshot back onto the draft after checking it again, as one
+/// kept change that can be undone, name and settings included.
 /// This replaces everything, so it is refused when someone else has written
 /// after the state in `base`.
 #[allow(clippy::too_many_arguments)]
@@ -638,8 +659,11 @@ pub async fn restore(
     base: Base<'_>,
     actor: Option<&str>,
     ip: Option<&str>,
-) -> Result<Doc, SaveError> {
+) -> Result<Saved, SaveError> {
     let mut tx = asked.begin(pool).await?;
+    if let Some(done) = changes::repeated_in(&mut tx, site_id, target, &base).await? {
+        return Ok(done);
+    }
     let seen = Base {
         revision: base.accept.or(base.revision),
         ..base
@@ -656,22 +680,22 @@ pub async fn restore(
     let version = get_for(&mut tx, site_id, target, version_id)
         .await?
         .ok_or(DbError::NotFound)?;
-    let mut doc = Doc::get_in_site(&mut tx, site_id, target)
+    let doc = Doc::get_in_site(&mut tx, site_id, target)
         .await?
         .ok_or(DbError::NotFound)?;
     // Edits that were never published are nowhere else.
     safety_in(&mut tx, site_id, target, actor, BEFORE_RESTORE).await?;
     let authors = authors_of(&mut tx, &version).await?;
-    doc.load_in(&mut tx, version.snapshot).await?;
+    let mut old = doc.clone();
+    old.load_in(&mut tx, version.snapshot).await?;
     let by = Author {
         user: actor,
         client: base.client,
+        batch: base.batch,
         back: Some(&authors),
         ..Author::default()
     };
-    let right = Right::Allowed(Because::WasHere);
-    let saved = doc.update_in(&mut tx, &by, right).await?;
-    crate::changes::supersede_kept(&mut tx, site_id, target).await?;
+    let change = changes::replace_in(&mut tx, site_id, &doc, &old, &by, ip).await?;
     audit::record(
         &mut *tx,
         "version_restore",
@@ -681,8 +705,14 @@ pub async fn restore(
         Some(&version.name),
     )
     .await?;
+    let revision = revisions::current_in(&mut tx, target).await?;
     tx.commit().await?;
-    Ok(saved)
+    Ok(Saved {
+        change,
+        revision,
+        behind: false,
+        repeated: false,
+    })
 }
 
 #[cfg(test)]
@@ -800,7 +830,7 @@ mod tests {
             Some("Changed")
         );
 
-        let restored = restore(
+        restore(
             &pool,
             Asked::Here,
             &site.id,
@@ -812,9 +842,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let Doc::Page(restored) = restored else {
-            panic!("a page stays a page");
-        };
+        let restored = pages::get(&pool, &page.id).await.unwrap().unwrap();
         assert_eq!(restored.tree, original);
 
         let audit = crate::audit::recent(&pool, 10).await.unwrap();

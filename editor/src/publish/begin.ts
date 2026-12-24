@@ -1,4 +1,4 @@
-import { checksOf, goesAtOnce, isMoved, sorted, type Checks } from './checks';
+import { checksOf, goesAtOnce, isMoved, isUnseen, olderText, sorted, type Checks } from './checks';
 import { plannedFor, type Subject } from './subject';
 import { partsLeft, tell } from './went';
 
@@ -23,6 +23,6 @@ export async function begin(subject: Subject, look: (checks: Checks) => void): P
     return null;
   }
   const { older } = sorted(checks);
-  tell({ what: 'online', subject, done, older: older.length, parts: partsLeft(checks.drafts), look: () => look(checks) });
+  tell({ what: 'online', subject, done, older: olderText(older), unseen: isUnseen(checks), parts: partsLeft(checks.drafts), look: () => look(checks) });
   return null;
 }

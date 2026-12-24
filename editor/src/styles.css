@@ -48,8 +48,13 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .publish[data-err='1'] { border-color: var(--bad); color: var(--bad); }
 .publish-err { margin: 0; color: var(--bad); }
 .page-dialog { width: min(420px, 92vw); }
-.page-form { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
-.page-form .publish { align-self: flex-end; }
+.page-form { display: grid; gap: var(--space-2); }
+.page-form :is(label, legend) { font-size: var(--text-ui); }
+.page-form .g-input { width: 100%; }
+.page-form > .confirm-actions.confirm-actions { margin: var(--space-3) 0 0; }
+.page-form label { font-weight: var(--medium); }
+.page-form > label:has(> input:not([type=radio])) { display: grid; gap: var(--space-2); }
+.page-form > :is(label, fieldset) ~ :is(label, fieldset, .confirm-actions) { margin-top: var(--space-2); }
 .page-form p[role='alert'] { margin: 0; color: var(--bad); }
 
 .layers { grid-area: layers; border-right: 1px solid var(--line); background: var(--surface); overflow: auto; }
@@ -63,6 +68,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 }
 .slot-label { margin: 0; color: var(--muted); }
 .load-error { margin: 16px; color: var(--muted); }
+.load-failed { width: fit-content; max-width: min(560px, 100% - 32px); margin: 32px auto; }
 
 .tabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .tab { border: 0; background: none; padding: 5px 10px; border-radius: var(--radius-sm); color: var(--muted); cursor: pointer; }
@@ -156,20 +162,19 @@ a.content-link:hover { text-decoration: underline; }
 .signin button:disabled, .account button:disabled { opacity: .55; cursor: default; }
 .signin .auth-note, .account section p { font-size: var(--text-ui); margin-top: 16px; }
 .signin [role=alert], .account [role=alert] { color: var(--bad); }
-.account-trigger, .account button, .account .security-link { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; cursor: pointer; }
+.account-trigger, .account button:not(.g-button), .account .security-link { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; cursor: pointer; }
 .account a.security-link { color: inherit; text-decoration: none; }
-.account-trigger:hover, .account button:hover, .account a.security-link:hover { background: var(--wash); }
+.account-trigger:hover, .account button:not(.g-button):hover, .account a.security-link:hover { background: var(--wash); }
 .account :is(section, form) > button:not([class]):hover { background: var(--ink-hover); }
 dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account::backdrop { background: var(--scrim); }
 .account header { display: flex; align-items: center; justify-content: space-between; }
-.account header button { font-size: 20px; line-height: 1; border: none; }
 .account section, .account > button { margin-top: 22px; }
 .account section { border-block: 1px solid var(--line); padding: 20px 0; }
 .account select { font-size: var(--text-body); }
 
 .home-link { border: 0; background: none; cursor: pointer; padding: 0; }
-.account .security-link { width: 100%; text-align: left; padding: 13px 14px; margin-top: 18px; font-weight: var(--medium); }
+.account .security-link { width: 100%; min-height: 44px; margin-top: 18px; padding: 0 14px; text-align: left; font-weight: var(--medium); }
 .credentials h2 { font-size: 21px; letter-spacing: -.035em; margin: 0; }
 .account .credentials { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
 :is(.credentials, .signin form, .access-panel) small { display: block; margin-top: 6px; color: var(--muted); }
@@ -194,11 +199,11 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account .identity span { display: grid; place-items: center; flex: 0 0 44px; height: 44px; background: var(--wash); color: var(--ink); border-radius: 50%; font-size: 18px; font-weight: var(--heading); text-transform: uppercase; }
 .account .identity p { margin: 0; color: var(--ink); font-size: var(--text-lead); min-width: 0; }
 .account .identity small { display: block; text-transform: capitalize; color: var(--muted); }
-.account .security-link + .security-link { margin-top: 6px; font-weight: var(--regular); }
+.account .security-link + .security-link { margin-top: 6px; }
 
-.account .identity button { margin-left: auto; white-space: nowrap; }
+.account .identity button { min-height: 40px; margin-left: auto; white-space: nowrap; }
 .account .security-link { display: flex; align-items: center; justify-content: space-between; }
-.account .security-link span { color: var(--plan); font-weight: var(--medium); }
+.account .security-link span { color: var(--muted); }
 .account .access-panel { border-bottom: 0; padding-bottom: 0; }
 .access-panel h3 { font-size: 18px; }
 .access-row { padding: 16px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -216,7 +221,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 :is(.account, .signin) .account-choice input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; }
 
 #app:not(:empty) + .startup { display: none; }
-.startup { margin: 20vh auto; text-align: center; color: var(--ink); }
+.startup { padding-top: 20vh; text-align: center; color: var(--ink); }
 .startup img { display: block; width: min(92%, 480px); height: auto; margin: 0 auto 24px; }
 .startup a { display: block; margin-top: 16px; color: var(--ink); }
 
@@ -263,3 +268,9 @@ body:has(.signin.leaving) { pointer-events: none; }
   .version-previews { grid-template-columns: 1fr; }
   .version-previews iframe { height: 300px; }
 }
+
+/* Places that are still from the example unfold behind the arrow of every other list, and not the triangle of the browser. */
+:is(.panel-samples, .start-pages details) > summary { display: flex; align-items: center; gap: 10px; width: fit-content; }
+:is(.panel-samples, .start-pages details) > summary::-webkit-details-marker { display: none; }
+:is(.panel-samples, .start-pages details) > summary::after { content: ''; flex: none; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+:is(.panel-samples, .start-pages details)[open] > summary::after { transform: translateY(2px) rotate(225deg); }

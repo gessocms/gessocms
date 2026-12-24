@@ -15,7 +15,6 @@
   "LayersPanel.couldnt_load_editing_tools": "Couldn't load editing tools.",
   "LayersPanel.drag_to_reorder_altarrow_moves": "Drag to reorder. Alt+Arrow moves among siblings.",
   "LayersPanel.expand": "Expand",
-  "LayersPanel.layers": "Layers",
   "LayersPanel.page_layers": "Page layers",
   "MakePart.call_to_action": "Call to action",
   "MakePart.cancel": "Cancel",
@@ -24,13 +23,14 @@
   "MakePart.name": "Name",
   "MakePart.this_section_can_then_stand": "This section can then stand on several pages. Editing it changes all of them once it is published. Undo takes it back on this page.",
   "MakePart.this_section_is_not_on": "This section is not on the page any more.",
-  "QuickEdit.add": "+ Add",
   "QuickEdit.add_content": "Add content",
+  "QuickEdit.add_something_here": "Add something here",
   "QuickEdit.add_to_the_end_of": "Add to the end of the page",
   "QuickEdit.choose_a_different_place_to": "Choose a different place to insert this block.",
   "QuickEdit.choose_an_item_to_view": "Choose a section to see what is in it.",
   "QuickEdit.click_text_on_the_page": "Click a text on the page to change it.",
   "QuickEdit.close": "Close",
+  "QuickEdit.copy": "Copy",
   "QuickEdit.couldnt_open_the_media_library": "Couldn’t open the media library. Try again.",
   "QuickEdit.move_down": "Move down",
   "QuickEdit.move_up": "Move up",
@@ -38,14 +38,17 @@
   "QuickEdit.only_decoration": "Only decoration",
   "QuickEdit.page_content": "On this page",
   "QuickEdit.remove": "Remove",
+  "QuickEdit.remove_this": "Remove this {word}",
   "QuickEdit.theres_no_editable_content_here": "There’s no editable content here yet.",
   "QuickEdit.what_each_item_shows": "What each one shows ({count})",
   "act.checking": "Checking {name}",
+  "act.copied": "{kind} copied. You are on the copy.",
   "act.cut": "{kind} cut",
   "act.describe_the_picture": "Describe the picture",
   "act.done": "Done",
   "act.for_people_who_cannot_see": "For people who cannot see the picture, and for search engines.",
   "act.it_goes_below": "It goes below “{words}”.",
+  "act.it_goes_into": "It goes into “{words}”.",
   "act.only_decoration": "Only decoration",
   "act.only_pictures_can_be_put": "Only pictures can be put on the page this way. Other files go to the library first.",
   "act.only_somebody_who_may_change": "Only somebody who may change the design can paste this here.",
@@ -58,6 +61,82 @@
   "act.uploading": "Uploading {name}",
   "act.was_not_uploaded": "{name} was not uploaded. {cause}",
   "act.what_somebody_would_miss": "What somebody would miss who cannot see it",
+  "counts.button": {
+    "one": "{count} button",
+    "other": "{count} buttons"
+  },
+  "counts.class": {
+    "one": "{count} class",
+    "other": "{count} classes"
+  },
+  "counts.day": {
+    "one": "{count} day",
+    "other": "{count} days"
+  },
+  "counts.detail": {
+    "one": "{count} detail",
+    "other": "{count} details"
+  },
+  "counts.feature": {
+    "one": "{count} feature",
+    "other": "{count} features"
+  },
+  "counts.line": {
+    "one": "{count} line",
+    "other": "{count} lines"
+  },
+  "counts.link": {
+    "one": "{count} link",
+    "other": "{count} links"
+  },
+  "counts.logo": {
+    "one": "{count} logo",
+    "other": "{count} logos"
+  },
+  "counts.occasion": {
+    "one": "{count} occasion",
+    "other": "{count} occasions"
+  },
+  "counts.offer": {
+    "one": "{count} offer",
+    "other": "{count} offers"
+  },
+  "counts.person": {
+    "one": "{count} person",
+    "other": "{count} people"
+  },
+  "counts.picture": {
+    "one": "{count} picture",
+    "other": "{count} pictures"
+  },
+  "counts.plan": {
+    "one": "{count} plan",
+    "other": "{count} plans"
+  },
+  "counts.price": {
+    "one": "{count} price",
+    "other": "{count} prices"
+  },
+  "counts.project": {
+    "one": "{count} project",
+    "other": "{count} projects"
+  },
+  "counts.question": {
+    "one": "{count} question",
+    "other": "{count} questions"
+  },
+  "counts.quote": {
+    "one": "{count} quote",
+    "other": "{count} quotes"
+  },
+  "counts.service": {
+    "one": "{count} service",
+    "other": "{count} services"
+  },
+  "counts.step": {
+    "one": "{count} step",
+    "other": "{count} steps"
+  },
   "move.dragging_drop_on_a_layer": "Dragging. Drop on a layer to reorder.",
   "move.drop_after": "Drop after ",
   "move.drop_before": "Drop before ",

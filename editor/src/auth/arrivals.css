@@ -4,4 +4,3 @@
 .arrivals button:hover { background: var(--wash); }
 .arrivals button.danger { color: var(--bad); }
 .arrivals button:disabled { opacity: .55; cursor: default; }
-.arrivals [role=alert] { color: var(--bad); }

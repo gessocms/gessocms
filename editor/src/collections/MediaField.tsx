@@ -9,6 +9,7 @@ import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
 import { moved, useSortable } from '../ui/sortable';
 import { CROSS, GRIP, Icon, LEFT, RIGHT } from './Icon';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 type Picker = typeof import('../media/MediaPicker').MediaPicker;
@@ -177,7 +178,7 @@ export function MediaField({ id, name, value, onChange, several, anyKind, files,
       {receives && !value.length && <small class="media-hint">{t('collections.MediaField.or_drop_here', { value: several ? t('collections.MediaField.files') : t('collections.MediaField.a_file') })}</small>}
       {disabled && !value.length && <p class="muted">{t('collections.MediaField.none')}</p>}
       {sending > 0 && <p role="status">{t('collections.MediaField.uploading', { value: sending === 1 ? a : t('collections.MediaField.images', { sending }) })}</p>}
-      {error && <p class="field-error" role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       {Library && (
         <Library
           chosen={several ? value : undefined}

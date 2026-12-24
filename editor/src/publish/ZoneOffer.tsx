@@ -3,6 +3,7 @@ import { messageOf } from '../api/message';
 import { HERE } from '../collections/zones';
 import { saveSite } from '../pages/liveApi';
 import { Button } from '../ui/controls';
+import { Problem } from '../ui/loaded';
 import { DaysQuestion, unclearIn, type MidnightDates, type Unclear } from './DaysQuestion';
 import { knowZone, plannedText, zonePlace } from './siteZone';
 import { t } from '../words';
@@ -33,15 +34,15 @@ export function ZoneOffer({ siteId, answered }: { siteId: string; answered: () =
     }
   }
   return (
-    <section class="overview-card zone-offer" aria-label={t('publish.zones.title')}>
+    <section class="home-ask" aria-label={t('publish.zones.title')}>
       {unclear ? <DaysQuestion about={unclear} busy={busy} answer={is => void choose(unclear.zone, is)} /> : <>
         <p>{t('publish.zones.offer', { here: plannedText(Date.now(), false, HERE) })}</p>
         <div>
-          <Button variant="primary" disabled={busy} onClick={() => void choose(HERE)}>{busy ? t('publish.zones.busy') : t('publish.zones.use', { here: zonePlace(HERE) })}</Button>
+          <Button disabled={busy} onClick={() => void choose(HERE)}>{busy ? t('publish.zones.busy') : t('publish.zones.use', { here: zonePlace(HERE) })}</Button>
           <Button disabled={busy} onClick={() => void choose('UTC')}>{t('publish.zones.utc')}</Button>
         </div>
       </>}
-      {error && <p role="alert">{t('publish.zones.failed')} {error}</p>}
+      {error && <Problem>{t('publish.zones.failed')} {error}</Problem>}
     </section>
   );
 }

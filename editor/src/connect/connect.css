@@ -1,5 +1,4 @@
-.settings-panel.connect { max-width: 1040px; gap: var(--space-8); }
-.dashboard .workspace .connect h1 { margin: 0 0 var(--space-2); }
+.connect > .screen-body { gap: var(--space-8); }
 .connect a, .consent a:not(.g-button) { color: inherit; text-underline-offset: 3px; }
 .connect-columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-8); align-items: start; }
 .connect-steps, .connect-apps, .connect-may, .connect-list { list-style: none; margin: 0; padding: 0; }
@@ -50,7 +49,7 @@
 .connect-levels small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--text-caption); line-height: var(--leading-body); }
 
 .connect .settings-card .connect-levels { margin: 0; padding: 0; }
-.workspace .settings-panel.connect dialog p + p { margin-top: var(--space-2); }
+.workspace .connect.connect dialog p + p { margin-top: var(--space-2); }
 .connect .confirm-actions { margin-top: var(--space-4); }
 
 .consent { box-sizing: border-box; width: min(520px, 100%); margin: 0 auto; padding: var(--space-8) var(--space-4) 64px; }

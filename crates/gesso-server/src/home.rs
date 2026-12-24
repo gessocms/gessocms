@@ -8,8 +8,7 @@ use crate::http::{ApiError, AppState};
 use crate::reviews;
 use crate::share::news;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, Target, TargetKind};
 use gesso_core::roles::Permission;
@@ -29,7 +28,6 @@ pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/sites/{site}/home", get(home))
         .route("/sites/{site}/desk", get(desk))
-        .route("/sites/{site}/messages/seen", post(seen))
 }
 
 fn target_of(about: &Entered) -> Target {
@@ -329,28 +327,45 @@ async fn open_comments(conn: &mut SqliteConnection, site: &str) -> Result<i64, D
     .await?)
 }
 
-/// Everybody hears that there are forms, and owners how many answers are new:
-/// nobody else may read those.
+/// Everybody hears that there are forms, and owners how many messages they have
+/// not read: nobody else may read those.
 async fn messages(
     conn: &mut SqliteConnection,
     site: &str,
     user: &AuthUser,
 ) -> Result<Messages, DbError> {
-    let (forms, unread) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM forms WHERE site_id = ?1),
-                (SELECT count(*) FROM (
-                     SELECT 1 FROM forms f JOIN form_submissions s ON s.form_id = f.id
-                     WHERE ?4 AND f.site_id = ?1 AND s.id > coalesce(
-                         (SELECT submission_id FROM messages_seen WHERE user_id = ?2 AND site_id = ?1), 0)
-                     LIMIT ?3))",
-    )
-    .bind(site)
-    .bind(&user.0.user_id)
-    .bind(MOST as i64)
-    .bind(user.can(Permission::ManageSettings))
-    .fetch_one(conn)
-    .await?;
+    let forms = sqlx::query_scalar("SELECT count(*) FROM forms WHERE site_id = ?")
+        .bind(site)
+        .fetch_one(&mut *conn)
+        .await?;
+    let unread = crate::forms::messages::unread(conn, site, user).await?;
     Ok(Messages { forms, unread })
+}
+
+/// The page that visitors of the site meet first. `None` while none is online.
+pub(crate) async fn front_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<Option<String>, DbError> {
+    let front = sqlx::query_scalar(
+        "SELECT id FROM pages WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
+           AND published_at IS NOT NULL ORDER BY slug <> '', published_at, id LIMIT 1",
+    );
+    Ok(front.bind(site).fetch_optional(conn).await?)
+}
+
+/// Whether visitors can open anything of the site: a page, or an item that has
+/// a page of its own. Both have the look and the menu around them.
+pub(crate) async fn is_public(conn: &mut SqliteConnection, site: &str) -> Result<bool, DbError> {
+    Ok(front_in(conn, site).await?.is_some()
+        || sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM collections c JOIN items i ON i.collection_id = c.id
+             WHERE c.site_id = ? AND c.route IS NOT NULL
+               AND i.published_at IS NOT NULL AND i.deleted_at IS NULL)",
+        )
+        .bind(site)
+        .fetch_one(conn)
+        .await?)
 }
 
 async fn desk(
@@ -368,14 +383,7 @@ async fn desk(
         false => 0,
     };
     let messages = messages(&mut tx, &site, &user).await?;
-    let front: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM pages WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
-           AND published_at IS NOT NULL ORDER BY slug <> '', published_at, id LIMIT 1",
-    )
-    .bind(&site)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
+    let front = front_in(&mut tx, &site).await?;
     tx.commit().await.map_err(DbError::from)?;
     let url = match front {
         Some(id) => crate::publish::live_link(&state, &Target::page(&id)).await?,
@@ -389,28 +397,6 @@ async fn desk(
         messages,
         url,
     }))
-}
-
-/// The person looked at the messages: none of them is new any more.
-async fn seen(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    Path(site): Path<String>,
-) -> Res<StatusCode> {
-    user.require(Permission::ManageSettings)?;
-    validate_id(&site).map_err(|_| ApiError::not_found())?;
-    sqlx::query(
-        "INSERT INTO messages_seen (user_id, site_id, submission_id)
-         SELECT ?1, ?2, max(s.id) FROM forms f JOIN form_submissions s ON s.form_id = f.id
-         WHERE f.site_id = ?2 HAVING max(s.id) IS NOT NULL
-         ON CONFLICT (user_id, site_id) DO UPDATE SET submission_id = excluded.submission_id",
-    )
-    .bind(&user.0.user_id)
-    .bind(&site)
-    .execute(&mut *gesso_db::turn(&state.pool).await?)
-    .await
-    .map_err(DbError::from)?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

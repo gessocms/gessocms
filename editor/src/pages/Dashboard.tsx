@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { canEdit } from '../state/role';
 import { postCreate } from './api';
@@ -9,7 +10,9 @@ import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
+import { store, stored } from '../collections/remember';
 import './dashboard.css';
+import { LoadError, startAgain } from '../ui/loaded';
 import { t } from '../words';
 
 /** The files in `templates/`, in the order people choose from. */
@@ -29,6 +32,16 @@ const FIRST = ['local-business', 'blog', 'portfolio', 'north-studio', 'blank'];
 const place = ({ id }: { id: string }) => FIRST.indexOf(id);
 const first = starters.filter((s) => place(s) >= 0).sort((a, b) => place(a) - place(b));
 const more = starters.filter((s) => place(s) < 0);
+
+/** The first one, in the words of one's own trade. Nobody begins with those of another trade by accident. */
+const SHOP = 'local-business', ANY = SHOP + '-other';
+export const kinds = [
+  { id: SHOP, name: t('pages.Dashboard.kind_flowers') },
+  { id: SHOP + '-hair', name: t('pages.Dashboard.kind_hair') },
+  { id: SHOP + '-food', name: t('pages.Dashboard.kind_food') },
+  { id: SHOP + '-repairs', name: t('pages.Dashboard.kind_repairs') },
+  { id: ANY, name: t('pages.Dashboard.kind_other') },
+];
 
 /** The home page of a starter with the name typed so far. It is only a picture: the card says what it is. */
 function Sample({ id, name }: { id: string; name: string }) {
@@ -60,6 +73,8 @@ function FirstSite() {
     return () => clearTimeout(timer);
   }, [name]);
   const [selected, select] = useState(first[0].id);
+  const [trade, setTrade] = useState('');
+  const kindOf = (id: string) => (id === SHOP ? trade || ANY : id);
   const [all, showAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();
@@ -69,10 +84,11 @@ function FirstSite() {
     if (busy) return;
     const invalid = titleError(name);
     if (invalid) return errors.fail(fieldProblem('title', invalid.replace(t('pages.Dashboard.title'), t('pages.Dashboard.site_name'))));
+    if (!moving && selected === SHOP && !trade) return errors.fail(fieldProblem('kind', t('pages.Dashboard.kind_missing')));
     setBusy(true);
     errors.clear();
     try {
-      await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected, undefined, HERE);
+      await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : kindOf(selected), undefined, HERE);
       unsaved.done();
       location.assign(tabUrl(moving ? 'Import' : 'Overview'));
     } catch (err) {
@@ -99,12 +115,26 @@ function FirstSite() {
         <legend>{t('pages.Dashboard.choose_a_starting_point')}</legend>
         <div class="starters">
           {[...first, ...(all ? more : [])].map(s => (
-            <label key={s.id} class={'starter ' + s.id}>
-              <input type="radio" name="starter" checked={selected === s.id} onChange={() => select(s.id)} />
-              <Sample id={s.id} name={shown} />
-              <strong>{s.name}</strong>
-              <small>{s.detail}</small>
-            </label>
+            <Fragment key={s.id}>
+              <label class={'starter ' + s.id}>
+                <input type="radio" name="starter" checked={selected === s.id} onChange={() => select(s.id)} />
+                <Sample id={kindOf(s.id)} name={shown} />
+                <strong>{s.name}</strong>
+                <small>{s.detail}</small>
+              </label>
+              {s.id === SHOP && selected === SHOP && (
+                <fieldset class="starter-kind">
+                  <legend>{t('pages.Dashboard.kind')}</legend>
+                  <p id="kind-hint">{t('pages.Dashboard.kind_hint')}</p>
+                  <div class="kinds">
+                    {kinds.map(({ id, name }, at) => (
+                      <label key={id}><input type="radio" name="kind" checked={trade === id} onChange={() => { setTrade(id); errors.clear(); }} {...(at ? {} : errors.at('kind', 'kind-hint'))} /> {name}</label>
+                    ))}
+                  </div>
+                  {errors.note('kind')}
+                </fieldset>
+              )}
+            </Fragment>
           ))}
         </div>
         {!all && more.length > 0 && <button type="button" class="link" onClick={() => showAll(true)}>{t('pages.Dashboard.more_starters')}</button>}
@@ -118,11 +148,20 @@ function FirstSite() {
   );
 }
 
-type Site = { id: string; name: string; domain?: string };
+type Site = { id: string; name: string; domain?: string; timeZone?: string | null };
+
+/** The site and the name of the last visit. The frame stands there with them until the server has answered. */
+const FRAME = 'gesso:frame';
+type Frame = { user: string; name: string; site: Site };
+function lastFrame(): Frame | undefined {
+  const last = stored(FRAME) as Frame | null;
+  return last?.user && last.user === globalThis.__gesso?.user && last.site?.name ? last : undefined;
+}
 
 export function Dashboard() {
   const [Library, setLibrary] = useState<typeof import('./Library').Library | null>(null);
-  const [site, setSite] = useState<Site>();
+  const [last] = useState(lastFrame);
+  const [site, setSite] = useState(last?.site);
   const [tab, setTab] = useState(() => tabOf(location.search));
   const current = useRef(tab);
   current.current = tab;
@@ -135,11 +174,20 @@ export function Dashboard() {
   useEffect(() => onRoute(() => setTab(tabOf(location.search))), []);
   // Posts and their lists have names of their own.
   useEffect(() => { if (!['Collections', 'More'].includes(tab)) document.title = tabLabel(tab) + ' · gesso.'; }, [tab]);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(last?.name ?? '');
   const [layout, setLayout] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const url = './library.js?v=6';
+    const frame = async () => {
+      const mod = import.meta.env.DEV ? await import('./Library') : await import(/* @vite-ignore */ url);
+      setLibrary(() => mod.Library);
+    };
+    if (last) {
+      knowZone(last.site.timeZone ?? null);
+      // Asked for again below.
+      frame().catch(() => {});
+    }
     void fetch('/api/auth/account').then(res => res.json()).then(user => {
       if (typeof user.displayName === 'string') setName(user.displayName.trim().split(/\s+/)[0]);
     }).catch(() => {});
@@ -147,16 +195,17 @@ export function Dashboard() {
       if (!res.ok) throw new Error();
       const body = await res.json();
       if (!Array.isArray(body.sites)) throw new Error();
-      const first: Site & { timeZone?: string | null } | undefined = body.sites[0];
+      const first: Site | undefined = body.sites[0];
       // Whatever is planned is told on the clock of the site.
       knowZone(first?.timeZone ?? null);
-      if (first?.name || !canEdit()) {
-        const mod = import.meta.env.DEV ? await import('./Library') : await import(/* @vite-ignore */ url);
-        setLibrary(() => mod.Library);
-      }
+      if (first?.name || !canEdit()) await frame();
       setSite(first ?? { id: '', name: '' });
-    }).catch(() => setFailed(true));
+    }).catch(() => (setSite(undefined), setFailed(true)));
   }, []);
+  useEffect(() => {
+    const user = globalThis.__gesso?.user;
+    if (user && Library && site?.name && name) store(FRAME, { user, name, site });
+  }, [Library, name, site]);
   const [Palette, setPalette] = useState<typeof import('../collections/Palette').Palette | null>(null);
   const [searching, search] = useState(false);
   function openSearch() {
@@ -182,18 +231,21 @@ export function Dashboard() {
     return () => window.removeEventListener('keydown', keydown);
   }, [Library]);
   const firstSite = site?.name === '' && canEdit();
+  // Until then the page that brought this says that Gesso opens.
+  const ready = Library && !firstSite;
+  if (!(ready && site) && !failed && !firstSite) return null;
   return (
-    <div class={Library ? 'dashboard studio' : 'dashboard'}>
-      {Library && site ? (
-        <Library select={select} name={name} search={openSearch} site={site} rename={name => setSite({ ...site, name })} useLayout={setLayout} />
+    <div class={ready ? 'dashboard studio' : 'dashboard'}>
+      {ready && site ? (
+        <Library key={site.id} select={select} name={name} search={openSearch} site={site} rename={name => setSite({ ...site, name })} useLayout={setLayout} />
       ) : <>
         <header class="dash-bar onboarding">
           <span class="wordmark">{t('pages.Dashboard.gesso')}<i /></span>
           {firstSite && <PageActions dashboard />}
         </header>
         <main>
-          {failed ? <p role="alert">{t('pages.Dashboard.couldnt_open_the_dashboard')} <a href="">{t('pages.Dashboard.reload')}</a></p>
-            : firstSite ? <FirstSite /> : <p role="status">{t('pages.Dashboard.opening_dashboard')}</p>}
+          {failed ? <LoadError retry={startAgain}>{t('pages.Dashboard.couldnt_open_the_dashboard')}</LoadError>
+            : <FirstSite />}
         </main>
       </>}
       {searching && Palette && site && <Palette siteId={site.id} close={() => search(false)} newPage={() => setLayout('blank')} />}

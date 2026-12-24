@@ -1,6 +1,5 @@
-.seo-page { display: grid; gap: var(--space-6); max-width: 54rem; }
-.seo-page .seo-heading h1, .seo-page .seo-panel h2, .seo-page .seo-panel p { margin: 0; }
-.seo-page .seo-heading p { margin: var(--space-2) 0 0; color: var(--muted); }
+.seo-page { display: grid; gap: var(--space-6); }
+.seo-page .seo-panel h2, .seo-page .seo-panel p { margin: 0; }
 .seo-panel {
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);

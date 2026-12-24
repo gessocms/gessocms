@@ -28,7 +28,7 @@ export function When({ time, set, plan, approval, due, disabled, errors, childre
   const together = planned?.with ?? [];
   return (
     <fieldset class="panel-when" disabled={disabled}>
-      <legend>{t('publish.when.title')}</legend>
+      <legend class="sr-only">{t('publish.when.title')}</legend>
       {planned && (
         <p role="status">
           {t('publish.when.planned', { when: plannedText(planned.publish_at, true) })}
@@ -42,8 +42,10 @@ export function When({ time, set, plan, approval, due, disabled, errors, childre
       )}
       {children}
       {due ? <p>{t('publish.when.due', { when: plannedText(due, true) })} {t('publish.when.until')} {t('publish.when.running')}</p> : <>
+      <div class="panel-choice">
       <label><input type="radio" name="when" checked={!time.day} onChange={() => set({ ...time, day: false })} /> {t('publish.when.now')}</label>
       <label><input type="radio" name="when" checked={time.day} onChange={() => set({ ...time, day: true })} /> {t('publish.when.day')}</label>
+      </div>
       {planned && !time.day && <small>{t('publish.when.ends')}</small>}
       {time.day && (
         <div class="panel-day">

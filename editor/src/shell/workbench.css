@@ -10,15 +10,19 @@ div.shell {
 .shell .page-name { min-width: 0; margin: 0; line-height: 1.5; font-weight: var(--medium); color: var(--ink); overflow: hidden; text-overflow: ellipsis; max-width: 15vw; }
 .shell .history { display: flex; gap: 6px; }
 .shell .history .icon-btn { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: var(--radius-control); }
-.shell .devices { background: var(--paper); padding: 3px; border-radius: 9px; }
-.shell .devices .icon-btn[aria-pressed=true] { background: var(--surface); box-shadow: 0 1px 4px var(--shade-2); color: var(--ink); }
 .shell .topbar > .icon-btn, .shell .topbar > .text-btn, .shell .account-trigger {
   color: var(--ink); font-size: var(--text-ui); padding: 8px; border-radius: var(--radius-control); width: auto; height: auto; border: 0; background: transparent; cursor: pointer;
 }
 .shell .topbar > button:not(.publish):hover { background: var(--wash); color: var(--ink); }
 .shell .topbar > .sign-out { font-size: var(--text-caption); color: var(--muted); }
 .shell .topbar > .publish, .page-dialog .publish { order: 3; background: var(--ink); color: var(--on-ink); border: 0; font-weight: var(--medium); min-width: 92px; min-height: 40px; padding: 0 16px; border-radius: var(--radius-control); }
-.shell .topbar > .publish:disabled { opacity: .65; }
+.shell .topbar > .view-page {
+  order: 3; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 14px; border: 1px solid var(--line); border-radius: var(--radius-control);
+  background: var(--surface); color: var(--ink); font-size: var(--text-body); font-weight: var(--medium); cursor: pointer;
+}
+/* With nothing to publish it takes the room of Publish as well, so nothing beside it moves. */
+.shell .topbar > .view-page:not(:has(~ .publish)) { justify-content: center; padding-inline: 64px 66px; }
+.shell .actions-soon { order: 3; width: 370px; }
 .shell .topbar > .publish:not(:disabled):hover { background: var(--ink-hover); }
 .shell .topbar > .publish-err { position: fixed; top: 68px; right: 14px; z-index: 9; background: var(--bad-wash); padding: 10px; border-radius: var(--radius-control); white-space: normal; }
 .shell .canvas { min-height: 0; position: relative; overflow: clip; }
@@ -47,10 +51,19 @@ div.shell {
 }
 @media (max-width: 1120px) {
   /* Positioned, so that the panels cover the canvas and not the bar above it. */
-  div.shell { position: relative; grid-template: auto minmax(0,1fr) 54px / minmax(0,1fr); grid-template-areas: 'top' 'canvas' 'switch'; }
-  .shell .topbar { flex-wrap: wrap; min-height: 54px; padding-block: 8px; white-space: normal; overflow: visible; row-gap: 6px; }
-  .shell .page-name { max-width: 14vw; white-space: nowrap; }
-  .shell .topbar > .icon-btn, .shell .topbar > .text-btn, .shell .topbar > .devices { display: none; }
+  div.shell { --switch: 54px; position: relative; grid-template: auto minmax(0,1fr) var(--switch) / minmax(0,1fr); grid-template-areas: 'top' 'canvas' 'switch'; }
+  /* How the page stands comes below its name. Every line has its own height, so nothing moves while somebody types. */
+  .shell .topbar {
+    display: grid; grid-template: 21px 19px / 40px fit-content(100%) minmax(0,1fr) auto auto auto auto auto auto; align-content: center; column-gap: 8px;
+    height: 64px; padding: 0 12px; overflow: visible;
+  }
+  .shell .topbar > * { grid-row: 1 / 3; }
+  .shell .topbar > .home-link { grid-column: 1; }
+  .shell .topbar > .page-name { grid-area: 1 / 2 / 2 / 4; max-width: none; margin-inline-start: 4px; }
+  .shell .topbar > .edit-status { grid-area: 2 / 2 / 3 / 3; min-width: 0; margin: 0 0 0 4px; line-height: 19px; }
+  .shell .topbar > .saves { grid-area: 2 / 3 / 3 / 4; min-width: 0; line-height: 19px; }
+  .shell .edit-status .state { padding: 0; background: none; font-size: var(--text-ui); }
+  .shell .edit-status .state::before { display: none; }
   .shell .editor-switch { position: fixed; inset: auto 0 0; height: 54px; background: var(--surface); display: flex; align-items: stretch; padding: 6px; border-top: 1px solid var(--line); z-index: 5; }
   .editor-switch button { flex: 1; font-size: var(--text-body); border: none; background: var(--surface); border-radius: var(--radius-control); color: var(--muted); font-weight: var(--medium); }
   .editor-switch button[aria-pressed=true] { background: var(--wash); color: var(--ink); }
@@ -70,59 +83,57 @@ div.shell {
   .shell .layer { min-height: 42px; }
   .shell .tab { min-height: 38px; }
 }
-/* Undo and the width buttons stay under the pointer: right of them is only what keeps its size. */
-@media (min-width: 761px) {
+@media (min-width: 1121px) {
   .shell .topbar > :is(.home-link, .page-name) { order: -3; }
   .shell .topbar > .edit-status { order: -2; }
-  .shell .topbar > .saves { order: -1; }
-  .shell .topbar > :is(.home-link, .page-name, .history, .devices) { flex: none; }
-  .shell .topbar > .devices { margin: 0; }
-  .shell .topbar > .saves { min-width: 0; margin-right: auto; }
-  .shell .save-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shell .topbar > .saves { order: -1; min-width: 0; margin-right: auto; }
+  .shell .topbar > :is(.home-link, .page-name, .history) { flex: none; }
 }
-@media (max-width: 860px) {
-  /* The menu has comments too. */
-  .shell .topbar > .comments-trigger, .publish .wide { display: none; }
-}
+.shell .save-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) {
-  .shell .page-name { flex: 1 1 calc(100% - 236px); max-width: none; }
-  .shell .topbar { row-gap: 8px; }
-  /* What is open and Publish above, how it stands and what to do below. */
-  .shell .topbar > :is(.home-link, .page-name) { order: -1; }
-  .shell .topbar > .publish { order: 0; }
-  .shell .topbar > .action-menu { order: 1; }
-  .shell .topbar > .edit-status { order: 2; }
-  .shell .topbar > .saves { order: 3; margin-right: auto; }
-  .shell .topbar > :is(.history, .editor-mode) { order: 4; }
-  /* Long texts share one line, and the tools move to the next one together. */
-  .shell .topbar > .edit-status { max-width: 58%; white-space: nowrap; }
-  .shell .topbar > .saves { min-width: 0; max-width: 38%; }
-  .shell .save-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .shell .topbar > .history { width: 208px; }
-  .shell .topbar > .editor-mode { margin-inline-start: -122px; }
-  .shell .save-panel { top: 90px; }
+  div.shell { --switch: 60px; }
+  .shell .topbar { grid-template-columns: 44px fit-content(100%) minmax(0,1fr) auto auto; height: 68px; padding: 0 8px 0 12px; }
+  .shell .home-link { width: 44px; height: 44px; }
+  .shell .topbar > :is(.editor-mode, .view-page, .actions-soon) { display: none; }
+  .edit-status .wide-state { display: none; }
+  .shell .topbar > .publish { min-height: 44px; }
+  .shell .topbar .menu-toggle { width: 44px; height: 44px; }
+  .shell .save-state:is([data-state=saved], [data-state=saving], [data-state=loading]) { display: none; }
+  .shell button.save-state { padding: 0; border: 0; background: none; text-decoration: underline; }
+  /* What a thumb needs while writing lies at the bottom. */
+  .shell .editor-switch { height: 60px; padding: 8px 12px 8px 116px; justify-content: end; gap: 8px; }
+  .shell .topbar > .history { position: fixed; z-index: 6; left: 12px; bottom: 8px; gap: 8px; }
+  .shell .history .icon-btn { width: 44px; height: 44px; }
+  .shell .editor-switch > button { min-width: 0; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shell .save-panel { top: 76px; }
 }
-@media (max-width: 540px) {
-  .shell .topbar { gap: 8px 6px; }
-}
+@media (min-width: 761px) { .shell .editor-switch > :is(.switch-more, .switch-done) { display: none; } }
+@media (max-width: 760px) { .shell .editor-switch:has(.switch-done) > [data-panel] { display: none; } }
+.shell .editor-switch .switch-more { flex: 0 1 auto; border: 1px solid var(--line); color: var(--ink); }
+.shell .editor-switch .switch-done { flex: none; min-width: 72px; background: var(--ink); color: var(--on-ink); }
 
 .shell .d-space .d-link { color: var(--ink); padding: 4px; }
 dialog.page-dialog { width: min(480px, 92vw); display: block; border: none; border-radius: var(--radius-control); padding: 26px; box-shadow: 0 20px 90px var(--shade-2); }
 dialog.page-dialog::backdrop { background: var(--scrim); }
-dialog.page-dialog header { margin-bottom: 20px; }
+dialog.page-dialog header { margin: -8px -12px 12px 0; }
 dialog.page-dialog h2 { font-size: 21px; letter-spacing: -.04em; }
 dialog.page-dialog .field { font-weight: var(--medium); color: var(--ink); }
 dialog.page-dialog .field input { font-size: var(--text-lead); padding: 10px; font-weight: var(--regular); }
 dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
-.layout-options { border: none; padding: 0; display: flex; gap: 8px; margin: 4px 0 8px; }
-.layout-options legend { color: var(--ink); font-weight: var(--medium); padding: 0 0 8px; }
+.page-form .layout-options { border: none; padding: 0; display: flex; gap: 8px; margin: var(--space-2) 0 0; }
+.page-form .layout-options legend { color: var(--ink); font-size: var(--text-ui); font-weight: var(--medium); padding: 0 0 8px; }
 .layout-options label { flex: 1; border: 1px solid var(--line); border-radius: 9px; text-align: center; padding: 5px; position: relative; cursor: pointer; }
 .layout-options label:has(:checked) { outline: 2px solid var(--ink); }
-.layout-options input { position: absolute; right: 4px; top: 4px; accent-color: var(--ink); }
-.layout-options span { text-transform: capitalize; display: block; font-size: var(--text-caption); }
-.layout-options span::before { content: 'Aa'; display: block; text-align: left; font-size: 20px; font-weight: var(--heading); line-height: 58px; padding-left: 10px; background: var(--wash); border-radius: 5px; margin-bottom: 6px; }
-.layout-options .article span::before { background: var(--warn-wash); color: var(--warn); font-family: Georgia,serif; }
-.layout-options .landing span::before { background: var(--cover-3); color: var(--on-ink); }
+.layout-options input { position: absolute; opacity: 0; }
+.layout-options label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.layout-options span { display: block; font-size: var(--text-caption); }
+/* A page is light in both looks, as the published one is. */
+.layout-options .layout-drawing { display: grid; gap: 4px; align-content: start; height: 72px; margin-bottom: 6px; padding: 10px; border-radius: 5px; background: var(--page); border: 1px solid var(--line); overflow: hidden; }
+.layout-drawing i { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--page-ink) 22%, var(--page)); }
+.layout-drawing .title { width: 62%; height: 7px; background: var(--page-ink); }
+.layout-drawing .short { width: 74%; }
+.layout-drawing .button { width: 34%; height: 9px; background: var(--page-ink); }
+.layout-drawing .picture { height: 22px; }
 .page-dialog .page-form .publish { background: var(--ink); color: var(--on-ink); width: 100%; padding: 12px; font-weight: var(--medium); font-size: var(--text-body); }
 
 .action-menu { position: relative; order: 4; }
@@ -130,29 +141,35 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
   display: grid; place-items: center; width: 40px; height: 40px; color: var(--ink); border: none;
   background: transparent; border-radius: 9px; cursor: pointer;
 }
-.menu-toggle:hover, .menu-toggle[aria-expanded=true] { background: var(--wash); color: var(--plan); }
-.menu-toggle[aria-expanded=false] + .action-list > button, .action-list > .devices { display: none; }
+.menu-toggle:hover, .menu-toggle[aria-expanded=true] { background: var(--wash); }
+/* The media library and the history are opened by an entry and stay beside it. */
+.menu-toggle[aria-expanded=false] + .action-list > :not(dialog) { display: none; }
 .menu-toggle[aria-expanded=true] + .action-list {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 208px;
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 256px; max-height: calc(100dvh - 90px); overflow-y: auto;
   background: var(--surface); border-radius: var(--radius-control); border: 1px solid var(--line);
   box-shadow: 0 12px 36px var(--shade-2), 0 2px 6px var(--shade-1); padding: 6px;
 }
 .action-menu .action-list > button {
-  display: block; width: 100%; height: auto; padding: 12px 14px; text-align: left; border: none;
+  display: block; width: 100%; height: auto; padding: 8px 12px; text-align: left; border: none;
   background: transparent; border-radius: var(--radius-control); color: var(--ink); font-size: var(--text-body); cursor: pointer;
 }
 .action-menu .action-list > button:hover { background: var(--wash); }
-.action-menu .action-list > .sign-out { color: var(--bad); }
+.action-menu .action-list > hr { margin: 6px 12px; border: 0; border-top: 1px solid var(--line); }
+/* A group with nothing in it has no line of its own. */
+.action-menu .action-list > hr:has(+ hr), .action-menu .action-list > hr:last-child { display: none; }
+.action-menu .action-list > .view-menu svg { display: none; }
+.shell .action-list > .devices { display: flex; margin: 0 0 6px; padding: 0 0 6px; border-bottom: 1px solid var(--line); }
+.shell .devices .icon-btn { flex: 1; width: auto; height: 40px; border-radius: var(--radius-control); }
+@media (min-width: 761px) { .action-menu .action-list > :is(.view-menu, .mode-menu) { display: none; } }
+@media (max-width: 1120px) { .action-menu .action-list > .focus-menu { display: none; } }
+@media (min-width: 761px) and (max-width: 1120px) { .action-menu .action-list > .mode-menu + hr { display: none; } }
 .action-menu .action-list > button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 1120px) {
-  .shell .menu-toggle[aria-expanded=true] + .action-list { max-height: calc(100dvh - 130px); overflow-y: auto; }
-  .menu-toggle[aria-expanded=true] + .action-list > .devices { display: flex; margin: 0 0 6px; padding: 0 0 6px; border-bottom: 1px solid var(--line); border-radius: 0; }
-  .shell .devices .icon-btn { flex: 1; height: 44px; }
-  .shell .action-list > button { min-height: 44px; }
+  .shell .devices .icon-btn { height: 44px; }
+  .action-menu .action-list > button { min-height: 44px; }
 }
 
 .shell .home-link { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); cursor: pointer; }
-.shell .action-menu .action-list > .account-trigger { border-top: 1px solid var(--line); margin-top: 5px; border-radius: 0; }
 
 .shell .d-kind { text-transform: capitalize; color: var(--ink); font-size: var(--text-lead); font-weight: var(--medium); letter-spacing: -.02em; }
 .shell .d-row { grid-template-columns: 84px minmax(0,1fr); }
@@ -176,10 +193,11 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .shell .layer[aria-selected=true] .layer-kind:has(+ .layer-extra)::before { background: var(--ink); color: var(--on-ink); }
 
 .shell .topbar, .shell .layers, .shell .panel { background: var(--paper); }
-.shell .devices { background: transparent; gap: 6px; }
+.shell .devices { gap: 6px; }
 .shell .devices .icon-btn[aria-pressed=true] { background: var(--wash-strong); box-shadow: none; }
 .shell .topbar .page-name { letter-spacing: -.025em; font-size: var(--text-body); }
 /* Gives way to the save status when both are long. */
+@media (min-width: 761px) { .edit-status .short-state { display: none; } }
 .shell .edit-status { flex: 0 9999 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--text-ui); margin-inline: 4px; }
 .shell .editor-switch button[aria-pressed=true], .shell .tab[aria-selected=true] { border-radius: 0; background: transparent; box-shadow: inset 0 -2px var(--ink); }
 .shell .tabs { padding: 0 12px; }
@@ -191,10 +209,7 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
   .shell .topbar:has(.scheduled) > .page-name { flex: 0 1 auto; }
   .shell .topbar:has(.scheduled) > .saves { flex: none; }
 }
-/* What visitors see stays in sight, in a line of its own. */
-@media(max-width: 1120px) { .shell .edit-status { flex: 0 1 auto; margin: 0; } }
-
-.focus-toggle { display: none; }
+.shell .topbar > .focus-toggle { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font-size: var(--text-ui); cursor: pointer; }
 .shell .saves { display: inline-flex; align-items: center; gap: 8px; }
 .save-state { min-width: 6ch; color: var(--muted); font-size: var(--text-ui); }
 button.save-state { padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; }
@@ -211,30 +226,12 @@ button.save-state { padding: 5px 8px; border: 1px solid var(--line); border-radi
 .save-panel dt { color: var(--muted); }
 .save-panel dd { margin: 0; max-height: 7.5em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-@media(min-width: 1121px) {
-  .shell .focus-toggle {
-    display: flex; gap: 8px; padding: 9px 12px; align-items: center; color: var(--ink);
-    background: none; border: 0; border-right: 1px solid var(--line); cursor: pointer;
-  }
-  .shell .focus-toggle[aria-pressed=true] { color: var(--ink); font-weight: var(--medium); }
-  div.shell:has(.focus-toggle[aria-pressed=true]) {
+@media (max-width: 1120px) { .shell .topbar > .focus-toggle { display: none; } }
+@media (min-width: 1121px) {
+  div.shell:has(.focus-toggle) {
     grid-template-columns: minmax(0,1fr);
     grid-template-areas: 'top' 'canvas';
   }
-  .shell:has(.focus-toggle[aria-pressed=true]) > aside { display: none; }
-  .shell:has(.focus-toggle[aria-pressed=true]) .slot-canvas { padding: 0; }
+  .shell:has(.focus-toggle) > aside { display: none; }
+  .shell:has(.focus-toggle) .slot-canvas { padding: 0; }
 }
-.shell .comments-trigger {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 40px;
-  block-size: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-.shell .comments-trigger[aria-expanded=true] { background: var(--wash); }

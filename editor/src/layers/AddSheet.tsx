@@ -3,7 +3,8 @@ import { CHOICES, type Choice } from '../blocks/menu';
 import { blockOf } from '../blocks/registry';
 import { can } from '../state/role';
 import './add.css';
-import { SIGNS, written } from './written';
+import { Sign } from './Sign';
+import { written } from './written';
 import { t } from '../words';
 
 /** The logo and the menu belong to the header and the footer. */
@@ -32,13 +33,13 @@ export function AddSheet({ where, add, addSection, close }: {
       <p>{where}</p>
       {offered.map((choice) => (
         <button type="button" class="quick-row" key={choice.id} onClick={() => add(choice)}>
-          <i aria-hidden="true">{SIGNS[choice.kind] ?? '▫'}</i>
+          <Sign kind={choice.kind} />
           <span><strong>{choice.name}</strong><small>{choice.about}</small></span>
         </button>
       ))}
       <hr />
       <button type="button" class="quick-row" aria-haspopup="dialog" onClick={addSection}>
-        <i aria-hidden="true">▤</i>
+        <Sign kind="section" />
         <span><strong>{t('sections.AddSection.add_a_section')}</strong><small>{t('layers.AddSheet.prices_questions_opening_hours_and')}</small></span>
       </button>
     </dialog>

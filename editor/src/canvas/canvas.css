@@ -13,7 +13,20 @@
   .shell .slot.slot-canvas:has(.screens-note) { padding-top: 12px; }
 }
 /* Not hidden: the frame could scroll it by scrolling a block into view. */
-.canvas-fit { flex: none; overflow: clip; }
+.canvas-fit { position: relative; flex: none; overflow: clip; }
+.canvas-fit:empty { width: min(100%, var(--canvas-width, 1280px)); background: var(--page); box-shadow: 0 0 0 1px var(--line); }
+/* The shape of a page while there is none: its header, a title with a sentence, and three things in a row. */
+.canvas-fit.is-waiting::after {
+  --bar: linear-gradient(color-mix(in srgb, var(--page-ink) 6%, var(--page)) 0 0);
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: var(--bar) 7% 26px / 14% 14px, var(--bar) 93% 28px / 12% 10px, var(--bar) 0 66px / 100% 1px,
+    var(--bar) 10% 132px / 44% 36px, var(--bar) 8% 188px / 26% 14px,
+    var(--bar) 8.5% 248px / 28% 260px, var(--bar) 50% 248px / 28% 260px, var(--bar) 91.5% 248px / 28% 260px, var(--page);
+  background-repeat: no-repeat;
+}
+@media (max-width: 760px) {
+  .canvas-fit.is-waiting::after { background: var(--bar) 8% 26px / 40% 14px, var(--bar) 0 66px / 100% 1px, var(--bar) 14% 118px / 60% 30px, var(--bar) 10% 170px / 40% 14px, var(--bar) 50% 220px / 88% 300px, var(--page); background-repeat: no-repeat; }
+}
 .canvas-frame {
   display: block;
   width: var(--canvas-width, 1280px);

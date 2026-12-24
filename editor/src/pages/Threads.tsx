@@ -5,6 +5,8 @@ import { headers } from '../api/csrf';
 import { insertMention, matching, mentionAt } from './mentions';
 import { useUnsaved } from '../ui/unsaved';
 import './comments.css';
+import { readable } from '../ui/time';
+import { Close } from '../ui/controls';
 import { t } from '../words';
 
 interface Message {
@@ -32,7 +34,6 @@ const SHARED_REPLY = t('pages.Threads.reply_guests_with_the_preview');
 const authorOf = (message?: Pick<Message, 'authorName' | 'guest'>) => (
   <><bdi>{message?.authorName || t('pages.Threads.former_member')}</bdi>{message?.guest && t('pages.Threads.guest')}</>
 );
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 async function request<T>(url: string, body?: object, signal?: AbortSignal, method = body ? 'POST' : 'GET'): Promise<T> {
   const response = await fetch(url, {
@@ -268,15 +269,7 @@ export function Threads({
             {composer ? t('pages.Threads.new_comment') : active ? t('pages.Threads.thread') : t('pages.Threads.comments')}
           </h2>
         </div>
-        <button
-          type="button"
-          class="comments-close"
-          aria-label={t('pages.Threads.close_comments')}
-          disabled={busy}
-          onClick={dismiss}
-        >
-          ×
-        </button>
+        <Close label={t('pages.Threads.close_comments')} disabled={busy} onClick={dismiss} />
       </header>
       {!active && !composer && threads && (
         <div class="comments-filters">
@@ -359,7 +352,7 @@ export function Threads({
               <article class="comment-message" key={message.id}>
                 <div class="comment-author">
                   <b>{authorOf(message)}</b>
-                  <time dateTime={message.createdAt}>{date.format(new Date(message.createdAt))}</time>
+                  <time dateTime={message.createdAt}>{readable(Date.parse(message.createdAt))}</time>
                 </div>
                 <p>{message.body}</p>
               </article>

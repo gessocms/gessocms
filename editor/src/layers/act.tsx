@@ -18,9 +18,9 @@ import { loadChooser } from '../sections/AddSection';
 import type { GessoHost, Node, Op } from '../state';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
-import { announce, Notices } from '../ui/notice';
+import { announce, Notices, withdraw } from '../ui/notice';
 import { AddSheet } from './AddSheet';
-import { againOp, firstWords, mayRemove, mayRepeat, placeOf, shiftOp } from './acts';
+import { calledIn, againOp, firstWords, mayRemove, mayRepeat, placeOf, shiftOp, type Place } from './acts';
 import { insertOp, makeBlock, newNodeId } from './blocks';
 import { extraText } from './label';
 import { alike } from './repeat';
@@ -81,10 +81,11 @@ function place(node: Node, at: string | null): Insert | null {
   const root = tree();
   if (!root) return null;
   const near = at && placeOf(root, at);
-  // In a box that was chosen it goes to the end. After anything else, it comes next.
-  const inside = near && !!blockOf(near.node.kind)?.box && near.node.kind !== 'collection-list' && can('design');
-  return insertOp(root, at, node, !inside, !can('design'));
+  return insertOp(root, at, node, !near || !isInside(near), !can('design'));
 }
+
+/** In a box that was chosen it goes to the end. A section has a place of its own for it. After anything else, it comes next. */
+const isInside = ({ node, parent }: Place) => parent.kind !== 'page' && !!blockOf(node.kind)?.box && node.kind !== 'collection-list' && can('design');
 
 // --- pictures ---------------------------------------------------------------
 
@@ -126,7 +127,7 @@ function Describe({ id, anchor }: { id: string; anchor: Anchor }) {
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => input.current?.focus(), []);
   return (
-    <Popover label={t('layers.act.describe_the_picture')} anchor={anchor} filled={false} close={close}>
+    <Popover label={t('layers.act.describe_the_picture')} anchor={anchor} filled={false} beside close={close}>
       <form class="describe" onSubmit={(e) => (e.preventDefault(), close())}>
         <label>
           {t('layers.act.describe_the_picture')}
@@ -216,12 +217,14 @@ async function upload(files: File[], at: string | null): Promise<void> {
 function addTo(at: string | null): void {
   const root = tree();
   if (!root) return;
-  const near = at ? placeOf(root, at)?.node : undefined;
-  const words = near && (extraText(near) || blockName(near.kind));
+  const near = at ? placeOf(root, at) : undefined;
+  const into = !!near && (isInside(near) || (near.parent === root && /^(section|container)$/.test(near.node.kind)));
+  const first = into ? firstWords(near.node) : undefined;
+  const words = near && (extraText(first ?? near.node) || blockName(near.node.kind));
   const failed = () => announce(t('layers.QuickEdit.choose_a_different_place_to'));
   show(
     <AddSheet
-      where={words ? t('layers.act.it_goes_below', { words }) : t('layers.QuickEdit.add_to_the_end_of')}
+      where={words ? (into ? t('layers.act.it_goes_into', { words }) : t('layers.act.it_goes_below', { words })) : t('layers.QuickEdit.add_to_the_end_of')}
       close={close}
       add={({ kind, start }) => {
         close();
@@ -246,6 +249,19 @@ async function chooseSection(at: string | null): Promise<void> {
   }
 }
 
+/** Say what was done, with the way back. It takes back this step and no other, so it goes with the next one. */
+function tellDone(text: string, back: string): void {
+  const { store } = host();
+  const step = store.lastStep();
+  const notice = { text, action: { label: t('layers.act.undo'), run: () => (store.undo(), store.select(back)) } };
+  announce(notice);
+  const off = store.subscribe(() => {
+    if (store.lastStep() === step) return;
+    off();
+    withdraw(notice);
+  });
+}
+
 function remove(id: string, say: string): void {
   const { store } = host();
   const root = tree();
@@ -255,7 +271,13 @@ function remove(id: string, say: string): void {
   const next = parent.children[index + 1] ?? parent.children[index - 1] ?? parent;
   store.apply([{ op: 'remove', id }]);
   store.select(next === root ? null : next.id);
-  announce({ text: say, action: { label: t('layers.act.undo'), run: () => (store.undo(), store.select(id)) } });
+  tellDone(say, id);
+}
+
+/** The same once more, with ids of its own. An address on the page is there once. */
+function twin(node: Node): Node {
+  const { anchor: _, ...props } = node.props as { anchor?: string };
+  return { ...node, id: newNodeId(), props, children: node.children.map(twin) } as Node;
 }
 
 /** The block in what was copied, with ids of its own. */
@@ -265,11 +287,7 @@ export function pasted(html: string): Node | null {
     const raw: unknown = JSON.parse(holder?.getAttribute('data-gesso') ?? '');
     const { isNode } = host();
     if (!isNode(raw) || raw.kind === 'page') return null;
-    const fresh = (node: Node): Node => {
-      const { anchor, ...props } = node.props as { anchor?: string };
-      return { ...node, id: newNodeId(), props, children: node.children.map(fresh) } as Node;
-    };
-    return fresh(raw);
+    return twin(raw);
   } catch {
     return null;
   }
@@ -328,6 +346,13 @@ export function act(asked: Act, by: Port): void {
     case 'again':
       if (mayRepeat(at)) put(againOp(at));
       return;
+    case 'copy': {
+      if (!mayRepeat(at)) return;
+      const copy = twin(node);
+      h.store.apply([{ op: 'insert', parent: at.parent.id, index: at.index + 1, node: copy }]);
+      h.store.select(copy.id);
+      return tellDone(t('layers.act.copied', { kind: calledIn(at) }), node.id);
+    }
     case 'up':
     case 'down': {
       const op = shiftOp(root, node.id, asked.what);
@@ -344,13 +369,17 @@ export function act(asked: Act, by: Port): void {
     case 'cut':
     case 'remove':
       if (!mayRemove(at, can('design'))) return announce(t('layers.act.only_somebody_who_may_change_2'));
-      return remove(node.id, asked.what === 'cut' ? t('layers.act.cut', { kind: blockName(node.kind) }) : t('layers.act.removed', { kind: blockName(node.kind) }));
+      return remove(node.id, asked.what === 'cut' ? t('layers.act.cut', { kind: calledIn(at) }) : t('layers.act.removed', { kind: calledIn(at) }));
     case 'picture':
       return void choosePicture(node.id, true);
     case 'describe':
       return void describe(node.id);
     case 'part':
-      if (node.kind === 'part') void leave('?page=' + encodeURIComponent(node.props.part) + location.hash);
+      if (node.kind === 'part') {
+        // The arrow at the top leads back to this page.
+        const from = h.store.getState().page?.id ?? '';
+        void leave(`?page=${encodeURIComponent(node.props.part)}&from=${encodeURIComponent(from)}#edit`);
+      }
   }
 }
 

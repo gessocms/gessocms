@@ -101,8 +101,9 @@ export function LookHistory({ siteId, now, restored, close }: {
           </div>
         </>;
       }}
+      gist={(before, after) => partsThatDiffer(before, after).join(', ')}
       restore={{
-        label: t('versions.history.look.restore'), direct: true,
+        label: t('versions.history.look.restore'),
         async run(row) {
           const done = await withApproval('manageAppearance', null, (extra) =>
             request<Data>(at(row) + '/restore', { method: 'POST', headers: extra, body: { revision: now.revision } }));

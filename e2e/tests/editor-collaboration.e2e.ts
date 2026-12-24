@@ -21,9 +21,9 @@ test('discuss a block with another editor and follow a notification back to its 
     await click('New page');
     await owner.locator('.layout-options .article').click();
     await owner.getByLabel('Page title').fill('Launch brief');
-    await owner.getByLabel('Page slug').fill('collaboration-brief');
+    await owner.getByLabel('Page address').fill('collaboration-brief');
     await click('Create');
-    await owner.getByRole('button', { name: 'Comments', exact: true }).waitFor();
+    await owner.locator('.quick').waitFor();
     const pageURL = owner.url();
     await openScreen('Team', owner);
     await owner.getByLabel('Invite role').selectOption('editor');
@@ -42,6 +42,7 @@ test('discuss a block with another editor and follow a notification back to its 
     await answer();
     await click('Build');
     await owner.getByRole('treeitem', { name: 'heading · Launch brief' }).click();
+    await click('Menu');
     await click('Comments');
     await click('Comment on block');
     await owner.locator('.comment-compose textarea').fill('Check this headline before launch.');
@@ -52,6 +53,7 @@ test('discuss a block with another editor and follow a notification back to its 
 
     // Whoever took no part yet finds the comments on the page.
     await editor.goto(pageURL);
+    await teammate('Menu');
     await teammate('Comments');
     await editor.getByText('Check this headline before launch.').click();
     await editor.locator('.comment-message').getByText('Check this headline before launch.').waitFor();

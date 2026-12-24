@@ -14,7 +14,7 @@ button.d-names:hover { background: var(--wash); color: var(--ink); }
 .d .d-color input[type=color] { flex: none; width: 28px; height: 28px; min-height: 0; padding: 2px; }
 .d-about { margin: 0 0 8px; color: var(--muted); font-size: var(--text-caption); }
 .d-look { margin: 4px 0 8px; }
-.d-look a { color: var(--accent); }
+.d-look a { color: var(--ink); text-underline-offset: 3px; }
 .d-states { display: flex; gap: 2px; margin: 0 0 8px; padding: 2px; border-radius: 6px; background: var(--wash); }
 .d-states button { flex: auto; white-space: nowrap; min-height: 28px; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: var(--muted); font: inherit; font-size: var(--text-caption); cursor: pointer; }
 .d-states button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-control); }

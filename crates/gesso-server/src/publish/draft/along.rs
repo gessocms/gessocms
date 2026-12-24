@@ -3,6 +3,7 @@
 //! of the site, so twenty of them take hardly longer than one.
 
 use super::super::parallel_by;
+use super::samples::Trade;
 use super::*;
 use regex::Regex;
 use serde_json::Map;
@@ -165,6 +166,7 @@ pub(super) async fn look(
     let site = Site::load(pool, site, &rows, &designs, ask)
         .await
         .map_err(broken)?;
+    let trade = site.trade;
     let filled = going.collection.map(str::to_owned);
     let mut all = blocking(move || {
         let desk = Desk {
@@ -201,21 +203,44 @@ pub(super) async fn look(
         }
         read.found.sort_by_key(|f| f.level);
     }
-    for read in all {
+    let mut parts = HashMap::new();
+    for mut read in all {
         let offer = &mut offers[read.at];
-        let keeps = |f: &Finding| {
-            f.level == Level::Stop || matches!(&*f.code, "sample_address" | "sample_fact")
+        // The same rule as on the way of a new site to its first visitors. What
+        // stands on every page is asked about with the page that takes these
+        // along. An item of the example is somebody else's as a whole.
+        let made_up = match &read.doc {
+            Doc::Page(page) => {
+                let mut left = crate::samples::on_page(&mut conn, page, trade, &mut parts).await?;
+                let live = match offer.public {
+                    true => read.doc.live_in(&mut conn).await?,
+                    false => None,
+                };
+                // Visitors have read what stands there already.
+                if let Some(Doc::Page(live)) = live {
+                    let known = crate::samples::in_page(&live, trade);
+                    left.retain(|one| !known.contains(one));
+                    let tree = serde_json::to_value(&live.tree).map_err(DbError::from)?;
+                    let tree = gesso_core::changes::merge_extras_into_tree(&tree, &live.seo);
+                    let mut seen = Vec::new();
+                    let template = read.path.is_none();
+                    written(&tree, &live.title, &live.seo, template, trade, &mut seen);
+                    for f in &mut read.found {
+                        f.known = f.level != Level::Stop && f.is_in(&seen);
+                    }
+                }
+                left.iter().any(|left| left.holds)
+            }
+            Doc::Item { .. } => {
+                (read.found.iter()).any(|f| matches!(&*f.code, "sample_address" | "sample_fact"))
+            }
         };
-        let target = read.doc.target();
-        offer.unread_by = gesso_db::pending::unread_in(&mut conn, &target).await?;
-        offer.waiting = others_in(&mut conn, &user.0.user_id, &target).await?;
-        offer.review = match gesso_db::approvals::check(&mut conn, &target).await {
-            Ok(()) => false,
-            Err(DbError::ApprovalRequired) => true,
-            Err(err) => return Err(err.into()),
-        };
-        let nobody = offer.unread_by.is_none() && offer.waiting.is_empty();
-        offer.ready = nobody && !offer.review && !read.found.iter().any(keeps);
+        let keeps = |f: &Finding| f.level == Level::Stop;
+        let held = held(&mut conn, &user.0.user_id, &read.doc.target()).await?;
+        offer.ready = !held.is_held() && !made_up && !read.found.iter().any(keeps);
+        offer.unread_by = held.unread_by;
+        offer.waiting = held.waiting;
+        offer.review = held.review;
         offer.findings = read.found;
     }
     Ok(())
@@ -244,7 +269,8 @@ impl Desk<'_> {
                 template && s.collection.template_page_id.as_deref() == Some(&*row.row.id)
             });
         let own = own.map(|s| s.collection.slug.as_str());
-        written(&tree, &page.title, &page.seo, template, &mut found);
+        let trade = self.site.trade;
+        written(&tree, &page.title, &page.seo, template, trade, &mut found);
         broken_bindings(&tree, &self.site.schema, own, &mut found);
         // Where a relative address of a design leads depends on the item.
         let links = tree_paths(&tree, read.path.as_deref());
@@ -268,7 +294,7 @@ impl Desk<'_> {
         quality(&subject, read.path.is_some(), &mut found);
         let samples = sample_values(&subject.shape.fields, &item.data);
         found.extend(sample_note(samples));
-        found.extend(made_up(&item.data));
+        found.extend(made_up(&item.data, self.site.trade));
         let Some(path) = &read.path else {
             return Ok((found, Dead::default()));
         };
@@ -415,6 +441,7 @@ pub(super) fn written(
     title: &str,
     seo: &Map<String, Value>,
     template: bool,
+    trade: Trade,
     out: &mut Vec<Finding>,
 ) {
     let mut add = |level, code, title, message: String, nodes: Vec<String>| {
@@ -470,6 +497,18 @@ pub(super) fn written(
             marks.no_image,
         );
     }
+    if let Some(first) = marks.no_words.first() {
+        let short = |text: &str| samples::shown(text, 40);
+        let (entry, like) = (short(&first.entry), short(&first.like));
+        let mut message = format!("“{entry}” has nothing where others say “{like}”.");
+        match marks.no_words.len() - 1 {
+            0 => {}
+            1 => message += " 1 more text is empty.",
+            n => message += &format!(" {n} more texts are empty."),
+        }
+        let nodes = marks.no_words.into_iter().map(|text| text.id).collect();
+        add(Level::Warn, "text_empty", "Empty text", message, nodes);
+    }
     if !marks.no_alt.is_empty() {
         let message = format!(
             "{} People who cannot see it miss what it shows. Pictures that only decorate need none.",
@@ -503,27 +542,25 @@ pub(super) fn written(
     if !marks.no_embed.is_empty() {
         let message = one(
             &marks.no_embed,
-            "embed has no address yet, so visitors do not see it.",
-            "embeds have no address yet, so visitors do not see them.",
+            "map, film or booking has no address yet, so visitors do not see it.",
+            "maps, films or bookings have no address yet, so visitors do not see them.",
         );
-        add(
-            Level::Warn,
-            "embed_empty",
-            "Embeds",
-            message,
-            marks.no_embed,
-        );
+        // Visitors miss nothing, and whoever left the map of a starter out
+        // wants none. It waits below, for somebody who forgot it.
+        let title = "Maps, films and bookings";
+        add(Level::Note, "embed_empty", title, message, marks.no_embed);
     }
     if !marks.bad_embed.is_empty() {
         let message = format!(
             "{} Use a link of YouTube, Vimeo, Google Maps or Calendly.",
             one(
                 &marks.bad_embed,
-                "embed has an address that cannot be shown.",
-                "embeds have an address that cannot be shown.",
+                "map, film or booking has an address that cannot be shown.",
+                "maps, films or bookings have an address that cannot be shown.",
             )
         );
-        add(Level::Warn, "embed", "Embeds", message, marks.bad_embed);
+        let title = "Maps, films and bookings";
+        add(Level::Warn, "embed", title, message, marks.bad_embed);
     }
     if !marks.no_video.is_empty() {
         let message = one(
@@ -552,16 +589,20 @@ pub(super) fn written(
     let texts = marks.words.iter().map(|(_, text)| text.as_str());
     out.extend(sample_note(samples(texts)).map(|found| found.nodes(nodes)));
     let words = marks.words.iter().map(|(id, text)| (&**id, &**text));
-    let (found, nodes) = samples::find(words);
+    // What search engines read has no block.
+    let told = seo.iter().filter(|(key, _)| *key != "import");
+    let told = told.filter_map(|(_, value)| Some(("", value.as_str()?)));
+    let words = words.chain(told);
+    let (found, nodes) = samples::find(words, trade);
     out.extend(found.map(|found| found.nodes(nodes)));
 }
 
 /// What a starter made up in the fields of an item.
-pub(super) fn made_up(data: &Map<String, Value>) -> Option<Finding> {
+pub(super) fn made_up(data: &Map<String, Value>, trade: Trade) -> Option<Finding> {
     let texts = data
         .iter()
         .filter_map(|(key, value)| Some((&**key, value.as_str()?)));
-    let (found, keys) = samples::find(texts);
+    let (found, keys) = samples::find(texts, trade);
     found.map(|found| found.fields(keys))
 }
 
@@ -607,7 +648,8 @@ mod tests {
             let seo = case["metadata"].as_object().unwrap();
             let template = case["template"] == true;
             let title = case["title"].as_str().unwrap();
-            written(&case["root"], title, seo, template, &mut out);
+            let trade = Trade::default();
+            written(&case["root"], title, seo, template, trade, &mut out);
             let rows: Vec<[&str; 2]> = out.iter().map(|f| [f.title, &*f.message]).collect();
             assert_eq!(json!(rows), case["rows"], "{}", case["name"]);
         }

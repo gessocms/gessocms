@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { editFromOutside, goWhereItIsWritten, moveBlocks, oneMore, placePictures, startPage, typeAtOnce } from '../support/hands.ts';
+import { editFromOutside, goWhereItIsWritten, hitEveryTool, moveBlocks, oneMore, placePictures, startPage, typeAtOnce } from '../support/hands.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -48,14 +48,15 @@ test('blocks move, copy and go with the pointer and with the keyboard', { timeou
     dragged: [1, 2, 0],
     undone: [0, 1, 2],
     keys: [1, 0, 2],
-    said: 'Box. 2 of 3',
+    // Three of a kind have a name of their own, which people hear and see.
+    said: 'Feature, “One shared page”. 2 of 3',
     toolbar: 'Move right',
     leaves: true,
     pasted: [4, true],
     cut: 3,
     removed: 2,
     back: 3,
-    writer: ['Drag to move', 'Move down', 'Add something below'],
+    writer: ['Whole feature', 'Drag to move', 'Move down', 'Add something below', 'Remove'],
   });
 });
 
@@ -85,10 +86,15 @@ test('a click on what is written elsewhere leads there', { timeout: 120_000 }, a
 
 test('?edit behind an address leads to that page in the editor, after signing in', { timeout: 120_000 }, async ({ app }) => {
   expect(await editFromOutside(await browserOf(app), BIN)).toEqual({
+    card: false,
     trace: false,
     post: true,
     home: true,
     nothing: true,
     copied: true,
   });
+});
+
+test('no tool on the canvas covers another, on any block and at any width', { timeout: 180_000 }, async ({ app }) => {
+  expect(await hitEveryTool(await browserOf(app), BIN)).toEqual({ covered: [], enough: true });
 });

@@ -7,8 +7,8 @@ import { keepsPassword } from './mailLogic';
 import { t } from '../words';
 
 /** Delivery, spam and retention settings of one form. Only owners get here. */
-export function FormSettingsPanel({ title, saved, save, close }: {
-  title: string; saved: FormSettings;
+export function FormSettingsPanel({ saved, save, close }: {
+  saved: FormSettings;
   save: (draft: SettingsDraft) => Promise<void>;
   close: () => void;
 }) {
@@ -21,7 +21,7 @@ export function FormSettingsPanel({ title, saved, save, close }: {
     setDraft(old => ({ ...old, ...change }));
   };
   const kept = keepsPassword(saved, draft);
-  return <form class="site-forms-panel" onSubmit={async event => {
+  return <form class="form-fields" onSubmit={async event => {
     event.preventDefault();
     setBusy(true);
     errors.clear();
@@ -32,7 +32,6 @@ export function FormSettingsPanel({ title, saved, save, close }: {
     }
     setBusy(false);
   }}>
-    <h2>{t('pages.FormSettings.settings', { title })}</h2>
     <label>{t('pages.FormSettings.allowed_origins')} <textarea class="g-input" rows={3} value={draft.origins} onInput={event => set({ origins: event.currentTarget.value })}
       placeholder={t('pages.FormSettings.httpswwwexamplecom_one_per_line_the')} {...errors.at('origins')} />{errors.note('origins')}</label>
     <label>{t('pages.FormSettings.maximum_submissions')} <Input type="number" min={1} max={1000000} value={draft.maxSubmissions}
@@ -47,7 +46,7 @@ export function FormSettingsPanel({ title, saved, save, close }: {
     <label>{t('pages.FormSettings.from_address')} <Input type="email" value={draft.notifyFrom} onInput={event => set({ notifyFrom: event.currentTarget.value })} {...errors.at('notifyFrom')} />{errors.note('notifyFrom')}</label>
     <label>{t('pages.FormSettings.resend_api_key')} {saved.resendConfigured ? t('pages.FormSettings.saved') : ''} <Input type="password" value={draft.resendApiKey} maxLength={256}
       onInput={event => set({ resendApiKey: event.currentTarget.value })} autocomplete="new-password" {...errors.at('resendApiKey')} />{errors.note('resendApiKey')}</label>
-    {saved.resendConfigured && <label class="site-forms-checkbox"><input type="checkbox" checked={draft.clearResendApiKey}
+    {saved.resendConfigured && <label class="check"><input type="checkbox" checked={draft.clearResendApiKey}
       onChange={event => set({ clearResendApiKey: event.currentTarget.checked })} /> {t('pages.FormSettings.remove_the_saved_resend_key')}</label>}
     <label>{t('pages.FormSettings.smtp_host')} <Input value={draft.smtpHost} onInput={event => set({ smtpHost: event.currentTarget.value })} {...errors.at('smtpHost')} />{errors.note('smtpHost')}</label>
     <label>{t('pages.FormSettings.smtp_port')} <Input type="number" min={1} max={65535} value={draft.smtpPort} placeholder="587"
@@ -57,9 +56,9 @@ export function FormSettingsPanel({ title, saved, save, close }: {
       onInput={event => set({ smtpPassword: event.currentTarget.value })} autocomplete="new-password" {...errors.at('smtpPassword')} />{errors.note('smtpPassword')}</label>
     {saved.smtpConfigured && !kept && !draft.smtpPassword &&
       <p>{t('pages.FormSettings.the_saved_password_belongs_to')}</p>}
-    <div class="site-forms-actions">
-      <Button disabled={busy} onClick={() => { if (mayClose()) close(); }}>{t('pages.FormSettings.cancel')}</Button>
+    <div class="form-actions">
       <Button disabled={busy} variant="primary" type="submit">{t('pages.FormSettings.save_settings')}</Button>
+      <Button disabled={busy} onClick={() => { if (mayClose()) close(); }}>{t('pages.FormSettings.cancel')}</Button>
       {errors.rest()}
     </div>
   </form>;

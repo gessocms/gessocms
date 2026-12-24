@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 type Topic = 'mentions' | 'comments' | 'reviews' | 'schedules' | 'forms';
@@ -79,7 +80,7 @@ export function Preferences({ back }: { back: () => void }) {
         </>
       )}
       {saved && <p role="status">{t('pages.Preferences.saved')}</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       <button class="secondary" disabled={busy} onClick={back}>
         {t('pages.Preferences.back_to_account')}
       </button>

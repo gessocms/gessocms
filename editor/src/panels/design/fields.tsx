@@ -93,6 +93,9 @@ function NamesButton({ label, names, value, onChange }: {
 /** What a value stands for: the one behind a name, or itself. */
 const meaning = (value: string, names: readonly Choice[]) => chosen(value, names)?.value ?? value;
 
+/** A size of the site whose name is not known, or not yet, is said in words instead of code. */
+const spoken = (value: string) => (value.includes('var(') ? t('panels.design.fields.of_the_site') : value);
+
 export function ColorField({
   label,
   value,
@@ -232,8 +235,8 @@ export function LengthField({
           aria-label={label}
           inputMode="decimal"
           value={draft ?? n}
-          placeholder={n || unit === 'auto' ? undefined : value || meaning(from, names)}
-          title={value}
+          placeholder={n || unit === 'auto' ? undefined : spoken(value || meaning(from, names))}
+          title={spoken(value)}
           disabled={unit === 'auto'}
           onInput={(e) => {
             const raw = e.currentTarget.value;

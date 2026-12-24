@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { Button } from './controls';
@@ -34,13 +35,22 @@ export function useLoaded<T>(read: (signal: AbortSignal) => Promise<T>, deps: un
   };
 }
 
-export function LoadError({ children, retry }: { children: string; retry: () => void }) {
+/** The one way to say that something went wrong. With `retry` there is something to do about it. */
+export function Problem({ children, retry }: { children: ComponentChildren; retry?: () => void }) {
   return (
     <p class="load-problem" role="alert">
-      {children} <Button onClick={retry}>{t('ui.loaded.try_again')}</Button>
+      <span>{children}</span>{retry && <> <Button onClick={retry}>{t('ui.loaded.try_again')}</Button></>}
     </p>
   );
 }
+
+/** What was asked for did not come. */
+export function LoadError({ children, retry }: { children: string; retry: () => void }) {
+  return <Problem retry={retry}>{children}</Problem>;
+}
+
+/** A part of the editor did not come. Only a fresh page asks for it again. */
+export const startAgain = () => location.reload();
 
 /** A screen of its own file, fetched the first time it is needed. */
 export function useScreen<T>(load: () => Promise<T>): { screen?: T; failed: boolean } {

@@ -4,8 +4,8 @@ import { ending, total } from '../connect/ending';
 import { call, Explained, logoutOthers } from './api';
 import type { AccountInfo } from './Devices';
 import { DEVICES } from './sessionsWords';
-
-const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+import { Problem } from '../ui/loaded';
+import { readable } from '../ui/time';
 
 interface Props { user: AccountInfo; refresh: () => Promise<void>; back: () => void }
 
@@ -42,9 +42,9 @@ export function Sessions({ user, refresh, back }: Props) {
       <strong>{d.label}</strong>
       {d.current && <em>{DEVICES.current}</em>}
       <small>
-        {d.current ? DEVICES.usedNow : `${DEVICES.used} ${date(d.seen ?? d.created)}`}<br />
-        {DEVICES.signedIn[d.method ?? ''] ?? DEVICES.signedIn['']} {date(d.created)}<br />
-        {DEVICES.ends} {date(d.expires)}
+        {d.current ? DEVICES.usedNow : `${DEVICES.used} ${readable(d.seen ?? d.created)}`}<br />
+        {DEVICES.signedIn[d.method ?? ''] ?? DEVICES.signedIn['']} {readable(d.created)}<br />
+        {DEVICES.ends} {readable(d.expires)}
       </small>
       {!d.current && <div><button class="danger" disabled={busy} onClick={() =>
         endSessions(DEVICES.confirmOne(d.label), () => call('/devices/revoke', { id: d.id, endConnections: end }), DEVICES.oneEnded)
@@ -56,7 +56,7 @@ export function Sessions({ user, refresh, back }: Props) {
     <button class="secondary" disabled={busy} onClick={() =>
       endSessions(DEVICES.confirmEverywhere, () => call('/logout/everywhere', { endConnections: end }))}>{DEVICES.everywhere}</button>
     {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
     <button class="secondary" disabled={busy} onClick={back}>{DEVICES.back}</button>
   </section>;
 }

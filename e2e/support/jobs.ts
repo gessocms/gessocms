@@ -1,7 +1,7 @@
 // What people come for, done with a mouse and again with the keyboard alone, and how many actions each takes.
 import type { Browser, FrameLocator, Locator, Page } from 'playwright-core';
 import { call, withSite, type Site } from './parity.ts';
-import { button, focused } from './screens.ts';
+import { addHere, button, focused } from './screens.ts';
 import { zipStore } from './zip.ts';
 
 /** A click, an entry or a choice. Going from one place to the next with the keyboard is part of what follows it. */
@@ -17,12 +17,15 @@ interface Hands {
   again(canvas: FrameLocator, words: string): Promise<void>;
   keyboard: boolean;
   count: number;
+  /** Every key that was pressed, also on the way from one place to the next. Letters of a text do not count. */
+  keys: number;
 }
 
 function mouse(page: Page): Hands {
   return {
     keyboard: false,
     count: 0,
+    keys: 0,
     async press(target) {
       await target.click();
       this.count++;
@@ -33,7 +36,9 @@ function mouse(page: Page): Hands {
     into(canvas) {
       return this.press(canvas.locator('#page h1').first());
     },
-    again(canvas) {
+    async again(canvas, words) {
+      // It shows where the pointer is.
+      await canvas.locator('#page').getByText(words).hover();
       return this.press(canvas.getByRole('button', { name: 'Add another price' }).first());
     },
     async write(text, field) {
@@ -45,12 +50,14 @@ function mouse(page: Page): Hands {
 }
 
 function keyboard(page: Page): Hands {
+  let keys = 0;
+  const key = (name: string) => (keys++, page.keyboard.press(name));
   const reach = async (target: Locator) => {
     await target.waitFor();
     // As long as something moves in, the way there can still change.
     for (let step = 0; step < 200; step++) {
       if (await focused(target)) return;
-      await page.keyboard.press('Tab');
+      await key('Tab');
     }
     throw new Error(`the keyboard does not reach ${String(target)}`);
   };
@@ -59,23 +66,28 @@ function keyboard(page: Page): Hands {
     await reach(canvas.locator('#hands .keys'));
     for (let step = 0; step < 60; step++) {
       if ((await canvas.locator('#hands .said').innerText()).includes(words)) return;
-      await page.keyboard.press('ArrowDown');
+      await key('ArrowDown');
     }
     throw new Error(`no block says ${words}`);
   };
   return {
     keyboard: true,
     count: 0,
+    get keys() {
+      return keys;
+    },
     async press(target) {
       const kind = await target.evaluate((el) => (el instanceof HTMLInputElement ? el.type : ''));
       if (kind === 'radio') {
         // One radio button of a group can be reached. The arrows choose.
         const group = page.locator(`input[type=radio][name="${await target.getAttribute('name')}"]:checked`);
         await reach(group);
-        for (let step = 0; step < 12 && !(await target.isChecked()); step++) await page.keyboard.press('ArrowDown');
+        for (let step = 0; step < 12 && !(await target.isChecked()); step++) await key('ArrowDown');
       } else {
+        // One key leads from the page to the button that puts it online.
+        if ((await target.getAttribute('aria-keyshortcuts')) && !(await focused(target))) await key('ControlOrMeta+Enter');
         await reach(target);
-        await page.keyboard.press(kind ? 'Space' : 'Enter');
+        await key(kind ? 'Space' : 'Enter');
       }
       this.count++;
     },
@@ -83,25 +95,25 @@ function keyboard(page: Page): Hands {
       const row = page.locator('.grid-row').filter({ hasText: title });
       await row.waitFor();
       await reach(page.locator('.grid[role=grid]'));
-      for (let step = 0; step < 50 && !(await row.evaluate((el) => el.classList.contains('is-active'))); step++) await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
+      for (let step = 0; step < 50 && !(await row.evaluate((el) => el.classList.contains('is-active'))); step++) await key('ArrowDown');
+      await key('Enter');
       this.count++;
     },
     async into(canvas) {
       await walk(canvas, 'Heading');
-      await page.keyboard.press('Enter');
+      await key('Enter');
       this.count++;
     },
     async again(canvas, words) {
       await walk(canvas, words);
-      await page.keyboard.press('ControlOrMeta+d');
+      await key('ControlOrMeta+d');
       this.count++;
     },
     async write(text, field) {
       if (field) {
         await reach(field);
         if (!(await field.evaluate((el) => el instanceof HTMLInputElement && el.type.startsWith('date')))) {
-          await page.keyboard.press('ControlOrMeta+a');
+          await key('ControlOrMeta+a');
         }
       }
       await page.keyboard.type(text);
@@ -142,7 +154,7 @@ const picture = (page: Page, colour: string) =>
 
 /** The menu, or on a phone the bar at the bottom. */
 const MENU = (page: Page) => page.locator('.site-nav, .foot-bar').filter({ visible: true });
-const live = (page: Page) => page.locator('.live-card').getByText('Published.').waitFor();
+const live = (page: Page) => page.locator('.live-card').getByText(/^Published/).first().waitFor();
 
 /** The page is on the canvas and can be written on. */
 const isOpen = async (page: Page) => {
@@ -157,7 +169,8 @@ async function goOnline({ base, editor, visitor }: Site, by: Hands) {
   await by.write('+49 221 555 0142', start.getByLabel('Phone'));
   await by.write('Monday to Friday, 8:00 to 17:00', start.getByLabel('Opening hours'));
   await by.write('7 Market Lane, Cologne', start.getByLabel('Address', { exact: true }));
-  await by.press(start.getByRole('button', { name: /^Put \d pages online$/ }));
+  // The words and pictures are still those that the starter suggests for this trade, and the button says so.
+  await by.press(start.getByRole('button', { name: 'Put the home page and Contact online with our suggested words', exact: true }));
   await editor.getByRole('heading', { name: 'Your site is online' }).waitFor();
   // Every page that a visitor can get to.
   const pages = new Map<string, string>([['/', '']]);
@@ -172,6 +185,8 @@ async function goOnline({ base, editor, visitor }: Site, by: Hands) {
   return {
     pages: pages.size,
     broken,
+    /** Nobody has written the prices yet. */
+    prices: (await visitor.request.get(`${base}/prices`)).status(),
     missing: ['+49 221 555 0142', 'Monday to Friday, 8:00 to 17:00', '7 Market Lane, Cologne', 'tel:+492215550142', 'q=7+Market+Lane'].filter((text) => !all.includes(text)),
     madeUp: ['0555 0100', '05550100', '12 Garden Street', '12+Garden', 'Tuesday to Saturday', '€14'].filter((text) => all.includes(text)),
   };
@@ -219,8 +234,8 @@ async function addPage(site: Site, by: Hands) {
   const ready = await cursor.waitFor({ timeout: 2_000 }).then(() => true, () => false);
   if (ready) await by.write('Open every day');
   else {
-    await by.press(button(editor.locator('.quick'), '+ Add'));
-    await by.press(editor.locator('.insert-sheet').getByRole('button', { name: /^Text/ }));
+    by.count++;
+    await by.press((await addHere(editor)).getByRole('button', { name: /^Text/ }));
     // The cursor goes into the new text once its field has loaded.
     await editor.waitForFunction(() => document.activeElement?.matches('.quick textarea'));
     await by.write('Open every day', editor.locator('.quick textarea').first());
@@ -245,7 +260,7 @@ async function planPost({ base, editor }: Site, by: Hands) {
   await title.waitFor();
   await by.write('Summer weddings', title);
   await by.press(button(editor, 'More ways to publish'));
-  await by.press(button(editor, 'On a day you choose…'));
+  await by.press(button(editor, 'Publish on a day you choose…'));
   const panel = editor.getByRole('dialog', { name: 'Put this post online' });
   const day = panel.locator('input[type="datetime-local"]');
   await day.waitFor();
@@ -338,7 +353,7 @@ async function swapPicture(site: Site, by: Hands) {
   await by.press(library.locator('.media-grid').getByRole('button', { name: 'green.png' }));
   await library.waitFor({ state: 'detached' });
   await by.press(button(editor.locator('.publish-split'), 'Publish'));
-  await button(editor, 'Published').waitFor();
+  await live(editor);
   const { data } = await call<{ data: { cover: string } }>(editor, 'GET', `/api/editor/items/${post.id}`);
   return data.cover === second;
 }
@@ -379,11 +394,11 @@ const JOBS = {
 export type Job = keyof typeof JOBS;
 
 /** One job on a site of its own: what came of it, and the actions it took. */
-export async function work(browser: Browser, bin: string, job: Job, how: 'mouse' | 'keyboard', width = 1440): Promise<{ result: unknown; actions: number }> {
+export async function work(browser: Browser, bin: string, job: Job, how: 'mouse' | 'keyboard', width = 1440): Promise<{ result: unknown; actions: number; keys: number }> {
   const [starter, go] = JOBS[job];
   return withSite(browser, bin, starter, async (site) => {
     await site.editor.setViewportSize({ width, height: width < 768 ? 844 : 900 });
     const by = how === 'mouse' ? mouse(site.editor) : keyboard(site.editor);
-    return { result: await go(site, by), actions: by.count };
+    return { result: await go(site, by), actions: by.count, keys: by.keys };
   });
 }

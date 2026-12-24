@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { toLocal } from '../collections/zones';
 import { edited, NEW } from '../state/standing';
 import { knowZone, plannedText, siteZone, zonePlace } from './siteZone';
-import { besideIt, stateLine, tone, waits } from './standing';
+import { besideIt, shortState, stateLine, tone, waits } from './standing';
 
 const LIVE = { ...NEW, public: true };
 const at = '2027-05-07T08:00:00.000Z';
@@ -14,6 +14,8 @@ it('says in one sentence what visitors see and what waits', () => {
   expect(stateLine({ ...NEW, pending: 'planned', goesLiveAt: at })).toBe(`Scheduled: ${when}`);
   expect(stateLine(LIVE)).toBe('Live');
   expect(stateLine({ ...LIVE, pending: 'changes' })).toBe('Live. Changes not published');
+  expect(shortState({ ...LIVE, pending: 'changes' })).toBe('Changes not published');
+  expect(shortState(LIVE)).toBe('Live');
   expect(stateLine({ ...LIVE, pending: 'planned', goesLiveAt: at })).toBe(`Live. Changes go online ${when}`);
   // The plan holds an older text than the draft.
   const older = { pending: 'planned', goesLiveAt: at, olderPlan: true } as const;

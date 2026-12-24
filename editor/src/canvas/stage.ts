@@ -12,11 +12,15 @@ export interface Stage {
     writing: '' | 'line' | 'text';
     editable: boolean;
     design: boolean;
+    /** In Edit, where a click on words begins to write. */
+    direct: boolean;
   };
   /** The element of a block. Of the selected one, the copy that was clicked. */
   find(id: string): Element | null;
   at(target: EventTarget | null): string | null;
   box(el: Element): DOMRect;
+  /** The frame around the selected block as it is drawn. */
+  framed(el: Element): DOMRect;
   /** The item whose values the selected block shows in a list, and what such an item is called. */
   from(): { item: string; one: string } | null;
   pick(id: string): void;
@@ -30,11 +34,13 @@ export interface Hands {
   changed(): void;
   /** Something moved, or something else is selected. */
   paint(): void;
+  /** The keyboard goes from block to block again. */
+  focus(): void;
 }
 
 /** What somebody asks for with a block. `act.tsx` does it. */
 export type Act =
-  | { what: 'again' | 'up' | 'down' | 'remove' | 'add' | 'picture' | 'describe' | 'part'; id: string }
+  | { what: 'again' | 'copy' | 'up' | 'down' | 'remove' | 'add' | 'picture' | 'describe' | 'part'; id: string }
   /** Open an item, by its own id. */
   | { what: 'post'; item: string }
   /** The answer to `gesso:where`. */

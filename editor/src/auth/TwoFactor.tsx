@@ -5,6 +5,8 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import type { Weak } from './api';
 import { csrfFromCookie, isRecord } from './webauthn';
+import { Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 interface State extends Has { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
@@ -150,7 +152,7 @@ export function TwoFactor({ back, done, refused, ways }: {
         setError('');
       } catch { setError(t('auth.TwoFactor.select_and_copy_the_codes')); }
     }}>{copied ? t('auth.TwoFactor.copied') : t('auth.TwoFactor.copy_codes')}</button>
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
     {errors.rest()}
     <button type="button" class="secondary" disabled={busy} onClick={() => void run(async () => {
       if (done) return done();
@@ -187,7 +189,7 @@ export function TwoFactor({ back, done, refused, ways }: {
     </> : state && <p>{t('auth.TwoFactor.you_sign_in_with_a')}</p>}
     {errors.rest()}
     {notice && <p role="status">{notice}</p>}
-    {!state && busy && <p role="status">{t('auth.TwoFactor.loading')}</p>}
+    {!state && busy && <Skeleton label={t('auth.TwoFactor.loading')} />}
     {state?.enabled && !change ? <>
       <button type="button" onClick={() => { setNotice(''); setChange('codes'); }}>{t('auth.TwoFactor.get_new_recovery_codes')}</button>
       {!state.required && <button type="button" class="secondary" onClick={() => setChange('disable')}>{t('auth.TwoFactor.turn_off')}</button>}

@@ -7,6 +7,10 @@ import { useUnsavedInside } from '../ui/unsaved';
 import { follow } from '../ui/route';
 import { savedTheme, saveTheme, type Theme } from '../ui/theme';
 import { isRecord } from './webauthn';
+import { Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
+import { Button, Close } from '../ui/controls';
+import { Screen } from '../ui/Screen';
 import { t } from '../words';
 
 function isAccount(data: unknown): data is AccountInfo {
@@ -23,7 +27,6 @@ function isAccount(data: unknown): data is AccountInfo {
 
 /** `inline` shows it as a screen of the workspace, where `close` ends the session. */
 export function Account({ close, inline }: { close: () => void; inline?: boolean }) {
-  const Box = (inline ? 'section' : 'dialog') as 'dialog';
   const dialog = useRef<HTMLDialogElement>(null);
   const [Panel, setPanel] = useState<typeof import('./Devices').Devices | null>(null);
   const [Preferences, setPreferences] = useState<typeof import('../pages/Preferences').Preferences | null>(null);
@@ -88,17 +91,7 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
     }
   }
 
-  return (
-    <Box class={inline ? 'account account--screen' : 'account'} ref={dialog} aria-labelledby="account-title" onClose={() => {
-      if (!mayClose()) return dialog.current?.showModal();
-      done();
-      close();
-    }}>
-      <header>
-        {inline ? <h1 id="account-title">{t('auth.Account.account_settings')}</h1> : <h2 id="account-title">{t('auth.Account.account_settings')}</h2>}
-        {inline ? <button disabled={busy} onClick={close}>{t('pages.entry.sign_out')}</button>
-          : <button aria-label={t('auth.Account.close_account')} onClick={() => dialog.current?.close()}>×</button>}
-      </header>
+  const content = <>
       {user ? <>
         <div class="identity">
           <span aria-hidden="true">{Array.from(user.displayName)[0]}</span>
@@ -121,14 +114,14 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
             {!user.demo && <button class="security-link" disabled={busy} onClick={() => open('keys')}>{t('auth.Account.passkeys')} <span>{user.keys.length} ›</span></button>}
             <button class="security-link" disabled={busy} onClick={openSessions}>{t('auth.Account.devices')} <span>{user.devices.length} ›</span></button>
             {!user.demo && user.sso && <button class="security-link" disabled={busy} onClick={openSso}>{user.sso.label} <span>{user.sso.connected ? t('auth.Account.connected') : t('auth.Account.connect')} ›</span></button>}
-            {!user.demo && <button class="security-link" onClick={() => setSettings(true)}>{t('auth.Account.password_and_recovery')}</button>}
+            {!user.demo && <button class="security-link" onClick={() => setSettings(true)}>{t('auth.Account.password_and_recovery')} <span aria-hidden="true">›</span></button>}
             {!user.demo && <button class="security-link" disabled={busy} onClick={() => run(async () => {
               const url = './twofactor.js?v=2';
               const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
               setTwoStep(() => mod.TwoFactor);
-            }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')}</button>}
+            }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')} <span aria-hidden="true">›</span></button>}
             {user.connections !== undefined && <a class="security-link" href="?tab=AI%20apps" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_apps')} <span>{user.connections} ›</span></a>}
-            <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')}</button>
+            <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')} <span aria-hidden="true">›</span></button>
             <label>{t('auth.Account.colours_of_the_editor')}
               <select value={theme} onChange={(e) => {
                 const next = e.currentTarget.value as Theme;
@@ -141,8 +134,23 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
               </select>
             </label>
           </>}
-      </> : !error && <p>{t('auth.Account.loading_account')}</p>}
-      {error && <p role="alert">{error}</p>}
-    </Box>
+      </> : !error && <Skeleton label={t('auth.Account.loading_account')} lines={5} />}
+      {error && <Problem retry={user ? undefined : () => void run(refresh, t('auth.Account.couldnt_load_your_account_reload'))}>{error}</Problem>}
+  </>;
+  if (inline) return (
+    <Screen form class="account account--screen" actions={<Button disabled={busy} onClick={close}>{t('pages.entry.sign_out')}</Button>}>{content}</Screen>
+  );
+  return (
+    <dialog class="account" ref={dialog} aria-labelledby="account-title" onClose={() => {
+      if (!mayClose()) return dialog.current?.showModal();
+      done();
+      close();
+    }}>
+      <header>
+        <h2 id="account-title">{t('auth.Account.account_settings')}</h2>
+        <Close label={t('auth.Account.close_account')} onClick={() => dialog.current?.close()} />
+      </header>
+      {content}
+    </dialog>
   );
 }

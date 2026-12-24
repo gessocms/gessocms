@@ -16,6 +16,14 @@ export function roleLabel(role: string): string {
   return role === 'owner' ? t('auth.roles.owner') : (INVITE_ROLES.find((known) => known.role === role)?.label ?? role);
 }
 
+const AS: Record<Role, string> = {
+  viewer: t('auth.roles.as_viewer'), reviewer: t('auth.roles.as_reviewer'), contributor: t('auth.roles.as_contributor'),
+  editor: t('auth.roles.as_editor'), owner: t('auth.roles.as_owner'),
+};
+/** Who invites to what, in one sentence. */
+export const invitedAs = ({ site, sender, role }: { site: string | null; sender: string | null; role: Role }): string =>
+  t('auth.AuthGate.invites_you', { sender: sender ?? t('auth.AuthGate.somebody'), site: site ?? t('auth.AuthGate.a_site'), role: AS[role] });
+
 export function isInviteRole(value: string): value is InviteRole {
   return INVITE_ROLES.some((known) => known.role === value);
 }

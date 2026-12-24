@@ -25,12 +25,28 @@
       "means": "Make one more look for buttons."
     },
     {
+      "label": "Add a question",
+      "means": "Puts one more thing to answer into a form."
+    },
+    {
       "label": "Add a section",
       "means": "Opens the ready-made sections"
     },
     {
       "label": "Add a text style",
       "means": "Make one more look for texts."
+    },
+    {
+      "label": "Add another",
+      "means": "One more like the ones that are there."
+    },
+    {
+      "label": "Add it",
+      "means": "Adds what was just described."
+    },
+    {
+      "label": "Add something here",
+      "means": "Put one more thing into this section, from the list."
     },
     {
       "label": "Add-ons",
@@ -61,16 +77,20 @@
       "means": "Everything, without a filter."
     },
     {
+      "label": "All activity",
+      "means": "Leads to everything that was done on the site."
+    },
+    {
+      "label": "All content types",
+      "means": "The way back to the list of all kinds of content."
+    },
+    {
       "label": "All drafts",
       "means": "Every draft of this person instead of the latest ones."
     },
     {
       "label": "Also publish",
       "means": "Other drafts that go live together with this one."
-    },
-    {
-      "label": "Analytics",
-      "means": "What visitors looked at, and what was published."
     },
     {
       "label": "Approve",
@@ -153,6 +173,10 @@
       "means": "Open the names of the site that fit this field."
     },
     {
+      "label": "Choose a page",
+      "means": "The button that waits until a page is chosen."
+    },
+    {
       "label": "Choose a picture",
       "means": "Take a picture from the library or from this device."
     },
@@ -161,12 +185,16 @@
       "means": "Move something planned to another time."
     },
     {
+      "label": "Choose from this device",
+      "means": "Opens the files of this device, to add some of them to the library."
+    },
+    {
       "label": "Close",
       "means": "Close this window."
     },
     {
-      "label": "Colours",
-      "means": "The colours of the site, by name."
+      "label": "Colours and font",
+      "means": "The part of the design with the colours and the typeface of the site."
     },
     {
       "label": "Colours and fonts",
@@ -217,6 +245,22 @@
       "means": "Puts the address where people sign in on the clipboard"
     },
     {
+      "label": "Count visits",
+      "means": "Begins the counting."
+    },
+    {
+      "label": "Count with another service",
+      "means": "Opens the services that count visitors elsewhere."
+    },
+    {
+      "label": "Create a content type",
+      "means": "The way from a list on a page to a new kind of content for it."
+    },
+    {
+      "label": "Create and download",
+      "means": "Makes a copy of the whole site and saves it on this computer."
+    },
+    {
       "label": "Decline",
       "means": "Do not agree to a change. Nothing happens."
     },
@@ -225,8 +269,20 @@
       "means": "Remove it. The question that follows says whether it can come back."
     },
     {
+      "label": "Delete all messages",
+      "means": "Deletes what was sent with one form, for good."
+    },
+    {
       "label": "Delete forever",
       "means": "Remove it for good."
+    },
+    {
+      "label": "Delete messages?",
+      "means": "The question before messages are deleted."
+    },
+    {
+      "label": "Deploy without a web address?",
+      "means": "Asks before a site goes to a host without its web address."
     },
     {
       "label": "Describe the picture",
@@ -253,6 +309,10 @@
       "means": "Finished here. Everything is saved already."
     },
     {
+      "label": "Don’t remind me",
+      "means": "Leave out this line about what is still open, in this browser."
+    },
+    {
       "label": "Duplicate",
       "means": "Make another one like it."
     },
@@ -265,6 +325,10 @@
       "means": "Change what is there: texts, links and pictures."
     },
     {
+      "label": "Every day as a number",
+      "means": "Opens the table with the counts of each day."
+    },
+    {
       "label": "Fold-out text",
       "means": "A line that opens to show more, such as a question."
     },
@@ -275,6 +339,10 @@
     {
       "label": "Formatted text",
       "means": "Text with headings, lists, links and tables."
+    },
+    {
+      "label": "Forms",
+      "means": "The heading over the forms of the site."
     },
     {
       "label": "Gallery",
@@ -313,6 +381,10 @@
       "means": "Close what somebody else changed."
     },
     {
+      "label": "Hide them",
+      "means": "Close the list of what is still from the example."
+    },
+    {
       "label": "Hide what changed",
       "means": "Close what is new in the draft."
     },
@@ -323,6 +395,10 @@
     {
       "label": "Home",
       "means": "The first screen: what waits, what is drafted and what goes live next."
+    },
+    {
+      "label": "How visits are counted",
+      "means": "The settings of the counting."
     },
     {
       "label": "Icon",
@@ -381,6 +457,10 @@
       "means": "A line through the words."
     },
     {
+      "label": "List",
+      "means": "On a phone: shows the parts of the page as a list."
+    },
+    {
       "label": "List of posts",
       "means": "A block that shows entries by a rule, newest first for example."
     },
@@ -410,7 +490,7 @@
     },
     {
       "label": "Mark all as read",
-      "means": "Take all news off the list, for this person only."
+      "means": "Nothing on this list is new for this person any more: news, or messages of visitors."
     },
     {
       "label": "Media",
@@ -469,6 +549,10 @@
       "means": "What the list of a field holds."
     },
     {
+      "label": "New content type",
+      "means": "Starts a new kind of content, such as posts, products or people."
+    },
+    {
       "label": "New page",
       "means": "Start a page."
     },
@@ -497,12 +581,8 @@
       "means": "Where a page was before; visitors are sent on from there."
     },
     {
-      "label": "older problems on this page",
-      "means": "Problems that were there before this change."
-    },
-    {
-      "label": "On a day you choose",
-      "means": "Not now: the panel asks for a day and a time."
+      "label": "Older messages",
+      "means": "Shows the next ones further down."
     },
     {
       "label": "On this page",
@@ -517,8 +597,16 @@
       "means": "Shows every conversation of the site that nobody has resolved, with how many there are."
     },
     {
+      "label": "Open form",
+      "means": "Opens the page on which visitors fill in the form."
+    },
+    {
       "label": "Open Google and sharing",
       "means": "Go to the place where a finding is solved."
+    },
+    {
+      "label": "Open the page that visitors see",
+      "means": "Opens the live page in a new tab."
     },
     {
       "label": "Opening",
@@ -533,8 +621,8 @@
       "means": "A ready-made section: title next to a picture"
     },
     {
-      "label": "Page content",
-      "means": "The words and pictures of a page as a list."
+      "label": "Page",
+      "means": "On a phone: shows the page itself."
     },
     {
       "label": "Pages",
@@ -581,6 +669,10 @@
       "means": "Publish at once instead of at a planned time."
     },
     {
+      "label": "Publish on a day you choose",
+      "means": "Opens the choice of a day and a time for going online."
+    },
+    {
       "label": "Publish without a review",
       "means": "Go on without the review somebody asked for."
     },
@@ -601,16 +693,12 @@
       "means": "Give something that every site has its first value again."
     },
     {
-      "label": "Put pages online",
-      "means": "Publish the ticked pages together."
+      "label": "Put it in the menu",
+      "means": "Lead to the list of the posts from the menu of the site."
     },
     {
       "label": "Put the old version back online",
       "means": "Undo the last publish: visitors see what they saw before."
-    },
-    {
-      "label": "Put them in",
-      "means": "Put the own details everywhere the made-up ones appear."
     },
     {
       "label": "Put under the entry above",
@@ -625,8 +713,16 @@
       "means": "The old version is on its way back online."
     },
     {
+      "label": "Question",
+      "means": "One thing that a form asks."
+    },
+    {
       "label": "Questions",
       "means": "A ready-made section: questions with answers"
+    },
+    {
+      "label": "Read and change them",
+      "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
     {
       "label": "Redo",
@@ -635,6 +731,10 @@
     {
       "label": "Remove",
       "means": "Take it out of here. The thing itself stays."
+    },
+    {
+      "label": "Remove this",
+      "means": "Take away one whole entry of a list, such as a price with its picture."
     },
     {
       "label": "Remove this style",
@@ -681,8 +781,16 @@
       "means": "Show what somebody else changed."
     },
     {
+      "label": "See it as visitors will",
+      "means": "Opens the draft in a new tab, drawn like the live page."
+    },
+    {
       "label": "Send for review",
       "means": "Ask somebody else to look at it before it goes live."
+    },
+    {
+      "label": "Setting up your site",
+      "means": "The questions that a new site still has."
     },
     {
       "label": "Settings",
@@ -713,8 +821,20 @@
       "means": "The next open comments of the site."
     },
     {
+      "label": "Show the panels",
+      "means": "Brings the side panels back."
+    },
+    {
+      "label": "Show the panels (Esc)",
+      "means": "Brings the side panels back, with its key."
+    },
+    {
       "label": "Show the picture",
       "means": "Load the sharing picture from its address."
+    },
+    {
+      "label": "Show what they are",
+      "means": "List every text and picture that is still from the example, with a link to each."
     },
     {
       "label": "Show what you typed",
@@ -737,8 +857,20 @@
       "means": "Icons that lead to pages on other sites."
     },
     {
+      "label": "Speed",
+      "means": "The tab with how fast the pages open."
+    },
+    {
       "label": "Statistics",
       "means": "How often visitors look at the site, and what was published."
+    },
+    {
+      "label": "Still open on your site",
+      "means": "What an online site still misses, such as a button that leads nowhere."
+    },
+    {
+      "label": "Stop counting and delete the numbers",
+      "means": "Ends the counting and removes what was counted."
     },
     {
       "label": "Take all off the schedule",
@@ -773,8 +905,16 @@
       "means": "Which pages go online together."
     },
     {
+      "label": "This invitation is over",
+      "means": "The page of a link that was used, withdrawn or is too old."
+    },
+    {
       "label": "Three colours to choose",
       "means": "The title above the colours that the others follow."
+    },
+    {
+      "label": "Tools",
+      "means": "The add-ons that give the site something it could not do before."
     },
     {
       "label": "Trash",
@@ -809,7 +949,7 @@
       "means": "This place gets blocks of its own and no longer follows the shared part."
     },
     {
-      "label": "Use from this device, or drop it here",
+      "label": "Use from this device",
       "means": "A file from this device goes up and stands on the page at once."
     },
     {
@@ -825,8 +965,8 @@
       "means": "A film from the library."
     },
     {
-      "label": "View live page",
-      "means": "See what visitors see now."
+      "label": "Visitors",
+      "means": "The tab with how many people came."
     },
     {
       "label": "Waiting for review",
@@ -841,12 +981,24 @@
       "means": "What changed from then until now."
     },
     {
+      "label": "What does your business do?",
+      "means": "Heading of the trades that the starter for a shop has texts and pictures for."
+    },
+    {
       "label": "What each one shows ()",
       "means": "The parts that every post in a list shows."
     },
     {
       "label": "What happened so far",
       "means": "Who sent, approved or sent back a draft, and when."
+    },
+    {
+      "label": "What is your site for?",
+      "means": "Heading of the starters that a new site can begin with."
+    },
+    {
+      "label": "What should it be called?",
+      "means": "The title of the step that names a new kind of content."
     },
     {
       "label": "What to look at on this",
@@ -877,6 +1029,10 @@
       "means": "The title above the colours that follow from those three."
     },
     {
+      "label": "Write news or posts",
+      "means": "Makes a place for posts on a site that has none, and opens the first one."
+    },
+    {
       "label": "Yes, do that",
       "means": "Agree to what was just asked about."
     },
@@ -901,78 +1057,22 @@
       "means": "Visitors can see the site from now on."
     },
     {
+      "label": "Your work",
+      "means": "The tab with how much was published and when."
+    },
+    {
       "label": "YouTube or Vimeo",
       "means": "A film that plays from there."
     }
   ],
   "retired": [
     {
-      "words": "collections?|items?|collection lists?",
-      "say": "Post, or the name of the collection"
-    },
-    {
-      "words": "overview|dashboard",
-      "say": "Home"
-    },
-    {
-      "words": "navigation",
-      "say": "Menu"
-    },
-    {
-      "words": "(un)?nest",
-      "say": "Put under the entry above"
-    },
-    {
-      "words": "themes?|appearance",
-      "say": "Colours and fonts, or Design in the menu"
-    },
-    {
-      "words": "item templates?",
-      "say": "Post layout"
-    },
-    {
-      "words": "components?|globals?|synced",
-      "say": "Shared part"
-    },
-    {
-      "words": "patterns?|kits?",
-      "say": "Ready-made section"
-    },
-    {
-      "words": "marketplace|plugins?|extensions?",
-      "say": "Add-ons"
-    },
-    {
-      "words": "integrations?",
-      "say": "Connections"
-    },
-    {
-      "words": "versions",
-      "say": "History"
-    },
-    {
       "words": "restore|revert|roll back",
       "say": "Back to what is live"
     },
     {
-      "words": "request (editorial )?review|submit for review",
-      "say": "Send for review"
-    },
-    {
-      "words": "request(ed)? changes|changes requested",
-      "say": "Ask for changes"
-    },
-    {
-      "words": "proposals?|change sets?|patch",
-      "say": "Suggestion"
-    },
-    {
-      "words": "slug|path",
-      "say": "Web address"
-    },
-    {
-      "words": "image assets?",
-      "say": "Picture"
+      "words": "versions",
+      "say": "History"
     },
     {
       "words": "alt text",
@@ -983,51 +1083,96 @@
       "say": "Google and sharing"
     },
     {
-      "words": "meta description",
-      "say": "Short description"
+      "words": "request(ed)? changes|changes requested",
+      "say": "Ask for changes"
+    },
+    {
+      "words": "overview|dashboard",
+      "say": "Home"
     },
     {
       "words": "submissions?",
       "say": "Messages"
+    },
+    {
+      "words": "themes?|appearance",
+      "say": "Colours and fonts, or Design in the menu"
+    },
+    {
+      "words": "request (editorial )?review|submit for review",
+      "say": "Send for review"
+    },
+    {
+      "words": "meta description",
+      "say": "Short description"
+    },
+    {
+      "words": "image assets?",
+      "say": "Picture"
+    },
+    {
+      "words": "patterns?|kits?",
+      "say": "Ready-made section"
+    },
+    {
+      "words": "proposals?|change sets?|patch",
+      "say": "Suggestion"
+    },
+    {
+      "words": "(un)?nest",
+      "say": "Put under the entry above"
+    },
+    {
+      "words": "item templates?",
+      "say": "Post layout"
+    },
+    {
+      "words": "components?|globals?|synced",
+      "say": "Shared part"
+    },
+    {
+      "words": "collections?|items?|collection lists?",
+      "say": "Content type, or post"
+    },
+    {
+      "words": "navigation",
+      "say": "Menu"
+    },
+    {
+      "words": "integrations?",
+      "say": "Connections"
+    },
+    {
+      "words": "marketplace|plugins?|extensions?",
+      "say": "Add-ons"
+    },
+    {
+      "words": "slug|path",
+      "say": "Web address"
     }
   ],
   "old": [
-    "All collections",
     "Chosen item",
-    "Collection kits",
     "Collections",
-    "Create a collection",
-    "Create collection",
-    "Dashboard",
     "Delete this version",
     "Duplicate without items",
     "Edit items",
-    "Install kit",
     "Link to a page, an item or a file",
     "Look in the trash and restore it",
-    "Name the collection",
-    "New collection",
     "Only items where",
-    "Plugins",
     "Reset theme",
     "Restore",
     "Restore it",
     "Restore this version",
-    "SEO",
-    "Set up kit",
-    "This item is not here any more",
     "URL slug",
     "Use the theme on",
-    "Values of one item",
-    "View submissions",
-    "submissions"
+    "Values of one item"
   ],
   "undescribed": [
     "(no longer a choice)",
     "4 Mar 2027",
     "4 March 2027",
     ": replaces the blocks in this list",
-    "API token",
     "Access key",
     "Account ID",
     "Activity",
@@ -1048,12 +1193,13 @@
     "Added",
     "Address to call",
     "Addresses in use",
+    "all",
     "All comments",
     "All pages",
-    "Analytics services",
     "Another entry",
     "Another kind",
     "Anthropic",
+    "API token",
     "Approval required",
     "Audit log",
     "Back to account",
@@ -1066,7 +1212,6 @@
     "Border",
     "Bucket",
     "Cancel replacement",
-    "Canvas",
     "Can’t scan it?",
     "Change",
     "Change a field of",
@@ -1076,11 +1221,11 @@
     "Changing pages",
     "Checkbox",
     "Choice",
+    "choice",
     "Choices",
     "Choose",
     "Choose a file from the library",
     "Choose a new password",
-    "Choose a starting point",
     "Choose all",
     "Choose an order",
     "Choose another file",
@@ -1090,7 +1235,6 @@
     "Choose file",
     "Choose from library",
     "Choose from this site",
-    "Choose or drop them here",
     "Choose the to show, now",
     "Claude Fable 5.2",
     "Claude Haiku 5.5",
@@ -1101,14 +1245,8 @@
     "Clear formatting",
     "Clear the date",
     "Clear the search and filters",
-    "Close account",
-    "Close comments",
-    "Close details",
-    "Close dialog",
     "Close find",
     "Close form",
-    "Close media library",
-    "Close new page",
     "Code block",
     "Collapse",
     "Color",
@@ -1129,9 +1267,7 @@
     "Copy recovery key",
     "Copy secret",
     "Copy the address",
-    "Core Web Vitals",
     "Create",
-    "Create & Download Backup",
     "Create account",
     "Create and edit",
     "Create form",
@@ -1149,16 +1285,12 @@
     "Date and time",
     "Decided",
     "Delete ?",
-    "Delete all",
     "Delete and",
     "Delete anyway",
     "Delete field",
     "Delete forever?",
     "Delete form",
-    "Delete form and responses",
     "Delete it with the values of",
-    "Delete responses",
-    "Delete selected",
     "Delete the field",
     "Delete the view",
     "Deleting",
@@ -1167,7 +1299,6 @@
     "Deploy",
     "Deploy now",
     "Deploy to",
-    "Deploy without a public address?",
     "Deploy without it",
     "Deploying",
     "Describe",
@@ -1175,7 +1306,6 @@
     "Desktop",
     "Devices",
     "Disable",
-    "Disable and delete data",
     "Disable password sign-in",
     "Discard mine",
     "Discard my edits",
@@ -1186,7 +1316,6 @@
     "Disconnect and keep the text",
     "Disconnect and keep what it shows now",
     "Discover",
-    "Dismiss",
     "Dismiss message",
     "Drafts",
     "Dropdown",
@@ -1202,28 +1331,23 @@
     "Email notifications",
     "Empty",
     "Enable",
-    "Enable measurements",
     "Endpoint",
     "Everything is here",
-    "Exit focus",
     "Expand",
     "Favicon",
     "Fetch files from",
-    "Field",
     "Fields",
     "Fields of a row",
     "File",
     "Find in text",
     "First row is a heading",
-    "Focus",
     "Folder in the bucket",
     "Footer",
+    "for",
     "For readers and programs",
     "From a feed",
     "From a file",
     "Full width",
-    "GPT-OSS 120B",
-    "GPT-OSS 20B",
     "Gemini 3.8 Flash",
     "Gemini 4 Carbon",
     "Gemini 4 Neon",
@@ -1236,6 +1360,8 @@
     "Go on without the missing files",
     "Go there",
     "Google",
+    "GPT-OSS 120B",
+    "GPT-OSS 20B",
     "Grok 4.7",
     "Groq",
     "Header",
@@ -1246,6 +1372,7 @@
     "How to get the file",
     "Image descriptions",
     "Import",
+    "import your content",
     "Imported, except for",
     "Improvement checklist",
     "In places",
@@ -1255,12 +1382,11 @@
     "Installed",
     "Invitations",
     "Invite a teammate",
+    "it",
     "I’ve saved it",
     "I’ve saved my codes",
     "I’ve saved my key",
-    "Join this site",
     "Keep",
-    "Keep form",
     "Keep it",
     "Keep it in the trash",
     "Keep mine",
@@ -1291,7 +1417,6 @@
     "Make something new",
     "Make this change now",
     "Mark as read",
-    "Measurement settings",
     "Medium",
     "Members",
     "Menu",
@@ -1333,6 +1458,7 @@
     "Older decisions",
     "Older entries",
     "Older invitations",
+    "one line",
     "One moment",
     "Open",
     "Open the review",
@@ -1365,16 +1491,13 @@
     "Publish all",
     "Publish it",
     "Publishing",
-    "Publishing analytics",
     "Quote",
     "Read the feed",
     "Real",
     "Recent backups",
     "Recheck page",
-    "Refresh",
     "Region",
     "Remove block",
-    "Remove field",
     "Remove filter",
     "Remove filter:",
     "Remove from this list",
@@ -1383,7 +1506,6 @@
     "Remove service",
     "Remove sorting",
     "Remove the captions",
-    "Remove this filter",
     "Remove this order",
     "Removed",
     "Rename or change address",
@@ -1430,7 +1552,6 @@
     "Search and social",
     "Search this site",
     "Secret key",
-    "Security",
     "Send",
     "Send a test to me",
     "Send again",
@@ -1448,8 +1569,8 @@
     "Show a field as the",
     "Show everything again",
     "Show more",
-    "Show panels (Esc)",
     "Show the order by hand",
+    "shows . Change",
     "Sign in with a passkey",
     "Sign in with passkey",
     "Signing secret",
@@ -1518,7 +1639,6 @@
     "Verify an archive",
     "Verify with passkey and save",
     "View",
-    "View daily counts",
     "Viewer",
     "Views by page",
     "Waiting for your passkey",
@@ -1546,14 +1666,6 @@
     "Writers",
     "Yes or no",
     "Your edits are kept on this device. Select to try again now.",
-    "Your imports",
-    "all",
-    "choice",
-    "for",
-    "import your content",
-    "it",
-    "one line",
-    "settings",
-    "shows . Change"
+    "Your imports"
   ]
 }

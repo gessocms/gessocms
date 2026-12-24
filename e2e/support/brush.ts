@@ -98,6 +98,7 @@ export async function brushJourney(browser: Browser, bin: string): Promise<Journ
     await type(first, 'Site name', site);
     await first.waitForFunction((shape) => (window as unknown as { heard: Heard }).heard.at(-1)?.[1] === shape, SHAPE);
     const setup = await heard(first);
+    await first.getByRole('radio', { name: 'Flowers' }).check();
     await first.getByRole('button', { name: 'Create site' }).click();
     await first.locator('.site-nav').waitFor();
 

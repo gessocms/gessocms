@@ -7,7 +7,7 @@ import { createPage, ensureWorkspace, openScreen, uniqueSlug } from '../support/
 test('edit the owner profile and list the current session', async ({ app, screen, browser }) => {
   await ensureWorkspace(app, screen, 'Account Tester');
   await openScreen('Account');
-  await expect(browser.locator('h1:text-is("Account settings")')).toBeVisible();
+  await expect(browser.locator('h1:text-is("Account")')).toBeVisible();
   await screen.getByRole('button', 'Edit profile').tap();
   await screen.getByLabel('Display name').fill('Account Tester');
   await screen.getByRole('button', 'Save changes').tap();
@@ -51,9 +51,9 @@ test('a viewer cannot publish, invite, or create forms', async ({ app, screen })
     await card.waitFor();
     await card.click();
     await viewer.locator('.shell').waitFor();
-    const publish = viewer.getByRole('button', { name: /^Publish/ });
-    await publish.waitFor({ state: 'visible' });
-    expect(await publish.isDisabled()).toBe(true);
+    await viewer.locator('.edit-status').getByText('Draft', { exact: true }).waitFor();
+    // Nothing is offered that the server would refuse.
+    expect(await viewer.getByRole('button', { name: /^(Publish|Send for review|Build|Add a section)/ }).count()).toBe(0);
   } finally {
     await context.close();
   }

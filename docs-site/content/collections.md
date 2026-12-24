@@ -7,9 +7,13 @@ A collection holds content that has the same shape and shows up in many places: 
 
 Open **Design → Content types**. It lists every collection with the number of its items and how many are live. **New** beside a collection starts an item. A collection whose items have pages also has an entry of its own in the menu, and **More content** leads to the others. Press Ctrl/Cmd+K anywhere and type `new post` to do the same, or [search](@/editor.md#search) for an item or a page.
 
+## Write the first post
+
+A site without posts, such as one that began as a shop, has **Write news or posts** on **Home**. The search finds it too, for words such as `blog` or `news`. It makes the posts, their design and a page at `/blog/` that lists them, and opens an empty post. Visitors see none of it before you publish the first one. The card after that, or after you planned it, offers to put the list in the menu.
+
 ## Make a collection
 
-Choose **New collection** and start from a template or from your own idea:
+The editor calls a collection a content type. Choose **New content type** and start from a template or from your own idea:
 
 | Template | Holds |
 | --- | --- |
@@ -25,7 +29,7 @@ Posts offers to add Authors and Tags at the same time. Give the collection a nam
 
 **Also make the pages visitors see** is on for templates whose items have a page, such as Posts and Products. It makes a design for one item and a page that lists them all, for posts at `/blog/`. You do not have to open either: the list goes online together with the first item you publish. Without it, items use a built-in layout, and you can [design their page](@/editor.md#design-the-page-of-an-item) later.
 
-The same templates are under **Settings → Add-ons → Collection kits**.
+The same templates are under **Settings → Add-ons → Content types**.
 
 ## Fields
 
@@ -82,13 +86,13 @@ Two people can work on one item. Different fields are combined. When both change
 
 An item has a draft and a live version, like a page. **Publish** puts the draft on the site and into every list that shows it. What is missing is marked at its field.
 
-When a visitor would notice something, such as a picture without alt text or a broken link, Gesso says so first. **Go there** opens the field. Drafts that visitors would miss are ticked under **Also publish** and go online in the same step: what the item names, such as its author, its design, the page that lists it, the front page, and what those pages link to. Other pages of the menu are offered without a tick. A draft that you leave out stays on the list without a tick from then on. An item that is live already is published at once when [nothing is new to look at](@/publish.md#check-before-you-publish).
+When a visitor would notice something, such as a picture without alt text or a broken link, Gesso says so first. **Go there** opens the field. Drafts that visitors would miss are ticked under **Also publish** and go online in the same step: what the item names, such as its author, its design, the page that lists it, the home page, and what those pages link to. Other pages of the menu are offered without a tick. A draft that you leave out stays on the list without a tick from then on. An item that is live already is published at once when [nothing is new to look at](@/publish.md#check-before-you-publish).
 
 After that, edits wait in the draft until you choose **Publish** again. **Put the old version back online** in the card that follows is [the way back](@/publish.md#put-the-old-version-back).
 
 **⋯ → What changed** compares the draft with the site, field by field. **Back to what is live** drops the changes. There you can also ask for a review, or approve one, by the [same rules](@/editor.md#editorial-review) as for a page. Contributors see **Send for review** instead of **Publish**.
 
-The sample items of a starter are drafts. They go online when you publish them or a page that lists them, and Gesso names them first. A site whose first post is your own starts without them.
+The sample items of a starter are drafts. They go online when you publish them, or tick them while you publish a page that lists them. A site whose first post is your own starts without them.
 
 ### Publish later
 

@@ -9,12 +9,13 @@ test('submit a hosted form and see the response in the workspace', async ({ app,
   await expect(browser.locator('h1:text-is("Messages")')).toBeVisible();
   await screen.getByRole('button', 'New form').tap();
   await screen.getByLabel('Form name').fill('Studio enquiry');
-  await screen.getByLabel('Label').fill('Message');
+  await screen.getByLabel('Question').fill('Message');
   await screen.getByRole('button', 'Create form').tap();
   await expect(browser.locator('main :text("Studio enquiry")').first()).toBeVisible();
 
+  await browser.locator('.site-forms-row:has-text("Studio enquiry") button[aria-haspopup]').click();
   const href = await browser
-    .locator('.site-forms-row:has-text("Studio enquiry") a:text-is("Open form")')
+    .locator('.site-forms-row:has-text("Studio enquiry") .menu a:text-is("Open form")')
     .getAttribute('href');
   expect(href).toMatch(/\/forms\//);
   const formUrl = new URL(href ?? '', process.env.APP_URL ?? 'http://localhost:4898').pathname;
@@ -36,6 +37,14 @@ test('submit a hosted form and see the response in the workspace', async ({ app,
     await screen.getByRole('button', 'Dashboard').tap();
   }
   await browser.locator('.site-nav a:has-text("Messages")').click();
-  await browser.locator('.site-forms-row:has-text("Studio enquiry") button:text-is("View submissions")').click();
-  await expect(browser.locator('table')).toContainText('Please send a quiet homepage.');
+  // The newest message stands first, marked as new, and opens where it stands.
+  const row = browser.locator('.message.is-new').first();
+  await expect(row).toContainText('Please send a quiet homepage.');
+  await expect(browser.locator('.site-nav .nav-count')).toContainText('1');
+  await browser.locator('.message.is-new .message-open').first().click();
+  await expect(browser.locator('.message-body')).toContainText('Please send a quiet homepage.');
+  await browser.locator('.message.is-new').waitFor({ state: 'detached' });
+  await browser.locator('.site-forms-row:has-text("Studio enquiry") a:text-is("Read messages")').click();
+  await expect(browser.locator('h1:text-is("Studio enquiry")')).toBeVisible();
+  await expect(browser.locator('.message')).toContainText('Please send a quiet homepage.');
 });

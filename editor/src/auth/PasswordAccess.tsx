@@ -1,5 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { LoadError, startAgain } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 /**
@@ -19,6 +21,6 @@ export function PasswordAccess(props: AccessProps) {
     );
   }, []);
   if (Form) return <Form {...props} />;
-  if (failed) return <><p role="alert">{t('auth.PasswordAccess.couldnt_load_password_settings')}</p><button onClick={() => props.back()}>{t('auth.PasswordAccess.back')}</button></>;
-  return <p role="status">{t('auth.PasswordAccess.loading')}</p>;
+  if (failed) return <LoadError retry={startAgain}>{t('auth.PasswordAccess.couldnt_load_password_settings')}</LoadError>;
+  return <Skeleton label={t('auth.PasswordAccess.loading')} />;
 }

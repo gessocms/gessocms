@@ -1,4 +1,4 @@
-/** Every word of the screens "Connect an AI app" and "Allow an app". */
+/** Every word of the screens "AI apps" and "Allow an app". */
 import type { Level, Reach } from './logic';
 import { t } from '../words';
 
@@ -87,11 +87,9 @@ export const TUNNELS = [
 ] as const;
 
 export const screen = {
-  title: t('connect.words.connect_an_ai_app'),
   intro: (most: Level) => INTRO[most],
   loading: t('connect.words.loading_connections'),
   failed: t('connect.words.couldnt_load_the_connections'),
-  retry: t('connect.words.try_again'),
   copy: t('connect.words.copy'),
   copied: t('connect.words.copied'),
   copyByHand: t('connect.words.select_the_text_and_copy'),

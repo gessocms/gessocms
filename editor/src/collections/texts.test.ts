@@ -7,7 +7,8 @@ it('leads to the block, the field or the file that has it', () => {
   expect(hitCommand(hit({ at: 'b1' }))).toMatchObject({ page: 'p1', url: '?page=p1&block=b1', around: ['Call ', '555-0100', ' now'] });
   expect(hitCommand(hit({ kind: 'item', id: 'i1', at: 'body', collectionId: 'c1' })).url).toBe('?item=i1&field=body');
   expect(hitCommand(hit({ kind: 'item', id: 'i1' })).url).toBe('?item=i1');
-  expect(hitCommand(hit({ kind: 'menu' })).url).toBe('?tab=Navigation');
+  expect(hitCommand(hit({ kind: 'menu', id: 'link-0' })).url).toBe('?tab=Navigation');
+  expect(hitCommand(hit({ kind: 'menu', id: 'footer' })).url).toBe('?tab=Navigation&at=footer');
   expect(hitCommand(hit({ kind: 'media', id: 'f1', path: '/media/a.png' })).url).toBe('?tab=Media&file=f1');
   expect(hitCommand(hit({ kind: 'media', id: 'f1' })).page).toBeUndefined();
 });

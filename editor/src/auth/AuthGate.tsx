@@ -8,7 +8,8 @@ import type { Live } from './brush';
 import { isSecret, overhear } from './brushEvents';
 import { BrushPanel } from './BrushPanel';
 import { passwordProblem } from './passwordRule';
-import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, type Status } from './api';
+import { invitedAs } from './roles';
+import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, readInvite, type Invitation, type Status } from './api';
 import { t } from '../words';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
@@ -41,6 +42,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [recover, setRecover] = useState(!!resetKey);
   const [code, setCode] = useState<string>();
   const [invite] = useState(takeInvite);
+  /** `undefined` until the server has said who invites. */
+  const [invitation, setInvitation] = useState<Invitation | null | undefined>();
+  const [unread, setUnread] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -104,6 +108,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     }
   };
   useEffect(() => void refresh(), []);
+  // Without an answer the form still works, and says less.
+  useEffect(() => void (invite && readInvite(invite).then(setInvitation, () => setUnread(true))), []);
   useEffect(() => {
     if (!recover) return;
     const url = './password.js?v=2';
@@ -139,13 +145,14 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   };
 
   if (entered) return <>{children}{page.current && leaving !== 'gone' ? signin() : null}</>;
-  if (!status) return show(error
+  if (!status || (invite && invitation === undefined && !unread && !error)) return show(error
     ? <section><p role="alert">{error}</p><button onClick={refresh}>{t('auth.AuthGate.try_again')}</button></section>
     : <p role="status">{t('auth.AuthGate.opening_gesso')}</p>);
 
   const setup = status.setupRequired;
   const needsSetupToken = setup && !!status.setupTokenRequired;
   const create = setup || !!invite;
+  const joining = invitation?.site ? t('auth.AuthGate.join_site', { site: invitation.site }) : t('auth.AuthGate.join_this_site');
   const passkeyOk = window.isSecureContext && !!window.PublicKeyCredential;
 
   if (recoveryKey) return show(
@@ -172,6 +179,17 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     </>
   );
 
+  if (invite && invitation === null && !setup) return show(
+    <>
+      <section>
+        <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
+        <h1>{t('auth.AuthGate.invitation_over')}</h1>
+        <p>{t('auth.AuthGate.invitation_over_why')}</p>
+        <button class="secondary" onClick={() => location.assign('/editor/')}>{t('auth.AuthGate.sign_in')}</button>
+      </section>
+    </>
+  );
+
   // A key typed by hand is for a new password.
   const sso = offer && Sso && (create || !recover || resetKey) && (
     <Sso key={String(other)} offer={{ ...offer, required: offer.required && !other }} invite={invite} resetKey={resetKey} refused={refused}
@@ -181,7 +199,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     <>
       <section>
         <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
-        <h1>{invite ? t('auth.AuthGate.join_this_site') : t('auth.AuthGate.welcome_back')}</h1>
+        <h1>{invite ? joining : t('auth.AuthGate.welcome_back')}</h1>
+        {invitation && <p>{invitedAs(invitation)}</p>}
         {sso || <p role="status">{t('auth.AuthGate.loading')}</p>}
         {error && <p role="alert">{error}</p>}
       </section>
@@ -292,9 +311,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       {/* Accounts made before emails were asked for sign in with their name. */}
       <form onSubmit={run} noValidate={!create}>
         <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
-        <h1>{setup ? t('auth.AuthGate.create_the_owner_account') : invite ? t('auth.AuthGate.join_this_site') : t('auth.AuthGate.welcome_back')}</h1>
+        <h1>{setup ? t('auth.AuthGate.create_the_owner_account') : invite ? joining : t('auth.AuthGate.welcome_back')}</h1>
         <p>{setup ? t('auth.AuthGate.youll_manage_this_site_and')
-          : invite ? t('auth.AuthGate.choose_a_name_email_and')
+          : invite ? <>{invitation && <>{invitedAs(invitation)}{' '}</>}{t('auth.AuthGate.choose_a_name_email_and')}</>
           : code !== undefined ? t('auth.AuthGate.enter_the_six_digits_your')
           : t('auth.AuthGate.sign_in_with_the_email')}</p>
         {code === undefined && sso}
@@ -325,8 +344,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         </>}
         {create && (
           <>
-            <small id="password-hint">{t('auth.AuthGate.use_at_least_15_characters_2')}</small>
-            {errors.note('password')}
+            {errors.note('password') ?? <small id="password-hint">{t('auth.passwordRule.short')}</small>}
             {!shown && <label>
               {t('auth.AuthGate.confirm_password')}
               <input type="password" autoComplete="new-password" value={confirm} required

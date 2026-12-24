@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { Button } from '../ui/controls';
+import { Problem } from '../ui/loaded';
 import { withdrawLink, type PreviewLink } from './api';
 import { WORDS } from './words';
 import './share.css';
@@ -65,7 +66,7 @@ export function Given({ links, name, fresh, gone }: {
                       <span>{WORDS.along(link.talks)}<small>{WORDS.alongHint}</small></span>
                     </label>
                   ) : <p>{WORDS.stay}</p>)}
-                  {error && <p role="alert" class="field-error">{error}</p>}
+                  {error && <Problem>{error}</Problem>}
                   <div class="share-actions">
                     <Button autoFocus disabled={busy} onClick={() => ask('')}>{WORDS.keep}</Button>
                     <Button variant="danger" disabled={busy} onClick={() => void withdraw(link.id)}>{WORDS.withdraw}</Button>

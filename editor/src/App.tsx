@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Shell } from './shell';
+import { Failed } from './shell/Failed';
 import { loadPages } from './shell/lazyPages';
 import { onBack } from './ui/back';
 import { t } from './words';
@@ -11,6 +12,7 @@ function pageId() {
 export function App() {
   const [Dashboard, setDashboard] = useState<typeof import('./pages/Dashboard').Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const again = () => location.reload();
   useEffect(() => {
     const fail = () => setError(t('app.App.couldnt_load_the_page'));
     const open = async (initial: boolean) => {
@@ -39,6 +41,7 @@ export function App() {
     return onBack(() => void open(false).catch(fail));
   }, []);
   if (Dashboard) return <Dashboard />;
-  if (!import.meta.env.DEV && !pageId()) return <p class="load-error">{error || t('app.App.opening_dashboard')}</p>;
-  return <Shell error={error} />;
+  // The page that brought this says that Gesso opens, until there is something to show.
+  if (!import.meta.env.DEV && !pageId()) return error ? <Failed retry={again}>{error}</Failed> : null;
+  return <Shell error={error} retry={again} />;
 }

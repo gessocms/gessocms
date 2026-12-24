@@ -3,8 +3,10 @@ import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
 import { messageOf } from '../api/message';
 import { Button, Dialog } from '../ui/controls';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
+import { Empty, Skeleton } from '../ui/kit';
 import { Menu } from '../ui/Menu';
+import { Screen } from '../ui/Screen';
 import { follow, go } from '../ui/route';
 import { collectionsChanged, deleteCollection, duplicateCollection, listCollections, orderCollections } from './api';
 import { DOWN, Icon, MORE, PLUS, UP } from './Icon';
@@ -100,7 +102,7 @@ export function DeleteCollection({ collection, close, done }: { collection: Coll
           ? t('collections.Home.this_deletes_for_good_it', { items: count(items, t('collections.Home.item')), value: live ? t('collections.Home.and_takes_off_the_site', { live: count(live, t('collections.Home.page')) }) : '' })
           : t('collections.Home.the_collection_has_no_items')}
       </p>
-      {error && <p class="field-error" role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       <div class="confirm-actions">
         <Button disabled={busy} onClick={close}>{t('collections.Home.keep_it')}</Button>
         <Button variant="danger" disabled={busy} onClick={() => void remove()}>
@@ -120,30 +122,21 @@ export function Home({ siteId, more }: { siteId: string; more?: Collection[] }) 
   const designer = can('manageSchema') && !more;
   const writer = can('edit');
   return (
-    <section class="collections-home">
-      <header class="collection-head">
-        <div>
-          <h1>{more ? t('pages.menu.more') : t('pages.settingsTabs.collections')}</h1>
-          {!more && <p>{t('collections.Home.posts_products_people_content_that')}</p>}
-        </div>
-        {designer && !!all?.length && (
-          <div>
-            {!can('manageSettings') && <a class="g-button g-button--ghost" href="?tab=Import" onClick={follow}>{t('pages.settingsTabs.import')}</a>}
-            <Button variant="primary" onClick={() => make('')}>
-              <Icon path={PLUS} /> {t('collections.Home.new_collection')}
-            </Button>
-          </div>
-        )}
-      </header>
+    <Screen class="collections-home" title={more ? t('pages.menu.more') : undefined} about={!more && t('collections.Home.posts_products_people_content_that')} actions={designer && !!all?.length && <>
+      {!can('manageSettings') && <a class="g-button g-button--ghost" href="?tab=Import" onClick={follow}>{t('pages.settingsTabs.import')}</a>}
+      <Button variant="primary" onClick={() => make('')}>
+        <Icon path={PLUS} /> {t('collections.Home.new_collection')}
+      </Button>
+    </>}>
       {error && !more && <LoadError retry={reload}>{t('collections.Home.couldnt_load_the_collections')}</LoadError>}
-      {!all && !error && <p role="status">{t('collections.Home.loading_collections')}</p>}
+      {!all && !error && <Skeleton rows label={t('collections.Home.loading_collections')} />}
       {all && !all.length && (designer ? (
         <div class="collections-empty">
           <h2>{t('collections.Home.what_do_you_want_to')}</h2>
           <p>{t('collections.Home.start_with_a_template_and')}</p>
           <Kits choose={make} />
         </div>
-      ) : <p>{t('collections.Home.there_are_no_collections_yet')}</p>)}
+      ) : <Empty title={t('collections.Home.there_are_no_collections_yet')} />)}
       {!!all?.length && (
         <ul class="collection-list">
           {all.map((c) => (
@@ -157,7 +150,7 @@ export function Home({ siteId, more }: { siteId: string; more?: Collection[] }) 
               <span class="collection-facts">
                 <span>{count(c.items, t('collections.Home.item'))}</span>
                 <span>{c.live ? t('collections.Home.live', { live: c.live.toLocaleString() }) : t('collections.Home.none_live')}</span>
-                {c.route && <span class="mono">/{c.route}/</span>}
+                {c.route && <span class="route">/{c.route}/</span>}
               </span>
               {writer && (
                 <Button aria-label={t('collections.Home.new', { c: lower(singular(c)) })} onClick={() => go(newItemUrl(c.id))}>
@@ -172,6 +165,6 @@ export function Home({ siteId, more }: { siteId: string; more?: Collection[] }) 
       {making !== undefined && (
         <NewCollection siteId={siteId} kit={making} known={all ?? []} close={() => make(undefined)} />
       )}
-    </section>
+    </Screen>
   );
 }

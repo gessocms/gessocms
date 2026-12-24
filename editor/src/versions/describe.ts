@@ -1,3 +1,4 @@
+import { calledIn, repeats } from '../layers/called';
 import { nodeLabel } from '../layers/label';
 import { ownText } from '../parts/ownText';
 import type { Node, OwnWords } from '../state/types';
@@ -139,6 +140,15 @@ function details(before: Node, after: Node): Detail[] {
   return out;
 }
 
+const everyNode = (node: Node): Node[] => [node, ...node.children.flatMap(everyNode)];
+
+/** A price is known as `Price · Balayage` and not as a box. */
+function called(node: Node, box?: Node): string {
+  if (!box || !repeats(box)) return nodeLabel(node);
+  const words = everyNode(node).map(wording).find(Boolean) ?? '';
+  return calledIn({ node, parent: box }) + (words && ` · ${words.replace(/\s+/g, ' ')}`);
+}
+
 const more = (node: Node) => {
   const count = size(node);
   return count ? t('versions.describe.with_inside', { count, value: count === 1 ? t('versions.describe.block') : t('versions.describe.blocks') }) : '';
@@ -154,9 +164,11 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
     found.filter(({ kind }) => kind === 'added' || kind === 'removed').map(({ before, after }) => (after ?? before)!.id),
   );
   const blocks = new Map<string, BlockChange>();
+  const boxes = new Map([...everyNode(live), ...everyNode(draft)].map((node) => [node.id, node]));
   for (const { kind, before, after, parent } of found) {
     const node = (after ?? before)!;
-    const title = node.kind === 'page' ? t('versions.describe.the_whole_page') : sentence(short(nodeLabel(node)));
+    const box = parent === null ? undefined : boxes.get(parent);
+    const title = node.kind === 'page' ? t('versions.describe.the_whole_page') : sentence(short(called(node, box)));
     if (kind === 'added' || kind === 'removed') {
       if (parent !== null && whole.has(parent)) continue;
       const text = allText(node);
@@ -171,7 +183,7 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
       blocks.set(node.id, {
         id: node.id,
         kind,
-        title: title + more(node),
+        title: box && repeats(box) ? title : title + more(node),
         details: [
           ...(picture ? [one(t('versions.describe.image'), picture, true)] : []),
           ...(text ? [one(t('versions.describe.text'), text)] : []),
@@ -191,6 +203,48 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
     }
   }
   return [...blocks.values()];
+}
+
+const FEW = 40;
+const few = (words: string[]) => {
+  const text = words.join(' ');
+  return text.length > FEW ? text.slice(0, FEW).replace(/\s+\S*$/, '') + '…' : text;
+};
+
+/** Both sides from shortly before the place where they part. */
+export function apart(before: string, after: string): [string, string] {
+  const [a, b] = [before, after].map((text) => text.split(/\s+/).filter(Boolean)) as [string[], string[]];
+  let first = 0;
+  while (first < a.length && first < b.length && a[first] === b[first]) first++;
+  const from = [...a.slice(0, first)].join(' ').length > FEW / 2 ? Math.max(0, first - 2) : 0;
+  const side = (words: string[]) => (from ? '…' : '') + few(words.slice(from));
+  return [side(a), side(b)];
+}
+
+const change = ({ what, before, after, image }: Detail) => {
+  if (image || !(before || after)) return t('versions.describe.changed_one', { what });
+  if (!before) return t('versions.describe.new_one', { what: few([after]) });
+  if (!after) return t('versions.describe.gone', { what: few([before]) });
+  const [was, is] = apart(before, after);
+  return t('versions.describe.is_now', { before: was, after: is });
+};
+const andMore = (said: string, more: number) => (more > 0 ? t('versions.describe.and_more', { said, count: more }) : said);
+
+/** The first of some changes and how many more there are, such as `“€4” is now “€48”, and 2 more`. */
+export const gistOfDetails = (all: Detail[]): string => (all[0] ? andMore(change(all[0]), all.length - 1) : '');
+
+/** The same between two trees. A change of the words says more than one of the look. */
+export function gistOf(before: Node, after: Node): string {
+  const all = describeBlocks(before, after);
+  const words = (block: BlockChange) => block.kind === 'edited' && block.details.find(({ what }) => what === PROPS.text || what === PROPS.label);
+  const block = all.find(words) ?? all[0];
+  if (!block) return '';
+  const said = words(block);
+  const what = few([block.title]);
+  return andMore(said ? change(said)
+    : block.kind === 'added' ? t('versions.describe.new_one', { what })
+    : block.kind === 'removed' ? t('versions.describe.gone', { what })
+    : t('versions.describe.changed_one', { what }), all.length - 1);
 }
 
 /** Title, address and search settings that differ. */

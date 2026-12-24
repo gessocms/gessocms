@@ -6,6 +6,7 @@ import { useCollections } from './collectionList';
 import { CROSS, Icon } from './Icon';
 import { itemUrl, lower, singular, STATES, titleField, type Choice } from './model';
 import './fields.css';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 const PAUSE_MS = 160;
@@ -159,7 +160,7 @@ export function ItemSearch({ siteId, slug, label, not = [], onPick, disabled, cr
               </li>
             )}
           </ul>
-          {error ? <p role="alert">{error}</p>
+          {error ? <Problem>{error}</Problem>
             : !found ? <p role="status">{t('collections.ItemPicker.searching')}</p>
             : !size && <p role="status">{q ? t('collections.ItemPicker.nothing_called', { q }) : target && !target.items ? t('collections.ItemPicker.no_yet_type_a_name', { name: lower(target.name) }) : t('collections.ItemPicker.nothing_more_to_choose')}</p>}
           {found?.next && (

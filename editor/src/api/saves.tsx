@@ -15,6 +15,7 @@ import { clipUtf8 } from '../layers/basics';
 import { textEditPatch } from '../layers/inlineEdit';
 import { copyText, sideOf } from './pageEdits';
 import { JOURNAL, overlay, readJournals, SaveQueue, type Journal } from './persist';
+import { request } from './request';
 import { newId, OTHER_ACCOUNT, signedOut as noSession, type Problem } from './queue';
 import { SaveStatus, type Person } from './SaveStatus';
 import { abandoned, HIDDEN_POLL_MS, hold, storage } from './tabs';
@@ -77,7 +78,8 @@ function start(host: GessoHost): Saves {
                 : status,
             offline,
             editable: canEdit(),
-            people: live?.people ?? [],
+            // Oneself in another window is nobody to wait for.
+            people: live?.people.filter((person) => !person.you) ?? [],
             note,
             noun: 'page',
             waiting: q.waiting.length,
@@ -344,6 +346,17 @@ function start(host: GessoHost): Saves {
     history: sessionStore(),
     open,
     save: (patch) => queue?.push(patch),
+    takeBack(change, redo, otherwise) {
+      const q = queue;
+      if (!q) return;
+      const { site, page } = q.target;
+      const url = `/sites/${encodeURIComponent(site)}/pages/${encodeURIComponent(page)}/changes/${encodeURIComponent(change)}/${redo ? 'keep' : 'undo'}`;
+      // The name and the address are not in the step, so the page is read again.
+      q.run((seen) => request(url, { method: 'POST', body: seen })).then(() => void (q === queue && pull()), () => {
+        otherwise();
+        say(t('api.saves.only_the_blocks'));
+      });
+    },
     gesture: (patch) => (isTyping(patch) ? typing?.gesture : pointer),
     later(write) {
       writeHistory = write;

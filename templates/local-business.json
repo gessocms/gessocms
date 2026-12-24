@@ -2,6 +2,7 @@
   "id": "local-business",
   "name": "Local business",
   "description": "A shop, a café or a salon that people visit: what you sell, prices, opening hours, and where you are.",
+  "trade": true,
   "look": {
     "theme": { "font": "grotesque", "ink": "#1d2a24", "paper": "#ffffff", "accent": "#1f4d3a" },
     "links": [{ "label": "Prices", "href": "/prices" }, { "label": "Contact", "href": "/contact" }],
@@ -15,13 +16,211 @@
     { "text": "€14", "what": "price" },
     { "text": "€18", "what": "price" },
     { "text": "€32", "what": "price" },
+    { "text": "Tied in the shop, wrapped in paper.", "what": "claim" },
+    { "text": "Red, white or mixed", "what": "claim" },
+    { "text": "What the season gives", "what": "claim" },
+    { "text": "For the big table", "what": "claim" },
+    { "text": "Cut the stems at an angle, give them new water every second day, and keep them out of the sun.", "what": "claim" },
+    { "text": "Yes. Tell us in the shop, on the telephone, or with the form.", "what": "claim" },
     { "text": "Yes, in town, on the day you choose.", "what": "claim" }
+  ],
+  "fits": [
+    "What we make",
+    "Good to know",
+    "Do you deliver?",
+    "Come by, call or write",
+    "Where to find {site}, when it is open, and how to order."
   ],
   "pictures": [
     { "name": "shop", "alt": "A flower shop with a red and white awning, and flowers in pots in front of it." },
     { "name": "roses", "alt": "Ten red and pink roses, wrapped in paper with a red bow." },
     { "name": "market", "alt": "A mixed bunch of tulips, daisies and a rose in a blue vase." },
     { "name": "large", "alt": "A large bouquet in a green vase on a table." }
+  ],
+  "kinds": [
+    {
+      "id": "hair",
+      "name": "Hair and beauty",
+      "trade": true,
+      "pictures": [
+        { "name": "salon", "alt": "A hair salon with a purple and white awning, and two mirrors in the window." },
+        { "name": "cut", "alt": "Scissors with purple handles, and a dark comb." },
+        { "name": "colour", "alt": "A bowl of red hair colour with a brush in it." },
+        { "name": "products", "alt": "A bottle, a jar and a pump bottle on a shelf." }
+      ],
+      "says": {
+        "occasion": "service",
+        "{site}: flowers for the kitchen table, for weddings and for saying goodbye.": "{site}: haircuts, colours and time for yourself.",
+        "Flowers from the shop around the corner": "A good haircut, just around the corner",
+        "For the kitchen table, for weddings and for saying goodbye.": "For every day, for a new colour and for the big day.",
+        "What we make": "What we do",
+        "For the table": "Colour",
+        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "From a few light strands to a whole new tone. We talk about it first, and about how long it holds.",
+        "To give away": "Cutting",
+        "Say who it is for and what you would like to spend, and we put it together with you.": "Wash, cut and dry. We look at your hair together first, and talk about what suits you.",
+        "For an occasion": "Care",
+        "Weddings, birthdays and funerals. Come by with the date, and we go through it table by table.": "Something for dry ends or a tired scalp, and what to do at home so that it lasts.",
+        "Flowers for a certain day?": "Would you like an appointment?",
+        "Tell us the date and the colours.": "Tell us the day and what you have in mind.",
+        "What flowers cost at {site}.": "What a haircut costs at {site}.",
+        "What our flowers cost": "What our haircuts cost",
+        "Tied in the shop, wrapped in paper.": "With washing and drying.",
+        "Ten roses": "Haircut",
+        "Red, white or mixed": "Washed, cut and dried",
+        "€14": "€34",
+        "Market bouquet": "New colour",
+        "What the season gives": "With a talk about the tone first",
+        "€18": "€62",
+        "Large bouquet": "Care for dry hair",
+        "For the big table": "With a head massage",
+        "€32": "€24",
+        "How do I keep them fresh?": "Do I need an appointment?",
+        "Cut the stems at an angle, give them new water every second day, and keep them out of the sun.": "It is best to have one. When a chair is free, you can sit down right away.",
+        "Can I choose the colours?": "How long does it take?",
+        "Yes. Tell us in the shop, on the telephone, or with the form.": "About an hour for a cut, and up to three for a new colour.",
+        "Do you deliver?": "What if I cannot come?",
+        "Yes, in town, on the day you choose.": "Tell us the day before, and we find another time.",
+        "Flowers for every day.": "Good hair for every day.",
+        "#1f4d3a": "#5c3468"
+      }
+    },
+    {
+      "id": "food",
+      "name": "Food and drink",
+      "trade": true,
+      "pictures": [
+        { "name": "cafe", "alt": "A café with an orange and white awning, and bread and cups in the window." },
+        { "name": "coffee", "alt": "A large orange cup of hot coffee." },
+        { "name": "bread", "alt": "A loaf of bread and a roll on a wooden board." },
+        { "name": "cake", "alt": "A cake with chocolate and five cherries." }
+      ],
+      "says": {
+        "occasion": "offer",
+        "{site}: flowers for the kitchen table, for weddings and for saying goodbye.": "{site}: coffee, fresh bread and cake, to eat here or to take home.",
+        "Flowers from the shop around the corner": "Coffee and cake, just around the corner",
+        "For the kitchen table, for weddings and for saying goodbye.": "For a quick breakfast, a long afternoon and something to take home.",
+        "What we make": "What we serve",
+        "For the table": "Fresh bread",
+        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "Loaves and rolls to eat here or to take home. Ask us what there is today.",
+        "To give away": "Coffee and tea",
+        "Say who it is for and what you would like to spend, and we put it together with you.": "Hot or cold, to take with you or to sit down with.",
+        "For an occasion": "Cake to order",
+        "Weddings, birthdays and funerals. Come by with the date, and we go through it table by table.": "For birthdays, weddings and the office. Tell us how many you are, and what you like.",
+        "Flowers for a certain day?": "A table for more than four?",
+        "Tell us the date and the colours.": "Tell us the day and how many you are.",
+        "What flowers cost at {site}.": "What it costs to eat and drink at {site}.",
+        "What our flowers cost": "What we have, and what it costs",
+        "Tied in the shop, wrapped in paper.": "To eat here or to take home.",
+        "Ten roses": "Coffee with milk",
+        "Red, white or mixed": "In a large cup",
+        "€14": "€3.80",
+        "Market bouquet": "Loaf of bread",
+        "What the season gives": "Wheat and rye, baked this morning",
+        "€18": "€5.20",
+        "Large bouquet": "Slice of cake",
+        "For the big table": "Ask what there is today",
+        "€32": "€4.50",
+        "How do I keep them fresh?": "Is there something without milk or nuts?",
+        "Cut the stems at an angle, give them new water every second day, and keep them out of the sun.": "Yes, every day. Ask us, and we tell you what is in it.",
+        "Can I choose the colours?": "Can I reserve a table?",
+        "Yes. Tell us in the shop, on the telephone, or with the form.": "Yes. Call us or use the form, and wait until we have said yes.",
+        "Do you deliver?": "Can I bring my dog?",
+        "Yes, in town, on the day you choose.": "Yes, and there is a bowl of water next to the door.",
+        "Flowers for every day.": "Coffee, bread and cake.",
+        "#1f4d3a": "#8a3d14"
+      }
+    },
+    {
+      "id": "repairs",
+      "name": "Repairs and trades",
+      "trade": true,
+      "pictures": [
+        { "name": "workshop", "alt": "A workshop with a blue and white awning, and tools hanging in the window." },
+        { "name": "tools", "alt": "A wrench and a screwdriver with a yellow handle." },
+        { "name": "toolbox", "alt": "A red toolbox." },
+        { "name": "paint", "alt": "An open tin of blue paint with a brush next to it." }
+      ],
+      "says": {
+        "occasion": "service",
+        "{site}: flowers for the kitchen table, for weddings and for saying goodbye.": "{site}: repairs, installation and good advice.",
+        "Flowers from the shop around the corner": "Repairs and good work, close to you",
+        "For the kitchen table, for weddings and for saying goodbye.": "For the dripping tap, the new kitchen and everything between them.",
+        "What we make": "What we do",
+        "For the table": "Small repairs",
+        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "A tap, a lock, a lamp. Tell us what it is, and we have a look.",
+        "To give away": "Putting things in",
+        "Say who it is for and what you would like to spend, and we put it together with you.": "A new lamp, a sink or a door. Tell us what you have in mind, and where it goes.",
+        "For an occasion": "A bigger job",
+        "Weddings, birthdays and funerals. Come by with the date, and we go through it table by table.": "A bathroom or a whole flat. We go through it with you, one step at a time.",
+        "Flowers for a certain day?": "Is something broken?",
+        "Tell us the date and the colours.": "Tell us what it is, and send us your address.",
+        "What flowers cost at {site}.": "What a visit costs at {site}.",
+        "What our flowers cost": "What our work costs",
+        "Tied in the shop, wrapped in paper.": "You get a price before we begin.",
+        "Ten roses": "First visit",
+        "Red, white or mixed": "We look at it and tell you the price",
+        "€14": "€45",
+        "Market bouquet": "One hour of work",
+        "What the season gives": "Tools and small parts included",
+        "€18": "€62",
+        "Large bouquet": "Half a day",
+        "For the big table": "For several small things at once",
+        "€32": "€220",
+        "How do I keep them fresh?": "How soon can you come?",
+        "Cut the stems at an angle, give them new water every second day, and keep them out of the sun.": "Within three days, and on the same day when water is running.",
+        "Can I choose the colours?": "Do you tell me the price first?",
+        "Yes. Tell us in the shop, on the telephone, or with the form.": "Yes. We write it down, and it only changes when you say so.",
+        "Do you deliver?": "How far do you come?",
+        "Yes, in town, on the day you choose.": "Up to twenty kilometres around our workshop.",
+        "Flowers for every day.": "Mended, not thrown away.",
+        "#1f4d3a": "#1d4a6d"
+      }
+    },
+    {
+      "id": "other",
+      "name": "Something else",
+      "pictures": [
+        { "name": "store", "alt": "A shop with a blue and white awning, and boxes in the window." },
+        { "name": "bag", "alt": "A blue shopping bag." },
+        { "name": "parcel", "alt": "A parcel with a label." },
+        { "name": "calendar", "alt": "A calendar with one day ticked." }
+      ],
+      "says": {
+        "occasion": "offer",
+        "{site}: flowers for the kitchen table, for weddings and for saying goodbye.": "{site}: say in one sentence what you do, and where.",
+        "Flowers from the shop around the corner": "Say what you do in a few words",
+        "For the kitchen table, for weddings and for saying goodbye.": "Add one sentence: for whom it is, and what is good about it.",
+        "What we make": "What we do",
+        "For the table": "The first thing you offer",
+        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "Say what people get, and what is good about it. Two sentences are enough.",
+        "To give away": "The second thing you offer",
+        "Say who it is for and what you would like to spend, and we put it together with you.": "Use the words that your customers use when they ask for it.",
+        "For an occasion": "The third thing you offer",
+        "Weddings, birthdays and funerals. Come by with the date, and we go through it table by table.": "Say what happens after somebody has written or called.",
+        "Flowers for a certain day?": "Ask for the next step here",
+        "Tell us the date and the colours.": "Say what people should tell you.",
+        "What flowers cost at {site}.": "What it costs at {site}.",
+        "What our flowers cost": "What it costs",
+        "Tied in the shop, wrapped in paper.": "Say what is always included.",
+        "Ten roses": "Your first price",
+        "Red, white or mixed": "What people get for it",
+        "€14": "€10",
+        "Market bouquet": "Your second price",
+        "What the season gives": "What people get for that",
+        "€18": "€20",
+        "Large bouquet": "Your third price",
+        "For the big table": "And what people get here",
+        "€32": "€30",
+        "How do I keep them fresh?": "What do people ask you most often?",
+        "Cut the stems at an angle, give them new water every second day, and keep them out of the sun.": "Answer it here as you would on the telephone.",
+        "Can I choose the colours?": "What do they ask before they buy?",
+        "Yes. Tell us in the shop, on the telephone, or with the form.": "Two or three sentences are enough.",
+        "Do you deliver?": "What if something goes wrong?",
+        "Yes, in town, on the day you choose.": "Say whom to call and what happens then.",
+        "Flowers for every day.": "Say here what you do, in three or four words.",
+        "#1f4d3a": "#38505c"
+      }
+    }
   ],
   "forms": [
     {
@@ -144,8 +343,7 @@
                     "props": { "repeats": "button" },
                     "style": { "display": "flex", "flex-wrap": "wrap", "gap": "var(--site-space-s)", "margin": "var(--site-space-s) 0 0" },
                     "children": [
-                      { "id": "to-prices", "kind": "button", "text": "See the prices", "props": { "look": "main", "href": "/prices" } },
-                      { "id": "to-contact", "kind": "button", "text": "Write to us", "props": { "look": "second", "href": "/contact" } }
+                      { "id": "to-contact", "kind": "button", "text": "Write to us", "props": { "look": "main", "href": "/contact" } }
                     ]
                   }
                 ]
@@ -745,7 +943,7 @@
                       {
                         "id": "contact-map",
                         "kind": "embed",
-                        "style": { "aspect-ratio": "4 / 3", "border-radius": "var(--site-radius-m)", "margin": "var(--site-space-s) 0 0" }
+                        "style": { "aspect-ratio": "4 / 3", "border-radius": "var(--site-radius-m)", "margin": "var(--site-space-s) 0 0", "background-color": "var(--site-surface)" }
                       }
                     ]
                   },

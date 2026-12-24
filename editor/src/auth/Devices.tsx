@@ -4,6 +4,8 @@ import { ending, type Has } from '../connect/ending';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { assertion, call, completeRegistration, enrollPasskey, Explained, removeLastPasskey } from './api';
+import { Problem } from '../ui/loaded';
+import { readable } from '../ui/time';
 import { t } from '../words';
 
 interface Item { id: string; label: string; created: number }
@@ -28,7 +30,6 @@ interface Props {
   back: () => void;
 }
 
-const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function Devices({ view, user, refresh, back }: Props) {
   const [name, setName] = useState(view === 'profile' ? user.displayName : '');
@@ -100,7 +101,7 @@ export function Devices({ view, user, refresh, back }: Props) {
         {user.keys.map(k => (
           <div class="access-row" key={k.id}>
             <strong>{k.label}</strong>
-            <small>{k.used ? t('auth.Devices.last_used') + date(k.used) : t('auth.Devices.added') + date(k.created)}</small>
+            <small>{k.used ? t('auth.Devices.last_used') + readable(k.used) : t('auth.Devices.added') + readable(k.created)}</small>
             <div>
               <button disabled={busy} onClick={() => { setName(k.label); setEditing(k.id); setNotice(''); }}>{t('auth.Devices.rename')}</button>
               {(user.keys.length > 1 || user.passwordEnabled) && <button class="danger" disabled={busy} onClick={() => {
@@ -143,7 +144,7 @@ export function Devices({ view, user, refresh, back }: Props) {
         </form>
       )}
       {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       {errors.rest()}
       <button class="secondary" disabled={busy} onClick={() => {
         if (!mayClose()) return;

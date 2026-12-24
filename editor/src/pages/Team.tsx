@@ -7,11 +7,14 @@ import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { MEMBER, removal, type OpenReset, type Tie } from './memberSessionsWords';
 import { MoreRules, ResetLink, TwoStepPolicy } from './TeamAccess';
 import { EditorAddress } from './EditorAddress';
+import { readable, shortDay } from '../ui/time';
+import { LoadError, Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
+import { Screen } from '../ui/Screen';
 import { t } from '../words';
 
 interface Member { id: string; name: string; role: string; design: boolean; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean; hasAddress?: boolean; ties?: Tie[]; reset?: OpenReset | null }
 interface Invite { id: string; role: string; design: boolean; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
-const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 async function request(path: string, method = 'GET', body?: { role: string; design?: boolean }) {
   const res = await fetch('/api/auth/' + path, {
@@ -80,7 +83,7 @@ export function Team() {
   }
   useEffect(() => { void run(refresh, '', false); }, []);
 
-  return <section class="team-view">
+  return <Screen><div class="team-view">
     {pending && <Dialog title={pending.title} onDismiss={() => setPending(undefined)}>
       <p>{pending.message}</p>
       <div class="confirm-actions">
@@ -116,14 +119,15 @@ export function Team() {
       {notice && <p role="status">{notice}</p>}
     </aside>
     <div>
-      {error && <p role="alert">{error} <Button onClick={() => run(refresh, '', false)}>{t('pages.Team.refresh')}</Button></p>}
-      <h2>{t('pages.Team.members', { count: members.length })}</h2>
+      {error && (me ? <Problem>{error}</Problem> : <LoadError retry={() => void run(refresh, '', false)}>{t('pages.Team.failed')}</LoadError>)}
+      {!me && !error && <Skeleton rows label={t('pages.Team.loading')} />}
+      {!!me && <h2>{t('pages.Team.members', { count: members.length })}</h2>}
       {members.some(m => m.role === 'editor') && <p id="may-design-hint" class="muted">{t('pages.design.may')}: {t('pages.design.mayHint')}</p>}
       {members.map(m => <div class="member" key={m.id}>
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
-        <span><strong>{m.name}{m.id === me && t('pages.Team.you')}</strong><small>{t('pages.Team.joined', { value: new Date(m.createdAt).toLocaleDateString() })}
+        <span><strong>{m.name}{m.id === me && t('pages.Team.you')}</strong><small>{t('pages.Team.joined', { value: shortDay(m.createdAt) })}
           {m.twoFactor ? t('pages.Team.two_step_sign_in_on') : m.passkeys ? t('pages.Team.uses_a_passkey') : ''}</small>
-          {m.reset && <small class="open-reset">{MEMBER.link(m.reset, date(m.reset.expiresAt))}
+          {m.reset && <small class="open-reset">{MEMBER.link(m.reset, readable(m.reset.expiresAt))}
             <Button disabled={busy} aria-label={MEMBER.endLinkOf(m.name)} onClick={() => setPending({
               title: MEMBER.endLink,
               message: MEMBER.linkGone,
@@ -150,7 +154,7 @@ export function Team() {
             () => request('users/' + encodeURIComponent(m.id), 'PATCH', { role: m.role, design: on }),
             on ? t('pages.design.given', { name: m.name }) : t('pages.design.taken', { name: m.name }))} />}
           <Button disabled={busy} aria-label={t('pages.Team.reset_sign_in_for') + m.name} onClick={() => setReset(m)}>{t('pages.Team.reset_sign_in')}</Button>
-          <Button variant="danger" disabled={busy} onClick={() => {
+          <Button disabled={busy} onClick={() => {
             setPending({
               title: t('pages.Team.remove_member'),
               message: removal(m, invites.some(i => !i.usedAt && i.expiresAt > Date.now()) || members.some(o => o.reset && o !== m)),
@@ -162,17 +166,17 @@ export function Team() {
       </div>)}
       {me && <TwoStepPolicy />}
       {me && <MoreRules me={me} />}
-      <h2>{t('pages.Team.invitations')}</h2>
-      {!invites.length && !busy && <p>{t('pages.Team.no_invitations_yet')}</p>}
+      {!!me && <h2>{t('pages.Team.invitations')}</h2>}
+      {!!me && !invites.length && !busy && <p>{t('pages.Team.no_invitations_yet')}</p>}
       {invites.map(i => {
         const state = i.usedAt ? 'accepted' : i.expiresAt <= Date.now() ? 'expired' : 'pending';
         return <div class="member" key={i.id}>
           <span><strong>{t('pages.Team.invitation', { role: roleLabel(i.role) })}{i.design && `, ${t('pages.design.short')}`}</strong>
-            <small>{t('pages.Team.created_by', { sender: i.sender || t('pages.Team.former_member'), createdAt: date(i.createdAt) })}</small>
-            <small>{i.usedAt ? t('pages.Team.accepted_2') + date(i.usedAt) : (state === 'expired' ? t('pages.Team.expired_2') : t('pages.Team.expires')) + date(i.expiresAt)}</small>
+            <small>{t('pages.Team.created_by', { sender: i.sender || t('pages.Team.former_member'), createdAt: readable(i.createdAt) })}</small>
+            <small>{i.usedAt ? t('pages.Team.accepted_2') + readable(i.usedAt) : (state === 'expired' ? t('pages.Team.expired_2') : t('pages.Team.expires')) + readable(i.expiresAt)}</small>
           </span>
           <span class={'state ' + state}>{INVITED[state]}</span>
-          {state === 'pending' && <Button variant="danger" disabled={busy} onClick={() => {
+          {state === 'pending' && <Button disabled={busy} onClick={() => {
             setPending({
               title: t('pages.Team.revoke_invitation'),
               message: t('pages.Team.the_invitation_link_will_stop'),
@@ -191,5 +195,5 @@ export function Team() {
         setMore(batch.more);
       }, '', false)}>{t('pages.Team.older_invitations')}</Button>}
     </div>
-  </section>;
+  </div></Screen>;
 }

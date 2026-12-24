@@ -91,16 +91,20 @@ INDEX="${DIST}/index.html"
 # ui/unsaved.ts (0.6 KB, asks before it gets lost) and ui/fieldErrors.tsx
 # (1 KB, shows a refusal at its field). A browser loads each of them once.
 # Every request to the server (0.6 KB) is counted here and not in the first load.
+# Every screen of the workspace counts the frame they share: the title with its actions,
+# the one way to say that something did not work, the rows shown while it loads, the menu
+# behind the three dots and dates (2 to 4 KB, more for those that had none of it before).
+# A browser loads these once too, with the first screen.
 declare -A ON_DEMAND=(
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
-  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-9216}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-7680}"
   # Each of these counts what the content screens share (rows, fields, pickers and
   # saving, about 30 KB), which a browser loads once.
   # The content workspace, one entry a screen: the collections and the way to a new one,
-  ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-17920}"
+  ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-19456}"
   # the list with its search, filters, columns, views and changes of many items, and the
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
   # (also in publish and imports),
@@ -112,10 +116,12 @@ declare -A ON_DEMAND=(
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-30720}"
+  # The history says in one line what changed in each version, with the comparison that the page editor has (3.5 KB).
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-35584}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-45056}"
+  # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-47360}"
   # Search in every text and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-14336}"
   # The first screen: what waits, own drafts, what goes live next, and the way online.
@@ -123,7 +129,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-17920}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
-  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7424}"
+  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-8704}"
   # Preview links of a page or an item: making one, the address, and those that are out
   # with whom they are for and what guests wrote with them.
   ["${DIST}/assets/share.js"]="${SHARE_BUDGET_BYTES:-8704}"
@@ -131,31 +137,38 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/links.js"]="${LINKS_BUDGET_BYTES:-5888}"
   # The way of a new site to its first visitors: own facts, pages, one button. Loads only
   # until the site is online. 4 KB are its own.
-  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-13824}"
+  # Names every text and picture that is still from the example, page by page (0.2 KB), stores
+  # each fact when its field is left, says what is still suggested (0.5 KB), and asks
+  # before a tab closes over a field that is not stored yet (0.7 KB, shared).
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-16384}"
+  # What is still open on a site that is online. For Home and the list of posts; 2 KB are its own.
+  ["${DIST}/assets/reminders.js"]="${REMINDERS_BUDGET_BYTES:-8704}"
+  # Makes the place for posts on a site that has none, for Home and the search. All but 0.5 KB is shared.
+  ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-8704}"
   # The list behind the bell, with what came before and what was decided. Its own part is
-  # 1 KB, the rest is shared with the first screen and with requests.js.
-  ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-15872}"
+  # 1 KB, the rest is shared with the first screen and with requests.js. Counts new messages too (0.6 KB).
+  ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-16640}"
   # One review request with everything it would change, whose waiting text goes online
   # with it, and the list of decided ones.
-  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6400}"
+  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-8704}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-8704}"
   # The panel that publishes a page, a design or an item: what else goes online, what is
   # wrong with the button that solves it, drafts that go too, the menu, a day in the time
   # zone of the site, the review and its history. Loaded only when there is something to decide.
   ["${DIST}/assets/publish.js"]="${PUBLISH_BUDGET_BYTES:-21504}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
-  ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-10240}"
+  ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-10752}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
   ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-2048}"
-  ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-5632}"
+  ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-7168}"
+  ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-9216}"
+  ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
+  ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-11264}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-14336}"
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-15872}"
   # Colours, sizes, text and button styles by name, with a page of the site beside them that
   # shows the draft. Shares the fields of a style with design.js.
   ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-21504}"
@@ -164,47 +177,54 @@ declare -A ON_DEMAND=(
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
   ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   # Shared parts: the list with where each is used, and the way to a new one.
-  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-13312}"
+  ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-15360}"
   # The words, links and pictures of a shared part on one page, and on how many pages it stands. Loads when one is selected.
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
   # The ready-made sections, which edit.js and quick.js had before.
   # Carries the registry with all 22 kinds of blocks, to give a new section words of the site and the room of the theme (0.7 KB).
-  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-12800}"
+  # Finds the column of a section that a new block belongs in (0.2 KB).
+  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-13568}"
   ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-8192}"
   # Every icon that can be chosen comes with it (10 KB).
   ["${DIST}/assets/iconPicker.js"]="${ICON_PICKER_BUDGET_BYTES:-12288}"
-  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-11264}"
+  # The messages of every form with what was read, choosing several and deleting them, and below
+  # them the forms with their menu, their settings and the way to a new one (10 KB more than the list of forms alone).
+  # Answers a message by mail or telephone, and says whether a mail comes for new ones (0.4 KB).
+  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-22016}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-28160}"
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-29696}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
-  ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-12288}"
+  ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-12800}"
   # The settings screens that Workspace opens one at a time.
-  ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
-  ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
+  ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-12288}"
+  ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-8192}"
   # Names every event: those of sessions and the identity provider (0.2 KB), and those of
   # AI apps and preview links.
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-6656}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
   # used to load as a file of their own (6 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-28928}"
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-32000}"
   # Item templates in the library, and the dialog that starts one.
-  ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-9728}"
+  ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-12800}"
   # The item an item template is shown with, and the pages a shared part stands on (0.6 KB). Shares the menu styles of bind.js.
   ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-8192}"
   # Includes reset links, the two-step sign-in policy, five roles, ending the sessions
   # of a member and the way to signInRules.js (0.7 KB for both), and the names of
   # colleagues who share a sign-in with somebody (0.2 KB).
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-9472}"
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-12288}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
   # The first screen also leads to an import, for people who move a site. The styles of
   # the workspace load with it (4 KB); they used to be in the initial CSS.
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-22784}"
-  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10240}"
+  # The page editor brings its menu and the drawings of the layouts (1 KB).
+  # Shows the frame of the last visit until the server answers, and names the list of a first post that
+  # goes into the menu (0.2 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-26368}"
+  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10752}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
   ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-11520}"
@@ -212,10 +232,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-7808}"
   # Asks what old dates without a time are when the time zone changes (0.7 KB), and shows
   # the address of the editor, with a button that copies it.
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-10240}"
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-13312}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
   # of them wait for two-step sign-in (0.6 KB, shared).
-  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7808}"
+  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-8704}"
   # Everywhere an account is signed in, and what becomes of AI apps and keys when a session
   # ends (0.6 KB, shared with devices.js, which this used to be a part of).
   ["${DIST}/assets/sessions.js"]="${SESSIONS_BUDGET_BYTES:-4864}"
@@ -241,15 +261,19 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/listFields.js"]="${LIST_FIELDS_BUDGET_BYTES:-13824}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   # Every section of a page by its first words, or by what is in it, and what repeats in it (0.3 KB).
-  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-7168}"
+  # The list of the page reads like a table of contents, one part open at a time (0.7 KB).
+  # Keeps the lines of one entry together, with tools for all of it (0.4 KB).
+  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-8704}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas,
   # and the ready-made sections (1 KB).
   # With 22 kinds of blocks and what each starts with.
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-8704}"
+  # Finds the column of a section that a new block belongs in (0.4 KB).
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-9728}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-17920}"
+  # Takes a restored version back on the server, with its title and settings, and says when that is refused (0.2 KB).
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-18176}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
@@ -259,41 +283,46 @@ declare -A ON_DEMAND=(
   # sandbox of the canvas once somebody who may edit opens a page, so it brings the colours of the
   # editor (2 KB) and the registry of blocks (1.5 KB) with it.
   # Finds a free place for "Add another price" below the last one, and lets Tab leave the page (0.6 KB).
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-12288}"
+  # Finds a place for its tools where they cover neither the page nor each other (0.6 KB).
+  # Has tools for a whole entry, such as a price, and the way there from its words (0.4 KB).
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-13824}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.
   # What a writer pastes keeps its words and takes the look of the place, by the registry (0.7 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-21504}"
+  # Marks what it added and brings it into view (0.4 KB).
+  # Copies a whole entry, and finds the column of a section that a new block belongs in (0.4 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-23040}"
   ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-8704}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
   # (2 KB: how they are read, written, drawn and pasted). Loads with the first rich text field.
   # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.
   ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-124416}"
-  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-117248}"
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-118272}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
   # Every kind of file, a queue of uploads with their progress, and dropping
   # files on it. Shares its uploads with the writing editor.
   # Opens one file by its address, which search leads to (0.3 KB).
-  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-13312}"
+  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-16896}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
-  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10240}"
-  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-8576}"
+  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10752}"
+  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-8704}"
   # Publishing asks for approval or a reason, and says when the draft changed.
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-18176}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9728}"
   # Pages in the trash: restore, delete forever, and the way there.
-  ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-6144}"
   # What a page's draft changes, block by block, for the people who review it.
-  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-9216}"
+  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-12544}"
   # Settings per host, what each host shows now, and the address question.
-  ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
+  ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-11264}"
   # Includes the code step, reset links, required two-step enrolment, and the
   # brush beside the form with its still picture (2.8 KB, see brushPanel.js), and
   # room for the identity provider (0.3 KB; what it shows is in sso.js).
+  # An invitation says who invites to which site, and when it is over (0.4 KB).
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-12032}"
   # The still picture of a site's brush, for the sign-in page and the first site.
   ["${DIST}/assets/brushPanel.js"]="${BRUSH_PANEL_BUDGET_BYTES:-2816}"
@@ -301,13 +330,14 @@ declare -A ON_DEMAND=(
   # brush on its way to the pointer and at sharp turns, paint that reaches its tip and
   # a brush nothing shines through took 0.15 KB. Decoration: it should not grow further.
   ["${DIST}/assets/brush.js"]="${BRUSH_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6656}"
+  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-9216}"
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   # The history of the menu, header, footer and colours, with the list that pages have.
-  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-14336}"
+  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-14848}"
   # Asked once of a site from before it had a time zone. Asks what an old date without a time is (0.7 KB).
-  ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-5632}"
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-16384}"
+  ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-6656}"
+  # Says in one line what changed in each version (2.8 KB, shared with items).
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-19456}"
 )
 
 if [[ ! -f "$INDEX" ]]; then
@@ -521,7 +551,7 @@ done
 # see the page (0.7 KB). The 12 plain blocks as visitors get them, texts that fold out, icons, forms
 # and galleries among them, and new words that take the place of sample words (0.6 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-16128}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-16384}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

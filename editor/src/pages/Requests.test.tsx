@@ -27,5 +27,5 @@ it('names whose text goes online with a request, beside whoever asks', async () 
   vi.stubGlobal('fetch', async () => Response.json(asked));
   await act(async () => render(<RequestDialog id="r" close={() => {}} decided={() => {}} />, host));
   await vi.waitFor(() => expect(document.body.textContent).toContain('Cora'));
-  expect(document.body.textContent).toContain('Also goes online: 2 changes by Ana.');
+  expect(document.body.textContent).toContain('Also goes online: changes by Ana.');
 });

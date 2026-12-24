@@ -1,8 +1,8 @@
 import type { Field } from './formFields';
 
 export const MAX_FIELDS = 30;
-/** Most responses one request deletes. */
-const MAX_BULK_DELETE = 500;
+/** Most responses that one request deletes or marks as read. */
+const MAX_IDS = 500;
 const DEFAULT_CAP = 100000;
 
 export interface FormSettings {
@@ -77,12 +77,12 @@ export function settingsPayload(draft: SettingsDraft): Record<string, unknown> {
 
 export type Removal = { ids: number[] } | { all: true };
 
-/** The requests that delete these responses. */
+/** The requests that delete these responses, or mark them as read. */
 export function deletionBatches(which: Removal): Removal[] {
   if ('all' in which) return [which];
   const batches: Removal[] = [];
-  for (let at = 0; at < which.ids.length; at += MAX_BULK_DELETE) {
-    batches.push({ ids: which.ids.slice(at, at + MAX_BULK_DELETE) });
+  for (let at = 0; at < which.ids.length; at += MAX_IDS) {
+    batches.push({ ids: which.ids.slice(at, at + MAX_IDS) });
   }
   return batches;
 }
@@ -100,3 +100,47 @@ export function fieldPayload(field: Field): Field {
   if (field.kind === 'select') payload.options = field.options ?? [];
   return payload;
 }
+
+/** Nothing in it means something in a link: no second person, no subject, no field. */
+const MAIL = /^[\w'+-]+(\.[\w'+-]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
+
+/** The mail address in an answer. Half of something longer is somebody else's, so only whole words count. */
+function mailIn(answer: string): string {
+  return answer.split(/[\s<>()[\]"„“”]+/).map((word) => word.replace(/^mailto:/i, '').replace(/[.,;:!?]+$/, '')).find((word) => word.length < 255 && MAIL.test(word)) ?? '';
+}
+
+const DATE = /^(\d{1,2}[./-]\d{1,2}[./-](\d{2}|\d{4})?|\d{4}-\d\d-\d\d)(?!\S)/;
+/** A number to call: a field asked for it, or it begins the way numbers do. */
+function phoneIn(answer: string, asked: boolean): string {
+  const found = answer.match(/(?<![\w@.+/-])(\+|\(?0|\(?\d)[\d ()./-]{4,24}\d(?![\w@])/g) ?? [];
+  return found.map((text) => text.trim()).find((text) => {
+    const digits = text.replace(/\D/g, '');
+    return digits.length >= (asked ? 5 : 7) && digits.length <= 15 && !DATE.test(text) && (asked || /^\(?[+0]/.test(text));
+  }) ?? '';
+}
+
+/** Letters, dots and hyphens stay readable. Everything else is escaped. */
+export const mailUrl = (mail: string) => 'mailto:' + encodeURIComponent(mail).replace('%40', '@').replaceAll("'", '%27');
+/** `+49 (0)221 …` is dialled without that zero. */
+export const callUrl = (phone: string) => 'tel:' + (phone.startsWith('+') ? '+' : '') + phone.replace(/^(\+.*?)\(0\)/, '$1').replace(/\D/g, '');
+
+/** A message in one line: who sent it, what it says, and where an answer goes. */
+export function summaryOf(fields: Field[], answers: string[]): { who: string; text: string; mail: string; phone: string } {
+  const of = (kind: Field['kind']) => fields.findIndex((field, i) => field.kind === kind && !!answers[i]?.trim());
+  const mail = of('email');
+  const named = fields.findIndex((field, i) => field.kind === 'text' && /name/i.test(field.label) && !!answers[i]?.trim());
+  const first = answers.findIndex((answer, i) => !!answer.trim() && fields[i]?.kind !== 'textarea');
+  const who = [named, mail, first].find((i) => i >= 0) ?? answers.findIndex((answer) => !!answer.trim());
+  const long = of('textarea');
+  const rest = long >= 0 && long !== who ? answers[long] : answers.filter((answer, i) => i !== who && !!answer.trim()).join(' · ');
+  // What a field asked for comes before what stands in a longer text.
+  const order = answers.map((_, i) => i).sort((a, b) => rank(fields[a]) - rank(fields[b]));
+  const pick = (find: (answer: string, i: number) => string) => order.map((i) => find(answers[i], i)).find(Boolean) ?? '';
+  return {
+    who: answers[who] ?? '–',
+    text: rest.replace(/\s+/g, ' ').trim(),
+    mail: pick(mailIn),
+    phone: pick((answer, i) => phoneIn(answer, /phone|mobile|\btel/i.test(fields[i]?.label ?? ''))),
+  };
+}
+const rank = (field?: Field) => (field?.kind === 'email' ? 0 : field?.kind === 'textarea' ? 2 : 1);

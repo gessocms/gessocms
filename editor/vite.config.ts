@@ -31,6 +31,7 @@ const ENTRIES = {
   palette: 'src/collections/Palette.tsx',
   home: 'src/pages/Home.tsx',
   start: 'src/pages/Start.tsx',
+  reminders: 'src/pages/Reminders.tsx',
   publish: 'src/publish/PagePanel.tsx',
   readable: 'src/pages/readable.ts',
   metadata: 'src/pages/Google.tsx',
@@ -101,6 +102,7 @@ const ENTRIES = {
   connect: 'src/connect/Connect.tsx',
   consent: 'src/connect/Consent.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
+  startPosts: 'src/collections/startPosts.ts',
   zoneOffer: 'src/publish/ZoneOffer.tsx',
   lookHistory: 'src/pages/LookHistory.tsx',
 } satisfies Record<string, string>;

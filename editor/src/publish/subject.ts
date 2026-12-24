@@ -46,6 +46,8 @@ export interface Subject {
   /** Take over what the server has now. */
   refresh(): Promise<void>;
   publish(what: With, headers?: Record<string, string>): Promise<Done>;
+  /** Make the draft what visitors see. */
+  backToLive?(): Promise<void>;
 }
 
 /** When it goes online by itself, if publishing planned it instead. */

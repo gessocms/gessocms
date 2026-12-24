@@ -16,6 +16,50 @@ export interface ChangePair {
   gesture?: string;
   /** When false, a later edit must not fold into this step. */
   coalesce?: boolean;
+  /** The change in which the server put the whole page back. Taking that back also returns the name and the address. */
+  change?: string;
+}
+
+/** `node` says and shows something else than `other`, apart from what is in it. */
+const differs = ({ children: _, ...node }: Node, { children: __, ...other }: Node) => canonical(node) !== canonical(other);
+
+/**
+ * The patch that turns the blocks of `from` into those of `to`. A block with the same blocks in it
+ * gets the fields that differ, any other is put in whole.
+ */
+export function patchTo(from: Node, to: Node): Patch {
+  const patch: Patch = [];
+  const alike = (a: Node, b: Node): boolean =>
+    a.id === b.id && a.kind === b.kind && a.children.length === b.children.length && a.children.every((c, i) => alike(c, b.children[i]!));
+  const fields = (a: Node, b: Node) => {
+    if (!differs(a, b)) return;
+    const { id } = a;
+    const each = (was: object, now: object, set: (prop: string, value: unknown) => Op, unset: (prop: string) => Op) => {
+      for (const [prop, value] of Object.entries(now)) if (canonical(Reflect.get(was, prop)) !== canonical(value)) patch.push(set(prop, value));
+      for (const prop of Object.keys(was)) if (!(prop in now)) patch.push(unset(prop));
+    };
+    each(a.props, b.props, (prop, value) => ({ op: 'set', id, prop, value }) as Op, (prop) => ({ op: 'unset', id, prop }));
+    each(a.style ?? {}, b.style ?? {}, (prop, value) => ({ op: 'set_style', id, prop, value }) as Op, (prop) => ({ op: 'unset_style', id, prop }) as Op);
+    if (a.content !== b.content) patch.push({ op: 'set_content', id, content: b.content ?? null });
+    if (canonical(a.binding) !== canonical(b.binding)) patch.push({ op: 'set_binding', id, binding: b.binding ?? null });
+  };
+  const whole = (a: Node, b: Node) => {
+    fields(a, b);
+    a.children.forEach((child, i) => whole(child, b.children[i]!));
+  };
+  fields(from, to);
+  const stays = from.children.filter((a) => to.children.some((b) => alike(a, b)));
+  for (const { id } of from.children) if (!stays.some((a) => a.id === id)) patch.push({ op: 'remove', id });
+  const there = stays.map(({ id }) => id);
+  to.children.forEach((node, index) => {
+    const was = there.indexOf(node.id);
+    if (was >= 0) whole(stays.find((a) => a.id === node.id)!, node);
+    if (was === index) return;
+    if (was >= 0) there.splice(was, 1);
+    there.splice(index, 0, node.id);
+    patch.push(was < 0 ? { op: 'insert', parent: from.id, index, node } : { op: 'move', id: node.id, parent: from.id, index });
+  });
+  return patch;
 }
 
 function indexOf(parent: Node, id: NodeId): number {
@@ -179,9 +223,14 @@ export function pushHistory(
   return trimHistory([...rest, { ...prev, patch, inverse: [...before.values()], at: pair.at }]);
 }
 
+/** The field or block that an op writes to. */
+const place = (op: Op): string => fieldKey(op) ?? (op.op === 'insert' ? op.node.id : op.id);
+
 /**
  * The steps that can still run on `root`, which others changed. A step stays only if what it would
- * replace is exactly what it left behind, so undo never reverts someone else's edit.
+ * replace is exactly what it left behind, so undo never reverts someone else's edit. A step below one
+ * that is gone goes too when both wrote to the same place: undoing it would skip a state, and a text
+ * could end up as it was before anybody wrote it.
  */
 export function stillFits(root: Node, steps: ChangePair[], side: 'inverse' | 'patch'): ChangePair[] {
   const other = side === 'patch' ? 'inverse' : 'patch';
@@ -192,15 +241,20 @@ export function stillFits(root: Node, steps: ChangePair[], side: 'inverse' | 'pa
       .join();
   let cur = root;
   const kept: ChangePair[] = [];
+  const gone = new Set<string>();
   for (const pair of [...steps].reverse()) {
+    const places = pair.patch.map(place);
     try {
       const { inverse, next } = invertPatch(cur, pair[side]);
-      if (shape(inverse) !== shape(pair[other])) continue;
-      cur = next;
-      kept.push(pair);
+      if (!places.some((each) => gone.has(each)) && shape(inverse) === shape(pair[other])) {
+        cur = next;
+        kept.push(pair);
+        continue;
+      }
     } catch {
       /* the block is gone */
     }
+    places.forEach((each) => gone.add(each));
   }
   return kept.reverse();
 }

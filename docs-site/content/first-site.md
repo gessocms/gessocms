@@ -19,9 +19,9 @@ Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but
 ## Create your owner account
 
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
-2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the single-use recovery key Gesso shows once.
+2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the recovery key Gesso shows once: with it you get back in if you forget your password, one time.
 3. Enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The brush beside the form [takes its shape](#the-brush) from this name.
-4. Choose a starter and select **Create site**. **More starting points** shows all of them: **Local business**, **Blog**, **Portfolio**, **North Studio**, **Blank**, **Product launch**, **Journal** and **Changelog**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Local business brings a form, a place for a map and four drawings for your library. Addresses, telephone numbers, opening hours, prices and promises in a starter are samples too. The next screen helps you to replace them, and Gesso points out any that are left before you publish. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
+4. Choose a starter and select **Create site**. For a local business, say what it does: flowers, hair and beauty, food and drink, repairs and trades, or something else. The pages then begin with texts and pictures for that trade. **More starting points** shows all of them: **Local business**, **Blog**, **Portfolio**, **North Studio**, **Blank**, **Product launch**, **Journal** and **Changelog**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Local business brings a form, a place for a map and four drawings for your library. Every text and picture on the pages of a starter is an example until you change it. The next screen lists them, and Gesso names those that are left before you publish. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
 5. **Home** opens with [Put your site online](#put-your-site-online). Publish from there, or open a page and edit it first.
 
 To end your session, open your name at the bottom of the menu and choose **Sign out**. To return, sign in with your email and password. Add a passkey later under **Account → Security** if you want device sign-in.
@@ -30,11 +30,11 @@ To end your session, open your name at the bottom of the menu and choose **Sign 
 
 As long as nobody can see your site, **Home** shows what is left to do.
 
-1. **Your own details.** A starter comes with made-up ones, such as a mail address. Type yours and choose **Put them in**. Gesso replaces the made-up ones wherever they appear in the drafts, also in the link that calls a telephone number, and shows your address on the map if the starter has a place for one. **Undo** brings the example back, except where you wrote something else since.
-2. **The pages visitors will see.** Each page says whether it still has made-up details, prices, promises or web addresses. **Show the place** opens the page there. Pages with made-up details are left out until you tick them. Gesso looks for the texts of its starters and ready-made sections, and cannot tell whether your own texts are right.
-3. The button below puts the pages you ticked online. The line beside it names pages that your links and buttons lead to and that you left out. Example posts stay drafts until somebody publishes them.
+1. **Your own details.** A starter comes with made-up ones, such as a telephone number or a mail address. Type yours: each one is saved when you leave its field, and replaces the made-up one wherever it appears in the drafts, also in the link that calls a telephone number. If the starter has a place for a map, you can choose to show your address there. It is off at first, because visitors then load the map from Google. **Undo** brings the example back, except where you wrote something else since.
+2. **The pages visitors will see.** Each page says what is still from the example. **Read and change them** lists it, and each entry leads to its place. A page is ticked by itself once all its facts are yours and you said what your business does: what is left are then our suggestions for your trade. A page with made-up facts, such as prices, a telephone number or a promise, waits until you change them or tick it yourself. The same holds for a page with words for another trade, and for every page of a business that is **something else**. Gesso looks for the texts of its starters and ready-made sections, and cannot tell whether your own texts are right.
+3. The button below puts the pages you ticked online, and says so when they still have words that we suggested. The line beside it names pages that your links and buttons lead to and that you left out. Example posts stay drafts until somebody publishes them.
 
-Once the site is online, Home asks for its web address if it has none, because feeds and search engines need it.
+With the site online, **Home** keeps a short list of what is still open: a button that leads to a page nobody can open yet, words and pictures that are still our suggestions, a list of posts that the menu does not lead to. Gesso changes none of it by itself. Home also asks for the web address if the site has none, because feeds and search engines need it.
 
 ### The brush
 
@@ -42,7 +42,7 @@ Gesso is the white coat that painters brush on a canvas before the first color. 
 
 ## Work with pages
 
-Choose **New page**, give it a title and path, then pick **Blank**, **Article**, or **Landing**. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
+Choose **New page**, give it a title, then pick **Blank**, **Article**, or **Offer**. Its web address is made from the title unless you write another. In **Edit**, click text on the page, or choose **List** on a phone. **Add something here** in the panel inserts text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
 
 **Home** says what waits for you, such as a page to review or an answer to a comment, lists your own drafts, and shows what goes live next. Start a page or a post there. Use the search field at the top or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
 
@@ -60,7 +60,7 @@ The menu holds what your role can use. Each kind of post has an entry of its own
 
 Design is for owners and for editors who may change the design. Other editors find **Menu** in its place. Settings is for owners. **Settings → Site** has the web address, the language and the state of the live site. Renaming the site there does not change page titles or URLs. Links and bookmarks to the screens of earlier versions still work.
 
-**Settings → Add-ons** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, name the collection, then select **Install kit** and open it to add items. Installation creates an empty collection, the design of its items and a page that lists them. Visitors see that page once you publish the first item. The catalog does not download third-party code or support purchases.
+**Settings → Add-ons** includes page layouts and content types bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Add**, name the collection, then select **Add it** and open it to add items. Installation creates an empty collection, the design of its items and a page that lists them. Visitors see that page once you publish the first item. The catalog does not download third-party code or support purchases.
 
 Under **Pages**, search by title or path and filter by [where a page stands](@/publish.md#where-it-stands). **Changes not published** means that visitors see an older version. **Preview** shows the latest draft, including those changes. On larger screens, switch to **Phone** to check narrow layouts.
 
@@ -88,31 +88,31 @@ Choose **Publish changes** before leaving these screens. The menu, header, foote
 
 ## Collect responses
 
-Open **Messages** and choose **New form**. Before the site has a form, the menu leaves Messages out: find it with the search field at the top. Add up to 30 fields. Share the public link from your running Gesso server, or put the form on a page with the **Form** block. Anyone with the link can submit while the form is open. Only the owner can read, export or delete responses. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A copy of the site on another host sends its forms to your Gesso server, which has to be running.
+Open **Messages** and choose **New form**. Before the site has a form, the menu leaves Messages out: find it with the search field at the top. Add up to 30 fields. Share the public link from your running Gesso server, or put the form on a page with the **Form** block. Anyone with the link can submit while the form is open. Only the owner can read, export or delete them. **Messages** shows them with the newest first, and the number beside it counts what you have not read yet. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A copy of the site on another host sends its forms to your Gesso server, which has to be running.
 
 ## Check activity and connect apps
 
 **Statistics** is at the bottom of **Home**.
 
-**Statistics → Publishing** counts page creation, edits and publishes for existing pages over 7, 30 or 90 days in UTC. It omits days with no activity. These numbers measure editorial work.
+**Statistics → Your work** counts page creation, edits and publishes for existing pages over 7, 30 or 90 days in UTC. It omits days with no activity. These numbers measure editorial work.
 
-**Statistics → SEO** checks page titles and URL slugs, including drafts. Choose a page for a five-point checklist covering title length, uniqueness, URL, main heading and image descriptions. **Edit page** opens the draft. Return to **SEO** after saving and choose **Recheck page** to refresh the results. Review blank image descriptions individually because decorative images can intentionally have empty alt text. The check reads the editor’s current block tree. It cannot see the final deployed markup, shared header and footer, or changes made outside Gesso.
+**Statistics → Google** checks page titles and URL slugs, including drafts. Choose a page for a five-point checklist covering title length, uniqueness, URL, main heading and image descriptions. **Edit page** opens the draft. Return to **Google** after saving and choose **Recheck page** to refresh the results. Review blank image descriptions individually because decorative images can intentionally have empty alt text. The check reads the editor’s current block tree. It cannot see the final deployed markup, shared header and footer, or changes made outside Gesso.
 
 ### Measure visits and performance
 
-Collection starts off. As owner, open **Statistics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Gesso adds the script to the site it serves and rebuilds it; there is no tag to paste. If you serve a `gesso publish` folder from your own web server, forward `POST /metrics/{site_id}` to Gesso on the same origin, preserving the host. ZIP downloads and deploys to static hosts leave the script out. Turn it on only if your consent rules allow it.
+Collection starts off. As owner, open **Statistics** and choose **Count visits**. Gesso adds the script to the site it serves and rebuilds it; there is no tag to paste. If you serve a `gesso publish` folder from your own web server, forward `POST /metrics/{site_id}` to Gesso on the same origin, preserving the host. ZIP downloads and deploys to static hosts leave the script out. Turn it on only if your consent rules allow it.
 
 The script sends one page view per document load and measures loading (LCP), interaction latency (INP) and layout shifts (CLS). The random ID joins readings from the same load. A reload counts again. The script ignores browsers signaling Do Not Track or Global Privacy Control. It sends no cookies, query parameters, fragments or persistent visitor IDs. It also sends the homepage or one simple URL slug, so views can be shown per page. The reporting database stores the day, site, view ID, readings and the ID of the matching published page or item. The later pages of a list count for its first. Tags added by hand before continue to work. Server access logs are separate.
 
-Open a tracked page, interact with it and switch tabs, then reopen **Traffic & vitals**. Results show the 75th percentile and sample count for each metric. Missing readings display a dash. Browsers may omit metrics, particularly INP on pages without interactions. The report includes up to 90 UTC days. Older data is pruned when a new view arrives. **Disable and delete data** clears the site’s measurements and takes the script out of the served site.
+Open a tracked page, interact with it and switch tabs, then open **Statistics → Speed**. It shows the 75th percentile and sample count for each metric. Missing readings display a dash. Browsers may omit metrics, particularly INP on pages without interactions. The report includes up to 90 UTC days. Older data is pruned when a new view arrives. **Stop counting and delete the numbers** clears the site’s measurements and takes the script out of the served site.
 
-The UTC chart includes zero-view days. **View daily counts** opens an accessible table. Under **Views by page**, select a page to filter the chart and ratings, then **All pages** to reset. Unassigned traffic includes older tags and unknown or removed pages. Ratings use the [Core Web Vitals thresholds](https://web.dev/articles/defining-core-web-vitals-thresholds) on unrounded readings. Check sample sizes before drawing conclusions.
+The UTC chart includes zero-view days. **Every day as a number** opens an accessible table. Under **Views by page**, select a page to filter the chart and ratings, then **All pages** to reset. Unassigned traffic includes older tags and unknown or removed pages. Ratings use the [Core Web Vitals thresholds](https://web.dev/articles/defining-core-web-vitals-thresholds) on unrounded readings. Check sample sizes before drawing conclusions.
 
 The collector accepts public input. Apply request limits at the public proxy and treat results as estimates. Counts can include automated visits and exclude visitors blocking scripts.
 
 ### Connect apps
 
-In **Settings → Add-ons → Plugins**, install first-party exporters such as **RSS feed**, **llms.txt**, **JSON-LD Article**, **Table of contents**, **Reading time**, or **Home link**. They apply on the next static export. Use **Settings → Connections → Content API** to test the public [REST and GraphQL endpoints](@/api.md) for the current host. The catalog does not download third-party code.
+In **Settings → Add-ons → Tools**, install first-party exporters such as **RSS feed**, **llms.txt**, **JSON-LD Article**, **Table of contents**, **Reading time**, or **Home link**. They apply on the next static export. Use **Settings → Connections → Content API** to test the public [REST and GraphQL endpoints](@/api.md) for the current host. The catalog does not download third-party code.
 
 ## Manage your profile, passkeys and devices
 

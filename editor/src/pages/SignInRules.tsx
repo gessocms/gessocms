@@ -4,8 +4,11 @@ import { INVITE_ROLES, roleLabel } from '../auth/roles';
 import { messageFrom, Refused, send } from '../auth/send';
 import { SSO } from '../auth/ssoWords';
 import { isRecord } from '../auth/webauthn';
-import { Button, Dialog, Input, Select } from '../ui/controls';
+import { Button, Close, Dialog, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
+import { Skeleton } from '../ui/kit';
+import { LoadError, Problem } from '../ui/loaded';
+import { shortDay } from '../ui/time';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { duration, LIMITS, SETUP } from './signInRulesWords';
 import './signInRules.css';
@@ -95,9 +98,9 @@ function Limits() {
       {pick(LIMITS.idle, idle, choices(IDLE, idle, longest), setIdle)}
       {pick(LIMITS.longest, longest, choices(LONGEST, longest), (n) => { setLongest(n); if (idle > n) setIdle(n); })}
       <Button type="submit" disabled={busy || (saved.idle === idle && saved.longest === longest)}>{LIMITS.save}</Button>
-    </form> : error ? <Button disabled={busy} onClick={() => void run()}>{SSO.tryAgain}</Button> : <p role="status">{SSO.loading}</p>}
+    </form> : error ? <LoadError retry={() => void run()}>{SSO.loadFailed}</LoadError> : <Skeleton label={SSO.loading} lines={2} />}
     {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert">{error}</p>}
+    {saved && error && <Problem>{error}</Problem>}
   </fieldset>;
 }
 
@@ -205,8 +208,8 @@ function ProviderForm({ state, saved, cancel }: { state: Setup; saved: (s: Setup
         <Select aria-label={SETUP.role} value={g.role} disabled={busy} onChange={(e) => group(n, { role: e.currentTarget.value })}>
           {['owner', ...INVITE_ROLES.map((r) => r.role)].map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
         </Select>
-        <Button aria-label={SETUP.removeGroup(g.group)} disabled={busy}
-          onClick={() => rule({ groups: draft.rules.groups.filter((_, at) => at !== n) })}>×</Button>
+        <Close label={SETUP.removeGroup(g.group)} disabled={busy}
+          onClick={() => rule({ groups: draft.rules.groups.filter((_, at) => at !== n) })} />
       </div>)}
       {errors.note('groups')}
       {!byGroup && !!old?.rules.groups.length && !!old.byGroup && <p aria-live="polite"><strong>{SETUP.noGroups(old.byGroup)}</strong></p>}
@@ -291,7 +294,7 @@ function IdentityProvider({ me }: { me: string }) {
   return <fieldset class="access-policy">
     <legend>{SETUP.title}</legend>
     <p>{SETUP.intro}</p>
-    {!state ? !error && <p role="status">{SSO.loading}</p> : editing ? <ProviderForm state={state} cancel={() => setEditing(false)}
+    {!state ? (error ? <LoadError retry={() => void run(() => setup('GET'))}>{SSO.loadFailed}</LoadError> : <Skeleton label={SSO.loading} />) : editing ? <ProviderForm state={state} cancel={() => setEditing(false)}
       saved={(next) => { setState(next); setEditing(false); setNotice(next.owners.some((o) => o.id === me && o.connected) ? SETUP.saved : SETUP.nextStep); }} />
       : !p ? <><p>{SETUP.none}</p><Button onClick={() => { setNotice(''); setEditing(true); }}>{SETUP.setUp}</Button></> : <>
         <div class="member">
@@ -307,7 +310,7 @@ function IdentityProvider({ me }: { me: string }) {
       <h3>{SETUP.keptOut}</h3>
       <p>{SETUP.keptOutHint}</p>
       {state.removed.map((r) => <div class="member" key={r.id}>
-        <span><strong>{r.name}</strong><small>{r.email && r.email + ' · '}{SETUP.removedOn(new Date(r.at).toLocaleDateString())}</small>
+        <span><strong>{r.name}</strong><small>{r.email && r.email + ' · '}{SETUP.removedOn(shortDay(r.at))}</small>
           {r.ties.map((t) => <small key={t.how + t.name}>{SETUP.tie[t.how](t.name)}</small>)}</span>
         <Button disabled={busy} aria-label={SETUP.letInName(r.name)}
           onClick={() => void run(() => setup('DELETE', '/sso/removed/' + encodeURIComponent(r.id)), letIn(r))}>{SETUP.letIn}</Button>
@@ -321,8 +324,7 @@ function IdentityProvider({ me }: { me: string }) {
       </div>
     </Dialog>}
     {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert">{error}</p>}
-    {error && !state && <Button disabled={busy} onClick={() => void run(() => setup('GET'))}>{SSO.tryAgain}</Button>}
+    {state && error && <Problem>{error}</Problem>}
   </fieldset>;
 }
 
@@ -353,7 +355,7 @@ function ConnectMine({ label }: { label: string }) {
         <Input type="password" autoComplete="current-password" value={password} disabled={busy} onInput={(e) => { setPassword(e.currentTarget.value); setError(''); }} /></label>
       <Button type="submit" disabled={busy}>{busy ? SSO.leaving : password ? SSO.connect : SSO.connectPasskey}</Button>
     </div>
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
   </form>;
 }
 

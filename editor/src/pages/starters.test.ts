@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest';
 import { isNode } from '../state/guards';
-import { starters } from './Dashboard';
+import { kinds, starters } from './Dashboard';
 
 type Tree = { kind: string; text?: string; props?: object; children?: Tree[] };
 type File = {
   id: string;
   name: string;
   description: string;
+  kinds?: { id: string; name: string }[];
   pages: { tree: Tree }[];
   collections?: { slug: string; template?: { tree: Tree } }[];
 };
@@ -18,6 +19,13 @@ it('describes every starter in the words of its file', () => {
   const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
   expect(shipped).toHaveLength(8);
   expect([...starters].sort(byId)).toEqual(shipped.sort(byId));
+});
+
+it('offers the shop in the words of every trade it has', () => {
+  const shop = files.find(({ id }) => id === 'local-business')!;
+  const own = shop.kinds!.map(({ id, name }) => ({ id: `${shop.id}-${id}`, name }));
+  expect(kinds.slice(1)).toEqual(own);
+  expect(kinds[0].id).toBe(shop.id);
 });
 
 it('ships only pages and layouts that the editor can open', () => {

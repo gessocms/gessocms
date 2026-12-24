@@ -1,6 +1,6 @@
 import { messageOf } from '../api/message';
 import type { ComponentChildren, ComponentType } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { building, useBuildMode } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { can, canEdit } from '../state/role';
@@ -94,6 +94,8 @@ export function Canvas() {
   const [asked, setAsked] = useState<ComponentChildren>(null);
   const [Deeds, setDeeds] = useState<ComponentType | null>(null);
   const [Bar, setBar] = useState<ComponentType | null>(null);
+  /** Whether the sheet shows a page yet. */
+  const [drawn, setDrawn] = useState(false);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -104,7 +106,8 @@ export function Canvas() {
 
   // The page is laid out at the real width of the device and then scaled to fit, so a narrow
   // window does not show the phone layout under the Desktop button.
-  useEffect(() => {
+  // Before the first paint, or the sheet would jump.
+  useLayoutEffect(() => {
     const slot = slotRef.current!;
     const fit = fitRef.current!;
     const size = () => {
@@ -305,6 +308,7 @@ export function Canvas() {
         lastParts = parts;
         post({ type: 'gesso:tree', tree: tree && withParts(tree, parts), selection, marks, editable: canEdit(), design: can('design'), opens: opens(), bound, plug, heard, echo, picks });
         if (page) startWriting(page);
+        if (tree) setDrawn(true);
         // Plugin output, such as a table of contents, is built from the saved page.
         if (page && edited && tree && site?.extras) {
           clearTimeout(refresh);
@@ -361,6 +365,20 @@ export function Canvas() {
     };
     const mode = () => post({ type: 'gesso:mode', direct: !building() });
     addEventListener('hashchange', mode);
+    const finish = () => post({ type: 'gesso:done' });
+    addEventListener('gesso:done', finish);
+    /** One key leads from the page to what puts it online, and from there back to the page. */
+    const goal = () => document.querySelector<HTMLElement>('.topbar > .publish') ?? document.querySelector<HTMLElement>('.topbar > .view-page');
+    const toBar = () => goal()?.focus();
+    const jump = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.defaultPrevented || document.querySelector('dialog[open], [role=dialog]')) return;
+      e.preventDefault();
+      if (document.activeElement !== goal()) return toBar();
+      dispatchEvent(new Event('gesso:canvas'));
+      iframe.focus();
+      post({ type: 'gesso:focus' });
+    };
+    addEventListener('keydown', jump);
     const onMsg = (e: MessageEvent) => {
       if (e.source !== iframe.contentWindow) return;
       const data = e.data;
@@ -416,6 +434,8 @@ export function Canvas() {
         );
         return;
       }
+      if (type === 'gesso:go') return toBar();
+      if (type === 'gesso:editing') dispatchEvent(new CustomEvent('gesso:writing', { detail: typeof (data as { id?: unknown }).id === 'string' }));
       if (type === 'gesso:editing' && typeof (data as { id?: unknown }).id !== 'string') {
         // The element still shows what was typed. Draw what was stored, or undone meanwhile.
         lastTree = undefined;
@@ -440,7 +460,8 @@ export function Canvas() {
         const section = SECTIONS[String(region)];
         if (!section) return;
         // Its words are for every editor. The list of all parts is not.
-        const to = typeof part === 'string' && part ? `?page=${encodeURIComponent(part)}#edit` : '?tab=' + section;
+        const at = region === 'site-footer' ? '&at=footer' : region === 'site-header' ? '&at=header' : '';
+        const to = typeof part === 'string' && part ? `?page=${encodeURIComponent(part)}&from=${encodeURIComponent(store.getState().page?.id ?? '')}#edit` : '?tab=' + section + at;
         void host().flushPersist().then(
           () => location.assign(to),
           (e: unknown) => alert(messageOf(e)),
@@ -463,13 +484,17 @@ export function Canvas() {
 
     window.addEventListener('message', onMsg);
     document.addEventListener('visibilitychange', onShow);
+    addEventListener('gesso:went', onShow);
     openFrame(iframe);
     const unsub = store.subscribe(send);
     changed = send;
     return () => {
       removeEventListener('hashchange', mode);
+      removeEventListener('gesso:done', finish);
+      removeEventListener('keydown', jump);
       window.removeEventListener('message', onMsg);
       document.removeEventListener('visibilitychange', onShow);
+      removeEventListener('gesso:went', onShow);
       request.abort();
       clearTimeout(held);
       clearTimeout(refresh);
@@ -485,7 +510,7 @@ export function Canvas() {
       {template && Bar && <Bar key={template} />}
       <div class="slot slot-canvas" ref={slotRef}>
         {device !== 'desktop' && !build && <p class="screens-note">{t('canvas.Canvas.changes_apply_to_all_screens')}</p>}
-        <div class="canvas-fit" ref={fitRef}>
+        <div class={drawn ? 'canvas-fit' : 'canvas-fit is-waiting'} aria-busy={!drawn} ref={fitRef}>
           <iframe
             ref={iframeRef}
             class="canvas-frame"

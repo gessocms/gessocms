@@ -1,12 +1,12 @@
 .g-field { display: grid; gap: 6px; }
 .g-field > label { font-size: var(--text-ui); font-weight: var(--medium); }
 .g-field > small { color: var(--muted); font-size: var(--text-caption); }
-.g-tabs > [role=tablist] { display: flex; gap: var(--space-4); overflow-x: auto; border-bottom: 1px solid var(--line); }
-.g-tabs [role=tab] { flex: none; min-height: 40px; padding: 8px 2px; border: 0; border-bottom: 2px solid transparent; color: var(--muted); background: none; font: inherit; font-size: var(--text-body); font-weight: var(--medium); cursor: pointer; }
+.g-tabs > [role=tablist] { display: flex; gap: var(--space-6); overflow-x: auto; border-bottom: 1px solid var(--line); }
+.g-tabs [role=tab] { flex: none; min-height: 40px; padding: 8px 0; border: 0; border-bottom: 2px solid transparent; color: var(--muted); background: none; font: inherit; font-size: var(--text-body); font-weight: var(--medium); cursor: pointer; }
 .g-tabs [role=tab]:hover { color: var(--ink); }
 .g-tabs [role=tab][aria-selected=true] { border-color: currentColor; color: var(--ink); }
 .g-tabs [role=tab]:focus-visible { outline-offset: -2px; }
-.g-tabs > [role=tabpanel] { padding-top: var(--space-4); }
+.g-tabs > [role=tabpanel] { padding-top: var(--space-6); }
 .g-empty { display: grid; justify-items: center; gap: var(--space-2); padding: clamp(24px, 6vw, 56px) var(--space-4); border: 1px dashed var(--line-strong); border-radius: var(--radius-panel); text-align: center; }
 .g-empty > h2 { margin: 0; font-size: var(--text-lead); }
 .g-empty > p { max-width: 44ch; margin: 0; color: var(--muted); }
@@ -15,6 +15,8 @@
 .g-skeleton > i { height: 14px; border-radius: var(--radius-sm); background: var(--wash-strong); }
 .g-skeleton > i:nth-of-type(3n + 2) { width: 82%; }
 .g-skeleton > i:nth-of-type(3n) { width: 56%; }
+.g-skeleton--rows { gap: 0; }
+.g-skeleton--rows > i, .g-skeleton--rows > i:nth-of-type(n) { width: 100%; height: 46px; border-bottom: 1px solid var(--line); border-radius: 0; background: linear-gradient(var(--wash-strong) 0 0) 10px 50% / 38% 12px no-repeat, linear-gradient(var(--wash) 0 0) calc(100% - 10px) 50% / 14% 12px no-repeat; }
 .g-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; color: var(--muted); background: var(--wash); font-size: var(--text-caption); font-weight: var(--medium); white-space: nowrap; }
 .g-badge::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ''; }
 .g-badge[data-tone=good] { color: var(--good); background: var(--good-wash); }

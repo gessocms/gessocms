@@ -13,8 +13,8 @@
     },
     "fields": [
       { "name": "Title", "key": "title", "type": "text", "required": true, "options": { "max": 200 } },
-      { "name": "Cover image", "key": "cover", "type": "image" },
-      { "name": "Excerpt", "key": "excerpt", "type": "longtext", "help": "One or two sentences for lists and search results.", "options": { "max": 300 } },
+      { "name": "Picture", "key": "cover", "type": "image" },
+      { "name": "Summary", "key": "excerpt", "type": "longtext", "help": "One or two sentences for lists and search results.", "options": { "max": 300 } },
       { "name": "Body", "key": "body", "type": "richtext" },
       { "name": "Author", "key": "author", "type": "ref", "options": { "collection": "authors" } },
       { "name": "Tags", "key": "tags", "type": "multiref", "options": { "collection": "tags" } },
@@ -69,7 +69,7 @@
     },
     "fields": [
       { "name": "Title", "key": "title", "type": "text", "required": true, "options": { "max": 200 } },
-      { "name": "Cover image", "key": "cover", "type": "image" },
+      { "name": "Picture", "key": "cover", "type": "image" },
       { "name": "Client", "key": "client", "type": "text" },
       { "name": "Year", "key": "year", "type": "number", "options": { "min": 1900, "max": 2200 } },
       { "name": "Summary", "key": "summary", "type": "longtext", "options": { "max": 300 } },
@@ -121,7 +121,7 @@
       { "name": "Starts", "key": "starts", "type": "datetime", "required": true },
       { "name": "Ends", "key": "ends", "type": "datetime" },
       { "name": "Place", "key": "place", "type": "text", "options": { "placeholder": "Town hall, Lisbon" } },
-      { "name": "Cover image", "key": "cover", "type": "image" },
+      { "name": "Picture", "key": "cover", "type": "image" },
       { "name": "Summary", "key": "summary", "type": "longtext", "options": { "max": 300 } },
       { "name": "Description", "key": "description", "type": "richtext" },
       { "name": "Tickets", "key": "tickets", "type": "url", "options": { "placeholder": "https://" } }

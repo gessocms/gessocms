@@ -4,6 +4,7 @@ import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
 import { publishFirst } from '../support/first-publish.ts';
+import { firstMinutes } from '../support/new-site.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -14,7 +15,8 @@ test('the first own post on a starter gives a site that visitors can use', { tim
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
   expect(await publishFirst(browser, BIN)).toEqual({
-    offered: ['Blog\nPage at /blog/', 'Home\nFront page', 'About\nPage at /about/'],
+    offered: ['Blog\nPage at /blog/', 'Home\nHome page', 'About\nPage at /about/'],
+    ticked: [true, false, false],
     home: 1,
     sample: 0,
     list: 200,
@@ -25,4 +27,9 @@ test('the first own post on a starter gives a site that visitors can use', { tim
     kept: 'our-first-own-post',
     leads: '/blog/another-title/',
   });
+});
+
+test('a new account and a site for one’s trade ask each thing once and where it is seen', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await firstMinutes(surfaceOf(engine)!.page().context().browser()!, BIN)).toEqual({ rules: [1, 1], near: true, plain: true });
 });

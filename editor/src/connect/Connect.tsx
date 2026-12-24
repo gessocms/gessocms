@@ -4,6 +4,9 @@ import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
+import { Skeleton } from '../ui/kit';
+import { LoadError, Problem } from '../ui/loaded';
+import { Screen } from '../ui/Screen';
 import { readable, shortDay } from '../ui/time';
 import { differs, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { LevelChoice } from './LevelChoice';
@@ -113,7 +116,7 @@ function Connected({ list, ended, more }: { list: Connection[]; ended: (one: Con
     {pending && <Dialog title={screen.disconnectOne(pending.name)} onDismiss={() => { fail(''); ask(undefined); }}>
       <p>{whose(pending, twin.get(pending.id))}</p>
       <p>{screen.disconnectText(pending.name)}</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       <div class="confirm-actions">
         <Button onClick={() => { fail(''); ask(undefined); }}>{screen.cancel}</Button>
         <Button variant="danger" disabled={busy} onClick={() => void disconnect(pending)}>{screen.disconnect}</Button>
@@ -137,7 +140,7 @@ function Connected({ list, ended, more }: { list: Connection[]; ended: (one: Con
     {more && <div class="connect-more">
       <p>{screen.hidden}</p>
       <Button disabled={busy} onClick={() => void showMore()}>{busy && !pending ? screen.loadingMore : screen.more}</Button>
-      {error && !pending && <p role="alert">{error}</p>}
+      {error && !pending && <Problem>{error}</Problem>}
     </div>}
   </section>;
 }
@@ -253,26 +256,22 @@ function LimitForm({ saved }: { saved: Limits }) {
 
 export function Connect() {
   const [data, setData] = useState<Overview>();
-  const [error, fail] = useState('');
+  const [failed, fail] = useState(false);
   const [notice, tell] = useState('');
   async function load() {
-    fail('');
+    fail(false);
     try {
       setData(await request<Overview>('/connect'));
-    } catch (cause) {
-      fail(messageOf(cause));
+    } catch {
+      fail(true);
     }
   }
   useEffect(() => { void load(); }, []);
-  const heading = <h1 class="screen-title">{screen.title}</h1>;
-  if (!data) return <section class="settings-panel connect">
-    {heading}
-    {error ? <p role="alert">{screen.failed} {error} <Button onClick={() => void load()}>{screen.retry}</Button></p>
-      : <p role="status">{screen.loading}</p>}
-  </section>;
+  const lost = failed && <LoadError retry={() => void load()}>{screen.failed}</LoadError>;
+  if (!data) return <Screen>{lost || <Skeleton label={screen.loading} lines={6} />}</Screen>;
   const chosen = preselected(data.levels);
-  return <section class="settings-panel connect">
-    <header>{heading}<p>{screen.intro(most(data.levels))}</p>{data.demo && <p><strong>{data.demo}</strong></p>}</header>
+  return <Screen class="settings-screen connect" about={screen.intro(most(data.levels))}>
+    {data.demo && <p><strong>{data.demo}</strong></p>}
     <div class="connect-columns">
       <ol class="connect-steps">
         <Step number={1} title={screen.address}>
@@ -307,7 +306,7 @@ export function Connect() {
       </aside>
     </div>
     <p role="status" class="connect-notice">{notice}</p>
-    {error && <p role="alert">{error}</p>}
+    {lost}
     <Connected list={data.connections} ended={(one) => {
       setData({ ...data, connections: data.connections.filter(({ id }) => id !== one.id) });
       tell(screen.disconnected(one.name));
@@ -317,5 +316,5 @@ export function Connect() {
     } : undefined} />
     <Keys levels={data.levels} off={!!data.demo} changed={() => void load()} />
     {data.limits && <LimitForm saved={data.limits} />}
-  </section>;
+  </Screen>;
 }

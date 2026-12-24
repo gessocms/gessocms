@@ -4,42 +4,67 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../state';
 import { Start } from './Start';
-import { placeUrl, stillMadeUp, type Left, type StartState } from './startLogic';
+import { goLabel, leftName, placeUrl, stateOf, stillMadeUp, type Left, type StartState } from './startLogic';
 
 Element.prototype.scrollIntoView ??= () => {};
 vi.mock('./Thumbnail', () => ({ Thumbnail: () => null }));
 
-const left = (what: Left['what'], text: string): Left => ({ what, text, pageId: 'c', nodeId: 'n' });
+const left = (what: Left['what'], text: string, holds = true): Left => ({ what, text, pageId: 'c', nodeId: 'n', holds });
 const PHONE = left('phone', '0555 0100');
-const page = (id: string, title: string, slug: string, ...rest: Left[]) => ({ id, title, slug, left: rest, leads: [] as string[] });
+const HOURS = left('hours', 'Every day');
+const OURS = [left('text', 'A good haircut', false), left('picture', 'A salon', false)];
+const page = (id: string, title: string, slug: string, ...rest: Left[]) => ({ id, title, slug, left: rest, held: false, leads: [] as string[] });
 const START: StartState = {
   online: false,
-  facts: [{ what: 'phone', text: PHONE.text }],
-  pages: [page('h', 'Home', '', PHONE), page('p', 'Prices', 'prices', left('price', '$8'), left('price', '$9')), page('a', 'About', 'about')],
+  facts: [{ what: 'hours', text: HOURS.text }, { what: 'phone', text: PHONE.text }],
+  own: [],
+  pages: [page('h', 'Rosa', '', PHONE, HOURS, ...OURS), page('p', 'Prices', 'prices', left('price', '$8'), left('price', '$9'), left('text', 'Haircut', false)), page('c', 'Contact', 'contact', PHONE)],
+  map: true,
+  mapOn: false,
   more: false,
   exampleItems: 0,
   filled: null,
 };
-const FILLED: StartState = { ...START, facts: [], filled: { id: 'f', places: 2 }, pages: [page('h', 'Home', ''), START.pages[1], START.pages[2]] };
 
-let asked: [string, unknown][] = [];
+/** What the server answers once these facts are stored. */
+function stored(own: StartState['own'], mapOn = false): StartState {
+  const gone = (one: { text: string }) => own.some(({ text }) => text === one.text);
+  return {
+    ...START, own, mapOn,
+    facts: START.facts.filter((fact) => !gone(fact)),
+    pages: START.pages.map((one) => ({ ...one, left: one.left.filter((row) => !gone(row)) })),
+    filled: own.length ? { id: 'f', places: 2 } : null,
+  };
+}
+
+let asked: [string, any][] = [];
 let refuse: Record<string, unknown> | undefined;
+let first = START;
 const host = document.createElement('div');
 const changed = vi.fn();
 
-beforeEach(async () => {
-  globalThis.__gesso!.permissions = ['edit', 'publish'];
-  asked = [];
-  refuse = undefined;
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    asked.push([`${init?.method ?? 'GET'} ${url.replace('/api/editor', '')}`, init?.body ? JSON.parse(init.body as string) : undefined]);
-    if (refuse && init?.method === 'POST') return Response.json(refuse, { status: 422 });
-    return Response.json(url.endsWith('/undo') ? { ...START, kept: 0 } : init?.method === 'POST' ? FILLED : START);
-  });
-  document.body.append(host);
+const show = async () => {
   await act(() => render(<Start siteId="s" url={null} changed={changed} />, host));
   await vi.waitFor(() => expect(host.querySelector('ul')).not.toBeNull());
   asked = [];
+};
+beforeEach(async () => {
+  globalThis.__gesso!.permissions = ['edit', 'publish', 'manageAppearance'];
+  refuse = undefined;
+  first = START;
+  let own: StartState['own'] = [];
+  let map = false;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(init.body as string) : undefined;
+    asked.push([`${init?.method ?? 'GET'} ${url.replace('/api/editor', '')}`, body]);
+    if (refuse && init?.method === 'POST') return Response.json(refuse, { status: 422 });
+    if (url.endsWith('/undo')) return Response.json({ ...stored(own = []), kept: 0 });
+    map = body?.map ?? map;
+    for (const { what, was, now } of body?.facts ?? []) own = [...own.filter(({ text }) => text !== was), ...(now ? [{ what, text: was, now }] : [])];
+    return Response.json(url.endsWith('/facts') ? stored(own, map) : first);
+  });
+  document.body.append(host);
+  await show();
 });
 afterEach(() => {
   render(null, host);
@@ -47,74 +72,145 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const go = () => host.querySelector<HTMLButtonElement>('.start-go button')!;
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.trim() === text)!;
 const click = (el: HTMLElement) => act(async () => el.click());
-const type = (text: string) => act(() => {
-  const input = host.querySelector<HTMLInputElement>('form input')!;
+const field = (name: string) => document.getElementById([...host.querySelectorAll('label')].find((l) => l.textContent === name)!.getAttribute('for')!) as HTMLInputElement;
+const type = (name: string, text: string) => act(() => {
+  const input = field(name);
+  input.focus();
   input.value = text;
   input.dispatchEvent(new Event('input', { bubbles: true }));
 });
-const ticked = () => [...host.querySelectorAll<HTMLInputElement>('[type=checkbox]')].map((box) => box.checked);
+const leave = () => act(async () => (document.activeElement as HTMLElement).blur());
+const ticked = () => [...host.querySelectorAll<HTMLInputElement>('.start-pages [type=checkbox]')].map((box) => box.checked);
 
-it('ticks no page with something made up, and says what it is', async () => {
+it('asks for the details first, and then says what is still suggested before it goes online', async () => {
+  expect(ticked()).toEqual([false, false, false]);
+  expect(go().textContent).toBe('Put in your phone number and opening hours first');
+  await click(go());
+  expect(document.activeElement).toBe(field('Phone'));
+  expect(asked).toEqual([]);
+
+  await type('Phone', '0912 345');
   expect(ticked()).toEqual([false, false, true]);
-  expect(host.textContent).toContain('Still made up: 2 prices');
-  expect(host.textContent).toContain('Visitors find nothing at the web address');
-  // The fact that is typed will not be made up any more.
-  await type('0912 345');
+  await type('Opening hours', 'At night');
+  // Prices that somebody made up stay behind, whatever the trade.
   expect(ticked()).toEqual([true, false, true]);
-  expect(button('Put 2 pages online')).toBeTruthy();
+  expect(host.textContent).toContain('Still our suggestions: 1 text and 1 picture');
+  expect(host.textContent).toContain('Still made up: 2 prices');
+  expect(host.textContent).toContain('Visitors will read our suggested words as yours.');
+  expect(go().textContent).toBe('Put the home page and Contact online with our suggested words');
   expect(host.textContent).toContain('You can add Prices later.');
+});
+
+it('needs one press after the last field, which is stored first', async () => {
+  await type('Phone', '0912 345');
+  await leave();
+  await type('Opening hours', ' At night ');
+  await leave();
+  await click(go());
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+  expect(asked).toEqual([
+    ['POST /sites/s/start/facts', { facts: [{ what: 'phone', was: '0555 0100', now: '0912 345' }] }],
+    ['POST /sites/s/start/facts', { facts: [{ what: 'hours', was: 'Every day', now: 'At night' }] }],
+    ['POST /pages/h/publish', { with: ['c'] }],
+  ]);
+});
+
+it('keeps a stored detail in its field, to correct, to empty and to take back', async () => {
+  await type('Phone', '0912 345');
+  await leave();
+  await vi.waitFor(() => expect(host.querySelector('.start-label')!.textContent).toBe('PhoneSaved'));
+  expect(field('Phone').value).toBe('0912 345');
+  await type('Phone', '0912 346');
+  await leave();
+  await vi.waitFor(() => expect(asked.at(-1)![1]).toEqual({ facts: [{ what: 'phone', was: '0555 0100', now: '0912 346' }] }));
+  await vi.waitFor(() => expect(host.textContent).toContain('Saved'));
+  await type('Phone', '');
+  await leave();
+  await vi.waitFor(() => expect(asked.at(-1)![1].facts[0].now).toBe(''));
+  await vi.waitFor(() => expect(button('Undo')).toBeUndefined());
+  await type('Phone', '0912 345');
+  await leave();
+  await vi.waitFor(() => expect(button('Undo')).toBeTruthy());
+  await click(button('Undo'));
+  await vi.waitFor(() => expect(field('Phone').value).toBe(''));
+  expect(asked.at(-1)).toEqual(['POST /sites/s/start/undo', { id: 'f' }]);
+});
+
+it('does not go online with a detail that was refused', async () => {
+  await type('Opening hours', 'At night');
+  await leave();
+  refuse = { error: 'validation', message: 'Write a phone number.', field: 'facts.0' };
+  await type('Phone', 'nothing');
+  await leave();
+  await vi.waitFor(() => expect(host.querySelector('form [role=alert]')).not.toBeNull());
+  expect(field('Phone').getAttribute('aria-invalid')).toBe('true');
+  expect(field('Phone').value).toBe('nothing');
+  await click(go());
+  await vi.waitFor(() => expect(asked.filter(([what]) => what.endsWith('/facts'))).toHaveLength(3));
+  expect(asked.some(([what]) => what.endsWith('/publish'))).toBe(false);
+});
+
+it('names the page that cannot go online', async () => {
+  await click(host.querySelectorAll<HTMLInputElement>('.start-pages [type=checkbox]')[2]);
+  expect(go().textContent).toBe('Put Contact online with made-up details');
+  refuse = { error: 'with', message: '“Contact” cannot be published yet.', id: 'c' };
+  await click(go());
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+  expect(host.querySelector('[role=alert] a')!.getAttribute('href')).toBe('?page=c');
+  expect(changed).not.toHaveBeenCalled();
 });
 
 it('names the pages that a button leads to and nobody can open yet', async () => {
   render(null, host);
-  const [first, ...others] = START.pages;
-  vi.stubGlobal('fetch', async () => Response.json({ ...START, facts: [], pages: [{ ...first, left: [], leads: ['p', 'a'] }, ...others] }));
-  await act(() => render(<Start siteId="s" url={null} changed={changed} />, host));
-  await vi.waitFor(() => expect(host.querySelector('ul')).not.toBeNull());
-  expect(host.querySelector('.start-go')!.textContent).toContain('lead to Prices, which visitors cannot open yet.');
-  await click(host.querySelectorAll<HTMLInputElement>('[type=checkbox]')[1]);
-  expect(host.querySelector('.start-go')!.textContent).not.toContain('Prices');
+  const [home, ...others] = START.pages;
+  first = { ...START, facts: [], pages: [{ ...home, left: [], leads: ['p', 'c'] }, ...others] };
+  await show();
+  expect(host.querySelector('.start-go')!.textContent).toContain('lead to Prices and Contact, which visitors cannot open yet.');
+  await click(host.querySelectorAll<HTMLInputElement>('.start-pages [type=checkbox]')[1]);
+  expect(host.querySelector('.start-go p')!.textContent).not.toContain('Prices');
 });
 
-it('puts the facts in, and takes them back in one step', async () => {
-  await type(' 0912 345 ');
-  await click(button('Put them in'));
-  await vi.waitFor(() => expect(host.textContent).toContain('stand in 2 places now'));
-  expect(asked[0]).toEqual(['POST /sites/s/start/facts', { facts: [{ what: 'phone', was: '0555 0100', now: '0912 345' }] }]);
-  await click(button('Undo'));
-  await vi.waitFor(() => expect(host.querySelector('form input')).not.toBeNull());
-  expect(asked[1]).toEqual(['POST /sites/s/start/undo', { id: 'f' }]);
+it('does not tick what somebody else has changed, or words around every page of another trade', async () => {
+  render(null, host);
+  const footer: Left = { ...left('text', 'Good hair for every day.'), pageId: null };
+  first = { ...START, facts: [], pages: [{ ...page('h', 'Rosa', ''), held: true }, page('c', 'Contact', 'contact', footer)] };
+  await show();
+  expect(ticked()).toEqual([false, false]);
+  expect(host.textContent).toContain('changes by somebody else');
+  // It is said once, with the way to change it.
+  expect(host.textContent!.match(/On every page it says/g)).toHaveLength(1);
 });
 
-it('publishes the ticked pages together, with a page that somebody ticked anyway', async () => {
-  await type('0912 345');
-  await click(host.querySelectorAll<HTMLInputElement>('[type=checkbox]')[1]);
-  await click(button('Put 3 pages online'));
-  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
-  // Whoever goes on without the first button does not lose what they typed.
-  expect(asked.map(([what]) => what)).toEqual(['POST /sites/s/start/facts', 'POST /pages/h/publish']);
-  expect(asked[1][1]).toEqual({ with: ['p', 'a'] });
-});
+it('leads to every place that is still from the example', async () => {
+  const details = host.querySelectorAll<HTMLDetailsElement>('.start-pages details')[1];
+  const links = [...details.querySelectorAll('a')];
+  expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['$8', '?page=c&block=n'], ['$9', '?page=c&block=n'], ['Haircut', '?page=c&block=n']]);
+  expect(host.querySelector('.start-prices')!.getAttribute('href')).toBe('?page=c&block=n');
+  expect(details.querySelector('summary')!.textContent).toBe('Read and change them: Prices');
+  await act(async () => { details.open = true; details.dispatchEvent(new Event('toggle')); });
+  expect(details.querySelector('summary')!.textContent).toBe('Hide them: Prices');
 
-it('names the page that cannot go online, and the fact that was refused', async () => {
-  refuse = { error: 'with', message: '“About” cannot be published yet.', id: 'a' };
-  await click(button('Put 1 page online'));
-  await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
-  expect(host.querySelector('[role=alert] a')!.getAttribute('href')).toBe('?page=a');
-  expect(changed).not.toHaveBeenCalled();
-
-  refuse = { error: 'validation', message: 'Write a phone number.', field: 'facts.0' };
-  await type('nothing');
-  await click(button('Put them in'));
-  await vi.waitFor(() => expect(host.querySelector('form [role=alert]')).not.toBeNull());
-  expect(host.querySelector('form input')!.getAttribute('aria-invalid')).toBe('true');
-});
-
-it('leads to the place of a made-up text', () => {
-  expect(placeUrl(PHONE)).toBe('?page=c&block=n');
-  expect(placeUrl({ ...PHONE, nodeId: null })).toBe('?page=c');
+  expect(placeUrl({ ...PHONE, nodeId: null })).toBe('?page=c&google=1');
   expect(placeUrl({ ...PHONE, pageId: null })).toBe('?tab=Navigation');
-  expect(stillMadeUp([PHONE, left('claim', 'a'), left('price', 'b'), left('price', 'c')])).toBe('the phone number, 1 promise, 2 prices');
+  expect(stillMadeUp([PHONE, left('claim', 'a'), left('price', 'b'), left('text', 'd'), left('price', 'c'), left('picture', 'e')])).toBe('the phone number, 2 prices, 2 texts and 1 picture');
+  expect(stateOf({ left: [left('text', 'Of another trade')] })).toBe('Still from the example: 1 text');
+  expect(goLabel(['Home'], [])).toBe('Put Home online');
+  expect(goLabel(['a', 'b', 'c', 'd'], [])).toBe('Put 4 pages online');
+  expect(leftName(left('picture', 'A shop'))).toBe('Picture: A shop');
+});
+
+it('asks before visitors get a map from Google', async () => {
+  render(null, host);
+  first = { ...START, facts: [{ what: 'address', text: '12 Garden Street' }] };
+  await show();
+  expect(host.querySelector('.start-map')).toBeNull();
+  await type('Address', '3 Mill Lane');
+  const box = host.querySelector<HTMLInputElement>('.start-map input')!;
+  expect(box.checked).toBe(false);
+  await leave();
+  await click(host.querySelector<HTMLInputElement>('.start-map input')!);
+  await vi.waitFor(() => expect(asked.at(-1)![1]).toEqual({ map: true }));
 });

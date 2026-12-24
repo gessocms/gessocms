@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Node } from '../state/types';
-import { againOp, entryOf, firstWords, mayRemove, mayRepeat, placeOf, repeats } from './acts';
+import { againOp, calledIn, entryOf, firstWords, mayRemove, mayRepeat, placeOf, repeats } from './acts';
+import { repeating } from './repeating';
 
 const node = (id: string, kind: string, props: object = {}, children: Node[] = [], style = {}) => ({ id, kind, props, style, children }) as unknown as Node;
 const card = (n: number, amount: string) =>
@@ -20,6 +21,8 @@ it('copies the entry of the marked box, whatever in it was chosen', () => {
   const op = againOp(entryOf(page, 'amount2')!);
   expect([op.parent, op.index, op.node.children.map(({ kind }) => kind)]).toEqual(['plans', 2, ['heading', 'container']]);
   expect(entryOf(page, 'title')).toBeUndefined();
+  expect(repeating(page, 'amount2')).toBe(entryOf(page, 'amount2')!.parent);
+  expect(repeating(page, 'title')).toBeUndefined();
 });
 
 it('offers one more only of an entry, or of what has a like neighbour', () => {
@@ -36,4 +39,8 @@ it('starts writing at the first words that are not those of a post', () => {
   const bound = { ...node('field', 'text'), binding: { collection: 'posts', props: {} } } as unknown as Node;
   expect(firstWords(node('box', 'container', {}, [bound, node('own', 'text')]))!.id).toBe('own');
   expect(firstWords(node('mark', 'container'))).toBeUndefined();
+});
+
+it('calls an entry what people call it, and everything else by its kind', () => {
+  expect(['card1', 'title'].map((id) => calledIn(at(id)))).toEqual(['Price', 'Heading']);
 });

@@ -1,3 +1,13 @@
+.extension-view article { display: grid; align-content: start; justify-items: start; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.extension-view article + article { margin-top: var(--space-3); }
+.extension-view .ext-grid article + article { margin: 0; }
+.extension-view h2 { margin: 0; font-size: var(--text-lead); }
+.dashboard main .extension-view p { margin: 0; font-size: var(--text-body); }
+.extension-view article > code { font-family: inherit; }
+.extension-view code { overflow-wrap: anywhere; font-size: var(--text-caption); }
+.extension-view pre { padding: var(--space-4); overflow: auto; border-radius: var(--radius-control); background: var(--wash); font-size: var(--text-caption); }
+.ext-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-6); }
+.ext-tools .g-input { flex: 0 1 260px; }
 .extension-view .ext-meta,
 .extension-view .ext-pills,
 .extension-view .ext-actions {
@@ -8,8 +18,8 @@
 }
 .extension-view .ext-badge {
   font-size: var(--text-caption, 11px);
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   color: var(--muted);
 }
@@ -21,8 +31,8 @@
 .extension-view .ext-pills { margin-block: var(--space-2) var(--space-3); }
 .extension-view .ext-pills span {
   font-size: var(--text-caption, 11px);
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--muted);
 }
@@ -62,13 +72,4 @@
   padding: 0;
   list-style: none;
   color: var(--muted);
-}
-.extension-view .analysis-tabs .g-input {
-  margin-left: auto;
-  width: min(240px, 100%);
-}
-@media (max-width: 720px) {
-  .extension-view .analysis-tabs .g-input {
-    width: 100%;
-  }
 }

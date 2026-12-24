@@ -5,9 +5,9 @@ import type { GessoHost } from '../state';
 import { NEW } from '../state/standing';
 import { restoreInto } from './VersionsDialog';
 
-const load = vi.fn();
+const load = vi.fn(() => true);
 const host = (enqueuePersist: GessoHost['enqueuePersist']) =>
-  ({ store: { load }, isNode: () => true, enqueuePersist }) as unknown as GessoHost;
+  ({ store: { replace: load }, isNode: () => true, enqueuePersist }) as unknown as GessoHost;
 
 describe('restoreInto', () => {
   afterEach(() => {
@@ -18,11 +18,12 @@ describe('restoreInto', () => {
   it('restores after waiting edits and shows the page with its publish state', async () => {
     vi.stubGlobal('document', { cookie: '' });
     const page = { ...fixturePage, siteId: 'site', slug: 'home', standing: { ...NEW, public: true }, revision: 8 };
-    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json(page));
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ ...page, changeId: 'c1' }));
     vi.stubGlobal('fetch', fetchMock);
     await restoreInto(host((work) => work({ base: 7, client: 'tab', batch: 'b' } satisfies Seen)), 'site', 'page_home', 'v1');
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ base: 7, client: 'tab' });
-    expect(load).toHaveBeenCalledWith(page);
+    // Undo asks the server to take this change back, so the title and the settings come along.
+    expect(load).toHaveBeenCalledWith(page, 'c1');
   });
 
   it('does not restore when an edit could not be saved', async () => {

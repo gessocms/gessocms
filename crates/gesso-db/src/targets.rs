@@ -281,6 +281,36 @@ impl Doc {
         }
     }
 
+    /// Put `to` in the place of `from`, both from [`Doc::beside`]. What says
+    /// something else than `from` by now was written since, and stays.
+    pub(crate) fn swap_beside(&mut self, from: &Value, to: &Value) {
+        let Self::Page(p) = self else { return };
+        for (field, key) in [(&mut p.title, "title"), (&mut p.slug, "slug")] {
+            if let (true, Some(value)) = (from[key] == **field, to[key].as_str()) {
+                *field = value.to_owned();
+            }
+        }
+        // The settings of single blocks belong to the blocks.
+        let blocks = gesso_core::changes::extras_from_seo(&p.seo);
+        let own = |seo: &Value| {
+            let mut seo = seo.as_object().cloned().unwrap_or_default();
+            gesso_core::changes::extras_into_seo(&mut seo, &Default::default());
+            seo
+        };
+        let mut seo = own(&Value::Object(std::mem::take(&mut p.seo)));
+        let (from, to) = (own(&from["seo"]), own(&to["seo"]));
+        for key in from.keys().chain(to.keys()) {
+            if seo.get(key) == from.get(key) {
+                match to.get(key) {
+                    Some(value) => seo.insert(key.clone(), value.clone()),
+                    None => seo.remove(key),
+                };
+            }
+        }
+        gesso_core::changes::extras_into_seo(&mut seo, &blocks);
+        p.seo = seo;
+    }
+
     /// Content of a saved version.
     pub fn snapshot(&self) -> Value {
         match self {

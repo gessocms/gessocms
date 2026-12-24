@@ -169,6 +169,8 @@ struct Loaded {
 /// Everything read from the database for one build.
 pub(super) struct Site {
     id: String,
+    /// The trade that its starter was chosen for.
+    pub trade: super::whole::Trade,
     pub render: RenderSite,
     opts: RenderOptions,
     extensions: ExtensionRuntime,
@@ -400,6 +402,7 @@ impl Site {
             .collect();
         let mut site = Self {
             id: site_id,
+            trade: super::whole::Trade::of(found.starter()),
             render: RenderSite {
                 feeds,
                 search: origin::searchable(&found),

@@ -820,6 +820,35 @@ async fn a_post_names_the_changed_parts_of_its_design() {
     assert_eq!(parts().await, [json!(null); 0]);
 }
 
+/// Visitors meet a new part only once a page with it is online. Both can go out
+/// in one step, and nothing goes out unasked.
+#[tokio::test]
+async fn a_part_offers_the_pages_that_wait_for_it() {
+    let desk = Desk::new().await;
+    let hours = Hours::on(&desk).await;
+    let path = format!("/pages/{}", hours.part);
+    let look = || async { desk.ana.get(&format!("{path}/checks")).await.json() };
+    hours.say(&desk.ana, "Open from 9").await;
+    let checks = look().await;
+    let offer = &checks["drafts"][0];
+    assert_eq!(
+        (&offer["id"], &offer["public"], &offer["suggested"]),
+        (&json!(desk.page), &json!(true), &json!(false)),
+        "{checks}"
+    );
+    assert_eq!(checks["shownOn"]["pages"], 0);
+    assert_eq!(checks["atOnce"], false, "it would tell nobody: {checks}");
+    let along = json!({ "id": desk.page, "seen": offer["seen"] });
+    let both = json!({ "seen": checks["seen"], "with": [along] });
+    desk.ana
+        .post(&format!("{path}/publish"), both)
+        .await
+        .expect(200);
+    let checks = look().await;
+    assert_eq!(checks["drafts"], json!([]));
+    assert_eq!(checks["shownOn"]["pages"], 1);
+}
+
 /// A shared part that is public and stands on the page of the desk.
 struct Hours {
     part: String,
@@ -961,4 +990,134 @@ async fn the_first_words_come_back_with_who_wrote_them() {
         let checks = ben.get(&format!("{of}/checks")).await.expect(200).json();
         assert_eq!(checks["waiting"], json!([]));
     }
+}
+
+/// Posts are online while nothing leads to them: the first one can put their
+/// list into the menu, and Home names the list until something does.
+#[tokio::test]
+async fn the_first_post_puts_its_list_into_the_menu() {
+    let app = App::new().await;
+    let ana = app.person("ana", "owner").await;
+    let place = |name: &'static str, kit: &'static str| {
+        let ana = &ana;
+        async move {
+            let kit = json!({ "name": name, "kit": kit, "pages": true });
+            let made = ana.post("/sites/s/collections", kit).await;
+            made.expect(201).json()["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let post = |id: &str, title: &'static str| {
+        let path = format!("/collections/{id}/items");
+        let ana = &ana;
+        async move {
+            let body = json!({ "data": { "title": title } });
+            let item = ana.post(&path, body).await.expect(201).json();
+            format!("/items/{}", item["id"].as_str().unwrap())
+        }
+    };
+    let publish = |path: String, menu: bool| {
+        let ana = &ana;
+        async move {
+            let checks = ana.get(&format!("{path}/checks")).await.expect(200).json();
+            let drafts = checks["drafts"].as_array().unwrap().iter();
+            let with: Vec<_> = drafts
+                .map(|one| json!({ "id": one["id"], "seen": one["seen"] }))
+                .collect();
+            let body = json!({ "seen": checks["seen"], "with": with, "menu": menu });
+            let done = ana.post(&format!("{path}/publish"), body).await;
+            done.expect(200);
+        }
+    };
+    let lists =
+        || async { ana.get("/sites/s/reminders").await.expect(200).json()["lists"].clone() };
+    let posts = place("Posts", "posts").await;
+    let first = post(&posts, "We open").await;
+    let checks = ana.get(&format!("{first}/checks")).await.expect(200).json();
+    assert_eq!(checks["menu"], false, "{checks}");
+    let list = checks["list"].clone();
+    assert_eq!(
+        (&list["title"], &list["online"]),
+        (&json!("Posts"), &json!(false))
+    );
+    publish(first, false).await;
+    assert_eq!(lists().await[0]["id"], list["id"]);
+
+    // It is a question for the first post only. Home reminds of the rest.
+    let second = post(&posts, "We bake").await;
+    let checks = ana
+        .get(&format!("{second}/checks"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(
+        (&checks["menu"], &checks["list"]),
+        (&Value::Null, &Value::Null)
+    );
+    publish(second, true).await;
+    let menu = ana.get("/sites/s/menu").await.expect(200).json();
+    assert_eq!(menu["links"][0]["href"], "/blog/", "{menu}");
+    assert_eq!(menu["links"].as_array().unwrap().len(), 1);
+    assert_eq!(lists().await, json!([]));
+    let shown = std::fs::read_to_string(app.state.public_dir.join("blog/we-bake/index.html"));
+    assert!(shown.unwrap().contains("href=\"/blog/\""));
+
+    // The list goes online with its first post, and into the menu.
+    let work = place("Projects", "projects").await;
+    publish(post(&work, "A garden").await, true).await;
+    let menu = ana.get("/sites/s/menu").await.expect(200).json();
+    assert_eq!(menu["links"][1]["label"], "Projects", "{menu}");
+    assert_eq!(lists().await, json!([]));
+
+    // Posts have the look around them, also when every page is off the site.
+    let pages = ana.get("/dashboard/pages").await.expect(200).json();
+    let look = || async { ana.get("/sites/s/appearance").await.expect(200).json() };
+    for page in pages["pages"].as_array().unwrap() {
+        if page["standing"]["public"] == true {
+            let path = format!("/pages/{}/unpublish", page["id"].as_str().unwrap());
+            ana.post(&path, json!({})).await.expect(200);
+        }
+    }
+    let doc = look().await;
+    assert_eq!(
+        doc["offline"],
+        Value::Null,
+        "visitors read the posts: {doc}"
+    );
+}
+
+/// The page that shows a new shared part is offered with it. What visitors
+/// read on that page already is no reason to look at it again.
+#[tokio::test]
+async fn a_live_page_that_goes_along_has_only_its_new_problems() {
+    let desk = Desk::new().await;
+    let sample = json!({ "id": new_id(), "kind": "text", "children": [],
+        "props": { "text": "Call us on 0555 0100" } });
+    desk.add(sample).await;
+    desk.publish(json!({})).await;
+    let node = json!({ "id": new_id(), "kind": "section", "props": {}, "children": [
+        { "id": new_id(), "kind": "text", "props": { "text": "Book now" }, "children": [] }
+    ] });
+    let part = json!({ "name": "Book now", "node": node });
+    let part = desk.ana.post("/sites/s/parts", part).await;
+    let part = part.expect(201).json()["id"].clone();
+    desk.add(json!({ "id": new_id(), "kind": "part", "props": { "part": part }, "children": [] }))
+        .await;
+    let offer = || async {
+        let path = format!("/pages/{}/checks", part.as_str().unwrap());
+        let checks = desk.ana.get(&path).await.expect(200).json();
+        checks["drafts"][0].clone()
+    };
+    let one = offer().await;
+    assert_eq!(one["id"], json!(desk.page), "{one}");
+    let findings = one["findings"].as_array().unwrap();
+    let code = |code: &str| findings.iter().find(|f| f["code"] == code).unwrap();
+    assert_eq!(code("sample_fact")["known"], true, "{one}");
+    assert_eq!(code("alt")["known"], true, "{one}");
+    assert_eq!(one["ready"], true, "{one}");
+
+    let new = json!({ "id": new_id(), "kind": "text", "children": [],
+        "props": { "text": "Open Tuesday to Saturday, 9:00 to 18:00" } });
+    desk.add(new).await;
+    let one = offer().await;
+    assert_eq!(one["ready"], false, "{one}");
 }

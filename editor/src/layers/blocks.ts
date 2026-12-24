@@ -3,6 +3,7 @@ import type { Start } from '../blocks/menu';
 import { blockOf, type BlockKind } from '../blocks/registry';
 import type { Node, NodeId, Op } from '../state/types';
 import { newNodeId } from './basics';
+import { repeats } from './called';
 
 export { clipUtf8, newNodeId } from './basics';
 
@@ -23,7 +24,8 @@ type Insert = Extract<Op, { op: 'insert' }>;
 
 /**
  * Insert as the next sibling, or inside a selected container. Page / no selection uses the last section.
- * With `after` a selected container keeps its content, and the block goes after it. A page without a
+ * With `after` a selected container keeps its content, and the block goes after it, unless that is a
+ * whole section of the page. A page without a
  * section gets one around the block, unless it is `bare`: a new section changes the design.
  */
 export function insertOp(root: Node, selection: NodeId | null, node: Node, after = false, bare = false): Insert | null {
@@ -75,8 +77,43 @@ function placeOp(root: Node, selection: NodeId | null, node: Node, after: boolea
   }
   const parent = parentOf(root, selection);
   if (!parent) return null;
+  if (parent === root && (selected.kind === 'section' || selected.kind === 'container')) {
+    // Between two sections it would stand at the edge of the window.
+    const box = columnOf(selected);
+    return { op: 'insert', parent: box.id, index: box.children.length, node };
+  }
+  const around = parentOf(root, parent.id);
+  // Among prices belongs a price. Anything else comes after all of them.
+  if (after && repeats(parent) && selected.kind !== node.kind && around) return placeOp(root, parent.id, node, after, bare);
   const i = parent.children.findIndex((c) => c.id === selection);
   return { op: 'insert', parent: parent.id, index: i + 1, node };
+}
+
+const isBox = ({ kind }: Node) => kind === 'section' || kind === 'container' || kind === 'columns';
+
+/** Whether what is in a box stands beside each other. */
+function isRow({ kind, style = {} }: Node): boolean {
+  const { display, 'flex-direction': way = 'row', 'grid-template-columns': columns = '' } = style as Record<string, string>;
+  return kind === 'columns' || (/flex/.test(display) && !way.startsWith('column')) || (/grid/.test(display) && /\S\s+\S|repeat/.test(columns));
+}
+
+/**
+ * Where more goes in a section: under its first words, in the column they are in. The entries of a list
+ * are no place for it, and in a row it would be one more column.
+ */
+function columnOf(section: Node): Node {
+  const column = (box: Node): Node | undefined => {
+    if (!isRow(box) && box.children.some(({ kind }) => kind === 'heading' || kind === 'text')) return box;
+    for (const child of box.children) {
+      const found = isBox(child) && !repeats(child) && column(child);
+      if (found) return found;
+    }
+  };
+  let box = column(section);
+  if (box) return box;
+  box = section;
+  while (box.children.length === 1 && isBox(box.children[0]) && !repeats(box.children[0])) box = box.children[0];
+  return box;
 }
 
 export function removeOp(root: Node, id: NodeId): Op | null {
@@ -90,7 +127,8 @@ function insertAtPage(root: Node, node: Node, bare: boolean): Insert {
     for (let i = root.children.length - 1; i >= 0; i--) {
       const c = root.children[i];
       if (c.kind === 'section' || c.kind === 'container') {
-        return { op: 'insert', parent: c.id, index: c.children.length, node };
+        const box = columnOf(c);
+        return { op: 'insert', parent: box.id, index: box.children.length, node };
       }
     }
     if (!bare) {

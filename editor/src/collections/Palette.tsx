@@ -9,6 +9,7 @@ import { commands, matching, type Command } from './commands';
 import { Icon, SEARCH } from './Icon';
 import { itemUrl, sinceText } from './model';
 import { ENOUGH, findTexts, hitCommand } from './texts';
+import { firstPost } from './newItem';
 import './palette.css';
 import { t } from '../words';
 
@@ -91,6 +92,11 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
     if (command.newPage) {
       close();
       newPage();
+      return;
+    }
+    if (command.posts) {
+      close();
+      void firstPost(siteId);
       return;
     }
     if (command.more) return waiting ? undefined : ask(command.more);

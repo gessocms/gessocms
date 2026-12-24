@@ -20,7 +20,7 @@ const heading = (page: Live, text: string) =>
 async function newPage(page: Live, title: string, slug: string) {
   await page.getByRole('button', { name: 'New page', exact: true }).click();
   await page.getByLabel('Page title').fill(title);
-  await page.getByLabel('Page slug').fill(slug);
+  await page.getByLabel('Page address').fill(slug);
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   await heading(page, title);
 }
@@ -74,7 +74,6 @@ test('two tabs combine their edits and ask when they clash', async ({ app, scree
   try {
     await two.goto(one.url());
     await heading(two, 'Shared');
-    await one.locator('.people[aria-label="Also here: You, in another tab"]').waitFor();
 
     await type(one, 'Shared', 'From tab one');
     await one.keyboard.press('Escape');

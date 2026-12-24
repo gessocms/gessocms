@@ -1,5 +1,5 @@
 /** "Put your site online": one's own facts for the made-up ones of a starter, then the pages that go out together. */
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { request, RequestError } from '../api/request';
 import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
@@ -9,7 +9,7 @@ import { LoadError, useLoaded } from '../ui/loaded';
 import { announce } from '../ui/notice';
 import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
-import { factName, home, placeUrl, stillMadeUp, toFill, type Left, type Sample, type StartState } from './startLogic';
+import { factName, fields, firstPut, goLabel, home, keyOf, leftName, leftOn, listed, placesOf, placeUrl, stateOf, type Left, type Sample, type StartPage, type StartState } from './startLogic';
 import { Thumbnail } from './Thumbnail';
 import './start.css';
 import { t } from '../words';
@@ -36,27 +36,72 @@ export function Start({ siteId, url, changed }: {
   return <Steps base={base} start={value} set={set} changed={changed} />;
 }
 
+type Saving = 'saving' | 'saved';
+
 function Steps({ base, start, set, changed }: { base: string; start: StartState; set: (next: StartState) => void; changed: () => void }) {
-  const [own, write] = useState<Record<string, string>>({});
+  /** What is typed and not stored yet, by field. */
+  const [typing, show] = useState<Record<string, string>>({});
+  const typed = useRef(typing);
+  const write = (next: Record<string, string>) => show((typed.current = next));
+  const [state, mark] = useState<Record<string, Saving>>({});
+  // Leaving a field stores it, and closing the tab does not leave it first.
+  useUnsaved(Object.keys(typing).some((key) => state[key] !== 'saving'));
   const [picked, pick] = useState<Record<string, boolean>>({});
   const [busy, wait] = useState(false);
   const [blocked, block] = useState<{ id: string; message: string }>();
   const errors = useFieldErrors();
-  const typed = toFill(start.facts, own);
-  const { done } = useUnsaved(typed.length > 0);
-  /** What stays made up when the facts that are typed now are put in. */
-  const left = (rows: Left[]) => rows.filter((row) => !typed.some((fact) => fact.was === row.text && fact.what === row.what));
-  const chosen = start.pages.filter((page) => picked[page.id] ?? !left(page.left).length);
-  const missing = start.pages.filter((page) => !chosen.includes(page));
-  const front = home(start.pages);
-  const dead = missing.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(({ title, slug }) => title || slug);
+  const [refused, refuse] = useState('');
+  /** One after the other: each answer is the whole state. */
+  const queue = useRef(Promise.resolve());
+  const form = useRef<HTMLFormElement>(null);
 
-  async function fill() {
-    const next = await request<StartState>(base + '/facts', { method: 'POST', body: { facts: typed.map(({ at: _, ...fact }) => fact) } });
-    write({});
-    set(next);
-    return next;
+  const all = fields(start);
+  const valueOf = (fact: (typeof all)[number]) => typing[keyOf(fact)] ?? fact.now;
+  /** What stays of the example with the facts that are typed now. */
+  const left = (rows: Left[]) => rows.filter((row) => !typing[keyOf(row)]?.trim());
+  const missing = all.filter((fact) => !valueOf(fact).trim());
+  const pages = start.pages.map((page) => ({ ...page, left: left(page.left) }));
+  const chosen = pages.filter((page) => picked[page.id] ?? (!page.held && !page.left.some(({ holds }) => holds)));
+  const others = pages.filter((page) => !chosen.includes(page));
+  const front = home(pages);
+  const nameOf = (page: StartPage) => page.title || page.slug;
+  /** Among other pages in a sentence. The home page has the name of the site. */
+  const inText = (page: StartPage) => (page === front ? t('pages.start.the_home') : nameOf(page));
+  const dead = others.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(inText);
+  const ours = leftOn(chosen);
+  const around = leftOn(pages).filter(({ pageId }) => !pageId);
+
+  const send = (body: object) => request<StartState>(base + '/facts', { method: 'POST', body, keepalive: true });
+  /** The field shows what is stored again, unless somebody typed on meanwhile. */
+  function forget(key: string, sent: string) {
+    const { [key]: now, ...rest } = typed.current;
+    if (now?.trim() === sent) write(rest);
   }
+  const note = (key: string, saving?: Saving) => mark(({ [key]: _, ...was }) => (saving ? { ...was, [key]: saving } : was));
+  /** Whoever leaves a field has said what belongs there. */
+  function save(fact: (typeof all)[number]) {
+    const key = keyOf(fact);
+    const now = typed.current[key]?.trim();
+    if (now === undefined) return;
+    errors.clear();
+    if (now === fact.now) return forget(key, now);
+    note(key, 'saving');
+    queue.current = queue.current.then(async () => {
+      try {
+        set(await send({ facts: [{ what: fact.what, was: fact.text, now }] }));
+        forget(key, now);
+        note(key, 'saved');
+      } catch (cause) {
+        note(key);
+        refuse(key);
+        errors.fail(cause);
+      }
+    });
+  }
+  const showMap = (map: boolean) => {
+    queue.current = queue.current.then(() => send({ map }).then(set, errors.fail));
+  };
+
   async function run(act: () => Promise<void>) {
     if (busy) return;
     wait(true);
@@ -72,93 +117,134 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
     wait(false);
   }
   const undo = () => run(async () => {
+    await queue.current;
     const { kept, ...next } = await request<StartState & { kept: number }>(base + '/undo', { method: 'POST', body: { id: start.filled!.id } });
+    write({});
+    mark({});
     set(next);
     announce(kept ? t('pages.start.undone_but', { count: kept }) : t('pages.start.undone'));
   });
-  const publish = () => run(async () => {
+  async function publish() {
     const ids = chosen.map((page) => page.id);
-    if (typed.length) await fill();
-    done();
-    const main = front && ids.includes(front.id) ? front.id : ids[0];
-    const went = await withApproval('publish', null, (headers) =>
-      request(`/pages/${encodeURIComponent(main)}/publish`, { method: 'POST', headers, body: { with: ids.filter((id) => id !== main) } }));
-    if (went) changed();
-  });
+    // The last field is stored by leaving it, right before this. What was
+    // refused is asked again, and nothing goes online without it.
+    await queue.current;
+    if (Object.keys(typed.current).length) {
+      all.forEach(save);
+      await queue.current;
+      if (Object.keys(typed.current).length) return;
+    }
+    await run(async () => {
+      const main = front && ids.includes(front.id) ? front.id : ids[0];
+      const went = await withApproval('publish', null, (headers) =>
+        request(`/pages/${encodeURIComponent(main)}/publish`, { method: 'POST', headers, body: { with: ids.filter((id) => id !== main) } }));
+      if (went) changed();
+    });
+  }
+  const firstEmpty = () => [...form.current!.querySelectorAll<HTMLInputElement>('.start-facts input')].find((input) => !input.value.trim())?.focus();
 
-  const several = (fact: Sample) => start.facts.filter(({ what }) => what === fact.what).length > 1;
-  /** The server counts the facts that were sent, the form the ones it asks for. */
-  const problemAt = (at: number) => `facts.${typed.findIndex((fact) => fact.at === at)}`;
-  const steps = start.facts.length > 0 || start.filled !== null;
+  const several = (fact: Sample) => all.filter(({ what }) => what === fact.what).length > 1;
+  const steps = all.length > 0 || start.filled !== null;
+  const asks = !chosen.length && missing.length > 0;
   return (
     <section class="start" aria-labelledby="start-title">
       <div>
         <h2 id="start-title">{t('pages.start.title')}</h2>
         {steps && (
-          <form class="start-step" onSubmit={(e) => { e.preventDefault(); if (typed.length) void run(async () => { await fill(); }); }}>
+          <form class="start-step" ref={form} onSubmit={(e) => { e.preventDefault(); all.forEach(save); }}>
             <h3><span aria-hidden="true">1</span> {t('pages.start.facts')}</h3>
-            {start.facts.length > 0 && <>
+            {all.length > 0 && <>
               <p>{t('pages.start.facts_hint')}</p>
               <div class="start-facts">
-                {start.facts.map((fact, at) => (
-                  <label key={fact.what + fact.text}>
-                    {several(fact) ? t('pages.start.instead_of', { name: factName(fact.what), text: fact.text }) : factName(fact.what)}
-                    <Input value={own[at] ?? ''} maxLength={200} disabled={busy} inputMode={fact.what === 'mail' ? 'email' : fact.what === 'phone' ? 'tel' : 'text'}
-                      placeholder={t('pages.start.example', { text: fact.text })}
-                      onInput={(e) => write({ ...own, [at]: e.currentTarget.value })} {...errors.at(problemAt(at))} />
-                    {typed.some((one) => one.at === at) && errors.note(problemAt(at))}
-                  </label>
-                ))}
+                {all.map((fact) => {
+                  const key = keyOf(fact);
+                  const id = `fact-${key.replace(/\W+/g, '-')}`;
+                  const at = refused === key ? 'facts.0' : '';
+                  return (
+                    <div key={key}>
+                      <span class="start-label">
+                        <label for={id}>{several(fact) ? t('pages.start.instead_of', { name: factName(fact.what), text: fact.text }) : factName(fact.what)}</label>
+                        <span role="status">{state[key] === 'saving' ? t('pages.start.saving') : state[key] === 'saved' && typing[key] === undefined ? t('pages.start.saved') : ''}</span>
+                      </span>
+                      <Input id={id} value={valueOf(fact)} maxLength={200} inputMode={fact.what === 'mail' ? 'email' : fact.what === 'phone' ? 'tel' : 'text'}
+                        onInput={(e) => write({ ...typed.current, [key]: e.currentTarget.value })} onBlur={() => save(fact)} {...errors.at(at, `${id}-was`)} />
+                      <small id={`${id}-was`}>{t('pages.start.example', { text: fact.text })}</small>
+                      {errors.note(at)}
+                    </div>
+                  );
+                })}
               </div>
-              <Button type="submit" disabled={busy || !typed.length}>{t('pages.start.fill')}</Button>
+              {start.map && all.some((fact) => fact.what === 'address' && valueOf(fact).trim()) && (
+                <label class="start-map"><input type="checkbox" checked={start.mapOn} disabled={busy} onChange={(e) => showMap(e.currentTarget.checked)} /> {t('pages.start.map')}</label>
+              )}
             </>}
-            {start.filled && (
-              <p class="start-filled" role="status">
-                {t('pages.start.filled', { count: start.filled.places })} <Button variant="ghost" disabled={busy} onClick={() => void undo()}>{t('pages.start.undo')}</Button>
-              </p>
-            )}
+            {/* Its room is there from the start: nothing moves away under somebody who presses the button below. */}
+            <p class="start-filled" role="status">
+              {start.filled && <>{t('pages.start.filled', { count: start.filled.places })} <Button variant="ghost" disabled={busy} onClick={() => void undo()}>{t('pages.start.undo')}</Button></>}
+            </p>
           </form>
         )}
         <div class="start-step">
           <h3>{steps && <span aria-hidden="true">2</span>} {t('pages.start.pages')}</h3>
+          {pages.some((page) => page.left.some(({ holds }) => holds)) && <p>{t('pages.start.pages_hint')}</p>}
           <ul class="start-pages">
-            {start.pages.map((page) => {
-              const rest = left(page.left);
-              const place = placeUrl(rest[0] ?? page.left[0]);
-              return (
-                <li key={page.id}>
-                  <label>
-                    <input type="checkbox" aria-label={page.title || page.slug} aria-describedby={`start-${page.id}`} checked={chosen.includes(page)} disabled={busy}
-                      onChange={(e) => pick({ ...picked, [page.id]: e.currentTarget.checked })} />
-                    <span>
-                      <strong>{page.title || page.slug}</strong>
-                      <small id={`start-${page.id}`}>{rest.length ? t('pages.start.still', { list: stillMadeUp(rest) }) : t('pages.start.ready')}</small>
-                    </span>
-                  </label>
-                  {rest.length > 0 && can('edit') && <a href={place} aria-label={`${t('pages.start.open_place')}: ${page.title}`}>{t('pages.start.open_place')}</a>}
-                </li>
-              );
-            })}
+            {pages.map((page) => (
+              <li key={page.id}>
+                <label>
+                  <input type="checkbox" aria-label={nameOf(page)} aria-describedby={`start-${page.id}`} checked={chosen.includes(page)} disabled={busy}
+                    onChange={(e) => pick({ ...picked, [page.id]: e.currentTarget.checked })} />
+                  <span>
+                    <strong>{nameOf(page)}</strong>{page === front && <span class="start-home">{t('pages.start.is_home')}</span>}
+                    <small id={`start-${page.id}`}>{page.held ? t('pages.start.held') : stateOf(page)}</small>
+                  </span>
+                </label>
+                {can('edit') && <Places page={page} name={nameOf(page)} />}
+              </li>
+            ))}
           </ul>
+          {around.map((one) => <p key={one.text}>{t('pages.start.every_page', { text: one.text })} {can('manageAppearance') && <a href={placeUrl(one)}>{t('pages.start.change')}</a>}</p>)}
           {start.more && <p>{t('pages.start.more')}</p>}
           {start.exampleItems > 0 && <p>{t('pages.start.examples', { count: start.exampleItems })}</p>}
           {blocked && <p role="alert" class="field-error">{blocked.message} <a href={`?page=${encodeURIComponent(blocked.id)}`}>{t('pages.start.open_page')}</a></p>}
           {errors.rest()}
+          {ours.length > 0 && (
+            <p class="start-ours">
+              {ours.some(({ holds }) => holds) ? t('pages.start.look_made_up') : t('pages.start.look')}{' '}
+              <a href={`/api/editor/pages/${encodeURIComponent((chosen.find((page) => page === front) ?? chosen[0]).id)}/preview`} target="_blank" rel="noopener">{t('pages.start.see')}</a>
+            </p>
+          )}
           <div class="start-go">
-            <Button variant="primary" disabled={busy || !chosen.length} onClick={() => void publish()}>
-              {busy ? t('pages.start.busy') : t('pages.start.publish', { count: chosen.length || 1 })}
+            <Button variant="primary" disabled={busy || (!chosen.length && !asks)} onClick={() => (asks ? firstEmpty() : void publish())}>
+              {busy ? t('pages.start.busy') : chosen.length ? goLabel(chosen.map(inText), ours) : asks ? firstPut(missing) : t('pages.start.choose')}
             </Button>
             <p>
-              {!chosen.length ? t('pages.start.choose')
-                : front && missing.includes(front) ? t('pages.start.no_home')
-                : dead.length ? t('pages.start.dead', { list: new Intl.ListFormat('en').format(dead) })
-                : missing.length === 1 ? t('pages.start.later_one', { title: missing[0].title })
-                : missing.length ? t('pages.start.later') : ''}
+              {!chosen.length ? ''
+                : front && !chosen.includes(front) ? t('pages.start.no_home')
+                : dead.length ? t('pages.start.dead', { list: listed(dead) })
+                : others.length === 1 ? t('pages.start.later_one', { title: inText(others[0]) })
+                : others.length ? t('pages.start.later') : ''}
             </p>
           </div>
         </div>
       </div>
-      {front && <a class="start-look" href={`?page=${encodeURIComponent(front.id)}`} aria-label={t('pages.start.open_home')}><Thumbnail key={start.filled?.id ?? ''} page={front} /></a>}
+      {front && <a class="start-look" href={`?page=${encodeURIComponent(front.id)}`} aria-label={t('pages.start.open_home')}><Thumbnail key={JSON.stringify([start.own, start.mapOn])} page={front} /></a>}
     </section>
+  );
+}
+
+/** What on this page is not the owner's, each with the way to its place. */
+function Places({ page, name }: { page: StartPage; name: string }) {
+  const [open, show] = useState(false);
+  const rest = placesOf(page);
+  if (!rest.length) return null;
+  const price = rest.find(({ what }) => what === 'price');
+  return (
+    <>
+      {price && <a class="start-prices" href={placeUrl(price)}>{t('pages.start.own_prices')}</a>}
+      <details onToggle={(e) => show(e.currentTarget.open)}>
+        <summary>{open ? t('pages.start.hide') : t('pages.start.read')}<span class="sr-only">: {name}</span></summary>
+        <ul>{rest.map((one) => <li key={`${one.nodeId} ${one.what} ${one.text}`}><a href={placeUrl(one)}>{leftName(one)}</a></li>)}</ul>
+      </details>
+    </>
   );
 }

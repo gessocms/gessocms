@@ -1,27 +1,43 @@
-.start { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: start; gap: 36px; }
+.start { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: 36px; }
 .start:not(:has(.start-look)) { grid-template-columns: minmax(0, 1fr); }
 .workspace .home .start h2 { font-size: 21px; }
 .start h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--text-lead); font-weight: var(--medium); }
 .start h3 span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-size: var(--text-ui); }
 .start-step { margin-top: 26px; }
+form.start-step + .start-step { margin-top: 12px; }
 .dashboard .start p { margin: 10px 0 0; color: var(--muted); }
-.start-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px 16px; margin: 14px 0; }
-.start-facts label { display: grid; align-content: start; gap: 6px; font-weight: var(--medium); overflow-wrap: anywhere; }
+.start-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px 16px; margin: 14px 0; }
+.start-facts > div { display: grid; align-content: start; gap: 6px; overflow-wrap: anywhere; }
+.start-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.start-label label { font-weight: var(--medium); }
+.start-label [role=status], .start-facts small { color: var(--muted); font-size: var(--text-ui); }
 .start-facts input { width: 100%; min-height: 44px; }
-.dashboard .start .start-filled { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--ink); }
+.dashboard .start .start-filled { display: flex; min-height: 40px; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--ink); }
 .start-pages { margin: 14px 0 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
-.start-pages li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; border-top: 1px solid var(--line); }
-.start-pages label { display: flex; flex: 1; align-items: flex-start; gap: 12px; padding: 12px 0; cursor: pointer; }
+.start-pages > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 64px; border-top: 1px solid var(--line); }
+.start-pages label { display: flex; flex: 1 1 60%; align-items: flex-start; gap: 12px; padding: 12px 0; cursor: pointer; }
 .start-pages input { flex: none; width: 20px; height: 20px; margin: 1px 0; accent-color: var(--ink); }
 .start-pages strong { font-weight: var(--medium); overflow-wrap: anywhere; }
 .start-pages small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--text-ui); }
+.start-pages summary { padding: 10px 0; font-weight: var(--medium); font-size: var(--text-ui); cursor: pointer; }
+.start-pages details[open] { flex: 1 0 100%; padding-left: 32px; }
+.start-pages li ul { margin: 0 0 14px; padding: 0; list-style: none; }
+.start-pages li a { display: block; padding: 7px 0; font-size: var(--text-ui); font-weight: normal; overflow-wrap: anywhere; }
+.start-map { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; cursor: pointer; }
+.start-map input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+.start-pages .start-prices { padding: 10px 0; }
 .start-pages a, .start p a { flex: none; color: inherit; font-weight: var(--medium); text-underline-offset: 3px; }
 .start-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 22px; }
 .studio .start-go .g-button { min-height: 46px; padding-inline: 20px; font-size: 15px; }
 .dashboard .start-go p { flex: 1 1 200px; margin: 0; }
 .start-look { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-panel); }
+/* The opening of the page as a whole, small. */
+.start-look .thumbnail { aspect-ratio: 280 / 380; border: 0; border-radius: 0; }
+.start-look .thumbnail iframe { width: 360%; height: 360%; transform: scale(.277778); }
 .start--done { display: block; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
+@media (max-width: 700px) { .start-pages details { flex: 1 0 100%; padding-left: 32px; } }
 @media (max-width: 1000px) {
   .start { grid-template-columns: minmax(0, 1fr); }
   .start-look { display: none; }
 }
+.start-pages .start-home { margin-left: var(--space-2); color: var(--muted); font-size: var(--text-ui); }

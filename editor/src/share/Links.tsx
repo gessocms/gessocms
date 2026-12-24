@@ -1,4 +1,6 @@
+import { Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
+import { Screen } from '../ui/Screen';
 import { readAllLinks, type PreviewLink } from './api';
 import { Given } from './Given';
 import { WORDS } from './words';
@@ -8,13 +10,11 @@ export function PreviewLinks({ siteId }: { siteId: string }) {
   const all = useLoaded((signal) => readAllLinks(siteId, signal), [siteId]);
   const { value } = all;
   return (
-    <section class="settings-panel share-all" aria-label={WORDS.all}>
-      <p>{WORDS.allIntro}</p>
-      {!value && !all.error && <p role="status">{WORDS.loading}</p>}
-      {all.error && <LoadError retry={all.reload}>{all.error}</LoadError>}
+    <Screen about={WORDS.allIntro}>
+      {all.error ? <LoadError retry={all.reload}>{WORDS.notLoaded}</LoadError> : !value && <Skeleton rows label={WORDS.loading} />}
       {value && <Given links={value.links} name={titled}
         gone={(id) => all.set({ ...value, links: value.links.filter((link) => link.id !== id) })} />}
-    </section>
+    </Screen>
   );
 }
 

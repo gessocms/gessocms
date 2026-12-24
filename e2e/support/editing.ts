@@ -1,7 +1,7 @@
 // Working on pages: what is added, moved to the trash, decided and deleted, and what the editor says about it.
 import type { Browser, Frame, Locator, Page } from 'playwright-core';
 import { call, publishAndVisit, upload, withSite, type Site } from './parity.ts';
-import { button, focused, join, questions, refusal, type Editor } from './screens.ts';
+import { addHere, button, focused, join, questions, refusal, type Editor } from './screens.ts';
 
 type Saved = { id: string; root: { id: string; children: { id: string }[] } };
 
@@ -27,9 +27,7 @@ const inView = (element: Locator) =>
   });
 
 const addBlock = async (editor: Page, kind: string) => {
-  await button(editor, '+ Add').click();
-  const row = editor.locator('.insert-sheet .quick-row');
-  await row.filter({ has: editor.getByText(kind, { exact: true }) }).click();
+  await (await addHere(editor)).locator('.quick-row').filter({ has: editor.getByText(kind, { exact: true }) }).click();
 };
 
 /** Add blocks to a long page in Edit mode, and a list with something after it. */
@@ -40,7 +38,7 @@ export function addInEditMode(browser: Browser, bin: string): Promise<Record<str
     for (const width of [1440, 390]) {
       await editor.setViewportSize({ width, height: 844 });
       await openPage(editor, base, home.id);
-      if (width < 900) await button(editor, 'Page content').click();
+      if (width < 900) await button(editor, 'List').click();
       await addBlock(editor, 'Heading');
       // The cursor is in the new heading.
       const field = editor.frameLocator('iframe[title="Page canvas"]').locator('#page [contenteditable]');
@@ -127,7 +125,7 @@ export function trashPages(browser: Browser, bin: string): Promise<Record<string
     await button(row('Studio'), 'Delete forever').click();
     await button(dialog, 'Delete forever').click();
     await editor.getByText('The trash is empty.').waitFor();
-    await editor.getByRole('button', { name: 'All pages' }).click();
+    await editor.locator('main').getByRole('button', { name: 'Pages', exact: true }).click();
     await editor.getByLabel('More actions for Work').waitFor();
     steps.left = await editor.getByLabel('More actions for Studio').count();
     return steps;
@@ -182,6 +180,7 @@ export function answerRefusals(browser: Browser, bin: string): Promise<Record<st
     await other.goto(`${base}/healthz`);
     const signIn = (email: string, password: string) => call(other, 'POST', '/api/auth/password/login', { email, password });
     const { token } = await call<{ token: string }>(editor, 'POST', '/api/auth/invites', { role: 'editor' });
+    await button(editor, 'Menu').click();
     await button(editor, 'Google and sharing').click();
     const seo = editor.getByRole('dialog');
     const description = seo.locator('textarea').first();
@@ -237,11 +236,11 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     await editor.keyboard.press('ArrowDown');
     await editor.keyboard.press('Enter');
     await picker.waitFor({ state: 'detached' });
-    const row = editor.locator('.ap-row').filter({ has: editor.getByLabel('Link label') }).last();
+    const row = editor.locator('.menu-links > li').last();
     steps.chosen = await row.getByRole('textbox').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
     await button(editor, 'Add an entry').click();
     await button(editor, 'Type an address').click();
-    const link = editor.locator('.ap-row').filter({ has: editor.getByLabel('Link label') }).last();
+    const link = editor.locator('.menu-links > li').last();
     const [label, address] = [link.getByRole('textbox').first(), link.getByRole('textbox').last()];
     await label.fill('Nowhere');
     await address.fill('/nope');
@@ -250,7 +249,7 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     steps.nowhere = await link.getByText('No page has the address').innerText();
     await address.fill('/#contact');
     await label.focus();
-    steps.home = await link.getByText('No page has the address').count();
+    steps.home = await link.getByText('No page has the address').waitFor({ state: 'detached', timeout: 5000 }).then(() => 0, () => 1);
 
     answers.push(true);
     await editor.goto(`${base}/editor/?tab=Components`);

@@ -35,7 +35,7 @@ pub use page::{
     is_address, is_part_slug, is_template_slug, part_slug, template_slug, Node, Page, PageSummary,
     MAX_PAGE_BYTES, MAX_TREE_DEPTH, MAX_TREE_NODES,
 };
-pub use site::{Site, ZONE_KEY};
+pub use site::{Site, STARTER_KEY, ZONE_KEY};
 pub use value::Problem;
 pub use version::{
     Change, ChangeSource, ChangeStatus, Target, TargetKind, Version, VersionKind, VersionSummary,

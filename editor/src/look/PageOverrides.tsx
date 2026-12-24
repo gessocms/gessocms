@@ -4,6 +4,7 @@ import { request } from '../api/request';
 import { Button } from '../ui/controls';
 import type { Node } from '../state/types';
 import type { Theme } from '../pages/Appearance';
+import { Problem } from '../ui/loaded';
 import { t } from '../words';
 
 /** What a site without a theme starts from. */
@@ -84,7 +85,7 @@ export function PageOverrides({ siteId, theme, saved, onUse }: {
   const what = all ? t('pages.ThemeLook.font_and_colors') : pages.some((page) => page.colors) ? t('pages.ThemeLook.font_or_colors') : 'font';
   return (
     <div aria-live="polite">
-      {error && <p role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       {done > 0 && (
         <p class="ap-note">
           {t('pages.ThemeLook.now_the_theme_publish_to_2', { done: count(done), value: done === 1 ? t('pages.ThemeLook.follows') : t('pages.ThemeLook.follow'), value2: done === 1 ? t('pages.ThemeLook.it') : t('pages.ThemeLook.them') })}

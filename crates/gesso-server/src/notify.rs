@@ -335,6 +335,40 @@ pub(crate) fn wanting(topic: Topic) -> String {
     )
 }
 
+/// Whether this person hears by mail that somebody has sent a form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum FormMail {
+    On,
+    /// The site sends mail, and this person has not asked for these.
+    Off,
+    /// The site sends no mail at all.
+    None,
+}
+
+pub(crate) async fn form_mail(
+    conn: &mut SqliteConnection,
+    site: &str,
+    person: &str,
+) -> Result<FormMail, DbError> {
+    let sends: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM site_mail WHERE site_id = ? AND enabled = 1)",
+    )
+    .bind(site)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !sends {
+        return Ok(FormMail::None);
+    }
+    let me = json!([person]).to_string();
+    let wanted = wanting_mail(conn, site, Topic::Forms, &me).await?;
+    Ok(if wanted.is_empty() {
+        FormMail::Off
+    } else {
+        FormMail::On
+    })
+}
+
 /// Where mail goes that waited for this member, or `None` when none should. It
 /// is about a topic that they can switch off and may need a permission for, or
 /// about their account.

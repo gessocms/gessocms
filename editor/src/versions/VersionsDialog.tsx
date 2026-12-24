@@ -5,10 +5,12 @@ import type { GessoHost } from '../state';
 import { placeParts } from '../parts/parts';
 import { can } from '../state/role';
 import type { Node, Page } from '../state/types';
-import { useLoaded } from '../ui/loaded';
+import { Problem, useLoaded } from '../ui/loaded';
 import { deleteVersion, restoreVersion, saveVersion, versionsUrl } from './api';
+import { gistOf } from './describe';
 import { dyeTree } from './dye';
 import { History, type VersionRow } from './History';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 declare global {
@@ -21,14 +23,16 @@ function host(): GessoHost {
   return h;
 }
 
-/** After every waiting edit, and only if one of those did not fail. */
-export async function restoreInto(h: GessoHost, siteId: string, pageId: string, versionId: string): Promise<void> {
+/** After every waiting edit, and only if one of those did not fail. Answers whether Undo takes it back. */
+export async function restoreInto(h: GessoHost, siteId: string, pageId: string, versionId: string): Promise<boolean> {
+  let undoable = false;
   await h.enqueuePersist(async (seen) => {
-    const { root, ...page } = await restoreVersion(siteId, pageId, versionId, seen);
+    const { root, changeId, ...page } = await restoreVersion(siteId, pageId, versionId, seen);
     if (!h.isNode(root)) throw new Error(t('versions.VersionsDialog.unexpected_response_from_the_server'));
-    h.store.load({ ...page, root });
+    undoable = h.store.replace({ ...page, root }, changeId ?? undefined);
     return page;
   });
+  return undoable;
 }
 
 /** The page as it was, with what became of its words. */
@@ -36,8 +40,8 @@ function Shown({ siteId, pageId, before, after }: { siteId: string; pageId: stri
   // The words that a page says itself in a shared part stand in the blocks of the part.
   const { value: placed, error } = useLoaded((signal) => placeParts(siteId, before ? [after, before] : [after], signal), [before, after]);
   const dyed = useMemo(() => placed?.[1] && dyeTree(placed[1], placed[0]!), [placed]);
-  if (error) return <p role="alert">{t('versions.history.versionFailed')}</p>;
-  if (!placed) return <p role="status">{t('versions.history.loading')}</p>;
+  if (error) return <Problem>{t('versions.history.versionFailed')}</Problem>;
+  if (!placed) return <Skeleton label={t('versions.history.loading')} />;
   return (
     <>
       {dyed && !dyed.changed && <p class="muted">{t('versions.history.nothing')}</p>}
@@ -47,7 +51,13 @@ function Shown({ siteId, pageId, before, after }: { siteId: string; pageId: stri
   );
 }
 
-export function VersionsDialog({ onClose }: { onClose: () => void }) {
+export interface VersionsProps {
+  onClose: () => void;
+  /** An older version is the draft now, and whether Undo takes that back. */
+  onRestored: (undoable: boolean) => void;
+}
+
+export function VersionsDialog({ onClose, onRestored }: VersionsProps) {
   const h = host();
   const page = h.useDoc((state) => state.page);
   const siteId = page?.siteId;
@@ -63,19 +73,22 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
         return root;
       })}
       view={(before, after) => <Shown siteId={siteId} pageId={page.id} before={before} after={after} />}
+      gist={gistOf}
       now={page.root}
       live={page.standing?.public}
       hint={t('versions.history.restoreDraft')}
       restore={writer ? {
         label: t('versions.history.restore'),
         async run(row) {
+          let undoable: boolean;
           try {
-            await restoreInto(h, siteId, page.id, row.id);
+            undoable = await restoreInto(h, siteId, page.id, row.id);
           } catch (cause) {
             void h.pullPage?.().catch(() => {});
             throw cause;
           }
           onClose();
+          onRestored(undoable);
         },
       } : undefined}
       keep={writer ? async (name) => {

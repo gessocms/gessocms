@@ -4,10 +4,11 @@ import { Icon } from '../collections/Icon';
 import { sinceText } from '../collections/model';
 import { Button } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
 import { headers } from '../api/csrf';
 import { isTask, nextStep, placeOf, whatHappened, type Desk, type Seen } from './desk';
+import { tabUrl } from './settingsTabs';
 import { t } from '../words';
 
 const SPARK = 'M12 3q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9z';
@@ -32,7 +33,7 @@ export function Happened(event: Parameters<typeof whatHappened>[0]) {
 const Mark = ({ name }: { name: string | null }) => <span class="row-mark" aria-hidden="true">{Array.from(name || 'g')[0].toUpperCase()}</span>;
 
 /** What waits for this person. Home and the bell show the same rows. */
-export function WaitingList({ desk: { waiting, more, seen }, changed }: { desk: Desk; changed: () => void }) {
+export function WaitingList({ desk: { waiting, more, seen, messages: { unread } }, changed }: { desk: Desk; changed: () => void }) {
   const [failed, fail] = useState(false);
   const read = (id?: string) => {
     fail(false);
@@ -40,7 +41,17 @@ export function WaitingList({ desk: { waiting, more, seen }, changed }: { desk: 
   };
   return (
     <>
-      <ul class="rows">
+      <ul class="rows rows--waiting">
+        {unread > 0 && (
+          <li key="messages">
+            <span class="row-mark" aria-hidden="true"><Icon path="M4 4h16v12h-9l-5 4v-4H4z" /></span>
+            <div>
+              <a href={tabUrl('Forms')} onClick={follow}>{t('pages.waiting.messages', { count: unread, number: unread > 99 ? '99+' : unread })}</a>
+              <p>{t('pages.waiting.messages_hint')}</p>
+            </div>
+            <a class="g-button g-button--secondary" href={tabUrl('Forms')} onClick={follow}>{t('pages.waiting.read_them', { count: unread })}</a>
+          </li>
+        )}
         {waiting.map((row) => {
           const task = isTask(row.kind);
           const open = (event: MouseEvent) => {
@@ -64,7 +75,7 @@ export function WaitingList({ desk: { waiting, more, seen }, changed }: { desk: 
           );
         })}
       </ul>
-      {failed && <p role="alert">{t('pages.waiting.not_read')}</p>}
+      {failed && <Problem>{t('pages.waiting.not_read')}</Problem>}
       {waiting.some((row) => !isTask(row.kind)) && (
         <div class="rows-foot">
           {more > 0 && <p>{t('pages.waiting.more', { count: more })}</p>}

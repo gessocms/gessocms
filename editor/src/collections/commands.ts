@@ -2,7 +2,7 @@
 import { SETTINGS_TABS, SITE_TABS, tabLabel, tabUrl } from '../pages/settingsTabs';
 import type { Permission } from '../state/role';
 import { newItemId } from './ids';
-import { collectionUrl, lower, singular, type Collection } from './model';
+import { collectionUrl, lacksPosts, lower, singular, type Collection } from './model';
 import { t } from '../words';
 
 export interface Command {
@@ -17,6 +17,8 @@ export interface Command {
   /** Where it leads. `page` leaves the dashboard. */
   url?: string;
   page?: string;
+  /** Makes a place for posts, and opens an empty one. */
+  posts?: boolean;
   /** Opens the dialog for a new page. */
   newPage?: boolean;
   /** Of an item: the collection it is in. */
@@ -35,6 +37,7 @@ const NEEDS: Record<string, Permission> = {
 
 /** Other words for a screen, from what people come to do there. */
 const WORDS: Record<string, string> = {
+  Account: t('collections.commands.password_sign_in'),
   'AI apps': t('collections.commands.chatgpt_claude_keys'),
   Activity: t('collections.commands.undo_history'),
   Analytics: t('collections.commands.visitors_views'),
@@ -45,8 +48,11 @@ const WORDS: Record<string, string> = {
   Import: t('collections.commands.settings_import'),
   Navigation: t('collections.commands.menu_header_footer'),
   Overview: t('collections.commands.comments_reviews'),
+  Mail: t('collections.commands.mail_server'),
+  Backups: t('collections.commands.backup_copy'),
   'Preview links': t('collections.commands.share_guests'),
   Pages: t('collections.commands.trash_deleted_restore'),
+  'Site settings': t('collections.commands.domain_language'),
   Team: t('collections.commands.people_users_roles'),
   Templates: t('collections.commands.design_layouts'),
   Themes: t('collections.commands.design_fonts'),
@@ -59,6 +65,7 @@ export function commands(collections: Collection[], may: (permission: Permission
       const one = lower(singular(c));
       out.push({ id: 'new:' + c.id, kind: 'do', name: t('collections.commands.new', { one }), note: c.name, words: t('collections.commands.create_add_write', { name: c.name }), url: `${collectionUrl(c.id)}&new=${newItemId()}` });
     }
+    if (lacksPosts(collections) && may('manageSchema')) out.push({ id: 'new-posts', kind: 'do', name: t('collections.posts.start'), words: t('collections.posts.words'), posts: true });
     out.push({ id: 'new-page', kind: 'do', name: t('collections.commands.new_page'), words: t('collections.commands.create_add'), newPage: true });
   }
   for (const c of collections) {
@@ -75,7 +82,7 @@ export function commands(collections: Collection[], may: (permission: Permission
   }
   if (may('manageSettings')) {
     for (const [tab, name] of Object.entries(SETTINGS_TABS)) out.push({ id: tab, kind: 'screens', name, words: `${t('collections.commands.settings', { name })} ${WORDS[tab] ?? ''}`, url: tabUrl(tab) });
-  } else out.push({ id: 'Site settings', kind: 'screens', name: tabLabel('Site settings'), url: tabUrl('Site settings') });
+  } else out.push({ id: 'Site settings', kind: 'screens', name: tabLabel('Site settings'), words: WORDS['Site settings'], url: tabUrl('Site settings') });
   return out;
 }
 

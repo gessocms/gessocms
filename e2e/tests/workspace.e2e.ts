@@ -6,8 +6,7 @@ import { createPage, ensureWorkspace, openScreen, uniqueSlug } from '../support/
 test('open Home, the editor, and every part of the workspace', async ({ app, screen, browser }) => {
   await ensureWorkspace(app, screen, 'Workspace Tester');
 
-  // A page can have the same name in the lists of Home.
-  await browser.locator('.site-nav a:has-text("Home")').click();
+  await browser.locator('.site-nav').getByRole('link', { name: 'Home', exact: true }).click();
   await expect(browser.locator('.home h1')).toBeVisible();
 
   await createPage(screen, 'Studio note', uniqueSlug('studio-note'));
@@ -15,6 +14,7 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await expect(screen.getByRole('button', 'Edit')).toBeVisible();
   await screen.getByRole('button', 'Build').tap();
   await expect(screen.getByRole('treeitem', 'heading · Studio note')).toBeVisible();
+  await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Comments').tap();
   await expect(screen.getByRole('heading', 'Comments')).toBeVisible();
   await screen.getByRole('button', 'Close comments').tap();
@@ -39,7 +39,7 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await browser.locator('.parts a:text-is("Connections")').click();
   await expect(screen.getByRole('button', 'New webhook')).toBeVisible();
   await browser.locator('.parts a:text-is("Backups")').click();
-  await expect(screen.getByRole('button', 'Create & Download Backup')).toBeVisible();
+  await expect(screen.getByRole('button', 'Create and download')).toBeVisible();
 
   await openScreen('Forms');
   await expect(browser.locator('h1:text-is("Messages")')).toBeVisible();
@@ -47,15 +47,15 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await expect(browser.locator('h1:text-is("Calendar")')).toBeVisible();
 
   await openScreen('Analytics');
-  await expect(browser.locator('h1:text-is("Publishing analytics")')).toBeVisible();
-  await screen.getByRole('button', 'SEO').tap();
-  await expect(browser.locator('h1:text-is("SEO")')).toBeVisible();
-  await screen.getByRole('button', 'Services').tap();
-  await expect(browser.locator('h1:text-is("Analytics services")')).toBeVisible();
-  await screen.getByRole('button', 'Traffic & vitals').tap();
-  await expect(browser.locator(':text("Page views"), :text("Collection is off")').first()).toBeVisible();
+  await expect(browser.locator('h1:text-is("Statistics")')).toBeVisible();
+  for (const tab of ['Your work', 'Google', 'Speed', 'Visitors']) {
+    await screen.getByRole('tab', tab).tap();
+    await browser.locator(`[role=tab][aria-selected=true]:text-is("${tab}")`).waitFor();
+    await expect(browser.locator('h1:text-is("Statistics")')).toBeVisible();
+  }
+  await expect(browser.locator('main button:text-is("Count visits"), main .view-count').first()).toBeVisible();
 
-  await browser.locator('.site-nav a:has-text("Home")').click();
+  await browser.locator('.site-nav').getByRole('link', { name: 'Home', exact: true }).click();
   await createPage(screen, 'Review page', uniqueSlug('review-nav'));
   await screen.getByRole('button', 'Publish').tap();
   await expect(screen.getByRole('dialog', 'Put this page online')).toBeVisible();

@@ -1,7 +1,7 @@
 /** Collections, their fields and their items, as the server describes them. */
 import type { Standing } from '../state/types';
 import type { MediaItem } from '../media/api';
-import { shortDay } from '../ui/time';
+import { readable, shortDay } from '../ui/time';
 import { t } from '../words';
 
 export type FieldType =
@@ -246,7 +246,6 @@ export function wordsOf(html: string): string {
 }
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** `2026-12-22` as people write it here. A day has no time zone. */
 export function dayText(day: string): string {
@@ -255,7 +254,7 @@ export function dayText(day: string): string {
 }
 export const momentText = (at: string | number) => {
   const time = typeof at === 'number' ? at : Date.parse(at);
-  return Number.isNaN(time) ? String(at) : timeFormat.format(time);
+  return Number.isNaN(time) ? String(at) : readable(time);
 };
 
 /** Short enough for a column: minutes and hours today, then the date. */
@@ -349,3 +348,6 @@ export const itemUrl = (id: string) => '?item=' + encodeURIComponent(id);
 export const designUrl = (page: string) => '?page=' + encodeURIComponent(page) + '#design';
 export const collectionUrl = (id: string, show?: 'fields' | 'settings') =>
   '?collection=' + encodeURIComponent(id) + (show ? '&show=' + show : '');
+
+/** Whether nothing on the site can be written and gets a page of its own, as news and posts do. */
+export const lacksPosts = (collections: Collection[]): boolean => !collections.some((c) => c.route);

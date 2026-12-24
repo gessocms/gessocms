@@ -158,6 +158,8 @@ struct VersionOut {
     /// Absent when nobody is known. The account may be gone since.
     author: Option<String>,
     created_at: i64,
+    /// It was online before, and somebody put it back.
+    put_back: bool,
 }
 
 #[derive(Serialize)]
@@ -190,6 +192,7 @@ fn version_out(v: Version, target: &Target, author: Option<String>) -> VersionOu
         created_by: v.author_id,
         author,
         created_at: v.created_at,
+        put_back: false,
     }
 }
 
@@ -481,6 +484,7 @@ async fn list_versions(
                 created_by: v.author_id,
                 author: v.author_name,
                 created_at: v.created_at,
+                put_back: v.put_back,
             })
             .collect(),
     }))
@@ -532,6 +536,8 @@ async fn preview_version(
     )
 }
 
+/// The draft with `changeId`, the change to undo to have the edits again. It is
+/// null when the draft said the same already.
 async fn restore_version(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
@@ -558,10 +564,12 @@ async fn restore_version(
         Some(&ip),
     )
     .await;
-    if let Err(err) = restored {
-        return Err(save_fail(&state.pool, &target, &user.user_id, err).await);
-    }
-    let body = draft_body(&state.pool, &target).await?;
+    let saved = match restored {
+        Ok(saved) => saved,
+        Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
+    };
+    let mut body = draft_body(&state.pool, &target).await?;
+    body["changeId"] = json!(saved.change.map(|change| change.id));
     tell(&state, &before, &target).await?;
     Ok(Json(body))
 }

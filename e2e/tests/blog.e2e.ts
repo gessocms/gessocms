@@ -15,7 +15,7 @@ test('a blog goes from its starter to readers', { timeout: 120_000 }, async ({ a
   if (!browser) throw new Error('no live browser');
   const blog = await readBlog(browser, BIN);
   expect(blog.before).toBe(404);
-  expect(blog.samples).toBe(3);
+  expect(blog.samples).toEqual(Array(8).fill(false));
   expect(blog.previewed.slice(0, 3)).toEqual([
     'How to stop a chair from wobbling',
     'The list on the fridge',
@@ -25,6 +25,7 @@ test('a blog goes from its starter to readers', { timeout: 120_000 }, async ({ a
   expect(blog.author).toEqual({ path: '/authors/tomas-reyes/', posts: ['The list on the fridge'] });
   expect(blog.item).toEqual({
     live: null,
+    // The line of the example below every page is asked about once, with the first page that goes online.
     codes: ['link_missing', 'description', 'social_image'],
     shown: 'Mending a cup',
     public: 404,

@@ -14,6 +14,8 @@ import {
   type PageSettings,
 } from '../versions/describe';
 import './changes.css';
+import { LoadError } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 type Side = PageSettings & { root: Node };
@@ -95,12 +97,10 @@ export function Changes({ id, revision, children }: {
 
   if (error) {
     return (
-      <p role="alert">
-        {error} <Button onClick={() => retry(attempt + 1)}>{t('versions.history.again')}</Button>
-      </p>
+      <LoadError retry={() => retry(attempt + 1)}>{t('versions.history.versionFailed')}</LoadError>
     );
   }
-  if (!both) return <p role="status">{t('versions.history.loading')}</p>;
+  if (!both) return <Skeleton label={t('versions.history.loading')} />;
   const { live, draft } = both;
   if (!live) return <p>{t('versions.history.notLive')}</p>;
   const settings = describeSettings(live, draft);

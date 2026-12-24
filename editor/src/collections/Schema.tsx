@@ -3,12 +3,15 @@ import { messageOf } from '../api/message';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
+import { Parts } from '../pages/Parts';
+import { Skeleton } from '../ui/kit';
 import { follow, go } from '../ui/route';
+import { Screen } from '../ui/Screen';
 import { moved, useSortable } from '../ui/sortable';
 import { collectionsChanged, deleteField, getCollection, listRows, orderFields } from './api';
 import { FieldForm } from './FieldForm';
-import { GRIP, Icon, LEFT, PLUS } from './Icon';
+import { GRIP, Icon, PLUS } from './Icon';
 import { collectionUrl, lower, typeOf, TYPES, type Collection, type Field, type FieldType } from './model';
 import { announce } from '../ui/notice';
 import { CollectionSettings } from './Settings';
@@ -21,24 +24,19 @@ export function Schema({ siteId, id, show }: { siteId: string; id: string; show:
   useEffect(() => {
     if (collection) document.title = `${collection.name} ${show} · gesso.`;
   }, [collection, show]);
-  if (error) return <LoadError retry={reload}>{t('collections.Schema.couldnt_open_this_collection')}</LoadError>;
-  if (!collection) return <p role="status">{t('collections.Schema.opening')}</p>;
+  if (error) return <Screen><LoadError retry={reload}>{t('collections.Schema.couldnt_open_this_collection')}</LoadError></Screen>;
+  if (!collection) return <Screen form><Skeleton rows label={t('collections.Schema.opening')} /></Screen>;
   const changed = (next: Collection) => {
     set(next);
     collectionsChanged();
   };
   return (
-    <section class="schema">
-      <header class="collection-head">
-        <div>
-          <a class="item-back" href={collectionUrl(id)} onClick={follow}><Icon path={LEFT} /> {collection.name}</a>
-          <h1>{show === 'settings' ? t('collections.Schema.settings') : t('collections.Schema.fields')}</h1>
-        </div>
-      </header>
-      <nav class="view-tabs" aria-label={t('collections.Schema.setup_of', { name: collection.name })}>
-        <a href={collectionUrl(id, 'fields')} aria-current={show === 'fields' ? 'page' : undefined} onClick={follow}>{t('collections.Schema.fields')}</a>
-        <a href={collectionUrl(id, 'settings')} aria-current={show === 'settings' ? 'page' : undefined} onClick={follow}>{t('collections.Schema.settings')}</a>
-      </nav>
+    <Screen form class="schema" title={show === 'settings' ? t('collections.Schema.settings') : t('collections.Schema.fields')}
+      back={{ label: collection.name, href: collectionUrl(id), onClick: follow }}>
+      <Parts small label={t('collections.Schema.setup_of', { name: collection.name })} open={show} tabs={[
+        { id: 'fields', label: t('collections.Schema.fields'), url: collectionUrl(id, 'fields') },
+        { id: 'settings', label: t('collections.Schema.settings'), url: collectionUrl(id, 'settings') },
+      ]} />
       {!can('manageSchema') && <p class="item-note">{t('collections.Schema.only_editors_and_owners_can')}</p>}
       {show === 'settings'
         ? <CollectionSettings key={id} collection={collection} saved={changed} deleted={() => go('?tab=Collections')} />
@@ -46,7 +44,7 @@ export function Schema({ siteId, id, show }: { siteId: string; id: string; show:
             reload();
             collectionsChanged();
           }} />}
-    </section>
+    </Screen>
   );
 }
 
@@ -194,7 +192,7 @@ function DeleteField({ collection, field, close, done }: { collection: Collectio
       {used === undefined && !unknown ? <p role="status">{t('collections.Schema.checking_what_it_holds')}</p>
         : used === 0 ? <p>{t('collections.Schema.no_item_has_a_value')}</p>
         : <p>{unknown ? t('collections.Schema.all_its_values_are') : t('collections.Schema.what_hold_here_is', { items, value: used === 1 ? 's' : '' })} {t('collections.Schema.deleted_for_good_in_drafts')}</p>}
-      {error && <p class="field-error" role="alert">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       <div class="confirm-actions">
         <Button disabled={busy} onClick={close}>{t('collections.Schema.keep_it')}</Button>
         <Button variant="danger" disabled={busy || (used === undefined && !unknown)} onClick={() => void run()}>

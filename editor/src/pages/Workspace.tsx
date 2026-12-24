@@ -11,6 +11,8 @@ import { follow } from '../ui/route';
 import type { Collection } from '../collections/model';
 import { loadMediaPicker } from '../media/load';
 import { Skeleton } from '../ui/kit';
+import { LoadError, startAgain } from '../ui/loaded';
+import { Screen } from '../ui/Screen';
 import { askedTab, SETTINGS_TABS, tabLabel } from './settingsTabs';
 import { signOut } from './signOut';
 import { t } from '../words';
@@ -64,24 +66,24 @@ function KitForm({ site, kit }: Props & { kit: Product }) {
   </form>;
 }
 
-const KINDS = { '': t('pages.Workspace.all'), layouts: t('pages.Workspace.page_layouts'), kits: t('pages.Workspace.collection_kits'), plugins: t('pages.Workspace.plugins') };
+const KINDS = { '': t('pages.Workspace.all'), layouts: t('pages.Workspace.page_layouts'), kits: t('pages.settingsTabs.collections'), plugins: t('pages.Workspace.plugins') };
 
 function Marketplace(props: Props) {
   const [filter, choose] = useState(askedTab(location.search) === 'Plugins' ? 'plugins' : '');
   const [active, open] = useState('');
   const [kits, setKits] = useState<Product[]>([]);
   const [failed, fail] = useState(false);
-  useEffect(() => {
+  const read = () => {
+    fail(false);
     void request<{ kits: (Product & { description: string })[] }>('/kits').then(
       found => setKits(found.kits.map(({ id, name, description }) => ({ id, name, detail: description }))), () => fail(true));
-  }, []);
+  };
+  useEffect(read, []);
   const catalog = [...layouts, ...kits];
-  return <>
-    <h1>{tabLabel('Marketplace')}</h1>
-    <p>{t('pages.Workspace.bundled_by_gesso_start_a')}</p>
-    <div class="catalog-filter">
+  return <Screen about={t('pages.Workspace.bundled_by_gesso_start_a')}>
+    <div class="view-toggle catalog-filter" role="group" aria-label={t('pages.settingsTabs.marketplace')}>
       {Object.entries(KINDS).map(([kind, label]) =>
-        <button key={kind} aria-pressed={filter === kind} onClick={() => choose(kind)}>{label}</button>)}
+        <button type="button" key={kind} aria-pressed={filter === kind} onClick={() => choose(kind)}>{label}</button>)}
     </div>
     {filter === 'plugins' ? <Workspace {...props} tab="Plugins" inside /> : <div class="catalog">
       {catalog.filter(item => !filter || Boolean(item.layout) === (filter === 'layouts')).map(item =>
@@ -90,15 +92,15 @@ function Marketplace(props: Props) {
           <small>{item.layout ? t('pages.Workspace.page_layout') : t('pages.Workspace.collection_kit')}</small>
           <h2>{item.name}</h2><p>{item.detail}</p>
           {props.writer && (item.layout ?
-            <Button variant="primary" onClick={() => props.useLayout(item.id)}>{t('pages.Workspace.use_layout')}</Button> :
-            can('manageSchema') && <Button variant="primary" aria-expanded={active === item.id} onClick={() => open(active === item.id ? '' : item.id)}>
+            <Button onClick={() => props.useLayout(item.id)}>{t('pages.Workspace.use_layout')}</Button> :
+            can('manageSchema') && <Button aria-expanded={active === item.id} onClick={() => open(active === item.id ? '' : item.id)}>
               {active === item.id ? t('pages.Workspace.close') : t('pages.Workspace.set_up_kit')}
             </Button>)}
           {active === item.id && <KitForm {...props} kit={item} />}
         </article>)}
-      {failed && filter !== 'layouts' && <p role="alert">{t('pages.Workspace.couldnt_load_the_collection_kits')} <a href="">{t('pages.Workspace.reload')}</a></p>}
+      {failed && filter !== 'layouts' && <LoadError retry={read}>{t('pages.Workspace.couldnt_load_the_collection_kits')}</LoadError>}
     </div>}
-  </>;
+  </Screen>;
 }
 
 async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
@@ -112,7 +114,7 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   if (['Plugins','Integrations'].includes(tab)) {
     const url = './extensions.js';
     const { Extensions } = import.meta.env.DEV ? await import('./Extensions') : await import(/* @vite-ignore */ url);
-    return () => <Extensions tab={tab} siteId={siteId} writer={writer} titled={!props.inside} />;
+    return () => <Extensions tab={tab} siteId={siteId} writer={writer} />;
   }
   if (['Themes', 'Components', 'Navigation'].includes(tab)) {
     const url = './appearance.js';
@@ -131,7 +133,7 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   }
   if (tab === 'Media') {
     const { MediaPicker } = await loadMediaPicker();
-    return () => <MediaPicker inline onClose={() => select('Overview')} />;
+    return () => <Screen><MediaPicker inline onClose={() => select('Overview')} /></Screen>;
   }
   if (tab === 'More') {
     const url = './collections.js';
@@ -189,8 +191,10 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
 }
 
 
-/** Screens whose panel has no title of its own. */
-const UNTITLED = ['AI settings', 'Site settings', 'Mail', 'Webhooks', 'Preview links', 'Audit log', 'Backups'];
+/** Panels that stand on a screen as they are. The others bring theirs, with buttons beside the title. */
+const PLAIN = ['AI settings', 'Site settings', 'Mail'];
+/** Where people fill in fields, one under the other. */
+const FORMS = ['AI settings', 'Site settings', 'Mail', 'Integrations', 'Import', 'Navigation', 'Account'];
 
 export function Workspace(props: Props) {
   const { tab, select, more } = props;
@@ -203,10 +207,10 @@ export function Workspace(props: Props) {
     void loadPanel(tab, props).then(panel => setPanel(() => panel), () => fail(true));
   }, [tab, select, tab === 'More' && more]);
   if (tab === 'Marketplace') return <Marketplace {...props} />;
-  const inner = refused ? <p>{t('pages.Workspace.only_owners_can_manage', { tab: tabLabel(tab).toLowerCase() })}</p>
-    : Panel ? <Panel />
-    : failed ? <p role="alert">{t('pages.Workspace.couldnt_load_settings_reload_to')} <a href="">{t('pages.home.reload')}</a></p>
-    : <Skeleton label={t('pages.Workspace.loading')} />;
-  const title = UNTITLED.includes(tab) && <h1 class="screen-title">{tabLabel(tab)}</h1>;
-  return mine ? <section class="site-settings">{title}{inner}</section> : <>{title}{inner}</>;
+  const form = FORMS.includes(tab);
+  if (refused) return <Screen about={t('pages.Workspace.only_owners_can_manage', { tab: tabLabel(tab).toLowerCase() })} />;
+  if (Panel) return props.inside || !PLAIN.includes(tab) ? <Panel /> : <Screen form={form}><Panel /></Screen>;
+  const wait = failed ? <LoadError retry={startAgain}>{t('pages.Workspace.couldnt_load_settings_reload_to')}</LoadError>
+    : <Skeleton rows={!form} label={t('pages.Workspace.loading')} />;
+  return props.inside ? wait : <Screen form={form}>{wait}</Screen>;
 }

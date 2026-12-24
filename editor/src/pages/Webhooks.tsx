@@ -23,9 +23,14 @@ import {
   type Format,
   type Webhook,
 } from './webhooksApi';
+import { readable } from '../ui/time';
+import { Icon, MORE } from '../collections/Icon';
+import { Menu } from '../ui/Menu';
+import { LoadError, Problem } from '../ui/loaded';
+import { Empty, Skeleton } from '../ui/kit';
+import { Screen } from '../ui/Screen';
 import { t } from '../words';
 
-const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 async function copyText(value: string): Promise<boolean> {
   try {
@@ -190,7 +195,8 @@ export function Webhooks() {
     setLogs(await listDeliveries(id));
   }
 
-  return <section class="settings-panel settings-wide">
+  const add = (variant: 'primary' | 'secondary') => <Button variant={variant} disabled={busy || !hooks} onClick={() => startEdit(blank)}>{t('pages.Webhooks.new_webhook')}</Button>;
+  return <Screen class="settings-screen" about={t('pages.Webhooks.send_a_signed_https_request_2')} actions={!edited && !!hooks?.length && add('primary')}>
     {pending && <Dialog title={pending.title} onDismiss={() => setPending(undefined)}>
       <p>{pending.message}</p>
       <div class="confirm-actions">
@@ -204,11 +210,7 @@ export function Webhooks() {
       {detail.payload === null ? <p>{t('pages.Webhooks.the_body_of_this_delivery')}</p>
         : <pre class="settings-payload" tabIndex={0}>{JSON.stringify(detail.payload, null, 2)}</pre>}
     </Dialog>}
-    <header class="settings-toolbar">
-      <p>{t('pages.Webhooks.send_a_signed_https_request_2')}</p>
-      {!edited && <Button variant="primary" disabled={busy || !hooks} onClick={() => startEdit(blank)}>{t('pages.Webhooks.new_webhook')}</Button>}
-    </header>
-    {error && <p role="alert">{error} {!hooks && <Button onClick={() => void run(refresh)}>{t('pages.Webhooks.retry')}</Button>}</p>}
+    {error && (hooks ? <Problem>{error}</Problem> : <LoadError retry={() => void run(refresh)}>{t('pages.Webhooks.failed')}</LoadError>)}
     {notice && <p role="status">{notice}</p>}
     {secret && <aside class="settings-secret">
       <h2>{t('pages.Webhooks.signing_secret')}</h2>
@@ -220,8 +222,8 @@ export function Webhooks() {
       </div>
     </aside>}
     {edited && !edited.id && form}
-    {!hooks && busy && <p role="status">{t('pages.Webhooks.loading_webhooks')}</p>}
-    {hooks?.length === 0 && !edited && <p>{t('pages.Webhooks.no_webhooks_yet')}</p>}
+    {!hooks && busy && <Skeleton rows label={t('pages.Webhooks.loading_webhooks')} />}
+    {hooks?.length === 0 && !edited && <Empty title={t('pages.Webhooks.no_webhooks_yet')} action={add('primary')} />}
     {hooks && hooks.length > 0 && <ul class="settings-list">
       {hooks.map((hook) => <li class="settings-card" key={hook.id}>
         <div class="settings-row">
@@ -230,29 +232,31 @@ export function Webhooks() {
             <p>{hook.enabled ? t('pages.Webhooks.active') : t('pages.Webhooks.paused')}{hook.format !== 'gesso' && ' · ' + formatLabel(hook.format)} · {hook.events.map(eventLabel).join(', ')}</p>
           </div>
           <div class="settings-actions">
-            <Button disabled={busy} onClick={() => void run(async () => {
-              const next = await patchWebhook(hook.id, { enabled: !hook.enabled });
-              setHooks((current) => current?.map((item) => item.id === hook.id ? { ...next, secret: undefined } : item));
-              setNotice(next.enabled ? t('pages.Webhooks.webhook_resumed') : t('pages.Webhooks.webhook_paused'));
-            })}>{hook.enabled ? t('pages.Webhooks.pause') : t('pages.Webhooks.resume')}</Button>
-            <Button disabled={busy} onClick={() => void run(async () => {
-              const result = await testWebhook(hook.id);
-              if (open === hook.id) setLogs(await listDeliveries(hook.id));
-              setNotice(result.status === 'success' ? t('pages.Webhooks.test_delivery_succeeded') : t('pages.Webhooks.test_delivery_failed'));
-            })}>{t('pages.Webhooks.test_delivery')}</Button>
             <Button disabled={busy} onClick={() => void run(() => showLogs(hook.id))}>
               {open === hook.id ? t('pages.Webhooks.hide_deliveries') : t('pages.Webhooks.deliveries')}
             </Button>
             <Button disabled={busy} onClick={() => startEdit({ id: hook.id, url: hook.url, events: hook.events, format: hook.format })}>{t('pages.Webhooks.edit')}</Button>
-            <Button disabled={busy} onClick={() => setPending({
+            <Menu variant="ghost" class="g-close" aria-label={t('collections.ItemList.more_for', { name: hook.url })} label={<Icon path={MORE} size={18} />}>
+            <button type="button" disabled={busy} onClick={() => void run(async () => {
+              const next = await patchWebhook(hook.id, { enabled: !hook.enabled });
+              setHooks((current) => current?.map((item) => item.id === hook.id ? { ...next, secret: undefined } : item));
+              setNotice(next.enabled ? t('pages.Webhooks.webhook_resumed') : t('pages.Webhooks.webhook_paused'));
+            })}>{hook.enabled ? t('pages.Webhooks.pause') : t('pages.Webhooks.resume')}</button>
+            <button type="button" disabled={busy} onClick={() => void run(async () => {
+              const result = await testWebhook(hook.id);
+              if (open === hook.id) setLogs(await listDeliveries(hook.id));
+              setNotice(result.status === 'success' ? t('pages.Webhooks.test_delivery_succeeded') : t('pages.Webhooks.test_delivery_failed'));
+            })}>{t('pages.Webhooks.test_delivery')}</button>
+            <button type="button" disabled={busy} onClick={() => setPending({
               title: t('pages.Webhooks.replace_secret'),
               message: t('pages.Webhooks.requests_are_signed_with_the'),
               action: () => void run(async () => {
                 const next = await patchWebhook(hook.id, { rotateSecret: true });
                 if (next.secret) setSecret({ id: hook.id, value: next.secret });
               }),
-            })}>{t('pages.Webhooks.replace_secret')}</Button>
-            <Button variant="danger" disabled={busy} onClick={() => setPending({
+            })}>{t('pages.Webhooks.replace_secret')}</button>
+            <hr />
+            <button type="button" class="danger" disabled={busy} onClick={() => setPending({
               title: t('pages.Webhooks.delete_webhook'),
               message: t('pages.Webhooks.stop_sending_events_to_this'),
               action: () => void run(async () => {
@@ -261,22 +265,23 @@ export function Webhooks() {
                 if (open === hook.id) { setOpen(''); setLogs(undefined); }
                 setNotice(t('pages.Webhooks.webhook_deleted'));
               }),
-            })}>{t('pages.Webhooks.delete')}</Button>
+            })}>{t('pages.Webhooks.delete')}</button>
+            </Menu>
           </div>
         </div>
         {edited?.id === hook.id && form}
         {open === hook.id && <div class="settings-deliveries">
-          {!logs && busy && <p role="status">{t('pages.Webhooks.loading_deliveries')}</p>}
+          {!logs && busy && <Skeleton label={t('pages.Webhooks.loading_deliveries')} />}
           {logs && logs.length === 0 && <p>{t('pages.Webhooks.no_deliveries_yet')}</p>}
           {logs && logs.length > 0 && <Table caption={t('pages.Webhooks.recent_deliveries')}>
             <thead><tr><th scope="col">{t('pages.Webhooks.event')}</th><th scope="col">{t('pages.Webhooks.status')}</th><th scope="col">{t('pages.Webhooks.code')}</th><th scope="col">{t('pages.Webhooks.attempts_2')}</th><th scope="col">{t('pages.Webhooks.when')}</th><th scope="col">{t('pages.Webhooks.actions')}</th></tr></thead>
             <tbody>{logs.map((row) => <tr key={row.id}>
               <td>{eventLabel(row.event)}{row.redeliveryOf && t('pages.Webhooks.sent_again')}</td>
               <td>{deliveryLabel(row)}{row.error ? ' · ' + row.error : ''}
-                {row.status === 'pending' && row.attempts > 0 && row.nextAttemptAt !== null && <small> {t('pages.Webhooks.next_attempt', { nextAttemptAt: when(row.nextAttemptAt) })}</small>}</td>
+                {row.status === 'pending' && row.attempts > 0 && row.nextAttemptAt !== null && <small> {t('pages.Webhooks.next_attempt', { nextAttemptAt: readable(row.nextAttemptAt) })}</small>}</td>
               <td>{row.responseCode ?? '—'}</td>
               <td>{row.attempts}</td>
-              <td><time dateTime={new Date(row.createdAt).toISOString()}>{when(row.createdAt)}</time></td>
+              <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time></td>
               <td><div class="settings-actions">
                 <Button disabled={busy} onClick={() => void run(async () => setDetail(await getDelivery(hook.id, row.id)))}>{t('pages.Webhooks.view')}</Button>
                 {row.canRedeliver && <Button disabled={busy} onClick={() => void run(async () => {
@@ -290,5 +295,5 @@ export function Webhooks() {
         </div>}
       </li>)}
     </ul>}
-  </section>;
+  </Screen>;
 }

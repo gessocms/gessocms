@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Place, Writing } from '../richtext/inPlace';
 import { BLOCK_KINDS, blockOf } from '../blocks/registry';
 import { FRAME_HTML } from './frame';
@@ -71,6 +71,74 @@ async function write() {
   document.querySelector<HTMLScriptElement>('script[src$="assets/write.js"]')?.onload?.(new Event('load'));
   await vi.waitFor(() => expect(place).not.toBeNull());
 }
+
+describe('a whole entry', () => {
+  const picked = () => said('gesso:select').at(-1)?.id;
+  const click = (id: string) => {
+    for (const type of ['mousedown', 'mouseup', 'click']) at(id).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+  };
+  const page = (direct: boolean) => {
+    tell({ type: 'gesso:mode', direct });
+    draw(null, {
+      tree: node('page', 'page', {}, [node('s', 'section', {}, [node('list', 'container', { repeats: 'price' }, [
+        node('card', 'container', {}, [node('name', 'heading', { text: 'Haircut' }), node('box', 'container', {}, [node('cost', 'text', { text: '34' })])]),
+      ])])]),
+    });
+  };
+  afterEach(() => void tell({ type: 'gesso:mode', direct: false }));
+
+  it('is what a click beside its words means to somebody who writes', () => {
+    page(true);
+    click('box');
+    expect(picked()).toBe('card');
+    click('s');
+    expect(picked()).toBe('s');
+    click('name');
+    expect(picked()).toBe('name');
+  });
+
+  it('leaves every box within reach where the page is built', () => {
+    page(false);
+    click('box');
+    expect(picked()).toBe('box');
+  });
+});
+
+describe('an entry that waits for its words', () => {
+  const card = (id: string, name: string, price: string) => node(id, 'container', {}, [
+    node(id + '-name', 'heading', { text: name, optional: true }), node(id + '-price', 'text', { text: price, optional: true })]);
+  const prices = (...cards: unknown[]) =>
+    draw(null, { tree: node('page', 'section', {}, [node('list', 'container', { repeats: 'price' }, cards), node('after', 'text', { text: 'More' })]) });
+
+  it('says what fits there, also beside another empty one', () => {
+    prices(card('a', 'Colour', ''), card('b', '', ''), card('c', 'Cut', '€26'));
+    expect(at('b-price').dataset.ghost).toBe('Like “€26”');
+    expect(at('a-price').dataset.ghost).toBe('Like “€26”');
+    expect(at('b-name').dataset.ghost).toBe('Like “Colour”');
+  });
+
+  it('says price on the label of an entry, and not box', () => {
+    draw('a', { tree: node('page', 'section', {}, [node('list', 'container', { repeats: 'price' }, [card('a', 'Balayage', '')])]) });
+    expect(document.getElementById('sel-label')!.textContent).toBe('price');
+  });
+
+  it.each(['Tab', 'Enter'])('goes from the name to the amount with %s, and no further', (key) => {
+    prices(card('a', 'Balayage', ''), card('b', 'Cut', '€26'));
+    double(at('a-name'));
+    expect(at('a-name').isContentEditable || at('a-name').getAttribute('contenteditable')).toBeTruthy();
+    getSelection()!.selectAllChildren(at('a-name'));
+    getSelection()!.collapseToEnd();
+    expect(press(key, {}, at('a-name')).defaultPrevented).toBe(true);
+    expect(at('a-price').hasAttribute('contenteditable')).toBe(true);
+    expect(said('gesso:select').at(-1)!.id).toBe('a-price');
+    press('Escape', {}, at('a-price'));
+    // Nothing is empty in the next one.
+    double(at('b-name'));
+    press(key, {}, at('b-name'));
+    expect(at('b-price').hasAttribute('contenteditable')).toBe(false);
+    press('Escape', {}, at('b-name'));
+  });
+});
 
 describe('undo from the canvas', () => {
   it('takes the keys to the history of the page, wherever the focus is', () => {
@@ -431,6 +499,19 @@ describe('an earlier version', () => {
     expect(at('h').innerHTML).toBe('Hello <del data-dye="">old</del><ins data-dye="">new</ins> world');
     expect(at('t').innerHTML).toBe('<p>One <strong><ins data-dye="">two</ins></strong></p>');
     expect(at('u').querySelector('[data-dye]')).toBeNull();
+  });
+  it('goes to the first change by itself', () => {
+    const top = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return new DOMRect(0, this.nodeName === 'INS' ? 900 : 0, 10, 10);
+    });
+    const went = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    title = `Hello ${CAME}new${END}`;
+    draw(null, { editable: false, preview: true, dyed: true });
+    title = 'Hello';
+    draw(null, { editable: false, preview: true });
+    expect(went.mock.calls).toEqual([[0, 900 - innerHeight / 3]]);
+    top.mockRestore();
+    went.mockRestore();
   });
   it('leaves a page that is edited alone', () => {
     title = `Hello ${CAME}new${END}`;

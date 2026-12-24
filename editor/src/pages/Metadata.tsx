@@ -4,6 +4,8 @@ import { fieldProblem, useFieldErrors, type FieldErrors } from '../ui/fieldError
 import { differs, useUnsaved } from '../ui/unsaved';
 import { headers } from '../api/csrf';
 import './metadata.css';
+import { Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
 import { t } from '../words';
 
 type MetadataValues = {
@@ -151,11 +153,9 @@ export function Metadata({
   }, [saving]);
   if (!draft || !snapshot) {
     return issue ? (
-      <p role="alert">
-        {issue} <Button onClick={reload}>{t('pages.Metadata.retry')}</Button>
-      </p>
+      <Problem retry={reload}>{issue}</Problem>
     ) : (
-      <p role="status">{t('pages.google.loading')}</p>
+      <Skeleton label={t('pages.google.loading')} />
     );
   }
 
@@ -256,7 +256,6 @@ export function Metadata({
           </label>
         </fieldset>
         <div class="seo-preview">
-          <h3>{t('pages.google.search')}</h3>
           <div class="seo-search-result">
             <div class="seo-preview-url">{previewUrl}</div>
             <div class="seo-search-title">{title}</div>
@@ -274,7 +273,6 @@ export function Metadata({
           {field('social_image', t('pages.google.socialImage'), 2048, false, 'https://')}
         </fieldset>
         <div class="seo-preview">
-          <h3>{t('pages.google.sharing')}</h3>
           <div class="seo-social-card">
             {image && image === socialImage && !badImage ? (
               <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setBadImage(true)} />

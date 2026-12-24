@@ -23,6 +23,8 @@ export interface RequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** It is sent to the end even when somebody leaves the screen. */
+  keepalive?: boolean;
 }
 
 /** When there is no answer that says what is wrong. The server's own words are in `http/error.rs`. */
@@ -30,15 +32,17 @@ const NO_REASON = t('api.request.that_didnt_work_try_again');
 
 /** Call the editor API. Failures carry the message that the server sent. */
 export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, headers, signal } = options;
+  const { method = 'GET', body, headers, signal, keepalive } = options;
   const res = await fetch('/api/editor' + path, {
     method,
     signal,
+    keepalive,
     headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.ok) return res.status === 204 ? (undefined as T) : res.json();
   const problem: unknown = await res.json().catch(() => null);
   const text = (key: string) => (isRecord(problem) && typeof problem[key] === 'string' ? problem[key] : '');
-  throw new RequestError(text('message') || NO_REASON, res.status, text('error'), text('field'), isRecord(problem) ? problem : {});
+  // “internal error” helps nobody. The log of the server says more.
+  throw new RequestError((text('error') !== 'internal' && text('message')) || NO_REASON, res.status, text('error'), text('field'), isRecord(problem) ? problem : {});
 }

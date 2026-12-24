@@ -1,14 +1,13 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { sinceText } from '../collections/model';
-import { Button, Dialog } from '../ui/controls';
+import { Button, Close } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
-import { follow } from '../ui/route';
-import { placeOf, type DeskState } from './desk';
+import { placeOf, waitsIn, type DeskState } from './desk';
 import { DecidedRequests } from './Requests';
 import { Happened, OpenComments, WaitingList } from './WaitingList';
-import { go } from '../ui/route';
+import { follow, go } from '../ui/route';
 import { t } from '../words';
 
 interface Notice {
@@ -51,13 +50,25 @@ function Earlier({ close }: { close: () => void }) {
 /** The bell: the list of Home from every screen, and what came before. */
 export function BellPanel({ siteId, desk, failed, reload, close }: DeskState & { siteId: string; close: () => void }) {
   const [past, look] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bell = document.querySelector('.bell')?.getBoundingClientRect();
+    if (bell) {
+      box.current!.style.setProperty('--below', bell.bottom + 8 + 'px');
+      box.current!.style.setProperty('--beside', document.documentElement.clientWidth - bell.right + 'px');
+    }
+    box.current!.showPopover();
+    box.current!.focus({ preventScroll: true });
+  }, []);
   return (
-    <Dialog title={t('pages.waiting.title')} class="bell-panel" onDismiss={close}>
+    <div ref={box} popover="auto" class="bell-panel" role="dialog" aria-labelledby="bell-title" tabIndex={-1}
+      onToggle={(event) => (event as unknown as ToggleEvent).newState === 'closed' && close()}>
+      <header><h2 id="bell-title">{t('pages.waiting.title')}</h2><Close label={t('ui.controls.close_dialog')} onClick={() => box.current?.hidePopover()} /></header>
       {failed && <LoadError retry={reload}>{t('pages.waiting.failed')}</LoadError>}
       {!desk ? !failed && <Skeleton label={t('pages.waiting.loading')} />
         : (
           <div onClick={(event) => { if ((event.target as Element).closest('a')) close(); }}>
-            {desk.waiting.length ? <WaitingList desk={desk} changed={reload} /> : <p>{t('pages.waiting.none')}</p>}
+            {waitsIn(desk) ? <WaitingList desk={desk} changed={reload} /> : <p>{t('pages.waiting.none')}</p>}
             <OpenComments siteId={siteId} count={desk.comments} />
           </div>
         )}
@@ -67,6 +78,6 @@ export function BellPanel({ siteId, desk, failed, reload, close }: DeskState & {
         <h3>{t('pages.waiting.decided')}</h3>
         <DecidedRequests siteId={siteId} open={(id) => { if (go('?request=' + encodeURIComponent(id))) close(); }} />
       </> : <Button variant="ghost" onClick={() => look(true)}>{t('pages.waiting.show_earlier')}</Button>}
-    </Dialog>
+    </div>
   );
 }

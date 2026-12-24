@@ -18,7 +18,7 @@ export function publishFirst(browser: Browser, bin: string) {
     };
     const publish = editor.locator('.publish-split').getByRole('button', { name: 'Publish', exact: true });
 
-    // The pages that show the post go out with it. The sample texts are neither online nor hidden.
+    // The list goes out with the post. A page with texts of the example waits until somebody ticks it.
     const first = await write('Our first own post');
     await open(first.id);
     await publish.click();
@@ -26,6 +26,8 @@ export function publishFirst(browser: Browser, bin: string) {
     const too = ask.getByRole('group', { name: 'Also publish' }).locator('label');
     await too.first().waitFor();
     const offered = await too.allInnerTexts();
+    const ticked = await too.locator('input').evaluateAll((all) => all.map((one) => (one as HTMLInputElement).checked));
+    await too.filter({ hasText: 'Home page' }).locator('input').check();
     await ask.getByRole('button', { name: 'Publish', exact: true }).click();
     await editor.locator('.live-card').getByText('Published.').waitFor();
     await visitor.goto(base);
@@ -40,7 +42,7 @@ export function publishFirst(browser: Browser, bin: string) {
     await open(next.id);
     await editor.getByRole('button', { name: 'More ways to publish' }).focus();
     await editor.keyboard.press('Enter');
-    await editor.getByRole('button', { name: 'On a day you choose…', exact: true }).focus();
+    await editor.getByRole('button', { name: 'Publish on a day you choose…', exact: true }).focus();
     await editor.keyboard.press('Enter');
     const plan = editor.getByRole('dialog').filter({ has: editor.locator('input[type="datetime-local"]') });
     await plan.locator('input[type="datetime-local"]').fill('2099-03-20T09:00');
@@ -71,6 +73,6 @@ export function publishFirst(browser: Browser, bin: string) {
     await editor.getByRole('dialog', { name: 'Put this post online' }).getByRole('button', { name: 'Publish', exact: true }).click();
     await editor.locator('.live-card').getByText('Published.').waitFor();
     await visitor.goto(base + was);
-    return { offered, home, sample, list, listed, planned, fits, off, kept, leads: new URL(visitor.url()).pathname };
+    return { offered, ticked, home, sample, list, listed, planned, fits, off, kept, leads: new URL(visitor.url()).pathname };
   });
 }

@@ -6,7 +6,7 @@ import '../state';
 import { RequestError } from '../api/request';
 import { NEW } from '../state/standing';
 import { begin } from './begin';
-import { goesAtOnce, sorted, type Checks, type Finding, type NamedDraft } from './checks';
+import { goesAtOnce, isUnseen, olderText, openIn, sorted, type Checks, type Finding, type NamedDraft } from './checks';
 import { Live } from '../pages/Live';
 import { effect, PublishPanel, type PanelProps } from './Panel';
 import type { Done, Subject } from './subject';
@@ -66,7 +66,7 @@ async function show(found: Checks, more: Partial<PanelProps> = {}) {
 }
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
 const click = (el: HTMLElement) => act(async () => el.click());
-const rows = () => [...host.querySelectorAll('.panel-findings li')].map((li) => li.querySelector('strong')!.textContent);
+const rows = () => [...host.querySelectorAll('.panel-findings li')].map((li) => li.querySelector('strong')?.textContent);
 
 it('asks only when there is something to decide', () => {
   expect(goesAtOnce(checks([], [], { atOnce: true }))).toBe(true);
@@ -82,7 +82,7 @@ it('publishes at once, and mentions what visitors saw before', async () => {
   expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0' });
   expect(look).not.toHaveBeenCalled();
   const said = tell.mock.calls[0]![0]!;
-  expect(said).toMatchObject({ what: 'online', older: 1, done });
+  expect(said).toMatchObject({ what: 'online', older: '1 older problem on this page', done });
   said.look!();
   expect(look).toHaveBeenCalledWith(answer);
 });
@@ -112,6 +112,15 @@ it('names the shared parts that visitors still see as they were, and leads there
   expect(await card()).toBeUndefined();
 });
 
+it('says after a shared part went online whether anybody sees it', () => {
+  const part = (pages: number, everywhere = false) => checks([], [{ ...ada, id: 'front', kind: 'page' }], { shownOn: { pages, everywhere } });
+  expect(isUnseen(checks())).toBe(false);
+  expect(isUnseen(part(0))).toBe(true);
+  expect(isUnseen(part(0), new Set(['front']))).toBe(false);
+  expect(isUnseen(part(2))).toBe(false);
+  expect(isUnseen(part(0, true))).toBe(false);
+});
+
 it('says in one sentence what will happen', () => {
   expect(effect({}, checks())).toBe('Visitors will find it at /blog/soup/.');
   expect(effect({}, checks([], [], { url: 'https://anas.pt/blog/soup/', standing: LIVE }))).toBe('Visitors will see the new version at anas.pt/blog/soup/.');
@@ -124,7 +133,7 @@ it('names what somebody else wrote, and shows it', async () => {
   await show(checks([], [], { standing: LIVE, waiting: [
     { name: 'Ana', agent: false, edits: 3, at: 1 }, { name: 'Claude', agent: true, edits: 1, at: 2 },
   ] }));
-  expect(host.querySelector('.panel-others')!.textContent).toBe('Also goes online: 3 changes by Ana, 1 change by Claude that nobody has kept. See it');
+  expect(host.querySelector('.panel-others')!.textContent).toBe('Also goes online: changes by Ana, changes by Claude that nobody has kept. See it');
   expect(host.textContent).not.toContain('All of it');
   await click(button('See it'));
   expect(host.textContent).toContain('All of it');
@@ -137,7 +146,13 @@ it('publishes the drafts that stay chosen, and the place in the menu', async () 
   expect(menu.checked).toBe(false);
   await click(menu);
   await click(host.querySelectorAll<HTMLElement>('.named-drafts input')[1]!);
+  const tell = vi.spyOn(went, 'tell');
+  // The canvas reads the menu again.
+  const heard = vi.fn();
+  addEventListener('gesso:went', heard, { once: true });
   await click(button('Publish'));
+  expect(tell.mock.lastCall![0]).toMatchObject({ what: 'online', menu: true });
+  expect(heard).toHaveBeenCalled();
   expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0', also: [{ id: 'ada', seen: 'ada1' }], menu: true }, undefined);
   expect(close).toHaveBeenCalled();
 });
@@ -145,7 +160,7 @@ it('publishes the drafts that stay chosen, and the place in the menu', async () 
 it('never chooses what an agent wrote, and says so', async () => {
   await show(checks([], [{ ...ada, unreadBy: 'Claude' }, home]));
   expect([...host.querySelectorAll('.named-drafts label')].map((l) => [l.textContent, l.querySelector('input')!.checked])).toEqual([
-    ['AdaAuthors, made by Claude, not read yet', false], ['North StudioFront page', true],
+    ['AdaAuthors, made by Claude, not read yet', false], ['North StudioHome page', true],
   ]);
 });
 
@@ -172,11 +187,24 @@ it('says what a picture shows right where it is missing, and looks again', async
   await vi.waitFor(() => expect(rows()).toEqual([]));
 });
 
+it('says once that a list waits for its entries, and names no link that comes from it', () => {
+  const list = finding('list_drafts', 'warn', { drafts: ['a', 'b'] });
+  const links = ['a', 'c'].map((id) => finding('link_draft', 'warn', { drafts: [id] }));
+  expect(sorted({ findings: [list, ...links] }, undefined, () => false).look).toEqual([list, links[1]]);
+  expect(sorted({ findings: [list, ...links] }, undefined, () => true).look).toHaveLength(3);
+});
+
+it('writes a heading once above what belongs to it', async () => {
+  await show(checks(['one', 'two'].map((code) => finding(code, 'warn', { title: 'Lists' }))));
+  expect([...host.querySelectorAll('.panel-findings strong')].map((el) => el.textContent)).toEqual(['Lists']);
+});
+
 it('keeps what asks for nothing in one closed line', async () => {
   const found = [finding('alt', 'warn', { known: true }), finding('description', 'note')];
   await show(checks(found));
-  const passed = host.querySelector<HTMLDetailsElement>('.panel-passed')!;
-  expect([passed.open, passed.querySelector('summary')!.textContent]).toEqual([false, 'Everything is fine · 1 older problem on this page · 1 thing to know']);
+  const older = host.querySelector<HTMLDetailsElement>('.panel-older')!;
+  expect([older.open, older.querySelector('summary')!.textContent]).toEqual([false, '1 older problem on this page · 1 thing to know']);
+  expect(host.querySelector('.panel-foot .panel-passed')!.textContent!.trim()).toBe('No new problems found');
   expect(sorted({ findings: found }).look).toEqual([]);
 });
 
@@ -211,7 +239,7 @@ it('names what visitors would miss, and leaves what somebody took off the site t
   const sample = { ...ada, id: 's', title: 'Learning to prune', collection: 'Journal', sample: true };
   await show(checks([finding('list_drafts', 'warn', { drafts: ['s'] })], [pulled, home, design, sample]));
   expect([...host.querySelectorAll('.named-drafts label')].map((l) => [l.textContent, l.querySelector('input')!.checked])).toEqual([
-    ['North StudioFront page', true], ['Post pageDesign of these pages', true], ['Learning to pruneJournal, sample text', true], ['Old newsPage at /news/', false],
+    ['North StudioHome page', true], ['Post pageDesign of these pages', true], ['Learning to pruneJournal, sample text', true], ['Old newsPage at /news/', false],
   ]);
   expect(host.textContent).not.toContain('About list_drafts');
   await click(button('Leave all out'));
@@ -254,6 +282,16 @@ it.each(['sample_address', 'sample_fact'])('leaves a page with a %s of the start
   // It is asked about once more when it is ready.
   expect(goesAtOnce(checks([], [about], { atOnce: true }))).toBe(true);
   expect(goesAtOnce(checks([], [{ ...about, ready: true, findings: [] }], { atOnce: true }))).toBe(false);
+});
+
+it('leads to every text and picture that is still from the example', async () => {
+  const samples = [{ text: 'Flowers for you', what: 'text', at: 'title' }, { text: 'Ten roses', what: 'picture', at: 'image' }, { text: 'A flower shop', what: 'text' }];
+  await show(checks([finding('sample_fact', 'warn', { fields: ['title', 'image'], samples })]));
+  const list = [...host.querySelectorAll<HTMLElement>('.panel-samples li button')];
+  expect(list.map((one) => one.textContent)).toEqual(['Flowers for you', 'Picture: Ten roses', 'For Google: A flower shop']);
+  await click(list[1]);
+  expect(close).toHaveBeenCalled();
+  await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith(expect.objectContaining({ fields: ['image'] })));
 });
 
 it('does not publish with a draft that the server would refuse', async () => {
@@ -313,7 +351,7 @@ it('says what a page leads to while that stays offline', async () => {
   expect(rows()).toHaveLength(1);
   await click(host.querySelector<HTMLElement>('.named-drafts input')!);
   expect(rows()).toHaveLength(2);
-  expect(host.querySelector('.panel-passed')!.textContent).not.toContain('Everything is fine');
+  expect(host.querySelector('.panel-passed')!.textContent).not.toContain('No new problems found');
 });
 
 it('names whose text goes along, and what waits for a review', async () => {
@@ -331,7 +369,7 @@ it('looks again when something moved, and does not keep what is new', async () =
   });
   publish.mockRejectedValueOnce(new RequestError('Ben changed “Soup”.', 409, 'moved', '', { id: 'i' }));
   await click(button('Publish'));
-  await vi.waitFor(() => expect(host.textContent).toContain('1 change by Ben'));
+  await vi.waitFor(() => expect(host.textContent).toContain('changes by Ben'));
   expect(host.textContent).toContain('Ben changed “Soup”.');
   expect(host.textContent).toContain('All of it');
   expect(close).not.toHaveBeenCalled();
@@ -370,4 +408,42 @@ it('publishes what is there after a step of the review', async () => {
   await vi.waitFor(() => expect(host.querySelector('.panel-foot .g-button--primary')).not.toBeNull());
   await click(host.querySelector('.panel-foot .g-button--primary')!);
   expect(publish).toHaveBeenCalledWith(expect.objectContaining({ seen: '1.0.0.0' }), undefined);
+});
+
+it('shows the first post to visitors through the menu, unless somebody says no', async () => {
+  const blog: NamedDraft = { ...home, id: 'blog', seen: 'b1', title: 'Posts', path: '/blog/' };
+  const list = { id: 'blog', title: 'Posts', online: false };
+  const tell = vi.spyOn(went, 'tell');
+  const tick = () => host.querySelector<HTMLInputElement>('.panel-menu input');
+  await show(checks([], [blog], { menu: false, list }));
+  expect([tick()!.checked, host.querySelector('.panel-menu span')!.firstChild!.textContent]).toEqual([true, 'Show “Posts” in the menu']);
+  // A list that stays a draft has no place there.
+  const along = host.querySelector<HTMLElement>('.named-drafts input')!;
+  await click(along);
+  expect(tick()).toBeNull();
+  await click(along);
+  await click(button('Publish'));
+  expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0', also: [{ id: 'blog', seen: 'b1' }], menu: true }, undefined);
+  expect(tell.mock.lastCall![0]).toMatchObject({ what: 'online', menu: true, list: 'Posts' });
+
+  render(null, host);
+  publish.mockClear();
+  await show(checks([], [], { menu: false, list: { ...list, online: true } }));
+  await click(tick()!);
+  await click(button('Publish'));
+  expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0', also: [], menu: undefined }, undefined);
+  expect(tell.mock.lastCall![0]).toMatchObject({ what: 'online', menu: false, list: 'Posts' });
+});
+
+it('calls the words of the example ours, and no older problem', () => {
+  const ours = finding('sample_fact', 'warn', { known: true, message: 'Still our suggestions: 2 texts.', samples: [] });
+  expect(olderText([ours])).toBe('Still our suggestions: 2 texts');
+  expect(olderText([finding('alt', 'warn'), ours])).toBe('Still our suggestions: 2 texts · 1 older problem on this page');
+  expect(olderText([])).toBe('');
+});
+
+it('says nothing about a live page that visitors have read already', () => {
+  const live = { ...home, public: true, findings: [finding('sample_fact', 'warn', { known: true }), finding('alt', 'warn')] };
+  expect(openIn(live, new Set(['h'])).map(({ code }) => code)).toEqual(['alt']);
+  expect(openIn({ ...live, ready: false }, new Set())).toEqual([]);
 });

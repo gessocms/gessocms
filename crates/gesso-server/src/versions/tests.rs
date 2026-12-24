@@ -312,6 +312,46 @@ async fn change_record_keep_undo_and_history() {
 }
 
 #[tokio::test]
+async fn a_restore_can_be_undone_with_the_name_and_the_settings() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let page = format!("/api/editor/pages/{}", env.page_id);
+    let saved = ed.post(&env.versions(), json!({ "name": "v1" })).await;
+    let id = saved.body["id"].as_str().unwrap().to_owned();
+    let restore = format!("{}/{id}/restore", env.versions());
+    let same = ed.post(&restore, json!({})).await;
+    assert_eq!(
+        (same.status, &same.body["changeId"]),
+        (StatusCode::OK, &Value::Null)
+    );
+
+    let old = ed.get(&page).await.body["name"].clone();
+    pages::rename(
+        &env.pool,
+        &env.page_id,
+        Some("Contact us"),
+        None,
+        &Default::default(),
+    )
+    .await
+    .unwrap();
+    let done = ed.post(&restore, json!({})).await;
+    assert_eq!(done.body["name"], old);
+    let change = done.body["changeId"].as_str().unwrap().to_owned();
+    for (what, name) in [
+        ("undo", json!("Contact us")),
+        ("keep", old),
+        ("undo", json!("Contact us")),
+    ] {
+        let answer = ed
+            .post(&format!("{}/{change}/{what}", env.changes()), json!({}))
+            .await;
+        assert_eq!(answer.status, StatusCode::OK, "{what}: {}", answer.body);
+        assert_eq!(ed.get(&page).await.body["name"], name, "{what}");
+    }
+}
+
+#[tokio::test]
 async fn version_save_list_restore_round_trip() {
     let env = env().await;
     let ed = env.authed(Role::Owner).await;
@@ -664,14 +704,20 @@ async fn undo_after_version_restore_is_409() {
         .await;
     let saved = ed.post(&env.versions(), json!({ "name": "snap" })).await;
     let vid = saved.body["id"].as_str().unwrap().to_owned();
+    // The draft says something else by now, or nothing would be replaced.
+    let text = json!({ "patch": set_patch(&env.heading_id, "Later")["patch"], "keep": true });
+    let later = ed.post(&env.changes(), text).await;
+    assert_eq!(later.status, StatusCode::CREATED);
     let restored = ed
         .post(&format!("{}/{vid}/restore", env.versions()), json!({}))
         .await;
     assert_eq!(restored.status, StatusCode::OK);
-    let undo = ed
-        .post(&format!("{}/{cid}/undo", env.changes()), json!({}))
-        .await;
-    assert_eq!(undo.status, StatusCode::CONFLICT);
+    for id in [&cid, later.body["id"].as_str().unwrap()] {
+        let undo = ed
+            .post(&format!("{}/{id}/undo", env.changes()), json!({}))
+            .await;
+        assert_eq!(undo.status, StatusCode::CONFLICT);
+    }
 }
 
 #[tokio::test]

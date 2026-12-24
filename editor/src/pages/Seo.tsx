@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Select } from '../ui/controls';
+import { Skeleton } from '../ui/kit';
+import { LoadError, startAgain } from '../ui/loaded';
 
 import type { Node } from '../state/types';
 import './seo.css';
@@ -85,8 +87,8 @@ function Settings({ id, writer, onSaved }: { id: string; writer: boolean; onSave
     const module = import.meta.env.DEV ? import('./Metadata') : import(/* @vite-ignore */ url);
     module.then((m) => mount(() => m.Metadata)).catch(() => fail(true));
   }, []);
-  if (failed) return <p role="alert">{t('pages.Seo.reload_the_editor_to_open')}</p>;
-  return Panel ? <Panel key={id} id={id} writer={writer} onSaved={onSaved} /> : <p>{t('pages.Seo.loading_metadata')}</p>;
+  if (failed) return <LoadError retry={startAgain}>{t('pages.Seo.reload_the_editor_to_open')}</LoadError>;
+  return Panel ? <Panel key={id} id={id} writer={writer} onSaved={onSaved} /> : <Skeleton label={t('pages.Seo.loading_metadata')} />;
 }
 
 export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
@@ -169,16 +171,11 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
 
   return (
     <section class="seo-page">
-      <header class="seo-heading">
-        <h1>{t('pages.Seo.seo')}</h1>
-        <p>{t('pages.Seo.review_titles_urls_headings_and')}</p>
-      </header>
+      <p>{t('pages.Seo.review_titles_urls_headings_and')}</p>
       {listError ? (
-        <p role="alert">
-          {t('pages.Seo.couldnt_load_page_data')} <Button onClick={recheck}>{t('pages.Seo.retry')}</Button>
-        </p>
+        <LoadError retry={recheck}>{t('pages.Seo.couldnt_load_page_data')}</LoadError>
       ) : pages === null && !id ? (
-        <p role="status">{t('pages.Seo.loading_pages')}</p>
+        <Skeleton label={t('pages.Seo.loading_pages')} />
       ) : pages?.length === 0 ? (
         <p>{t('pages.Seo.no_pages_yet_create_a')}</p>
       ) : (
@@ -228,9 +225,9 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
               )}
             </div>
           ) : contentError ? (
-            <p role="alert">{t('pages.Seo.couldnt_inspect_this_page_recheck')}</p>
+            <LoadError retry={recheck}>{t('pages.Seo.couldnt_inspect_this_page_recheck')}</LoadError>
           ) : !checks.length ? (
-            <p role="status">{t('pages.Seo.checking_page')}</p>
+            <Skeleton label={t('pages.Seo.checking_page')} />
           ) : (
             <div class="seo-results">
               <div class="seo-progress">

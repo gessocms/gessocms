@@ -12,3 +12,10 @@ it('says that the server did not answer, not what the browser calls it', async (
   expect(messageOf(new RequestError('Choose another name.', 400))).toBe('Choose another name.');
   expect(messageOf(null)).toBe('That didn’t work. Try again.');
 });
+
+it('never shows what broke inside the server', async () => {
+  vi.stubGlobal('document', { cookie: '' });
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ error: 'internal', message: 'no such column: x' }), { status: 500 })));
+  const cause = await request('/x').catch((e: unknown) => e);
+  expect(messageOf(cause)).not.toContain('column');
+});

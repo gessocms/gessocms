@@ -42,7 +42,7 @@ Right after publishing a change, **Put the old version back online** makes visit
 
 When you publish one page or item at once, the messages to webhooks and to a connected host wait for 30 seconds. The card says so: "Your host gets it in 30 seconds." Put the old version back within that time, and nobody outside hears of the new one. After that, messages may have left, and Gesso says so. What somebody has already read, or a feed reader has fetched, cannot be called back.
 
-**Back to what is live** goes the other way: it makes the *draft* the same as what visitors see. It is in the menu of the page and beside the list of changes. What you had is kept in the [history](@/editor.md#history).
+**Back to what is live** goes the other way: it makes the *draft* the same as what visitors see. It is in the menu of the page and beside the list of changes. **Undo** brings it back right after, and it is kept in the [history](@/editor.md#history).
 
 Only pages that changed are rendered again, together with the pages that show a changed collection, theme or navigation. Everything else is kept as it is. The new version replaces the old one in one step, so visitors never see half an update. Next to the public directory Gesso keeps `.public.gesso-cache` (what each page was made from) and, for sites with many files, `.public.gesso-spare` (the previous version, reused for the next update). Both are safe to delete while the server is stopped. The next publish is then a full one.
 
@@ -68,7 +68,7 @@ A change goes online at once when all of this is true:
 
 Problems that visitors saw before are not asked about again. The card says "1 older problem on this page" and leads to it.
 
-Otherwise the publish panel opens. From top to bottom it has one sentence about what will happen, changes by others that go online with yours (**Also goes online: 3 changes by Ana**), a plan that ends with it, the problems, each with the button that solves it, the drafts that can go out in the same step, **Show in the menu** for a page that the menu does not lead to, and **When**: now or on a day you choose. The button says **Publish** or **Schedule**.
+Otherwise the publish panel opens. From top to bottom it has one sentence about what will happen, changes by others that go online with yours (**Also goes online: changes by Ana**), a plan that ends with it, the problems, each with the button that solves it, the drafts that can go out in the same step, **Show in the menu** for a page that the menu does not lead to (for the first post: **Show “Posts” in the menu**, ticked, because nobody finds the posts otherwise), and **When**: now or on a day you choose. The button says **Publish** or **Schedule**.
 
 Exactly what the panel shows goes online. When somebody changes one of these drafts while you read, Gesso puts nothing online, names the draft and shows it again. That holds for every way to publish, also for [scripts](@/api.md#what-you-were-shown).
 
@@ -76,15 +76,15 @@ A text keeps the names of those who wrote it until it is public, also when undo,
 
 Drafts that an agent such as Claude made, and that nobody has read, say so in the panel and in the lists. They are never ticked for you.
 
-Visitors only see what is published. When a list on the page would be empty, a link would lead nowhere, or the site has no front page yet, the drafts that are missing are named under **Also publish**. Those with a tick go out in the same step, and nothing goes out that is not named there.
+Visitors only see what is published. When a list on the page would be empty, a link would lead nowhere, or the site has no home page yet, the drafts that are missing are named under **Also publish**. Those with a tick go out in the same step, and nothing goes out that is not named there.
 
 Gesso looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **See the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
 
-**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A draft is on the list but not ticked when somebody has to look at it first: it holds changes by others, waits for a review, or still says something a starter made up. It says what that is: `hello@example.com`, a telephone number, opening hours, a price or a promise. Change it, or tick the page when it is right as it is. A shared part of the page, or of the design of a post, with changes that are not online is on the list too. When it does not go out, the card that says “Published” names it with a link. The screens under **Design** do the same for the parts around every page. Colors that make a text hard to read are only checked on the page you have open.
+**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A draft is on the list but not ticked when somebody has to look at it first: it holds changes by others, waits for a review, or still says something a starter made up. It counts what that is: a telephone number, opening hours, prices, texts and pictures. On the page you have open, **Show what they are** leads to each. Change it, or tick the page when it is right as it is. A shared part of the page, or of the design of a post, with changes that are not online is on the list too. When it does not go out, the card that says “Published” names it with a link. The screens under **Design** do the same for the parts around every page. Colors that make a text hard to read are only checked on the page you have open.
 
-## Public address and language
+## Web address and language
 
-Set the **Public address** of the site under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The card after publishing and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
+Set the **Web address of the site** under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The card after publishing and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
 
 **Language** sets the `lang` attribute of every page, and `dir="rtl"` for languages written from right to left.
 
@@ -118,7 +118,7 @@ To send the site to Cloudflare Pages, Netlify, S3/R2 or a webhook, use **Deploy*
 
 ## Search and social previews
 
-Choose **Google and sharing** in the page editor, or open **Statistics → SEO** and choose a page. Set a **Name in search results** to change the browser title without renaming the page. Leave it blank to use the page title. The name and description for sharing fall back to those for search. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
+Choose **Google and sharing** in the page editor, or open **Statistics → Google** and choose a page. Set a **Name in search results** to change the browser title without renaming the page. Leave it blank to use the page title. The name and description for sharing fall back to those for search. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
 
 Choose **Save** before leaving the panel. **Edit page** opens the page for publishing. Publish the draft to put the settings live. Saving these settings alone leaves the last published version intact.
 

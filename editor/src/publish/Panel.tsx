@@ -10,7 +10,7 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsavedInside } from '../ui/unsaved';
 import { AlsoDrafts } from './AlsoDrafts';
-import { along, checksOf, chosenAtFirst, isMoved, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
+import { along, checksOf, chosenAtFirst, isMoved, isUnseen, olderText, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
 import { othersText } from './others';
 import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
@@ -51,7 +51,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const [attempt, retry] = useState(0);
   const [chosen, choose] = useState<ReadonlySet<string>>(() => chosenAtFirst(known?.drafts));
   const shown = useRef(known);
-  const [menu, toMenu] = useState(false);
+  const [asked, toMenu] = useState<boolean>();
   const [time, setTime] = useState<Time>({ day: start === 'day', local: '' });
   const [seen, see] = useState(start === 'changes');
   const [busy, wait] = useState<'' | 'go' | 'other'>('');
@@ -104,16 +104,20 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       wait('');
     }
   }
-  const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: menu || undefined });
+  /** Posts that nothing leads to are found by nobody. Their list has to be online by then. */
+  const list = () => found!.checks.list ?? undefined;
+  const placed = () => found!.checks.menu === false && (!list() || list()!.online || chosen.has(list()!.id));
+  const inMenu = () => placed() && (asked ?? !!list());
+  const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: inMenu() || undefined });
+  /** A list that goes out too and that nothing leads to: nobody would find it. */
+  const lost = () => (kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id))?.title ?? (placed() ? list()?.title : undefined) : undefined);
   const publish = (headers?: Record<string, string>) => run('go', async () => {
     const done = await subject.publish(taken(), headers);
     rememberLeft(found!.checks.drafts, chosen);
     close();
     const at = plannedFor(done);
-    if (at) tell({ what: 'planned', subject, at });
-    // A list that nothing leads to is found by nobody.
-    const list = kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id)) : undefined;
-    if (!at) tell({ what: 'online', subject, done, list: list?.title, parts: partsLeft(found!.checks.drafts, chosen) });
+    if (at) tell({ what: 'planned', subject, at, list: inMenu() ? undefined : lost() });
+    if (!at) tell({ what: 'online', subject, done, list: lost(), menu: inMenu(), unseen: isUnseen(found!.checks, chosen), parts: partsLeft(found!.checks.drafts, chosen) });
     changed?.();
   });
   const schedule = () => run('go', async () => {
@@ -127,7 +131,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     rememberLeft(found!.checks.drafts, chosen);
     await subject.refresh();
     close();
-    tell({ what: 'planned', subject, at: planned.publish_at });
+    tell({ what: 'planned', subject, at: planned.publish_at, list: menu ? undefined : lost() });
     changed?.();
   });
   const callOff = (all: boolean) => run('other', async () => {
@@ -159,7 +163,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const open = waits(standing);
   const ready = publisher && isReady(approval);
   const offers = ready && open ? checks.drafts : [];
-  const parts = sorted(checks, offers.length ? chosen : undefined);
+  const parts = sorted(checks, offers.length ? chosen : undefined, mend.has);
   const stopped = parts.stop.length > 0 || worstOf(checks.drafts, chosen) === 'stop';
   const planned = plan?.status === 'pending' ? plan : undefined;
   const stopped_plan = plan?.status === 'stale' && isAhead(plan) ? plan : undefined;
@@ -182,11 +186,11 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
   return (
     <Dialog class="publish-panel" title={title} onDismiss={leave}>
-      <p class="panel-effect">{open ? effect(subject, checks, when) + (chosen.size && offers.length ? ' ' + t('publish.effect.also', { count: chosen.size }) : '') : t('publish.effect.same')}
+      <div class="panel-effect"><p>{open ? effect(subject, checks, when) + (chosen.size && offers.length ? ' ' + t('publish.effect.also', { count: chosen.size }) : '') : t('publish.effect.same')}
         {open && !publisher && ` ${t('publish.effect.notYou')}`}</p>
       {checks.path && (
-        <p class="panel-see"><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">{t('publish.panel.see')}</a></p>
-      )}
+        <p><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">{t('publish.panel.see')}</a></p>
+      )}</div>
       <AlsoOnline others={checks.waiting} seen={seen} see={() => see(!seen)} own={standing.public && open} />
       {seen && <section class="panel-changes">{changes({ revision: approval.revision, close, busy: !!busy })}</section>}
       {!ready && planned && open && (
@@ -196,10 +200,10 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       <Findings title={t('publish.problems.stop')} rows={parts.stop} mend={mend} leave={leave} mended={again} tone="stop" />
       <Findings title={t('publish.problems.look')} rows={parts.look} mend={mend} leave={leave} mended={again} tone="look" />
       <AlsoDrafts drafts={offers} chosen={chosen} choose={(next) => choose(next)} disabled={!!busy} />
-      {ready && open && checks.menu === false && (
+      {ready && open && placed() && (
         <label class="panel-menu">
-          <input type="checkbox" checked={menu} disabled={!!busy} onChange={(e) => toMenu(e.currentTarget.checked)} />
-          <span>{t('publish.menu.label')}<small>{t('publish.menu.hint')}</small></span>
+          <input type="checkbox" checked={inMenu()} disabled={!!busy} onChange={(e) => toMenu(e.currentTarget.checked)} />
+          <span>{checks.list ? t('publish.menu.list', { list: checks.list.title }) : t('publish.menu.label')}<small>{checks.list ? t('publish.menu.listHint') : t('publish.menu.hint')}</small></span>
         </label>
       )}
       {ready && open && (
@@ -212,9 +216,13 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         </When>
       )}
       {ready && review}
-      <Passed parts={parts} mend={mend} leave={leave} />
+      <Older parts={parts} mend={mend} leave={leave} />
       {errors.rest()}
       <div class="panel-foot">
+        <p class="panel-passed" title={t('publish.problems.listed')}>
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" /></svg>
+          {parts.stop.length || parts.look.length ? t('publish.problems.fine') : t('publish.problems.allFine')}
+        </p>
         <Button disabled={!!busy} onClick={leave}>{ready && open ? t('publish.panel.notYet') : t('publish.panel.close')}</Button>
         {ready && open && (time.day && !subject.due
           ? <Button variant="primary" disabled={!!busy || stopped || !time.local} onClick={() => void schedule()}>{busy === 'go' ? t('publish.scheduling') : t('publish.schedule')}</Button>
@@ -239,7 +247,7 @@ export function effect({ lays }: Pick<Subject, 'lays'>, { path, url, standing, s
   return when ? t('publish.effect.firstLater', { address, when }) : t('publish.effect.first', { address });
 }
 
-/** `Also goes online: 3 changes by Ana, 1 change by Claude that nobody has kept`, and the way to see it. */
+/** `Also goes online: changes by Ana, changes by Claude that nobody has kept`, and the way to see it. */
 function AlsoOnline({ others, seen, see, own }: { others: Others[]; seen: boolean; see: () => void; own: boolean }) {
   if (!others.length) return own ? <p><Button variant="ghost" aria-expanded={seen} onClick={see}>{seen ? t('publish.others.ownHide') : t('publish.others.own')}</Button></p> : null;
   return (
@@ -264,9 +272,9 @@ function Findings({ title, rows, tone, mend, leave, mended }: {
     <section class={`panel-findings is-${tone}`}>
       <h3>{title}</h3>
       <ul>
-        {rows.map((f) => (
+        {rows.map((f, i) => (
           <li key={f.code + f.message}>
-            <strong>{f.title}</strong>
+            {f.title !== rows[i - 1]?.title && <strong>{f.title}</strong>}
             <span>{f.message}</span>
             <Mend finding={f} mend={mend} leave={leave} mended={mended} />
           </li>
@@ -280,6 +288,10 @@ function Findings({ title, rows, tone, mend, leave, mended }: {
 function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mending; leave: () => void; mended?: () => void }) {
   const picture = mended && mend.picture?.(finding);
   if (picture) return <Describe {...picture} mended={mended} />;
+  if (finding.samples) return <Samples finding={finding} mend={mend} after={(work) => { leave(); requestAnimationFrame(work); }} />;
+  if (finding.code === 'sample_frame') {
+    return can('publish') ? <a href="?tab=Navigation">{t('publish.problems.footer')}</a> : null;
+  }
   if (finding.code === 'site_links') {
     return can('publish') ? <a href="?tab=Navigation">{t('publish.problems.menu')}</a> : null;
   }
@@ -292,6 +304,21 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
     return <Button variant="ghost" onClick={after(mend.google)}>{t('publish.problems.google')}</Button>;
   }
   return mend.has(finding) ? <Button variant="ghost" onClick={after(() => mend.reveal(finding))}>{t('publish.problems.go')}</Button> : null;
+}
+
+/** Everything that is still from the example, with the way to each. */
+function Samples({ finding, mend, after }: { finding: Finding; mend: Mending; after: (work: () => void) => void }) {
+  return (
+    <details class="panel-samples">
+      <summary>{t('publish.problems.example')}</summary>
+      <ul>{finding.samples!.map(({ text, what, at }) => {
+        const one = { ...finding, nodes: at ? [at] : [], fields: at ? [at] : [] };
+        const go = at ? mend.has(one) && (() => mend.reveal(one)) : mend.google;
+        const name = what === 'picture' ? t('publish.problems.examplePicture', { text }) : at ? text : t('publish.problems.exampleGoogle', { text });
+        return <li key={`${at} ${text}`}>{go ? <Button variant="ghost" onClick={() => after(go)}>{name}</Button> : name}</li>;
+      })}</ul>
+    </details>
+  );
 }
 
 /** Says what a picture shows, right where it is missing. */
@@ -320,23 +347,21 @@ function Describe({ src, save, mended }: { src: string; save: (text: string) => 
   );
 }
 
-/** One closed line about everything that asks for nothing. */
-function Passed({ parts, mend, leave }: { parts: ReturnType<typeof sorted>; mend: Mending; leave: () => void }) {
-  const { older, notes, stop, look } = parts;
+/** One closed line about what is known already. */
+function Older({ parts, mend, leave }: { parts: ReturnType<typeof sorted>; mend: Mending; leave: () => void }) {
+  const { older, notes } = parts;
+  const rows = [...older, ...notes];
+  if (!rows.length) return null;
   const line = [
-    stop.length || look.length ? t('publish.problems.fine') : t('publish.problems.allFine'),
-    older.length && t('publish.problems.older', { count: older.length }),
+    olderText(older),
     notes.length && t('publish.problems.notes', { count: notes.length }),
   ].filter(Boolean).join(' · ');
   return (
-    <details class="panel-passed">
+    <details class="panel-older">
       <summary>{line}</summary>
-      {[...older, ...notes].length > 0 && (
-        <ul>{[...older, ...notes].map((f) => (
-          <li key={f.code + f.message}><span>{f.message}</span> <Mend finding={f} mend={mend} leave={leave} /></li>
-        ))}</ul>
-      )}
-      <p>{t('publish.problems.listed')}</p>
+      <ul>{rows.map((f) => (
+        <li key={f.code + f.message}><span>{f.message}</span> <Mend finding={f} mend={mend} leave={leave} /></li>
+      ))}</ul>
     </details>
   );
 }

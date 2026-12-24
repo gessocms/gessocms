@@ -3,7 +3,7 @@ import { commands, matching, score } from './commands';
 import type { Collection } from './model';
 
 const collection = (id: string, name: string, singular_name: string, items = 2) =>
-  ({ id, name, singular_name, slug: name.toLowerCase(), items, fields: [] }) as unknown as Collection;
+  ({ id, name, singular_name, slug: name.toLowerCase(), route: name.toLowerCase(), items, fields: [] }) as unknown as Collection;
 const all = [collection('c1', 'Posts', 'Post'), collection('c2', 'Team', 'Person')];
 const everything = () => true;
 
@@ -13,6 +13,13 @@ it('puts a new item of each collection one step away', () => {
   expect(found[0].url).toMatch(/^\?collection=c1&new=/);
   expect(matching(commands(all, everything), 'new po')[0].name).toBe('New post');
   expect(matching(commands(all, everything), 'write post')[0].name).toBe('New post');
+});
+
+it('leads to the first post on a site that has none', () => {
+  const shop = commands([], everything);
+  for (const search of ['blog', 'news', 'post', 'posts', 'write']) expect(matching(shop, search).find(({ kind }) => kind === 'do'), search).toMatchObject({ name: 'Write news or posts', posts: true });
+  expect(commands([], (permission) => permission !== 'manageSchema').some((c) => c.posts)).toBe(false);
+  expect(commands(all, everything).some((c) => c.posts)).toBe(false);
 });
 
 it('offers only what somebody may do', () => {
@@ -42,7 +49,8 @@ it('knows the words that people have for a screen', () => {
     ['phone', 'Shared parts'], ['opening hours', 'Shared parts'], ['undo', 'Activity'],
     ['footer', 'Shared parts'], ['navigation', 'Menu and footer'], ['inbox', 'Home'], ['comments', 'Home'], ['forms', 'Messages'],
     ['fields', 'Content types'], ['collections', 'Content types'], ['templates', 'Post layouts'], ['logo', 'Colours and fonts'], ['theme', 'Colours and fonts'],
-    ['visitors', 'Statistics'], ['team', 'People'],
+    ['visitors', 'Statistics'], ['team', 'People'], ['colleague', 'People'], ['domain', 'Site settings'], ['language', 'Site settings'],
+    ['password', 'Account'], ['two step', 'Account'], ['smtp', 'Mail'], ['contact form', 'Messages'],
     ['chatgpt', 'AI apps'], ['keys', 'AI apps'], ['share', 'Preview links'], ['guests', 'Preview links'],
   ]) expect(first(search!), search).toContain(screen);
 });

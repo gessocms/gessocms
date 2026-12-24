@@ -14,7 +14,9 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use gesso_core::changes::{extras_from_seo, extras_into_seo};
-use gesso_core::content::{address, new_id, validate_id, Node, Page, Site, Target, MAX_NAME_LEN};
+use gesso_core::content::{
+    address, new_id, validate_id, Node, Page, Site, Target, MAX_NAME_LEN, STARTER_KEY, ZONE_KEY,
+};
 use gesso_core::repeat::OPTIONAL;
 use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
@@ -152,10 +154,11 @@ fn empty_text(seo: &mut Map<String, Value>) -> Node {
 
 /// Settings of a new site: its days begin where whoever makes it is. A browser
 /// can know a zone that this program does not, and then nobody has chosen yet.
-fn settings_with(zone: Option<Zone>) -> Map<String, Value> {
-    zone.map(|zone| (gesso_core::content::ZONE_KEY.to_owned(), zone.name().into()))
-        .into_iter()
-        .collect()
+/// The starter says for which trade its words are.
+fn settings_with(zone: Option<Zone>, starter: Option<&str>) -> Map<String, Value> {
+    let zone = zone.map(|zone| (ZONE_KEY.to_owned(), zone.name().into()));
+    let starter = starter.map(|id| (STARTER_KEY.to_owned(), id.into()));
+    zone.into_iter().chain(starter).collect()
 }
 
 /// Create the page, with what its starter brings along. The files of its
@@ -246,7 +249,7 @@ async fn write(
                             DEFAULT_SITE_NAME.into()
                         },
                         domain: DEFAULT_SITE_DOMAIN.into(),
-                        settings: settings_with(zone),
+                        settings: settings_with(zone, starter.as_deref()),
                         created_at: 0,
                     },
                 )
@@ -337,7 +340,15 @@ async fn write(
         page.tree.children.push(intro);
     } else if blank {
         let mut text = empty_text(&mut page.seo);
-        (text.style).insert("margin".into(), "var(--site-space-l) 0 0".into());
+        for (key, value) in [
+            ("margin", "var(--site-space-l) 0 0"),
+            ("font-size", "var(--site-text-normal)"),
+            ("line-height", "1.65"),
+            // About 65 characters.
+            ("max-width", "34em"),
+        ] {
+            text.style.insert(key.into(), value.into());
+        }
         page.tree.children.push(text);
     }
     page.slug = match slug {

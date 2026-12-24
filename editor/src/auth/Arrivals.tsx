@@ -5,6 +5,8 @@ import { takeReason } from './reason';
 import { messageFrom, send } from './send';
 import { NEW_BROWSER } from './sessionsWords';
 import { reasonText, SSO } from './ssoWords';
+import { Problem } from '../ui/loaded';
+import { readable } from '../ui/time';
 import './arrivals.css';
 
 interface Stranger { id: string; label: string; at: number }
@@ -48,11 +50,11 @@ export function Arrivals({ reason, provider, asked }: { reason: string; provider
       <p role="status">{said}</p>
       <button onClick={() => setSaid('')}>{NEW_BROWSER.close}</button>
     </> : <>
-      <p role="status">{NEW_BROWSER.ask(first.label, new Date(first.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))}</p>
+      <p role="status">{NEW_BROWSER.ask(first.label, readable(first.at))}</p>
       <button disabled={busy} onClick={() => void answer(true)}>{NEW_BROWSER.mine}</button>
       <button class="danger" disabled={busy} onClick={() => void answer(false)}>{NEW_BROWSER.notMine}</button>
     </>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Problem>{error}</Problem>}
   </section>;
 }
 

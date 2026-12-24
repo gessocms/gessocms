@@ -22,6 +22,7 @@ let inbox: object;
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
+  HTMLElement.prototype.showPopover ??= () => {};
   posted = [];
   status = 204;
   reload.mockClear();

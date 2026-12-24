@@ -2,6 +2,7 @@
 //   npx e2e run --config e2e.editor.config.ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { showOn } from '../support/device.ts';
 
 test('clicking a heading selects it on the canvas and in layers', async ({ app, screen, browser }) => {
   await app.open('/#design');
@@ -104,7 +105,7 @@ test('device switch changes canvas width', async ({ app, screen, browser }) => {
   await app.open('/#design');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
 
-  await screen.getByRole('button', 'Phone (390px)').tap();
+  await showOn(screen, 'Phone (390px)');
   await expect
     .poll(() => browser.evaluate(() => getComputedStyle(document.querySelector('.canvas-frame')!).width))
     .toBe('390px');

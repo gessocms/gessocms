@@ -2,6 +2,7 @@
 import { request, RequestError } from '../api/request';
 import { stored, store } from '../collections/remember';
 import type { Standing } from '../state/types';
+import { t } from '../words';
 
 export interface Finding {
   code: string;
@@ -18,6 +19,8 @@ export interface Finding {
   known?: boolean;
   /** Ids of drafts. It is settled once one of them goes out too. */
   drafts?: string[];
+  /** What is still as it came with an example, each with its block or field. */
+  samples?: { text: string; what: string; at?: string }[];
 }
 
 /** A draft that can go out in the same step. */
@@ -88,8 +91,10 @@ export interface Checks {
   plan?: Planned | null;
   /** Somebody else has to approve it first. */
   review: boolean;
-  /** Whether the menu leads there. `null`: it cannot be put there with this. */
+  /** Whether the menu leads there, or to `list`. `null`: it cannot be put there with this. */
   menu: boolean | null;
+  /** The page that lists these items, while the first of them goes online. */
+  list?: { id: string; title: string; online: boolean } | null;
   /** Where visitors see this shared part. `null` for everything else. */
   shownOn?: { pages: number; everywhere: boolean } | null;
   /** Public, nothing new to look at, and only what this person wrote or kept. */
@@ -115,6 +120,10 @@ export const along = (drafts: readonly NamedDraft[], chosen: ReadonlySet<string>
 export const stillChosen = (before: readonly NamedDraft[], now: readonly NamedDraft[], chosen: ReadonlySet<string>): Set<string> =>
   new Set(along(now, chosen).filter(({ id, seen }) => before.some((old) => old.id === id && old.seen === seen)).map(({ id }) => id));
 
+/** Whether a shared part stays out of sight: no page that visitors see has it, and none goes out with it. */
+export const isUnseen = ({ shownOn, drafts }: Checks, going?: ReadonlySet<string>): boolean =>
+  !!shownOn && !shownOn.everywhere && !shownOn.pages && !drafts.some(({ id, kind }) => kind !== 'part' && going?.has(id));
+
 /** Drafts that somebody left out before. They stay on the list, but nobody is asked about them again. */
 const LEFT = 'gesso.left-out';
 const leftOut = (): string[] => [stored(LEFT) ?? []].flat() as string[];
@@ -134,9 +143,9 @@ export const asks = (drafts: NamedDraft[] = [], left = leftOut()): boolean => dr
 export const chosenAtFirst = (drafts: NamedDraft[] = [], left = leftOut()): Set<string> =>
   new Set(drafts.filter((draft) => draft.ready && !draft.unreadBy && isNew(draft, left)).map((draft) => draft.id));
 
-/** What is still to look at in a draft when these go out. */
+/** What is still to look at in a draft when these go out. Visitors of a live page have seen the rest. */
 export const openIn = ({ id, findings, ready }: NamedDraft, going: ReadonlySet<string>): Finding[] =>
-  findings.filter((f) => (going.has(id) ? !f.drafts?.some((other) => going.has(other)) : !ready && keepsBack(f)));
+  findings.filter((f) => !f.known && (going.has(id) ? !f.drafts?.some((other) => going.has(other)) : !ready && keepsBack(f)));
 const keepsBack = ({ level, code }: Finding) => level === 'stop' || ['sample_address', 'sample_fact'].includes(code);
 
 /** The worst that is open in the drafts that are chosen: something the server refuses, or something visitors would notice. */
@@ -148,9 +157,18 @@ export function worstOf(drafts: NamedDraft[], chosen: ReadonlySet<string>): 'sto
 /** Whether the button publishes without a question. */
 export const goesAtOnce = ({ atOnce, drafts }: Checks) => atOnce && !asks(drafts);
 
+/** "Still our suggestions: 2 texts · 1 older problem on this page". Words of the example are no problem of their own. */
+export function olderText(older: readonly Finding[]): string {
+  const rest = older.filter(({ samples }) => !samples).length;
+  return [...older.filter(({ samples }) => samples).map(({ message }) => message.replace(/\.$/, '')), rest && t('publish.problems.older', { count: rest })].filter(Boolean).join(' · ');
+}
+
 /** What the panel shows. What visitors see already is not asked about again, and what a chosen draft settles is not said. */
-export function sorted({ findings }: Pick<Checks, 'findings'>, chosen: ReadonlySet<string> = new Set()) {
-  const open = findings.filter((f) => !f.known && !f.drafts?.some((id) => chosen.has(id)));
+export function sorted({ findings }: Pick<Checks, 'findings'>, chosen: ReadonlySet<string> = new Set(), written: (finding: Finding) => boolean = () => true) {
+  // A list with nothing in it is not on the page yet, and no link of its entries either: only one that somebody wrote.
+  const lists = findings.filter((f) => f.code === 'list_drafts').flatMap((f) => f.drafts ?? []);
+  const unlisted = (f: Finding) => f.code !== 'link_draft' || written(f) || !f.drafts?.some((id) => lists.includes(id));
+  const open = findings.filter((f) => !f.known && !f.drafts?.some((id) => chosen.has(id)) && unlisted(f));
   return {
     stop: open.filter((f) => f.level === 'stop'),
     look: open.filter((f) => f.level === 'warn'),

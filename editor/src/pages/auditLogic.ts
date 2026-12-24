@@ -1,3 +1,4 @@
+import { readable } from '../ui/time';
 import { t } from '../words';
 
 export interface AuditFilter {
@@ -135,7 +136,6 @@ export function eventName(event: string): string {
 const ID = /^(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{64}|[0-9a-f-]{36})$/;
 const ISO = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g;
 const PAGE_FIELDS: Record<string, string> = { title: 'title', slug: 'address' };
-const time = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** What the change was made to; empty when only the record's own id is known. */
@@ -155,8 +155,8 @@ export interface AuditDetail {
 export function detailText({ event, detail, edits = 1, since }: AuditDetail): string {
   const text = detail?.trim() ?? '';
   // What strangers try is not somebody at work.
-  if (edits > 1 && since && event.endsWith('_failed')) return t('pages.auditLogic.times_since', { text: upper(text), edits, since: time(since) });
-  if (edits > 1 && since) return t('pages.auditLogic.saves_since', { edits, since: time(since) });
+  if (edits > 1 && since && event.endsWith('_failed')) return t('pages.auditLogic.times_since', { text: upper(text), edits, since: readable(since) });
+  if (edits > 1 && since) return t('pages.auditLogic.saves_since', { edits, since: readable(since) });
   if (!text || ID.test(text)) return '';
   const both = /\bfrom (none|").* to (none|")/s.test(text);
   if (both) return upper(text);
@@ -173,5 +173,5 @@ export function detailText({ event, detail, edits = 1, since }: AuditDetail): st
   if (file) return `${file[1]!.toUpperCase()}, ${Math.max(1, Math.round(Number(file[2]) / 1024))} KB`;
   // A role or a state on its own reads like a code in lower case.
   if (/^[a-z]+$/.test(text)) return event.startsWith('ai_') ? upper(text).replace(/ai$/, 'AI') : upper(text);
-  return text.replace(ISO, (at) => time(Date.parse(at)));
+  return text.replace(ISO, (at) => readable(Date.parse(at)));
 }

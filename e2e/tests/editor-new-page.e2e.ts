@@ -17,7 +17,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(dialog).toBeVisible();
   await browser.locator('dialog[aria-label="New page"] .layout-options .article').click();
   await screen.getByLabel('Page title').fill('About');
-  await screen.getByLabel('Page slug').fill(slug);
+  await screen.getByLabel('Page address').fill(slug);
   await browser.locator('dialog[aria-label="New page"] button[type="submit"]').click();
   await expect(dialog).toBeHidden();
 
@@ -55,6 +55,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Take it off the schedule').tap();
   await browser.locator('.panel-when p:has-text("It is planned for")').waitFor({ state: 'detached' });
   await screen.getByRole('button', 'Not yet').tap();
+  await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Google and sharing').tap();
   await screen.getByLabel('Short description').fill('Our design studio and its work.');
   await screen.getByRole('button', 'Save').tap();
@@ -79,11 +80,13 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByLabel('Search pages').fill(slug);
   await browser.locator('.page-card:only-child').waitFor();
   await browser.locator('.page-card:has-text("About") .state.changed').waitFor();
+  await screen.getByRole('button', 'More actions for About').tap();
   await screen.getByRole('button', 'Preview').tap();
   await screen.getByRole('button', 'Phone').tap();
   await browser.locator('.phone-preview iframe').waitFor();
   await screen.getByRole('button', 'Close').tap();
-  await screen.getByRole('link', 'History: About').tap();
+  await screen.getByRole('button', 'More actions for About').tap();
+  await screen.getByRole('link', 'History').tap();
   await browser.locator('.event-row:has-text("published")').waitFor();
 
   await openScreen('Marketplace');
@@ -93,11 +96,11 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('dialog[aria-label="New page"] .layout-options .article input:checked').waitFor({ state: 'attached' });
   await screen.getByRole('button', 'Close new page').tap();
   await expect(layoutDialog).toBeHidden();
-  await screen.getByRole('button', 'Collection kits').tap();
-  await browser.locator('.catalog article:has(h2:text-is("Posts")) button:text-is("Set up kit")').click();
-  await screen.getByLabel('Collection name').fill(collectionName);
-  await screen.getByRole('button', 'Install kit').tap();
-  await browser.locator('.name-form [role=status]:has-text("installed")').waitFor();
+  await screen.getByRole('button', 'Content types').tap();
+  await browser.locator('.catalog article:has(h2:text-is("Posts")) button:text-is("Add")').click();
+  await browser.locator('.name-form input').fill(collectionName);
+  await screen.getByRole('button', 'Add it').tap();
+  await browser.locator('.name-form [role=status]:has-text("was added")').waitFor();
   await browser.locator('.name-form [role=status] a').click();
   await browser.locator(`.collections h1:text-is("${collectionName}")`).waitFor();
   await browser.locator('.list-empty .g-button--primary').click();
@@ -110,15 +113,15 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await openScreen('Navigation');
   await screen.getByRole('button', 'Add an entry').tap();
   await browser.locator('.rt-picker li button').first().click();
-  await expect(browser.locator('input[aria-label="Link label"]').last()).not.toHaveValue('');
-  await browser.locator('input[aria-label="Link label"]').last().fill('Home');
+  await expect(browser.locator('.menu-links > li:last-child label input')).not.toHaveValue('');
+  await browser.locator('.menu-links > li:last-child label input').fill('Home');
   await screen.getByRole('button', 'Publish changes').tap();
   await browser.locator('.ap-save:has-text("Visitors see it now")').waitFor();
 
   await openScreen('Forms');
   await screen.getByRole('button', 'New form').tap();
   await screen.getByLabel('Form name').fill('Enquiry');
-  await screen.getByLabel('Label').fill('Message');
+  await screen.getByLabel('Question').fill('Message');
   await screen.getByRole('button', 'Create form').tap();
   await browser.locator('main :text("Enquiry")').first().waitFor();
 
@@ -126,10 +129,10 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Install")').click();
   await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Configure")').waitFor();
   await openScreen('Navigation');
-  await browser.locator('input[aria-label="Link label"]').first().waitFor();
+  await browser.locator('.menu-links > li:first-child label input').waitFor();
 
   await openScreen('Analytics');
-  await screen.getByRole('button', 'SEO').tap();
+  await screen.getByRole('tab', 'Google').tap();
   await browser.locator('.seo-page option:has-text("About")').first().waitFor({ state: 'attached' });
   const about = await browser.locator('.seo-toolbar option:has-text("About")').first().getAttribute('value');
   await browser.locator('.seo-toolbar select').selectOption({ value: about! });
@@ -141,9 +144,9 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Save').tap();
   await browser.locator('.seo-metadata :text("Saved in the draft.")').first().waitFor();
   await browser.locator('.seo-page option:has-text("Studio search title")').waitFor({ state: 'attached' });
-  await screen.getByRole('button', 'Traffic & vitals').tap();
-  await screen.getByRole('button', 'Enable measurements').tap();
+  await screen.getByRole('tab', 'Visitors').tap();
+  await screen.getByRole('button', 'Count visits').tap();
   await browser.locator('.view-count:text-is("0")').waitFor();
-  await browser.locator('summary:has-text("Measurement settings")').click();
+  await browser.locator('summary:has-text("How visits are counted")').click();
   await browser.locator('pre:has-text("metrics.js")').waitFor();
 });

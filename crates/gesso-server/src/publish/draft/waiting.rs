@@ -41,14 +41,49 @@ pub(super) struct Waiting {
     pub plan: Option<Planned>,
     /// It has to be reviewed before it can go out.
     pub review: bool,
-    /// Whether the menu leads to this page. Absent for what cannot be put
-    /// there with this publish.
+    /// Whether the menu leads to this page, or to the list of these items.
+    /// Absent for what cannot be put there with this publish.
     pub menu: Option<bool>,
+    /// The page that lists the items, with the first of them that goes online.
+    pub list: Option<ListPage>,
     /// Where visitors see this shared part. Absent for everything else.
     pub shown_on: Option<ShownOn>,
     /// It is public, needs no review, is not planned for a date, and holds only
-    /// what this person wrote or kept. Whether it can go out at once is then up to the findings.
+    /// what this person wrote or kept. A shared part has to stand where visitors
+    /// see it. Whether it can go out at once is then up to the findings.
     pub plain: bool,
+}
+
+/// The page at the address below which the items of a collection are.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub(crate) struct ListPage {
+    pub id: String,
+    pub title: String,
+    #[serde(skip)]
+    pub slug: String,
+    /// Visitors can open it.
+    pub online: bool,
+}
+
+/// `first`: only while no other item of the collection is public.
+pub(crate) async fn list_page(
+    conn: &mut SqliteConnection,
+    item: &str,
+    first: bool,
+) -> Result<Option<ListPage>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT p.id, p.title, p.slug, p.published_at IS NOT NULL AS online
+         FROM items i JOIN collections c ON c.id = i.collection_id
+         JOIN pages p ON p.site_id = c.site_id AND p.slug = c.route AND p.page_kind = 'page'
+         WHERE i.id = ?1 AND p.deleted_at IS NULL AND c.route <> ''
+           AND NOT (?2 AND EXISTS (SELECT 1 FROM items o WHERE o.collection_id = c.id
+                                   AND o.id <> i.id AND o.published_at IS NOT NULL
+                                   AND o.deleted_at IS NULL))",
+    )
+    .bind(item)
+    .bind(first)
+    .fetch_optional(conn)
+    .await?)
 }
 
 pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<Waiting> {
@@ -66,16 +101,26 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
     // The name of the site leads to the front page, and a menu that has to be
     // reviewed does not change along.
     let is_page = target.kind == TargetKind::Page && is_address(&facts.slug);
-    let menu = match is_page && !facts.slug.is_empty() {
-        true if !approvals::required(&mut conn, &facts.site).await? => {
-            crate::appearance::in_menu(&mut conn, &facts.site, &facts.slug).await?
+    let list = match target.kind {
+        TargetKind::Item if !standing.public => list_page(&mut conn, &target.id, true).await?,
+        _ => None,
+    };
+    let slug = match &list {
+        Some(list) => Some(&list.slug),
+        None => Some(&facts.slug).filter(|slug| is_page && !slug.is_empty()),
+    };
+    let menu = match slug {
+        Some(slug) if !approvals::required(&mut conn, &facts.site).await? => {
+            crate::appearance::in_menu(&mut conn, &facts.site, slug).await?
         }
         _ => None,
     };
+    let mut unseen = false;
     let shown_on = match facts.is_part() {
         true => {
             let used = gesso_db::parts::uses(&mut conn, &facts.site, &target.id).await?;
             let live = || used.places.iter().filter(|place| place.live);
+            unseen = live().next().is_none() && !used.places.is_empty();
             Some(ShownOn {
                 pages: live().filter(|place| place.kind == "page").count(),
                 everywhere: live().any(|place| matches!(place.kind, "header" | "footer")),
@@ -84,15 +129,52 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
         false => None,
     };
     let nobody = others.is_empty() && standing.unread_by.is_none();
-    let plain = standing.public && !review && nobody && plan.is_none();
+    let plain = standing.public && !review && nobody && plan.is_none() && !unseen;
     Ok(Waiting {
         standing,
         others,
         plan,
         review,
         menu,
+        list,
         shown_on,
         plain,
+    })
+}
+
+/// What other people have to do with a draft that somebody may take along.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Held {
+    /// Changes of others that go online with it.
+    pub waiting: Vec<Others>,
+    /// It has to be reviewed before it can go out.
+    pub review: bool,
+    /// The agent that made it, while nobody has read it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unread_by: Option<String>,
+}
+
+impl Held {
+    /// Somebody has to choose it then: it is never chosen beforehand.
+    pub(crate) fn is_held(&self) -> bool {
+        self.unread_by.is_some() || self.review || !self.waiting.is_empty()
+    }
+}
+
+pub(crate) async fn held(
+    conn: &mut SqliteConnection,
+    me: &str,
+    target: &Target,
+) -> Result<Held, DbError> {
+    Ok(Held {
+        waiting: others_in(conn, me, target).await?,
+        review: match approvals::check(conn, target).await {
+            Ok(()) => false,
+            Err(DbError::ApprovalRequired) => true,
+            Err(err) => return Err(err),
+        },
+        unread_by: pending::unread_in(conn, target).await?,
     })
 }
 

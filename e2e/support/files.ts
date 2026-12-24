@@ -210,7 +210,9 @@ export function everyday(browser: Browser, bin: string) {
 
     await editor.goto(`${base}/editor/?collection=${posts.id}`);
     await editor.getByLabel('Choose all').check();
-    await editor.locator('.bulk-bar').getByRole('button', { name: 'Change a field' }).click();
+    const bar = editor.locator('.bulk-bar');
+    await bar.getByRole('button', { name: /^More/ }).click();
+    await bar.getByRole('button', { name: 'Change a field' }).click();
     const ask = editor.getByRole('dialog', { name: 'Change a field of 2 posts' });
     await ask.locator('select').first().selectOption({ label: 'Tags' });
     await ask.getByRole('combobox', { name: 'Tags' }).fill('Slow');

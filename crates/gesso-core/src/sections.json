@@ -469,13 +469,13 @@
         {
           "kind": "heading",
           "props": { "level": 2, "look": "heading" },
-          "style": { "margin": "0 auto", "width": "100%", "max-width": "44rem" },
+          "style": { "margin": "0" },
           "says": { "text": "title" }
         },
         {
           "kind": "container",
           "props": { "repeats": "question" },
-          "style": { "display": "flex", "flex-direction": "column", "width": "100%", "max-width": "44rem", "margin": "0 auto" },
+          "style": { "display": "flex", "flex-direction": "column", "max-width": "44rem", "tablet:max-width": "none" },
           "each": "questions",
           "children": [
             {
@@ -517,7 +517,7 @@
         "gap": "var(--site-space-xl)"
       },
       "children": [
-        { "kind": "heading", "props": { "level": 2, "look": "small" }, "style": { "margin": "0", "font-weight": "600" }, "says": { "text": "title" } },
+        { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
         {
           "kind": "container",
           "props": { "repeats": "quote" },
@@ -700,7 +700,7 @@
           },
           "binding": {
             "collection": "{posts}",
-            "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 3 }
+            "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 3, "empty": "The first one is on its way." }
           },
           "children": [
             {
@@ -866,7 +866,7 @@
             { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)" }, "says": { "text": "way" } }
           ]
         },
-        { "kind": "embed", "style": { "aspect-ratio": "3 / 2", "border-radius": "var(--site-radius-l)" }, "says": { "href": "map" } }
+        { "kind": "embed", "style": { "aspect-ratio": "3 / 2", "border-radius": "var(--site-radius-l)", "background-color": "var(--site-surface)" }, "says": { "href": "map" } }
       ]
     }
   }

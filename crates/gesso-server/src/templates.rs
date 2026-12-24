@@ -9,6 +9,15 @@
 //! the file. A picture is `picture:shop` for `templates/pictures/shop.jpg`, and
 //! goes into the library with the site; `form:contact` is one of its `forms`.
 //!
+//! A starter for many trades has `kinds`: the same pages with other words and
+//! pictures. `local-business.json` with the kind `hair` is the starter
+//! `local-business-hair`.
+//!
+//! Whatever a page says counts as made up until somebody changes it. `samples`
+//! names the facts among these texts, and `fits` what is true on any site. Of
+//! a starter for one `trade`, the other texts are suggestions: they do not keep
+//! a page of whoever chose that trade from going online.
+//!
 //! Pages must not set a font or page colours of their own: they inherit the
 //! theme, and use `var(--site-accent)` and the like for the rest.
 
@@ -53,9 +62,18 @@ pub struct Template {
     #[serde(default)]
     pub description: String,
     pub look: StarterLook,
+    /// It is for one trade, and whoever chose it said that this is theirs. Its
+    /// words can then go online as they are, unlike its facts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trade: bool,
     /// What is made up and has to be replaced before visitors read it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub samples: Vec<Sample>,
+    /// Texts of its pages that nobody has to change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fits: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<TemplateKind>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<TemplatePicture>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -72,6 +90,20 @@ pub struct TemplatePicture {
     pub name: String,
     /// Its description in the library.
     pub alt: String,
+}
+
+/// The same starter for another trade.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateKind {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trade: bool,
+    /// In place of those of the starter, one for one.
+    pub pictures: Vec<TemplatePicture>,
+    /// Text of the starter → its own.
+    pub says: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -201,7 +233,7 @@ pub struct Picture {
 }
 
 impl Picture {
-    fn load(spec: &TemplatePicture) -> Result<Self, LoadError> {
+    pub(crate) fn load(spec: &TemplatePicture) -> Result<Self, LoadError> {
         let name = format!("{}.jpg", spec.name);
         let file = Files::get(&format!("pictures/{name}")).ok_or(LoadError::Invalid("picture"))?;
         let hash = crate::media::content_hash(&file.data);
@@ -235,7 +267,7 @@ pub fn router() -> Router<AppState> {
         .route("/templates/{id}/preview", get(preview_template))
 }
 
-/// Summaries of every shipped template, sorted by id.
+/// Every shipped template and each of its kinds, sorted by id.
 pub fn list() -> Result<Vec<Template>, LoadError> {
     let mut out = Vec::new();
     for name in Files::iter() {
@@ -247,7 +279,11 @@ pub fn list() -> Result<Vec<Template>, LoadError> {
             .file_stem()
             .and_then(|s| s.to_str())
             .ok_or(LoadError::Invalid("file name"))?;
-        out.push(parse(&file.data, stem)?);
+        let template = parse(&file.data, stem)?;
+        for kind in &template.kinds {
+            out.push(of_kind(&file.data, &template, kind)?);
+        }
+        out.push(template);
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
@@ -466,6 +502,42 @@ fn parse(bytes: &[u8], file_id: &str) -> Result<Template, LoadError> {
         check_collection(collection)?;
     }
     Ok(template)
+}
+
+/// The starter in `bytes` with the words and pictures of `kind`.
+fn of_kind(bytes: &[u8], from: &Template, kind: &TemplateKind) -> Result<Template, LoadError> {
+    fn say(value: &mut Value, says: &HashMap<String, String>) {
+        match value {
+            Value::String(text) => {
+                if let Some(own) = says.get(text.as_str()) {
+                    text.clone_from(own);
+                }
+            }
+            Value::Array(all) => all.iter_mut().for_each(|value| say(value, says)),
+            Value::Object(map) => map.values_mut().for_each(|value| say(value, says)),
+            _ => {}
+        }
+    }
+    let mut says = kind.says.clone();
+    for (old, new) in from.pictures.iter().zip(&kind.pictures) {
+        says.insert(old.alt.clone(), new.alt.clone());
+        says.insert(
+            format!("picture:{}", old.name),
+            format!("picture:{}", new.name),
+        );
+    }
+    let mut own: Value = serde_json::from_slice(bytes).map_err(|_| LoadError::Invalid("json"))?;
+    if let Some(own) = own.as_object_mut() {
+        own.remove("kinds");
+    }
+    say(&mut own, &says);
+    let id = format!("{}-{}", from.id, kind.id);
+    own["id"] = id.as_str().into();
+    own["name"] = kind.name.as_str().into();
+    own["trade"] = kind.trade.into();
+    own["pictures"] = serde_json::to_value(&kind.pictures).unwrap_or_default();
+    let own = serde_json::to_vec(&own).map_err(|_| LoadError::Invalid("json"))?;
+    parse(&own, &id)
 }
 
 fn check_page(page: &TemplatePage) -> Result<(), LoadError> {
@@ -942,6 +1014,10 @@ mod tests {
                 "changelog",
                 "journal",
                 "local-business",
+                "local-business-food",
+                "local-business-hair",
+                "local-business-other",
+                "local-business-repairs",
                 "north-studio",
                 "portfolio",
                 "product-launch"
@@ -1141,6 +1217,24 @@ mod tests {
         }
     }
 
+    /// A list without entries takes its section along, or says that more is coming.
+    #[test]
+    fn no_page_of_a_starter_is_only_a_title_while_nothing_is_published() {
+        fn silent(node: &TemplateNode) -> bool {
+            let list = node.binding.as_ref().and_then(|b| b.list.as_ref());
+            let quiet = |l: &gesso_core::content::ListConfig| l.hide_empty && l.empty.is_none();
+            list.is_some_and(quiet) || node.children.iter().any(silent)
+        }
+        for t in list().unwrap() {
+            for page in &t.pages {
+                let all = &page.tree.children;
+                let left = all.iter().filter(|part| !silent(part)).count();
+                let whole = left == all.len();
+                assert!(whole || left > 1, "{}: /{}", t.id, page.slug);
+            }
+        }
+    }
+
     #[test]
     fn sample_dates_are_counted_back_from_today() {
         let day = 86_400_000;
@@ -1308,8 +1402,16 @@ mod tests {
         ids.map(|d| d["id"].as_str().unwrap().to_owned()).collect()
     }
 
+    /// Ids of the drafts without which visitors would miss something, also those
+    /// that wait for a look because they still speak as the example.
+    fn missed(checks: &Value) -> Vec<String> {
+        let drafts = checks["drafts"].as_array().unwrap().iter();
+        let ids = drafts.filter(|d| d["suggested"] == true);
+        ids.map(|d| d["id"].as_str().unwrap().to_owned()).collect()
+    }
+
     /// The first post of a new site brings the pages that lead to it, and none
-    /// of the samples.
+    /// of the samples. What still speaks as the example waits for a yes.
     #[tokio::test]
     async fn the_first_post_opens_a_site_without_samples() {
         for (starter, collection, front, listed) in [
@@ -1350,7 +1452,13 @@ mod tests {
             let checks = checks.expect(200).json();
             let drafts = checks["drafts"].as_array().unwrap();
             assert!(drafts.iter().all(|d| d["sample"] == false), "{checks}");
-            let body = serde_json::json!({ "with": offered(&checks) });
+            let front_page = drafts.iter().find(|d| d["id"] == *home).unwrap();
+            assert_eq!(
+                (&front_page["suggested"], &front_page["ready"]),
+                (&true.into(), &(starter == "changelog").into()),
+                "{starter}"
+            );
+            let body = serde_json::json!({ "with": missed(&checks) });
             let publish = format!("/items/{mine}/publish");
             owner.post(&publish, body).await.expect(200);
 
@@ -1544,10 +1652,18 @@ mod tests {
             .iter()
             .map(|s| s["what"].as_str().unwrap())
             .collect();
-        assert_eq!(what, ["phone", "address", "hours"]);
+        for made_up in ["phone", "address", "hours", "text", "picture"] {
+            assert!(what.contains(&made_up), "{made_up}: {what:?}");
+        }
         for (at, message) in [
-            ("/prices/", "Replace “€14”, “€18”, “€32” and “Yes, in town, on the day you choose.” with your own."),
-            ("/contact/", "Replace “0555 0100”, “12 Garden Street” and “Tuesday to Saturday, 9:00 to 18:00” with your own."),
+            (
+                "/prices/",
+                "Still from the example: 3 prices, 14 texts and 3 pictures.",
+            ),
+            (
+                "/contact/",
+                "Still from the example: the phone number, the opening hours and the address.",
+            ),
         ] {
             let drafts = own["drafts"].as_array().unwrap().iter();
             let page = drafts.clone().find(|d| d["path"] == at).unwrap();
@@ -1563,6 +1679,7 @@ mod tests {
                 .unwrap();
         let mine = |text: String| {
             text.replace("0555 0100", "0201 118")
+                .replace("tel:05550100", "tel:0201118")
                 .replace("12 Garden Street", "3 Mill Lane")
                 .replace(
                     "Tuesday to Saturday, 9:00 to 18:00",
@@ -1577,7 +1694,28 @@ mod tests {
             .await
             .unwrap();
         let own = owner.get(&path).await.expect(200).json();
-        assert_eq!(fact(&own), None);
+        assert_eq!(
+            fact(&own).unwrap()["message"],
+            "Still our suggestions: 11 texts and 4 pictures."
+        );
+        let frame = |checks: &Value| {
+            let found = checks["findings"].as_array().unwrap().iter();
+            let mut of = found.filter(|f| f["code"] == "sample_frame");
+            of.next().map(|f| f["known"] == true)
+        };
+        assert_eq!(frame(&own), Some(false));
+
+        // Once it is online, the next page says nothing about the footer.
+        let with = serde_json::json!({ "with": [] });
+        owner
+            .post(&format!("/pages/{id}/publish"), with)
+            .await
+            .expect(200);
+        let prices = own["drafts"].as_array().unwrap().iter();
+        let prices = prices.clone().find(|d| d["path"] == "/prices/").unwrap();
+        let prices = format!("/pages/{}/checks", prices["id"].as_str().unwrap());
+        let prices = owner.get(&prices).await.expect(200).json();
+        assert_eq!(frame(&prices), None);
     }
 
     /// Every binding of a starter works, and its samples are a whole site.
@@ -1610,13 +1748,19 @@ mod tests {
                 let checks = checks.expect(200).json();
                 let codes: Vec<&Value> = checks["findings"].as_array().unwrap().iter().collect();
                 // The addresses of the starter are for its owner to replace.
-                let expected = ["link_draft", "list_drafts", "sample_address", "sample_fact"];
+                let expected = [
+                    "link_draft",
+                    "list_drafts",
+                    "sample_address",
+                    "sample_fact",
+                    "sample_frame",
+                ];
                 let bad = |f: &&&Value| {
                     f["level"] != "note" && !expected.contains(&f["code"].as_str().unwrap())
                 };
                 assert_eq!(codes.iter().find(bad), None, "{starter}");
                 // The samples of its lists are offered, with whoever wrote them.
-                let with = offered(&checks);
+                let with = missed(&checks);
                 let publish = format!("/pages/{page}/publish");
                 let body = serde_json::json!({ "with": with });
                 owner.post(&publish, body).await.expect(200);

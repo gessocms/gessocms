@@ -3,6 +3,9 @@ import { toLocal, toUtc } from '../collections/zones';
 import { siteZone, zonePlace } from '../publish/siteZone';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import type { Standing } from '../state/types';
+import { Skeleton } from '../ui/kit';
+import { LoadError } from '../ui/loaded';
+import { Screen } from '../ui/Screen';
 import { editorHref } from './activity';
 import { t } from '../words';
 
@@ -34,6 +37,7 @@ export function Calendar({ siteId }: { siteId: string }) {
   const [selected, select] = useState(today);
   const [result, setResult] = useState<{ key: string; data?: CalendarData }>();
   const [retry, setRetry] = useState(0);
+  const again = () => { setResult(undefined); setRetry((value) => value + 1); };
   const date = new Date(selected);
   const [year, month] = [date.getUTCFullYear(), date.getUTCMonth()];
   const first = Date.UTC(year, month, 1);
@@ -63,11 +67,7 @@ export function Calendar({ siteId }: { siteId: string }) {
   const days = Math.round((end - first) / DAY);
   const lead = new Date(first).getUTCDay();
   const trailing = (7 - (lead + days) % 7) % 7;
-  return <section class="publishing-calendar" aria-labelledby="publishing-title">
-    <header class="publishing-calendar-heading">
-      <h1 id="publishing-title">{t('pages.calendar.title')}</h1>
-      <p>{t('pages.calendar.hint', { place: zonePlace(zone) })}</p>
-    </header>
+  return <Screen class="publishing-calendar" title={t('pages.calendar.title')} about={t('pages.calendar.hint', { place: zonePlace(zone) })}>
     <div class="publishing-calendar-layout">
       <div class="publishing-month">
         <div class="publishing-month-controls">
@@ -89,15 +89,16 @@ export function Calendar({ siteId }: { siteId: string }) {
               aria-label={count ? t('pages.calendar.day', { date: dayLabel.format(day), count }) : dayLabel.format(day)}
               onClick={() => select(day)}>
               <span>{index + 1}</span>
-              {count > 0 && <small aria-hidden="true">{count}</small>}
+              {(byDay.get(day) ?? []).slice(0, 2).map(item => <small key={item.id + item.at} class={item.status === 'pending' ? 'scheduled' : ''} aria-hidden="true">{item.title}</small>)}
+              {count > 2 && <small aria-hidden="true">+{count - 2}</small>}
             </button>;
           })}
           {Array.from({ length: trailing }, (_, index) => <span key={'tail' + index} aria-hidden="true" />)}
         </div>
         <section class="publishing-day">
           <h2>{dayLabel.format(selected)}</h2>
-          {!current ? <p role="status">{t('pages.calendar.loading')}</p> : !current.data ?
-            <p role="alert">{t('pages.calendar.failed')} <button type="button" class="quiet" onClick={() => { setResult(undefined); setRetry(value => value + 1); }}>{t('pages.calendar.again')}</button></p> :
+          {!current ? <Skeleton label={t('pages.calendar.loading')} lines={2} /> : !current.data ?
+            <LoadError retry={again}>{t('pages.calendar.failed')}</LoadError> :
             entries.length ? <ul>{entries.map(item => <li key={item.id + item.at}>
               <a href={href(item)}>{item.title}</a>{item.kind === 'part' && <small> {t('publish.things.part')}</small>}
               <span><time dateTime={new Date(item.at).toISOString()}>{timeLabel.format(Date.parse(toLocal(new Date(item.at).toISOString(), zone) + 'Z'))}</time>
@@ -110,11 +111,12 @@ export function Calendar({ siteId }: { siteId: string }) {
       </div>
       <section class="publishing-review">
         <h2>{t('pages.calendar.waiting')}</h2>
-        {!current ? <p role="status">{t('pages.calendar.loading')}</p> : !current.data ? <p>{t('pages.calendar.noQueue')}</p> :
+        {!current ? <Skeleton label={t('pages.calendar.loading')} lines={2} /> : !current.data ?
+          <LoadError retry={again}>{t('pages.calendar.noQueue')}</LoadError> :
           current.data.approvals.length ? <ul>{current.data.approvals.map(entry =>
             <li key={entry.id}><a href={href(entry) + '&review=1'}>{entry.title}</a> <small>{entry.kind === 'part' && t('publish.things.part') + ', '}{stateLine(entry.standing)}</small></li>
           )}</ul> : <p>{t('pages.calendar.noneWaiting')}</p>}
       </section>
     </div>
-  </section>;
+  </Screen>;
 }

@@ -647,7 +647,7 @@ export function designItems(browser: Browser, bin: string) {
     await title.getByText('Alpha', { exact: true }).waitFor();
 
     await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'List of posts' });
-    await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
+    await editor.getByLabel('Content type', { exact: true }).selectOption({ label: 'Notes' });
     const names = canvas.getByRole('heading', { level: 3 });
     await names.nth(1).waitFor();
     const all = (await names.allTextContents()).sort();
@@ -676,7 +676,7 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     await canvas.getByRole('heading', { name: 'Written slowly.' }).waitFor();
     const add = (label: string) => editor.locator('select[aria-label="Add block"]').selectOption({ label });
     await add('List of posts');
-    await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Notes' });
+    await editor.getByLabel('Content type', { exact: true }).selectOption({ label: 'Notes' });
     // It starts with a layout made from the fields.
     await canvas.getByRole('heading', { name: 'Alpha' }).waitFor();
     await editor.getByLabel('Number of items').fill('1');

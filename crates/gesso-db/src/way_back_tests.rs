@@ -379,6 +379,10 @@ async fn the_old_version_goes_back_online_and_forth() {
     let draft = desk.draft(&target).await;
 
     let done = desk.put_back(&target).await.unwrap();
+    let marked = versions::list(&desk.pool, &desk.site, &target, 200).await;
+    let marked: Vec<_> = marked.unwrap().into_iter().map(|v| v.put_back).collect();
+    assert_eq!(marked.iter().filter(|put_back| **put_back).count(), 1);
+    assert!(marked[0], "the newest one was online before");
     assert_eq!(done.left, version);
     assert_eq!(desk.live(&target).await, first);
     assert_eq!(desk.draft(&target).await, draft, "the draft stays");
@@ -973,4 +977,143 @@ async fn a_plan_comes_back_with_the_old_version() {
     let done = desk.put_back(&target).await.unwrap();
     assert_eq!(done.plan, Some(Again::Over(soon.into())));
     assert_eq!(planned().await, None);
+}
+
+#[tokio::test]
+async fn a_restored_version_is_one_change_with_its_name_and_settings() {
+    let desk = Desk::new().await;
+    let page = desk.page("hours").await;
+    let target = Target::page(&page.id);
+    let price = page.tree.children[1].id.clone();
+    let heading = page.tree.children[0].children[0].id.clone();
+    let new = NewNamed {
+        site_id: &desk.site,
+        target: &target,
+        name: "First",
+        author_id: Some(ANA),
+        ip: None,
+    };
+    let first = versions::save_named(&desk.pool, Asked::Here, new)
+        .await
+        .unwrap()
+        .id;
+    let restore = async || {
+        let (site, base) = (&desk.site, Base::default());
+        let done = versions::restore(
+            &desk.pool,
+            Asked::Here,
+            site,
+            &target,
+            &first,
+            base,
+            Some(ANA),
+            None,
+        )
+        .await;
+        done.unwrap().change.map(|change| change.id)
+    };
+    let settle = async |id: &str, keep: bool| {
+        let key = Key {
+            site_id: &desk.site,
+            target: &target,
+            id,
+        };
+        let (base, by) = (Base::default(), Some(ANA));
+        match keep {
+            true => changes::keep(&desk.pool, key, base, by, None, Right::Design).await,
+            false => changes::undo(&desk.pool, key, base, by, None).await,
+        }
+    };
+    let now = async || {
+        let Doc::Page(page) = desk.draft(&target).await else {
+            unreachable!()
+        };
+        let node = Doc::Page(page.clone()).node();
+        (page.title, page.seo["title"].clone(), node)
+    };
+    let describe = async |title: &str, seo: &str| {
+        let mut page = pages::get(&desk.pool, &page.id).await.unwrap().unwrap();
+        page.title = title.into();
+        page.seo.insert("title".into(), json!(seo));
+        pages::update(&desk.pool, &page).await.unwrap();
+    };
+    assert_eq!(restore().await, None, "it says so already");
+    let before = now().await;
+
+    // Only the name and a setting differ: no block does.
+    describe("Contact us", "Mine").await;
+    let mine = now().await;
+    let change = restore().await.expect("a change of its own");
+    assert_eq!(now().await, before);
+    settle(&change, false).await.unwrap();
+    assert_eq!(now().await, mine);
+    settle(&change, true).await.unwrap();
+    assert_eq!(now().await, before);
+    settle(&change, false).await.unwrap();
+    assert_eq!(now().await, mine);
+
+    // Blocks as well, and something was written and taken back in between.
+    desk.save(&target, ANA, vec![set(&heading, "text", "My words")])
+        .await;
+    let mine = now().await;
+    let change = restore().await.unwrap();
+    for text in ["Coffee €20", "Coffee €12"] {
+        desk.save(&target, ANA, vec![set(&price, "text", text)])
+            .await;
+    }
+    settle(&change, false).await.unwrap();
+    assert_eq!(now().await, mine);
+
+    // What was written since stays: another name, another block.
+    let change = restore().await.unwrap();
+    describe("Later", "Hours").await;
+    desk.save(&target, BO, vec![set(&price, "text", "Coffee €30")])
+        .await;
+    settle(&change, false).await.unwrap();
+    let (title, seo, node) = now().await;
+    assert_eq!((title.as_str(), &seo), ("Later", &json!("Mine")));
+    assert!(serde_json::to_string(&node).unwrap().contains("Coffee €30"));
+
+    // Somebody wrote in the same place: nothing of it is lost.
+    let change = restore().await.unwrap();
+    desk.save(&target, BO, vec![set(&heading, "text", "Words of Bo")])
+        .await;
+    let theirs = now().await;
+    let refused = settle(&change, false).await.unwrap_err();
+    assert!(
+        matches!(refused, SaveError::Db(DbError::Conflict)),
+        "{refused:?}"
+    );
+    assert_eq!(now().await, theirs);
+}
+
+#[tokio::test]
+async fn a_version_whose_field_was_deleted_was_not_put_back() {
+    let posts = posts(vec![
+        field("title", FieldType::Text, json!({})),
+        field("mood", FieldType::Text, json!({})),
+    ])
+    .await;
+    let data = json!({ "title": "One", "mood": "calm" });
+    let one = posts.add("one", ItemStatus::Draft, data).await;
+    let target = Target::item(&one.id);
+    let (pool, site) = (posts.pool.clone(), posts.collection.site_id.clone());
+    let desk = Desk::of(pool, site).await;
+    desk.publish(&target, ANA).await;
+    let fields = crate::collections::list_fields(&desk.pool, &posts.collection.id).await;
+    let mood = fields.unwrap().into_iter().find(|f| f.key == "mood");
+    crate::collections::delete_field(&desk.pool, &mood.unwrap().id)
+        .await
+        .unwrap();
+    desk.save(&target, ANA, vec![set(&one.id, "title", "Two")])
+        .await;
+    desk.publish(&target, ANA).await;
+    let marks = async || {
+        let all = versions::list(&desk.pool, &desk.site, &target, 200).await;
+        let all: Vec<_> = all.unwrap().into_iter().map(|v| v.put_back).collect();
+        all
+    };
+    assert_eq!(marks().await, [false, false, false]);
+    desk.put_back(&target).await.unwrap();
+    assert_eq!(marks().await, [true, false, false, false]);
 }

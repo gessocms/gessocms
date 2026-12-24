@@ -44,7 +44,8 @@ export function EditTools() {
   }, [build, Quick]);
   if (!page) return null;
   if (!build) return Quick ? <Quick root={page.root} selection={selection} writer={writer} /> :
-    <p role="status">{failed ? t('layers.EditTools.couldnt_load_page_content_try') : t('layers.EditTools.loading_content')}</p>;
+    failed ? <p role="alert">{t('layers.EditTools.couldnt_load_page_content_try')}</p>
+      : <div class="panel-wait" role="status" aria-label={t('layers.EditTools.loading_content')}><i /><i /><i /></div>;
   const canRemove = writer && selection !== null && selection !== page.root.id;
   const node = canRemove && page.kind !== 'part' ? h.findNode(page.root, selection) : undefined;
   const section = node?.kind === 'section' || node?.kind === 'container' ? node : undefined;

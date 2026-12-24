@@ -144,7 +144,7 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
   useEffect(() => setOpen(true), [stopped, why]);
   const state = status.kind === 'saved' && view.offline ? 'waiting' : status.kind;
   const text = label(view);
-  const names = people.map((p) => (p.you ? t('api.SaveStatus.you_in_another_tab') : p.name));
+  const names = people.map((p) => p.name);
   return (
     <>
       {(view.editable || state !== 'saved' || view.note) &&
@@ -171,7 +171,7 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
         <span class="people" role="img" aria-label={t('api.SaveStatus.also_here', { names: names.join(', ') })} title={t('api.SaveStatus.also_here', { names: names.join(', ') })}>
           {people.slice(0, 3).map((p, i) => (
             <i key={i} aria-hidden="true">
-              {p.you ? '↔' : Array.from(p.name)[0]?.toUpperCase()}
+              {Array.from(p.name)[0]?.toUpperCase()}
             </i>
           ))}
           {people.length > 3 && <i aria-hidden="true">+{people.length - 3}</i>}

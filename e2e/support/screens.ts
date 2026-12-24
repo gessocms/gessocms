@@ -17,6 +17,18 @@ export interface Editor {
 const WIDTHS = [390, 768, 1440];
 export const PASSWORD = 'e2e-other-password';
 
+/** The sheet of what can be added, from the list beside the page: in the section that is in use, or in the last one. */
+export async function addHere(editor: Page): Promise<Locator> {
+  const list = editor.locator('.quick');
+  const add = list.locator('.quick-add');
+  await list.locator('.quick-row, .quick-add').first().waitFor();
+  if (!(await add.count())) {
+    const used = list.locator('.quick-part[data-used] > .quick-row');
+    await ((await used.count()) ? used : list.locator('.quick-part > .quick-row').filter({ hasNotText: 'Shared part' }).last()).click();
+  }
+  await add.first().click();
+  return editor.locator('.insert-sheet');
+}
 export const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const entry = (page: Page, name: string) => page.locator('.site-nav').getByRole('link', { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
@@ -67,6 +79,12 @@ export function checkScreens(browser: Browser, bin: string): Promise<{ opened: n
   return withSite(browser, bin, 'every block', async (site) => {
     const { base, editor, pages } = site;
     await publishAndVisit(site, pages.find((page) => !page.slug)!);
+    // With a row that has a menu of its own.
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const id = (from: string) => '01J' + from.repeat(23);
+    await call(editor, 'POST', `/api/editor/sites/${sites[0].id}/parts`, {
+      name: 'Book now', node: { id: id('A'), kind: 'section', props: {}, children: [{ id: id('B'), kind: 'text', props: { text: 'Book a visit' }, children: [] }] },
+    });
     const found = new Map<string, number[]>();
     let errors: string[] = [];
     editor.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
@@ -81,6 +99,9 @@ export function checkScreens(browser: Browser, bin: string): Promise<{ opened: n
         await editor.locator('h1').first().waitFor();
         await editor.waitForLoadState('networkidle');
         const problems = await inspect(editor, { headings: true });
+        const shown = await editor.evaluate(() => [...document.querySelectorAll('[popover]')]
+          .filter((menu) => !menu.matches(':popover-open') && getComputedStyle(menu).display !== 'none').length);
+        if (shown) problems.push(`${shown} closed menus are displayed`);
         for (const problem of [...problems, ...errors.map((text) => `console: ${text}`)]) {
           const line = `${tab}: ${problem}`;
           found.set(line, [...(found.get(line) ?? []), width]);
@@ -217,9 +238,9 @@ export function refusedFields(browser: Browser, bin: string): Promise<Record<str
     };
     const out: Record<string, { message: string; focused: boolean }> = {};
     await open('Site settings');
-    await editor.getByLabel('Public address').fill('casalume');
+    await editor.getByLabel('Web address of the site').fill('casalume');
     await button(editor, 'Save changes').click();
-    out.address = await refusal(editor.getByLabel('Public address'));
+    out.address = await refusal(editor.getByLabel('Web address of the site'));
     await open('Themes');
     await editor.getByRole('tab', { name: 'Icon and web font' }).click();
     await editor.getByLabel('Stylesheet URL').fill('https://example.com/font.css');
@@ -401,7 +422,8 @@ export function giveUpApproval(browser: Browser, bin: string): Promise<Record<st
       return [await field.inputValue(), await save.isEnabled()];
     };
     await editor.goto(`${base}/editor/?tab=Forms`);
-    await button(editor, 'Settings').click();
+    await editor.locator('.site-forms-row').getByRole('button', { name: /^More/ }).click();
+    await editor.locator('.site-forms-row').getByRole('button', { name: 'Settings', exact: true }).click();
     const limit = editor.getByLabel('Maximum submissions');
     await limit.fill('20');
     steps.settings = await giveUp(button(editor, 'Save settings'), limit);
@@ -410,7 +432,7 @@ export function giveUpApproval(browser: Browser, bin: string): Promise<Record<st
     await button(editor, 'New form').click();
     const name = editor.getByLabel('Form name');
     await name.fill('Bookings');
-    await editor.getByLabel('Label').fill('Date');
+    await editor.getByLabel('Question').fill('Date');
     steps.newForm = await giveUp(button(editor, 'Create form'), name);
     return steps;
   });

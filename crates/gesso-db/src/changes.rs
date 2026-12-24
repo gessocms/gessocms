@@ -8,6 +8,7 @@ use crate::{audit, begin_immediate, clamp_limit, now_ms, versions, DbError};
 use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Op, Patch, MAX_OPS};
 use gesso_core::content::{new_id, Target, ValidationError};
 use gesso_core::suggest::{self, Around, Suggestion};
+use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
@@ -208,13 +209,14 @@ async fn decide_in(
     ip: Option<&str>,
     right: (Right<'_>, &[Node]),
 ) -> Result<Change, DbError> {
+    let again = change.status == ChangeStatus::Undone;
     let change = transition_in(conn, change, to, by, right).await?;
     let event = if to == ChangeStatus::Kept {
         "change_keep"
     } else {
         "change_undo"
     };
-    let kept = (to == ChangeStatus::Kept).then_some("suggested change");
+    let kept = (to == ChangeStatus::Kept && !again).then_some("suggested change");
     let detail = origin(&change).or(kept);
     audit::record(
         &mut *conn,
@@ -373,12 +375,9 @@ pub async fn back_to_live(
             ..Clash::default()
         }));
     }
-    let right = Right::Allowed(Because::WasHere);
     let mut change = None;
     if !crate::standing::settled_in(&mut tx, target).await? {
         versions::safety_in(&mut tx, site_id, target, actor, versions::BEFORE_LIVE).await?;
-        let patch = doc.patch_to(&live);
-        let beside = doc.beside();
         let by = Author {
             user: actor,
             client: base.client,
@@ -386,44 +385,7 @@ pub async fn back_to_live(
             back: Some(&[]),
             ..Author::default()
         };
-        // Blocks from an old release may not pass as an edit of today. They go
-        // back all the same, like a restored version.
-        match doc.clone().apply_inverse(&patch) {
-            Ok(inverse) if !patch.is_empty() || beside.is_some() => {
-                cap(&mut tx, site_id, target).await?;
-                let new = NewChange {
-                    site_id,
-                    target,
-                    source: ChangeSource::User,
-                    patch,
-                    built: &[],
-                    created_by: actor,
-                    ip,
-                    keep: true,
-                    right,
-                };
-                let made = insert_change(&mut tx, new, inverse).await?;
-                let seq = next_kept_seq(&mut tx, site_id, target).await?;
-                sqlx::query(
-                    "UPDATE changes SET status = 'kept', kept_seq = ?, beside_json = ? WHERE id = ?",
-                )
-                .bind(seq)
-                .bind(beside.map(|value| value.to_string()))
-                .bind(&made.id)
-                .execute(&mut *tx)
-                .await?;
-                let by = Author {
-                    change: Some(&made.id),
-                    ..by
-                };
-                live.update_in(&mut tx, &by, right).await?;
-                change = get_in(&mut tx, site_id, target, &made.id).await?;
-            }
-            _ => {
-                live.update_in(&mut tx, &by, right).await?;
-                supersede_kept(&mut tx, site_id, target).await?;
-            }
-        }
+        change = replace_in(&mut tx, site_id, &doc, &live, &by, ip).await?;
         let event = "back_to_live";
         audit::record(&mut *tx, event, actor, Some(&target.id), ip, None).await?;
     }
@@ -435,6 +397,64 @@ pub async fn back_to_live(
         behind: false,
         repeated: false,
     })
+}
+
+/// Give a draft everything that `to` says, as one kept change that can be
+/// undone, and kept again. `None` when it said the same already, or when the
+/// way back does not pass as an edit.
+pub(crate) async fn replace_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    doc: &Doc,
+    to: &Doc,
+    by: &Author<'_>,
+    ip: Option<&str>,
+) -> Result<Option<Change>, DbError> {
+    let target = &doc.target();
+    let right = Right::Allowed(Because::WasHere);
+    let patch = doc.patch_to(to);
+    let (was, then) = (doc.beside(), to.beside());
+    // Blocks from an old release may not pass as an edit of today. They go back
+    // all the same.
+    let Ok(inverse) = doc.clone().apply_inverse(&patch) else {
+        to.update_in(conn, by, right).await?;
+        supersede_kept(conn, site_id, target).await?;
+        return Ok(None);
+    };
+    if patch.is_empty() && was == then {
+        to.update_in(conn, by, right).await?;
+        return Ok(None);
+    }
+    cap(conn, site_id, target).await?;
+    let new = NewChange {
+        site_id,
+        target,
+        source: ChangeSource::User,
+        patch,
+        built: &[],
+        created_by: by.user,
+        ip,
+        keep: true,
+        right,
+    };
+    let made = insert_change(conn, new, inverse).await?;
+    let seq = next_kept_seq(conn, site_id, target).await?;
+    let beside = was.zip(then).map(|(mut was, then)| {
+        was["then"] = then;
+        was.to_string()
+    });
+    sqlx::query("UPDATE changes SET status = 'kept', kept_seq = ?, beside_json = ? WHERE id = ?")
+        .bind(seq)
+        .bind(beside)
+        .bind(&made.id)
+        .execute(&mut *conn)
+        .await?;
+    let by = Author {
+        change: Some(&made.id),
+        ..*by
+    };
+    to.update_in(conn, &by, right).await?;
+    get_in(conn, site_id, target, &made.id).await
 }
 
 async fn settle(
@@ -478,7 +498,7 @@ async fn settle(
     })
 }
 
-async fn repeated_in(
+pub(crate) async fn repeated_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     target: &Target,
@@ -909,6 +929,10 @@ async fn transition_in(
     (right, built): (Right<'_>, &[Node]),
 ) -> Result<Change, DbError> {
     let (site_id, target, id) = (&*change.site_id, &change.target, &*change.id);
+    let beside = beside_in(conn, id).await?;
+    if let Some(all) = beside.as_ref().filter(|all| all.get("then").is_some()) {
+        return swap_in(conn, change, to, all, by).await;
+    }
     if !change.status.can_transition(to) {
         return Err(DbError::Conflict);
     }
@@ -930,13 +954,8 @@ async fn transition_in(
             inverse = doc.apply(&change.patch)?;
         } else {
             doc.apply_inverse(&inverse)?;
-            let beside: Option<String> =
-                sqlx::query_scalar("SELECT beside_json FROM changes WHERE id = ?")
-                    .bind(id)
-                    .fetch_one(&mut *conn)
-                    .await?;
             if let Some(beside) = beside {
-                doc.set_beside(serde_json::from_str(&beside)?);
+                doc.set_beside(beside);
             }
         }
         let suggested = to == ChangeStatus::Kept && change.source == ChangeSource::Ai;
@@ -966,6 +985,64 @@ async fn transition_in(
             crate::approvals::note_editor(conn, target, author).await?;
         }
     }
+    settled_in(conn, change, to, inverse).await
+}
+
+/// What a change replaced beside the blocks, and in `then` what it put there.
+async fn beside_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Value>, DbError> {
+    let stored: Option<String> = sqlx::query_scalar("SELECT beside_json FROM changes WHERE id = ?")
+        .bind(id)
+        .fetch_one(conn)
+        .await?;
+    Ok(stored.as_deref().map(serde_json::from_str).transpose()?)
+}
+
+/// Take back a change that replaced a whole page, or do it again. Later edits
+/// are no reason to refuse, unless they are about the same places: whatever
+/// was written since stays.
+async fn swap_in(
+    conn: &mut SqliteConnection,
+    change: Change,
+    to: ChangeStatus,
+    was: &Value,
+    by: &Author<'_>,
+) -> Result<Change, DbError> {
+    let then = &was["then"];
+    let (patch, back, from, into) = match (change.status, to) {
+        (ChangeStatus::Kept, ChangeStatus::Undone) => (&change.inverse, &change.patch, then, was),
+        (ChangeStatus::Undone, ChangeStatus::Kept) => (&change.patch, &change.inverse, was, then),
+        _ => return Err(DbError::Conflict),
+    };
+    let mut doc = Doc::get_in_site(conn, &change.site_id, &change.target)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let now = doc.node();
+    let same = doc.apply_inverse(patch).is_ok() && {
+        let mut again = doc.clone();
+        again.apply_inverse(back).is_ok() && again.node() == now
+    };
+    if !same {
+        return Err(DbError::Conflict);
+    }
+    doc.swap_beside(from, into);
+    let by = Author {
+        change: Some(&change.id),
+        back: Some(&[]),
+        ..*by
+    };
+    let right = Right::Allowed(Because::WasHere);
+    doc.update_in(conn, &by, right).await?;
+    let inverse = change.inverse.clone();
+    settled_in(conn, change, to, inverse).await
+}
+
+async fn settled_in(
+    conn: &mut SqliteConnection,
+    change: Change,
+    to: ChangeStatus,
+    inverse: Patch,
+) -> Result<Change, DbError> {
+    let (site_id, target, id) = (&*change.site_id, &change.target, &*change.id);
     let now = now_ms();
     let status = to.as_str();
     let patch_json = serde_json::to_string(&change.patch)?;
