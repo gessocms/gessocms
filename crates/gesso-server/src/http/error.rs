@@ -236,6 +236,10 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::LastOwner => Self::conflict("cannot remove the last owner"),
             gesso_db::DbError::ForeignKey => Self::unprocessable("invalid reference"),
             gesso_db::DbError::Validation(_) => Self::unprocessable("validation"),
+            ref full if full.is_full() => {
+                tracing::error!("the database cannot grow: no space is left");
+                Self::insufficient_storage("No space is left on the server. Nothing was saved.")
+            }
             gesso_db::DbError::Sqlx(ref e) => {
                 tracing::error!(error = %e, "database error");
                 Self::internal()
@@ -293,5 +297,20 @@ mod tests {
         let err = ApiError::from(gesso_db::DbError::Sqlx(sqlx::Error::PoolClosed));
         assert_eq!(err.status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(err.error, "internal");
+    }
+
+    #[tokio::test]
+    async fn a_database_that_cannot_grow_is_507() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = gesso_db::open::Database::File(tmp.path().join("gesso.db"));
+        let pool = gesso_db::open::open(&file, true).await.unwrap();
+        gesso_db::open::limit(&pool, 64 * 1024).await.unwrap();
+        let full = sqlx::query("CREATE TABLE t AS SELECT zeroblob(1000000) AS b")
+            .execute(&pool)
+            .await
+            .unwrap_err();
+        let err = ApiError::from(gesso_db::DbError::from(full));
+        assert_eq!(err.status, StatusCode::INSUFFICIENT_STORAGE);
+        assert_eq!(err.error, "insufficient_storage");
     }
 }

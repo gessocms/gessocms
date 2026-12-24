@@ -95,6 +95,18 @@ pub enum DbError {
     ProtectedField,
 }
 
+impl DbError {
+    /// The disk is full, or the database reached the size it is limited to
+    /// ([`open::limit`]).
+    pub fn is_full(&self) -> bool {
+        let Self::Sqlx(sqlx::Error::Database(e)) = self else {
+            return false;
+        };
+        let code = e.code().and_then(|c| c.parse::<i64>().ok());
+        code.is_some_and(|c| c & 0xff == 13)
+    }
+}
+
 impl From<sqlx::Error> for DbError {
     fn from(err: sqlx::Error) -> Self {
         map_db_err(err)
