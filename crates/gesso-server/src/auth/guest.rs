@@ -2,6 +2,7 @@
 //! the only way in, and it ends with the demo site.
 
 use super::session;
+use crate::config::Secret;
 use gesso_core::content::new_id;
 use gesso_core::roles::Role;
 use gesso_db::users::{self, NewPasswordAccount};
@@ -15,6 +16,11 @@ fn secret() -> Result<(String, [u8; 32]), DbError> {
     let token = session::new_token().map_err(|e| sqlx::Error::Io(std::io::Error::other(e)))?;
     let hash = session::hash_token(&token);
     Ok((token, hash))
+}
+
+/// A new key for what one demo site encrypts.
+pub(crate) fn demo_key() -> Result<Secret, DbError> {
+    Ok(Secret::new(secret()?.0))
 }
 
 /// The owner that every site needs. Returns its ID.

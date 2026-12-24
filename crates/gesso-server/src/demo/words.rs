@@ -68,7 +68,7 @@ pub(super) fn page(case: &Case, ms_left: i64) -> String {
 <li>The pages are made by visitors, not by the Gesso project. Never enter a password or a card number on them.</li>
 <li>Nothing leaves this server: no mail, no imports from other sites, no AI.</li>
 <li>Pictures can be up to 5 MB, other files up to 2 MB.</li>
-<li>Settings, people and backups belong to the owner of a site, so they are not shown here. Install Gesso to see them.</li>
+<li>People, backups and some settings belong to the owner of a site. Here you are an editor and cannot change them.</li>
 </ul>
 </main>
 </body>

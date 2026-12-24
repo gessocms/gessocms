@@ -61,8 +61,6 @@ fn limited(base: &Config, dir: &Path) -> Config {
     config.data_dir = dir.to_owned();
     config.database_url = None;
     config.public_dir = None;
-    // The demo has its own key, so a real one never touches it.
-    config.secret = None;
     config.media_max_bytes = config.media_max_bytes.min(5 * MIB);
     config.media_max_document_bytes = config.media_max_document_bytes.min(2 * MIB);
     config.media_max_av_bytes = config.media_max_av_bytes.min(2 * MIB);
@@ -76,6 +74,8 @@ impl Stage {
     pub(super) async fn open(base: &Config, root: &Path) -> Result<Self, Problem> {
         let dir = root.join(format!("{PREFIX}{}", gesso_core::content::new_id()));
         let mut config = limited(base, &dir);
+        // A key that is written nowhere and ends with the site.
+        config.secret = Some(auth::demo_key().map_err(|e| Problem::new(e.to_string()))?);
         let lock = startup::claim_data_dir(&config)?;
         let keys = crate::secretbox::load(&config).map_err(|e| {
             Problem::new(format!("no key for the demo site: {}", startup::plain(&e)))

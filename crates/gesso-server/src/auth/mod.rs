@@ -25,7 +25,7 @@ mod tests;
 pub(crate) use guard::any_user as signed_in_guard;
 pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
-pub(crate) use guest::{demo_guest, demo_owner, demo_session};
+pub(crate) use guest::{demo_guest, demo_key, demo_owner, demo_session};
 pub use handlers::router;
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
 pub(crate) use webauthn::ct_eq;
