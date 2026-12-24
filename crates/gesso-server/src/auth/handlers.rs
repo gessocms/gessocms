@@ -428,9 +428,9 @@ async fn status(
         "setupTokenRequired": setup_required && state.auth.setup.needs_token(from),
         "user": null,
     });
-    // The shape of the ring beside the form. Not the name: a site can be unpublished.
+    // The shape of the brush beside the form. Not the name: a site can be unpublished.
     if let Some(name) = gesso_db::sites::first_name(&state.pool).await? {
-        body["ring"] = gesso_core::ring::code(&name).into();
+        body["brush"] = gesso_core::brush::code(&name).into();
     }
     match user {
         // Signed in only as far as setting up the second step.

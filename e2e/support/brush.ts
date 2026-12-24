@@ -1,4 +1,4 @@
-// The ring beside the sign-in form, from the first run of a server to the second sign-in.
+// The brush beside the sign-in form, from the first run of a server to the second sign-in.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,18 +8,22 @@ import { freePort } from './parity.ts';
 
 /** What somebody types on the way. None of it may reach the picture. */
 export const TYPED = ['Ada Lovelace', 'ada@gesso.test', 'a-long-secret-of-ada', 'not-the-secret-of-ada', 'North Studio'];
-/** The shape that the name of the site gives; see crates/gesso-core/src/ring_cases.json. */
+/** The shape that the name of the site gives; see crates/gesso-core/src/brush_cases.json. */
 export const SHAPE = 2153;
 
 /** The module of the picture, with everything it is told written down. */
 const SPY = `
-import * as real from './ring.js?real';
+import * as real from './brush.js?real';
 const plain = (v) => (typeof v === 'function' ? 'a function' : v);
 export function start(canvas, options) {
   const heard = (window.heard ??= []);
   heard.push(['start', options]);
   const live = real.start(canvas, options);
-  return new Proxy(live, { get: (it, name) => (...told) => { heard.push([name, ...told.map(plain)]); return it[name](...told); } });
+  return new Proxy(live, { get: (it, name) => (...told) => {
+    heard.push([name, ...told.map(plain)]);
+    if (name === 'done') told[1] = ((end) => () => { heard.push(['ended']); end(); })(told[1]);
+    return it[name](...told);
+  } });
 }`;
 
 /** Everything the picture was told so far, in order. */
@@ -35,12 +39,15 @@ export interface Journey {
   /** What the picture heard up to the screen that asks a member to set up two-step sign-in. */
   enrol: Heard;
   calm: { requests: string[]; lines: number; pictureAfter: number };
+  /** The options the picture starts with when it loads late, and when motion is allowed again. */
+  late: unknown;
+  turned: { canvas: number; again: unknown };
   reset: { email: boolean; workspace: number; leaving: number; told: number; user: unknown };
   errors: string[];
 }
 
-export async function ringJourney(browser: Browser, bin: string): Promise<Journey> {
-  const dir = mkdtempSync(join(tmpdir(), 'gesso-ring-'));
+export async function brushJourney(browser: Browser, bin: string): Promise<Journey> {
+  const dir = mkdtempSync(join(tmpdir(), 'gesso-brush-'));
   const port = await freePort();
   const base = `http://localhost:${port}`;
   const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base], { stdio: 'ignore' });
@@ -51,7 +58,7 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
     contexts.push(context);
     await context.route((url) => url.hostname !== 'localhost', (route) => route.abort());
-    await context.route('**/assets/ring.js', (route) => route.fulfill({ contentType: 'text/javascript', body: SPY }));
+    await context.route('**/assets/brush.js', (route) => route.fulfill({ contentType: 'text/javascript', body: SPY }));
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => {
@@ -80,14 +87,14 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
 
     const first = await visit();
     await first.goto(`${base}/editor/`);
-    await first.locator('.ring.live').waitFor();
+    await first.locator('.brush.live').waitFor();
     await type(first, 'Your name', owner);
     await type(first, 'Email', email);
     await type(first, 'New password', password);
     await type(first, 'Confirm password', password);
     await first.getByRole('button', { name: 'Create account' }).click();
     await first.getByRole('button', { name: 'I’ve saved my key' }).click();
-    await first.locator('.first-site .ring.live').waitFor();
+    await first.locator('.first-site .brush.live').waitFor();
     await type(first, 'Site name', site);
     await first.waitForFunction((shape) => (window as unknown as { heard: Heard }).heard.at(-1)?.[1] === shape, SHAPE);
     const setup = await heard(first);
@@ -98,11 +105,11 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     await post(first, '/two-factor/policy', { roles: ['editor'] }, 'PUT');
     const member = await visit();
     await member.goto(`${base}/editor/`);
-    await member.locator('.ring.live').waitFor();
+    await member.locator('.brush.live').waitFor();
     await post(member, '/invite/accept', { token, name: 'Eve', email: 'eve@gesso.test', password });
     await member.context().clearCookies();
     await member.reload();
-    await member.locator('.ring.live').waitFor();
+    await member.locator('.brush.live').waitFor();
     await type(member, 'Email', 'eve@gesso.test');
     await type(member, 'Password', password);
     await member.keyboard.press('Enter');
@@ -112,7 +119,7 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
 
     const second = await visit();
     await second.goto(`${base}/editor/`);
-    await second.locator('.ring.live').waitFor();
+    await second.locator('.brush.live').waitFor();
     const status = await second.evaluate(() => fetch('/api/auth/status').then((res) => res.json()));
     await type(second, 'Email', email);
     await type(second, 'Password', wrong);
@@ -150,7 +157,7 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     const requests: string[] = [];
     third.on('request', (request) => requests.push(new URL(request.url()).pathname));
     await third.goto(`${base}/editor/`);
-    const drawn = third.locator('.ring.still ellipse');
+    const drawn = third.locator('.brush.still path');
     await drawn.first().waitFor({ state: 'attached' });
     const lines = await drawn.count();
     await type(third, 'Email', email);
@@ -158,6 +165,24 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     await third.keyboard.press('Enter');
     await third.locator('.dashboard h1').waitFor();
     const pictureAfter = await third.locator('.signin').count();
+
+    // The still picture is there while the script is on its way, and then comes to life.
+    const slow = await visit();
+    await slow.route('**/assets/brush.js', async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fallback();
+    });
+    await slow.goto(`${base}/editor/`);
+    await slow.locator('.brush.still').waitFor();
+    await slow.locator('.brush.live').waitFor();
+    const late = (await heard(slow))[0][1];
+    // Somebody asks the device for less motion while the brush is moving.
+    await slow.emulateMedia({ reducedMotion: 'reduce' });
+    await slow.locator('.brush.still path').first().waitFor({ state: 'attached' });
+    const canvas = await slow.locator('.brush canvas').evaluate((it: HTMLCanvasElement) => it.width);
+    await slow.emulateMedia({ reducedMotion: 'no-preference' });
+    await slow.locator('.brush.live').waitFor();
+    const turned = { canvas, again: (await heard(slow)).at(-1) };
 
     // The owner opens the reset link of somebody else in the same browser.
     const link = await second.evaluate(async () => {
@@ -181,7 +206,7 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
       told: (await heard(second)).filter(([event]) => event === 'done').length,
       user: await second.evaluate(async () => (await (await fetch('/api/auth/status')).json()).user),
     };
-    return { setup, status, refused, entered, enrol, calm: { requests, lines, pictureAfter }, reset, errors };
+    return { setup, status, refused, entered, enrol, calm: { requests, lines, pictureAfter }, late, turned, reset, errors };
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     const gone = new Promise((done) => server.once('exit', done));

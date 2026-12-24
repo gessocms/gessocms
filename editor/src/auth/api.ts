@@ -7,8 +7,8 @@ export interface Status {
   user: { id: string; name: string; role: Role } | null;
   /** Signed in, but the role must set up two-step sign-in first. `user` is null then. */
   twoFactorSetup?: { name: string };
-  /** The shape of the site's ring, once there is a site. See `ringCode`. */
-  ring?: number;
+  /** The shape of the site's brush, once there is a site. See `brushCode`. */
+  brush?: number;
 }
 
 const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer', 'viewer'] satisfies Role[];
@@ -17,7 +17,7 @@ export function isStatus(v: unknown): v is Status {
   if (!isRecord(v) || typeof v.setupRequired !== 'boolean') return false;
   if ('setupTokenRequired' in v && typeof v.setupTokenRequired !== 'boolean') return false;
   if ('twoFactorSetup' in v && !isRecord(v.twoFactorSetup)) return false;
-  if ('ring' in v && typeof v.ring !== 'number') return false;
+  if ('brush' in v && typeof v.brush !== 'number') return false;
   const u = v.user;
   return (
     u === null ||

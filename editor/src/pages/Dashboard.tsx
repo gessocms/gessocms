@@ -37,11 +37,11 @@ function Sample({ id, name }: { id: string; name: string }) {
 
 function FirstSite() {
   const [name, setName] = useState('');
-  // The ring of the sign-in page takes the shape this name gives it.
-  const [ring, setRing] = useState<typeof import('../auth/RingPanel')>();
+  // The brush of the sign-in page takes the shape this name gives it.
+  const [brush, setBrush] = useState<typeof import('../auth/BrushPanel')>();
   useEffect(() => {
-    const url = './ringPanel.js';
-    void (import.meta.env.DEV ? import('../auth/RingPanel') : import(/* @vite-ignore */ url)).then(setRing, () => {});
+    const url = './brushPanel.js';
+    void (import.meta.env.DEV ? import('../auth/BrushPanel') : import(/* @vite-ignore */ url)).then(setBrush, () => {});
   }, []);
   const [shown, show] = useState('');
   // Every picture is drawn again, so wait for a pause in typing.
@@ -83,7 +83,7 @@ function FirstSite() {
             {errors.note('title')}
           </label>
         </div>
-        <div aria-hidden="true">{ring && <ring.RingPanel code={name.trim() ? ring.ringCode(name.trim()) : undefined} />}</div>
+        <div aria-hidden="true">{brush && <brush.BrushPanel code={name.trim() ? brush.brushCode(name.trim()) : undefined} />}</div>
       </div>
       <fieldset disabled={busy}>
         <legend>Choose a starting point</legend>
