@@ -1,7 +1,7 @@
 //! The door of the demo, in front of the usual router.
 
 use super::guests::{self, Full, Pass};
-use super::rules::Refused;
+use super::rules::{self, Refused};
 use super::stage::{Shut, Stage};
 use super::words::{self, Case};
 use super::Demo;
@@ -143,8 +143,7 @@ async fn site(State(demo): State<Arc<Demo>>, request: Request) -> Response {
             false => away(),
         };
     };
-    // A read that is sent as a POST.
-    let changes = !request.method().is_safe() && path != "/graphql";
+    let changes = !request.method().is_safe() && !rules::takes_no_room(path);
     let guest = auth::demo_pass(request.headers())
         .filter(|pass| stage.guests.seen(pass, gesso_db::now_ms()));
     let known = shows_a_page(request.method(), path, request.headers());
@@ -165,7 +164,7 @@ async fn site(State(demo): State<Arc<Demo>>, request: Request) -> Response {
                 .await
                 .is_some() =>
         {
-            ApiError::unauthorized().into_response()
+            ApiError::demo_over(words::OVER).into_response()
         }
         // Nothing that strangers send is stored, so it is not counted either.
         _ => {
@@ -173,6 +172,10 @@ async fn site(State(demo): State<Arc<Demo>>, request: Request) -> Response {
             response
         }
     };
+    // Nobody can sign in again here.
+    if api && response.status() == StatusCode::UNAUTHORIZED {
+        response = ApiError::demo_over(words::OVER).into_response();
+    }
     if let Some(Refused(why)) = response.extensions().get::<Refused>().copied() {
         let made = page(
             response.status(),

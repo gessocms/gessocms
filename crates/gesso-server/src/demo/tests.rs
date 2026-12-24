@@ -2,6 +2,7 @@ use super::guests::{Limits, IDLE_MS};
 use super::words::PATH;
 use super::{front, Demo, Stage, LASTS_MS};
 use crate::config::{test_config, Config};
+use crate::media::decode_cost;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::{header, Method, Request, StatusCode};
@@ -22,6 +23,7 @@ pub(super) fn config(root: &Path) -> Config {
         database_url: None,
         public_dir: None,
         secret: None,
+        media_memory_mib: None,
         ..test_config()
     }
 }
@@ -392,6 +394,81 @@ async fn files_are_small_and_a_body_of_unknown_length_is_counted() {
     let used = stage.guests.used();
     let share = Limits::default().bytes;
     assert!((share - 2 * MIB..=share).contains(&used), "{used}");
+}
+
+/// A photo as phones take it, 4032 by 3024.
+#[tokio::test]
+async fn a_photo_from_a_phone_fits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (demo, app) = demo(tmp.path(), LASTS_MS).await;
+    let guest = enter(&app).await;
+    let media = &demo.site().state.media;
+    let of = |pixels| decode_cost(pixels, media.limits.max_bytes as u64);
+    assert_eq!(media.share(of(4032 * 3024)), Some(of(4032 * 3024)));
+    assert!(media.memory_total < 2 * of(4032 * 3024), "one at a time");
+
+    let photo = |width, height| {
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        let plain = image::RgbImage::from_pixel(width, height, image::Rgb([200, 90, 40]));
+        plain.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+        jpeg.into_inner()
+    };
+    let upload = |file: Vec<u8>| {
+        let mut form =
+            b"--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.jpg\"\r\n\r\n"
+                .to_vec();
+        form.extend(file);
+        form.extend(b"\r\n--x--\r\n");
+        let request = signed(Method::POST, "/api/editor/media", &guest)
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x");
+        send(&app, request, Body::from(form))
+    };
+    let taken = upload(photo(4032, 3024)).await;
+    assert_eq!(taken.status, StatusCode::CREATED, "{}", taken.text);
+    let large = upload(photo(4400, 3000)).await;
+    assert_eq!(large.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(large.text.contains("12 megapixels"), "{}", large.text);
+}
+
+/// Reading and leaving work when somebody has used up their share.
+#[tokio::test]
+async fn whoever_has_no_room_left_can_still_read_and_leave() {
+    let tmp = tempfile::tempdir().unwrap();
+    let limits = Limits {
+        bytes: 1,
+        ..Limits::default()
+    };
+    let (demo, app) = demo_with(tmp.path(), LASTS_MS, limits).await;
+    let guest = enter(&app).await;
+    let pool = demo.site().state.pool.clone();
+    let page: String = sqlx::query_scalar("SELECT id FROM pages WHERE slug = ''")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let change = post(
+        &app,
+        "/api/editor/pages",
+        &guest,
+        json!({ "title": "Late" }),
+    )
+    .await;
+    assert_eq!(change.status, StatusCode::INSUFFICIENT_STORAGE);
+    let bound = format!("/api/editor/pages/{page}/bound");
+    let read = post(&app, &bound, &guest, json!({ "nodes": [] })).await;
+    assert_ne!(
+        read.status,
+        StatusCode::INSUFFICIENT_STORAGE,
+        "{}",
+        read.text
+    );
+    let out = post(&app, "/api/auth/logout", &guest, json!({})).await;
+    assert!(out.status.is_success(), "{}", out.text);
+    // Now they are outside, and nobody tells them to sign in.
+    let after = get(&app, "/api/editor/pages", &guest).await;
+    assert_eq!(after.status, StatusCode::UNAUTHORIZED);
+    let after = after.json();
+    assert_eq!(after["error"], "demo_over");
+    assert!(after["message"].as_str().unwrap().contains("starts over"));
 }
 
 /// What nobody was let in to send is not taken from those who were.

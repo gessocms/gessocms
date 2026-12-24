@@ -191,8 +191,9 @@ export interface Blocker { reason: 'edited' | 'added' | 'value' | 'refers'; kind
 export const ofSite = (site: string) => `/sites/${encodeURIComponent(site)}/imports`;
 const of = (id: string) => `/imports/${encodeURIComponent(id)}`;
 
-export const listJobs = async (site: string, signal?: AbortSignal) =>
-  (await request<{ imports: JobRow[] }>(ofSite(site), { signal })).imports;
+/** `demo` is a sentence about what does not work there. */
+export const listJobs = (site: string, signal?: AbortSignal) =>
+  request<{ imports: JobRow[]; demo?: string }>(ofSite(site), { signal });
 
 export const getJob = (id: string, signal?: AbortSignal) => request<Job>(of(id), { signal });
 

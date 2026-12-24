@@ -222,7 +222,6 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/sites/{site}/desk"),
     ("GET", "/api/editor/sites/{site}/home"),
     ("GET POST", "/api/editor/sites/{site}/imports"),
-    ("POST", "/api/editor/sites/{site}/imports/feed"),
     ("GET", "/api/editor/sites/{site}/inbox"),
     ("POST", "/api/editor/sites/{site}/messages/seen"),
     ("GET PUT", "/api/editor/sites/{site}/metrics"),
@@ -435,6 +434,11 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("POST", "/api/editor/ai/key/test", words::AI),
     (
         "POST",
+        "/api/editor/sites/{site}/imports/feed",
+        words::IMPORT,
+    ),
+    (
+        "POST",
         "/api/editor/sites/{site_id}/pages/{page_id}/ai/prompts",
         words::AI,
     ),
@@ -444,11 +448,30 @@ const SHUT: &[(&str, &str, &str)] = &[
 /// sentence comes with what the screen loads, as `demo`.
 const NOTES: &[(&str, &str)] = &[
     ("/api/auth/account", words::DOOR),
+    ("/api/editor/ai/key", words::AI),
     ("/api/editor/connect", words::APPS),
     ("/api/editor/items/{target}/preview-links", words::SHARING),
     ("/api/editor/pages/{target}/preview-links", words::SHARING),
+    ("/api/editor/sites/{site}/imports", words::IMPORT),
     ("/api/editor/notifications/preferences", words::MAIL),
 ];
+
+/// Requests that change nothing although they are sent like a change, and those
+/// that only end somebody's own access. They work when nothing else has room.
+/// The door asks before the router knows the address.
+pub(super) fn takes_no_room(path: &str) -> bool {
+    match path.strip_prefix("/api/editor/") {
+        Some(rest) => {
+            (rest.starts_with("pages/") && rest.ends_with("/bound"))
+                || (rest.starts_with("sites/") && rest.ends_with("/design/preview"))
+        }
+        None => {
+            path == "/graphql"
+                || path == "/api/auth/devices/revoke"
+                || path.starts_with("/api/auth/logout")
+        }
+    }
+}
 
 /// `None` means open.
 type Rules = HashMap<&'static str, Vec<(&'static str, Option<&'static str>)>>;
@@ -650,6 +673,15 @@ mod tests {
             decided.collect(),
             "does a new worker run in the demo? See lib.rs"
         );
+        // Whoever moves one of them to the others starts it in the demo.
+        let code = std::fs::read_to_string(src.join("lib.rs")).unwrap();
+        let (_, here) = code.split_once("async fn work_inside(").unwrap();
+        let (here, _) = here.split_once("\n}").unwrap();
+        assert_eq!(here.matches("::run").count(), RUNS.len(), "{here}");
+        for file in RESTS {
+            let module = file.split(['.', '/']).next().unwrap();
+            assert!(!here.contains(&format!("{module}::")), "{module} runs");
+        }
     }
 
     #[test]
@@ -752,9 +784,14 @@ mod tests {
         .unwrap();
         assert_eq!(kept, 0);
 
+        let site: String = sqlx::query_scalar("SELECT id FROM sites")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         for (path, note) in NOTES {
             let path = path
                 .replace("/items/{target}", "/items/none")
+                .replace("{site}", &site)
                 .replace("{target}", &page);
             if path.contains("/items/none") {
                 continue;

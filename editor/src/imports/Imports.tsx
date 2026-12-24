@@ -14,7 +14,7 @@ import { t } from '../words';
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const urlOf = (id: string) => '?tab=Import&import=' + encodeURIComponent(id);
 
-function Earlier({ siteId }: { siteId: string }) {
+function Earlier({ siteId, noted }: { siteId: string; noted: (demo?: string) => void }) {
   const [jobs, setJobs] = useState<JobRow[]>();
   const [error, fail] = useState('');
   const [round, again] = useState(0);
@@ -22,7 +22,7 @@ function Earlier({ siteId }: { siteId: string }) {
   useEffect(() => {
     const controller = new AbortController();
     listJobs(siteId, controller.signal).then(
-      (list) => { setJobs(list); fail(''); },
+      ({ imports, demo }) => { setJobs(imports); noted(demo); fail(''); },
       (cause) => { if (!controller.signal.aborted) fail(messageOf(cause)); },
     );
     return () => controller.abort();
@@ -56,6 +56,7 @@ function Earlier({ siteId }: { siteId: string }) {
 
 export function Imports({ siteId }: { siteId: string }) {
   const id = new URLSearchParams(useSearch()).get('import');
+  const [demo, noted] = useState<string>();
   // The menu leaves it out for them, but somebody may have sent them the address.
   if (!can('manageSchema') || !can('edit')) return <section class="settings-panel import">
     <header><h1>{t('imports.Imports.import')}</h1><p>{t('imports.Imports.only_people_who_may_change')}</p></header>
@@ -66,7 +67,8 @@ export function Imports({ siteId }: { siteId: string }) {
       <h1>{t('imports.Imports.import')}</h1>
       <p>{t('imports.Imports.bring_your_posts_pages_and')}</p>
     </header>
-    <Start siteId={siteId} open={(job) => go(urlOf(job.id))} />
-    <Earlier siteId={siteId} />
+    {demo && <p><strong>{demo}</strong></p>}
+    <Start siteId={siteId} feeds={!demo} open={(job) => go(urlOf(job.id))} />
+    <Earlier siteId={siteId} noted={noted} />
   </section>;
 }

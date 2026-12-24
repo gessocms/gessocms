@@ -118,15 +118,15 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
               void run(refresh, t('auth.Account.reopen_your_account_to_refresh'));
             }} />
           </> : <>
-            <button class="security-link" disabled={busy} onClick={() => open('keys')}>{t('auth.Account.passkeys')} <span>{user.keys.length} ›</span></button>
+            {!user.demo && <button class="security-link" disabled={busy} onClick={() => open('keys')}>{t('auth.Account.passkeys')} <span>{user.keys.length} ›</span></button>}
             <button class="security-link" disabled={busy} onClick={openSessions}>{t('auth.Account.devices')} <span>{user.devices.length} ›</span></button>
-            {user.sso && <button class="security-link" disabled={busy} onClick={openSso}>{user.sso.label} <span>{user.sso.connected ? t('auth.Account.connected') : t('auth.Account.connect')} ›</span></button>}
-            <button class="security-link" onClick={() => setSettings(true)}>{t('auth.Account.password_and_recovery')}</button>
-            <button class="security-link" disabled={busy} onClick={() => run(async () => {
+            {!user.demo && user.sso && <button class="security-link" disabled={busy} onClick={openSso}>{user.sso.label} <span>{user.sso.connected ? t('auth.Account.connected') : t('auth.Account.connect')} ›</span></button>}
+            {!user.demo && <button class="security-link" onClick={() => setSettings(true)}>{t('auth.Account.password_and_recovery')}</button>}
+            {!user.demo && <button class="security-link" disabled={busy} onClick={() => run(async () => {
               const url = './twofactor.js?v=2';
               const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
               setTwoStep(() => mod.TwoFactor);
-            }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')}</button>
+            }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')}</button>}
             {user.connections !== undefined && <a class="security-link" href="?tab=AI%20apps" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_apps')} <span>{user.connections} ›</span></a>}
             <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')}</button>
             <label>{t('auth.Account.colours_of_the_editor')}

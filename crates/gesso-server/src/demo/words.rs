@@ -20,6 +20,10 @@ pub(super) const SHARING: &str =
     "Preview links are switched off in the demo, so no draft can be opened from outside.";
 pub(super) const MAIL: &str = "The demo sends no mail.";
 pub(super) const AI: &str = "The demo contacts nobody, so there is no AI here.";
+pub(super) const IMPORT: &str = "The demo contacts nobody. Choose a file: its texts come in, and the pictures that are inside it. Feeds and pictures on other sites are left out.";
+/// Somebody whose account went with the site, or who was away while others came.
+pub(super) const OVER: &str =
+    "The demo starts over every hour, and everything in it is gone then. Open it again to go on.";
 pub(super) const UNDECIDED: &str = "This is switched off in the demo.";
 pub(super) const AWAY: &str = "The demo is being set up again. Please try again in a minute.";
 
@@ -98,7 +102,7 @@ pub(super) fn page(case: &Case, ms_left: i64) -> String {
 <li>This server contacts nobody: no mail, no imports from other sites, no AI.</li>
 <li>Nobody gets in from outside: AI apps, links to a preview, passwords and passkeys are switched off.</li>
 <li>Pictures, fonts and scripts from other sites are not loaded. Embedded videos, maps and calendars are: they come from YouTube, Vimeo, Google and Calendly.</li>
-<li>Pictures can be up to 5 MB, other files up to 2 MB.</li>
+<li>Pictures can be up to 5 MB and 12 megapixels, such as a photo from a phone. Other files can be up to 2 MB.</li>
 <li>People, backups and some settings belong to the owner of a site. Here you are an editor and cannot change them.</li>
 </ul>
 </main>

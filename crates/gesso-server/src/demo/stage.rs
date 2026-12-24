@@ -6,6 +6,7 @@ use crate::auth;
 use crate::config::Config;
 use crate::datadir::DataLock;
 use crate::http::{self, AppState};
+use crate::media::decode_cost;
 use crate::startup::{self, Problem};
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
@@ -113,9 +114,12 @@ fn limited(base: &Config, dir: &Path) -> Config {
     config.media_max_bytes = config.media_max_bytes.min(5 * MIB);
     config.media_max_document_bytes = config.media_max_document_bytes.min(2 * MIB);
     config.media_max_av_bytes = config.media_max_av_bytes.min(2 * MIB);
-    config.media_max_pixels = config.media_max_pixels.min(12_000_000);
+    // The photos of phones have 4032 x 3024.
+    config.media_max_pixels = config.media_max_pixels.min(12_500_000);
     config.media_max_uploads = config.media_max_uploads.min(2);
-    config.media_memory_mib = Some(config.media_memory_mib.map_or(128, |mib| mib.min(128)));
+    // Room for one of the largest, so that they are read one after the other.
+    let one = decode_cost(config.media_max_pixels, config.media_max_bytes as u64);
+    config.media_memory_mib = Some(config.media_memory_mib.map_or(one, |mib| mib.min(one)));
     config
 }
 

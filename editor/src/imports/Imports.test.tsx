@@ -44,3 +44,18 @@ it('deletes a file from the list, without opening it', async () => {
   expect(box.querySelector('.import-jobs')!.textContent).not.toContain('photo.png');
   expect(box.querySelector('.import-jobs')!.textContent).toContain('oak.xml');
 });
+
+it('reads no feed in the demo, and says what comes in', async () => {
+  const show = async (more: object) => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ imports: [], ...more })));
+    await act(() => render(<Imports siteId="s1" />, box));
+    await settle();
+  };
+  await show({});
+  expect(box.querySelector('[placeholder$="/feed/"]')).not.toBeNull();
+  render(null, box);
+  await show({ demo: 'The demo contacts nobody.' });
+  expect(box.textContent).toContain('The demo contacts nobody.');
+  expect(box.querySelector('[placeholder$="/feed/"]')).toBeNull();
+  expect(box.querySelector('input[type=file]')).not.toBeNull();
+});

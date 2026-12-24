@@ -18,8 +18,8 @@ const GUIDES: [string, string][] = [
   [t('imports.Start.a_spreadsheet'), t('imports.Start.save_it_as_csv_the')],
 ];
 
-/** Choose an export, or name a feed. */
-export function Start({ siteId, open }: { siteId: string; open: (job: Job) => void }) {
+/** Choose an export, or name a feed where the server may read other sites. */
+export function Start({ siteId, feeds, open }: { siteId: string; feeds: boolean; open: (job: Job) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, choose] = useState<File>();
   const [address, setAddress] = useState('');
@@ -94,7 +94,7 @@ export function Start({ siteId, open }: { siteId: string; open: (job: Job) => vo
         <Button onClick={() => stop.current?.abort()}>{t('imports.Start.stop')}</Button>
       </div> : file && <div class="settings-actions"><Button variant="primary" type="submit">{t('imports.Start.upload_and_look_inside')}</Button></div>}
     </form>
-    <form class="settings-card" onSubmit={read} noValidate>
+    {feeds && <form class="settings-card" onSubmit={read} noValidate>
       <h2>{t('imports.Start.from_a_feed')}</h2>
       <label>{t('imports.Start.address_of_the_site_or')}
         <Input class="plain" type="text" inputMode="url" value={feed} disabled={asking} placeholder="https://example.com/feed/"
@@ -104,7 +104,7 @@ export function Start({ siteId, open }: { siteId: string; open: (job: Job) => vo
       </label>
       {feedErrors.rest()}
       <div class="settings-actions"><Button type="submit" disabled={asking}>{asking ? t('imports.Start.starting') : t('imports.Start.read_the_feed')}</Button></div>
-    </form>
+    </form>}
     <section class="settings-section">
       <h2>{t('imports.Start.how_to_get_the_file')}</h2>
       <div class="import-guides">{GUIDES.map(([name, text]) => <details key={name}><summary>{name}</summary><p>{text}</p></details>)}</div>

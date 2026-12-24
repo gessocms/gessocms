@@ -156,6 +156,8 @@ pub enum FetchError {
     Disk(String),
     /// The host was not asked.
     Busy,
+    /// Nor will any other be: this is the demo.
+    Shut,
 }
 
 impl std::fmt::Display for FetchError {
@@ -180,6 +182,9 @@ impl std::fmt::Display for FetchError {
             Self::Archive => f.write_str("The file is missing or damaged in the archive."),
             Self::Disk(e) => write!(f, "The file could not be saved: {e}."),
             Self::Busy => f.write_str(crate::ai::names::BUSY),
+            Self::Shut => {
+                f.write_str("The demo contacts nobody, so files on other sites are left out.")
+            }
         }
     }
 }
@@ -199,6 +204,7 @@ impl From<SsrfError> for FetchError {
     fn from(e: SsrfError) -> Self {
         match e {
             SsrfError::Blocked | SsrfError::Host => Self::Private,
+            SsrfError::Dns if crate::outbound::is_shut() => Self::Shut,
             SsrfError::Dns => Self::Dns,
             SsrfError::Timeout => Self::Timeout,
             SsrfError::Busy => Self::Busy,

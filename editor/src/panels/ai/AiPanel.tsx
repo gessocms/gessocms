@@ -39,6 +39,8 @@ interface KeyStatus {
   base_url?: string;
   hint?: string;
   providers?: ProviderInfo[];
+  /** Set in the demo: why there is no AI, as a sentence. */
+  demo?: string;
 }
 
 interface PromptRow {
@@ -346,6 +348,8 @@ export function AiPanel({ settingsOnly = false } = {}) {
       setBusy(false);
     }
   };
+
+  if (key.demo) return <div class="ai-panel"><p class="ai-note"><strong>{key.demo}</strong></p></div>;
 
   const showSetup = !key.configured || editing;
   const keyLine = key.has_key === false ? t('panels.ai.AiPanel.no_api_key') : key.hint ? t('panels.ai.AiPanel.ends_in', { hint: key.hint }) : '';
