@@ -1242,10 +1242,11 @@ async fn what_somebody_wrote_since_does_not_go_online_with_the_rest() {
     let before = go(&app, &owner, &id).await["next"]["drafts"]
         .as_i64()
         .unwrap();
-    // Topics are items of another collection. This is a post.
+    // The one that waits for its day stays out: it does not go online now.
     let (theirs, mine): (String, String) = sqlx::query_as(
         "SELECT min(i.id), max(i.id) FROM items i JOIN import_entries e ON e.target_id = i.id
-         WHERE e.memo = 'public' AND i.published_at IS NULL",
+         WHERE e.memo = 'public' AND i.published_at IS NULL
+           AND i.slug <> 'summer-hours'",
     )
     .fetch_one(&app.pool)
     .await

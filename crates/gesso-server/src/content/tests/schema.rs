@@ -295,7 +295,7 @@ async fn a_collection_goes_with_its_templates_but_not_while_others_need_it() {
     assert_eq!(refused["fields"][0]["collection_id"], posts);
     assert_eq!(
         refused["message"],
-        "This collection is still used in the field \"Author\" of \"Posts\". Remove it there first."
+        "This content type is still used in the field \"Author\" of \"Posts\". Remove it there first."
     );
     let field = desk.field_id(&posts, "author").await;
     desk.owner
