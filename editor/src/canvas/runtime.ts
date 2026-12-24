@@ -665,6 +665,20 @@ export function bootCanvas(
     return el?.getAttribute('data-node-id') ?? el?.getAttribute('data-copy') ?? null;
   }
 
+  /**
+   * What a click means while somebody writes. A box says nothing by itself, so on its empty part that
+   * is the entry it belongs to, such as the whole price.
+   */
+  function meant(target: EventTarget | null): HTMLElement | null {
+    const el = hit(target);
+    const id = nodeAt(el);
+    const path: CanvasNode[] = [];
+    const walk = (n: CanvasNode): boolean => (n.id === id || n.children.some(walk)) && path.push(n) > 0;
+    if (!direct || !tree || !walk(tree) || !/^(container|columns|section)$/.test(path[0].kind)) return el;
+    const entry = path.find((_, i) => str(path[i + 1]?.props.repeats))?.id;
+    return (entry && el!.closest<HTMLElement>(['data-node-id', 'data-copy'].map((name) => `[${name}="${CSS.escape(entry)}"]`).join())) || el;
+  }
+
   /** The line that opens a text stands for all of it. */
   const whole = (el: Element | null) => (el?.localName === 'summary' ? el.parentElement : el);
 
@@ -917,6 +931,7 @@ export function bootCanvas(
           return el ? { item: el.dataset.item!, one: el.dataset.one! } : null;
         },
         pick(id) {
+          if (editing?.id !== id) stopEdit();
           picked = null;
           pick(id);
           if (veiled.has(id)) render();
@@ -1128,7 +1143,7 @@ export function bootCanvas(
 
   page.addEventListener('mousemove', (e) => {
     if (preview) return;
-    const el = whole(hit(e.target));
+    const el = whole(meant(e.target));
     if (el === hovered) return;
     hovered = el;
     paint();
@@ -1153,9 +1168,9 @@ export function bootCanvas(
       open.textContent = REGIONS[region ?? '']?.[1] ?? '';
       // The words of a shared part are for everybody who writes.
       open.hidden = !opens.includes(region) && !(editable && lock.dataset.part);
-      const id = nodeAt(e.target);
+      picked = meant(e.target);
+      const id = nodeAt(picked);
       if (!id) return paint();
-      picked = hit(e.target);
       pick(id);
       paint();
       if (hit(e.target)?.dataset.text === 'rich' && editable) void loadWriter();
@@ -1177,7 +1192,7 @@ export function bootCanvas(
       if (!editable || writingAt(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
-      const id = nodeAt(e.target);
+      const id = nodeAt(meant(e.target));
       if (!id) return;
       pick(id);
       paint();

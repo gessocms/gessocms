@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Place, Writing } from '../richtext/inPlace';
 import { BLOCK_KINDS, blockOf } from '../blocks/registry';
 import { FRAME_HTML } from './frame';
@@ -71,6 +71,38 @@ async function write() {
   document.querySelector<HTMLScriptElement>('script[src$="assets/write.js"]')?.onload?.(new Event('load'));
   await vi.waitFor(() => expect(place).not.toBeNull());
 }
+
+describe('a whole entry', () => {
+  const picked = () => said('gesso:select').at(-1)?.id;
+  const click = (id: string) => {
+    for (const type of ['mousedown', 'mouseup', 'click']) at(id).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+  };
+  const page = (direct: boolean) => {
+    tell({ type: 'gesso:mode', direct });
+    draw(null, {
+      tree: node('page', 'page', {}, [node('s', 'section', {}, [node('list', 'container', { repeats: 'price' }, [
+        node('card', 'container', {}, [node('name', 'heading', { text: 'Haircut' }), node('box', 'container', {}, [node('cost', 'text', { text: '34' })])]),
+      ])])]),
+    });
+  };
+  afterEach(() => void tell({ type: 'gesso:mode', direct: false }));
+
+  it('is what a click beside its words means to somebody who writes', () => {
+    page(true);
+    click('box');
+    expect(picked()).toBe('card');
+    click('s');
+    expect(picked()).toBe('s');
+    click('name');
+    expect(picked()).toBe('name');
+  });
+
+  it('leaves every box within reach where the page is built', () => {
+    page(false);
+    click('box');
+    expect(picked()).toBe('box');
+  });
+});
 
 describe('an entry that waits for its words', () => {
   const card = (id: string, name: string, price: string) => node(id, 'container', {}, [

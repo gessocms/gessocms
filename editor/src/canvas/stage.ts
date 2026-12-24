@@ -40,7 +40,7 @@ export interface Hands {
 
 /** What somebody asks for with a block. `act.tsx` does it. */
 export type Act =
-  | { what: 'again' | 'up' | 'down' | 'remove' | 'add' | 'picture' | 'describe' | 'part'; id: string }
+  | { what: 'again' | 'copy' | 'up' | 'down' | 'remove' | 'add' | 'picture' | 'describe' | 'part'; id: string }
   /** Open an item, by its own id. */
   | { what: 'post'; item: string }
   /** The answer to `gesso:where`. */
