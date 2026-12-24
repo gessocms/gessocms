@@ -4,7 +4,7 @@ import { canEdit } from '../state/role';
 import { postCreate } from './api';
 import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
-import { tabOf, tabUrl } from './settingsTabs';
+import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
@@ -122,7 +122,7 @@ export function Dashboard() {
     return go(tabUrl(next));
   }, []);
   useEffect(() => onRoute(() => setTab(tabOf(location.search))), []);
-  useEffect(() => { if (tab !== 'Collections') document.title = tab + ' · gesso.'; }, [tab]);
+  useEffect(() => { if (tab !== 'Collections') document.title = tabLabel(tab) + ' · gesso.'; }, [tab]);
   const [name, setName] = useState('');
   const [collapsed, collapse] = useState(false);
   const [layout, setLayout] = useState('');
@@ -184,7 +184,7 @@ export function Dashboard() {
         <span class="wordmark">{t('pages.Dashboard.gesso')}<i /></span>
         {Library && <>
           <button class="fold" aria-label={collapsed ? t('pages.Dashboard.expand_sidebar') : t('pages.Dashboard.collapse_sidebar')} onClick={() => collapse(!collapsed)}>{collapsed ? '›' : '‹'}</button>
-          <strong class="current-section">{tab}</strong>
+          <strong class="current-section">{tabLabel(tab)}</strong>
           <button class="page-search" aria-label={t('pages.Dashboard.search_and_commands')} aria-keyshortcuts={t('pages.Dashboard.metak_controlk')} onClick={openSearch}>
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
             <span>{t('pages.Dashboard.search')}</span> <kbd>{/Mac|iP/.test(navigator.platform) ? '⌘ K' : t('pages.Dashboard.ctrl_k')}</kbd>
