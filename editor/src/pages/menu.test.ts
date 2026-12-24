@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import type { Collection, SubField } from '../collections/model';
+import type { Permission } from '../state/role';
+import { DESIGN, entries, entryOf, partOf, SETTINGS, sortOut, tabsOf } from './menu';
+import { SETTINGS_TABS, SITE_TABS } from './settingsTabs';
+
+const refers = (...to: string[]) => to.map((collection, at) => ({ key: 'r' + at, name: collection, type: 'ref', options: { collection } })) as unknown as SubField[];
+const kind = (slug: string, route: string | null, fields: SubField[] = []) =>
+  ({ id: slug, slug, name: slug[0].toUpperCase() + slug.slice(1), singular_name: '', route, fields }) as unknown as Collection;
+
+/** The permissions of gesso-core/src/roles.rs. */
+const ALL: Permission[] = ['edit', 'comment', 'publish', 'approve', 'manageSchema', 'manageAppearance', 'delete', 'purge', 'manageTeam', 'manageSettings', 'bypassApproval', 'design'];
+const EDITOR: Permission[] = ['edit', 'comment', 'publish', 'approve', 'delete'];
+const ROLES: Record<string, Permission[]> = {
+  owner: ALL,
+  designer: [...EDITOR, 'manageSchema', 'manageAppearance', 'design'],
+  editor: EDITOR,
+  contributor: ['edit', 'comment'],
+  reviewer: ['comment', 'approve'],
+  viewer: [],
+};
+const blog = [kind('posts', 'blog', refers('authors', 'tags')), kind('authors', 'authors'), kind('tags', 'tags')];
+const names = (role: string, all = blog, forms = true) =>
+  entries(sortOut(all), (permission) => ROLES[role].includes(permission), forms).map(({ label }) => label);
+
+describe('the menu', () => {
+  it('has for each role what that role can do', () => {
+    expect(names('owner')).toEqual(['Home', 'Posts', 'Pages', 'Media', 'Messages', 'Design', 'Settings']);
+    expect(names('designer')).toEqual(['Home', 'Posts', 'Pages', 'Media', 'Messages', 'Design']);
+    expect(names('editor')).toEqual(['Home', 'Posts', 'Pages', 'Media', 'Messages', 'Menu']);
+    expect(names('contributor')).toEqual(['Home', 'Posts', 'Pages', 'Media']);
+    expect(names('reviewer')).toEqual(['Home', 'Posts', 'Pages']);
+    expect(names('viewer')).toEqual(['Home', 'Posts', 'Pages']);
+    // The account of the person comes on top of these.
+    expect(names('owner').length + 1).toBeLessThanOrEqual(8);
+    expect(names('contributor').length + 1).toBeLessThanOrEqual(5);
+  });
+
+  it('shows messages once there is a form', () => {
+    expect(names('owner', blog, false)).not.toContain('Messages');
+  });
+
+  it('keeps five kinds of content and puts the rest under one entry', () => {
+    const many = Array.from({ length: 7 }, (_, at) => kind('kind' + at, 'k' + at));
+    expect(names('contributor', many)).toEqual(['Home', 'Kind0', 'Kind1', 'Kind2', 'Kind3', 'Kind4', 'More content', 'Pages', 'Media']);
+    // What has no pages of its own is no entry either, and still has a place.
+    expect(sortOut([kind('prices', null)]).more.map(({ id }) => id)).toEqual(['prices']);
+  });
+});
+
+describe('what belongs to what', () => {
+  it('makes a tab of what only one other kind uses', () => {
+    const sorted = sortOut(blog);
+    expect(sorted.main.map(({ id }) => id)).toEqual(['posts']);
+    expect(tabsOf(sorted, 'tags').map(({ label }) => label)).toEqual(['Posts', 'Calendar', 'Authors', 'Tags']);
+    // Two kinds use the authors: then they are nobody's.
+    const shared = sortOut([...blog, kind('events', 'events', refers('authors'))]);
+    expect(shared.main.map(({ id }) => id)).toEqual(['posts', 'authors', 'events']);
+  });
+
+  it('finds what refers from inside a list of groups, and follows it upwards', () => {
+    const inside = [{ key: 'rows', name: 'Rows', type: 'repeater', options: { fields: refers('people') } }] as unknown as SubField[];
+    const sorted = sortOut([kind('projects', 'work', inside), kind('people', 'people', refers('jobs')), kind('jobs', 'jobs')]);
+    expect(sorted.main.map(({ id }) => id)).toEqual(['projects']);
+    expect(sorted.under.get('projects')?.map(({ id }) => id)).toEqual(['people', 'jobs']);
+  });
+
+  it('loses nothing when kinds refer to themselves or to each other', () => {
+    const own = sortOut([kind('pages', 'p', refers('pages'))]);
+    expect(own.main.map(({ id }) => id)).toEqual(['pages']);
+    const circle = sortOut([kind('a', 'a', refers('b')), kind('b', 'b', refers('a')), kind('c', 'c', refers('c'))]);
+    expect(circle.main.map(({ id }) => id)).toEqual(['a', 'c']);
+    expect(circle.under.get('a')?.map(({ id }) => id)).toEqual(['b']);
+  });
+});
+
+describe('where an address belongs', () => {
+  const sorted = sortOut([...blog, kind('prices', null)]);
+  const shown = entries(sorted, () => true, true);
+  const at = (search: string, open?: string) => entryOf(search, shown, sorted, open);
+
+  it('marks the entry of every screen', () => {
+    expect(at('')).toBe('Overview');
+    expect(at('?tab=Analytics')).toBe('Overview');
+    expect(at('?request=1')).toBe('Overview');
+    expect(at('?collection=tags')).toBe('posts');
+    expect(at('?collection=prices')).toBe('More');
+    expect(at('?item=1', 'authors')).toBe('posts');
+    expect(at('?tab=Calendar')).toBe('posts');
+    for (const { id } of DESIGN) expect(at('?tab=' + id)).toBe('design');
+    for (const tab of [...Object.keys(SETTINGS_TABS), 'Team', 'Marketplace', 'Plugins', 'Integrations', 'Import', 'Activity']) expect(at('?tab=' + tab)).toBe('settings');
+  });
+
+  it('has a place for every screen there is', () => {
+    const own = ['Overview', 'Analytics', 'Pages', 'Media', 'More', 'Calendar', 'Forms', 'Account'];
+    const placed = [...own, ...DESIGN.map(({ id }) => id), ...SETTINGS.flatMap(({ screens }) => screens.map(({ id }) => id))];
+    expect(placed.sort()).toEqual([...Object.keys(SITE_TABS), ...Object.keys(SETTINGS_TABS)].sort());
+    expect(partOf('Webhooks')?.label).toBe('Connections');
+  });
+});

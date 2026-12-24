@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PasswordAccess } from './PasswordAccess';
-import { call, createInvite, Explained } from './api';
-import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from './roles';
+import { call, Explained } from './api';
+import { roleLabel } from './roles';
 import type { AccountInfo } from './Devices';
-import { can } from '../state/role';
-import { SHOWN_ONCE, useUnsaved, useUnsavedInside } from '../ui/unsaved';
+import { useUnsavedInside } from '../ui/unsaved';
 import { savedTheme, saveTheme, type Theme } from '../ui/theme';
 import { isRecord } from './webauthn';
 import { t } from '../words';
@@ -19,7 +18,9 @@ function isAccount(data: unknown): data is AccountInfo {
     data.devices.every(d => item(d) && typeof d.current === 'boolean' && typeof d.expires === 'number');
 }
 
-export function Account({ close }: { close: () => void }) {
+/** `inline` shows it as a screen of the workspace, where `close` ends the session. */
+export function Account({ close, inline }: { close: () => void; inline?: boolean }) {
+  const Box = (inline ? 'section' : 'dialog') as 'dialog';
   const dialog = useRef<HTMLDialogElement>(null);
   const [Panel, setPanel] = useState<typeof import('./Devices').Devices | null>(null);
   const [Preferences, setPreferences] = useState<typeof import('../pages/Preferences').Preferences | null>(null);
@@ -27,11 +28,6 @@ export function Account({ close }: { close: () => void }) {
   const [settings, setSettings] = useState(false);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
   const [user, setUser] = useState<AccountInfo | null>(null);
-  const [role, setRole] = useState<InviteRole>('viewer');
-  const [design, setDesign] = useState(false);
-  const [link, setLink] = useState('');
-  const [copied, setCopied] = useState(false);
-  useUnsaved(!!link && !copied, SHOWN_ONCE);
   const { mayClose, done } = useUnsavedInside();
   const [theme, setTheme] = useState(savedTheme);
   const [busy, setBusy] = useState(false);
@@ -41,7 +37,7 @@ export function Account({ close }: { close: () => void }) {
     setUser(await call('/account', undefined, isAccount));
   };
   useEffect(() => {
-    dialog.current?.showModal();
+    if (!inline) dialog.current?.showModal();
     void refresh().catch(() => setError(t('auth.Account.couldnt_load_your_account_reload')));
   }, []);
 
@@ -75,14 +71,15 @@ export function Account({ close }: { close: () => void }) {
   }
 
   return (
-    <dialog class="account" ref={dialog} aria-labelledby="account-title" onClose={() => {
+    <Box class={inline ? 'account account--screen' : 'account'} ref={dialog} aria-labelledby="account-title" onClose={() => {
       if (!mayClose()) return dialog.current?.showModal();
       done();
       close();
     }}>
       <header>
-        <h2 id="account-title">{t('auth.Account.account_settings')}</h2>
-        <button aria-label={t('auth.Account.close_account')} onClick={() => dialog.current?.close()}>×</button>
+        {inline ? <h1 id="account-title">{t('auth.Account.account_settings')}</h1> : <h2 id="account-title">{t('auth.Account.account_settings')}</h2>}
+        {inline ? <button disabled={busy} onClick={close}>{t('pages.entry.sign_out')}</button>
+          : <button aria-label={t('auth.Account.close_account')} onClick={() => dialog.current?.close()}>×</button>}
       </header>
       {user ? <>
         <div class="identity">
@@ -121,33 +118,8 @@ export function Account({ close }: { close: () => void }) {
               </select>
             </label>
           </>}
-        {home && can('manageTeam') && <section>
-          <h3>{t('auth.Account.invite_a_teammate')}</h3>
-          {link ? <>
-            <p>{t('auth.Account.share_this_link_privately_it', { role: roleLabel(role).toLowerCase() })}</p>
-            <input aria-label={t('auth.Account.invitation_link')} readOnly value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(true)} />
-            <button disabled={busy} onClick={() => run(async () => {
-              await navigator.clipboard.writeText(link);
-              setCopied(true);
-            }, t('auth.Account.select_the_link_above_and'))}>{copied ? t('auth.Account.copied') : t('auth.Account.copy_link')}</button>
-          </> : <>
-            <label>{t('auth.Account.access')}
-              <select value={role} disabled={busy} onChange={e => {
-                if (isInviteRole(e.currentTarget.value)) setRole(e.currentTarget.value);
-              }}>
-                {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label} · {r.detail}</option>)}
-              </select>
-            </label>
-            {role === 'editor' && <label class="may-design">
-              <input type="checkbox" checked={design} disabled={busy} onChange={e => setDesign(e.currentTarget.checked)} /> {t('pages.design.may')}
-            </label>}
-            <button disabled={busy} onClick={() => run(async () => setLink(await createInvite(role, design)),
-              t('auth.Account.couldnt_create_an_invitation_try'))}>{t('auth.Account.create_invite_link')}</button>
-          </>}
-          {location.hostname === 'localhost' && <p>{t('auth.Account.local_site_open_the_link')}</p>}
-        </section>}
       </> : !error && <p>{t('auth.Account.loading_account')}</p>}
       {error && <p role="alert">{error}</p>}
-    </dialog>
+    </Box>
   );
 }

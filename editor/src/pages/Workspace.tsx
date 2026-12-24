@@ -1,5 +1,5 @@
 import { Button, Input } from '../ui/controls';
-import type { ComponentChildren, ComponentType } from 'preact';
+import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { request, RequestError } from '../api/request';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
@@ -8,11 +8,17 @@ import type { SiteTools } from './Library';
 import { can } from '../state/role';
 import { collectionsChanged } from '../collections/changed';
 import { follow } from '../ui/route';
-import { SETTINGS_TABS, tabLabel } from './settingsTabs';
+import type { Collection } from '../collections/model';
+import { loadMediaPicker } from '../media/load';
+import { Skeleton } from '../ui/kit';
+import { askedTab, SETTINGS_TABS, tabLabel } from './settingsTabs';
+import { signOut } from './signOut';
 import { t } from '../words';
 
 type Props = SiteTools & {
   writer: boolean; tab: string; select: (tab: string) => void;
+  /** The collections without an entry in the menu. */
+  more: Collection[];
   /** Shown inside another screen, which has the title. */
   inside?: boolean;
 };
@@ -61,7 +67,7 @@ function KitForm({ site, kit }: Props & { kit: Product }) {
 const KINDS = { '': t('pages.Workspace.all'), layouts: t('pages.Workspace.page_layouts'), kits: t('pages.Workspace.collection_kits'), plugins: t('pages.Workspace.plugins') };
 
 function Marketplace(props: Props) {
-  const [filter, choose] = useState('');
+  const [filter, choose] = useState(askedTab(location.search) === 'Plugins' ? 'plugins' : '');
   const [active, open] = useState('');
   const [kits, setKits] = useState<Product[]>([]);
   const [failed, fail] = useState(false);
@@ -71,7 +77,7 @@ function Marketplace(props: Props) {
   }, []);
   const catalog = [...layouts, ...kits];
   return <>
-    <h1>{t('pages.Workspace.marketplace')}</h1>
+    <h1>{tabLabel('Marketplace')}</h1>
     <p>{t('pages.Workspace.bundled_by_gesso_start_a')}</p>
     <div class="catalog-filter">
       {Object.entries(KINDS).map(([kind, label]) =>
@@ -123,6 +129,15 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const { Imports } = import.meta.env.DEV ? await import('../imports/Imports') : await import(/* @vite-ignore */ url);
     return () => <Imports siteId={siteId} />;
   }
+  if (tab === 'Media') {
+    const { MediaPicker } = await loadMediaPicker();
+    return () => <MediaPicker inline onClose={() => select('Overview')} />;
+  }
+  if (tab === 'More') {
+    const url = './collections.js';
+    const { Collections } = import.meta.env.DEV ? await import('../collections/Collections') : await import(/* @vite-ignore */ url);
+    return () => <Collections siteId={siteId} more={props.more} />;
+  }
   if (tab === 'Collections') {
     const url = './collections.js';
     const { Collections } = import.meta.env.DEV ? await import('../collections/Collections') : await import(/* @vite-ignore */ url);
@@ -160,47 +175,28 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   }
   const url = './account.js?v=2';
   const { Account } = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
-  return () => <Account close={() => select('Pages')} />;
+  return () => <Account inline close={() => void signOut()} />;
 }
 
 
-/** Screens that show a panel of the editor, which has no title of its own. */
-const TITLED = ['AI settings', 'Account'];
-
-function SettingsShell({ tab, select, owner, children }: {
-  tab: string; select: (tab: string) => void; owner: boolean; children: ComponentChildren;
-}) {
-  return <section class="site-settings">
-    <header class="settings-heading">
-      <h1>{t('pages.Workspace.settings')}</h1>
-      {owner && <nav class="settings-tabs" aria-label={t('pages.Workspace.settings')}>
-        {Object.entries(SETTINGS_TABS).map(([id, label]) =>
-          <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => select(id)}>{id === 'Site settings' ? t('pages.Workspace.site') : label}</button>)}
-      </nav>}
-    </header>
-    {children}
-  </section>;
-}
+/** Screens whose panel has no title of its own. */
+const UNTITLED = ['AI settings', 'Site settings', 'Mail', 'Webhooks', 'Audit log', 'Backups'];
 
 export function Workspace(props: Props) {
-  const { tab, select } = props;
+  const { tab, select, more } = props;
   const [Panel, setPanel] = useState<ComponentType | null>(null);
   const [failed, fail] = useState(false);
-  const settings = Object.hasOwn(SETTINGS_TABS, tab);
+  const mine = Object.hasOwn(SETTINGS_TABS, tab);
+  const refused = mine && tab !== 'Site settings' && !can('manageSettings');
   useEffect(() => {
-    if (tab === 'Marketplace') return;
+    if (tab === 'Marketplace' || refused) return;
     void loadPanel(tab, props).then(panel => setPanel(() => panel), () => fail(true));
-  }, [tab, select]);
+  }, [tab, select, tab === 'More' && more]);
   if (tab === 'Marketplace') return <Marketplace {...props} />;
-  if (settings) {
-    const owner = can('manageSettings');
-    const inner = !owner && tab !== 'Site settings' ? <p>{t('pages.Workspace.only_owners_can_manage', { tab: tabLabel(tab).toLowerCase() })}</p>
-      : Panel ? <Panel />
-      : <p>{failed ? t('pages.Workspace.couldnt_load_settings_reload_to') : t('pages.Workspace.loading')}</p>;
-    return <SettingsShell tab={tab} select={select} owner={owner}>{inner}</SettingsShell>;
-  }
-  return <>
-    {TITLED.includes(tab) && <h1 class="screen-title">{tabLabel(tab)}</h1>}
-    {Panel ? <Panel /> : <p>{failed ? t('pages.Workspace.couldnt_load_settings_reload_to') : t('pages.Workspace.loading')}</p>}
-  </>;
+  const inner = refused ? <p>{t('pages.Workspace.only_owners_can_manage', { tab: tabLabel(tab).toLowerCase() })}</p>
+    : Panel ? <Panel />
+    : failed ? <p role="alert">{t('pages.Workspace.couldnt_load_settings_reload_to')} <a href="">{t('pages.home.reload')}</a></p>
+    : <Skeleton label={t('pages.Workspace.loading')} />;
+  const title = UNTITLED.includes(tab) && <h1 class="screen-title">{tabLabel(tab)}</h1>;
+  return mine ? <section class="site-settings">{title}{inner}</section> : <>{title}{inner}</>;
 }

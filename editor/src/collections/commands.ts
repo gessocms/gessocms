@@ -22,7 +22,10 @@ export interface Command {
 }
 
 /** The screens of the dashboard that need more than a look. */
-const NEEDS: Record<string, Permission> = { Inbox: 'comment', Team: 'manageTeam', 'AI settings': 'edit' };
+const NEEDS: Record<string, Permission> = {
+  Media: 'edit', Forms: 'publish', Import: 'manageSchema', Themes: 'design', Components: 'design', Templates: 'design', Collections: 'design', Navigation: 'publish',
+  Marketplace: 'edit', Integrations: 'edit', Team: 'manageTeam', 'AI settings': 'edit',
+};
 
 export function commands(collections: Collection[], may: (permission: Permission) => boolean): Command[] {
   const out: Command[] = [];
@@ -41,6 +44,8 @@ export function commands(collections: Collection[], may: (permission: Permission
     }
   }
   for (const [tab, name] of Object.entries(SITE_TABS)) {
+    // It is there only when the menu is full, and the menu says so.
+    if (tab === 'More') continue;
     if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, url: tabUrl(tab) });
   }
   if (may('manageSettings')) {

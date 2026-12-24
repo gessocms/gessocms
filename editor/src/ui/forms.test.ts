@@ -9,8 +9,8 @@ const sources = import.meta.glob<string>('../{auth,media,pages,panels/ai}/**/*.t
 const PARTS = ['../pages/Goal.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
 /** Controls whose every change is applied or saved at once, or only narrows a list. */
 const NOTHING_TO_LOSE = [
-  '../auth/RecoveryKey.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx', '../pages/Library.tsx',
-  '../pages/Live.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx', '../pages/Submissions.tsx',
+  '../auth/Account.tsx', '../auth/RecoveryKey.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx',
+  '../pages/Live.tsx', '../pages/PageList.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx', '../pages/Submissions.tsx',
 ];
 
 it('has a warning for unsaved input on every screen with a form', () => {

@@ -19,7 +19,8 @@ it('offers only what somebody may do', () => {
   const reviewer = commands(all, (permission) => permission === 'comment' || permission === 'approve');
   expect(reviewer.some((c) => c.kind === 'do')).toBe(false);
   expect(reviewer.map((c) => c.name)).toContain('Posts');
-  expect(reviewer.map((c) => c.name)).toContain('Inbox');
+  expect(reviewer.map((c) => c.name)).toContain('Home');
+  expect(reviewer.map((c) => c.name)).not.toContain('Media');
   expect(reviewer.map((c) => c.name)).not.toContain('Fields of Posts');
   expect(reviewer.map((c) => c.name)).not.toContain('Team settings');
   expect(reviewer.filter((c) => c.name === 'Team' && c.kind === 'screens')).toEqual([]);

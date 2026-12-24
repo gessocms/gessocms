@@ -10,6 +10,7 @@ import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
+import './dashboard.css';
 import { t } from '../words';
 
 /** The files in `templates/`, in the order people choose from. */
@@ -109,11 +110,11 @@ function FirstSite() {
   );
 }
 
+type Site = { id: string; name: string; domain?: string };
+
 export function Dashboard() {
   const [Library, setLibrary] = useState<typeof import('./Library').Library | null>(null);
-  const [collaborationFailed, failCollaboration] = useState(false);
-  const [collaboration, setCollaboration] = useState<typeof import('./Inbox')>();
-  const [site, setSite] = useState<{ id: string; name: string; domain?: string }>();
+  const [site, setSite] = useState<Site>();
   const [tab, setTab] = useState(() => tabOf(location.search));
   const current = useRef(tab);
   current.current = tab;
@@ -124,9 +125,9 @@ export function Dashboard() {
     return go(tabUrl(next));
   }, []);
   useEffect(() => onRoute(() => setTab(tabOf(location.search))), []);
-  useEffect(() => { if (tab !== 'Collections') document.title = tabLabel(tab) + ' · gesso.'; }, [tab]);
+  // Posts and their lists have names of their own.
+  useEffect(() => { if (!['Collections', 'More'].includes(tab)) document.title = tabLabel(tab) + ' · gesso.'; }, [tab]);
   const [name, setName] = useState('');
-  const [collapsed, collapse] = useState(false);
   const [layout, setLayout] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -138,22 +139,16 @@ export function Dashboard() {
       if (!res.ok) throw new Error();
       const body = await res.json();
       if (!Array.isArray(body.sites)) throw new Error();
+      const first: Site & { timeZone?: string | null } | undefined = body.sites[0];
       // Whatever is planned is told on the clock of the site.
-      knowZone(body.sites[0]?.timeZone ?? null);
-      const name = body.sites[0]?.name ?? '';
-      if (name || !canEdit()) {
+      knowZone(first?.timeZone ?? null);
+      if (first?.name || !canEdit()) {
         const mod = import.meta.env.DEV ? await import('./Library') : await import(/* @vite-ignore */ url);
         setLibrary(() => mod.Library);
       }
-      setSite(body.sites[0] ?? { id: '', name: '' });
+      setSite(first ?? { id: '', name: '' });
     }).catch(() => setFailed(true));
   }, []);
-  useEffect(() => {
-    if (!site?.id) return;
-    const url = './inbox.js';
-    void (import.meta.env.DEV ? import('./Inbox') : import(/* @vite-ignore */ url))
-      .then(setCollaboration, () => failCollaboration(true));
-  }, [site?.id]);
   const [Palette, setPalette] = useState<typeof import('../collections/Palette').Palette | null>(null);
   const [searching, search] = useState(false);
   function openSearch() {
@@ -179,31 +174,20 @@ export function Dashboard() {
     return () => window.removeEventListener('keydown', keydown);
   }, [Library]);
   const firstSite = site?.name === '' && canEdit();
-  const inbox = collaboration && site
-    ? <collaboration.Inbox key={site.id} siteId={site.id} />
-    : <p role="status">{collaborationFailed ? t('pages.Dashboard.couldnt_open_the_inbox_reload') : t('pages.Dashboard.opening_inbox')}</p>;
   return (
-    <div class={Library ? 'dashboard studio' + (collapsed ? ' folded' : '') : 'dashboard'}>
-      <header class={firstSite ? "dash-bar onboarding" : "dash-bar"}>
-        <span class="wordmark">{t('pages.Dashboard.gesso')}<i /></span>
-        {Library && <>
-          <button class="fold" aria-label={collapsed ? t('pages.Dashboard.expand_sidebar') : t('pages.Dashboard.collapse_sidebar')} onClick={() => collapse(!collapsed)}>{collapsed ? '›' : '‹'}</button>
-          <strong class="current-section">{tabLabel(tab)}</strong>
-          <button class="page-search" aria-label={t('pages.Dashboard.search_and_commands')} aria-keyshortcuts={t('pages.Dashboard.metak_controlk')} onClick={openSearch}>
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
-            <span>{t('pages.Dashboard.search')}</span> <kbd>{/Mac|iP/.test(navigator.platform) ? '⌘ K' : t('pages.Dashboard.ctrl_k')}</kbd>
-          </button>
-        </>}
-        {collaboration && <collaboration.NotificationCenter />}
-        {firstSite && <MediaButton />}
-        <PageActions dashboard />
-      </header>
-      <main class={Library ? 'workspace' : ''}>
-        {failed ? <p role="alert">{t('pages.Dashboard.couldnt_open_the_dashboard')} <a href="">{t('pages.Dashboard.reload')}</a></p>
-          : firstSite ? <FirstSite /> : Library && site
-            ? <Library tab={tab} select={select} name={name} media={<MediaButton />} inbox={inbox} site={site}
-                rename={name => setSite({ ...site, name })} useLayout={setLayout} /> : <p role="status">{t('pages.Dashboard.opening_dashboard')}</p>}
-      </main>
+    <div class={Library ? 'dashboard studio' : 'dashboard'}>
+      {Library && site ? (
+        <Library select={select} name={name} search={openSearch} site={site} rename={name => setSite({ ...site, name })} useLayout={setLayout} />
+      ) : <>
+        <header class="dash-bar onboarding">
+          <span class="wordmark">{t('pages.Dashboard.gesso')}<i /></span>
+          {firstSite && <><MediaButton /><PageActions dashboard /></>}
+        </header>
+        <main>
+          {failed ? <p role="alert">{t('pages.Dashboard.couldnt_open_the_dashboard')} <a href="">{t('pages.Dashboard.reload')}</a></p>
+            : firstSite ? <FirstSite /> : <p role="status">{t('pages.Dashboard.opening_dashboard')}</p>}
+        </main>
+      </>}
       {searching && Palette && site && <Palette siteId={site.id} close={() => search(false)} newPage={() => setLayout('blank')} />}
       {layout && <NewPageDialog dashboard initialLayout={layout} onClose={() => setLayout('')} />}
     </div>

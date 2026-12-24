@@ -2,7 +2,6 @@ import { useBuildMode, switchMode } from './mode';
 import { MediaButton } from '../media/Trigger';
 import { VersionsButton } from '../versions/Trigger';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
 import { DEVICES } from '../state/device';
 import { can } from '../state/role';
@@ -20,9 +19,10 @@ import { NEW } from '../state/standing';
 import type { Node, Page } from '../state/types';
 import { slugify } from '../slug';
 
+import { signOut } from './signOut';
 import { showPage } from '../nav';
 import { useFieldErrors } from '../ui/fieldErrors';
-import { forgetUnsaved, mayLeave, useUnsaved } from '../ui/unsaved';
+import { mayLeave, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
 
 export { openPage, showPage } from '../nav';
@@ -165,24 +165,10 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     };
   }, [tools]);
   const [signingOut, setSigningOut] = useState(false);
-  const signOut = async () => {
-    if (!mayLeave()) return;
+  const leave = async () => {
     setSigningOut(true);
     try {
-      try {
-        await h.flushPersist();
-      } catch {
-        if (!confirm(t('pages.entry.some_edits_arent_saved_yet'))) return;
-        h.leaving = true;
-      }
-      const response = await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
-        body: '{}',
-      });
-      if (!response.ok && response.status !== 401) throw new Error();
-      forgetUnsaved();
-      location.replace(location.pathname);
+      await signOut();
     } catch {
       setNote(t('pages.entry.couldnt_sign_out_check_your'));
     } finally {
@@ -293,7 +279,6 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           {besideIt(standing).map(label => <span class="state beside" key={label}>{label}</span>)}
         </span>}
       </>}
-      {dashboard && <button type="button" class="text-btn" aria-label={t('pages.entry.new_page')} disabled={!writer} onClick={() => setCreating(true)}>{t('pages.entry.new_page')}</button>}
       {!dashboard && page && !placeless && (
         <button class="text-btn seo-trigger" disabled={busy} onClick={() => void openGoogle()}>{t('publish.google')}</button>
       )}
@@ -385,7 +370,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           <button type="button" class="account-trigger" onClick={openAccount} aria-haspopup="dialog">
             {failed ? t('pages.entry.retry_account') : t('pages.entry.account')}
           </button>
-          <button type="button" class="text-btn sign-out" disabled={signingOut || busy} onClick={signOut}>
+          <button type="button" class="text-btn sign-out" disabled={signingOut || busy} onClick={leave}>
             {t('pages.entry.sign_out')}
           </button>
         </div>

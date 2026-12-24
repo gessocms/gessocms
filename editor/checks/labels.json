@@ -1,6 +1,10 @@
 {
   "meanings": [
     {
+      "label": ", planned",
+      "means": "A day in the calendar with how much goes live on it."
+    },
+    {
       "label": "Account",
       "means": "What belongs to the person who is signed in."
     },
@@ -17,12 +21,20 @@
       "means": "Put a block on the page."
     },
     {
+      "label": "Add-ons",
+      "means": "What can be added to the site: layouts, sets of fields and small programs."
+    },
+    {
       "label": "AI",
       "means": "Ask for suggestions."
     },
     {
       "label": "All",
       "means": "Everything, without a filter."
+    },
+    {
+      "label": "All drafts",
+      "means": "Every draft of this person instead of the latest ones."
     },
     {
       "label": "Also publish",
@@ -97,8 +109,20 @@
       "means": "Close this window."
     },
     {
+      "label": "Colours and fonts",
+      "means": "How every page of the site looks."
+    },
+    {
       "label": "Comments",
       "means": "What people on the team said about it."
+    },
+    {
+      "label": "Connections",
+      "means": "Other services that hear from the site or read from it."
+    },
+    {
+      "label": "Content types",
+      "means": "Which kinds of content there are, and what is asked for each of them."
     },
     {
       "label": "Continue",
@@ -141,12 +165,24 @@
       "means": "Make another one like it."
     },
     {
+      "label": "Earlier",
+      "means": "What was read already."
+    },
+    {
       "label": "Edit",
       "means": "Change what is there: texts, links and pictures."
     },
     {
-      "label": "Forms",
-      "means": "The forms of the site and what people sent with them."
+      "label": "Find a text, a page, a setting",
+      "means": "Search everything in the workspace."
+    },
+    {
+      "label": "Go to",
+      "means": "The menu of the workspace."
+    },
+    {
+      "label": "Going live next",
+      "means": "What goes online by itself at a day that is planned."
     },
     {
       "label": "Google and sharing",
@@ -171,6 +207,10 @@
     {
       "label": "History",
       "means": "What was changed, by whom and when."
+    },
+    {
+      "label": "Home",
+      "means": "The first screen: what waits, what is drafted and what goes live next."
     },
     {
       "label": "In Google",
@@ -227,6 +267,18 @@
     {
       "label": "Media library",
       "means": "The window to choose or add a file in."
+    },
+    {
+      "label": "Menu and footer",
+      "means": "What stands above and below every page."
+    },
+    {
+      "label": "Messages",
+      "means": "What visitors sent through the forms."
+    },
+    {
+      "label": "More content",
+      "means": "The kinds of content that have no entry of their own in the menu."
     },
     {
       "label": "Move back",
@@ -293,12 +345,16 @@
       "means": "The list of pages of the site."
     },
     {
+      "label": "People",
+      "means": "Who may work on this site, and what they may do."
+    },
+    {
       "label": "Picture",
       "means": "One picture with its description."
     },
     {
-      "label": ", planned",
-      "means": "A day in the calendar with how much goes live on it."
+      "label": "Post layouts",
+      "means": "The page that shows one item of a kind of content."
     },
     {
       "label": "Preview",
@@ -413,6 +469,10 @@
       "means": "See a page as it was and as it is."
     },
     {
+      "label": "Show earlier",
+      "means": "Show what was read and what was decided before."
+    },
+    {
       "label": "Show the picture",
       "means": "Load the sharing picture from its address."
     },
@@ -423,6 +483,10 @@
     {
       "label": "Sign out",
       "means": "Leave this site on this browser."
+    },
+    {
+      "label": "Statistics",
+      "means": "How often visitors look at the site, and what was published."
     },
     {
       "label": "Take all off the schedule",
@@ -437,16 +501,8 @@
       "means": "It does not go live by itself any more."
     },
     {
-      "label": "Team",
-      "means": "The people who work on this site and what each may do."
-    },
-    {
       "label": "Text",
       "means": "A paragraph, or several."
-    },
-    {
-      "label": "This is part of the design",
-      "means": "Why this cannot be changed here: only people who may change the design can."
     },
     {
       "label": "Trash",
@@ -493,6 +549,10 @@
       "means": "Drafts that somebody has to look at."
     },
     {
+      "label": "Waiting for you",
+      "means": "What this person has to decide, answer or read."
+    },
+    {
       "label": "What changed since",
       "means": "What changed from then until now."
     },
@@ -523,6 +583,10 @@
     {
       "label": "Yes, do that",
       "means": "Agree to what was just asked about."
+    },
+    {
+      "label": "Your drafts",
+      "means": "What this person edited and did not publish."
     }
   ],
   "retired": [
@@ -612,36 +676,27 @@
     }
   ],
   "old": [
-    "API & Integrations",
     "Add alt text",
     "All collections",
     "Alt text",
     "Alt text:",
-    "Appearance",
     "Chosen item",
     "Collection kits",
     "Collections",
-    "Collections ↗",
     "Create a collection",
     "Create collection",
     "Dashboard",
     "Delete this version",
     "Duplicate without items",
     "Edit items",
-    "Extensions",
     "Install kit",
-    "Integrations",
-    "Item templates",
     "Items",
     "Link to a page, an item or a file",
     "Look in the trash and restore it",
-    "Marketplace",
     "Name the collection",
-    "Navigation",
     "New collection",
     "No alt text yet",
     "Only items where",
-    "Overview",
     "Plugins",
     "Reset theme",
     "Restore",
@@ -650,9 +705,6 @@
     "SEO",
     "Save name and alt text",
     "Set up kit",
-    "Site overview",
-    "Theme",
-    "Themes",
     "This item is not here any more",
     "URL slug",
     "Use the theme on",
@@ -666,7 +718,6 @@
     "4 Mar 2027",
     "4 March 2027",
     ": replaces the blocks in this list",
-    "AI settings",
     "API token",
     "Access key",
     "Account ID",
@@ -682,14 +733,12 @@
     "Add embed",
     "Add field",
     "Add formatting",
-    "Add it",
     "Add link",
     "Add passkey",
     "Add service",
     "Added",
     "Address to call",
     "Addresses in use",
-    "All activity",
     "All comments",
     "All pages",
     "Analytics services",
@@ -697,7 +746,6 @@
     "Another kind",
     "Anthropic",
     "Approval required",
-    "Approvals",
     "Audit log",
     "Back to account",
     "Back to sign in",
@@ -723,7 +771,6 @@
     "Choose",
     "Choose a file from the library",
     "Choose a new password",
-    "Choose a page",
     "Choose a starting point",
     "Choose all",
     "Choose an order",
@@ -756,7 +803,6 @@
     "Close new page",
     "Code block",
     "Collapse",
-    "Collapse sidebar",
     "Color",
     "Column",
     "Columns beside the title",
@@ -842,7 +888,6 @@
     "Edit sides",
     "Edit webhook",
     "Editor",
-    "Editorial inbox",
     "Edits on another aren’t saved",
     "Effects",
     "Email",
@@ -854,7 +899,6 @@
     "Everything is here",
     "Exit focus",
     "Expand",
-    "Expand sidebar",
     "Favicon",
     "Fetch files from",
     "Field",
@@ -898,7 +942,6 @@
     "Imported, except for",
     "Improvement checklist",
     "In places",
-    "Inbox",
     "Inherit",
     "Inspector",
     "Install",
@@ -940,7 +983,6 @@
     "Make it from the title",
     "Make something new",
     "Make this change now",
-    "Mark all as read",
     "Mark as read",
     "Measurement settings",
     "Medium",
@@ -980,7 +1022,6 @@
     "Next month",
     "No name yet",
     "No yet",
-    "Notifications",
     "Number",
     "Old addresses",
     "Older activity",
@@ -996,7 +1037,6 @@
     "Page layouts",
     "Page title",
     "Page views",
-    "Pages ↗",
     "Passkeys",
     "Password and recovery",
     "Pause",
@@ -1025,8 +1065,6 @@
     "Quote",
     "Read the feed",
     "Real",
-    "Recent",
-    "Recent activity",
     "Recent backups",
     "Recheck page",
     "Refresh",
@@ -1086,7 +1124,6 @@
     "Save your recovery key",
     "Saving",
     "Screens",
-    "Search and commands",
     "Search and social",
     "Search this site",
     "Secret key",
@@ -1181,7 +1218,6 @@
     "Verify an archive",
     "Verify with passkey and save",
     "View",
-    "View all ↗",
     "View daily counts",
     "Viewer",
     "Views by page",
@@ -1204,7 +1240,6 @@
     "What was made",
     "Withdraw request",
     "Working",
-    "Workspace",
     "Worth a look",
     "Write in full screen",
     "Write the first",

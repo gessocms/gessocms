@@ -16,7 +16,6 @@ export const CATEGORIES: { id: Category | 'all'; label: string }[] = [
 export const TABS: { id: MarketTab; label: string }[] = [
   { id: 'discover', label: t('pages.marketplace.discover') },
   { id: 'installed', label: t('pages.marketplace.installed') },
-  { id: 'integrations', label: t('pages.marketplace.api_integrations') },
 ];
 
 export const PERMISSIONS: { id: Permission; label: string }[] = [

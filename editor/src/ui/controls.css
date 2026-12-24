@@ -29,3 +29,20 @@
 }
 
 .load-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--bad-line); border-radius: var(--radius-control); color: var(--bad); background: var(--bad-wash); }
+
+/* Where something stands, and what windows of the whole editor share. */
+.view-toggle { display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.view-toggle button { padding: 7px 13px; color: var(--muted); border: none; border-radius: var(--radius-sm); background: transparent; }
+.view-toggle button[aria-pressed=true] { background: var(--wash); color: var(--ink); font-weight: var(--medium); }
+.state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-caption); font-weight: var(--medium); background: var(--wash); color: var(--muted); border-radius: 16px; padding: 4px 10px; white-space: nowrap; }
+.state::before { content: ''; border-radius: 50%; width: 6px; height: 6px; background: currentColor; }
+.state.published, .state.accepted { background: var(--good-wash); color: var(--good); }
+.state.scheduled { background: var(--plan-wash); color: var(--plan); }
+.state.changed, .state.pending { background: var(--warn-wash); color: var(--warn); }
+.dashboard .access-choice { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; font-size: var(--text-body); }
+.dashboard .may-design { align-items: flex-start; }
+.dashboard .may-design input { flex: none; margin-top: 3px; }
+.dashboard .member .may-design input { margin: 0; }
+.dashboard .member .may-design { align-items: center; margin: 0; font-size: var(--text-ui); }
+.dashboard .access-choice input { width: 16px; height: 16px; min-height: 0; margin: 0; }
+.confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }

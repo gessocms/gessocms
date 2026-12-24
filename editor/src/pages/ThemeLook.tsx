@@ -155,7 +155,7 @@ export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
   const low = contrastNote(theme);
   return (
     <>
-      <h1>{t('pages.ThemeLook.theme')}</h1>
+      <h1>{t('pages.settingsTabs.themes')}</h1>
       <p>{t('pages.look.themeHint')}</p>
       <PageOverrides
         siteId={siteId}

@@ -24,6 +24,7 @@ import {
   type MarketTab,
   type SchemaField,
 } from './marketplace';
+import { tabLabel } from './settingsTabs';
 import './extensions.css';
 import { t } from '../words';
 
@@ -229,6 +230,7 @@ export function Extensions({
   titled?: boolean;
   api?: ExtensionsApi;
 }) {
+  const outside = tab === 'Integrations';
   const client = useMemo(() => api ?? createHttpExtensions(), [api]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [state, setState] = useState({ ...INITIAL, tab: fromWorkspace(tab) });
@@ -296,9 +298,9 @@ export function Extensions({
 
   return (
     <section class="extension-view">
-      {titled && <h1>{t('pages.Extensions.extensions')}</h1>}
-      <p>{t('pages.Extensions.first_party_add_ons_for')}</p>
-      <div class="analysis-tabs" role="tablist" aria-label={t('pages.Extensions.marketplace')}>
+      {titled && <h1>{tabLabel(tab)}</h1>}
+      {!outside && <p>{t('pages.Extensions.first_party_add_ons_for')}</p>}
+      {!outside && <div class="analysis-tabs" role="tablist" aria-label={tabLabel('Marketplace')}>
         {TABS.map((t) => (
           <Button
             key={t.id}
@@ -310,17 +312,15 @@ export function Extensions({
             {t.label}
           </Button>
         ))}
-        {state.tab !== 'integrations' && (
-          <input
-            class="g-input"
-            type="search"
-            placeholder={t('pages.Extensions.search')}
-            value={state.query}
-            aria-label={t('pages.Extensions.search_extensions')}
-            onInput={(e) => dispatch({ type: 'query', query: (e.target as HTMLInputElement).value })}
-          />
-        )}
-      </div>
+        <input
+          class="g-input"
+          type="search"
+          placeholder={t('pages.Extensions.search')}
+          value={state.query}
+          aria-label={t('pages.Extensions.search_extensions')}
+          onInput={(e) => dispatch({ type: 'query', query: (e.target as HTMLInputElement).value })}
+        />
+      </div>}
       {state.tab === 'discover' && (
         <div class="catalog-filter" role="group" aria-label={t('pages.Extensions.category')}>
           {CATEGORIES.map((c) => (

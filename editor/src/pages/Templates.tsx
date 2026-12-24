@@ -7,6 +7,7 @@ import type { Standing } from '../state/types';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { shortDay } from '../ui/time';
+import { Skeleton } from '../ui/kit';
 import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
 import './page-address.css';
@@ -133,15 +134,15 @@ export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: Co
   }, [siteId, turn]);
 
   if (failed) {
-    return <section class="item-designs" aria-label={t('pages.Templates.item_templates')}><h2>{t('pages.Templates.item_templates')}</h2>
+    return <section class="item-designs">
       <p role="alert">{t('pages.Templates.couldnt_load_the_item_templates')} <button type="button" class="quiet" onClick={() => reload(turn + 1)}>{t('pages.Templates.try_again')}</button></p></section>;
   }
-  if (!state?.collections.length) return null;
+  if (!state) return <Skeleton label={t('pages.frame.opening')} />;
+  if (!state.collections.length) return <p>{t('pages.Templates.none_yet')}</p>;
   const rows = state.collections.map((collection) => ({ collection, designs: state.templates.filter((t) => t.collection_id === collection.id) }));
-  if (!designer && !state.templates.length) return null;
+  if (!designer && !state.templates.length) return <p>{t('pages.Templates.none_yet')}</p>;
   return (
-    <section class="item-designs" aria-labelledby="item-designs">
-      <h2 id="item-designs">{t('pages.Templates.item_templates')}</h2>
+    <section class="item-designs">
       <p>{t('pages.Templates.one_design_for_every_item')}</p>
       <div class="page-cards">
         {rows.flatMap(({ collection, designs }) => designs.map((design) => (

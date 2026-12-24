@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { useScreen } from '../ui/loaded';
 import { useSearch } from '../ui/route';
 import { Home } from './Home';
+import type { Collection } from './model';
 import { Notices } from '../ui/notice';
 import './collections.css';
 import { t } from '../words';
@@ -44,16 +45,16 @@ function Schema(props: { siteId: string; id: string; show: string }) {
   return screen ? <screen.Schema {...props} /> : <Waiting failed={failed} />;
 }
 
-/** Everything about collections and their items. The address says which part. */
-export function Collections({ siteId }: { siteId: string }) {
+/** Everything about collections and their items. The address says which part. `more`: the list of those that have no entry in the menu. */
+export function Collections({ siteId, more }: { siteId: string; more?: Collection[] }) {
   const params = new URLSearchParams(useSearch());
   const fresh = params.get('new');
   const item = params.get('item') ?? fresh;
   const collection = params.get('collection');
   const show = params.get('show');
   useEffect(() => {
-    if (!item && !collection) document.title = t('collections.Collections.collections_gesso');
-  }, [item, collection]);
+    if (!item && !collection) document.title = `${more ? t('pages.menu.more') : t('pages.settingsTabs.collections')} · gesso.`;
+  }, [item, collection, more]);
   return (
     <div class="collections">
       {item ? (
@@ -66,7 +67,7 @@ export function Collections({ siteId }: { siteId: string }) {
           <List key={collection} siteId={siteId} id={collection} />
         )
       ) : (
-        <Home siteId={siteId} />
+        <Home siteId={siteId} more={more} />
       )}
       <Notices />
     </div>

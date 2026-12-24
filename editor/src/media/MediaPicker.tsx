@@ -36,10 +36,13 @@ export interface MediaPickerProps {
   onClose: () => void;
   /** Ids of several images that are picked one by one while the library stays open. */
   chosen?: string[];
+  /** A screen of the workspace, not a window above one. */
+  inline?: boolean;
 }
 
 /** Loaded on demand as `assets/media.js`. */
-export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', onClose, chosen }: MediaPickerProps) {
+export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', onClose, chosen, inline }: MediaPickerProps) {
+  const Box = (inline ? 'section' : 'dialog') as 'dialog';
   const pick = onPick ? (item: MediaItem) => onPick(toPicked(item), item) : onChoose;
   const [items, setItems] = useState<MediaItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -167,6 +170,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
   const showAll = () => changeFilters({ query: '', type: '', unused: false });
 
   useLayoutEffect(() => {
+    if (inline) return;
     const open = dialog.current!;
     open.showModal();
     // Closed, and not only removed, it gives the focus back.
@@ -288,8 +292,8 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
   const filtered = !!(needle || type || unused);
   const list = items.filter((item) => item.id !== source?.id);
   return (
-    <dialog
-      class={over ? 'media-picker asset-library is-over' : 'media-picker asset-library'}
+    <Box
+      class={`media-picker asset-library${over ? ' is-over' : ''}${inline ? ' asset-library--screen' : ''}`}
       aria-label={title}
       ref={dialog}
       onClose={() => {
@@ -299,7 +303,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
         dialog.current.showModal();
         dismiss();
       }}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => inline || event.stopPropagation()}
       onCancel={(e) => { e.preventDefault(); dismiss(); }}
       onDragOver={(event) => {
         if (!canUpload || source || !event.dataTransfer?.types.includes('Files')) return;
@@ -317,8 +321,8 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
       }}
     >
       <header class="asset-header">
-        <h2>{title}</h2>
-        <button
+        {inline ? <h1>{t('pages.settingsTabs.media')}</h1> : <h2>{title}</h2>}
+        {!inline && <button
           type="button"
           class={chosen ? 'asset-action' : 'icon-btn'}
           aria-label={chosen ? undefined : t('media.MediaPicker.close_media_library')}
@@ -326,7 +330,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
           onClick={dismiss}
         >
           {chosen ? t('media.MediaPicker.done') : '×'}
-        </button>
+        </button>}
       </header>
       {canUpload && !source && (
         <form class="media-upload" onSubmit={upload}>
@@ -511,6 +515,6 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
           <section class="asset-details" role="status">{t('media.MediaPicker.loading_2')}</section>
         ))}
       </div>
-    </dialog>
+    </Box>
   );
 }

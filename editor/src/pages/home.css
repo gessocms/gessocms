@@ -1,0 +1,23 @@
+.home { display: grid; gap: 36px; }
+.home > * { min-width: 0; }
+.home-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4) var(--space-6); }
+.dashboard .workspace .home-head h1 { margin: 0; font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: var(--heading); overflow-wrap: anywhere; }
+.dashboard .home-head p { min-height: 1.5em; margin: 8px 0 0; color: var(--muted); font-size: var(--text-lead); }
+.home-new { display: flex; gap: 10px; }
+.studio .home-new .g-button { min-height: 44px; padding-inline: 16px; font-size: 15px; }
+.home section > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.workspace .home h2 { margin: 0; font-size: 17px; }
+.home-card { margin-top: 10px; padding: 4px 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.home-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 36px 44px; }
+.home-columns section > header { min-height: 40px; align-items: center; border-bottom: 1px solid var(--line); }
+.home-columns header a { color: inherit; text-underline-offset: 3px; }
+.dashboard .home-columns section > p { color: var(--muted); }
+.home-statistics { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); color: inherit; text-decoration: none; }
+.home-statistics:hover { border-color: var(--line-strong); }
+.dashboard .home-statistics p { margin: 4px 0 0; color: var(--muted); }
+.dashboard .home-hint { margin: 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); }
+.home-hint a { color: inherit; font-weight: var(--medium); }
+.zone-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.dashboard .zone-offer p { margin: 0; flex: 1 1 320px; }
+.zone-offer div { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) { .home-new, .home-new .g-button { flex: 1; } }

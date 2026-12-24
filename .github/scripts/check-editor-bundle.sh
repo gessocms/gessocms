@@ -100,11 +100,14 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-45056}"
   # Search and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-13312}"
-  # Lists collections beside pages, with drafts of both and where everything stands.
-  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-10752}"
+  # The first screen: what waits, own drafts, what goes live next, and the way online.
+  # Shares all but 5 KB with the frame below.
+  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-17920}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
-  ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4608}"
+  # The list behind the bell, with what came before and what was decided. Its own part is
+  # 1 KB, the rest is shared with the first screen and with requests.js.
+  ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-15872}"
   # One review request with everything it would change, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6144}"
   # Shown when a change needs somebody's approval first.
@@ -131,7 +134,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-10240}"
   # The words, links and pictures of a shared part on one page. Loads when one is selected.
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8192}"
-  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
+  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-11264}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
@@ -144,22 +147,20 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
-  # The Marketplace lists its kits from the server and opens what it made.
-  ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6656}"
-  # The navigation of every screen, the page list with previews and live state,
-  # item templates, page history, and the ways to rename a page and to the trash.
-  # Previews show bound content (0.9 KB, also in changes.js and canvas.js). Lists the
-  # collections and answers to the address of every content screen.
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-12800}"
+  # The frame of every screen: the menu that is sorted by role and content, the tabs,
+  # what waits, the page list with its previews, the activity, and the settings, which
+  # used to load as a file of their own (6 KB).
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-28160}"
   # Item templates in the library, and the dialog that starts one.
-  ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-9216}"
+  ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-9728}"
   # The item an item template is shown with. Shares the menu styles of bind.js.
   ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-8192}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
-  # The first screen also leads to an import, for people who move a site.
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-21504}"
+  # The first screen also leads to an import, for people who move a site. The styles of
+  # the workspace load with it (4 KB); they used to be in the initial CSS.
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-22784}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9216}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"

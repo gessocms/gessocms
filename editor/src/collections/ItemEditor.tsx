@@ -33,6 +33,7 @@ import { PublishedOn } from './PublishedOn';
 import { SearchPanel, type SiteInfo } from './SearchPanel';
 import { PUBLISHED_AT, SEO, SLUG } from './wire';
 import { propName } from './words';
+import { opened } from './opened';
 import './item.css';
 import { t } from '../words';
 
@@ -180,6 +181,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       setSite({ name: s.name, url: s.effectiveUrl ?? s.publicUrl });
     }, () => {});
   }, [siteId]);
+  useEffect(() => opened(collection.id), [collection.id]);
   // Its address had to say which collection it goes into. Now the item says so itself.
   useEffect(() => {
     if (!item.fresh && new URLSearchParams(location.search).has('new')) stay(itemUrl(item.id));

@@ -8,14 +8,11 @@ import { Menu } from '../ui/Menu';
 import { follow, go } from '../ui/route';
 import { collectionsChanged, deleteCollection, duplicateCollection, listCollections, orderCollections } from './api';
 import { DOWN, Icon, MORE, PLUS, UP } from './Icon';
-import { newItemId } from './ids';
+import { newItemUrl } from './newItem';
 import { collectionUrl, lower, singular, type Collection } from './model';
 import { Kits, NewCollection } from './NewCollection';
 import { announce } from '../ui/notice';
 import { t } from '../words';
-
-/** The address of an empty new item. The server hears of it with the first edit. */
-export const newItemUrl = (collection: string) => collectionUrl(collection) + '&new=' + newItemId();
 
 const count = (n: number, one: string, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -114,26 +111,31 @@ export function DeleteCollection({ collection, close, done }: { collection: Coll
   );
 }
 
-export function Home({ siteId }: { siteId: string }) {
+/** Every collection with its tools, or only `more`, the ones without an entry in the menu. */
+export function Home({ siteId, more }: { siteId: string; more?: Collection[] }) {
   const found = useLoaded((signal) => listCollections(siteId, signal), [siteId]);
   const [making, make] = useState<string>();
-  const { value: all, error, reload, set } = found;
-  const designer = can('manageSchema');
+  const { value, error, reload, set } = found;
+  const all = more ?? value;
+  const designer = can('manageSchema') && !more;
   const writer = can('edit');
   return (
     <section class="collections-home">
       <header class="collection-head">
         <div>
-          <h1>{t('collections.Home.collections')}</h1>
-          <p>{t('collections.Home.posts_products_people_content_that')}</p>
+          <h1>{more ? t('pages.menu.more') : t('pages.settingsTabs.collections')}</h1>
+          {!more && <p>{t('collections.Home.posts_products_people_content_that')}</p>}
         </div>
         {designer && !!all?.length && (
-          <Button variant="primary" onClick={() => make('')}>
-            <Icon path={PLUS} /> {t('collections.Home.new_collection')}
-          </Button>
+          <div>
+            {!can('manageSettings') && <a class="g-button g-button--ghost" href="?tab=Import" onClick={follow}>{t('pages.settingsTabs.import')}</a>}
+            <Button variant="primary" onClick={() => make('')}>
+              <Icon path={PLUS} /> {t('collections.Home.new_collection')}
+            </Button>
+          </div>
         )}
       </header>
-      {error && <LoadError retry={reload}>{t('collections.Home.couldnt_load_the_collections')}</LoadError>}
+      {error && !more && <LoadError retry={reload}>{t('collections.Home.couldnt_load_the_collections')}</LoadError>}
       {!all && !error && <p role="status">{t('collections.Home.loading_collections')}</p>}
       {all && !all.length && (designer ? (
         <div class="collections-empty">
