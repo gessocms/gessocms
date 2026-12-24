@@ -113,7 +113,9 @@ it('does not publish with a draft that the server would refuse', () => {
 });
 
 it('does not cut the list of other drafts: the dialog around it scrolls', async () => {
-  const { default: css } = await import('./alsoDrafts.css?raw');
+  // @ts-expect-error The editor does not depend on the types of Node.
+  const { readFileSync } = await import('node:fs');
+  const css: string = readFileSync('src/collections/alsoDrafts.css', 'utf8');
   expect(css).toContain('.named-drafts');
   expect(css).not.toMatch(/max-height|overflow:\s*(auto|scroll)/);
 });
