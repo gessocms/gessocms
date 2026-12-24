@@ -1239,6 +1239,8 @@ mod tests {
             for page in [Some(front), listed].into_iter().flatten() {
                 let html = std::fs::read_to_string(public.join(page)).unwrap();
                 assert!(html.contains("My own first note"), "{starter} {page}");
+                // No heading stands above a list that has nothing on the site.
+                assert!(!html.contains("Browse by tag"), "{starter} {page}");
             }
             let pages: Vec<_> = std::fs::read_dir(public.join(&route)).unwrap().collect();
             let own = |e: &std::io::Result<std::fs::DirEntry>| e.as_ref().unwrap().path().is_dir();
@@ -1249,6 +1251,26 @@ mod tests {
                     .await
                     .unwrap();
             assert_eq!(online, 1, "{starter} {site}");
+        }
+    }
+
+    /// Without samples, a list says what will be there, or its section waits.
+    #[test]
+    fn no_page_of_a_starter_shows_an_empty_list() {
+        fn look(node: &TemplateNode, at: &str) {
+            if node.kind == "collection-list" {
+                let list = node.binding.as_ref().and_then(|b| b.list.as_ref());
+                let ready = list.is_some_and(|l| l.hide_empty || l.empty.is_some());
+                assert!(ready, "{at}: {}", node.id);
+            }
+            for child in &node.children {
+                look(child, at);
+            }
+        }
+        for t in list().unwrap() {
+            for page in &t.pages {
+                look(&page.tree, &format!("{} /{}", t.id, page.slug));
+            }
         }
     }
 

@@ -760,7 +760,7 @@ fn empty_lists(draft: &Draft, out: &mut Vec<Finding>) {
 
 fn nothing_live<'a>(names: impl Iterator<Item = &'a str>) -> Finding {
     let message = format!(
-        "Nothing of {} is on the site yet. Visitors find the list empty until you publish some of it.",
+        "Nothing of {} is on the site yet. Visitors do not see its list until you publish some of it.",
         quoted(names)
     );
     Finding::new(Level::Warn, "list_drafts", "Lists", message)

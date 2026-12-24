@@ -80,6 +80,10 @@ pub struct ListConfig {
     /// Shown when nothing matches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<String>,
+    /// While nothing matches and there is no text for it, visitors do not see
+    /// the section around the list either.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_empty: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -775,7 +779,7 @@ mod tests {
                 "collection-list",
                 json!({ "collection": "posts", "list": {
                     "sort": [{ "field": "day", "dir": "desc" }, { "field": "$position" }],
-                    "limit": 100, "offset": 1, "per_page": 10, "empty": "Nothing yet",
+                    "limit": 100, "offset": 1, "per_page": 10, "empty": "Nothing yet", "hide_empty": true,
                     "filter": [
                         { "field": "tags", "op": "contains", "value": "$current" },
                         { "field": "views", "op": "gte", "value": 3 },

@@ -169,6 +169,7 @@ When a field or a collection is gone, the layer has a red mark. Point at it, or 
 | **Show**, **Skip first** | How many items, up to 1,000, and how many to leave out first. |
 | **Split over several pages** | Twelve on each page, or another number. One list on a page can do this. |
 | **If empty** | What visitors read when nothing fits. Without it they see nothing. |
+| **Then hide the section around it too** | Visitors do not see the heading of an empty list either. The canvas still shows the section and says so. The starters use it. |
 
 You design the first item; the others repeat it. To add another field, select a block in the item and add a heading, paragraph, image, link or button beside it. Draft items are not shown. Once the page is published, publishing or changing an item updates the list on the live site.
 

@@ -236,6 +236,16 @@ struct Walk<'v> {
     left_out: Vec<String>,
     paging: Option<Paging>,
     cut: Vec<CutOff>,
+    /// What the lists of the section at hand came to.
+    around: Around,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Around {
+    /// A list that is not to be seen without items has none.
+    hidden: bool,
+    /// Another one has something to show.
+    filled: bool,
 }
 
 /// `tree` with the items of `site` in place, unless there is nothing to fill
@@ -340,6 +350,7 @@ impl<'a> Resolver<'a> {
             left_out: Vec::new(),
             paging: None,
             cut: Vec::new(),
+            around: Around::default(),
         };
         let pass = self.pass(true);
         let tree = pass
@@ -669,9 +680,19 @@ impl<'a> Pass<'_, 'a> {
             let Some(listed) = self.listed(node, scopes, walk.at) else {
                 return Ok(None);
             };
+            let config = node.binding.as_ref().and_then(|b| b.list.as_ref());
+            let says = config.and_then(|l| l.empty.as_deref());
+            if !listed.entries.is_empty() || says.is_some_and(|t| !t.trim().is_empty()) {
+                walk.around.filled = true;
+            } else if config.is_some_and(|l| l.hide_empty) {
+                walk.around.hidden = true;
+                return Ok(None);
+            }
             self.repeat(node, &listed, scopes, level, walk, &mut out)?;
             return Ok(Some(out));
         }
+        let section = node.kind == RenderNodeKind::Section;
+        let outer = section.then(|| std::mem::take(&mut walk.around));
         if let Some(bound) = bound {
             let bytes = walk.bytes.saturating_add(bound.bytes());
             if bytes > MAX_RESOLVED_BYTES {
@@ -684,6 +705,13 @@ impl<'a> Pass<'_, 'a> {
         for child in &node.children {
             out.children
                 .extend(self.node(child, scopes, level + 1, walk)?);
+        }
+        if let Some(outer) = outer {
+            let own = std::mem::replace(&mut walk.around, outer);
+            if own.hidden && !own.filled {
+                return Ok(None);
+            }
+            walk.around.filled |= own.filled;
         }
         Ok(Some(out))
     }
@@ -1563,6 +1591,54 @@ mod tests {
             let out = resolve(&all, &tree, At::default()).tree;
             assert_eq!(out.children.len(), kept, "{out:?}");
         }
+    }
+
+    #[test]
+    fn a_section_waits_until_its_list_has_items() {
+        let heading = || RenderNode::new("h", RenderNodeKind::Heading).with_text("Topics");
+        let section = |id: &str, children: Vec<RenderNode>| {
+            let new = RenderNode::new(id, RenderNodeKind::Section);
+            children.into_iter().fold(new, RenderNode::with_child)
+        };
+        let page = |children: Vec<RenderNode>| {
+            let new = RenderNode::new("page", RenderNodeKind::Container);
+            children.into_iter().fold(new, RenderNode::with_child)
+        };
+        let ids = |all: &[Collection], tree: &RenderNode| {
+            let out = resolve(all, tree, At::default());
+            let ids: Vec<String> = out.tree.children.iter().map(|c| c.id.clone()).collect();
+            // It is still known what fills it.
+            assert!(!out.reads.lists.is_empty());
+            (ids, out.tree)
+        };
+        let none = [posts(Vec::new())];
+        let some = [posts(vec![item("a", &[("title", text("A"))])])];
+        let quiet = || list(json!({ "hide_empty": true }), label("title"));
+        let tree = page(vec![
+            section("intro", vec![heading()]),
+            section("topics", vec![heading(), quiet()]),
+        ]);
+        assert_eq!(ids(&none, &tree).0, ["intro"]);
+        assert_eq!(ids(&some, &tree).0, ["intro", "topics"]);
+        // Only where somebody asked for it, and not instead of a text.
+        for config in [json!({}), json!({ "hide_empty": true, "empty": "Soon" })] {
+            let tree = page(vec![section(
+                "topics",
+                vec![heading(), list(config, label("title"))],
+            )]);
+            assert_eq!(ids(&none, &tree).0, ["topics"]);
+        }
+        // Another list of the section speaks for it, and an outer section has more to show.
+        let other = list(json!({ "empty": "Soon" }), label("title"));
+        for tree in [
+            section("both", vec![quiet(), other]),
+            section("outer", vec![heading(), section("inner", vec![quiet()])]),
+        ] {
+            let (kept, out) = ids(&none, &page(vec![tree]));
+            assert_eq!(kept.len(), 1);
+            assert_eq!(out.children[0].children.len(), 1, "{out:?}");
+        }
+        assert!(ids(&none, &page(vec![quiet()])).0.is_empty());
     }
 
     #[test]

@@ -263,7 +263,7 @@
               {
                 "id": "selected",
                 "kind": "collection-list",
-                "binding": { "collection": "projects", "list": {"limit": 3} },
+                "binding": { "collection": "projects", "list": { "limit": 3, "hide_empty": true } },
                 "style": { "border-bottom": "1px solid var(--site-line)" },
                 "children": [
                   {
@@ -469,7 +469,7 @@
               {
                 "id": "projects",
                 "kind": "collection-list",
-                "binding": { "collection": "projects" },
+                "binding": { "collection": "projects", "list": { "hide_empty": true } },
                 "style": { "border-bottom": "1px solid var(--site-line)" },
                 "children": [
                   {

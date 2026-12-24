@@ -76,6 +76,8 @@ export interface ListSettings {
   per_page?: number;
   /** Shown when nothing matches. */
   empty?: string;
+  /** Without such a text, visitors do not see the section around a list with nothing in it. */
+  hide_empty?: boolean;
 }
 
 /**

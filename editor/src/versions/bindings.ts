@@ -36,6 +36,7 @@ export function bindingFacts({ kind, binding }: Pick<Node, 'kind' | 'binding'>):
     ['Items shown', listed ? (list.limit ?? 'All') : undefined],
     ['Items on a page', list.per_page],
     ['Text when nothing matches', list.empty],
+    ['Section when nothing matches', list.hide_empty ? 'Hidden' : undefined],
   ];
   return facts.flatMap(([what, shown]) => (shown === undefined || shown === '' ? [] : [[what, String(shown)] as [string, string]]));
 }

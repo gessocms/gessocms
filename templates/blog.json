@@ -1070,7 +1070,7 @@
                   {
                     "id": "tag-list",
                     "kind": "collection-list",
-                    "binding": { "collection": "tags" },
+                    "binding": { "collection": "tags", "list": { "hide_empty": true } },
                     "style": {
                       "display": "grid",
                       "grid-template-columns": "1fr 1fr 1fr",
@@ -1393,7 +1393,7 @@
                   {
                     "id": "author-list",
                     "kind": "collection-list",
-                    "binding": { "collection": "authors" },
+                    "binding": { "collection": "authors", "list": { "hide_empty": true } },
                     "style": { "width": "100%" },
                     "children": [
                       {

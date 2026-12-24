@@ -128,7 +128,7 @@ async fn every_draft_that_goes_along_is_looked_at_too() {
         said(front),
         [
             ("sample_address", "Replace hello@example.com with your own.", vec![]),
-            ("list_drafts", "Nothing of “People” is on the site yet. Visitors find the list empty until you publish some of it.", vec![&*ann]),
+            ("list_drafts", "Nothing of “People” is on the site yet. Visitors do not see its list until you publish some of it.", vec![&*ann]),
             ("link_draft", "It links to “About” (/about/), which visitors do not see yet.", vec![&*about]),
             ("link_missing", "Fix links to missing pages (/gone/).", vec![]),
         ]

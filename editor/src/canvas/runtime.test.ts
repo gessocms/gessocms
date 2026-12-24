@@ -117,6 +117,26 @@ describe('a list without items', () => {
     expect(at('l').dataset.note).toBe('No published item fits this list yet, so it is empty on your site');
   });
 
+  it('says that visitors do not see the section, and leaves it out of the preview', () => {
+    const list = { ...node('l', 'collection-list', {}, [{ ...node('p', 'text', {}), binding: { collection: 'posts', field: 'title' } }]), binding: { collection: 'posts', list: { hide_empty: true } } };
+    const tree = node('page', 'page', {}, [node('intro', 'section', {}, [node('i', 'text', { text: 'Hi' })]), node('s', 'section', {}, [node('h', 'heading', { text: 'Topics' }), list])]);
+    const none = { nodes: { l: { rows: [], total: 0 } }, problems: {} };
+    draw(null, { tree, bound: none });
+    expect(at('h').textContent).toBe('Topics');
+    expect(at('l').dataset.note).toBe('No published item fits this list yet, so visitors do not see this part of the page');
+    draw(null, { tree, bound: none, preview: true });
+    expect(document.querySelector('[data-node-id=intro]')).toBeTruthy();
+    expect(document.querySelector('[data-node-id=s]')).toBe(null);
+
+    const some = { nodes: { l: { rows: [{ p: { text: 'Tea', hidden: false } }], total: 1 } }, problems: {} };
+    draw(null, { tree, bound: { ...some, drafts: ['posts'] } });
+    expect(at('l').dataset.draft).toBe('Drafts. Visitors do not see this part yet.');
+    draw(null, { tree, bound: { ...some, drafts: ['posts'] }, preview: true });
+    expect(at('l').dataset.draft).toBe(undefined);
+    draw(null, { tree, bound: some });
+    expect(at('l').dataset.draft).toBe(undefined);
+  });
+
   it('names the field when it goes through the values of one', () => {
     const tree = node('page', 'section', {}, [{ ...node('l', 'collection-list', {}, [node('p', 'image', {})]), binding: { collection: 'posts', field: 'photos' } }]);
     draw(null, { tree, bound: { nodes: { l: { rows: [], total: 0 } }, problems: {} } });

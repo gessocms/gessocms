@@ -428,8 +428,9 @@ done
 # that is being written in step with the undo history of the page. What plugins
 # write stands where visitors get it, below a row that holds the first heading.
 # Films, recordings and files in a text look the way they are published (0.4 KB).
+# Says which part of the page visitors do not get while a list has nothing (0.2 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-13056}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-13312}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1
