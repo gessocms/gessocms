@@ -1,7 +1,7 @@
 // What people come for, done with a mouse and again with the keyboard alone, and how many actions each takes.
 import type { Browser, FrameLocator, Locator, Page } from 'playwright-core';
 import { call, withSite, type Site } from './parity.ts';
-import { button, focused } from './screens.ts';
+import { addHere, button, focused } from './screens.ts';
 import { zipStore } from './zip.ts';
 
 /** A click, an entry or a choice. Going from one place to the next with the keyboard is part of what follows it. */
@@ -33,7 +33,9 @@ function mouse(page: Page): Hands {
     into(canvas) {
       return this.press(canvas.locator('#page h1').first());
     },
-    again(canvas) {
+    async again(canvas, words) {
+      // It shows where the pointer is.
+      await canvas.locator('#page').getByText(words).hover();
       return this.press(canvas.getByRole('button', { name: 'Add another price' }).first());
     },
     async write(text, field) {
@@ -219,8 +221,8 @@ async function addPage(site: Site, by: Hands) {
   const ready = await cursor.waitFor({ timeout: 2_000 }).then(() => true, () => false);
   if (ready) await by.write('Open every day');
   else {
-    await by.press(button(editor.locator('.quick'), '+ Add'));
-    await by.press(editor.locator('.insert-sheet').getByRole('button', { name: /^Text/ }));
+    by.count++;
+    await by.press((await addHere(editor)).getByRole('button', { name: /^Text/ }));
     // The cursor goes into the new text once its field has loaded.
     await editor.waitForFunction(() => document.activeElement?.matches('.quick textarea'));
     await by.write('Open every day', editor.locator('.quick textarea').first());
@@ -245,7 +247,7 @@ async function planPost({ base, editor }: Site, by: Hands) {
   await title.waitFor();
   await by.write('Summer weddings', title);
   await by.press(button(editor, 'More ways to publish'));
-  await by.press(button(editor, 'On a day you choose…'));
+  await by.press(button(editor, 'Publish on a day you choose…'));
   const panel = editor.getByRole('dialog', { name: 'Put this post online' });
   const day = panel.locator('input[type="datetime-local"]');
   await day.waitFor();
@@ -338,7 +340,7 @@ async function swapPicture(site: Site, by: Hands) {
   await by.press(library.locator('.media-grid').getByRole('button', { name: 'green.png' }));
   await library.waitFor({ state: 'detached' });
   await by.press(button(editor.locator('.publish-split'), 'Publish'));
-  await button(editor, 'Published').waitFor();
+  await live(editor);
   const { data } = await call<{ data: { cover: string } }>(editor, 'GET', `/api/editor/items/${post.id}`);
   return data.cover === second;
 }

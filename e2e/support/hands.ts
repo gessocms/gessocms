@@ -2,7 +2,7 @@
 import type { Browser, FrameLocator, Locator, Page } from 'playwright-core';
 import { call, withSite, type Site } from './parity.ts';
 import { payload } from './samples.ts';
-import { button, join, PASSWORD, type Editor } from './screens.ts';
+import { addHere, button, join, PASSWORD, type Editor } from './screens.ts';
 
 export type Block = { id: string; kind: string; props: Record<string, unknown>; style?: Record<string, string>; children: Block[] };
 
@@ -165,8 +165,7 @@ export function placePictures(browser: Browser, bin: string, shots = '') {
     const first = (await pictures()).length;
 
     // Add, choose the block, choose the file: it is on the page.
-    await button(editor, '+ Add').click();
-    await editor.locator('.insert-sheet .quick-row').filter({ has: editor.getByText('Picture', { exact: true }) }).click();
+    await (await addHere(editor)).locator('.quick-row').filter({ has: editor.getByText('Picture', { exact: true }) }).click();
     const chooser = editor.getByRole('dialog', { name: 'Choose a picture' });
     if (shots) await chooser.waitFor(), await editor.waitForTimeout(300), await editor.screenshot({ path: `${shots}/choose.png` });
     steps.buttons = await chooser.getByRole('button', { name: 'Upload', exact: true }).count();
@@ -377,7 +376,7 @@ export function goWhereItIsWritten(browser: Browser, bin: string, shots = '') {
     const menu = canvas.locator('#lock-open');
     steps.menu = await menu.innerText();
     await menu.click();
-    await editor.waitForURL('**/editor/?tab=Navigation');
+    await editor.waitForURL('**/editor/?tab=Navigation&at=header');
 
     // A shared part says how far an edit goes.
     const here = `/api/editor/sites/${await siteId(editor)}`;
@@ -420,6 +419,12 @@ export function editFromOutside(browser: Browser, bin: string, shots = '') {
     steps.card = await card.locator('.editor-address code').innerText();
     if (shots) await card.screenshot({ path: `${shots}/live-card.png` });
     const post = '/blog/the-list-on-the-fridge/';
+    // Texts of the example wait until somebody wants them online.
+    for (const { id, slug } of (await call<{ collections: { id: string; slug: string }[] }>(editor, 'GET', `/api/editor/sites/${await siteId(editor)}/collections`)).collections) {
+      if (slug !== 'posts') continue;
+      const { items } = await call<{ items: { id: string }[] }>(editor, 'GET', `/api/editor/collections/${id}/items`);
+      for (const item of items) await call(editor, 'POST', `/api/editor/items/${item.id}/publish`, {});
+    }
     const html = await (await fetch(base + post)).text();
     steps.trace = /\/editor|\?edit/.test(html);
     await visitor.goto(base + post);
@@ -483,8 +488,7 @@ export function typeAtOnce(browser: Browser, bin: string) {
     };
     for (const name of ['Text', 'Heading', 'Button', 'Link', 'Fold-out text', 'Formatted text']) {
       await add(name, async () => {
-        await button(editor, '+ Add').click();
-        await editor.locator('.insert-sheet .quick-row').filter({ has: editor.locator('strong', { hasText: new RegExp(`^${name}$`) }) }).click();
+        await (await addHere(editor)).locator('.quick-row').filter({ has: editor.locator('strong', { hasText: new RegExp(`^${name}$`) }) }).click();
       });
     }
     await add('Questions', async () => {
@@ -492,5 +496,43 @@ export function typeAtOnce(browser: Browser, bin: string) {
       await editor.getByRole('dialog').getByRole('button', { name: /^Questions/ }).click();
     });
     return Object.entries(written).filter(([, words]) => words !== typed);
+  });
+}
+
+/**
+ * Selects one block after another on two pages, in both modes and at three widths, and presses in the middle of
+ * every tool that shows. Tells which of them something else covers, and how many were tried.
+ */
+export function hitEveryTool(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'local-business', async ({ base, editor, pages }) => {
+    const covered: string[] = [];
+    let tried = 0;
+    for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
+      await editor.setViewportSize({ width, height });
+      for (const mode of ['edit', 'design']) {
+        for (const page of pages.filter(({ slug }) => !slug || slug === 'prices')) {
+          await openEditor(editor, base, page.id, `#${mode}`);
+          for (const { id, kind } of all(await treeOf(editor)).slice(1)) {
+            await editor.evaluate((id) => (globalThis as unknown as { __gesso: { store: { select(id: string): void } } }).__gesso.store.select(id), id);
+            await editor.waitForTimeout(80);
+            const tools = await canvasOf(editor).locator('#hands').evaluate((host) => {
+              const root = host.shadowRoot!;
+              const inside = (at: number, size: number) => at > 0 && at < size;
+              return [...root.querySelectorAll('button')].flatMap((tool) => {
+                const box = tool.getBoundingClientRect();
+                const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+                if (!box.width || getComputedStyle(tool).visibility === 'hidden' || !inside(x, innerWidth) || !inside(y, innerHeight)) return [];
+                const top = document.elementFromPoint(x, y);
+                const hit = top === host ? root.elementFromPoint(x, y)?.closest('button') : top;
+                return [{ name: tool.getAttribute('aria-label') || tool.textContent, hit: hit === tool }];
+              });
+            });
+            tried += tools.length;
+            for (const { name } of tools.filter(({ hit }) => !hit)) covered.push(`${width} ${mode} ${page.slug || 'home'} ${kind}: ${name}`);
+          }
+        }
+      }
+    }
+    return { covered, enough: tried > 500 };
   });
 }

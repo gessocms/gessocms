@@ -31,6 +31,7 @@ test('publish a nested page and export HTML, SEO tags, sitemap, and redirects', 
   await screen.getByRole('button', 'Publish').tap();
   await expect(screen.getByRole('dialog', 'Put this page online')).toBeVisible();
   await screen.getByRole('button', 'Not yet').tap();
+  await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Google and sharing').tap();
   await screen.getByLabel('Name in search results').fill('Launch at North Studio');
   await screen.getByLabel('Short description').fill('The launch page for North Studio.');

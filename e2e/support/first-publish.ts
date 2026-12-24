@@ -40,7 +40,7 @@ export function publishFirst(browser: Browser, bin: string) {
     await open(next.id);
     await editor.getByRole('button', { name: 'More ways to publish' }).focus();
     await editor.keyboard.press('Enter');
-    await editor.getByRole('button', { name: 'On a day you choose…', exact: true }).focus();
+    await editor.getByRole('button', { name: 'Publish on a day you choose…', exact: true }).focus();
     await editor.keyboard.press('Enter');
     const plan = editor.getByRole('dialog').filter({ has: editor.locator('input[type="datetime-local"]') });
     await plan.locator('input[type="datetime-local"]').fill('2099-03-20T09:00');

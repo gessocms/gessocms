@@ -253,9 +253,12 @@ export function hands(stage: Stage): Hands {
       y = r.top - height - 4 * z;
       if (x + width > wide - 4 * z) x = Math.max(wide - width - 4 * z, 4 * z);
       if (x < r.left + label) y -= 18 * z;
-      // Beside a short text, so that the line above it can be read.
+      // At the end of a line with a short text, so that the one above it can be read.
       const around = el.parentElement!.getBoundingClientRect().right;
-      if (direct && r.width < el.getBoundingClientRect().width && r.right + 6 * z + width <= Math.min(around, wide)) [x, y] = [r.right + 6 * z, Math.max(r.top + (r.height - height) / 2, 4 * z)];
+      const middle = r.top + r.height / 2;
+      const line = [...el.parentElement!.children].filter((each) => each !== el).map((each) => stage.framed(each as HTMLElement)).filter((each) => each.width && each.top < middle && each.bottom > middle);
+      const end = Math.max(r.right, ...line.map((each) => each.right)) + 6 * z;
+      if (direct && !el.firstElementChild && el.textContent && end + width <= Math.min(around, wide)) [x, y] = [end, Math.max(middle - height / 2, 4 * z)];
     }
     if (y < 4 * z) y = r.bottom + height + 8 * z < innerHeight ? r.bottom + 4 * z : Math.min(Math.max(r.top + 4 * z, 4 * z), innerHeight - height - 4 * z);
     const out = r.bottom < 0 || r.top > innerHeight ? 'hidden' : '';

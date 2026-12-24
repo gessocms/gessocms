@@ -14,6 +14,7 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await expect(screen.getByRole('button', 'Edit')).toBeVisible();
   await screen.getByRole('button', 'Build').tap();
   await expect(screen.getByRole('treeitem', 'heading · Studio note')).toBeVisible();
+  await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Comments').tap();
   await expect(screen.getByRole('heading', 'Comments')).toBeVisible();
   await screen.getByRole('button', 'Close comments').tap();

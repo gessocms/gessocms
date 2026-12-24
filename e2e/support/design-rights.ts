@@ -1,7 +1,7 @@
 // Someone who may write but not design: words, plain blocks and ready-made sections, and a look that is refused without stopping the work.
 import type { Browser, Page } from 'playwright-core';
 import { call, withSite } from './parity.ts';
-import { button, join, type Editor } from './screens.ts';
+import { addHere, button, join, type Editor } from './screens.ts';
 
 type Block = { id: string; kind: string; props: { text?: string }; style: Record<string, string>; children: Block[] };
 type Shot = (page: Page, name: string) => Promise<unknown>;
@@ -19,7 +19,7 @@ export function writeWithoutDesign(browser: Browser, bin: string, shot: Shot = a
       await list.waitFor();
 
       // Only plain blocks and sections that Gesso knows are offered.
-      await button(list, '+ Add').click();
+      await addHere(writer);
       const sheet = writer.getByRole('dialog', { name: 'Add content' });
       await sheet.waitFor();
       const offered = await sheet.locator('p ~ .quick-row').evaluateAll((all) => all.map((row) => row.querySelector('strong')!.textContent));
@@ -154,9 +154,8 @@ export function pasteAndAddEverything(browser: Browser, bin: string, starter = '
           }
         }
       }
-      const add = button(writer, '+ Add');
       const rows = writer.locator('.insert-sheet .quick-row:not([aria-haspopup])');
-      await add.click();
+      await addHere(writer);
       await rows.first().waitFor();
       const names = await rows.locator('strong').allInnerTexts();
       await writer.keyboard.press('Escape');
@@ -164,7 +163,7 @@ export function pasteAndAddEverything(browser: Browser, bin: string, starter = '
         // A picture is chosen from the library first.
         if (name === 'Picture') continue;
         const was = await root();
-        await add.click();
+        await addHere(writer);
         await rows.filter({ has: writer.locator('strong', { hasText: new RegExp(`^${name}$`) }) }).click();
         if ((await root()) === was) refused.push(`${name} is not on the page`);
         done.blocks++;

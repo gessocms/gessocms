@@ -55,6 +55,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Take it off the schedule').tap();
   await browser.locator('.panel-when p:has-text("It is planned for")').waitFor({ state: 'detached' });
   await screen.getByRole('button', 'Not yet').tap();
+  await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Google and sharing').tap();
   await screen.getByLabel('Short description').fill('Our design studio and its work.');
   await screen.getByRole('button', 'Save').tap();

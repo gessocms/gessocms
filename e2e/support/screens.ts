@@ -17,6 +17,18 @@ export interface Editor {
 const WIDTHS = [390, 768, 1440];
 export const PASSWORD = 'e2e-other-password';
 
+/** The sheet of what can be added, from the list beside the page: in the section that is in use, or in the last one. */
+export async function addHere(editor: Page): Promise<Locator> {
+  const list = editor.locator('.quick');
+  const add = list.locator('.quick-add');
+  await list.locator('.quick-row, .quick-add').first().waitFor();
+  if (!(await add.count())) {
+    const used = list.locator('.quick-part[data-used] > .quick-row');
+    await ((await used.count()) ? used : list.locator('.quick-part > .quick-row').filter({ hasNotText: 'Shared part' }).last()).click();
+  }
+  await add.first().click();
+  return editor.locator('.insert-sheet');
+}
 export const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const entry = (page: Page, name: string) => page.locator('.site-nav').getByRole('link', { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();

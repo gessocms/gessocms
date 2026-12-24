@@ -1,7 +1,7 @@
 // Working on pages: what is added, moved to the trash, decided and deleted, and what the editor says about it.
 import type { Browser, Frame, Locator, Page } from 'playwright-core';
 import { call, publishAndVisit, upload, withSite, type Site } from './parity.ts';
-import { button, focused, join, questions, refusal, type Editor } from './screens.ts';
+import { addHere, button, focused, join, questions, refusal, type Editor } from './screens.ts';
 
 type Saved = { id: string; root: { id: string; children: { id: string }[] } };
 
@@ -27,9 +27,7 @@ const inView = (element: Locator) =>
   });
 
 const addBlock = async (editor: Page, kind: string) => {
-  await button(editor, '+ Add').click();
-  const row = editor.locator('.insert-sheet .quick-row');
-  await row.filter({ has: editor.getByText(kind, { exact: true }) }).click();
+  await (await addHere(editor)).locator('.quick-row').filter({ has: editor.getByText(kind, { exact: true }) }).click();
 };
 
 /** Add blocks to a long page in Edit mode, and a list with something after it. */
@@ -40,7 +38,7 @@ export function addInEditMode(browser: Browser, bin: string): Promise<Record<str
     for (const width of [1440, 390]) {
       await editor.setViewportSize({ width, height: 844 });
       await openPage(editor, base, home.id);
-      if (width < 900) await button(editor, 'Page content').click();
+      if (width < 900) await button(editor, 'List').click();
       await addBlock(editor, 'Heading');
       // The cursor is in the new heading.
       const field = editor.frameLocator('iframe[title="Page canvas"]').locator('#page [contenteditable]');
@@ -182,6 +180,7 @@ export function answerRefusals(browser: Browser, bin: string): Promise<Record<st
     await other.goto(`${base}/healthz`);
     const signIn = (email: string, password: string) => call(other, 'POST', '/api/auth/password/login', { email, password });
     const { token } = await call<{ token: string }>(editor, 'POST', '/api/auth/invites', { role: 'editor' });
+    await button(editor, 'Menu').click();
     await button(editor, 'Google and sharing').click();
     const seo = editor.getByRole('dialog');
     const description = seo.locator('textarea').first();
