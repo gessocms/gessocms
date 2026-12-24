@@ -528,13 +528,15 @@ async fn undo(
         let Some(version) = versions::get_for(&mut tx, &site, &target, &version).await? else {
             continue;
         };
+        // What stood there is still by whoever wrote it.
+        let authors = versions::authors_of(&mut tx, &version).await?;
+        let by = Author {
+            back: Some(&authors),
+            ..Author::user(actor.user)
+        };
         doc.load_in(&mut tx, version.snapshot).await?;
-        doc.update_in(
-            &mut tx,
-            &Author::user(actor.user),
-            Right::Allowed(Because::WasHere),
-        )
-        .await?;
+        let right = Right::Allowed(Because::WasHere);
+        doc.update_in(&mut tx, &by, right).await?;
         back += 1;
     }
     let mut look = false;

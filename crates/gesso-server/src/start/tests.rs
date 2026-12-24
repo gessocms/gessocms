@@ -1,4 +1,5 @@
 use crate::testkit::{App, Person, SITE};
+use gesso_core::content::new_id;
 use serde_json::{json, Value};
 
 const MADE_UP: &str = "hello@example.com";
@@ -184,6 +185,36 @@ async fn a_page_that_was_edited_since_keeps_its_edits() {
     assert_eq!(back["kept"], 1);
     let title = text(&app, "SELECT title FROM pages WHERE slug = 'contact'").await;
     assert_eq!(title, "Write to me");
+}
+
+/// A colleague wrote a line with the example in it. With one's own address it
+/// went online; taken back, the line is the colleague's again.
+#[tokio::test]
+async fn a_line_that_comes_back_is_still_by_whoever_wrote_it() {
+    let (app, owner) = portfolio().await;
+    let ben = app.person("ben", "editor").await;
+    let start = owner.get("/sites/s/start").await.expect(200).json();
+    let page = start["pages"][1]["id"].as_str().unwrap();
+    let line = json!({ "id": new_id(), "kind": "text", "children": [],
+        "props": { "text": format!("Ask {MADE_UP}") } });
+    let patch = json!([{ "op": "insert", "parent": page, "index": 0, "node": line }]);
+    let changes = format!("/sites/s/pages/{page}/changes");
+    let body = json!({ "keep": true, "patch": patch });
+    ben.post(&changes, body).await.expect(201);
+    let filled = owner.post("/sites/s/start/facts", own("rosa@flowers.test"));
+    let filled = filled.await.expect(200).json();
+    let path = format!("/pages/{page}");
+    owner.publish(&path).await.expect(200);
+    let undo = json!({ "id": filled["filled"]["id"] });
+    owner.post("/sites/s/start/undo", undo).await.expect(200);
+    let checks = owner
+        .get(&format!("{path}/checks"))
+        .await
+        .expect(200)
+        .json();
+    let names = checks["waiting"].as_array().unwrap().iter();
+    let names: Vec<_> = names.map(|who| who["name"].clone()).collect();
+    assert_eq!(names, ["ben"], "{checks}");
 }
 
 #[tokio::test]
