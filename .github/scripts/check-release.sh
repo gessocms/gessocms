@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Try the parts of a release that need no build: pins, installer, formula,
+# SBOM, notes, and the deploy and benchmark files.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+echo "== pins"
+bash .github/scripts/check-pins.sh
+
+echo "== scripts"
+while IFS= read -r file; do bash -n "$file"; done < <(git ls-files '*.sh')
+
+echo "== installer"
+bash .github/scripts/test-install.sh sh
+
+echo "== SBOM"
+python3 .github/scripts/sbom.py > "$work/gesso.cdx.json"
+python3 - "$work/gesso.cdx.json" <<'PY'
+import json, sys
+bom = json.load(open(sys.argv[1]))
+parts = bom["components"]
+known = {p["bom-ref"] for p in parts} | {bom["metadata"]["component"]["bom-ref"]}
+names = {p["name"] for p in parts}
+assert {"tokio", "libsqlite3-sys", "preact"} <= names, "something that is inside is not listed"
+assert not {"criterion", "vitest", "typescript", "serde_derive"} & names, "a build tool is listed"
+assert all("licenses" in p for p in parts), "a part without a license"
+assert all(d in known for e in bom["dependencies"] for d in e["dependsOn"])
+print(len(parts), "parts")
+PY
+
+echo "== checksums and formula"
+mkdir "$work/dist"
+cp "$work/gesso.cdx.json" "$work/dist/"
+for name in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-msvc.exe; do
+  echo "$name" > "$work/dist/gesso-$name"
+  (cd "$work/dist" && if command -v sha256sum >/dev/null; then sha256sum "gesso-$name"; else shasum -a 256 "gesso-$name"; fi > "gesso-$name.sha256")
+done
+warnings="$(bash .github/scripts/release-files.sh "$work/dist" | grep '::warning::' || true)"
+[[ -z "$warnings" ]] || { echo "$warnings"; exit 1; }
+grep -q ' gesso.cdx.json$' "$work/dist/SHA256SUMS"
+bash .github/scripts/homebrew-formula.sh "$work/dist/SHA256SUMS" 1.2.3 > "$work/gesso.rb"
+[[ "$(grep -c 'sha256 "' "$work/gesso.rb")" == 4 ]]
+if command -v ruby >/dev/null; then ruby -c "$work/gesso.rb"; fi
+
+echo "== notes"
+version="$(awk -F'"' '/^\[/ { section = $0 } section == "[workspace.package]" && /^version/ { print $2 }' Cargo.toml)"
+bash .github/scripts/release-notes.sh "${version}-check" | grep -q 'gh attestation verify'
+
+echo "== compose files"
+if docker compose version >/dev/null 2>&1; then
+  # Reads the files. Starts nothing and loads nothing.
+  while IFS= read -r file; do
+    env GESSO_SECRET=check-check-check-check GESSO_VERSION=v0.0.0 SERVICE_URL_GESSO=https://example.com SERVICE_FQDN_GESSO=example.com \
+      docker compose -f "$file" config --quiet && echo "ok $file"
+  done < <(git ls-files 'deploy/*compose*.y*ml' 'deploy/**/*compose*.y*ml' 'bench/*compose*.y*ml' 'bench/**/*compose*.y*ml' | sort -u)
+else
+  echo "skipped: docker compose is not here"
+fi

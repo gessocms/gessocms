@@ -1,0 +1,105 @@
+# Releases
+
+Nothing here has been done yet: there is no tag, no image and no Homebrew tap.
+This file says how the first release works and what the version numbers mean.
+
+## Version numbers
+
+Gesso uses [semantic versioning](https://semver.org) for these things, and only
+for these: the command line and `GESSO_*` settings, the public REST and GraphQL
+API, webhook payloads, and the data folder.
+
+| Number | Before 1.0 | From 1.0 on |
+| --- | --- | --- |
+| Patch, 0.3.**1** | Fixes only. Safe to install without reading. | the same |
+| Minor, 0.**4**.0 | New things. May change one of the four above, and says so under "Before you update". | New things. Changes nothing that worked. |
+| Major | | May change one of the four above. |
+
+- **Updating** always works from any older version, in one step. The database is
+  moved forward on the first start.
+- **Going back** is not supported by the database. Make a backup before a minor
+  update (`gesso backup`) and restore it with the version that made it.
+- **Security fixes** come for the newest minor version. Before 1.0 there is no
+  second supported line.
+- **Pre-releases** are named `v0.4.0-rc.1`. `install.sh` and the image tag
+  `latest` never pick them.
+- The HTML of published pages and the API under `/api/editor` can change in any
+  version. The editor is their only user.
+
+## What a release consists of
+
+| File | What it is |
+| --- | --- |
+| `gesso-<target>` | The program, for Linux and macOS on x86_64 and aarch64, and Windows on x86_64 |
+| `SHA256SUMS` | Checksums of all files |
+| `SHA256SUMS.sigstore.json` | Signature of the checksums, made by the release workflow |
+| `gesso.cdx.json` | Everything that is inside the program (CycloneDX 1.6) |
+| `gesso.rb` | The Homebrew formula for this version |
+| `ghcr.io/gessocms/gessocms:<tag>` | The image, for linux/amd64 and linux/arm64, signed |
+
+There is no signing key that could be lost or stolen. The workflow proves to
+[Sigstore](https://www.sigstore.dev) that it is this workflow in this repository
+at this tag, and the signature says so. Each signature is written into
+a public log, with the name of the repository and the tag. GitHub keeps
+attestations of where each file was built and what is in it.
+
+## Check a download by hand
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+
+cosign verify-blob \
+  --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity "https://github.com/gessocms/gessocms/.github/workflows/release.yml@refs/tags/v0.1.0" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  SHA256SUMS
+
+gh attestation verify gesso-x86_64-unknown-linux-musl --repo gessocms/gessocms
+gh attestation verify oci://ghcr.io/gessocms/gessocms:v0.1.0 --repo gessocms/gessocms
+```
+
+macOS and Windows show a warning for programs that were not signed with a
+certificate from Apple or Microsoft. Gesso has neither. `install.sh` and
+Homebrew are not affected, because the warning is for files from a browser.
+
+## Build it again and compare
+
+`.github/scripts/build-release.sh <target>` is what the workflow runs. It keeps the time and
+the folder of the build out of the program. With the same commit, the
+Rust version in `rust-toolchain.toml`, the same `editor/dist` and the same
+system and C compiler, the result should have the same checksum.
+
+What was tried: see "Reproducible builds" at the end. A comparison between two
+computers, and one with a file from the workflow, has not been made.
+
+## Make a release
+
+Tags, releases and images are published by the maintainer only.
+
+1. Run the **release** workflow by hand from `main`. It builds, starts and
+   checks everything, and publishes nothing. Its files can be downloaded.
+2. In a pull request: set `version` in `Cargo.toml`, run `cargo build` so that
+   `Cargo.lock` follows, and rename "Unreleased" in `CHANGELOG.md` to the
+   version and date, with a new empty "Unreleased" above it. The release fails
+   without such a section.
+3. `bash .github/scripts/check-release.sh`
+4. After the merge, tag that commit: `git tag -s v0.1.0 && git push origin v0.1.0`.
+5. When the workflow is done, run `install.sh` with `GESSO_REQUIRE_SIGNATURE=1`
+   on a computer that has cosign, and pull the image.
+6. Copy `gesso.rb` into `Formula/` of the tap (below).
+
+If one target fails, the release is published without it. "Re-run failed jobs"
+builds it and adds it later; the checksums are signed again.
+
+### Once, before the first release
+
+- Protect tags that match `v*`, so that only the maintainer can make them. The
+  workflow signs whatever is tagged.
+- After the first image, make the package public in the settings of GHCR.
+- Create the repository `gessocms/homebrew-tap` with a folder `Formula`. People
+  then install with `brew install gessocms/tap/gesso`. The workflow does
+  not write to it: that would need a stored token with rights to another
+  repository.
+- Try the deploy files and note it in [deploy/README.md](../deploy/README.md).
+- Remove "Until the first tag" from `docs-site/content/install.md`, and the
+  sentences in this file and in the changelog that say there is no release.

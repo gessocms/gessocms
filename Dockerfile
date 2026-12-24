@@ -55,7 +55,11 @@ RUN case "${TARGETARCH:-$(uname -m)}" in \
     && mkdir -p .cargo \
     && printf '[target.%s]\nlinker = "musl-gcc"\nrustflags = ["-C", "target-feature=+crt-static", "-C", "relocation-model=static"]\n' "$t" > .cargo/config.toml
 
+# Time stamps of the files inside the program. A release passes the time of the
+# commit, so that building it again gives the same program.
+ARG SOURCE_DATE_EPOCH=0
 ENV CARGO_INCREMENTAL=0 \
+    SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH \
     SQLX_OFFLINE=true
 
 # rust-toolchain.toml is not copied: this image already is 1.100.1, and
@@ -105,6 +109,12 @@ RUN mkdir -p /data && chown 65532:65532 /data
 # Binary owned by root (executable, not writable). SQLite lives on /data.
 # -----------------------------------------------------------------------------
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+
+LABEL org.opencontainers.image.title="Gesso" \
+      org.opencontainers.image.description="Visual CMS in one program that publishes plain files" \
+      org.opencontainers.image.source="https://github.com/gessocms/gessocms" \
+      org.opencontainers.image.documentation="https://docs.gessocms.com" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 
 COPY --from=builder /gesso /gesso
 COPY --from=builder --chown=65532:65532 /data /data

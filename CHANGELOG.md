@@ -1,0 +1,42 @@
+# Changelog
+
+What changed for people who use Gesso. Versions follow the rules in
+[docs/RELEASING.md](docs/RELEASING.md): before 1.0, a new middle number may
+need you to do something, and then it says so here under **Before you update**.
+
+Kinds of entries: Before you update, Added, Changed, Fixed, Security, Removed.
+Security fixes say what is fixed and since when it was wrong. How to abuse it is
+not part of this file.
+
+## [Unreleased]
+
+There is no release yet. This is what the first one will contain.
+
+### Added
+
+- A visual editor: click the page to change it, with layers, undo, named
+  versions and a visual comparison.
+- Collections with templates, a page for each item, paged lists, feeds, saved
+  views, and an item editor that saves while you type.
+- Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
+  Cloudflare Pages, Netlify, S3 or a webhook. Only what changed is built again.
+- Reviews, required approval, scheduled publishing, comments and mentions.
+- A media library for images, documents, audio and video.
+- Moving in from a WordPress export, spreadsheets and other files, with a plan
+  to check first and a way to take it back.
+- Forms, opt-in page views, webhooks, a REST and a GraphQL API for published
+  content, and an AI tab that uses your own key.
+- Email and password accounts, two-step sign-in, passkeys, roles, an audit log.
+- `gesso backup` and `gesso restore`.
+- `gesso --demo`: a site anybody can try, which starts over every hour and
+  contacts no other computer.
+- Deploy files for Railway, Render, Fly, Coolify and CasaOS. None has been
+  tried yet: see [deploy/README.md](deploy/README.md).
+
+### Security
+
+- Releases will be signed, with a list of everything that is inside the
+  program. `install.sh` checks the checksum, and the signature when cosign is
+  installed.
+
+[Unreleased]: https://github.com/gessocms/gessocms/commits/main

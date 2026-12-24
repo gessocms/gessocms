@@ -12,7 +12,7 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 ## Supported versions
 
-Security fixes land on `main` and on supported tagged releases.
+Security fixes land on `main` and in a new patch release of the newest minor version. Before 1.0 there is no second supported line. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## How we think about security
 
@@ -22,4 +22,4 @@ Security fixes land on `main` and on supported tagged releases.
 - Passwords are hashed with Argon2id. Two-step sign-in and passkeys are built in, and owners can require them.
 - Saved passwords, API keys and signing secrets are encrypted. The key is not in backups.
 - A site can require a second person to approve every change to the live site.
-- Releases come with SHA-256 checksums. Signatures are planned.
+- Everything a release is built from has a fixed version. Its files come with SHA-256 checksums, a signature, attestations of where they were built, and a list of what is inside. [How to check them](docs/RELEASING.md#check-a-download-by-hand). There is no release yet.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Check the built binaries in a folder against their .sha256 files, write one
-# SHA256SUMS for the installer, and name the targets that are missing.
+# SHA256SUMS for the installer (with the SBOM, if it is there), and name the
+# targets that are missing.
 #
 #   release-files.sh <folder>
 set -euo pipefail
@@ -13,7 +14,12 @@ if ((${#sums[@]} == 0)); then
   echo "::error::No binary was built, so there is nothing to release."
   exit 1
 fi
-cat "${sums[@]}" | tr -d '\r' | sort > SHA256SUMS
+{
+  cat "${sums[@]}" | tr -d '\r'
+  if [[ -f gesso.cdx.json ]]; then
+    if command -v sha256sum >/dev/null; then sha256sum gesso.cdx.json; else shasum -a 256 gesso.cdx.json; fi
+  fi
+} | sort > SHA256SUMS
 if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi
 
 for name in \
