@@ -150,7 +150,7 @@ export function brush(s: Shape, p: Pose): { hairs: Line[]; metal: Line[]; handle
     const o = (i / (HAIRS - 1)) * 2 - 1, side = Math.sin(o * 1.45) / Math.sin(1.45);
     const edge = i === 0 || i === HAIRS - 1;
     // Pressed down, the short ones reach the ground too.
-    const end = edge ? 0 : ([0.3, 0.17, 0.07, 0][rank(i - 1)] + 0.1 * chance(i + 40)) * (1 - 0.65 * Math.max(0, Math.min(1, p.press)));
+    const end = edge ? 0 : ([0.3, 0.17, 0.07, 0][rank(i - 1)] + 0.1 * chance(i + 40)) * (1 - 0.55 * Math.max(0, p.press));
     // A few bristles never lie with the others.
     const stray = i === 3 ? -9 : i === HAIRS - 3 ? 9 : i === 9 ? -4 : 0;
     const line: Line = [];
