@@ -7,6 +7,7 @@ mod protect;
 pub(crate) mod settings;
 mod turnstile;
 
+use crate::alarm::Alarm;
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -564,11 +565,15 @@ async fn erase(
 /// Apply retention periods at start and then every hour, for as long as a form
 /// has one.
 pub(crate) async fn run_retention(state: AppState) {
-    let alarm = crate::alarm::Alarm::new(&state.pool, &["forms"]);
+    let alarm = Alarm::new(&state.pool, &["forms"]);
+    keep_to_retention(&state, &alarm).await;
+}
+
+async fn keep_to_retention(state: &AppState, alarm: &Alarm) {
     loop {
-        match sweep(&state, gesso_db::now_ms()).await {
+        match sweep(state, gesso_db::now_ms()).await {
             Ok(false) => {
-                alarm.changed().await;
+                alarm.wait(None).await;
                 continue;
             }
             Ok(true) => {}

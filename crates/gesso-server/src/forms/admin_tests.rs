@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::testkit::{App, Person};
+use std::time::Duration;
 
 const PASSWORD: &str = "S3cr3t-SMTP-Passw0rd";
 
@@ -273,6 +274,34 @@ async fn responses_expire_only_on_forms_with_a_retention_period() {
             Some("1 responses older than 30 days".into())
         )]
     );
+}
+
+/// With a script, say. Nothing in this process hears of that.
+#[tokio::test]
+async fn a_period_that_another_process_sets_is_noticed() {
+    let app = App::new().await;
+    let owner = app.person("olive", "owner").await;
+    let form = form(&owner).await;
+    respond(&app, &form, "old", gesso_db::now_ms() - 2 * DAY_MS).await;
+    let alarm = Alarm::new(&app.pool, &["forms"]).looking_every(Duration::from_millis(100));
+    let state = app.state.clone();
+    let worker = tokio::spawn(async move { keep_to_retention(&state, &alarm).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(answers(&app).await.len(), 1);
+
+    // Without a turn, which is what tells the others.
+    sqlx::query("UPDATE forms SET settings = json_set(settings, '$.retentionDays', 1)")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let gone = async {
+        while !answers(&app).await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let gone = tokio::time::timeout(Duration::from_secs(10), gone).await;
+    worker.abort();
+    assert!(gone.is_ok(), "the answer is still there");
 }
 
 #[tokio::test]

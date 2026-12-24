@@ -45,9 +45,10 @@ impl Alarm {
         }
     }
 
-    /// Wait until one of the tables changes, for as long as it takes.
-    pub(crate) async fn changed(&self) {
-        self.signal.notified().await;
+    /// Look more often than once a minute.
+    #[cfg(test)]
+    pub(crate) fn looking_every(self, look: Duration) -> Self {
+        Self { look, ..self }
     }
 
     /// After something went wrong, whatever is written meanwhile.
@@ -109,7 +110,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        let mut alarm = Alarm::new(&pool, &["t"]);
+        let alarm = Alarm::new(&pool, &["t"]);
         let far = Some(gesso_db::now_ms() + 3_600_000);
 
         assert!(!soon(alarm.wait(far)).await);
@@ -125,7 +126,7 @@ mod tests {
         let insert = sqlx::query("INSERT INTO t VALUES (2)");
         insert.execute(&mut other).await.unwrap();
         assert!(!soon(alarm.wait(far)).await);
-        alarm.look = ms(100);
+        let alarm = alarm.looking_every(ms(100));
         assert!(soon(alarm.wait(far)).await);
     }
 }
