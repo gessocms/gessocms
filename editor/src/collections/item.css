@@ -80,7 +80,6 @@ html:has(.item-screen) { scroll-padding: 165px 0 24px; }
   .item-place { display: none; }
   .item-saves { flex: 1; margin: 0; }
   .item-saves .save-panel { right: 14px; }
-  .item-main .rt--field .rt-top { position: static; }
   .item-main .rt--field .rt-text { min-height: 220px; padding: 14px 12px; }
 }
 .published-on > span:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); font-size: var(--text-ui); }

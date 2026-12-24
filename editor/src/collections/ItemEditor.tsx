@@ -469,7 +469,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.untouched && (
             <SaveStatus
               view={{
-                noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: item.people, note: item.note,
+                noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: item.people.filter(({ you }) => !you), note: item.note,
                 waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(),
                 elsewhere: stuck(item.id).map(({ page, name }) => ({ href: itemUrl(page), name: name || t('collections.ItemEditor.untitled') })),
               }}
