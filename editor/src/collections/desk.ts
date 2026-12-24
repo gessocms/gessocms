@@ -6,7 +6,7 @@
  * this device outlives the tab.
  */
 import { useEffect, useReducer } from 'preact/hooks';
-import { newId, OTHER_ACCOUNT, type Problem } from '../api/queue';
+import { newId, OTHER_ACCOUNT, signedOut, type Problem } from '../api/queue';
 import type { Person, Side } from '../api/SaveStatus';
 import { abandoned, HIDDEN_POLL_MS, hold, storage } from '../api/tabs';
 import { isRecord } from '../state/guards';
@@ -23,7 +23,6 @@ const POLL_MS = 5000;
 /** Longest an item waits to open while edits left on this device are sent. */
 const RECOVER_MS = 6000;
 const NOTE_MS = 4000;
-const SIGNED_OUT: Problem = { reason: 'signin', message: t('collections.desk.youre_signed_out_sign_in') };
 const OTHER: Problem = { reason: 'signin', message: OTHER_ACCOUNT };
 const TITLE_BYTES = 120;
 
@@ -210,11 +209,11 @@ export class OpenItem {
       });
       this.offline = false;
       this.gone = res.status === 404;
-      const body: unknown = res.ok ? await res.json() : null;
+      const body: unknown = res.ok || res.status === 401 ? await res.json().catch(() => null) : null;
       const known = isRecord(body) && typeof body.revision === 'number';
       // Tabs share one sign-in. Edits made by one person must not be saved in the name of another.
       const other = known && !!me() && body.user !== me();
-      this.signedOut = other ? OTHER : res.status === 401 ? SIGNED_OUT : undefined;
+      this.signedOut = other ? OTHER : res.status === 401 ? signedOut(body, t('collections.desk.youre_signed_out_sign_in')) : undefined;
       if (other) open.forEach((each) => each.queue.stop(OTHER));
       else if (known) {
         this.people = Array.isArray(body.people) ? (body.people as Person[]) : [];

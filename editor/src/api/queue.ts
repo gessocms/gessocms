@@ -72,22 +72,31 @@ export interface Clash<D> {
 
 /** Saving stopped, and only the user can say how to go on. */
 export interface Problem<D = never> {
-  reason: 'conflict' | 'signin' | 'denied' | 'gone' | 'rejected';
+  reason: 'conflict' | 'signin' | 'denied' | 'gone' | 'rejected' | 'full';
   message: string;
+  /** This was the demo, and it is over: nobody signs in again. */
+  over?: boolean;
   /** The input that the server refused. */
   field?: string;
   clash?: Clash<D>;
 }
 
+/** The answer to somebody without a session. Where it ends for everybody at once, the server says so. */
+export const signedOut = (body: unknown, message: string): Problem =>
+  isRecord(body) && body.error === 'demo_over' && typeof body.message === 'string'
+    ? { reason: 'signin', message: body.message, over: true }
+    : { reason: 'signin', message };
+
 export type Status<D = unknown> =
   /** `loading`: edits were given up, and the screen still shows them. */
   | { kind: 'saved' | 'saving' | 'loading' }
-  | { kind: 'waiting'; offline: boolean }
+  /** `why` when the server has no room, which can take long. */
+  | { kind: 'waiting'; offline: boolean; why?: string }
   | { kind: 'stopped'; problem: Problem<D> };
 
 type Outcome<D> =
   | { kind: 'ok'; body: Record<string, unknown> }
-  | { kind: 'again'; offline: boolean; after: number }
+  | { kind: 'again'; offline: boolean; after: number; why?: string }
   | { kind: 'stop'; problem: Problem<D> };
 
 export type JournalStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -182,7 +191,8 @@ async function readOutcome<D>(
   // A proxy or a sign-in page can answer 200 without the edit having been saved.
   if (res.ok && isRecord(body) && typeof body.revision === 'number') return { kind: 'ok', body };
   if (res.ok || status === 408 || status === 425 || status === 429 || status >= 500) {
-    return { kind: 'again', offline: false, after: retryAfter(res) };
+    const why = status === 507 && isRecord(body) && typeof body.message === 'string' ? body.message : undefined;
+    return { kind: 'again', offline: false, after: retryAfter(res), why };
   }
   // Some answers only repeat their code, as in `{error: "validation", message: "validation"}`.
   const said = isRecord(body) && typeof body.message === 'string' && body.message !== body.error ? body.message : '';
@@ -191,7 +201,7 @@ async function readOutcome<D>(
     kind: 'stop',
     problem: { reason, message, field, clash },
   });
-  if (status === 401) return stop('signin', t('api.queue.youre_signed_out_sign_in'));
+  if (status === 401) return { kind: 'stop', problem: signedOut(body, t('api.queue.youre_signed_out_sign_in')) };
   // A rule or another role came while this page was open. The sign-in page says how to go on.
   if (isRecord(body) && body.error === 'two_factor_required') return stop('signin', said);
   const design = isRecord(body) && body.error === 'needs_design';
@@ -227,6 +237,7 @@ export class Queue<O, D, T extends Target = Target> {
   private tries = 0;
   private retryAt = 0;
   private offline = false;
+  private why?: string;
   private timer?: ReturnType<typeof setTimeout>;
   private waiters: { resolve(): void; reject(e: Error): void }[] = [];
 
@@ -262,7 +273,7 @@ export class Queue<O, D, T extends Target = Target> {
 
   get status(): Status<D> {
     if (this.problem) return { kind: 'stopped', problem: this.problem };
-    if (this.retryAt && this.items.length) return { kind: 'waiting', offline: this.offline };
+    if (this.retryAt && this.items.length) return { kind: 'waiting', offline: this.offline, ...(this.why && { why: this.why }) };
     if (!this.idle) return { kind: 'saving' };
     return { kind: this.dropped ? 'loading' : 'saved' };
   }
@@ -562,9 +573,10 @@ export class Queue<O, D, T extends Target = Target> {
       this.env.saved?.(outcome.body);
     } else if (outcome.kind === 'again') {
       this.offline = outcome.offline;
+      this.why = outcome.why;
       const backoff = Math.min(1000 * 2 ** this.tries++, MAX_BACKOFF_MS) * (0.75 + Math.random() / 2);
       this.retryAt = Date.now() + Math.max(backoff, outcome.after);
-      this.fail(t('api.queue.your_edits_arent_saved_yet'));
+      this.fail(outcome.why ?? t('api.queue.your_edits_arent_saved_yet'));
     } else if (outcome.problem.reason === 'rejected' && item.patch.length > 1) {
       // Close in on the edit that is refused, so the others in the batch are still saved.
       this.items.splice(0, 1, ...this.halves(item.patch, outcome.problem).map((patch) => ({ ...item, patch, batch: newId() })));

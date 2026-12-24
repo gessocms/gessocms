@@ -15,6 +15,7 @@
   "SaveStatus.not_saved_will_retry": "Not saved, will retry",
   "SaveStatus.offline": "Offline",
   "SaveStatus.offline_will_retry": "Offline, will retry",
+  "SaveStatus.open_the_demo": "Open the demo",
   "SaveStatus.other_version": "Other version",
   "SaveStatus.retry": "Retry",
   "SaveStatus.saved": "Saved",

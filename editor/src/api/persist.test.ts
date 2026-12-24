@@ -154,6 +154,36 @@ describe('SaveQueue', () => {
     expect(storage.length).toBe(0);
   });
 
+  it('says why when the server has no room, and saves when it has', async () => {
+    const q = make();
+    const message = 'You have used all the room that one visitor gets.';
+    answers = [() => refuse(507, { error: 'insufficient_storage', message })];
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q.status).toEqual({ kind: 'waiting', offline: false, why: message });
+    q.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(q.status.kind).toBe('saved');
+    // The next trouble has its own reason.
+    answers = [() => refuse(503)];
+    q.push([text('Two')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q.status).toEqual({ kind: 'waiting', offline: false });
+  });
+
+  it('tells the end of the demo from a sign-in that ran out', async () => {
+    const q = make();
+    const message = 'The demo starts over every hour.';
+    answers = [() => refuse(401, { error: 'demo_over', message })];
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q.status).toEqual({ kind: 'stopped', problem: { reason: 'signin', message, over: true } });
+    answers = [() => refuse(401, { error: 'unauthorized', message: 'no' })];
+    q.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(q.status).toMatchObject({ problem: { message: expect.stringContaining('Sign in again') } });
+  });
+
   it('waits as long as the server asks', async () => {
     const q = make();
     answers = [() => refuse(429, {}, { 'retry-after': '7' })];

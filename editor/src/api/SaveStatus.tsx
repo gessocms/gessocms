@@ -94,7 +94,7 @@ function Attention({ problem, view, act }: { problem: Problem<unknown>; view: Sa
       <div class="save-actions">
         {reason === 'signin' && (
           <a class="g-button g-button--primary" href="/editor/" target="_blank" rel="noopener">
-            {t('api.SaveStatus.sign_in')}
+            {problem.over ? t('api.SaveStatus.open_the_demo') : t('api.SaveStatus.sign_in')}
           </a>
         )}
         {clash && !gone && (
@@ -104,7 +104,7 @@ function Attention({ problem, view, act }: { problem: Problem<unknown>; view: Sa
         )}
         {clash && <Button onClick={act.useTheirs}>{gone || !known ? t('api.SaveStatus.discard_mine') : t('api.SaveStatus.use_theirs')}</Button>}
         {!clash && <Button onClick={act.retry}>{t('api.SaveStatus.retry')}</Button>}
-        {!clash && reason !== 'signin' && (
+        {!clash && reason !== 'signin' && reason !== 'full' && (
           <Button variant="danger" onClick={act.discard}>
             {reason === 'rejected' ? t('api.SaveStatus.discard_this_edit') : t('api.SaveStatus.discard_my_edits')}
           </Button>
@@ -136,10 +136,12 @@ function label({ status, offline, note, noun }: SaveView): string {
 
 export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) {
   const { status, people, elsewhere } = view;
-  const problem = status.kind === 'stopped' ? status.problem : null;
+  const stopped = status.kind === 'stopped' ? status.problem : null;
+  const why = status.kind === 'waiting' ? status.why : undefined;
+  const problem: Problem<unknown> | null = why ? { reason: 'full', message: why } : stopped;
   const [open, setOpen] = useState(true);
   // A new problem opens the panel even if the last one was tucked away.
-  useEffect(() => setOpen(true), [problem]);
+  useEffect(() => setOpen(true), [stopped, why]);
   const state = status.kind === 'saved' && view.offline ? 'waiting' : status.kind;
   const text = label(view);
   const names = people.map((p) => (p.you ? t('api.SaveStatus.you_in_another_tab') : p.name));

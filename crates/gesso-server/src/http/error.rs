@@ -51,6 +51,15 @@ impl ApiError {
     }
 
     /// 401 for something else than an account, such as a password of its own.
+    /// 401 in the demo, where nobody signs in again.
+    pub const fn demo_over(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::UNAUTHORIZED,
+            error: "demo_over",
+            message,
+        }
+    }
+
     pub const fn locked(message: &'static str) -> Self {
         Self {
             status: StatusCode::UNAUTHORIZED,

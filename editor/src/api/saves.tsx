@@ -15,7 +15,7 @@ import { clipUtf8 } from '../layers/basics';
 import { textEditPatch } from '../layers/inlineEdit';
 import { copyText, sideOf } from './pageEdits';
 import { JOURNAL, overlay, readJournals, SaveQueue, type Journal } from './persist';
-import { newId, OTHER_ACCOUNT, type Problem } from './queue';
+import { newId, OTHER_ACCOUNT, signedOut as noSession, type Problem } from './queue';
 import { SaveStatus, type Person } from './SaveStatus';
 import { abandoned, HIDDEN_POLL_MS, hold, storage } from './tabs';
 import { t } from '../words';
@@ -25,7 +25,6 @@ const POLL_MS = 5000;
 const RECOVER_MS = 6000;
 const NOTE_MS = 4000;
 const HISTORY_MS = 300;
-const SIGNED_OUT: Problem = { reason: 'signin', message: t('api.saves.youre_signed_out_sign_in') };
 const OTHER: Problem = { reason: 'signin', message: OTHER_ACCOUNT };
 
 interface Live {
@@ -242,11 +241,11 @@ function start(host: GessoHost): Saves {
     try {
       const res = await fetch(presence(q.target.page), { signal: AbortSignal.timeout(10_000) });
       offline = false;
-      const body: unknown = res.ok ? await res.json() : null;
+      const body: unknown = res.ok || res.status === 401 ? await res.json().catch(() => null) : null;
       const known = host.isRecord(body) && typeof body.revision === 'number';
       // Tabs share one sign-in. Edits made by one person must not be saved in the name of another.
       const other = known && !!host.user && body.user !== host.user;
-      signedOut = other ? OTHER : res.status === 401 ? SIGNED_OUT : undefined;
+      signedOut = other ? OTHER : res.status === 401 ? noSession(body, t('api.saves.youre_signed_out_sign_in')) : undefined;
       if (other) queues.forEach((each) => each.stop(OTHER));
       else if (q === queue && known) {
         live = body as unknown as Live;
