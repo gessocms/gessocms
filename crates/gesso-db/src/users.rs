@@ -5,7 +5,7 @@
 //! single writer serializes it.
 
 use crate::sessions::Asked;
-use crate::{audit, begin_immediate, sso, DbError};
+use crate::{audit, begin_immediate, passwords, sso, DbError};
 use gesso_core::roles::Role;
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -383,19 +383,16 @@ async fn owner_count(tx: &mut crate::Tx) -> Result<i64, DbError> {
     Ok(row.n)
 }
 
-/// Drop a user's pending invites. Called when they stop being an owner, so a
-/// demoted or removed owner cannot come back through an invite they minted.
-pub(crate) async fn revoke_pending_invites(
-    tx: &mut crate::Tx,
-    user_id: &str,
-) -> Result<(), DbError> {
+/// End the invitations and reset links somebody made. Called when they stop
+/// being an owner, so that they cannot come back through one of these.
+pub(crate) async fn end_links_by(tx: &mut crate::Tx, user_id: &str) -> Result<(), DbError> {
     sqlx::query!(
         "DELETE FROM invites WHERE created_by = ? AND used_at IS NULL",
         user_id
     )
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    passwords::end_resets_by(tx, user_id).await
 }
 
 /// Change a role. Refuses to demote the last owner ([`DbError::LastOwner`]).
@@ -417,7 +414,7 @@ pub async fn set_role(
     }
     let ways = sso::ways_in(&mut tx).await?;
     if current == Role::Owner && role != Role::Owner {
-        revoke_pending_invites(&mut tx, id).await?;
+        end_links_by(&mut tx, id).await?;
         sso::end_exemption(&mut tx, id).await?;
     }
     let role_s = role_str(role);
@@ -446,8 +443,8 @@ pub async fn set_role(
 }
 
 /// Remove a user (passkeys and sessions cascade). Refuses the last owner.
-/// Open invitations end, whoever made them: a link says nothing about who has
-/// it, and the person who goes could be one of them.
+/// Open invitations and reset links end, whoever made them: a link says nothing
+/// about who has it, and the person who goes could be one of them.
 pub async fn remove(
     pool: &SqlitePool,
     asked: Asked<'_>,
@@ -463,18 +460,26 @@ pub async fn remove(
         return Err(DbError::LastOwner);
     }
     let ways = sso::ways_in(&mut tx).await?;
-    revoke_pending_invites(&mut tx, id).await?;
     let now = crate::now_ms();
-    let ended = sqlx::query("DELETE FROM invites WHERE used_at IS NULL AND expires_at > ?")
-        .bind(now)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-    let detail = match ended {
-        0 => None,
-        1 => Some("one open invitation ended".to_owned()),
-        n => Some(format!("{n} open invitations ended")),
-    };
+    let mut ended = Vec::new();
+    for (what, delete) in [
+        (
+            "open invitation",
+            "DELETE FROM invites WHERE used_at IS NULL AND expires_at > ?",
+        ),
+        (
+            "open reset link",
+            "DELETE FROM password_resets WHERE expires_at > ?",
+        ),
+    ] {
+        let done = sqlx::query(delete).bind(now).execute(&mut *tx).await?;
+        match done.rows_affected() {
+            0 => {}
+            1 => ended.push(format!("one {what} ended")),
+            n => ended.push(format!("{n} {what}s ended")),
+        }
+    }
+    let detail = Some(ended.join(", ")).filter(|ended| !ended.is_empty());
     // Before the delete, so the row keeps the name.
     let detail = detail.as_deref();
     audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, detail).await?;

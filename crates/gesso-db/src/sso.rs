@@ -3,7 +3,7 @@
 
 use crate::sessions::Asked;
 use crate::two_factor::covers;
-use crate::users::{revoke_pending_invites, role_str};
+use crate::users::{end_links_by, role_str};
 use crate::{audit, begin_immediate, DbError, Tx};
 use gesso_core::roles::Role;
 use sqlx::{SqliteConnection, SqlitePool};
@@ -1341,7 +1341,7 @@ impl Entry<'_> {
                 self.set_role(user, is).await?;
                 return Ok(false);
             }
-            revoke_pending_invites(&mut self.tx, user).await?;
+            end_links_by(&mut self.tx, user).await?;
         }
         let detail = audit::changes(&[("role", role_str(is), role_str(to))]);
         self.note("role_changed", user, Some(&format!("{detail}, by group")))

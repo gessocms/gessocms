@@ -499,6 +499,24 @@ pub(super) async fn issue_reset(
         .into_response())
 }
 
+/// Any owner can take a link back, whoever made it.
+pub(super) async fn end_reset(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let ip = ip.to_string();
+    let by = Audit {
+        actor: Some(&me.user_id),
+        ip: Some(&ip),
+    };
+    if !passwords::end_reset(&state.pool, Asked::By(&me), &id, by).await? {
+        return Err(ApiError::not_found().into());
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct PasswordSetup {

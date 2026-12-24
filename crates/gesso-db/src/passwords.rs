@@ -1,7 +1,8 @@
 //! Optional password credentials. Never pass plaintext secrets into these functions.
 use crate::sessions::Asked;
-use crate::DbError;
-use sqlx::SqlitePool;
+use crate::users::Audit;
+use crate::{audit, DbError};
+use sqlx::{SqliteConnection, SqlitePool};
 
 pub async fn lookup(
     pool: &SqlitePool,
@@ -151,7 +152,7 @@ pub async fn configure(
 }
 
 /// Create a one-time key for choosing a new password. It replaces an earlier
-/// one for the same account.
+/// one for the same account, and ends when its maker is no owner any more.
 pub async fn create_reset(
     pool: &SqlitePool,
     asked: Asked<'_>,
@@ -162,22 +163,90 @@ pub async fn create_reset(
     expires: i64,
 ) -> Result<(), DbError> {
     let mut tx = asked.begin(pool).await?;
+    let maker = match asked {
+        Asked::By(owner) => Some(owner.user_id.as_str()),
+        Asked::Here => None,
+    };
     sqlx::query!(
         "INSERT INTO password_resets
-             (token_hash, user_id, remove_two_factor, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?)
+             (token_hash, user_id, remove_two_factor, created_at, expires_at, created_by)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (user_id) DO UPDATE
          SET token_hash = excluded.token_hash, created_at = excluded.created_at,
-             remove_two_factor = excluded.remove_two_factor, expires_at = excluded.expires_at",
+             remove_two_factor = excluded.remove_two_factor, expires_at = excluded.expires_at,
+             created_by = excluded.created_by",
         token,
         user,
         remove_two_factor,
         now,
-        expires
+        expires,
+        maker
     )
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    Ok(())
+}
+
+/// A reset link that works, for the owners.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct OpenReset {
+    /// Whose account it opens.
+    pub user_id: String,
+    /// Who made it. `None` for `gesso reset-owner`.
+    pub maker: Option<String>,
+    pub removes_two_factor: bool,
+    pub expires_at: i64,
+}
+
+pub async fn open_resets(pool: &SqlitePool, now: i64) -> Result<Vec<OpenReset>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT r.user_id, COALESCE(u.display_name, u.name) AS maker,
+             r.remove_two_factor AS removes_two_factor, r.expires_at
+         FROM password_resets r LEFT JOIN users u ON u.id = r.created_by
+         WHERE r.expires_at > ?",
+    )
+    .bind(now)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Take the reset link of an account back. `false` when there is none.
+pub async fn end_reset(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    user: &str,
+    by: Audit<'_>,
+) -> Result<bool, DbError> {
+    let mut tx = asked.begin(pool).await?;
+    let gone = sqlx::query("DELETE FROM password_resets WHERE user_id = ? AND expires_at > ?")
+        .bind(user)
+        .bind(crate::now_ms())
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+        > 0;
+    if gone {
+        audit::record(
+            &mut *tx,
+            "reset_link_ended",
+            by.actor,
+            Some(user),
+            by.ip,
+            None,
+        )
+        .await?;
+        tx.commit().await?;
+    }
+    Ok(gone)
+}
+
+/// End the reset links somebody made for others.
+pub(crate) async fn end_resets_by(conn: &mut SqliteConnection, maker: &str) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM password_resets WHERE created_by = ?")
+        .bind(maker)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

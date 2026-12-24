@@ -267,7 +267,7 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("GET", "/api/auth/users", words::OWNER),
     ("PATCH DELETE", "/api/auth/users/{id}", words::OWNER),
     ("POST", "/api/auth/users/{id}/logout", words::OWNER),
-    ("POST", "/api/auth/users/{id}/reset", words::OWNER),
+    ("POST DELETE", "/api/auth/users/{id}/reset", words::OWNER),
     ("GET", "/api/editor/audit", words::OWNER),
     ("GET", "/api/editor/audit.csv", words::OWNER),
     ("GET POST", "/api/editor/backups", words::OWNER),

@@ -99,7 +99,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/invites/{id}", axum::routing::delete(cancel_invite))
         .route("/users", get(list_users))
         .route("/users/{id}", patch(set_role).delete(remove_user))
-        .route("/users/{id}/reset", post(password::issue_reset))
+        .route(
+            "/users/{id}/reset",
+            post(password::issue_reset).delete(password::end_reset),
+        )
         .route("/users/{id}/logout", post(session_rules::end_for_member))
         .route(
             "/sso",
@@ -1106,6 +1109,7 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
         .iter()
         .map(|user| {
             let mut out = user_json(user);
+    let resets = gesso_db::passwords::open_resets(&state.pool, now()).await?;
             out["ties"] = json!(sso::ties_json(&ties, &user.id));
             if let Some(m) = methods.iter().find(|m| m.user_id == user.id) {
                 out["email"] = json!(m.email);
@@ -1120,6 +1124,15 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
         })
         .collect::<Vec<_>>();
     Ok(Json(json!({ "users": list })))
+            // A link that opens this account, whoever has it.
+            out["reset"] = match resets.iter().find(|reset| reset.user_id == user.id) {
+                Some(reset) => json!({
+                    "by": reset.maker,
+                    "removesTwoFactor": reset.removes_two_factor,
+                    "expiresAt": reset.expires_at,
+                }),
+                None => Value::Null,
+            };
 }
 
 #[derive(Deserialize)]

@@ -851,12 +851,13 @@ pub async fn of_others(
 /// is none.
 pub async fn end(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     id: &str,
     owner: Option<&str>,
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<bool, DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     if let Some(owner) = owner {
         let own = sqlx::query_scalar::<_, i64>(
             "SELECT 1 FROM ai_connections WHERE id = ? AND user_id = ?",
@@ -888,7 +889,7 @@ pub async fn end_by_token(
     .fetch_optional(pool)
     .await?;
     match found {
-        Some((id, user)) => end(pool, &id, None, Some(&user), ip).await,
+        Some((id, user)) => end(pool, Asked::Here, &id, None, Some(&user), ip).await,
         None => Ok(false),
     }
 }
@@ -970,7 +971,8 @@ async fn end_logged_in(
 }
 
 /// End everything a person connected, and what they agreed to but no app has
-/// picked up yet.
+/// picked up yet. With it go the reset links they made for others: whoever was
+/// in their account can have made one, and it opens another.
 pub async fn end_all_in(conn: &mut SqliteConnection, user_id: &str) -> Result<(), DbError> {
     for delete in [
         "DELETE FROM ai_codes WHERE user_id = ?",
@@ -981,7 +983,7 @@ pub async fn end_all_in(conn: &mut SqliteConnection, user_id: &str) -> Result<()
             .execute(&mut *conn)
             .await?;
     }
-    Ok(())
+    crate::passwords::end_resets_by(conn, user_id).await
 }
 
 /// An app that was connected or a key that was made, for the person's notices.
