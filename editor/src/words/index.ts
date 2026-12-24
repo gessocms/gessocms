@@ -9,6 +9,7 @@ interface Files {
   collections: typeof import('./en/collections.json');
   imports: typeof import('./en/imports.json');
   layers: typeof import('./en/layers.json');
+  look: typeof import('./en/look.json');
   media: typeof import('./en/media.json');
   pages: typeof import('./en/pages.json');
   panels: typeof import('./en/panels.json');

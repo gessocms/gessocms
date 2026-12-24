@@ -17,9 +17,7 @@ import {
   type Sides,
   type Unit,
 } from './style';
-import { can } from '../../state/role';
 import { anchorOf, type Anchor } from './anchor';
-import { Popover } from './Popover';
 import './names.css';
 import { t } from '../../words';
 
@@ -61,6 +59,13 @@ export function SelectField({
   );
 }
 
+type Menu = typeof import('./NamesMenu').NamesMenu;
+
+function loadMenu(): Promise<{ NamesMenu: Menu }> {
+  const url = './namesMenu.js';
+  return import.meta.env.DEV ? import('./NamesMenu') : import(/* @vite-ignore */ url);
+}
+
 /** The names of the site for a field, and a way to choose one of them. */
 function NamesButton({ label, names, value, onChange }: {
   label: string;
@@ -69,28 +74,18 @@ function NamesButton({ label, names, value, onChange }: {
   onChange: (css: string) => void;
 }) {
   const [anchor, open] = useState<Anchor>();
+  const [Menu, setMenu] = useState<Menu | null>(null);
   if (!names.length) return null;
   return (
     <>
-      <button type="button" class="d-names" aria-haspopup="dialog" aria-label={`Choose a name for ${label}`} title="Names of this site"
-        onClick={(e) => open(anchorOf(e.currentTarget))}>
+      <button type="button" class="d-names" aria-haspopup="dialog" aria-label={t('panels.design.fields.choose_a_name_for', { label })} title={t('panels.design.fields.names_of_this_site')}
+        onClick={(e) => {
+          open(anchorOf(e.currentTarget));
+          void loadMenu().then((m) => setMenu(() => m.NamesMenu), () => {});
+        }}>
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </button>
-      {anchor && (
-        <Popover label={label} anchor={anchor} filled close={() => open(undefined)}>
-          <header><strong>{label}</strong><button type="button" class="bind-close" aria-label="Close" onClick={() => open(undefined)}>×</button></header>
-          <div class="bind-list">
-            {names.map((name) => (
-              <button type="button" key={name.css} class="bind-option" aria-current={name.css === value || undefined}
-                onClick={() => (open(undefined), onChange(name.css))}>
-                <span>{name.value.startsWith('#') && <i class="d-dot" style={{ background: name.value }} />}{name.name}</span>
-                <small>{name.value}</small>
-              </button>
-            ))}
-          </div>
-          {can('manageAppearance') && <footer><small>Change one and it changes everywhere. <a href="?tab=Themes">Colours and fonts</a></small></footer>}
-        </Popover>
-      )}
+      {Menu && anchor && <Menu label={label} names={names} value={value} anchor={anchor} choose={onChange} close={() => open(undefined)} />}
     </>
   );
 }
@@ -191,7 +186,7 @@ export function LengthField({
         <span>{label}</span>
         <span class="d-len">
           <span class="d-named">{named.name} <small>{named.value}</small></span>
-          <button type="button" class="d-names" aria-label={`Use an own value for ${label}`} title="Use an own value"
+          <button type="button" class="d-names" aria-label={t('panels.design.fields.use_an_own_value_for', { label })}
             onClick={() => onChange(named.value)}>×</button>
           <NamesButton label={label} names={names} value={value} onChange={onChange} />
         </span>

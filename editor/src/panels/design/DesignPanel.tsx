@@ -74,9 +74,9 @@ const BORDERS = [
 const LINES = [
   { value: 'none', label: 'none' },
   { value: 'underline', label: 'underline' },
-  { value: 'line-through', label: 'line through' },
+  { value: 'line-through', label: t('panels.design.DesignPanel.line_through') },
 ];
-const STATES: [State, string][] = [['', 'Normal'], ['hover:', 'Pointed at'], ['focus:', 'Keyboard focus']];
+const STATES: [State, string][] = [['', t('panels.design.DesignPanel.normal')], ['hover:', t('panels.design.DesignPanel.pointed_at')], ['focus:', t('panels.design.DesignPanel.keyboard_focus')]];
 
 type Fields = typeof import('./ContentFields').ContentFields;
 
@@ -199,7 +199,7 @@ export function DesignPanel() {
       {length(t('panels.design.DesignPanel.tracking'), 'letter-spacing')}
       {select(t('panels.design.DesignPanel.alignment'), 'text-align', ALIGNS)}
       {color(t('panels.design.DesignPanel.text_color'), 'color')}
-      {stateful && select('Line', 'text-decoration', LINES)}
+      {stateful && select(t('panels.design.DesignPanel.line'), 'text-decoration', LINES)}
     </details>
   );
 
@@ -212,7 +212,7 @@ export function DesignPanel() {
     return (
       <div class={mine ? 'd-cell is-own' : 'd-cell'}>
         {field(now[prop] ?? '', (value) => applyStyles(id, [{ prop: key, value }]))}
-        {mine && <button type="button" class="d-link" aria-label="Reset" onClick={() => applyStyles(id, [{ prop: key, value: '' }])}>{t('panels.design.DesignPanel.reset_2')}</button>}
+        {mine && <button type="button" class="d-link" aria-label={t('panels.design.DesignPanel.reset_2')} onClick={() => applyStyles(id, [{ prop: key, value: '' }])}>{t('panels.design.DesignPanel.reset_2')}</button>}
       </div>
     );
   };
@@ -233,30 +233,30 @@ export function DesignPanel() {
           </button>
         )}
       </div>
-      {hard && <p class="d-weak" role="status">Hard to read: contrast {Math.floor(hard.ratio * 10) / 10}. {hard.needed} or more can be read by most people.</p>}
+      {hard && <p class="d-weak" role="status">{t('panels.design.DesignPanel.hard_to_read_contrast_or', { value: Math.floor(hard.ratio * 10) / 10, needed: hard.needed })}</p>}
       {styles && (
         <div class="d-look">
-          <SelectField label={node.kind === 'button' ? 'Button style' : 'Text style'} empty="None" value={worn ?? ''}
+          <SelectField label={node.kind === 'button' ? t('panels.design.DesignPanel.button_style') : t('panels.design.DesignPanel.text_style')} empty={t('panels.design.DesignPanel.none')} value={worn ?? ''}
             options={styles.map((one) => ({ value: one.id, label: one.name }))}
             onChange={(v) => {
               const ops = wearOps(node, styles.find((one) => one.id === v));
               if (ops.length) store.apply(ops);
             }} />
-          {look && <small>{can('manageAppearance') ? <a href={`?tab=Themes#${node.kind === 'button' ? 'buttons' : 'text'}`}>Change “{look.name}” everywhere</a> : `“${look.name}” is the same everywhere.`}</small>}
+          {look && <small>{can('manageAppearance') ? <a href={`?tab=Themes#${node.kind === 'button' ? 'buttons' : 'text'}`}>{t('panels.design.DesignPanel.change_everywhere', { name: look.name })}</a> : t('panels.design.DesignPanel.is_the_same_everywhere', { name: look.name })}</small>}
         </div>
       )}
       {stateful && (
-        <div class="d-states" role="group" aria-label="When these values show">
+        <div class="d-states" role="group" aria-label={t('panels.design.DesignPanel.when_these_values_show')}>
           {STATES.map(([value, label]) => <button type="button" key={value} aria-pressed={state === value} onClick={() => setState(value)}>{label}</button>)}
         </div>
       )}
       {state ? (
         <section class="d-sec">
-          <p class="d-hint">{state === 'hover:' ? 'What changes while a visitor points at it.' : 'What changes when a visitor reaches it with the keyboard. The browser adds a ring around it.'}</p>
+          <p class="d-hint">{state === 'hover:' ? t('panels.design.DesignPanel.what_changes_while_a_visitor') : t('panels.design.DesignPanel.what_changes_when_a_visitor')}</p>
           {colorInState(t('panels.design.DesignPanel.text_color'), 'color')}
           {colorInState(t('panels.design.DesignPanel.fill'), 'background-color')}
           {colorInState(t('panels.design.DesignPanel.border_color'), 'border-color')}
-          {inState('text-decoration', (value, change) => <SelectField label="Line" options={LINES} empty={usual['text-decoration'] ? `— (${usual['text-decoration']})` : undefined} value={value} onChange={change} />)}
+          {inState('text-decoration', (value, change) => <SelectField label={t('panels.design.DesignPanel.line')} options={LINES} empty={usual['text-decoration'] ? `— (${usual['text-decoration']})` : undefined} value={value} onChange={change} />)}
           {inState('opacity', (value, change) => <OpacityField value={value} from={usual.opacity} onChange={change} />)}
         </section>
       ) : <>

@@ -8,7 +8,7 @@ import { addressHint, loadAddresses, type Addresses } from './addresses';
 import { withApproval } from './approvals';
 import { Goal, PickLink, type Chosen } from './Goal';
 import { SiteHeader } from './SiteHeader';
-import { ThemeLook } from './ThemeLook';
+import type { Own } from '../look/names';
 import type { PickedImage } from '../media/api';
 import { t } from '../words';
 
@@ -26,7 +26,9 @@ export type Data = {
   revision: number;
   around?: Around;
   /** Names and styles of the site. Absent when it has none of its own. */
-  design?: object;
+  design?: Own;
+  /** Those to store with the next change. Absent leaves them as they are. */
+  own?: Own;
   links: Link[];
   theme: Theme | null;
   /** Absent on a site from before Gesso drew a header from the theme. */
@@ -100,6 +102,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [busy, setBusy] = useState(false),
     [dirty, setDirty] = useState(false),
     [SharedParts, setSharedParts] = useState<typeof import('./SharedParts').SharedParts | null>(null),
+    [View, setView] = useState<typeof import('../look/Look').Look | null>(null),
     [Picker, setPicker] = useState<Picker | null>(null),
     [known, setKnown] = useState<Addresses>(),
     [typing, type] = useState(''),
@@ -130,6 +133,14 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     (import.meta.env.DEV ? import('./SharedParts') : import(/* @vite-ignore */ url)).then(
       (m) => setSharedParts(() => m.SharedParts),
       () => setError(t('pages.Appearance.could_not_load_the_shared')),
+    );
+  }, [tab]);
+  useEffect(() => {
+    if (tab !== 'Themes') return;
+    const url = './look.js';
+    (import.meta.env.DEV ? import('../look/Look') : import(/* @vite-ignore */ url)).then(
+      (m) => setView(() => m.Look),
+      () => setError(t('pages.Appearance.could_not_load_the_colours')),
     );
   }, [tab]);
   useEffect(() => {
@@ -196,7 +207,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         say(t('pages.look.published'));
       }
     } catch (e) {
-      const status = e instanceof RequestError && e.code !== 'other_account' ? e.status : 0;
+      const status = e instanceof RequestError && !['other_account', 'in_use'].includes(e.code) ? e.status : 0;
       errors.fail(status === 409 ? new Error(t('pages.look.moved'))
         : status === 400 ? new Error(t('pages.look.fields'))
         : e);
@@ -210,6 +221,107 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     openLook(() => LookHistory);
   }
   const current = !!draft.look;
+  /** What a browser and other services get besides the look. */
+  const more = () => <>
+      <h2>{t('pages.Appearance.favicon')}</h2>
+      <p>{t('pages.Appearance.pick_an_image_from_the')}</p>
+      <div class="ap-row">
+        <Input
+          aria-label={t('pages.Appearance.favicon_path')}
+          value={draft.favicon ?? ''}
+          placeholder="/media/…"
+          onInput={(e) => change({ ...draft, favicon: e.currentTarget.value || null })}
+          {...errors.at('favicon')}
+        />
+        <Button
+          onClick={() => {
+            void loadPicker().then((m) => setPicker(() => m.MediaPicker));
+          }}
+        >
+          {t('pages.Appearance.choose_from_library')}
+        </Button>
+        {draft.favicon ? (
+          <Button variant="danger" onClick={() => change({ ...draft, favicon: null })}>
+            {t('pages.Appearance.remove')}
+          </Button>
+        ) : null}
+        {errors.note('favicon')}
+      </div>
+      <h2>{t('pages.Appearance.webfont')}</h2>
+      <p>
+        {t('pages.Appearance.paste_the_stylesheet_address_from')}
+      </p>
+      <label>
+        {t('pages.Appearance.stylesheet_url')}{' '}
+        <Input
+          aria-label={t('pages.Appearance.webfont_stylesheet_url')}
+          style={{ flex: 1 }}
+          value={draft.webfont_url ?? ''}
+          placeholder="https://fonts.googleapis.com/css2?family=Newsreader"
+          onInput={(e) => change({ ...draft, webfont_url: e.currentTarget.value || null })}
+          {...errors.at('webfont_url')}
+        />
+        {errors.note('webfont_url')}
+      </label>
+      <label>
+        {t('pages.Appearance.family')}{' '}
+        <Input
+          aria-label={t('pages.Appearance.webfont_family')}
+          value={draft.webfont_family ?? ''}
+          placeholder={t('pages.look.familyLater')}
+          onInput={(e) => change({ ...draft, webfont_family: e.currentTarget.value || null })}
+        />
+      </label>
+      {draft.webfont_url && draft.webfont && !dirty ? (
+        <p>
+          {fontStatus(draft.webfont)}{' '}
+          {!draft.webfont.css && (
+            <Button onClick={fetchFont}>{t('pages.Appearance.try_again')}</Button>
+          )}
+        </p>
+      ) : null}
+      {owner ? (
+        <>
+          <h2>{t('pages.Appearance.custom_head_html')}</h2>
+          <p>
+            {t('pages.Appearance.owner_only_for_meta_and')}
+          </p>
+          <label>
+            {t('pages.Appearance.head_html')}{' '}
+            <textarea
+              class="g-input"
+              aria-label={t('pages.Appearance.custom_head_html')}
+              rows={6}
+              maxlength={8192}
+              value={draft.head_html ?? ''}
+              placeholder={'<meta name="google-site-verification" content="…">'}
+              onInput={(e) => change({ ...draft, head_html: headHtmlFromInput(e.currentTarget.value) })}
+            />
+          </label>
+          {draft.removed?.length && !dirty ? (
+            <div role="status">
+              <p>{t('pages.Appearance.these_tags_were_not_saved')}</p>
+              <ul>
+                {draft.removed.map(({ tag, reason }) => (
+                  <li>
+                    <code>{tag}</code> {reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      {Picker && (
+        <Picker
+          onPick={(image: PickedImage) => {
+            change({ ...draft, favicon: image.src });
+            setPicker(null);
+          }}
+          onClose={() => setPicker(null)}
+        />
+      )}
+  </>;
   return <>
     {Look && <Look siteId={siteId} now={draft} close={() => openLook(null)} restored={(value) => {
       setDraft(withLook(value));
@@ -218,6 +330,13 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     }} />}
     <div class="appearance">
       {error && <p role="alert">{error}</p>}
+      {tab === 'Themes' ? (
+        View && ready ? (
+          <View siteId={siteId} draft={draft} dirty={dirty} current={current} may={may && !busy} designer={designer} change={change} errors={errors}>{more()}</View>
+        ) : (
+          !error && <p role="status">{t('pages.look.loading')}</p>
+        )
+      ) : (
       <fieldset disabled={!may || busy || !ready}>
       {tab === 'Components' ? (
         SharedParts ? (
@@ -311,110 +430,8 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
           {designer && <SiteHeader draft={draft} current={current} change={change} errors={errors}
             goal={destination('header.href', draft.header?.button?.href ?? '')} />}
         </section>
-      ) : (
-        <section>
-          <ThemeLook siteId={siteId} draft={draft} dirty={dirty} current={current} change={change} errors={errors} />
-          <h2>{t('pages.Appearance.favicon')}</h2>
-          <p>{t('pages.Appearance.pick_an_image_from_the')}</p>
-          <div class="ap-row">
-            <Input
-              aria-label={t('pages.Appearance.favicon_path')}
-              value={draft.favicon ?? ''}
-              placeholder="/media/…"
-              onInput={(e) => change({ ...draft, favicon: e.currentTarget.value || null })}
-              {...errors.at('favicon')}
-            />
-            <Button
-              onClick={() => {
-                void loadPicker().then((m) => setPicker(() => m.MediaPicker));
-              }}
-            >
-              {t('pages.Appearance.choose_from_library')}
-            </Button>
-            {draft.favicon ? (
-              <Button variant="danger" onClick={() => change({ ...draft, favicon: null })}>
-                {t('pages.Appearance.remove')}
-              </Button>
-            ) : null}
-            {errors.note('favicon')}
-          </div>
-          <h2>{t('pages.Appearance.webfont')}</h2>
-          <p>
-            {t('pages.Appearance.paste_the_stylesheet_address_from')}
-          </p>
-          <label>
-            {t('pages.Appearance.stylesheet_url')}{' '}
-            <Input
-              aria-label={t('pages.Appearance.webfont_stylesheet_url')}
-              style={{ flex: 1 }}
-              value={draft.webfont_url ?? ''}
-              placeholder="https://fonts.googleapis.com/css2?family=Newsreader"
-              onInput={(e) => change({ ...draft, webfont_url: e.currentTarget.value || null })}
-              {...errors.at('webfont_url')}
-            />
-            {errors.note('webfont_url')}
-          </label>
-          <label>
-            {t('pages.Appearance.family')}{' '}
-            <Input
-              aria-label={t('pages.Appearance.webfont_family')}
-              value={draft.webfont_family ?? ''}
-              placeholder={t('pages.look.familyLater')}
-              onInput={(e) => change({ ...draft, webfont_family: e.currentTarget.value || null })}
-            />
-          </label>
-          {draft.webfont_url && draft.webfont && !dirty ? (
-            <p>
-              {fontStatus(draft.webfont)}{' '}
-              {!draft.webfont.css && (
-                <Button onClick={fetchFont}>{t('pages.Appearance.try_again')}</Button>
-              )}
-            </p>
-          ) : null}
-          {owner ? (
-            <>
-              <h2>{t('pages.Appearance.custom_head_html')}</h2>
-              <p>
-                {t('pages.Appearance.owner_only_for_meta_and')}
-              </p>
-              <label>
-                {t('pages.Appearance.head_html')}{' '}
-                <textarea
-                  class="g-input"
-                  aria-label={t('pages.Appearance.custom_head_html')}
-                  rows={6}
-                  maxlength={8192}
-                  value={draft.head_html ?? ''}
-                  placeholder={'<meta name="google-site-verification" content="…">'}
-                  onInput={(e) => change({ ...draft, head_html: headHtmlFromInput(e.currentTarget.value) })}
-                />
-              </label>
-              {draft.removed?.length && !dirty ? (
-                <div role="status">
-                  <p>{t('pages.Appearance.these_tags_were_not_saved')}</p>
-                  <ul>
-                    {draft.removed.map(({ tag, reason }) => (
-                      <li>
-                        <code>{tag}</code> {reason}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-          {Picker && (
-            <Picker
-              onPick={(image: PickedImage) => {
-                change({ ...draft, favicon: image.src });
-                setPicker(null);
-              }}
-              onClose={() => setPicker(null)}
-            />
-          )}
-        </section>
-      )}
-      </fieldset><div class="ap-save">
+      ) : null}
+      </fieldset>)}<div class="ap-save">
         {errors.rest()}
         <span role="status">{!ready ? error || t('pages.look.loading') : dirty ? t('pages.look.open') : notice || t('pages.look.live')}</span>
         {designer && <Button disabled={!ready || busy || dirty} title={dirty ? t('pages.look.historyFirst') : undefined} onClick={() => void loadHistory()}>{t('pages.look.history')}</Button>}

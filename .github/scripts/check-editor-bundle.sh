@@ -125,6 +125,11 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-14336}"
+  # Colours, sizes, text and button styles by name, with a page of the site beside them that
+  # shows the draft. Shares the fields of a style with design.js.
+  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-20480}"
+  # The names that fit a field of a style. Loads when somebody opens the list.
+  ["${DIST}/assets/namesMenu.js"]="${NAMES_MENU_BUDGET_BYTES:-3072}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
   ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   # Shared parts: the list with where each is used, and the way to a new one.
@@ -163,14 +168,15 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9216}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
-  # Color fields offer the colors of the site theme and work them out for the swatch.
-  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
+  # Fields offer the names of the site first (0.6 KB). Says where text is hard to read, and what a
+  # link or button changes while it is pointed at or focused.
+  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-10240}"
   # Says at the field when an address cannot be embedded, and what each part of a
   # block shows, and links to files of the library. Its text field can be typed in
   # before the writing editor has loaded. The rules for connecting parts to fields
   # (6.6 KB with their styles) are shared with bind.js and listFields.js; a browser
   # loads them once. The fields come from the registry of blocks (1.5 KB), which says what each one holds.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-17920}"
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-18944}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
