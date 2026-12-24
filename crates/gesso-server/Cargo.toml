@@ -89,3 +89,7 @@ harness = false
 [[bench]]
 name = "publish"
 harness = false
+
+[[bench]]
+name = "search"
+harness = false

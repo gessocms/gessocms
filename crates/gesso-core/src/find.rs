@@ -9,6 +9,7 @@
 
 use crate::content::address;
 use memchr::memmem::Finder;
+use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use unicode_normalization::char::{canonical_combining_class, compose, decompose_canonical};
 
@@ -35,7 +36,8 @@ pub struct Query {
 }
 
 /// How good a match is. The best come first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Rank {
     Title,
     Heading,

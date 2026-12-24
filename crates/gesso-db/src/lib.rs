@@ -34,6 +34,7 @@ pub mod redirects;
 pub mod revisions;
 pub mod rights;
 pub mod schedules;
+pub mod search;
 pub mod sessions;
 pub mod sites;
 pub mod standing;
