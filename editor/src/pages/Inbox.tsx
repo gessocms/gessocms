@@ -306,7 +306,7 @@ export function NotificationCenter() {
     setSaving(true);
     setError('');
     try {
-      const path = id ? encodeURIComponent(id) + '/read' : 'read-all';
+      const path = id ? id + '/read' : 'read-all';
       const res = await fetch(`/api/editor/notifications/${path}?at=${seen.at}&guests=${seen.guests}`, {
         method: 'POST',
         headers: headers(document.cookie),
