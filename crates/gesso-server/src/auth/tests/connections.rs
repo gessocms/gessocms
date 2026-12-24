@@ -95,6 +95,64 @@ async fn signing_out_everywhere_else_can_end_apps_and_keys() {
 }
 
 #[tokio::test]
+async fn signing_out_one_session_can_end_apps_and_keys() {
+    let (site, mut c, password) = Site::new().await;
+    site.add(2).await;
+    let path = "/api/auth/devices/revoke";
+    let sign_in = json!({ "email": "ada@example.com", "password": password });
+    // Leaves the key of that device alone when it says nothing about it.
+    for (end, left) in [(None, 2), (Some(false), 2), (Some(true), 0)] {
+        let mut other = Client::new(&site.env);
+        let signed_in = other
+            .post("/api/auth/password/login", sign_in.clone())
+            .await;
+        assert_eq!(signed_in.status, StatusCode::OK, "{:?}", signed_in.body);
+        let devices = c.get("/api/auth/account").await.body["devices"].clone();
+        let devices = devices.as_array().unwrap();
+        assert_eq!(devices.len(), 2);
+        let own = devices.iter().find(|one| one["current"] == true).unwrap();
+        let mine = json!({ "id": own["id"], "endConnections": true });
+        assert_eq!(c.post(path, mine).await.status, StatusCode::NOT_FOUND);
+        assert_eq!(site.left().await, 2, "nothing was signed out");
+        let one = devices.iter().find(|one| one["current"] == false).unwrap();
+        let mut body = json!({ "id": one["id"] });
+        if let Some(end) = end {
+            body["endConnections"] = json!(end);
+        }
+        assert_eq!(c.post(path, body).await.status, StatusCode::OK);
+        assert_eq!(site.left().await, left);
+        let gone = other.get("/api/auth/me").await.status;
+        assert_eq!(gone, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn what_stays_when_two_steps_go_on_was_confirmed_with_them() {
+    use gesso_core::roles::Role;
+    let (site, mut c, password) = Site::new().await;
+    site.add(2).await;
+    let pool = &site.env.state.pool;
+    let own = || gesso_db::connections::own(pool, &site.owner, 1);
+    let roles = |roles: &'static [Role]| gesso_db::two_factor::set_required_roles(pool, roles);
+    roles(&[Role::Owner]).await.unwrap();
+    let stopped = own().await.unwrap();
+    assert_eq!((stopped.working, stopped.stopped), (0, 2));
+    // The screen that turns it on asks about them all the same.
+    let status = c.get("/api/auth/two-factor").await.body;
+    assert_eq!(status["connections"], 0);
+    assert_eq!(status["stoppedConnections"], 2);
+    let begin = json!({ "currentPassword": password });
+    let begun = c.post("/api/auth/two-factor/begin", begin).await;
+    let secret = begun.body["secret"].as_str().unwrap();
+    let code = crate::auth::totp::current_code(secret, gesso_db::now_ms());
+    let body = json!({ "code": code, "endConnections": false });
+    let on = c.post("/api/auth/two-factor/enable", body).await;
+    assert_eq!(on.status, StatusCode::OK, "{:?}", on.body);
+    let kept = own().await.unwrap();
+    assert_eq!((kept.working, kept.stopped), (2, 0));
+}
+
+#[tokio::test]
 async fn removing_a_passkey_can_end_apps_and_keys() {
     let (site, mut c, _) = Site::new().await;
     for (id, keys) in [("one", 1), ("two", 2)] {

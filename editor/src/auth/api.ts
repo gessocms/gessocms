@@ -1,3 +1,4 @@
+import type { Has } from '../connect/ending';
 import type { InviteRole, Role } from './roles';
 import { creationOptions, csrfFromCookie, isRecord, requestOptions, responseBody } from './webauthn';
 
@@ -109,12 +110,13 @@ export async function createInvite(role: InviteRole): Promise<string> {
   return url.href;
 }
 
-export async function passwordStatus(): Promise<{ enabled: boolean; passkeys: number; connections: number }> {
+export async function passwordStatus(): Promise<{ enabled: boolean; passkeys: number; has: Has }> {
   const data = await call('/password');
   if (!isRecord(data) || typeof data.enabled !== 'boolean') throw new Error('unexpected status');
   const passkeys = typeof data.passkeys === 'number' ? data.passkeys : 0;
-  const connections = typeof data.connections === 'number' ? data.connections : 0;
-  return { enabled: data.enabled, passkeys, connections };
+  const count = (n: unknown) => typeof n === 'number' ? n : 0;
+  const has = { connections: count(data.connections), stoppedConnections: count(data.stoppedConnections) };
+  return { enabled: data.enabled, passkeys, has };
 }
 
 export async function passwordEnabled(): Promise<boolean> {

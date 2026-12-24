@@ -41,7 +41,8 @@ macro_rules! listed {
     () => {
         "SELECT c.id, c.kind, c.name, c.client_id, c.host, c.level, c.user_id,
                 coalesce(u.display_name, u.name) AS person, u.role, c.created_at, c.last_used_at,
-                iif(c.kind = 'key', c.expires_at, NULL) AS ends_at
+                iif(c.kind = 'key', c.expires_at, NULL) AS ends_at, c.strong,
+                (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy
          FROM ai_connections c JOIN users u ON u.id = c.user_id
          WHERE (c.kind = 'key' OR coalesce(c.last_used_at, c.created_at) > ?1 - ?2)"
     };
@@ -126,6 +127,12 @@ struct ConnectedRow {
     last_used_at: Option<i64>,
 }
 
+/// The role of the person asks for a second step, and they agreed without one.
+/// It works again when they confirm it with one, or the rule goes.
+fn is_stopped(strong: bool, policy: Option<&str>, role: Role) -> bool {
+    !strong && crate::two_factor::covers(policy, role)
+}
+
 /// Hot path: one indexed query. Ended connections and tokens miss.
 pub async fn lookup(
     pool: &SqlitePool,
@@ -151,7 +158,7 @@ pub async fn lookup(
         let role = parse_role(&r.role)?;
         Some(Connected {
             level: Level::parse(&r.level)?,
-            needs_two_factor: !r.strong && crate::two_factor::covers(r.policy.as_deref(), role),
+            needs_two_factor: is_stopped(r.strong, r.policy.as_deref(), role),
             id: r.id,
             site_id: r.site_id,
             name: r.name,
@@ -528,7 +535,8 @@ impl OfApp<'_> {
     }
 }
 
-/// How many connections of a person work.
+/// How many connections of a person have not ended. Those that stopped for a
+/// time are counted, because they can come back.
 pub async fn count(conn: &mut SqliteConnection, user_id: &str, now: i64) -> Result<i64, DbError> {
     Ok(sqlx::query_scalar(concat!(
         "SELECT count(*) FROM ai_connections c WHERE c.user_id = ?3 AND ",
@@ -541,6 +549,38 @@ pub async fn count(conn: &mut SqliteConnection, user_id: &str, now: i64) -> Resu
     .await?)
 }
 
+/// How many connections a person has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Own {
+    pub working: i64,
+    /// See [`Listed::is_stopped`].
+    pub stopped: i64,
+}
+
+pub async fn own(pool: &SqlitePool, user_id: &str, now: i64) -> Result<Own, DbError> {
+    let row: Option<(i64, i64, String, Option<String>)> = sqlx::query_as(concat!(
+        "SELECT count(c.id), count(iif(c.strong, NULL, c.id)), u.role,
+                (SELECT value FROM meta WHERE key = 'two_factor_roles')
+         FROM users u LEFT JOIN ai_connections c ON c.user_id = u.id AND ",
+        works!(),
+        " WHERE u.id = ?3 GROUP BY u.id"
+    ))
+    .bind(now)
+    .bind(UNUSED)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?;
+    let (all, weak, role, policy) = row.ok_or(DbError::NotFound)?;
+    let stopped = match parse_role(&role) {
+        Some(role) if is_stopped(false, policy.as_deref(), role) => weak,
+        _ => 0,
+    };
+    Ok(Own {
+        working: all - stopped,
+        stopped,
+    })
+}
+
 /// What the renewal of a connection needs to know about it.
 pub struct Renewal {
     pub id: String,
@@ -548,8 +588,23 @@ pub struct Renewal {
     pub level: String,
 }
 
+#[derive(sqlx::FromRow)]
+struct RenewalRow {
+    id: String,
+    rotation_key: Vec<u8>,
+    level: String,
+    refresh_hash: Vec<u8>,
+    old_refresh_hash: Option<Vec<u8>>,
+    rotated_at: i64,
+    client_id: String,
+    strong: bool,
+    role: String,
+    policy: Option<String>,
+}
+
 /// The connection of a renewal token, if the app shows the last one or, for a
-/// moment, the one before. Any older one ends the connection.
+/// moment, the one before. Any older one ends the connection. One that is
+/// stopped is not renewed, so that the app asks the person again.
 pub async fn renewable(
     pool: &SqlitePool,
     family: &str,
@@ -558,41 +613,34 @@ pub async fn renewable(
     ip: Option<&str>,
     now: i64,
 ) -> Result<Option<Renewal>, DbError> {
-    type Row = (
-        String,
-        Vec<u8>,
-        String,
-        Vec<u8>,
-        Option<Vec<u8>>,
-        i64,
-        String,
-    );
-    let row: Option<Row> = sqlx::query_as(
-        "SELECT id, rotation_key, level, refresh_hash, old_refresh_hash, rotated_at, client_id
-         FROM ai_connections
-         WHERE family = ? AND coalesce(last_used_at, created_at) > ? - ?",
+    let row: Option<RenewalRow> = sqlx::query_as(
+        "SELECT c.id, c.rotation_key, c.level, c.refresh_hash, c.old_refresh_hash, c.rotated_at,
+                c.client_id, c.strong, u.role,
+                (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy
+         FROM ai_connections c JOIN users u ON u.id = c.user_id
+         WHERE c.family = ? AND coalesce(c.last_used_at, c.created_at) > ? - ?",
     )
     .bind(family)
     .bind(now)
     .bind(UNUSED)
     .fetch_optional(pool)
     .await?;
-    let Some((id, rotation_key, level, last, before, rotated_at, owner)) = row else {
+    let Some(row) = row.filter(|row| row.client_id == client_id) else {
         return Ok(None);
     };
-    if owner != client_id {
-        return Ok(None);
-    }
-    let again = before.is_some_and(|before| before == refresh_hash) && rotated_at > now - GRACE;
-    if last == refresh_hash || again {
-        return Ok(Some(Renewal {
-            id,
-            rotation_key,
-            level,
+    let before = row.old_refresh_hash.as_deref();
+    let again = before == Some(refresh_hash) && row.rotated_at > now - GRACE;
+    if row.refresh_hash == refresh_hash || again {
+        let role = parse_role(&row.role);
+        let works = role.is_some_and(|role| !is_stopped(row.strong, row.policy.as_deref(), role));
+        return Ok(works.then_some(Renewal {
+            id: row.id,
+            rotation_key: row.rotation_key,
+            level: row.level,
         }));
     }
     let mut tx = crate::begin_immediate(pool).await?;
-    end_in(&mut tx, &id, "connection.end_reuse", None, ip).await?;
+    end_in(&mut tx, &row.id, "connection.end_reuse", None, ip).await?;
     tx.commit().await?;
     Ok(None)
 }
@@ -739,6 +787,19 @@ pub struct Listed {
     pub last_used_at: Option<i64>,
     /// When a key ends. An app renews its tokens itself.
     pub ends_at: Option<i64>,
+    #[serde(skip)]
+    pub strong: bool,
+    #[serde(skip)]
+    pub policy: Option<String>,
+}
+
+impl Listed {
+    /// The role of the person asks for two-step sign-in now, and they
+    /// connected this without.
+    pub fn is_stopped(&self) -> bool {
+        parse_role(&self.role)
+            .is_some_and(|role| is_stopped(self.strong, self.policy.as_deref(), role))
+    }
 }
 
 /// All connections of one person that work, and their keys that ended a short
@@ -864,6 +925,21 @@ impl Apps<'_> {
             Apps::End(ip) => end_own_in(conn, user_id, ip).await,
         }
     }
+}
+
+/// A person who just turned on two-step sign-in keeps their connections, so
+/// these count as agreed to with it.
+pub(crate) async fn confirm_in(conn: &mut SqliteConnection, user_id: &str) -> Result<(), DbError> {
+    for change in [
+        "UPDATE ai_codes SET strong = 1 WHERE user_id = ?",
+        "UPDATE ai_connections SET strong = 1 WHERE user_id = ?",
+    ] {
+        sqlx::query(change)
+            .bind(user_id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 /// End everything a person connected, with a line about each in the log.

@@ -56,7 +56,7 @@ pub(super) async fn list(
     let devices = db::devices(&state.pool, id, &current(&headers)?).await?;
     Ok(Json(json!({
         "name":user.name,"displayName":name,"email":email,"role":user.role,
-        "passwordEnabled":password,"connections":connections,
+        "passwordEnabled":password,"connections":connections.working,"stoppedConnections":connections.stopped,
         "keys":keys.iter().map(|k|json!({"id":k.id,"label":k.label,"created":k.created,"used":k.used})).collect::<Vec<_>>(),
         "devices":devices.iter().map(|d|json!({"id":d.id,"label":d.device,"created":d.created,"expires":d.expires,"current":d.current==1})).collect::<Vec<_>>()
     })))
@@ -93,9 +93,17 @@ pub(super) async fn revoke(
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    Wire(body): Wire<Target>,
+    Wire(body): Wire<Drop>,
 ) -> Res<Json<Value>> {
-    if !db::revoke(&state.pool, &user.user_id, &body.id, &current(&headers)?).await? {
+    let ended = db::revoke(
+        &state.pool,
+        &user.user_id,
+        &body.id,
+        &current(&headers)?,
+        apps(body.end_connections, &ip.to_string()),
+    )
+    .await?;
+    if !ended {
         return Err(ApiError::not_found().into());
     }
     audit_event(&state, "session_revoked", Some(&user.user_id), ip, None).await;
@@ -244,6 +252,7 @@ pub(super) async fn enroll(
     Ok(Json(opts))
 }
 
+/// A session or a passkey that goes.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Drop {

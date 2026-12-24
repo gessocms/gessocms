@@ -101,12 +101,14 @@ pub(super) async fn status(
         .await?
         .is_some_and(|e| e.enabled_at.is_some());
     let required = db::required_roles(&state.pool).await?.contains(&user.role);
+    let connections = connections(&state, &user.user_id).await?;
     Ok(Json(json!({
         "enabled": on,
         "codesLeft": db::codes_left(&state.pool, &user.user_id).await?,
         "required": required,
         "password": passwords::enabled(&state.pool, &user.user_id).await?,
-        "connections": connections(&state, &user.user_id).await?,
+        "connections": connections.working,
+        "stoppedConnections": connections.stopped,
     })))
 }
 

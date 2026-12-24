@@ -463,10 +463,9 @@ fn apps(end: bool, ip: &str) -> Apps<'_> {
     }
 }
 
-/// How many of their AI apps and keys work.
-async fn connections(state: &AppState, user_id: &str) -> Res<i64> {
-    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    Ok(gesso_db::connections::count(&mut conn, user_id, now()).await?)
+/// How many AI apps and keys they have.
+async fn connections(state: &AppState, user_id: &str) -> Res<gesso_db::connections::Own> {
+    Ok(gesso_db::connections::own(&state.pool, user_id, now()).await?)
 }
 
 /// Optional: without a body only sessions end.

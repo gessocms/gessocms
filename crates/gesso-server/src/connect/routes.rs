@@ -90,6 +90,8 @@ struct Line {
     /// What it may do now, which can be less than what was agreed to.
     may: Level,
     mine: bool,
+    /// It does not work until the person confirms it with a second step.
+    stopped: bool,
 }
 
 fn lines(found: Vec<Listed>, me: &str) -> Vec<Line> {
@@ -98,6 +100,7 @@ fn lines(found: Vec<Listed>, me: &str) -> Vec<Line> {
         Some(Line {
             may: Level::parse(&connection.level)?.within(role),
             mine: connection.user_id == me,
+            stopped: connection.is_stopped(),
             source: source(&connection.client_id),
             connection,
         })

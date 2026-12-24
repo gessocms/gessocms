@@ -135,8 +135,34 @@ export function connectAnApp(browser: Browser, bin: string) {
       await editor.getByRole('button', { name: 'Save password' }).click();
       await editor.getByRole('heading', { name: 'Save your recovery key' }).waitFor();
       const keyAfter = (await ask(base, header.replace('Authorization: Bearer ', ''), OVERVIEW)).status;
+
+      // Signing out one device can take them away as well.
+      await editor.keyboard.press('Escape');
+      const elsewhere = await browser.newContext();
+      const other = await elsewhere.newPage();
+      await other.goto(`${base}/editor/`);
+      await other.getByLabel('Email').fill('owner@gesso.test');
+      await other.getByLabel('Password', { exact: true }).fill('e2e-owner-password-2');
+      await other.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await other.getByRole('button', { name: 'Account' }).first().waitFor();
+      await elsewhere.close();
+      await editor.goto(`${base}/editor/?tab=AI%20apps`);
+      await editor.getByRole('button', { name: 'Make a key' }).click();
+      await editor.getByLabel('Name').fill('Another script');
+      await editor.getByRole('button', { name: 'Make key' }).click();
+      const second = await editor.getByRole('textbox', { name: 'Header with the key' }).inputValue();
+      await editor.getByRole('button', { name: 'I’ve saved it' }).click();
+      await editor.getByRole('button', { name: 'Account' }).first().click();
+      await editor.getByRole('button', { name: /^Devices/ }).click();
+      await editor.getByRole('checkbox', { name: 'When I sign out a session, also disconnect my 1 AI app or key' }).waitFor();
+      let question = '';
+      editor.once('dialog', (dialog) => { question = dialog.message(); void dialog.accept(); });
+      await editor.getByRole('button', { name: 'Sign out session' }).click();
+      await editor.getByText('Session signed out. Your 1 AI app or key was disconnected.').waitFor();
+      const asked = question.includes('Your 1 AI app or key will be disconnected too.');
+      const secondAfter = (await ask(base, second.replace('Authorization: Bearer ', ''), OVERVIEW)).status;
       return {
-        stayed, mistake, replace, offered, keyAfter,
+        stayed, mistake, replace, offered, keyAfter, asked, secondAfter,
         sent, title, levels, denied, state: reply.get('state') === yes.state, overview: text.startsWith('site '), listed, after, withKey,
         shownAgain, keyListed,
       };

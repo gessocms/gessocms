@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { EndConnections } from '../connect/EndConnections';
+import type { Has } from '../connect/ending';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { csrfFromCookie, isRecord } from './webauthn';
 
-interface State { enabled: boolean; codesLeft: number; required: boolean; password: boolean; connections?: number }
+interface State extends Has { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
 interface Enrolment { secret: string; size: number; path: string }
 
 /** The server's own words: they say what to do. */
@@ -30,7 +31,7 @@ export const refusedField = (message: string) =>
 export function isState(v: unknown): v is State {
   return isRecord(v) && typeof v.enabled === 'boolean' && typeof v.codesLeft === 'number'
     && typeof v.required === 'boolean' && typeof v.password === 'boolean'
-    && (v.connections === undefined || typeof v.connections === 'number');
+    && [v.connections, v.stoppedConnections].every((n) => n === undefined || typeof n === 'number');
 }
 
 export function enrolment(v: unknown): Enrolment {
@@ -155,7 +156,7 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
       </details>
       {codeField('Code from the app')}
       <p>Turning it on signs out your other sessions.</p>
-      <EndConnections count={state?.connections ?? 0} end={end} change={setEnd} disabled={busy} />
+      <EndConnections turningOn has={state ?? {}} end={end} change={setEnd} disabled={busy} />
     </> : change ? <>
       <p>{change === 'codes' ? 'The codes you have now stop working.' : 'Your password alone will sign you in again.'}</p>
       {passwordField}

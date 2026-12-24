@@ -6,7 +6,7 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { readable, shortDay } from '../ui/time';
 import { differs, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { LevelChoice } from './LevelChoice';
-import { command, joined, most, preselected, type Connection, type Limits, type Offered, type Overview, type Reach } from './logic';
+import { command, joined, most, preselected, twins, type Connection, type Limits, type Offered, type Overview, type Reach } from './logic';
 import { APPS, keys, LEVELS, limits as limitWords, NEVER_SEES, REACH, screen, TUNNELS } from './words';
 import './connect.css';
 
@@ -74,8 +74,8 @@ function ends(one: Connection): string {
 }
 
 const owner = (one: Connection): string => one.mine ? screen.you : one.person;
-/** With the time, since one person can connect an app twice on a day. */
-const whose = (one: Connection): string => screen.whose(one.name, owner(one), readable(one.createdAt));
+/** With the time, since one person can connect an app twice on a day, and with a number for the same minute. */
+const whose = (one: Connection, twin?: string): string => screen.whose(one.name, owner(one), readable(one.createdAt), twin);
 
 function Connected({ list, ended, more }: { list: Connection[]; ended: (one: Connection) => void; more?: () => Promise<void> }) {
   const [pending, ask] = useState<Connection>();
@@ -105,10 +105,11 @@ function Connected({ list, ended, more }: { list: Connection[]; ended: (one: Con
       wait(false);
     }
   }
+  const twin = twins(list, whose);
   return <section class="settings-section">
     <h2>{screen.connected}</h2>
     {pending && <Dialog title={screen.disconnectOne(pending.name)} onDismiss={() => { fail(''); ask(undefined); }}>
-      <p>{whose(pending)}</p>
+      <p>{whose(pending, twin.get(pending.id))}</p>
       <p>{screen.disconnectText(pending.name)}</p>
       {error && <p role="alert">{error}</p>}
       <div class="confirm-actions">
@@ -118,16 +119,17 @@ function Connected({ list, ended, more }: { list: Connection[]; ended: (one: Con
     </Dialog>}
     {!list.length ? <p>{screen.none}</p> : <ul class="connect-list">
       {list.map((one) => <li key={one.id}>
-        <div><strong>{one.name}</strong><small>{ends(one)}</small></div>
+        <div><strong>{one.name}</strong><small>{ends(one)}</small>
+          {one.stopped && !(one.endsAt && one.endsAt <= Date.now()) && <small class="connect-stopped">{screen.stopped(one.mine)}</small>}</div>
         <dl>
           <div><dt>{screen.person}</dt><dd>{owner(one)}</dd></div>
-          <div><dt>{screen.since}</dt><dd><time dateTime={new Date(one.createdAt).toISOString()}>{readable(one.createdAt)}</time></dd></div>
+          <div><dt>{screen.since}</dt><dd><time dateTime={new Date(one.createdAt).toISOString()}>{readable(one.createdAt)}</time>{twin.has(one.id) && ` (${twin.get(one.id)})`}</dd></div>
           <div><dt>{screen.level}</dt><dd>{one.may === one.level ? LEVELS[one.level].name : screen.less(LEVELS[one.may].name)}</dd></div>
           <div><dt>{screen.used}</dt><dd>{one.lastUsedAt
             ? <time dateTime={new Date(one.lastUsedAt).toISOString()} title={readable(one.lastUsedAt)}>{shortDay(one.lastUsedAt)}</time>
             : screen.neverUsed}</dd></div>
         </dl>
-        <Button aria-label={screen.disconnectOne(whose(one))} onClick={() => ask(one)}>{screen.disconnect}</Button>
+        <Button aria-label={screen.disconnectOne(whose(one, twin.get(one.id)))} onClick={() => ask(one)}>{screen.disconnect}</Button>
       </li>)}
     </ul>}
     {more && <div class="connect-more">

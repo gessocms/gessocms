@@ -1,19 +1,17 @@
 import { useState } from 'preact/hooks';
 import { EndConnections } from '../connect/EndConnections';
-import { ending } from '../connect/notice';
+import { ending, total, type Has } from '../connect/ending';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, Explained, removeLastPasskey } from './api';
 
 interface Item { id: string; label: string; created: number }
-export interface AccountInfo {
+export interface AccountInfo extends Has {
   displayName: string;
   name: string;
   email?: string | null;
   role: string;
   passwordEnabled?: boolean;
-  /** AI apps and keys that work. */
-  connections?: number;
   keys: (Item & { used: number | null })[];
   devices: (Item & { expires: number; current: boolean })[];
 }
@@ -33,7 +31,6 @@ export function Devices({ view, user, refresh, back }: Props) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [end, setEnd] = useState(true);
-  const connections = user.connections ?? 0;
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const saved = view === 'profile' ? user.displayName : user.keys.find(k => k.id === editing)?.label ?? '';
@@ -107,14 +104,14 @@ export function Devices({ view, user, refresh, back }: Props) {
                 const msg = last
                   ? 'Remove “' + k.label + '”? You will still sign in with email and password. Other sessions will be signed out.'
                   : 'Remove “' + k.label + '” and sign out other sessions? Confirm with a different passkey.';
-                if (confirm(msg + ending.question(connections, end))) {
-                  void run(() => changeKey(k.id), 'Passkey removed. Other sessions signed out.');
+                if (confirm(msg + ending.question(user, end))) {
+                  void run(() => changeKey(k.id), 'Passkey removed. Other sessions signed out.' + ending.done(user, end));
                 }
               }}>Remove</button>}
             </div>
           </div>
         ))}
-        {(user.keys.length > 1 || (user.keys.length === 1 && user.passwordEnabled)) && <EndConnections removing count={connections} end={end} change={setEnd} disabled={busy} />}
+        {(user.keys.length > 1 || (user.keys.length === 1 && user.passwordEnabled)) && <EndConnections label={ending.withPasskey} has={user} end={end} change={setEnd} disabled={busy} />}
         {user.keys.length < 10 && <button disabled={busy} onClick={() => {
           setName(''); setEditing(''); setNotice(''); setError('');
         }}>Add passkey</button>}
@@ -149,15 +146,17 @@ export function Devices({ view, user, refresh, back }: Props) {
             {d.current && <em>This session</em>}
             <small>Signed in {date(d.created)}<br />Expires {date(d.expires)}</small>
             {!d.current && <div><button class="danger" disabled={busy} onClick={() => {
-              if (confirm('Sign out this session on ' + d.label + '?')) {
-                void run(() => call('/devices/revoke', { id: d.id }), 'Session signed out.');
+              if (confirm('Sign out this session on ' + d.label + '?' + ending.question(user, end))) {
+                void run(() => call('/devices/revoke', { id: d.id, endConnections: end }), 'Session signed out.' + ending.done(user, end));
               }
             }}>Sign out session</button></div>}
           </div>
         ))}
-        <EndConnections count={connections} end={end} change={setEnd} disabled={busy} />
-        {(user.devices.length > 1 || connections > 0) && <button disabled={busy} onClick={() => {
-          if (confirm('Sign out every other session for this account?' + ending.question(connections, end))) void run(() => logoutOthers(end), 'Other sessions signed out.');
+        <EndConnections label={ending.withSession} has={user} end={end} change={setEnd} disabled={busy} />
+        {(user.devices.length > 1 || total(user) > 0) && <button disabled={busy} onClick={() => {
+          if (confirm('Sign out every other session for this account?' + ending.question(user, end))) {
+            void run(() => logoutOthers(end), 'Other sessions signed out.' + ending.done(user, end));
+          }
         }}>Sign out other sessions</button>}
       </>}
       {notice && <p role="status">{notice}</p>}

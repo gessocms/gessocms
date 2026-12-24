@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { disablePassword, endSession, Explained, passwordStatus, recoverAccount, setPassword } from './api';
 import { EndConnections } from '../connect/EndConnections';
-import { ending } from '../connect/notice';
+import { ending, type Has } from '../connect/ending';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { LEAVE, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import type { AccessProps } from './PasswordAccess';
@@ -13,7 +13,7 @@ export function Password(props: AccessProps) {
   const resetKey = props.mode === 'recover' ? props.resetKey : '';
   const [enabled, setEnabled] = useState<boolean>();
   const [passkeys, setPasskeys] = useState(0);
-  const [connections, setConnections] = useState(0);
+  const [has, setHas] = useState<Has>({});
   const [end, setEnd] = useState(true);
   const [key, setKey] = useState('');
   const [signInAs, setSignInAs] = useState('');
@@ -30,7 +30,7 @@ export function Password(props: AccessProps) {
       void passwordStatus().then((s) => {
         setEnabled(s.enabled);
         setPasskeys(s.passkeys);
-        setConnections(s.connections);
+        setHas(s.has);
       }, () => setError('Couldn’t check your password settings.'));
     }
   }, [settings]);
@@ -116,13 +116,13 @@ export function Password(props: AccessProps) {
         {errors.note('password')}
         <label>Confirm password<input name="confirm" required type="password" autoComplete="new-password" {...errors.at('confirm')} /></label>
         {errors.note('confirm')}
-        <EndConnections count={connections} end={end} change={setEnd} disabled={busy} />
+        <EndConnections has={has} end={end} change={setEnd} disabled={busy} />
         {errors.rest()}
         <button type="submit" disabled={busy}>{busy ? 'Please wait…' : !settings ? 'Reset password' : useCurrent ? 'Save password' : 'Verify with passkey and save'}</button>
         {settings && enabled && passkeys > 0 && <button type="button" disabled={busy} class="secondary" onClick={() => {
-          if (confirm('Disable password sign-in and invalidate the recovery key?' + ending.question(connections, end))) void run(async () => {
+          if (confirm('Disable password sign-in and invalidate the recovery key?' + ending.question(has, end))) void run(async () => {
             await disablePassword(end);
-            if (end) setConnections(0);
+            if (end) setHas({});
             setEnabled(false);
             setDisabled(true);
           });

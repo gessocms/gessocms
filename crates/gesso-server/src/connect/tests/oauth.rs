@@ -441,6 +441,51 @@ async fn tokens_are_renewed_and_an_old_one_ends_the_connection() {
 }
 
 #[tokio::test]
+async fn a_connection_stops_until_the_second_step_its_role_needs() {
+    use gesso_core::roles::Role;
+    let app = site().await;
+    let docs = documents(|_| {}).await;
+    let ed = app.person("Ed", "editor").await;
+    let vi = app.person("Vi", "viewer").await;
+    let code = agree(&ed, &docs.id, "look").await;
+    let first = exchange(&app, &docs.id, &code).await.expect(200).json();
+    let access = token(&first, "access_token");
+    let refresh = token(&first, "refresh_token");
+    let of_vi = key_of(&app, &vi.id, Level::Look).await;
+    let owner = app.person("Olga", "owner").await;
+    let stopped = async || {
+        let list = owner.get("/connect").await.expect(200).json();
+        let list = list["connections"].as_array().unwrap().clone();
+        let one = list.into_iter().find(|one| one["person"] == "Ed").unwrap();
+        assert!(one.get("strong").is_none() && one.get("policy").is_none());
+        one["stopped"].clone()
+    };
+    assert_eq!(stopped().await, false);
+
+    let rule = |roles: &'static [Role]| gesso_db::two_factor::set_required_roles(&app.pool, roles);
+    rule(&[Role::Editor]).await.unwrap();
+    assert!(!works(&app, &access).await);
+    assert!(works(&app, &of_vi).await, "another role");
+    // The app hears that it has to ask the person again.
+    let refused = renew(&app, &docs.id, &refresh).await.expect(400).json();
+    assert_eq!(refused["error"], "invalid_grant");
+    assert_eq!(stopped().await, true);
+
+    // It has not ended: it goes on once the person has a second step.
+    let (nonce, codes) = ([1u8; 12], [[1u8; 32]]);
+    let pool = &app.pool;
+    let begun = gesso_db::two_factor::begin(pool, &ed.id, &nonce, &[0; 40], 1).await;
+    assert!(begun.unwrap());
+    let stay = connections::Apps::Stay;
+    let on = gesso_db::two_factor::enable(pool, &ed.id, &nonce, &[0; 32], 1, &codes, stay, 1);
+    assert!(on.await.unwrap());
+    assert!(works(&app, &access).await);
+    let list = connections::of_person(pool, &ed.id, gesso_db::now_ms()).await;
+    assert!(!list.unwrap()[0].is_stopped());
+    renew(&app, &docs.id, &refresh).await.expect(200);
+}
+
+#[tokio::test]
 async fn ninety_days_without_use_end_a_connection() {
     let app = site().await;
     let docs = documents(|_| {}).await;

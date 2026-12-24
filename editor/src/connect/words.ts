@@ -124,8 +124,9 @@ export const screen = {
   /** The second host is where the description of the app comes from. */
   described: (host: string, source: string) => `Signed in through ${host}, described by ${source}`,
   /** Tells connections with one name apart. */
-  whose: (app: string, person: string, since: string) => `${app}, ${person}, connected ${since}`,
+  whose: (app: string, person: string, since: string, twin?: string) => `${app}, ${person}, connected ${since}${twin ? `, ${twin}` : ''}`,
   key: 'Key',
+  stopped: (mine: boolean) => `Stopped: ${mine ? 'your' : 'their'} role needs two-step sign-in, and this was connected without it.${mine ? ' Connect it again.' : ''}`,
   keyEnds: (day: string) => `Key, ends ${day}`,
   keyEnded: (day: string) => `Key, ended ${day}`,
   less: (level: string) => `${level}, because the role of the person changed`,

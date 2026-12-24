@@ -210,7 +210,7 @@ pub(super) async fn status(
     let passkeys = gesso_db::account::passkey_count(&state.pool, &user.user_id).await?;
     let connections = connections(&state, &user.user_id).await?;
     Ok(Json(
-        json!({"enabled":enabled,"passkeys":passkeys,"connections":connections}),
+        json!({"enabled":enabled,"passkeys":passkeys,"connections":connections.working,"stoppedConnections":connections.stopped}),
     ))
 }
 

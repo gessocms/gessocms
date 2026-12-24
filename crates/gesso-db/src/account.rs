@@ -52,17 +52,24 @@ pub async fn revoke(
     user: &str,
     id: &str,
     current: &[u8],
+    apps: crate::connections::Apps<'_>,
 ) -> Result<bool, DbError> {
-    Ok(sqlx::query!(
+    let mut tx = crate::begin_immediate(pool).await?;
+    let ended = sqlx::query!(
         "DELETE FROM sessions WHERE user_id=? AND session_id=? AND token_hash<>?",
         user,
         id,
         current
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?
     .rows_affected()
-        == 1)
+        == 1;
+    if ended {
+        apps.apply_in(&mut tx, user).await?;
+        tx.commit().await?;
+    }
+    Ok(ended)
 }
 
 pub async fn rename(pool: &SqlitePool, user: &str, id: &str, label: &str) -> Result<bool, DbError> {

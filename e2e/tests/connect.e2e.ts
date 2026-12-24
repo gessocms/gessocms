@@ -24,6 +24,8 @@ test('a person connects an AI app, sees it in the list and disconnects it', { ti
     replace: false,
     offered: true,
     keyAfter: 401,
+    asked: true,
+    secondAfter: 401,
     state: true,
     overview: true,
     listed: 'Test App',

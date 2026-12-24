@@ -21,6 +21,8 @@ export interface Connection {
   level: Level;
   may: Level;
   mine: boolean;
+  /** The role needs two-step sign-in now, and this was connected without it. */
+  stopped: boolean;
   person: string;
   createdAt: number;
   lastUsedAt: number | null;
@@ -76,6 +78,14 @@ export const hasRoom = (asked: Asked, replace: boolean): boolean => !asked.full 
 /** Adds a part of the list, without what is there already. */
 export const joined = (list: Connection[], more: Connection[]): Connection[] =>
   [...list, ...more.filter(({ id }) => !list.some((one) => one.id === id))];
+
+/** Tells those apart that have one name: "1 of 2" for each, by its id. */
+export function twins<T extends { id: string }>(list: T[], name: (one: T) => string): Map<string, string> {
+  const same = new Map<string, T[]>();
+  for (const one of list) same.set(name(one), [...same.get(name(one)) ?? [], one]);
+  return new Map([...same.values()].filter((group) => group.length > 1)
+    .flatMap((group) => group.map(({ id }, at) => [id, `${at + 1} of ${group.length}`] as const)));
+}
 
 /** "Suggest changes" where that exists and the person may give it, otherwise "Look". */
 export function preselected(levels: Offered[]): Level {

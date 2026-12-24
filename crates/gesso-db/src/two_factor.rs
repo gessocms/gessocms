@@ -57,7 +57,8 @@ pub async fn begin(
 }
 
 /// Turn it on after the first code at time step `step`. The session that did
-/// it counts as strong from here on, and every other one is signed out.
+/// it counts as strong from here on, and every other one is signed out. The
+/// connections of apps that stay count as strong as well.
 /// `false` when there is nothing to confirm or `nonce` was replaced meanwhile.
 #[allow(clippy::too_many_arguments)]
 pub async fn enable(
@@ -101,7 +102,9 @@ pub async fn enable(
     )
     .execute(&mut *tx)
     .await?;
+    // Whatever stays was confirmed with the second step just now.
     apps.apply_in(&mut tx, user).await?;
+    crate::connections::confirm_in(&mut tx, user).await?;
     tx.commit().await?;
     Ok(true)
 }

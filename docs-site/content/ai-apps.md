@@ -66,7 +66,9 @@ Some apps and scripts cannot sign in through a browser. Make a key under **AI ap
 
 **AI apps** lists your connections with where the app signed in and was described, when it was connected, its level and the day of the last call. **Disconnect** works at once. People who may manage the team see and end the connections of everybody.
 
-Apps and keys have access of their own, so they do not stop by themselves when your other sessions end. Changing or turning off your password, turning on two-step sign-in, removing a passkey and **Sign out other sessions** therefore offer to disconnect them too. The box is ticked until you clear it. Leave it ticked if you think that somebody else used your account.
+Apps and keys have access of their own, so they do not stop by themselves when your other sessions end. Changing or turning off your password, turning on two-step sign-in, removing a passkey, and signing out one session or all others under **Devices** therefore offer to disconnect them too. The box is ticked until you clear it. Leave it ticked if you think that somebody else used your account.
+
+When an owner [requires two-step sign-in](@/auth.md#two-step-sign-in) for a role, connections that were made without it stop, and the list says so. They work again if the person clears the box while turning it on, or if the owner drops the rule. An app that noticed in the meantime may ask to be connected again.
 
 A connection also ends when:
 
@@ -95,7 +97,7 @@ Your site may still have pages at `/mcp/` or below `/oauth/`. Gesso takes only t
 
 Several messages in one request are for the revision `2025-03-26` only, the one that had them: up to 50, without `initialize`, and each call counts against the limits. A request without the `MCP-Protocol-Version` header is read as that revision. The later ones answer 400.
 
-`gesso mcp` waits once, for up to 10 seconds, when the site answers that there were too many requests.
+`gesso mcp` waits once, for up to 10 seconds, when the site answers that there were too many requests. If the site cannot be reached or refuses, every message with an `id` gets an error, also when several came in one line.
 
 Sign-in is OAuth 2.1 with PKCE (S256). An app identifies itself with the https address of a [client metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/); there is no registration endpoint and no client secret.
 
