@@ -7,7 +7,7 @@ Publishing a page copies its current draft (slug, title, tree, SEO) into a snaps
 
 In the editor, select **Publish**. The first time, a panel says in one sentence what will happen and at which address, and asks once more. Later, [a change that raises no question](#check-before-you-publish) goes online at once. Owners and editors can publish. Contributors see **Send for review** instead. If the site [requires approval](@/governance.md#require-approval-before-publishing), the draft must be approved first. The button waits until pending saves have finished, and it refuses to publish while the last save failed. **Menu** has **View live page** and **Unpublish**.
 
-Publishing a page also rebuilds the managed public directory (`{data_dir}/public`, or `--public-dir`). So do due scheduled publishes, unpublishing, and changes to collections, themes, navigation and settings that visitors can see. That also holds for a change to many items or an import that stops halfway: what went live by then is on the site. Gesso serves that folder at `/` while `/editor/` and `/api/` stay available. Until a page is published, `/` redirects to `/editor/`. Owners and editors can download the same files as **Download static site (.zip)** under **Settings**. The zip is streamed, so its size does not matter, and publishing can go on while you download.
+Publishing a page also rebuilds the managed public directory (`{data_dir}/public`, or `--public-dir`). So do due scheduled publishes, unpublishing, and changes to content types, colors, fonts, the menu and settings that visitors can see. That also holds for a change to many items or an import that stops halfway: what went live by then is on the site. Gesso serves that folder at `/` while `/editor/` and `/api/` stay available. Until a page is published, `/` redirects to `/editor/`. Owners and editors can download the same files as **Download static site (.zip)** under **Settings**. The zip is streamed, so its size does not matter, and publishing can go on while you download.
 
 ## Where it stands
 
@@ -44,11 +44,11 @@ When you publish one page or item at once, the messages to webhooks and to a con
 
 **Back to what is live** goes the other way: it makes the *draft* the same as what visitors see. It is in the menu of the page and beside the list of changes. **Undo** brings it back right after, and it is kept in the [history](@/editor.md#history).
 
-Only pages that changed are rendered again, together with the pages that show a changed collection, theme or navigation. Everything else is kept as it is. The new version replaces the old one in one step, so visitors never see half an update. Next to the public directory Gesso keeps `.public.gesso-cache` (what each page was made from) and, for sites with many files, `.public.gesso-spare` (the previous version, reused for the next update). Both are safe to delete while the server is stopped. The next publish is then a full one.
+Only pages that changed are rendered again, together with the pages that show a changed content type, or colors, fonts or a menu that changed. Everything else is kept as it is. The new version replaces the old one in one step, so visitors never see half an update. Next to the public directory Gesso keeps `.public.gesso-cache` (what each page was made from) and, for sites with many files, `.public.gesso-spare` (the previous version, reused for the next update). Both are safe to delete while the server is stopped. The next publish is then a full one.
 
 ## Pages for items
 
-A collection with an **address** gives every published item a page: a post of a collection at `blog` is at `/blog/my-first-post/`. The template of the collection lays it out. Until you publish a template, Gesso uses a plain layout with the title, the picture and all fields that hold something.
+A content type with an **address** gives every published item a page: a post of a content type at `blog` is at `/blog/my-first-post/`. The layout of the content type lays it out. Until you publish one, Gesso uses a plain layout with the title, the picture and all fields that hold something.
 
 A list on a page or template can be split over several pages. The first keeps the address of the page, the next are `/blog/page/2/` and so on, with links between them that work with a keyboard and a screen reader. On a template, a filter with the current item makes pages such as "all posts by this author".
 
@@ -78,9 +78,9 @@ Drafts that an agent such as Claude made, and that nobody has read, say so in th
 
 Visitors only see what is published. When a list on the page would be empty, a link would lead nowhere, or the site has no home page yet, the drafts that are missing are named under **Also publish**. Those with a tick go out in the same step, and nothing goes out that is not named there.
 
-Gesso looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **See the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
+Gesso looks at the page as visitors would get it. It names pictures without a description, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the layout is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **See the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
 
-**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A draft is on the list but not ticked when somebody has to look at it first: it holds changes by others, waits for a review, or still says something a starter made up. It counts what that is: a telephone number, opening hours, prices, texts and pictures. On the page you have open, **Show what they are** leads to each. Change it, or tick the page when it is right as it is. A shared part of the page, or of the design of a post, with changes that are not online is on the list too. When it does not go out, the card that says “Published” names it with a link. The screens under **Design** do the same for the parts around every page. Colors that make a text hard to read are only checked on the page you have open.
+**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A draft is on the list but not ticked when somebody has to look at it first: it holds changes by others, waits for a review, or still says something a starter made up. It counts what that is: a phone number, opening hours, prices, texts and pictures. On the page you have open, **Show what they are** leads to each. Change it, or tick the page when it is right as it is. A shared part of the page, or of a post layout, with changes that are not online is on the list too. When it does not go out, the card that says “Published” names it with a link. The screens under **Design** do the same for the parts around every page. Colors that make a text hard to read are only checked on the page you have open.
 
 ## Web address and language
 
@@ -110,13 +110,13 @@ gesso publish --out dist
 
 `--out` is created if it is missing. If it already exists it must be empty or be a previous publish, and it must not overlap the data directory. One site in the database is enough. Several sites need `--site` (id or domain). `--base-url` (for example `https://example.com`) sets canonical URLs, `sitemap.xml`, and `robots.txt`. Without it, gesso uses the public address from **Settings**, then `GESSO_SITE_URL`, then the domain of the site. With none of these it leaves out canonical links and the sitemap. `--pretty` indents the HTML. `--data-dir` is the same flag as the server.
 
-The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, stored web fonts, `_headers` with the site's security policy, `_redirects` plus a small redirect page per old address when there are any, and `.br` and `.gz` copies of text files. `404.html` has the theme, header and footer of the site. Collection lists expand to published items. Appearance (theme, nav, header/footer) and enabled first-party extensions are applied at export. The HTML has no editor scripts. It has no scripts at all unless you turn on measurements or add an analytics service. Do not reverse-proxy the editor port as the public site. Serve `dist/` from a file host or CDN.
+The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, stored web fonts, `_headers` with the site's security policy, `_redirects` plus a small redirect page per old address when there are any, and `.br` and `.gz` copies of text files. `404.html` has the colors, fonts, header and footer of the site. Content type lists expand to published items. The design (colors, fonts, menu, header and footer) and enabled first-party extensions are applied at export. The HTML has no editor scripts. It has no scripts at all unless you turn on measurements or add an analytics service. Do not reverse-proxy the editor port as the public site. Serve `dist/` from a file host or CDN.
 
 Every page marks its own content with one `<main>` landmark for screen readers. When the site has a header, the first press of the Tab key shows a link that skips it, in the language of the site.
 
 To send the site to Cloudflare Pages, Netlify, S3/R2 or a webhook, use **Deploy** under **Settings**. See [Deploy](@/deploy.md#editor-deploys). Hosted forms and opt-in analytics POST to the running process, not to the static files.
 
-## Search and social previews
+## Google and sharing
 
 Choose **Google and sharing** in the page editor, or open **Statistics → Google** and choose a page. Set a **Name in search results** to change the browser title without renaming the page. Leave it blank to use the page title. The name and description for sharing fall back to those for search. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
 
@@ -124,15 +124,15 @@ Choose **Save** before leaving the panel. **Edit page** opens the page for publi
 
 ## Items in search results
 
-An item has its own title, description, image and indexing setting. For what you leave empty, Gesso takes the fields named in the settings of the collection, then the first text and the first picture of the item. Item pages carry a canonical link, Open Graph and Twitter tags, and structured data (`Article` and `BreadcrumbList`).
+An item has its own title, description, image and indexing setting. For what you leave empty, Gesso takes the fields named in the settings of the content type, then the first text and the first picture of the item. Item pages carry a canonical link, Open Graph and Twitter tags, and structured data (`Article` and `BreadcrumbList`).
 
 ## Feeds
 
-Turn on the feed in the settings of a collection to publish `/blog/feed.xml` (RSS) and `/blog/feed.json` with its newest items. The site needs a public address, and the collection an address and access through the public API. Every page links to the feeds so that readers find them. Items with **Exclude from search** are left out. When the collection gets another address, the old addresses of its feeds lead to the new ones.
+Turn on the feed in the settings of a content type to publish `/blog/feed.xml` (RSS) and `/blog/feed.json` with its newest items. The site needs a public address, and the content type an address and access through the public API. Every page links to the feeds so that readers find them. Items with **Keep this page out of search results** are left out. When the content type gets another address, the old addresses of its feeds lead to the new ones.
 
 ## Search file
 
-**Settings → Publish a search file** writes `/search.json`, a compact list of the text of every page and item, for a search box that runs in the browser. It is off at first. Pages excluded from search, and collections kept out of the public API, are not in it.
+**Settings → Publish a search file** writes `/search.json`, a compact list of the text of every page and item, for a search box that runs in the browser. It is off at first. Pages excluded from search, and content types kept out of the public API, are not in it.
 
 `fields` names the columns: `{ "fields": ["url", "title", "section", "description", "text"], "language": "en", "pages": [["/blog/my-first-post/", "My first post", "Posts", "…", "…"]] }`.
 
@@ -142,7 +142,7 @@ Leave **Original address** blank to use the page's public URL. The preview uses 
 
 ## Redirect old links
 
-When you change the address of a published page and publish it again, the old address keeps working: it leads to the new one. The same goes for an item with an address of its own, and for all items when you change the address of their collection. Rename it several times and every old address goes straight to the current one. If a page takes an address that was a redirect, the page wins. In the trash a page or an item keeps its old addresses, but they lead nowhere. They work again once it is restored and published, except those that something else has taken since.
+When you change the address of a published page and publish it again, the old address keeps working: it leads to the new one. The same goes for an item with an address of its own, and for all items when you change the address of their content type. Rename it several times and every old address goes straight to the current one. If a page takes an address that was a redirect, the page wins. In the trash a page or an item keeps its old addresses, but they lead nowhere. They work again once it is restored and published, except those that something else has taken since.
 
 You can also enter up to 25 addresses under **Old web addresses** in **Google and sharing** of the destination page, one per line. For example, enter `/old-studio` to send visitors from `/old-studio/` to the current page. An old address may look different from the addresses Gesso makes, because it often comes from another system: `/2019/03/My_Post.html` and `/?p=12` are fine. It can be up to 512 characters long, with one query. If two match, the one with the query wins, then the same spelling, then the same words in other capitals. An old address never hides a page, a file of the site or a reserved name such as `/media`. Gesso says what is in the way.
 

@@ -3,7 +3,7 @@ title = "Editor"
 description = "The canvas, Design and Pages tabs, new pages, publish, history, and media."
 +++
 
-Open `/editor/` after you [sign in](@/first-site.md). The workspace is [Home and the menu](@/first-site.md#work-with-pages) plus the visual editor. This page is the editor itself: canvas, layers, Design, Pages, history, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
+Open `/editor/` after you [sign in](@/first-site.md). The workspace is [Home and the menu](@/first-site.md#work-with-pages) plus the visual editor. This page is the editor itself: the page you edit, its parts, Design, Pages, history, calendar, review, comments and media. Home, starters, content types, colors and fonts, forms and statistics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
 
 Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter or Escape to finish. A frame shows what you are writing in, and a small **…** beside it has the tools for it.
 
@@ -17,7 +17,7 @@ Add `?edit` to any address of the site that Gesso serves, as in `/about/?edit`. 
 
 ## Search
 
-**Search** at the top of the dashboard, or Ctrl/Cmd+K, looks in every text of the site: pages, items, layouts and shared parts as their drafts are now, the names and descriptions of files, the place that a map shows, and the menu with the header and the footer. Each result shows the words around it and whether visitors can see it. Choose one to open the block or the field that has it; a file opens in **Media**, with its description and the places that use it.
+**Search** at the top of the menu screens, or Ctrl/Cmd+K, looks in every text of the site: pages, items, layouts and shared parts as their drafts are now, the names and descriptions of files, the place that a map shows, and the menu with the header and the footer. Each result shows the words around it and whether visitors can see it. Choose one to open the block or the field that has it; a file opens in **Media**, with its description and the places that use it.
 
 A part of a word is enough, and capital letters and accents make no difference. A phone number is found however it is written: `5550100` finds `(555) 0100`, `555-01-00` and a link that calls it. On a very large site the list ends with how much was searched. Choose that line to go on.
 
@@ -27,7 +27,7 @@ The same field opens screens and starts something new: type `new post`, `menu`, 
 
 The panel **On this page** lists the sections from top to bottom, each by its first heading. A click on the page marks its section there. Choose a section to see its words, links and pictures. The lines of a price, a question or a person stay together under its name.
 
-Choose **Add a section** for a new one below the section you are in, or **Add something here** in an open section for a text, a picture or another block below its words. New text gets the spacing of your theme.
+Choose **Add a section** for a new one below the section you are in, or **Add something here** in an open section for a text, a picture or another block below its words. New text gets the spacing of your site.
 
 ### One more of something
 
@@ -67,7 +67,7 @@ Some of what you see on a page is stored in another place, and the tools lead th
 
 On a wide screen, **Menu → Hide panels** leaves only the page. **Show the panels** or Escape brings them back.
 
-Switch to **Build** for the full layer tree, design controls, collections and AI tools. Select **Edit** to return to writing.
+Switch to **Build** for the full layer tree, design controls, content types and AI tools. Select **Edit** to return to writing.
 
 ## Saving
 
@@ -193,7 +193,7 @@ Open **Ask somebody to look at it first** in the publish panel, add a note and s
 
 Open **Calendar** above the list of your posts to see the pages and items that go online by themselves, in the [time zone of the site](@/publish.md#time-zone). Select a day to see them. The **Waiting for review** list covers the site across all dates. Select a title there to open the review.
 
-To publish later, choose **On a day you choose** in the publish panel, pick the day and time and the drafts that go out with the page, and select **Schedule**. Open the panel again to change the time or choose **Take it off the schedule**. **Pages** has a **Scheduled** filter, and collections have a **Scheduled** tab. Publishing now, unpublishing and the trash end the plan. Gesso says so before, and who planned it. If you then put the old version back online, the plan is there again.
+To publish later, choose **On a day you choose** in the publish panel, pick the day and time and the drafts that go out with the page, and select **Schedule**. Open the panel again to change the time or choose **Take it off the schedule**. **Pages** has a **Scheduled** filter, and content types have a **Scheduled** tab. Publishing now, unpublishing and the trash end the plan. Gesso says so before, and who planned it. If you then put the old version back online, the plan is there again.
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. A plan holds the text as it was when you pressed **Schedule**. Whatever changes the draft later, whether you type, undo, restore a version or a colleague edits, waits there: the page says **without later edits**. Press **Schedule** again to take those along. When the draft says the same as the plan again, the page stops saying it. When the page needs an approval, the approved text goes online, and nothing if there is none by then. The person who scheduled it is told why, and can choose **Keep the time** or another time. That person must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
@@ -211,7 +211,7 @@ Gesso keeps a version each time the page is published, the latest 20, and a copy
 
 In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
-The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: choose **Edit the menu**, **Edit the header** or **Edit the footer** at one to change it. A header or footer that is a shared part opens that part. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
+The canvas uses the stylesheet of the published site, so what you see is what visitors get. The colors, web font, header, menu and footer around your page are shown too. They are locked here: choose **Edit the menu**, **Edit the header** or **Edit the footer** at one to change it. A header or footer that is a shared part opens that part. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
 
 Color, size, space and corner fields offer the names of your site first: open the button beside a field to choose one, such as **Accent** or **Extra large**. A block that uses a name changes with it. You can also type a value of your own, such as a hex color.
 
@@ -221,9 +221,9 @@ A note appears under the color when the text is hard to read against what is beh
 
 ### Colors and fonts
 
-**Colors and fonts** in the dashboard holds the names and styles, beside a page of your site in the look you are making. Visitors see it when you choose **Publish changes**.
+**Design → Colors and fonts** holds the names and styles, beside a page of your site in the look you are making. Visitors see it when you choose **Publish changes**.
 
-- **Colors** are those of the theme, and your own under a name.
+- **Colors and font** has the colors and the font of the site, and your own colors under a name.
 - **Sizes** are the sizes of text, the spaces and the corners to choose from.
 - **Text styles** and **Button styles** change every block that uses the style, on all pages. A style can differ on tablets and phones, while pointed at, and with the keyboard focus.
 - **Icon and web font** holds the rest: the site icon, the web font and custom head HTML.
@@ -234,7 +234,7 @@ The editor has a light and a dark look of its own, which has nothing to do with 
 
 ### Formatted text
 
-A paragraph is plain until you format it. Double-click it on the canvas and use Ctrl/Cmd+B, I or K for bold, italic or a link, or choose **Add formatting** in the panel to open the [writing editor](#writing), with headings, lists, tables, pictures and embeds. Text that has any of those is edited in the panel; a text of one paragraph can be edited on the canvas too. One block holds up to 32 KB of text with its formatting. For longer articles use a collection with a `richtext` field.
+A paragraph is plain until you format it. Double-click it on the canvas and use Ctrl/Cmd+B, I or K for bold, italic or a link, or choose **Add formatting** in the panel to open the [writing editor](#writing), with headings, lists, tables, pictures and embeds. Text that has any of those is edited in the panel; a text of one paragraph can be edited on the canvas too. One block holds up to 32 KB of text with its formatting. For longer articles use a content type with a `richtext` field.
 
 ### Tablet and phone styles
 
@@ -254,29 +254,29 @@ For columns that should stack on a phone, set **Direction** to column in **Phone
 
 ## Pages
 
-The Pages tab lists the pages of the site, where you can rename them, change their address and move them to the trash, and its collections. A collection that the open page shows is marked. Writing items, fields and settings have screens of their own: see [Collections](@/collections.md).
+The Pages tab lists the pages of the site, where you can rename them, change their address and move them to the trash, and its content types. A content type that the open page shows is marked. Writing items, fields and settings have screens of their own: see [Content types](@/collections.md).
 
-### Design the page of an item
+### Post layouts
 
-One design, an item template, gives every item of a collection its page.
+One layout gives every item of a content type its page.
 
-1. Choose **Design the post page** in the **⋯** menu of the list of posts, or under **Design → Post layouts**. Until then your posts use a built-in layout. The button names your items by the singular name of the collection.
+1. Choose **Set up the post layout** in the **⋯** menu of the list of posts, or under **Design → Post layouts**. Until then your posts use a built-in layout. The button names your items by the singular name of the content type.
 2. Confirm the **address**. With `blog`, a post is at `/blog/my-first-post/`.
 3. Gesso opens a layout made from your fields: title, summary, author, date, picture and text, each connected already. Move, style, add and remove blocks like on any page.
-4. **Publish**. From then on visitors get every published item in this design.
+4. **Publish**. From then on visitors get every published item in this layout.
 
-The bar above the canvas says which item the template is shown with. Choose another, drafts included, or step through them with **‹** and **›**. **Long**, **Short** and **Empty** fill the same item with extreme values, so you see whether the design holds. **Real** goes back. None of this changes the item. To change its words, choose **Edit post**.
+The bar above the canvas says which item the layout is shown with. Choose another, drafts included, or step through them with **‹** and **›**. **Long**, **Short** and **Empty** fill the same item with extreme values, so you see whether the layout holds. **Real** goes back. None of this changes the item. To change its words, choose **Edit post**.
 
-A template has no address, menu entry or SEO of its own. History, comments, review and scheduling work as for pages. **Duplicate** in the library copies a design. A collection uses one at a time.
+A layout has no address, menu entry or SEO of its own. History, comments, review and scheduling work as for pages. **Duplicate** under **Post layouts** copies a layout. A content type uses one at a time.
 
 ### Connect a block to a field
 
-In a template or a list, a block can show a field in place of its own words. Select the block and choose the plug beside a setting in **Design**, or the plug on the canvas. The menu lists the fields that fit, each with its value in the item you see:
+In a layout or a list, a block can show a field in place of its own words. Select the block and choose the plug beside a setting in **Design**, or the plug on the canvas. The menu lists the fields that fit, each with its value in the item you see:
 
 | Block | What can be connected |
 | --- | --- |
 | Heading, text | The words. Formatted text, dates and numbers too. |
-| Image | The image and its alt text. Without one, the alt text comes from the library. |
+| Image | The picture and its description. Without one, the description comes from the library. |
 | Link, button | The label and the address, for example the page of the item. |
 | Embed | The address of the video or map. |
 
@@ -284,18 +284,18 @@ Besides the fields of the item there are its address, author and dates, and the 
 
 **×** disconnects a block and keeps what it shows now, so you can go on from there. A block whose field is empty is left out of the published page. The canvas keeps its place.
 
-When a field or a collection is gone, the layer has a red mark. Point at it, or select the block, to read what is wrong.
+When a field or a content type is gone, the layer has a red mark. Point at it, or select the block, to read what is wrong.
 
-### Show a collection on a page
+### Show a content type on a page
 
 1. In **Build**, choose **Add → List of posts**.
-2. In **Design**, pick the **Collection**. The list fills with its published items, exactly as visitors will see them, in cards that show the fields you have.
+2. In **Design**, pick the **Content type**. The list fills with its published items, exactly as visitors will see them, in cards that show the fields you have.
 3. Try **Cards**, **Rows**, **Pictures** or **Links** under **Start from a layout**. Each replaces the blocks in the list.
 4. Adjust the settings:
 
 | Setting | |
 | --- | --- |
-| **Order** | Up to three fields. Without one, the order set for the collection, or the newest first. Of items that went live together, the one made last comes first. |
+| **Order** | Up to three fields. Without one, the order set for the content type, or the newest first. Of items that went live together, the one made last comes first. |
 | **Only items where** | Up to five filters. An item has to match all of them. |
 | **Show**, **Skip first** | How many items, up to 1,000, and how many to leave out first. |
 | **Split over several pages** | Twelve on each page, or another number. One list on a page can do this. |
@@ -313,7 +313,7 @@ A `richtext` field opens in a writing editor. What you see is what is saved: cle
 - **Type `/`** at the start of a word to add a heading, list, task list, quote, code block, table, image, video, audio, file, embed or divider. Keep typing to search, use the arrow keys, press Enter.
 - **Markdown works as you type:** `## ` for a heading, `- `, `1. ` or `[] ` for lists, `> ` for a quote, three backticks and a language for code, `**bold**`, `*italic*`, `~~struck~~`, `==highlighted==`, `` `code` `` and `[text](address)`. Backspace right after takes the change back.
 - **Paste** from Word, Google Docs, Notion, a spreadsheet, a web page or a Markdown file. Headings, lists, tables, links and code keep their structure; fonts, colors and hidden markup are left out. Ctrl/Cmd+Shift+V pastes plain text. Paste an address over selected words to link them, or a video address in an empty line to embed it.
-- **Pictures** can be pasted, dropped, uploaded or chosen from the library. They are stored in your media library first, and the text is saved once they are there. Select a picture to set its size, alt text, caption or link. A red dot on **Alt text** means it is still missing. A picture that a pasted page loads from another address is not copied: the text keeps a card where you can choose one from your library.
+- **Pictures** can be pasted, dropped, uploaded or chosen from the library. They are stored in your media library first, and the text is saved once they are there. Select a picture to set its size, description, caption or link. A red dot on **Describe the picture** means it is still missing. A picture that a pasted page loads from another address is not copied: the text keeps a card where you can choose one from your library.
 - **Video, audio and files** go in the same ways as pictures: **Video**, **Audio** and **File** in the `/` list choose one from the library, and files you drop or paste are uploaded first. Select one to play it, change its name or replace it, and to set the size of a video. Visitors get the player of their browser, with the captions the video has in the library, or a link to the file. Neither needs JavaScript.
 - **Links** go to an address, or to a page, an item or a file of the library (**Choose from this site**): type a word and press Enter for the first match, or go through the list with the arrow keys. Ctrl/Cmd+K opens the form. Words there that are not an address look for a page too, so nothing becomes a link that leads nowhere.
 - **Tables** show their tools when the cursor is in one: rows, columns, a heading row, merge and split. Tab goes to the next cell, and adds a row at the end.
@@ -348,19 +348,19 @@ A text block on a page with formatting opens in the same editor, in its own plac
 
 Choose one or more files, drop them on the library or paste them. They are sent at once, one after the other; each shows how far it is and can be stopped. The server goes by what is in a file, not by its name or type, and refuses web pages, scripts, documents with macros and anything it does not know. Images are encoded again so that hidden data such as the place of a photo is gone, and get smaller sizes for small screens. Other files are kept as they are, so remove private details from them first.
 
-Filter the library by kind and format, and search it by name or alt text. Select a file to see its preview, size, length, and a download. Audio and video play there, and a PDF shows its pages. Change the name there too: it is what a visitor gets when saving a document. **Copy the address** is for places that ask for a link. **Used in** lists every place that shows the original or a generated size: pages with their SEO images, collection items, the site header, footer, icon and saved components, forms, plugins, and changes that wait for review. For a page it says whether that is the draft, the published version, or both. Saved versions are counted below the list. External sites that link to the file are not known to Gesso. When choosing an image for a block, selecting a thumbnail inserts it directly.
+Filter the library by kind and format, and search it by name or description. Select a file to see its preview, size, length, and a download. Audio and video play there, and a PDF shows its pages. Change the name there too: it is what a visitor gets when saving a document. **Copy the address** is for places that ask for a link. **Used in** lists every place that shows the original or a generated size: pages with their SEO images, content type items, the site header, footer, icon and saved components, forms, plugins, and changes that wait for review. For a page it says whether that is the draft, the published version, or both. Saved versions are counted below the list. External sites that link to the file are not known to Gesso. When choosing an image for a block, selecting a thumbnail inserts it directly.
 
 To link to a file, select a button or link on the page and choose **File** under its address, or search for its name where formatted text asks for a link. The file becomes part of the published site.
 
 To add captions to a video, select it and choose **Upload captions** with a WebVTT file (`.vtt`) for each language. The language is taken from a name such as `tour.en.vtt`. The player in the library and videos in formatted text show them.
 
-Select a file and choose **Replace in drafts**. Select another file of the same kind and confirm to update every saved draft that uses it: image blocks, links, formatted text, collection fields and social preview images. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review the affected pages and items and schedule or publish them again.
+Select a file and choose **Replace in drafts**. Select another file of the same kind and confirm to update every saved draft that uses it: image blocks, links, formatted text, content type fields and social preview images. Gesso keeps the original file, the descriptions given in a block and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review the affected pages and items and schedule or publish them again.
 
 Deleting a file that is used somewhere asks first and names the places. If it was on the live site, the site is updated at once, so that no copy stays public.
 
 **Unused only** finds files that none of these places use, saved page versions included. External sites can still depend on them. The filter never removes anything.
 
-To describe a picture or correct its description, select it, change **Describe the picture** and choose **Save the name and the description**. After you upload one picture, it is selected for you. Leave it empty for a decoration. Pages that gave the image a text of their own keep it. Where the text comes from the library, for example in a collection list, the live site is updated.
+To describe a picture or correct its description, select it, change **Describe the picture** and choose **Save the name and the description**. After you upload one picture, it is selected for you. Leave it empty for a decoration. Pages that gave the image a text of their own keep it. Where the text comes from the library, for example in a content type list, the live site is updated.
 
 For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 

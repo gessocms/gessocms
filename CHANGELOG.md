@@ -23,12 +23,12 @@ There is no release yet. This is what the first one will contain.
   menu holds what your role can use.
 - Every page says what visitors see and what is only in the draft. A page that
   went online can be put back.
-- Collections with templates, a page for each item, paged lists, feeds, saved
+- Content types with layouts, a page for each item, paged lists, feeds, saved
   views, and an item editor that saves while you type.
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
   Cloudflare Pages, Netlify, S3 or a webhook. Only what changed is built again.
 - Reviews, required approval, scheduled publishing, comments and mentions.
-- A media library for images, documents, audio and video.
+- A media library for pictures, documents, audio and video.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
   to check first and a way to take it back.
 - Forms, opt-in page views, webhooks, a REST and a GraphQL API for published
@@ -48,6 +48,11 @@ There is no release yet. This is what the first one will contain.
 - Small servers with large sites: with 10,000 posts, Home, the bell, a preview
   and the check before publishing read what they show, not every post. One
   visitor with slow questions to the API does not hold up the others.
+
+- The server says no instead of overwriting: a program that writes a whole item
+  over text of others that is not published yet gets `409` with `look_first`,
+  and one that publishes made-up details of a starter without naming them can
+  get `409` with `example`. Read the draft again and send what you saw.
 
 ### Security
 

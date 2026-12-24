@@ -289,7 +289,7 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     const theme = { font: 'system', ink: '#f2f2f0', paper: '#1b2430', spacing: 0 };
     await call(editor, 'PUT', look, { ...(await call<object>(editor, 'GET', look)), theme });
     await editor.goto(`${base}/editor/?tab=Themes`);
-    await editor.getByRole('button', { name: /^Use the theme on/ }).click();
+    await editor.getByRole('button', { name: /^Use these colors and fonts on/ }).click();
     steps.lost = await editor.getByText(/^On Old, /).innerText();
     await openPage(editor, base, page.id, '&review=1');
     steps.checklist = await editor.getByRole('dialog').locator('li').filter({ hasText: 'hard to read' }).locator('span').innerText();

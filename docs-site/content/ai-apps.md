@@ -9,7 +9,7 @@ This is not the [AI tab](@/ai.md). The AI tab sends your prompt to a provider wi
 
 ## What an app can do
 
-This version has one tool, **Site overview**. It reads the name of the site, the menu, the pages with their addresses and whether they are live, and the collections with their fields and number of entries. An app cannot read the text of pages yet, and it cannot change anything.
+This version has one tool, **Site overview**. It reads the name of the site, the menu, the pages with their addresses and whether they are live, and the content types with their fields and number of items. An app cannot read the text of pages yet, and it cannot change anything.
 
 An app never gets messages from visitors, passwords, or the people in your team.
 

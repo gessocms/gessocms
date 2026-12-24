@@ -18,7 +18,7 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 - **Review before publishing.** A site can require that a second person approves every change to the live site. Reviews, scheduled releases and mentions reach people in the workspace and by email, and owners get an audit log.
 - **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no plugin store.
 - **Publish static HTML.** Visitors hit files Gesso serves at `/` after you publish (and the same files from `gesso publish --out` or a zip download). Draft SEO, social cards, canonicals, redirects, and a pre-publish link check ship with the page.
-- **Headless API.** REST at `/api/v1/…` and GraphQL at `/graphql`, published pages and collections only.
+- **Headless API.** REST at `/api/v1/…` and GraphQL at `/graphql`, published pages and content types only.
 - **Media.** Searchable library, lossless PNG recompression, usage tracking, and draft image replacement. Uploads are sniffed and re-encoded; SVGs are sanitized.
 - **Forms and analytics.** Hosted forms on the running server. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Bring your own AI key.** Prompts go to the provider you configure. It is encrypted on your server.
@@ -45,7 +45,7 @@ Later: WASM plugins in a sandbox, and multi-site.
 - [First site](@/first-site.md) — starters, putting the site online, teammates.
 - [Import](@/import.md) — move a site from WordPress, Ghost, Webflow, files or a feed.
 - [Editor](@/editor.md) — canvas, layers, review, calendar, comments.
-- [Collections](@/collections.md) — fields, items, lists, history.
+- [Content types](@/collections.md) — fields, items, lists, history.
 - [SEO, media & forms](@/seo.md) — metadata, library, hosted forms, traffic.
 - [Auth & team](@/auth.md) — email and password, optional passkeys, recovery, RBAC.
 - [Roles & review](@/governance.md) — permissions, approval, notifications, audit log.

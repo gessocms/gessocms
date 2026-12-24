@@ -153,7 +153,7 @@ These notes are a starting point and were not tried with each provider. Their ow
 - **The same email address**, if you allow it, the first time only. The provider has to have checked the address. It never works for an owner. If the provider does not say whether it checked, a person whose address belongs to an account here stays out until it does, or until they connect that account from the inside. Everybody else comes in as if this were off.
 - **New people**, if you allow it, with the role you choose.
 
-**Email domains** narrow the last one down to your own people. A domain counts only when the provider says that it checked the address. If it does not say so, the sign-in page and the audit log give that as the reason. Then invite the person, or leave the domains empty if all accounts at the provider belong to your team.
+**Email domains of your team** narrow the last one down to your own people. A domain counts only when the provider says that it checked the address. If it does not say so, the sign-in page and the audit log give that as the reason. Then invite the person, or leave the domains empty if all accounts at the provider belong to your team.
 
 Without one of these, somebody who comes from the provider stays out. Gesso remembers people by the ID the provider gives them, so a changed or reused address opens no account.
 
@@ -197,10 +197,10 @@ With **Require**, passwords and passkeys stop working for everybody except the o
 | Role | Can |
 | --- | --- |
 | **Owner** | Everything, including people, site settings, form responses, mail, webhooks, plugins, deploys, backups, the audit log and permanent deletion. |
-| **Editor** | Edit content and design, publish, schedule, review, comment, and manage media and collections. |
+| **Editor** | Edit content and design, publish, schedule, review, comment, and manage media and content types. |
 | **Contributor** | Edit drafts, upload media, comment, and send changes for review. Cannot publish or delete. |
 | **Reviewer** | Comment and decide reviews. Cannot edit. |
-| **Viewer** | Read the editor, comments, the media library and the dashboard. Can mark their own notifications read. |
+| **Viewer** | Read the editor, comments, the media library and **Home**. Can mark their own notifications read. |
 
 [Roles & review](@/governance.md) has the full permission table. The role is read from the database on every request, so a demotion takes effect immediately. You cannot demote or remove the last owner. A request without the needed permission returns **403**.
 

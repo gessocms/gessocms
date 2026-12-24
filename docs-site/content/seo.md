@@ -15,14 +15,14 @@ Choose **Google and sharing** in the page editor, or the same entry in its **Men
 | Short description | `description` | Max 500 characters. Emitted as `<meta name="description">`. |
 | Original address | `canonical` | Absolute `http://` or `https://`, no credentials, no fragment. Empty uses the public page URL. |
 | Keep this page out of search results | `noindex` | Emits `noindex,nofollow`. The page stays reachable. |
-| Social title / description | `social_title`, `social_description` | Fall back to the search fields. |
-| Social image | `social_image` | Absolute HTTP(S) URL. Export writes Open Graph and Twitter card tags. |
+| Name / Description when shared | `social_title`, `social_description` | Fall back to the search fields. |
+| Picture when shared | `social_image` | Absolute HTTP(S) URL. Export writes Open Graph and Twitter card tags. |
 
 Choose **Save** before leaving. Visitors and search engines see the change once you publish the page: until then a live page says **Changes not published**.
 
 The editor previews approximate search and social cards. External image URLs are shown by hostname so the editor does not fetch third-party bytes.
 
-**Statistics → Google** checks titles and slugs, including drafts. Open a page for a five-point checklist (title length, uniqueness, URL, main heading, image descriptions). **Recheck page** after you save. Decorative images can intentionally have empty alt text.
+**Statistics → Google** checks titles and slugs, including drafts. Open a page for a five-point checklist (title length, uniqueness, URL, main heading, image descriptions). **Recheck page** after you save. Decorative pictures can do without a description.
 
 ## Canonicals, sitemaps, redirects
 
@@ -40,11 +40,11 @@ Before a page goes online, Gesso checks it, and [asks when something is new](@/p
 
 **Menu → Media**. Images, documents, audio and video; [Editor](@/editor.md#media) lists the formats and limits. For images the server sniffs magic bytes (it ignores filename and `Content-Type`), re-encodes rasters so EXIF / XMP / ICC do not survive, and writes 480 / 960 / 1600 px variants when the original is wider. SVGs go through an allow-list sanitizer.
 
-Search by filename or alt text; combine with a format filter. **Unused only** finds files that no page, item, saved version, shared part, form, plugin or site setting uses. External sites can still depend on them. The filter never deletes.
+Search by file name or description; combine with a format filter. **Unused only** finds files that no page, item, saved version, shared part, form, plugin or site setting uses. External sites can still depend on them. The filter never deletes.
 
-Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Used in** lists the pages, items, shared parts, forms and plugins that use the original or a variant, and whether visitors see it.
+Select an asset for dimensions, size, description, generated widths, and a full-size download. **Used in** lists the pages, items, shared parts, forms and plugins that use the original or a variant, and whether visitors see it.
 
-**Replace in drafts** swaps the file in the blocks, links, text, collection fields and social preview images of saved drafts. Original files, per-block alt text, and published snapshots stay. Review and publish those pages and items again.
+**Replace in drafts** swaps the file in the blocks, links, text, content type fields and social preview images of saved drafts. Original files, the descriptions given in a block, and published snapshots stay. Review and publish those pages and items again.
 
 New PNG uploads and imports get a second lossless compression pass on each full-size image and responsive size (up to 4 megapixels, baseline encoding up to 4 MiB). The smaller encoding is kept. WebP is re-encoded losslessly. JPEG uses quality 85.
 
@@ -66,19 +66,19 @@ Field limits: text 500 characters, email 254, textarea 1000, select option 80, t
 
 Each form includes a hidden honeypot. Optional Cloudflare Turnstile, allowed origins and email notices (Resend or SMTP) are per form under **Settings**. Only an owner sees or changes them. Changing the SMTP host, port or username clears the saved password; enter it again for the new server. Submissions are never deleted to make room: a form stops accepting responses at its cap (default 100,000) with HTTP 507. Per-IP and per-form rate limits return 429.
 
-### Read, export and delete responses
+### Read, export and delete messages
 
 **Messages** shows what came in through all forms, the newest first. A dot marks what you have not read, and the number in the menu says how many those are. It is your own: what another owner reads stays new for you. Open a message to read it whole, to answer by mail or to delete it. **Mark all as read** clears the number. Tick messages to mark or delete several.
 
 Below the messages are the forms. **Read messages** beside a form shows only what came in through it. Its **⋯** menu has the settings, **Download as a table** for a CSV file, **Delete all messages** and **Delete form**, which removes the form with its messages. Only owners can read and delete messages. A deleted message is also removed from webhook deliveries that Gesso still stores. Exports and deletions are in the audit log.
 
-To limit how long you keep personal data, set **Delete responses after (days)** in the form settings, from 1 to 3650. Gesso checks every hour. Leave it empty to keep responses until you delete them. Copies that already left the server, by email, webhook or export, are not affected, and neither are older backups.
+To limit how long you keep personal data, set **Delete messages after (days)** in the form settings, from 1 to 3650. Gesso checks every hour. Leave it empty to keep messages until you delete them. Copies that already left the server, by email, webhook or export, are not affected, and neither are older backups.
 
 ## Analytics and Core Web Vitals
 
 **Statistics → Your work** counts page creation, kept edits, and publishes for 7 / 30 / 90 UTC days. It measures editorial work, not visitors.
 
-Collection of page views and vitals starts **off**. As owner, open **Statistics** and choose **Count visits**. Gesso adds a small script to the site it serves, with the policy it needs, and rebuilds the site. There is no tag to paste. In a `gesso publish` folder on your own web server, forward `POST /metrics/{site_id}` to Gesso on the same origin, as the [Caddy and nginx examples](@/deploy.md) do. The ZIP download and deploys to static hosts leave the script out, because nothing there can receive the numbers. Turn it on only if your consent rules allow it.
+Counting page views and vitals starts **off**. As owner, open **Statistics** and choose **Count visits**. Gesso adds a small script to the site it serves, with the policy it needs, and rebuilds the site. There is no tag to paste. In a `gesso publish` folder on your own web server, forward `POST /metrics/{site_id}` to Gesso on the same origin, as the [Caddy and nginx examples](@/deploy.md) do. The ZIP download and deploys to static hosts leave the script out, because nothing there can receive the numbers. Turn it on only if your consent rules allow it.
 
 The script sends one view per document load plus LCP, INP, and CLS. A random view id joins readings from that load only. Reloads count again. Browsers with Do Not Track or Global Privacy Control are ignored. No cookies, query strings, fragments, or persistent visitor ids. `data-pages` includes a homepage or simple slug so views can attach to a published page; omit it for site totals only.
 

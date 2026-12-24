@@ -43,8 +43,8 @@ export function followTheme(browser: Browser, bin: string): Promise<{ before: st
     await editor.getByLabel('Paper color, hex value').fill('#10222b');
     await editor.getByRole('button', { name: 'Publish changes' }).click();
     await saved(editor);
-    await editor.getByRole('button', { name: `Use the theme on ${pages.length} pages` }).click();
-    await editor.getByText(`${pages.length} pages now follow the theme.`).waitFor();
+    await editor.getByRole('button', { name: `Use these colors and fonts on ${pages.length} pages` }).click();
+    await editor.getByText(`${pages.length} pages now follow these colors and fonts.`).waitFor();
     const after = await publish();
     const { versions } = await call<{ versions: { kind: string }[] }>(
       editor,

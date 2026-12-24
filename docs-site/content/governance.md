@@ -18,7 +18,7 @@ A role is a set of named permissions. The server checks the permission on every 
 | Publish, schedule, unpublish pages and items | yes | yes | | | |
 | Decide a review | yes | yes | | yes | |
 | Change the menu | yes | yes | | | |
-| Change the design: styles and structure of a page, colors, fonts, header, footer, new shared parts, layouts, collections and fields; import | yes | [if an owner allows it](#may-change-the-design) | | | |
+| Change the design: styles and structure of a page, colors, fonts, header, footer, new shared parts, layouts, content types and fields; import | yes | [if an owner allows it](#may-change-the-design) | | | |
 | Move pages and items to the trash; delete media and saved versions | yes | yes | | | |
 | Delete a page or an item for good | yes | | | | |
 | Manage the team | yes | | | | |
@@ -29,7 +29,7 @@ A role is a set of named permissions. The server checks the permission on every 
 
 An owner decides for each editor whether they **May change the design**, under **Settings → People** and when inviting somebody. Editors from before this setting have it. New invitations start without it.
 
-An editor without it writes, publishes and changes the menu. Gesso does not show them the screens for colors, collections and fields, nor **Build**, and the server refuses changes to the appearance and to collections.
+An editor without it writes, publishes and changes the menu. Gesso does not show them the screens for colors, content types and fields, nor **Build**, and the server refuses changes to the design and to content types.
 
 On a page, editors without it and Contributors can:
 
@@ -50,10 +50,10 @@ Before this version, a Contributor and an editor without the setting could chang
 
 Owners turn this on under **Settings → Site → Require approval before publishing**. While it is on, a change that visitors would notice needs a second person's approval:
 
-- publishing, scheduling and unpublishing a page or a collection item, and choosing the home page
+- publishing, scheduling and unpublishing a page or a content type item, and choosing the home page
 - moving a published page or item to the trash
-- changing a collection or its fields where visitors see it, while it has published items, and deleting either. That is the name, address, template, title field, order and feed of the collection, and the key, type and choices of a field. The names and the order of the fields count too while the pages use the built-in layout, which prints them
-- changing the appearance (theme, navigation, header, footer, shared parts around every page). Your own details from **Put your site online** count too once visitors can open the site, when they replace something in the header or footer. They also ask for **May change the design** then
+- changing a content type or its fields where visitors see it, while it has published items, and deleting either. That is the name, address, template, title field, order and feed of the content type, and the key, type and choices of a field. The names and the order of the fields count too while the pages use the built-in layout, which prints them
+- changing the design (colors and fonts, menu, header, footer, shared parts around every page). Your own details from **Put your site online** count too once visitors can open the site, when they replace something in the header or footer. They also ask for **May change the design** then
 - taking back an import of which visitors see something, whoever published that, and going on with it after a stop. If the setting is turned on while an import is taken back, that stops and has to be asked for again
 - creating a form, and opening or closing one
 - deleting a file that is shown on the live site
@@ -64,9 +64,9 @@ Some changes are open to owners only, so there is nobody to ask. While the setti
 - installing, enabling, disabling and removing a plugin, and the settings of an enabled one
 - the bot check, the response limit and the allowed origins of an open form, and deleting an open form
 - the analytics services, and page view counting
-- the alt text of an image in the media library, while the live site shows that image
+- the description of a picture in the media library, while the live site shows that picture
 
-These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, collections that have nothing published (their feed appears with the first item that is approved), help texts and rules for writers, the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
+These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, content types that have nothing published (their feed appears with the first item that is approved), help texts and rules for writers, the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
 
 The server enforces the rule, so it also covers templates, AI proposals, imports, restored versions, scheduled releases and direct API calls.
 

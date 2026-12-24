@@ -30,7 +30,7 @@ describe('audit log', () => {
     expect(eventName('extension.uninstall')).toBe('Extension removed');
     expect(eventName('connection.replace')).toBe('AI app replaced');
     expect(eventName('logout')).toBe('Signed out');
-    expect(eventName('appearance.follow_theme')).toBe('Pages set to follow the theme');
+    expect(eventName('appearance.follow_theme')).toBe('Pages set to follow the colors and fonts');
     expect(eventName('backup.download')).toBe('Backup downloaded');
     expect(eventName('something')).toBe('Something');
   });
