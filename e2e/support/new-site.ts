@@ -1,6 +1,6 @@
 // The first minutes with Gesso, each step on the screen: an account, a site for one's trade, and its first page.
 import type { Browser } from 'playwright-core';
-import { withServer } from './parity.ts';
+import { call, withServer, withSite } from './parity.ts';
 import { button, PASSWORD } from './screens.ts';
 
 export function firstMinutes(browser: Browser, bin: string) {
@@ -49,5 +49,34 @@ export function firstMinutes(browser: Browser, bin: string) {
     } finally {
       await context.close();
     }
+  });
+}
+
+type Start = { online: boolean; facts: { what: string; text: string }[]; own: { now: string }[] };
+
+/** Three details of one's own, one of them emptied again, and at once the button. Then the number of the example, typed. */
+export function emptiedDetail(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'local-business-hair', async ({ base, editor }) => {
+    await editor.goto(`${base}/editor/`);
+    await editor.getByRole('heading', { name: 'Put your site online' }).waitFor();
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const now = () => call<Start>(editor, 'GET', `/api/editor/sites/${sites[0].id}/start`);
+    const go = editor.locator('.start-go button').first();
+    const phone = editor.getByLabel('Phone', { exact: true });
+    for (const [name, own] of [['Phone', '0201 118'], ['Opening hours', 'Every day'], ['Address', '3 Mill Lane']]) {
+      await editor.getByLabel(name, { exact: true }).fill(own);
+      await editor.keyboard.press('Tab');
+    }
+    await editor.locator('.start-label').getByText('Saved', { exact: true }).nth(2).waitFor();
+    const ready = await go.innerText();
+    const asks = [];
+    for (const typed of ['', '0555 0100']) {
+      await phone.fill(typed);
+      await go.click();
+      // Long enough for a request that must not be sent.
+      await editor.waitForTimeout(1500);
+      asks.push([await go.innerText(), await phone.evaluate((el) => el === document.activeElement), (await now()).online]);
+    }
+    return { ready: /^Put .+ online with our suggested words$/.test(ready), asks, own: (await now()).own.length };
   });
 }

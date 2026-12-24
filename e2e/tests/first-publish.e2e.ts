@@ -4,7 +4,7 @@ import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
 import { publishFirst } from '../support/first-publish.ts';
-import { firstMinutes } from '../support/new-site.ts';
+import { emptiedDetail, firstMinutes } from '../support/new-site.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -32,4 +32,10 @@ test('the first own post on a starter gives a site that visitors can use', { tim
 test('a new account and a site for one’s trade ask each thing once and where it is seen', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   expect(await firstMinutes(surfaceOf(engine)!.page().context().browser()!, BIN)).toEqual({ rules: [1, 1], near: true, plain: true });
+});
+
+test('an emptied detail puts nothing of the example online', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const asks = ['Put in your phone number first', true, false];
+  expect(await emptiedDetail(surfaceOf(engine)!.page().context().browser()!, BIN)).toEqual({ ready: true, asks: [asks, asks], own: 2 });
 });
