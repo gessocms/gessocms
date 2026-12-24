@@ -73,7 +73,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `gesso-server`
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
-- `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token. `oidc` speaks to an identity provider: `provider` (its description, keys and tokens), `token` (checks an ID token), `rules` (from claims to a role). Its keys are read for every sign-in and nothing is kept in memory.
+- `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token. `oidc` speaks to an identity provider: `provider` (its description, keys and tokens), `token` (checks an ID token), `rules` (from claims to a role). Its keys are read for every sign-in and nothing is kept in memory. `caller` says whom a limit counts against and `places` shares out costly work; a new way to sign in uses both. `guard` counts a session as used only when the editor says that a person did something (`tellUse` in `editor/src/api/signed.ts`).
 - `content`: editor REST for sites (`editor_routes`), collections, fields and templates (`schema`), items (`items`) and the trash (`trash`). `content::presence`: who has a page or an item open and the 409 for edits that collide. `subject`: the extractor that reads a page or an item from the address of a route, so both share one handler.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, inbox, mentions. `notify` tells people, `mail` sends the email queue.

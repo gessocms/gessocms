@@ -94,4 +94,4 @@ Suggested changes and undone edits of page drafts are left out at first; **Show 
 
 The editor saves a draft every few seconds. All saves by one person to one page in a sitting are one entry, with the number of saves and the time of the first and the last. A new entry starts after a pause of 30 minutes, from another address, and after anything else that happens to the page, such as a review or a publish.
 
-Entries keep the name of a person or page after it is deleted. Apart from the entry of a sitting that is still going on, Gesso never edits an entry. It never deletes one, and there is no route that does. A person with write access to the database file can, so copy the export elsewhere if you need proof against the server's own administrator.
+Entries keep the name of a person or page after it is deleted. Repeated failed sign-ins from one address are one entry too. Apart from entries that still count, Gesso never edits an entry. It never deletes one, and there is no route that does. A person with write access to the database file can, so copy the export elsewhere if you need proof against the server's own administrator.
