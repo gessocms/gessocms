@@ -25,7 +25,7 @@ async function newPage(page: Live, title: string, slug: string) {
   await heading(page, title);
 }
 
-/** Replace the heading, and leave the cursor in it. */
+/** Replace the heading, and leave the cursor in it. Escape leaves the text. */
 async function type(page: Live, from: string, to: string) {
   await canvas(page).getByRole('heading', { name: from, exact: true }).dblclick();
   await page.keyboard.press('ControlOrMeta+a');
@@ -77,16 +77,16 @@ test('two tabs combine their edits and ask when they clash', async ({ app, scree
     await one.locator('.people[aria-label="Also here: You, in another tab"]').waitFor();
 
     await type(one, 'Shared', 'From tab one');
-    await one.keyboard.press('Enter');
+    await one.keyboard.press('Escape');
     await heading(two, 'From tab one');
 
     // Tab two stops hearing about changes, then edits the same words.
     await two.route(/\/api\/editor\/pages\//, (route) => route.abort());
     await type(one, 'From tab one', 'One again');
-    await one.keyboard.press('Enter');
+    await one.keyboard.press('Escape');
     await status(one, 'Saved');
     await type(two, 'From tab one', 'Two as well');
-    await two.keyboard.press('Enter');
+    await two.keyboard.press('Escape');
     const ask = two.getByRole('alert', { name: 'Edits not saved' });
     await ask.getByText('One again', { exact: true }).waitFor();
     await ask.getByText('Two as well', { exact: true }).waitFor();
@@ -139,7 +139,7 @@ test('a click on Use theirs shows their text at once, and what follows is typed 
     // Without the regular check, only the answer itself can bring the other text.
     await two.route(/\/presence/, (route) => route.abort());
     await type(one, 'Theirs', 'Their words');
-    await one.keyboard.press('Enter');
+    await one.keyboard.press('Escape');
     await status(one, 'Saved');
     await type(two, 'Theirs', 'My words');
     await two.getByRole('alert', { name: 'Edits not saved' }).getByText('Heading text', { exact: true }).waitFor();
@@ -175,7 +175,7 @@ test('Keep mine overwrites only what the question was about', async ({ app, scre
     await two.route(/\/presence/, (route) => route.abort());
     await say(one, 'Mine', 'Their heading');
     await say(one, 'Paragraph', 'Their paragraph');
-    await one.keyboard.press('Enter');
+    await one.keyboard.press('Escape');
     await status(one, 'Saved');
 
     const ask = two.getByRole('alert', { name: 'Edits not saved' });
