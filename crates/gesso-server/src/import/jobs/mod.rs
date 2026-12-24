@@ -61,6 +61,8 @@ const STALE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 pub(crate) struct Imports {
     read: Notify,
     write: Notify,
+    /// Something went into `cache`.
+    kept: Notify,
     cache: Mutex<Option<Cached>>,
     /// Jobs that are worked on now.
     started: Mutex<BTreeSet<String>>,
@@ -77,6 +79,7 @@ impl Imports {
         Self {
             read: Notify::new(),
             write: Notify::new(),
+            kept: Notify::new(),
             cache: Mutex::new(None),
             started: Mutex::default(),
         }
@@ -103,6 +106,17 @@ impl Imports {
             bundle: Arc::clone(bundle),
             used: Instant::now(),
         });
+        self.kept.notify_one();
+    }
+
+    /// Free the contents of a file nobody asks about any more. How long the
+    /// ones that stay have left.
+    fn let_go(&self) -> Option<Duration> {
+        let mut cache = self.cache();
+        cache.take_if(|c| c.used.elapsed() >= KEEP);
+        cache
+            .as_ref()
+            .map(|c| KEEP.saturating_sub(c.used.elapsed()))
     }
 
     fn forget(&self, job: &str) {
@@ -314,18 +328,23 @@ async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
 /// Free the memory of a file nobody asks about any more, and the disk of
 /// exports that waited too long.
 async fn let_go(state: &AppState) {
-    const TIDY: Duration = Duration::from_secs(24 * 60 * 60);
-    let mut tidied = Instant::now();
-    loop {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        state.imports.cache().take_if(|c| c.used.elapsed() > KEEP);
-        if tidied.elapsed() > TIDY {
-            tidied = Instant::now();
+    let memory = async {
+        loop {
+            state.imports.kept.notified().await;
+            while let Some(left) = state.imports.let_go() {
+                tokio::time::sleep(left).await;
+            }
+        }
+    };
+    let disk = async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
             if let Err(e) = tidy(state).await {
                 tracing::error!(error = ?e, "old imports could not be removed");
             }
         }
-    }
+    };
+    tokio::join!(memory, disk);
 }
 
 /// Remove uploads nobody started, folders without a job, and exports that were

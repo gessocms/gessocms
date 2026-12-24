@@ -75,7 +75,7 @@ pub struct AppState {
     pub config: Arc<Config>,
     /// Wakes the webhook worker. The worker stops when the last live `AppState`
     /// is dropped.
-    pub(crate) webhook_wake: Arc<tokio::sync::Notify>,
+    pub(crate) webhook_wake: Arc<crate::webhooks::Lifeline>,
     /// Encrypts saved passwords and API keys. `serve` always sets it, from
     /// `GESSO_SECRET` or the generated key file.
     pub secret: Option<crate::config::Secret>,

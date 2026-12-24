@@ -408,6 +408,19 @@ pub async fn claim(
     claim_one(pool, &id, now, lease).await
 }
 
+/// When the next delivery is due that [`claim`] would take.
+pub async fn next_due(pool: &SqlitePool, busy: &[String]) -> Result<Option<i64>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT d.next_attempt_at FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
+         WHERE d.status = 'pending' AND w.enabled = 1
+           AND d.webhook_id NOT IN (SELECT value FROM json_each(?))
+         ORDER BY d.next_attempt_at LIMIT 1",
+    )
+    .bind(serde_json::to_string(busy)?)
+    .fetch_optional(pool)
+    .await?)
+}
+
 /// Take one delivery if it is still pending and due.
 pub async fn claim_one(
     pool: &SqlitePool,

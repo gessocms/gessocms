@@ -20,7 +20,7 @@ use gesso_db::DbError;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 
-pub(crate) use deliver::spawn_worker;
+pub(crate) use deliver::{spawn_worker, Lifeline};
 pub use routes::router;
 
 /// Every event a webhook can subscribe to.
@@ -289,9 +289,10 @@ pub async fn queue_in(conn: &mut SqliteConnection, event: &Event) -> Result<(), 
     Ok(())
 }
 
-/// Send what [`queue_in`] stored without waiting for the next poll.
+/// Have the worker look for something to send. It does so by itself when a
+/// delivery is stored.
 pub fn wake(state: &AppState) {
-    state.webhook_wake.notify_one();
+    state.webhook_wake.ring();
 }
 
 /// Queue an event for a change that is already committed. Use [`queue_in`]

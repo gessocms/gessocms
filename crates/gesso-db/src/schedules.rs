@@ -223,6 +223,12 @@ pub async fn cancel_in(
     Ok(waiting)
 }
 
+/// When the next schedule is due.
+pub async fn next_due(pool: &SqlitePool) -> Result<Option<i64>, DbError> {
+    let sql = "SELECT min(due_at) FROM schedules WHERE status = 'pending'";
+    Ok(sqlx::query_scalar(sql).fetch_one(pool).await?)
+}
+
 /// Publish or fail every schedule that is due. `goes_live` is called before
 /// each commit that puts something on the site.
 pub async fn run_due(

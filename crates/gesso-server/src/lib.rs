@@ -6,6 +6,7 @@
 #![cfg_attr(test, deny(unsafe_code))]
 
 pub mod ai;
+mod alarm;
 pub mod api_rest;
 mod appearance;
 mod audit;

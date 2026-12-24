@@ -10,7 +10,7 @@
 //! [`take`], and turns are given in the order they were asked for. Whoever
 //! writes a lot does it in short pieces and takes a new turn for each.
 
-use crate::DbError;
+use crate::{wake, DbError};
 use sqlx::pool::PoolConnection;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::{SqlSafeStr, Sqlite, SqliteConnection, SqlitePool, Transaction};
@@ -126,8 +126,9 @@ async fn is_shared(pool: &SqlitePool) -> bool {
     true
 }
 
-/// The place at the front of the line. Dropping it lets the next one in.
-struct Place(OwnedMutexGuard<Stretch>);
+/// The place at the front of the line. Dropping it lets the next one in, and
+/// tells those who wait for what was written.
+struct Place(OwnedMutexGuard<Stretch>, Arc<wake::Board>);
 
 impl Drop for Place {
     fn drop(&mut self) {
@@ -135,6 +136,7 @@ impl Drop for Place {
         let long = now.duration_since(self.0.began);
         self.0.busy += long;
         self.0.last = now;
+        self.1.stored();
     }
 }
 
@@ -172,7 +174,8 @@ async fn take_within(pool: &SqlitePool, patience: Duration) -> Result<Turn, DbEr
             .await
             .map_err(|_| DbError::Busy)?,
     };
-    let mut place = Place(front);
+    let file = pool.connect_options();
+    let mut place = Place(front, wake::board_of(file.get_filename()));
     // An in-memory database has one connection, so nobody can ask beside us.
     let has_more = pool.options().get_max_connections() > 1;
     if has_more {
@@ -181,7 +184,7 @@ async fn take_within(pool: &SqlitePool, patience: Duration) -> Result<Turn, DbEr
     place.0.began = Instant::now();
     let conn = match tokio::time::timeout(ROOM, pool.acquire()).await {
         Ok(conn) => conn?,
-        Err(_) if has_more => spare(pool).await?,
+        Err(_) if has_more => spare(pool, &place.1).await?,
         Err(_) => pool.acquire().await?,
     };
     Ok(Turn { conn, place })
@@ -189,9 +192,12 @@ async fn take_within(pool: &SqlitePool, patience: Duration) -> Result<Turn, DbEr
 
 /// One connection more than the pool may have. There is never more than one,
 /// since only the one at the front of the line opens it.
-async fn spare(pool: &SqlitePool) -> Result<PoolConnection<Sqlite>, DbError> {
+async fn spare(
+    pool: &SqlitePool,
+    board: &Arc<wake::Board>,
+) -> Result<PoolConnection<Sqlite>, DbError> {
     let options = pool.connect_options().as_ref().clone();
-    let own = SqlitePoolOptions::new()
+    let own = wake::listen(SqlitePoolOptions::new(), Arc::clone(board))
         .max_connections(1)
         .idle_timeout(None)
         .max_lifetime(None)
@@ -220,14 +226,24 @@ impl Tx {
 
     pub async fn commit(mut self) -> Result<(), sqlx::Error> {
         match self.open.take() {
-            Some((tx, _place)) => tx.commit().await,
+            Some((tx, place)) => {
+                let stored = tx.commit().await;
+                if stored.is_err() {
+                    place.1.undone();
+                }
+                stored
+            }
             None => Ok(()),
         }
     }
 
     pub async fn rollback(mut self) -> Result<(), sqlx::Error> {
         match self.open.take() {
-            Some((tx, _place)) => tx.rollback().await,
+            Some((tx, place)) => {
+                let undone = tx.rollback().await;
+                place.1.undone();
+                undone
+            }
             None => Ok(()),
         }
     }
@@ -284,6 +300,7 @@ impl Drop for Tx {
         runtime.spawn(async move {
             // The connection says so itself when it cannot go on.
             let _ = tx.rollback().await;
+            place.1.undone();
             drop(place);
         });
     }

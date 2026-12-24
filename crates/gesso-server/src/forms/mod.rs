@@ -561,26 +561,33 @@ async fn erase(
     Ok(deleted)
 }
 
-/// Apply retention periods at start and then every hour.
+/// Apply retention periods at start and then every hour, for as long as a form
+/// has one.
 pub(crate) async fn run_retention(state: AppState) {
-    let mut ticks = tokio::time::interval(std::time::Duration::from_secs(3600));
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let alarm = crate::alarm::Alarm::new(&state.pool, &["forms"]);
     loop {
-        ticks.tick().await;
-        if let Err(error) = sweep(&state, gesso_db::now_ms()).await {
-            tracing::error!(%error, "deleting expired form responses failed");
+        match sweep(&state, gesso_db::now_ms()).await {
+            Ok(false) => {
+                alarm.changed().await;
+                continue;
+            }
+            Ok(true) => {}
+            Err(error) => tracing::error!(%error, "deleting expired form responses failed"),
         }
+        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
     }
 }
 
-/// Delete responses past their form's retention period.
-async fn sweep(state: &AppState, now: i64) -> Result<(), DbError> {
+/// Delete responses past their form's retention period. False when no form has
+/// one.
+async fn sweep(state: &AppState, now: i64) -> Result<bool, DbError> {
     let forms: Vec<(String, i64)> = sqlx::query_as(
         "SELECT id, json_extract(settings, '$.retentionDays') FROM forms
          WHERE json_extract(settings, '$.retentionDays') > 0",
     )
     .fetch_all(&state.pool)
     .await?;
+    let any = !forms.is_empty();
     for (form, days) in forms {
         let cutoff = now - days.saturating_mul(DAY_MS);
         loop {
@@ -614,7 +621,7 @@ async fn sweep(state: &AppState, now: i64) -> Result<(), DbError> {
             }
         }
     }
-    Ok(())
+    Ok(any)
 }
 
 /// Seal form and site mail secrets stored by an older version. See

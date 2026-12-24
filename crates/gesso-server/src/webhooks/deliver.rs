@@ -6,6 +6,7 @@ use super::crypto::{self, Sealed};
 use super::ssrf::{self, SsrfError};
 use super::Event;
 use crate::ai::egress::{Dial, LiveDial, Resolve, SystemResolver};
+use crate::alarm::Alarm;
 use crate::config::Secret;
 use crate::http::AppState;
 use crate::secretbox::Purpose;
@@ -26,8 +27,6 @@ const LEASE_MS: i64 = 120_000;
 const RETRY_AFTER_SECS: [i64; 8] = [10, 60, 300, 900, 3600, 7200, 14_400, 28_800];
 /// Webhooks served at the same time.
 const MAX_PARALLEL: usize = 8;
-/// How soon a stored delivery or a due retry is noticed without a wake.
-const POLL: Duration = Duration::from_secs(1);
 
 #[derive(Debug)]
 pub enum DeliverError {
@@ -101,21 +100,36 @@ impl Sender {
     }
 }
 
+/// Held by the server and rung when it goes, so that the worker ends with it.
+#[derive(Default)]
+pub(crate) struct Lifeline(Arc<Notify>);
+
+impl Lifeline {
+    pub(super) fn ring(&self) {
+        self.0.notify_one();
+    }
+}
+
+impl Drop for Lifeline {
+    fn drop(&mut self) {
+        self.ring();
+    }
+}
+
 /// Send queued deliveries until the last [`AppState`] is dropped.
 pub(crate) fn spawn_worker(state: &AppState) {
     let sender = Arc::new(Sender::new(state));
-    tokio::spawn(run(sender, Arc::downgrade(&state.webhook_wake)));
+    let alarm = Alarm::new(&state.pool, &["webhook_deliveries", "webhooks"]);
+    let bell = Arc::clone(&state.webhook_wake.0);
+    let server = Arc::downgrade(&state.webhook_wake);
+    tokio::spawn(run(sender, alarm, bell, server));
 }
 
-async fn run(sender: Arc<Sender>, wake: Weak<Notify>) {
+async fn run(sender: Arc<Sender>, alarm: Alarm, bell: Arc<Notify>, server: Weak<Lifeline>) {
     let mut sends = JoinSet::new();
     let mut busy = HashMap::new();
-    loop {
-        let Some(signal) = wake.upgrade() else { return };
-        // This is the only handle left: the server is gone.
-        if Arc::strong_count(&signal) == 1 {
-            return;
-        }
+    while server.strong_count() > 0 {
+        let mut trouble = false;
         while busy.len() < MAX_PARALLEL {
             let hooks: Vec<String> = busy.values().cloned().collect();
             match webhooks::claim(&sender.pool, &hooks, gesso_db::now_ms(), LEASE_MS).await {
@@ -137,10 +151,17 @@ async fn run(sender: Arc<Sender>, wake: Weak<Notify>) {
                 Ok(None) => break,
                 Err(error) => {
                     tracing::error!(%error, "reading the webhook queue failed");
+                    trouble = true;
                     break;
                 }
             }
         }
+        let hooks: Vec<String> = busy.values().cloned().collect();
+        let due = match webhooks::next_due(&sender.pool, &hooks).await {
+            Ok(due) if !trouble => due,
+            // Try again soon.
+            _ => Some(gesso_db::now_ms()),
+        };
         tokio::select! {
             Some(done) = sends.join_next_with_id() => {
                 let task = match done {
@@ -149,8 +170,8 @@ async fn run(sender: Arc<Sender>, wake: Weak<Notify>) {
                 };
                 busy.remove(&task);
             }
-            () = signal.notified() => {}
-            () = tokio::time::sleep(POLL) => {}
+            () = bell.notified() => {}
+            () = alarm.wait(due) => {}
         }
     }
 }
