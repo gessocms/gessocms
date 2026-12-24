@@ -1,8 +1,8 @@
 //! What the content workspace asks for beside the collections and items
-//! themselves: kits to start from, a search across collections, the address an
+//! themselves: kits to start from, the address an
 //! item could have, its neighbours in a list, a list as CSV, and saved views.
 
-use super::editor_routes::{check_id, require_collection, require_site};
+use super::editor_routes::{check_id, require_collection};
 use super::items::RowsQuery;
 use super::kits::{self, Kit};
 use crate::auth::AuthUser;
@@ -21,7 +21,7 @@ use gesso_core::content::{
     MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
-use gesso_db::listing::{self, Choice, Found, Listed};
+use gesso_db::listing::{self, Choice, Listed};
 use gesso_db::views::{self, View};
 use gesso_db::{audit, collections, items, DbError};
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,6 @@ use tokio_stream::wrappers::ReceiverStream;
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/kits", get(list_kits))
-        .route("/sites/{site_id}/find", get(find))
         .route("/collections/{id}/address", get(check_address))
         .route("/collections/{id}/place", get(place))
         .route("/collections/{id}/items.csv", get(export))
@@ -49,32 +48,6 @@ pub(super) fn view_routes() -> Router<AppState> {
 async fn list_kits() -> Json<Value> {
     let kits: &[Kit] = kits::all();
     Json(json!({ "kits": kits }))
-}
-
-#[derive(Deserialize)]
-struct FindQuery {
-    #[serde(default)]
-    q: String,
-    limit: Option<i64>,
-}
-
-#[derive(Serialize)]
-struct FoundBody {
-    items: Vec<Found>,
-}
-
-/// Items of every collection by title. Without a text, the last edited ones.
-async fn find(
-    State(state): State<AppState>,
-    _turn: Turn,
-    Path(site_id): Path<String>,
-    Query(q): Query<FindQuery>,
-) -> Res<Json<FoundBody>> {
-    require_site(&state.pool, &site_id).await?;
-    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let limit = q.limit.unwrap_or(20).clamp(1, 50);
-    let items = listing::find_in(&mut conn, &site_id, &q.q, limit).await?;
-    Ok(Json(FoundBody { items }))
 }
 
 #[derive(Deserialize)]

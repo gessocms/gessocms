@@ -242,11 +242,12 @@ impl Place {
             after = after.rsplit_once(' ').map_or(after, |(rest, _)| rest);
         }
         let more = |cut: bool| if cut { "…" } else { "" };
+        let after = after.trim_end();
         Self {
             rank,
             before: format!("{}{before}", more(before.len() < head.len())),
             found: text[at].to_owned(),
-            after: format!("{after}{}", more(after.len() < tail.len())),
+            after: format!("{after}{}", more(after.len() < tail.trim_end().len())),
         }
     }
 }
@@ -479,8 +480,8 @@ fn plain_run(rest: &[u8], text: &mut Vec<u8>) -> usize {
                 | u8::from(b == b'"')
         });
         text.extend_from_slice(&folded);
-        for (nr, word) in closer.chunks_exact(8).enumerate() {
-            let word = word.try_into().map_or(0, u64::from_le_bytes);
+        for (nr, word) in closer.as_chunks::<8>().0.iter().enumerate() {
+            let word = u64::from_le_bytes(*word);
             if word != 0 {
                 let kept = nr * 8 + word.trailing_zeros() as usize / 8;
                 text.truncate(text.len() - STEP + kept);
