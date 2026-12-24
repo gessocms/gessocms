@@ -30,3 +30,11 @@ it('lists a page by its sections, by what each one says first', () => {
     ['Section', 'Only decoration'],
   ]);
 });
+
+it('names a section without words by what is in it', () => {
+  const title = block('t', 'heading', [], { collection: 'posts', props: { text: '$title' } });
+  const list = block('list', 'collection-list', [title], { collection: 'posts' });
+  const gallery = { ...block('g', 'gallery', [block('x', 'image'), block('y', 'image')]), props: { repeats: 'picture' } } as Node;
+  const page = block('page', 'page', [block('a', 'section', [list]), block('b', 'section', [gallery]), block('c', 'section', [block('f', 'form')])]);
+  expect(partsOfPage(page).map(({ title, about }) => [title, about])).toEqual([['Posts', 'List of posts'], ['Gallery', '2 × picture'], ['Form', 'Section']]);
+});

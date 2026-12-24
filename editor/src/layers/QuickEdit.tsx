@@ -49,21 +49,21 @@ function find(node: Node, is: (node: Node) => boolean): Node | undefined {
   }
 }
 
-/** The page from top to bottom, by its sections. A section is known by its first heading. */
+/** The page from top to bottom, by its sections. A section is known by its first heading, or by what is in it. */
 export function partsOfPage(root: Node, parts?: Parts): Part[] {
   return root.children.map((node) => {
     const list = entries(node);
     if (node.kind === 'part') return { node, title: nodeLabel(node, parts), about: blockName('part'), list };
-    const nodes = everyNode(list);
+    // The words in a list come from its items and do not name the section.
+    const nodes = list.map((entry) => entry.node);
     const heading = nodes.find((each) => each.kind === 'heading' && extraText(each));
     const other = nodes.find((each) => each !== heading && extraText(each));
     const box = find(node, (each) => !!repeats(each));
-    return {
-      node,
-      title: heading ? told(heading, '') : other ? told(other, '') : blockName(node.kind),
-      about: box ? `${box.children.length} × ${repeats(box)}` : heading && other ? told(other, '') : nodes[0] ? blockName(nodes[0].kind) : t('layers.QuickEdit.only_decoration'),
-      list,
-    };
+    const set = box && !['container', 'columns'].includes(box.kind) ? box : undefined;
+    const named = set ?? (other ? undefined : nodes[0]);
+    const title = heading ? told(heading, '') : named ? blockName(named.kind) : other ? told(other, '') : blockName(node.kind);
+    const about = box ? `${box.children.length} × ${repeats(box)}` : heading && other ? told(other, '') : nodes[0] ? blockName(nodes[0].kind) : t('layers.QuickEdit.only_decoration');
+    return { node, title, about: about === title ? blockName(node.kind) : about, list };
   });
 }
 
