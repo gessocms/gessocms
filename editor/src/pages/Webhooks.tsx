@@ -10,7 +10,7 @@ import {
   eventLabel,
   FORMATS,
   formatLabel,
-  formatFor,
+  usualFormat,
   getDelivery,
   listDeliveries,
   listWebhooks,
@@ -37,14 +37,13 @@ async function copyText(value: string): Promise<boolean> {
 type Edited = { id?: string; url: string; events: string[]; format: Format };
 const blank: Edited = { url: '', events: ['page.published'], format: 'gesso' };
 
-/** The address of a chat room says what the room can read. */
-const readdress = (value: Edited, url: string): Edited => ({ ...value, url, format: formatFor(url) ?? value.format });
-
 /** Address, format and events of a new or an existing webhook. */
 function WebhookForm({ initial, save, close }: {
   initial: Edited; save: (value: Edited) => Promise<void>; close: () => void;
 }) {
   const [value, setValue] = useState(initial);
+  // The address says what its receiver can read, until somebody says otherwise.
+  const [chosen, choose] = useState(initial.format !== usualFormat(initial.url));
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();
   const { mayClose } = useUnsaved(differs(value, initial));
@@ -70,15 +69,22 @@ function WebhookForm({ initial, save, close }: {
   return <form class="settings-card" onSubmit={submit}>
     <h2>{value.id ? 'Edit webhook' : 'New webhook'}</h2>
     <label>Endpoint URL
-      <Input required type="url" value={value.url} placeholder="https://" onInput={(e) => change(readdress(value, e.currentTarget.value))}
+      <Input required type="url" value={value.url} placeholder="https://" onInput={(e) => {
+        const url = e.currentTarget.value;
+        change({ ...value, url, format: chosen ? value.format : usualFormat(url) });
+      }}
         {...errors.at('url')} />
       {errors.note('url')}
     </label>
     <label>What it sends
-      <Select value={value.format} onChange={(e) => change({ ...value, format: e.currentTarget.value as Format })} {...errors.at('format')}>
+      <Select value={value.format} onChange={(e) => {
+        choose(true);
+        change({ ...value, format: e.currentTarget.value as Format });
+      }} {...errors.at('format')}>
         {FORMATS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </Select>
       {errors.note('format')}
+      {value.id && value.format !== initial.format && <small>From the next event on. What is in the list of deliveries stays as it is, also when you send it again.</small>}
     </label>
     {EVENT_GROUPS.map((group) => {
       const ids = group.events.map(([id]) => id);

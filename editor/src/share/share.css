@@ -1,32 +1,33 @@
 .share-dialog { white-space: normal; text-align: left; font-size: var(--text-body); line-height: var(--leading-body); }
-.share-dialog :is(p, h3, ul, fieldset) { margin: 0; padding: 0; border: 0; min-width: 0; }
+.share-dialog :is(p, h3, ul, fieldset), .share-list :is(p, ul) { margin: 0; padding: 0; border: 0; min-width: 0; }
 .share-dialog h3, .share-dialog legend { font-size: var(--text-body); font-weight: var(--heading); }
-.share-dialog small { font-size: var(--text-caption); font-weight: normal; color: var(--muted); }
-.share-dialog :is(.share-new, .share-ready, fieldset, .share-given, .share-given > div) { display: grid; gap: var(--space-3); }
+.share-dialog small, .share-list small { font-size: var(--text-caption); font-weight: normal; color: var(--muted); }
+.share-dialog :is(.share-new, .share-ready, fieldset, .share-given), .share-list { display: grid; gap: var(--space-3); }
 .share-dialog .share-new { gap: var(--space-4); }
 .share-dialog legend { margin-bottom: var(--space-2); padding: 0; }
 .share-choice { display: flex; gap: var(--space-2); align-items: flex-start; cursor: pointer; }
 .share-choice input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; }
 .share-choice small { display: block; }
 .share-pair { display: grid; grid-template-columns: 9rem 1fr; gap: var(--space-4); }
-.share-pair label { display: grid; gap: var(--space-1); align-content: start; font-weight: var(--medium); }
-.share-pair :is(input, select) { width: 100%; font-weight: normal; }
+.share-pair label, .share-line { display: grid; gap: var(--space-1); align-content: start; font-weight: var(--medium); }
+.share-pair :is(input, select), .share-line input { width: 100%; font-weight: normal; }
 .share-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .share-actions > span { flex: 1 1 auto; }
 /* Kept in place while empty, so that what it says later is read out. */
 .share-actions > span:empty { flex: 0 0 0; margin-right: calc(-1 * var(--space-2)); }
 .share-ready .g-input { width: 100%; font-family: var(--mono); font-size: var(--text-ui); }
 .share-given { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--line); }
-.share-given > div:focus { outline: none; }
+.share-list:focus { outline: none; }
 .share-note:empty { display: none; }
-.share-given ul { list-style: none; }
-.share-given li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
-.share-given li:first-child { border-top: 0; padding-top: 0; }
-.share-given li > div:first-child { display: grid; min-width: 0; }
-.share-given li strong { font-weight: var(--medium); }
-.share-given li[data-ended] strong { color: var(--muted); }
+.share-list ul { list-style: none; }
+.share-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.share-list li:first-child { border-top: 0; padding-top: 0; }
+.share-list li > div:first-child { display: grid; min-width: 0; }
+.share-list li strong { font-weight: var(--medium); }
+.share-list li span { overflow-wrap: anywhere; }
+.share-list li[data-ended] strong { color: var(--muted); }
 .share-sure { flex-basis: 100%; display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-control); background: var(--wash); }
 @media (max-width: 600px) {
   .share-pair { grid-template-columns: 1fr; }
-  .share-dialog .g-button { min-height: 44px; }
+  :is(.share-dialog, .share-list) .g-button { min-height: 44px; }
 }

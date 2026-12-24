@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Links, PreviewLink } from './api';
+import { PreviewLinks } from './Links';
 import { ShareDialog } from './ShareDialog';
 import { WORDS } from './words';
 
 const link: PreviewLink = {
   id: 'l1', whole: false, password: true, comments: true, by: 'Ann', createdAt: Date.now(), expiresAt: Date.now() + 86_400_000,
-  works: true, mayWithdraw: true,
+  works: true, mayWithdraw: true, note: null, talks: 0, mayDeleteTalks: true,
 };
 const draft: Draft = { kind: 'item', id: 'i1', siteId: 's1', noun: 'post', save: async () => {} };
 const URL_ONCE = 'https://studio.test/_preview/secret/';
@@ -16,6 +17,7 @@ const URL_ONCE = 'https://studio.test/_preview/secret/';
 let box: HTMLElement;
 let sent: { path: string; method: string; body: unknown }[];
 let given: Links;
+let down = false;
 let refuse: { message: string; field: string } | undefined;
 
 beforeEach(() => {
@@ -23,10 +25,12 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () { this.open = false; };
   sent = [];
   refuse = undefined;
+  down = false;
   given = { links: [link], hasPage: true, maySite: false };
   vi.stubGlobal('fetch', async (path: string, { method = 'GET', body }: RequestInit) => {
     sent.push({ path, method, body: body && JSON.parse(String(body)) });
     if (method === 'DELETE') return new Response(null, { status: 204 });
+    if (down) return Response.json({ message: 'The server is busy.' }, { status: 503 });
     if (method === 'GET') return Response.json(given);
     if (refuse) return Response.json({ error: 'validation', ...refuse }, { status: 422 });
     return Response.json({ ...link, id: 'l2', url: URL_ONCE }, { status: 201 });
@@ -58,7 +62,7 @@ const made = () => sent.filter(({ method }) => method === 'POST');
 it('saves first, then makes the link that was asked for and shows it once', async () => {
   const save = vi.fn(async () => expect(made()).toEqual([]));
   await open({ save });
-  const password = box.querySelector<HTMLInputElement>('input[type=text]')!;
+  const password = box.querySelector<HTMLInputElement>('.share-pair input')!;
   await act(() => { password.value = 'long enough'; password.dispatchEvent(new Event('input', { bubbles: true })); });
   await act(() => box.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
   await submit();
@@ -97,7 +101,7 @@ it('shows a refusal at its field', async () => {
   refuse = { message: 'Use a password of 8 to 200 characters.', field: 'password' };
   await open();
   await submit();
-  const password = box.querySelector('input[type=text]')!;
+  const password = box.querySelector('.share-pair input')!;
   expect(password.getAttribute('aria-invalid')).toBe('true');
   expect(box.textContent).toContain(refuse.message);
 });
@@ -132,4 +136,73 @@ it('withdraws a link after asking', async () => {
   expect(sent.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/editor/preview-links/l1' });
   expect(box.querySelectorAll('li')).toHaveLength(1);
   expect(box.textContent).toContain(WORDS.withdrawn);
+});
+
+it('tells links apart by their note, their time and which is new', async () => {
+  given.links = [{ ...link, note: 'Anna' }, { ...link, id: 'l4', by: 'Ann', createdAt: Date.now() - 3_600_000 }];
+  await open();
+  const note = box.querySelector<HTMLInputElement>('.share-line input')!;
+  await act(() => { note.value = ' Studio Nord '; note.dispatchEvent(new Event('input', { bubbles: true })); });
+  await submit();
+  expect(made()[0].body).toEqual({ days: 7, comments: false, note: 'Studio Nord' });
+  const rows = [...box.querySelectorAll('li')];
+  expect(rows.map((row) => row.textContent!.includes(WORDS.fresh))).toEqual([true, false, false]);
+  expect(rows[1].querySelector('bdi')?.textContent).toBe('Anna');
+  const names = rows.map((row) => row.querySelector('button')!.getAttribute('aria-label')!);
+  expect(names[1]).toContain('for Anna');
+  expect(names[2]).not.toBe(names[0]);
+});
+
+it('deletes what guests wrote with a link only when that is asked for', async () => {
+  given.links = [{ ...link, talks: 3 }, { ...link, id: 'l5', talks: 1, mayDeleteTalks: false }];
+  await open();
+  const start = (row: number) => press(box.querySelectorAll('li')[row].querySelector('button')!);
+  await start(1);
+  expect(box.querySelector('.share-sure input')).toBeNull();
+  expect(box.querySelector('.share-sure')?.textContent).toContain(WORDS.stay);
+  await press(button(WORDS.keep));
+  await start(0);
+  const along = box.querySelector<HTMLInputElement>('.share-sure input')!;
+  expect(along.checked).toBe(false);
+  expect(box.querySelector('.share-sure')?.textContent).toContain('3 conversations');
+  await act(() => along.click());
+  await press([...box.querySelectorAll<HTMLElement>('.share-sure button')].at(-1)!);
+  expect(sent.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/editor/preview-links/l1?comments=true' });
+  expect(box.textContent).toContain(WORDS.withdrawnAlong);
+});
+
+describe('every link of a site', () => {
+  const show = async () => {
+    await act(() => render(<PreviewLinks siteId="s 1" />, box));
+    await settle();
+  };
+
+  it('names the draft of each and says when it leads nowhere', async () => {
+    given.links = [
+      { ...link, about: { type: 'item', id: 'i1', title: 'Dog days' } },
+      { ...link, id: 'l2', about: { type: 'page', id: 'p1', title: 'Old' }, hidden: true },
+      { ...link, id: 'l3', whole: true, by: null },
+    ];
+    await show();
+    expect(sent[0].path).toBe('/api/editor/sites/s%201/preview-links');
+    const [post, gone, whole] = box.querySelectorAll('li');
+    expect(post.querySelector('a')!.getAttribute('href')).toBe('?item=i1');
+    expect(gone.querySelector('a')).toBeNull();
+    expect(gone.textContent).toContain('Shows nothing');
+    expect(whole.textContent).toContain(WORDS.wholeSite);
+    await press(whole.querySelector('button')!);
+    await press([...box.querySelectorAll<HTMLElement>('.share-sure button')].at(-1)!);
+    expect(sent.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/editor/preview-links/l3' });
+    expect(box.querySelectorAll('li')).toHaveLength(2);
+  });
+
+  it('says when there is none, and lets a failed list be loaded again', async () => {
+    down = true;
+    await show();
+    expect(box.querySelector('[role=alert]')?.textContent).toContain('busy');
+    down = false;
+    given.links = [];
+    await press(button('Try again'));
+    expect(box.textContent).toContain(WORDS.none);
+  });
 });

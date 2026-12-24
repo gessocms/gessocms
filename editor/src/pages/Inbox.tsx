@@ -163,7 +163,7 @@ export function Inbox({ siteId }: { siteId: string }) {
           {requests.map((item) => (
             <li key={item.id}>
               <div>
-                <small>Change · {item.requestedBy || 'Former member'}</small>
+                <small>Change · <bdi>{item.requestedBy || 'Former member'}</bdi></small>
                 <button type="button" class="inbox-open" onClick={() => openRequest(item.id)}>
                   {item.title}
                 </button>
@@ -176,7 +176,7 @@ export function Inbox({ siteId }: { siteId: string }) {
             <li key={review.itemId ?? review.pageId}>
               <div>
                 <small>
-                  {review.status === 'in_review' ? 'Review' : 'Changes requested'} · {review.by || 'Former member'}
+                  {review.status === 'in_review' ? 'Review' : 'Changes requested'} · <bdi>{review.by || 'Former member'}</bdi>
                 </small>
                 <a href={draftLink(review)}>{review.pageTitle}</a>
                 {review.note && <p>{review.note}</p>}
@@ -187,7 +187,7 @@ export function Inbox({ siteId }: { siteId: string }) {
           {comments.map((comment) => (
             <li key={comment.id}>
               <div>
-                <small>Comment · {comment.authorName || 'Former member'}{comment.guest && ' (guest)'}</small>
+                <small>Comment · <bdi>{comment.authorName || 'Former member'}</bdi>{comment.guest && ' (guest)'}</small>
                 <a href={draftLink(comment, comment.id)}>{comment.pageTitle}</a>
                 <p>{comment.body}</p>
               </div>
@@ -234,15 +234,24 @@ type Notice = About & {
   actorName: string | null;
   /** Wrote through a preview link. */
   guest?: boolean;
+  /** How many messages of guests it stands for. */
+  count?: number;
   createdAt: string;
   readAt: string | null;
 };
-/** What happened, for the line above the title. */
-export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName' | 'guest'>): string {
-  return (
-    eventLabels[notice.kind] ??
-    (notice.actorName || 'A team member') + (notice.guest ? ' (guest) ' : ' ') + (notificationLabels[notice.kind] ?? 'updated')
-  );
+/** What happened, for the line above the title: words, the name of a person, words. */
+export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName' | 'guest' | 'count'>): [string, string, string] {
+  const event = eventLabels[notice.kind];
+  if (event) return [event, '', ''];
+  const who = notice.actorName || 'A team member';
+  if (notice.guest && notice.count! > 1) return [`${notice.count} comments by guests, the last by `, who, ''];
+  return ['', who, (notice.guest ? ' (guest) ' : ' ') + (notificationLabels[notice.kind] ?? 'updated')];
+}
+
+/** A name must not turn the words around it, whatever script it is in. */
+function Happened({ notice }: { notice: Notice }) {
+  const [before, who, after] = noticeLabel(notice);
+  return <small>{before}{who && <bdi>{who}</bdi>}{after}</small>;
 }
 
 export function noticeLink(notice: Pick<Notice, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'>): string {
@@ -379,7 +388,7 @@ export function NotificationCenter() {
             {data.notifications.map((notice) => (
               <li key={notice.id} class={notice.readAt ? undefined : 'unread-notice'}>
                 <div>
-                  <small>{noticeLabel(notice)}</small>
+                  <Happened notice={notice} />
                   <a href={noticeLink(notice)}>{notice.pageTitle}</a>
                   {notice.detail && <p>{notice.detail}</p>}
                   <Time value={notice.createdAt} />

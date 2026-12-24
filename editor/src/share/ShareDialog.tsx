@@ -1,11 +1,11 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { SHOWN_ONCE, useUnsavedInside, useUnsaved } from '../ui/unsaved';
-import { makeLink, readLinks, withdrawLink, type Draft, type PreviewLink } from './api';
+import { makeLink, readLinks, type Draft, type PreviewLink } from './api';
+import { Given } from './Given';
 import { WORDS } from './words';
 import './share.css';
 
@@ -21,7 +21,7 @@ export function openShare(draft: Draft): void {
 
 export function ShareDialog({ draft, close }: { draft: Draft; close: () => void }) {
   const given = useLoaded((signal) => readLinks(draft, signal), [draft.kind, draft.id]);
-  const [url, setUrl] = useState('');
+  const [ready, setReady] = useState<{ id: string; url: string }>();
   const [busy, setBusy] = useState(false);
   const { mayClose } = useUnsavedInside();
   const { value } = given;
@@ -30,11 +30,11 @@ export function ShareDialog({ draft, close }: { draft: Draft; close: () => void 
   function made({ url, ...link }: PreviewLink & { url: string }) {
     if (value) given.set({ ...value, links: [link, ...value.links] });
     else given.reload();
-    setUrl(url);
+    setReady({ id: link.id, url });
   }
   return (
     <Dialog title={WORDS.title} class="share-dialog" onDismiss={() => !busy && mayClose() && close()}>
-      {url ? <Ready url={url} />
+      {ready ? <Ready url={ready.url} />
         : nothing ? <p>{WORDS.noPage(draft.noun)}</p>
           : <NewLink draft={draft} hasPage={value?.hasPage ?? true} maySite={value?.maySite ?? false}
               busy={busy} setBusy={setBusy} made={made} />}
@@ -42,7 +42,7 @@ export function ShareDialog({ draft, close }: { draft: Draft; close: () => void 
         <h3 id="share-given">{WORDS.given}</h3>
         {!value && !given.error && <p role="status">{WORDS.loading}</p>}
         {given.error && <LoadError retry={given.reload}>{given.error}</LoadError>}
-        {value && <Given links={value.links} noun={draft.noun}
+        {value && <Given links={value.links} name={(link) => WORDS.scope(link, draft.noun)} fresh={ready?.id}
           gone={(id) => given.set({ ...value, links: value.links.filter((link) => link.id !== id) })} />}
       </section>
     </Dialog>
@@ -58,8 +58,9 @@ function NewLink({ draft, hasPage, maySite, busy, setBusy, made }: {
   const [days, setDays] = useState(7);
   const [password, setPassword] = useState('');
   const [comments, setComments] = useState(false);
+  const [note, setNote] = useState('');
   const errors = useFieldErrors();
-  useUnsaved(!!password);
+  useUnsaved(!!password || !!note.trim());
 
   async function submit(event: Event) {
     event.preventDefault();
@@ -71,7 +72,9 @@ function NewLink({ draft, hasPage, maySite, busy, setBusy, made }: {
       await draft.save().catch(() => {
         throw fieldProblem('', WORDS.notSaved);
       });
-      made(await makeLink(draft, whole, { days, comments, ...(password && { password }) }));
+      made(await makeLink(draft, whole, {
+        days, comments, ...(password && { password }), ...(note.trim() && { note: note.trim() }),
+      }));
     } catch (cause) {
       errors.fail(cause);
     } finally {
@@ -111,6 +114,13 @@ function NewLink({ draft, hasPage, maySite, busy, setBusy, made }: {
           <small id="share-password">{WORDS.passwordHint}</small>
         </label>
       </div>
+      <label class="share-line">
+        {WORDS.note}
+        <Input value={note} maxLength={80} disabled={busy} autoComplete="off"
+          onInput={(e) => setNote(e.currentTarget.value)} {...errors.at('note', 'share-note')} />
+        {errors.note('note')}
+        <small id="share-note">{WORDS.noteHint}</small>
+      </label>
       <label class="share-choice">
         <input type="checkbox" checked={comments} disabled={busy} onChange={(e) => setComments(e.currentTarget.checked)} />
         <span>{WORDS.comments}</span>
@@ -152,63 +162,5 @@ function Ready({ url }: { url: string }) {
         <Button variant="primary" onClick={() => void copy()}>{WORDS.copy}</Button>
       </div>
     </section>
-  );
-}
-
-function Given({ links, noun, gone }: { links: PreviewLink[]; noun: string; gone: (id: string) => void }) {
-  const [asking, ask] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
-  const [error, setError] = useState('');
-  const list = useRef<HTMLDivElement>(null);
-
-  async function withdraw(id: string) {
-    setBusy(true);
-    setNote('');
-    setError('');
-    try {
-      await withdrawLink(id);
-      ask('');
-      gone(id);
-      setNote(WORDS.withdrawn);
-      // Its button went with it.
-      list.current?.focus();
-    } catch (cause) {
-      setError(messageOf(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div ref={list} tabIndex={-1}>
-      <p role="status" class="share-note">{note}</p>
-      {!links.length && !note && <p>{WORDS.none}</p>}
-      {links.length > 0 && (
-        <ul>
-          {links.map((link) => (
-            <li key={link.id} data-ended={!link.works || undefined}>
-              <div>
-                <strong>{WORDS.scope(link, noun)}{WORDS.extras(link) && <small> · {WORDS.extras(link)}</small>}</strong>
-                <small>{WORDS.state(link)}</small>
-                <small>{WORDS.by(link)}</small>
-              </div>
-              {link.mayWithdraw && asking !== link.id && (
-                <Button aria-label={WORDS.withdrawNamed(link)} onClick={() => { setError(''); ask(link.id); }}>{WORDS.withdraw}</Button>
-              )}
-              {asking === link.id && (
-                <div class="share-sure" role="group" aria-label={WORDS.withdrawNamed(link)}>
-                  <p>{WORDS.sure}</p>
-                  {error && <p role="alert" class="field-error">{error}</p>}
-                  <div class="share-actions">
-                    <Button autoFocus disabled={busy} onClick={() => ask('')}>{WORDS.keep}</Button>
-                    <Button variant="danger" disabled={busy} onClick={() => void withdraw(link.id)}>{WORDS.withdraw}</Button>
-                  </div>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }

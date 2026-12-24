@@ -26,29 +26,25 @@ interface Thread {
 const MAX_BODY_LENGTH = 2000;
 const SHARED_REPLY = 'Reply. Guests with the preview link can read it.';
 
-export const authorOf = (message?: Pick<Message, 'authorName' | 'guest'>) =>
-  (message?.authorName || 'Former member') + (message?.guest ? ' (guest)' : '');
+/** A guest chose the name, so it must not turn the words after it. */
+const authorOf = (message?: Pick<Message, 'authorName' | 'guest'>) => (
+  <><bdi>{message?.authorName || 'Former member'}</bdi>{message?.guest && ' (guest)'}</>
+);
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-async function request<T>(url: string, body?: object, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(
-    url,
-    body
-      ? {
-          method: 'POST',
-          headers: headers(document.cookie),
-          body: JSON.stringify(body),
-          signal,
-        }
-      : { signal },
-  );
+async function request<T>(url: string, body?: object, signal?: AbortSignal, method = body ? 'POST' : 'GET'): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    signal,
+    ...(method !== 'GET' && { headers: headers(document.cookie), body: body && JSON.stringify(body) }),
+  });
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
     throw new Error(
       typeof detail?.message === 'string' ? detail.message : 'Unable to update comments. Try again.',
     );
   }
-  return response.json();
+  return response.status === 204 ? (undefined as T) : response.json();
 }
 
 /** What the comments are about, and the parts of it that a thread can point at. */
@@ -102,6 +98,7 @@ export function Threads({
   const field = useRef<HTMLTextAreaElement>(null);
   const typed = mentionAt(draft, caret);
   const [marked, mark] = useState(0);
+  const [doubting, doubt] = useState(false);
   const suggested = typed ? matching(names, typed.query) : [];
   const active = threads?.find((thread) => thread.id === activeId);
   const visible = threads?.filter(
@@ -120,6 +117,7 @@ export function Threads({
     return () => controller.abort();
   }, []);
   useEffect(() => {
+    doubt(false);
     list.current?.scrollTo({ top: 0 });
     (composer ? field : heading).current?.focus();
   }, [activeId, composer]);
@@ -201,6 +199,22 @@ export function Threads({
       setStatus(changed.status);
       setComposer(undefined);
       if (posting) setDraft('');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Unable to update comments. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Only for what a guest began: anybody with a link can write anything there. */
+  async function remove(id: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await request(endpoint + '/' + encodeURIComponent(id), undefined, undefined, 'DELETE');
+      setThreads((current) => current?.filter((thread) => thread.id !== id));
+      setDraft('');
+      setActive(undefined);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to update comments. Try again.');
     } finally {
@@ -300,6 +314,22 @@ export function Threads({
             </button>
           )}
           {!writer && <span>{active.status === 'open' ? 'Open' : 'Resolved'}</span>}
+          {can('publish') && active.messages[0]?.guest && !doubting && (
+            <button type="button" class="comment-link" disabled={busy} onClick={() => doubt(true)}>
+              Delete
+            </button>
+          )}
+        </div>
+      )}
+      {active && doubting && (
+        <div class="comments-context comments-sure" role="group" aria-label="Delete this conversation">
+          <p>Delete this conversation, with every answer in it, for good?</p>
+          <button type="button" class="comments-secondary" autoFocus disabled={busy} onClick={() => doubt(false)}>
+            Keep it
+          </button>
+          <button type="button" class="comments-secondary comments-danger" disabled={busy} onClick={() => void remove(active.id)}>
+            Delete
+          </button>
         </div>
       )}
       {composer && <div class="comments-context">{anchor(composer.nodeId)}</div>}

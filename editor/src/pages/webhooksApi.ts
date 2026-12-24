@@ -74,6 +74,8 @@ export function formatFor(url: string): Format | undefined {
   }
 }
 
+export const usualFormat = (url: string): Format => formatFor(url) ?? 'gesso';
+
 export interface Webhook {
   id: string;
   url: string;

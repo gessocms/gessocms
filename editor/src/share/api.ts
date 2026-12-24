@@ -13,6 +13,15 @@ export interface PreviewLink {
   /** Not when it has run out, or its maker may not share any more. */
   works: boolean;
   mayWithdraw: boolean;
+  /** Who it is for, in the words of its maker. */
+  note: string | null;
+  /** How many conversations guests began through it. */
+  talks: number;
+  mayDeleteTalks: boolean;
+  /** In the list of a whole site: the draft that it shows, */
+  about?: { type: 'page' | 'item'; id: string; title: string };
+  /** which has no address at the moment, for one because it is in the trash. */
+  hidden?: boolean;
 }
 
 export interface Links {
@@ -37,6 +46,7 @@ export interface Draft {
 export interface Wish {
   days: number;
   password?: string;
+  note?: string;
   comments: boolean;
 }
 
@@ -51,4 +61,9 @@ export const makeLink = (draft: Draft, whole: boolean, wish: Wish) =>
     { method: 'POST', body: wish },
   );
 
-export const withdrawLink = (id: string) => request<void>('/preview-links/' + encodeURIComponent(id), { method: 'DELETE' });
+export const readAllLinks = (siteId: string, signal?: AbortSignal) =>
+  request<{ links: PreviewLink[] }>(`/sites/${encodeURIComponent(siteId)}/preview-links`, { signal });
+
+/** `comments` deletes what guests began to talk about through it as well. */
+export const withdrawLink = (id: string, comments = false) =>
+  request<void>('/preview-links/' + encodeURIComponent(id) + (comments ? '?comments=true' : ''), { method: 'DELETE' });

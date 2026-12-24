@@ -104,17 +104,18 @@ it('says who did something, and what Gesso did by itself', () => {
 
 it('labels and links notifications', () => {
   const notice = { pageId: 'p 1', threadId: null, reviewId: null };
-  expect(noticeLabel({ kind: 'schedule_failed', actorName: null })).toBe('Scheduled publishing failed');
-  expect(noticeLabel({ kind: 'mention', actorName: 'Ann' })).toBe('Ann mentioned you');
-  expect(noticeLabel({ kind: 'reply', actorName: 'Cleo', guest: true })).toBe('Cleo (guest) replied to a comment');
-  expect(noticeLabel({ kind: 'mention', actorName: null })).toBe('A team member mentioned you');
+  expect(noticeLabel({ kind: 'schedule_failed', actorName: null }).join('')).toBe('Scheduled publishing failed');
+  expect(noticeLabel({ kind: 'mention', actorName: 'Ann' }).join('')).toBe('Ann mentioned you');
+  expect(noticeLabel({ kind: 'reply', actorName: 'Cleo', guest: true }).join('')).toBe('Cleo (guest) replied to a comment');
+  expect(noticeLabel({ kind: 'mention', actorName: null }).join('')).toBe('A team member mentioned you');
+  expect(noticeLabel({ kind: 'reply', actorName: 'Cleo', guest: true, count: 5 }).join('')).toBe('5 comments by guests, the last by Cleo');
   expect(noticeLink({ ...notice, kind: 'comment' })).toContain('page=p%201');
   expect(noticeLink({ ...notice, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');
   expect(noticeLink({ ...notice, kind: 'request_approved', reviewId: 'r/1' })).toBe('?request=r%2F1');
 });
 
 it('opens the screen that an address names', () => {
-  for (const tab of ['Themes', 'Audit log', 'AI settings', 'Overview']) expect(tabOf(tabUrl(tab))).toBe(tab);
+  for (const tab of ['Themes', 'Audit log', 'Preview links', 'AI settings', 'Overview']) expect(tabOf(tabUrl(tab))).toBe(tab);
   expect(tabOf('')).toBe('Overview');
   expect(tabOf('?tab=nowhere')).toBe('Overview');
   expect(tabOf('?request=r1')).toBe('Inbox');

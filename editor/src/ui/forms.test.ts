@@ -10,7 +10,7 @@ const PARTS = ['../pages/Goal.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLo
 /** Controls whose every change is applied or saved at once, or only narrows a list. */
 const NOTHING_TO_LOSE = [
   '../auth/RecoveryKey.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx', '../pages/Library.tsx',
-  '../pages/Live.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx', '../pages/Submissions.tsx',
+  '../pages/Live.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx', '../pages/Submissions.tsx', '../share/Given.tsx',
 ];
 
 it('has a warning for unsaved input on every screen with a form', () => {

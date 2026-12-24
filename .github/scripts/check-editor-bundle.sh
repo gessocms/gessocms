@@ -25,7 +25,8 @@
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
 # assets/versions.js, loaded by the Versions button on first click;
-# assets/share.js, loaded by "Share a preview" in the menus of pages and items;
+# assets/share.js, loaded by "Share a preview" in the menus of pages and items,
+# and assets/links.js, loaded by Settings for every link of the site;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
@@ -103,9 +104,13 @@ declare -A ON_DEMAND=(
   # Lists collections beside pages, with drafts of both and where everything stands.
   ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-7680}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
-  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
-  # Preview links of a page or an item: making one, the address, and those that are out.
-  ["${DIST}/assets/share.js"]="${SHARE_BUDGET_BYTES:-7680}"
+  # Deletes what a guest began, after asking (0.2 KB).
+  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7424}"
+  # Preview links of a page or an item: making one, the address, and those that are out
+  # with whom they are for and what guests wrote with them.
+  ["${DIST}/assets/share.js"]="${SHARE_BUDGET_BYTES:-8704}"
+  # The same list for a whole site, in Settings.
+  ["${DIST}/assets/links.js"]="${LINKS_BUDGET_BYTES:-5888}"
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
   # One review request with everything it would change, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6144}"

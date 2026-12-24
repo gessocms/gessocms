@@ -65,3 +65,33 @@ it('leaves keys alone that are not for the list', async () => {
   expect(await press('Enter')).toBe(true);
   expect(box().value).toBe('Hi @bo');
 });
+
+it('deletes only what a guest began, after asking', async () => {
+  const message = { id: 'm', authorName: 'Max', guest: true, body: 'Cheap watches', createdAt: '2026-12-24T09:00:00Z' };
+  const thread = (id: string, first: object) => ({ id, nodeId: null, status: 'open', messages: [{ ...message, ...first }] });
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', async (url: string, { method }: RequestInit = {}) => {
+    if (method === 'DELETE') {
+      calls.push(url);
+      return new Response(null, { status: 204 });
+    }
+    return Response.json(url.endsWith('/people') ? { people: [] }
+      : { threads: [thread('t1', {}), thread('t2', { authorName: 'Ann', guest: false, body: 'Ours' })] });
+  });
+  render(null, host);
+  const about = { url: '/threads', noun: 'page', part: 'block', labelOf: () => 'x', reveal: () => {}, save: async () => {}, hint: '' };
+  await act(async () => render(<Threads about={about} onClose={close} />, host));
+  await vi.waitFor(() => expect(host.querySelectorAll('.comment-preview')).toHaveLength(2));
+  const press = (label: string) => act(async () => [...host.querySelectorAll('button')].filter((b) => b.textContent!.includes(label)).at(-1)!.click());
+
+  await press('Ours');
+  expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Delete')).toBe(false);
+  await press('All comments');
+  await press('Cheap watches');
+  expect(host.querySelector('.comment-author bdi')?.textContent, 'a name on its own').toBe('Max');
+  await press('Delete');
+  expect(calls).toEqual([]);
+  await press('Delete');
+  await vi.waitFor(() => expect(host.querySelectorAll('.comment-preview')).toHaveLength(1));
+  expect(calls).toEqual(['/threads/t1']);
+});

@@ -81,6 +81,7 @@ const ENTRIES = {
   ringPanel: 'src/auth/RingPanel.tsx',
   ring: 'src/auth/ring.ts',
   share: 'src/share/ShareDialog.tsx',
+  links: 'src/share/Links.tsx',
   site: 'src/pages/Site.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;
