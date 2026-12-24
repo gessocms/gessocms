@@ -33,6 +33,14 @@
       "means": "Make one more look for texts."
     },
     {
+      "label": "Add another",
+      "means": "One more like the ones that are there."
+    },
+    {
+      "label": "Add something here",
+      "means": "Put one more thing into this section, from the list."
+    },
+    {
       "label": "Add-ons",
       "means": "What can be added to the site: layouts, sets of fields and small programs."
     },
@@ -369,6 +377,10 @@
       "means": "A line through the words."
     },
     {
+      "label": "List",
+      "means": "On a phone: shows the parts of the page as a list."
+    },
+    {
       "label": "List of posts",
       "means": "A block that shows entries by a rule, newest first for example."
     },
@@ -477,10 +489,6 @@
       "means": "Problems that were there before this change."
     },
     {
-      "label": "On a day you choose",
-      "means": "Not now: the panel asks for a day and a time."
-    },
-    {
       "label": "On this page",
       "means": "The sections of the page, from top to bottom."
     },
@@ -491,6 +499,10 @@
     {
       "label": "Open Google and sharing",
       "means": "Go to the place where a finding is solved."
+    },
+    {
+      "label": "Open the page that visitors see",
+      "means": "Opens the live page in a new tab."
     },
     {
       "label": "Opening",
@@ -505,8 +517,8 @@
       "means": "A ready-made section: title next to a picture"
     },
     {
-      "label": "Page content",
-      "means": "The words and pictures of a page as a list."
+      "label": "Page",
+      "means": "On a phone: shows the page itself."
     },
     {
       "label": "Pages",
@@ -547,6 +559,10 @@
     {
       "label": "Publish now",
       "means": "Publish at once instead of at a planned time."
+    },
+    {
+      "label": "Publish on a day you choose",
+      "means": "Opens the choice of a day and a time for going online."
     },
     {
       "label": "Publish without a review",
@@ -649,6 +665,10 @@
       "means": "Show what somebody else changed."
     },
     {
+      "label": "See it as visitors will",
+      "means": "Opens the draft in a new tab, drawn like the live page."
+    },
+    {
       "label": "Send for review",
       "means": "Ask somebody else to look at it before it goes live."
     },
@@ -675,6 +695,14 @@
     {
       "label": "Show earlier",
       "means": "Show what was read and what was decided before."
+    },
+    {
+      "label": "Show the panels",
+      "means": "Brings the side panels back."
+    },
+    {
+      "label": "Show the panels (Esc)",
+      "means": "Brings the side panels back, with its key."
     },
     {
       "label": "Show the picture",
@@ -787,10 +815,6 @@
     {
       "label": "Video",
       "means": "A film from the library."
-    },
-    {
-      "label": "View live page",
-      "means": "See what visitors see now."
     },
     {
       "label": "Waiting for review",

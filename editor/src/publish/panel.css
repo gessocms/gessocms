@@ -54,7 +54,7 @@
 .panel-changes { display: grid; gap: var(--space-3); }
 .publish-panel fieldset.named-drafts.named-drafts { padding: 16px var(--space-6); border-width: 1px 0 0; border-radius: 0; background: none; }
 .publish-panel.publish-panel .panel-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--space-2); padding-block: 14px; background: var(--surface); }
-.panel-foot .g-button:not(.g-button--primary) { flex: none; border-color: transparent; background: none; }
+.panel-foot .g-button:not(.g-button--primary) { flex: none; border-color: transparent; background: none; box-shadow: none; }
 .publish-panel .version-previews { grid-template-columns: minmax(0, 1fr); }
 
 .publish-panel :is(.editorial-review, .review-more) p { margin-top: 10px; }

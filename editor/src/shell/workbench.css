@@ -61,7 +61,7 @@ div.shell {
   .shell .topbar > .home-link { grid-column: 1; }
   .shell .topbar > .page-name { grid-area: 1 / 2 / 2 / 4; max-width: none; margin-inline-start: 4px; }
   .shell .topbar > .edit-status { grid-area: 2 / 2 / 3 / 3; min-width: 0; margin: 0 0 0 4px; line-height: 19px; }
-  .shell .topbar > .saves { grid-area: 2 / 3 / 3 / 4; min-width: 0; }
+  .shell .topbar > .saves { grid-area: 2 / 3 / 3 / 4; min-width: 0; line-height: 19px; }
   .shell .edit-status .state { padding: 0; background: none; font-size: var(--text-ui); }
   .shell .edit-status .state::before { display: none; }
   .shell .editor-switch { position: fixed; inset: auto 0 0; height: 54px; background: var(--surface); display: flex; align-items: stretch; padding: 6px; border-top: 1px solid var(--line); z-index: 5; }
@@ -106,6 +106,8 @@ div.shell {
   .shell .editor-switch > button { min-width: 0; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .shell .save-panel { top: 76px; }
 }
+@media (min-width: 761px) { .shell .editor-switch > :is(.switch-more, .switch-done) { display: none; } }
+@media (max-width: 760px) { .shell .editor-switch:has(.switch-done) > [data-panel] { display: none; } }
 .shell .editor-switch .switch-more { flex: 0 1 auto; border: 1px solid var(--line); color: var(--ink); }
 .shell .editor-switch .switch-done { flex: none; min-width: 72px; background: var(--ink); color: var(--on-ink); }
 
@@ -153,6 +155,7 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .shell .devices .icon-btn { flex: 1; width: auto; height: 40px; border-radius: var(--radius-control); }
 @media (min-width: 761px) { .action-menu .action-list > :is(.view-menu, .mode-menu) { display: none; } }
 @media (max-width: 1120px) { .action-menu .action-list > .focus-menu { display: none; } }
+@media (min-width: 761px) and (max-width: 1120px) { .action-menu .action-list > .mode-menu + hr { display: none; } }
 .action-menu .action-list > .sign-out { color: var(--bad); }
 .action-menu .action-list > button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 1120px) {

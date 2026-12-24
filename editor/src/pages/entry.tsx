@@ -298,10 +298,11 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           ))}
         </div>
         <nav class="editor-switch" aria-label={t('pages.entry.editor_panels')}>
-          {!build && writing ? <>
+          {!build && writing && <>
             {box && <button type="button" class="switch-more" onClick={() => h.act?.({ what: 'again', id: box.children.at(-1)!.id })}>{t('canvas.hands.add_another', { word: repeats(box) })}</button>}
             <button type="button" class="switch-done" onClick={() => dispatchEvent(new Event('gesso:done'))}>{t('pages.entry.done')}</button>
-          </> : (build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(name => (
+          </>}
+          {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(name => (
             <button type="button" key={name} data-panel={name} aria-pressed={section === name}
               onClick={() => { setSection(name); setTools(false); }}>{name === 'Layers' && !designer ? PANELS['Page content'] : name === 'Inspector' && !designer ? t('pages.design.modes.ai.name') : PANELS[name]}</button>
           ))}
