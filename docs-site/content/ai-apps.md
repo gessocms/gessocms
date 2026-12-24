@@ -69,7 +69,7 @@ A connection also ends when:
 - a refresh token is used a second time, which can mean that somebody copied it;
 - a backup is restored.
 
-If a person gets a smaller role, their apps can do less from the next call on. You get a notification, and a mail when [mail is set up](@/integrations.md), when an app is connected to your account.
+If a person gets a smaller role, their apps can do less from the next call on. You get a notification, and a mail when [mail is set up](@/governance.md#email), when an app is connected to your account.
 
 ## Limits
 
