@@ -68,6 +68,29 @@ it('names what stands in the way of taking an import back', async () => {
   expect(document.querySelector('dialog a, [role=dialog] a')!.getAttribute('href')).toBe('?page=p1');
 });
 
+it('asks for the same again when somebody goes on with taking it back', async () => {
+  const stopped = job({ state: 'cancelled', is_undo: true, can: { ...nothing, resume: true } });
+  await show(stopped, {
+    'POST /resume': [409, {
+      error: 'undo_blocked', message: 'People have worked with this import since.', total: 2,
+      blockers: [
+        { reason: 'published', kind: 'item', id: 'i1', title: 'Oak', trashed: false },
+        { reason: 'discussed', kind: 'item', id: 'i2', title: 'Elm', trashed: false },
+      ],
+    }],
+  });
+  await act(() => button('Go on')!.click());
+  await settle();
+  const text = document.querySelector('dialog, [role=dialog]')!.textContent;
+  expect(text).toContain('published or scheduled by hand');
+  expect(text).toContain('has comments or a review');
+
+  await show(stopped, { 'POST /resume': [409, { error: 'approval_required', message: 'This needs approval.' }] });
+  await act(() => button('Go on')!.click());
+  await vi.waitFor(() => expect(document.querySelector('.approval-dialog')?.textContent).toContain('Approval required'));
+  await act(() => document.querySelector<HTMLElement>('.approval-dialog button')!.click());
+});
+
 it('lists what is left to do, each with its button', async () => {
   vi.stubGlobal('__gesso', { permissions: ['edit', 'publish', 'manageSchema', 'manageSettings', 'delete'] });
   const file: Progress = { ...page, step: 'file', done: 0, failed: 2, total: 2 };

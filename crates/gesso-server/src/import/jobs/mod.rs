@@ -490,6 +490,8 @@ struct Rights {
     approval: bool,
     /// Menu, header, footer and colours.
     look: bool,
+    /// Taking an import back.
+    delete: bool,
     pages: Right<'static>,
 }
 
@@ -499,6 +501,7 @@ impl Rights {
             publish: access.can(Permission::Publish),
             approval,
             look: access.can(Permission::ManageAppearance) && !approval,
+            delete: access.can(Permission::Delete),
             pages: Right::of(access),
         }
     }
@@ -514,7 +517,7 @@ async fn rights(state: &AppState, job: &Job) -> Result<Rights, Stop> {
         .filter(|a| a.can(Permission::Edit) && a.can(Permission::ManageSchema));
     let Some(access) = access else {
         return Err(Stop::problem(
-            "The person who started this import may no longer change collections and content.",
+            "The person who works on this import may no longer change collections and content.",
         ));
     };
     let mut conn = state.pool.acquire().await?;

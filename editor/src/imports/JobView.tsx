@@ -5,7 +5,7 @@ import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { follow, go } from '../ui/route';
-import { cancelJob, getJob, resumeJob, undoJob, UndoBlocked, type Job } from './api';
+import { cancelJob, getJob, resumeJob, resumeUndo, undoJob, UndoBlocked, type Job } from './api';
 import { count, isActive, linkTo, overall, settled, STEPS } from './logic';
 import { Outcome } from './Outcome';
 import { Ask, Discard, State } from './parts';
@@ -15,6 +15,8 @@ import { t } from '../words';
 const START = '?tab=Import';
 const WHY: Record<string, string> = {
   edited: t('imports.JobView.changed_since_the_import'),
+  published: t('imports.JobView.published_by_hand'),
+  discussed: t('imports.JobView.has_comments_or_a_review'),
   added: t('imports.JobView.added_to_an_imported_collection'),
   value: t('imports.JobView.has_a_value_in_an'),
   refers: t('imports.JobView.refers_to_imported_content'),
@@ -112,7 +114,7 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
     ask('');
     wait(false);
   }
-  const undo = () => act(async () => (await withApproval('delete', null, (headers) => undoJob(id, headers)))?.value);
+  const takeBack = (how: typeof undoJob) => act(async () => (await withApproval('delete', null, (headers) => how(id, headers)))?.value);
 
   const back = <a class="import-back" href={START} onClick={follow}>{t('imports.JobView.all_imports')}</a>;
   if (!job) {
@@ -138,7 +140,7 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
         : <p>{job.is_undo ? t('imports.JobView.you_stopped_before_everything_was') : t('imports.JobView.you_stopped_this_import_what')}</p>}
       {job.started_at !== null && <Steps job={job} />}
       <div class="settings-actions">
-        {may.resume && <Button variant="primary" disabled={busy} onClick={() => void act(() => resumeJob(id))}>{job.started_at === null ? t('imports.JobView.try_again') : t('imports.JobView.go_on')}</Button>}
+        {may.resume && <Button variant="primary" disabled={busy} onClick={() => void (job.is_undo ? takeBack(resumeUndo) : act(() => resumeJob(id)))}>{job.started_at === null ? t('imports.JobView.try_again') : t('imports.JobView.go_on')}</Button>}
         {may.skip_missing && <Button disabled={busy} onClick={() => void act(() => resumeJob(id, true))}>{t('imports.JobView.go_on_without_the_missing')}</Button>}
       </div>
       {may.skip_missing && <p>{t('imports.JobView.what_is_missing_then_is')}</p>}
@@ -156,7 +158,7 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
       act={() => void act(() => cancelJob(id))} close={() => ask('')}>
       <p>{t('imports.JobView.what_is_done_until_now', { value: state === 'undoing' ? '' : t('imports.JobView.or_take_it_back') })}</p>
     </Ask>}
-    {asking === 'undo' && <Ask title={t('imports.JobView.take_this_import_back_2')} yes={t('imports.JobView.take_it_back')} danger busy={busy} act={() => void undo()} close={() => ask('')}>
+    {asking === 'undo' && <Ask title={t('imports.JobView.take_this_import_back_2')} yes={t('imports.JobView.take_it_back')} danger busy={busy} act={() => void takeBack(undoJob)} close={() => ask('')}>
       <p>{t('imports.JobView.everything_this_import_made_is')}</p>
       <p>{t('imports.JobView.when_somebody_has_worked_with')}</p>
     </Ask>}

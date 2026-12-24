@@ -62,7 +62,16 @@ Readers of the old feed at `/feed/` are led to the new one, also when the posts 
 
 **Take this import back** deletes everything the import made: entries, pages, collections, redirects, the menu, and files nothing else uses. The old home page, the old menu and drafts that made room return. What was there before stays.
 
-Work is never thrown away with it. If somebody has edited an imported entry, added one to an imported collection or linked to one, nothing is deleted, and you see what it is about. Taking back needs the right to delete.
+Work is never thrown away with it. Nothing is deleted, and you see what it is about, when somebody has done one of these since the import:
+
+- edited an imported entry or page
+- published or scheduled one by hand
+- commented on one, or sent it for review
+- added an entry to an imported collection, or linked to an imported entry
+
+Move what you do not need to the trash, or take it off the site, and try again. What people wrote on stays in the trash, together with its collection, until an owner deletes it for good.
+
+Taking back needs the right to delete. When visitors see something of the import, it also needs the right to publish, and the approval if your site [asks for one](@/governance.md#require-approval-before-publishing). **Go on** after a stop asks for the same again.
 
 ## Good to know
 
