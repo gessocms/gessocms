@@ -119,6 +119,8 @@ it('draws a line from its first point to its last', () => {
 
 it('comes in, lays its stroke, then the dot, in less than two seconds', () => {
   const m = motion(undefined, true);
+  // It starts beyond the edge of a panel twice as wide as the picture.
+  for (const [x] of [...brush(m, m).hairs, ...brush(m, m).handle].flat()) expect(x).toBeLessThan(-WIDTH * 0.95);
   expect(drawn(m).lines).toEqual([]);
   let before = 0;
   while (painted(m) < 1) {
@@ -187,6 +189,21 @@ it('follows the pointer, leaves a stroke that dries, and lets go of it', () => {
   expect(m).toMatchObject({ ...rest(shapeOf()), trail: [] });
   // The dot stays where it was painted.
   expect(drawn(m).dots).toEqual([[...DOT, 0, TURN]]);
+});
+
+it('begins a new stroke when the pointer comes back', () => {
+  const m = motion(undefined, false);
+  m.pointer = at(200, -100);
+  run(m, 0.3);
+  const strokes = () => m.trail.filter((mark) => mark.first).length;
+  expect(strokes()).toBe(1);
+  const marks = m.trail.length;
+  m.pointer = null;
+  run(m, 0.2);
+  expect(m.trail.length).toBe(marks);
+  m.pointer = at(-200, -100);
+  run(m, 0.1);
+  expect(strokes()).toBe(2);
 });
 
 it('paints narrow and full when slow, wide and dry when fast', () => {

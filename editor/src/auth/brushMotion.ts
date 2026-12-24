@@ -1,7 +1,7 @@
 import { chance, DOT, path, rest, shapeOf, type Pose, type Shape } from './brushShape';
 
 /** Seconds until the brush touches down, has laid its stroke, and rests in the dot. */
-export const LANDED = 0.28, PAINTED = 1.25, INTRO = 1.7;
+export const LANDED = 0.3, PAINTED = 1.25, INTRO = 1.7;
 /** Seconds of the last animation, and of what is left of it once the workspace is there. */
 const DONE = 0.44, HURRY = 0.16;
 /** Seconds for a key to run through the bristles. */
@@ -77,7 +77,7 @@ export const painted = (m: Motion) => smooth(clamp((m.age - LANDED) / (PAINTED -
 function arrival(m: Motion): [number, number] {
   const [x, y] = path(m, painted(m));
   const far = (1 - clamp(m.age / LANDED, 0, 1)) ** 2;
-  return [x - 480 * far, y - 60 * far];
+  return [x - 720 * far, y - 70 * far];
 }
 
 export function typed(m: Motion): void {
@@ -95,8 +95,9 @@ export function hurry(m: Motion): void {
 
 function mark(m: Motion, speed: number): void {
   const last = m.trail[m.trail.length - 1];
-  const first = !last || m.now - last.at > 0.25;
-  const x = m.x - (last?.x ?? 0), y = m.y - (last?.y ?? 0), far = Math.hypot(x, y);
+  const far = last ? Math.hypot(m.x - last.x, m.y - last.y) : 0;
+  // The brush was lifted, or stood still.
+  const first = !last || far > 60 || m.now - last.at > 0.25;
   if (!first && far < 5) return;
   let nx = -m.dy / speed, ny = m.dx / speed;
   let wide = 9;
