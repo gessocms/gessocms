@@ -242,7 +242,7 @@ export function effect({ lays }: Pick<Subject, 'lays'>, { path, url, standing, s
   return when ? t('publish.effect.firstLater', { address, when }) : t('publish.effect.first', { address });
 }
 
-/** `Also goes online: 3 changes by Ana, 1 change by Claude that nobody has kept`, and the way to see it. */
+/** `Also goes online: changes by Ana, changes by Claude that nobody has kept`, and the way to see it. */
 function AlsoOnline({ others, seen, see, own }: { others: Others[]; seen: boolean; see: () => void; own: boolean }) {
   if (!others.length) return own ? <p><Button variant="ghost" aria-expanded={seen} onClick={see}>{seen ? t('publish.others.ownHide') : t('publish.others.own')}</Button></p> : null;
   return (

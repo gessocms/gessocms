@@ -390,6 +390,35 @@ pub async fn create_invite(
     Ok(())
 }
 
+/// What an invitation says to whoever holds it, before there is an account.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Invitation {
+    pub role: String,
+    pub may_design: bool,
+    /// Who sent it. `None` when nobody by that name is left.
+    pub sender: Option<String>,
+    pub site: Option<String>,
+}
+
+/// The unused, unexpired invite with this hash.
+pub async fn invitation(
+    pool: &SqlitePool,
+    token_hash: &[u8],
+    now: i64,
+) -> Result<Option<Invitation>, DbError> {
+    let found = sqlx::query_as(
+        "SELECT i.role, i.may_design, coalesce(u.display_name, u.name) AS sender,
+                (SELECT name FROM sites ORDER BY created_at, id LIMIT 1) AS site
+         FROM invites i LEFT JOIN users u ON u.id = i.created_by
+         WHERE i.token_hash = ? AND i.used_at IS NULL AND i.expires_at > ?",
+    )
+    .bind(token_hash)
+    .bind(now)
+    .fetch_optional(pool)
+    .await?;
+    Ok(found)
+}
+
 /// Whether an unused, unexpired invite exists.
 pub async fn invite_is_valid(
     pool: &SqlitePool,

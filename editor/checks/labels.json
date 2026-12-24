@@ -373,6 +373,10 @@
       "means": "Texts of the site that have what was searched for."
     },
     {
+      "label": "Join",
+      "means": "The title of an invitation, with the name of the site."
+    },
+    {
       "label": "Keep UTC",
       "means": "Do not use the time zone of this browser."
     },
@@ -819,6 +823,10 @@
     {
       "label": "The pages visitors will see",
       "means": "Which pages go online together."
+    },
+    {
+      "label": "This invitation is over",
+      "means": "The page of a link that was used, withdrawn or is too old."
     },
     {
       "label": "Three colours to choose",

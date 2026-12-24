@@ -147,6 +147,21 @@ export async function createOwner(body: {
   return call('/setup', payload, isCreatedAccount);
 }
 
+export interface Invitation {
+  site: string | null;
+  sender: string | null;
+  role: Role;
+}
+const isInvitation = (v: unknown): v is Invitation => isRecord(v) && ROLES.includes(v.role) &&
+  [v.site, v.sender].every((name) => name === null || typeof name === 'string');
+
+/** Who invites to what. `null` when the invitation was used or is over. */
+export const readInvite = (token: string): Promise<Invitation | null> =>
+  call('/invite/look', { token }, isInvitation).catch((cause: unknown) => {
+    if (cause instanceof Error && cause.message === '404') return null;
+    throw cause;
+  });
+
 export async function acceptInvite(body: {
   token: string;
   name: string;

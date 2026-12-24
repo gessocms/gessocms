@@ -8,7 +8,8 @@ import type { Live } from './ring';
 import { passwordProblem } from './passwordRule';
 import { isSecret, overhear } from './ringEvents';
 import { RingPanel } from './RingPanel';
-import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, type Status } from './api';
+import { invitedAs } from './roles';
+import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, readInvite, type Invitation, type Status } from './api';
 import { t } from '../words';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
@@ -41,6 +42,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [recover, setRecover] = useState(!!resetKey);
   const [code, setCode] = useState<string>();
   const [invite] = useState(takeInvite);
+  /** `undefined` until the server has said who invites. */
+  const [offer, setOffer] = useState<Invitation | null | undefined>();
+  const [unread, setUnread] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -91,6 +95,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     }
   };
   useEffect(() => void refresh(), []);
+  // Without an answer the form still works, and says less.
+  useEffect(() => void (invite && readInvite(invite).then(setOffer, () => setUnread(true))), []);
   useEffect(() => {
     if (!recover) return;
     const url = './password.js?v=2';
@@ -126,7 +132,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   };
 
   if (entered) return <>{children}{page.current && leaving !== 'gone' ? signin() : null}</>;
-  if (!status) return show(error
+  if (!status || (invite && offer === undefined && !unread && !error)) return show(error
     ? <section><p role="alert">{error}</p><button onClick={refresh}>{t('auth.AuthGate.try_again')}</button></section>
     : <p role="status">{t('auth.AuthGate.opening_gesso')}</p>);
 
@@ -205,6 +211,17 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     </>
   );
 
+  if (invite && offer === null && !setup) return show(
+    <>
+      <section>
+        <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
+        <h1>{t('auth.AuthGate.invitation_over')}</h1>
+        <p>{t('auth.AuthGate.invitation_over_why')}</p>
+        <button class="secondary" onClick={() => location.assign('/editor/')}>{t('auth.AuthGate.sign_in')}</button>
+      </section>
+    </>
+  );
+
   const run = async (e: Event) => {
     e.preventDefault();
     if (busy) return;
@@ -264,9 +281,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       {/* Accounts made before emails were asked for sign in with their name. */}
       <form onSubmit={run} noValidate={!create}>
         <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
-        <h1>{setup ? t('auth.AuthGate.create_the_owner_account') : invite ? t('auth.AuthGate.join_this_site') : t('auth.AuthGate.welcome_back')}</h1>
+        <h1>{setup ? t('auth.AuthGate.create_the_owner_account') : invite ? offer?.site ? t('auth.AuthGate.join_site', { site: offer.site }) : t('auth.AuthGate.join_this_site') : t('auth.AuthGate.welcome_back')}</h1>
         <p>{setup ? t('auth.AuthGate.youll_manage_this_site_and')
-          : invite ? t('auth.AuthGate.choose_a_name_email_and')
+          : invite ? <>{offer && <>{invitedAs(offer)}{' '}</>}{t('auth.AuthGate.choose_a_name_email_and')}</>
           : code !== undefined ? t('auth.AuthGate.enter_the_six_digits_your')
           : t('auth.AuthGate.sign_in_with_the_email')}</p>
         {code !== undefined ? <label>

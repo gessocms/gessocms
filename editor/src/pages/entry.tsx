@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf, request } from '../api/request';
 import { useBuildMode, switchMode } from './mode';
 import { MediaButton } from '../media/Trigger';
 import { VersionsButton } from '../versions/Trigger';
@@ -302,15 +302,22 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const publishing = busy && note === 'publish';
   const unpublishing = busy && note === 'unpublish';
   const designer = can('design');
+  // Suggestions need a key. Without one there is nothing to offer beside the page: it is entered in the settings.
+  const [suggests, suggest] = useState(false);
+  useEffect(() => {
+    if (dashboard || designer || !writer) return;
+    void request<{ configured?: boolean }>('/ai/key').then((key) => suggest(!!key.configured), () => {});
+  }, [dashboard, designer, writer]);
+  const other = build ? 'edit' : designer ? 'build' : suggests ? 'ai' : undefined;
   return (
     <>
       {!dashboard && <>
-        <div class="editor-mode" role="group" aria-label={t('pages.entry.editing_mode')}>
+        {(designer || suggests || build) && <div class="editor-mode" role="group" aria-label={t('pages.entry.editing_mode')}>
           {(['edit', designer ? 'build' : 'ai'] as const).map(mode => (
             <button key={mode} aria-pressed={build === (mode !== 'edit')} title={MODES[mode].hint}
               onClick={() => { setSection('Canvas'); setFocus(false); switchMode(mode); }}>{MODES[mode].name}</button>
           ))}
-        </div>
+        </div>}
         <nav class="editor-switch" aria-label={t('pages.entry.editor_panels')}>
           {!build && writing && <>
             {box && <button type="button" class="switch-more" onClick={() => h.act?.({ what: 'again', id: box.children.at(-1)!.id })}>{t('canvas.hands.add_another', { word: repeats(box) })}</button>}
@@ -384,7 +391,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
               </button>)}
             </div>
             {!focus && <button type="button" class="focus-menu" onClick={() => { setSection('Canvas'); setFocus(true); }}>{t('pages.entry.hide_panels')}</button>}
-            {page && <button type="button" class="mode-menu" onClick={() => { setSection('Canvas'); switchMode(build ? 'edit' : designer ? 'build' : 'ai'); }}>{MODES[build ? 'edit' : designer ? 'build' : 'ai'].name}</button>}
+            {page && other && <button type="button" class="mode-menu" onClick={() => { setSection('Canvas'); switchMode(other); }}>{MODES[other].name}</button>}
             <hr />
             {page && !placeless && <ViewPage id={page.id} live={standing.public ? live : undefined} pending={standing.pending} class="view-menu" />}
             {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}

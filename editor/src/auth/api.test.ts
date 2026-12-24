@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, Explained, passwordLogin, recoverAccount, endSession } from './api';
+import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, Explained, passwordLogin, readInvite, recoverAccount, endSession } from './api';
+import { invitedAs } from './roles';
 
 const user = { id: 'u1', name: 'Ann', role: 'editor' };
 
@@ -207,5 +208,17 @@ describe('password access', () => {
     expect(post).toHaveBeenCalledWith('/api/auth/invite/accept', expect.objectContaining({
       body: JSON.stringify({ token: 'tok', name: 'Ed', email: 'ed@example.test', password: 'fifteen chars!!' }),
     }));
+  });
+});
+
+describe('an invitation', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('says who invites to what, and that it is over', async () => {
+    const offer = { site: 'Rosa Flowers', sender: 'Rosa', role: 'editor', design: false };
+    vi.stubGlobal('document', { cookie: '' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(offer)).mockResolvedValueOnce(new Response('', { status: 404 })).mockResolvedValueOnce(new Response('', { status: 500 })));
+    expect(invitedAs((await readInvite('t'))!)).toBe('Rosa invites you to Rosa Flowers as an editor.');
+    expect(await readInvite('t')).toBeNull();
+    await expect(readInvite('t')).rejects.toThrow('500');
   });
 });

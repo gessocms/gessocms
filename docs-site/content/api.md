@@ -139,6 +139,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/password/login` | public | `{ "email" \| "name", "password", "code"? }` | `{ "user" }` + cookie, or `{ "twoFactorRequired": true }` without a cookie: send the same request again with `code` (from the app, or a recovery code). |
 | `POST` | `/api/auth/password/recover` | public | `{ "key", "password" }` | `{ "recoveryKey", "signInAs" }`. `key` is a recovery key or the key of a reset link. Does not sign in. |
 | `POST` | `/api/auth/invite/accept` | public | `{ "token", "name", "email", "password" }` | `{ "user", "recoveryKey" }` + cookie |
+| `POST` | `/api/auth/invite/look` | public | `{ "token" }` | `{ "site", "sender", "role", "design" }`: who invites to what. **404** when the invitation was used or is over |
 | `POST` | `/api/auth/invite/begin` | public | `{ "token", "name" }` | creation options (optional passkey invite) |
 | `POST` | `/api/auth/invite/finish` | public | same as setup finish | `{ "user" }` + cookie |
 | `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role", "permissions" }` |

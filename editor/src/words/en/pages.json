@@ -1164,6 +1164,7 @@
   "home.no_drafts": "What you write and do not publish yet stands here.",
   "home.no_next": "Nothing is planned. When you publish, you can choose a day.",
   "home.not_counted": "Views are not counted. You can turn it on.",
+  "home.not_counted_owner": "Views are not counted. An owner can turn it on.",
   "home.offline": "Nobody can see your site yet.",
   "home.online": "Your site is online.",
   "home.page": "Page",

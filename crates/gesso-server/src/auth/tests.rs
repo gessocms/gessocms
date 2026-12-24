@@ -254,6 +254,22 @@ async fn password_invite_does_not_need_a_passkey() {
         .post("/api/auth/invites", json!({ "role": "editor" }))
         .await;
     let token = inv.body["token"].as_str().unwrap();
+    sqlx::query(
+        "INSERT INTO sites (id, name, domain, settings_json, created_at) VALUES ('s', 'Acme', '', '{}', 1)",
+    )
+    .execute(&env.state.pool)
+    .await
+    .unwrap();
+    let look = || async {
+        let body = json!({ "token": token });
+        Client::new(&env).post("/api/auth/invite/look", body).await
+    };
+    let told = look().await;
+    assert_eq!(told.status, StatusCode::OK, "{}", told.body);
+    assert_eq!(told.body["sender"], "Owner");
+    assert_eq!(told.body["role"], "editor");
+    assert_eq!(told.body["design"], false);
+    assert_eq!(told.body["site"], "Acme");
     let mut guest = Client::new(&env);
     let joined = guest
         .post(
@@ -270,6 +286,7 @@ async fn password_invite_does_not_need_a_passkey() {
     assert_eq!(joined.body["user"]["role"], "editor");
     assert!(joined.body["recoveryKey"].as_str().is_some());
     assert_eq!(guest.get("/api/auth/me").await.body["name"], "Eddie");
+    assert_eq!(look().await.status, StatusCode::NOT_FOUND, "it was used");
     let late = Client::new(&env)
         .post(
             "/api/auth/invite/accept",

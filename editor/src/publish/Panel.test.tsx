@@ -98,7 +98,7 @@ it('names what somebody else wrote, and shows it', async () => {
   await show(checks([], [], { standing: LIVE, waiting: [
     { name: 'Ana', agent: false, edits: 3, at: 1 }, { name: 'Claude', agent: true, edits: 1, at: 2 },
   ] }));
-  expect(host.querySelector('.panel-others')!.textContent).toBe('Also goes online: 3 changes by Ana, 1 change by Claude that nobody has kept. See it');
+  expect(host.querySelector('.panel-others')!.textContent).toBe('Also goes online: changes by Ana, changes by Claude that nobody has kept. See it');
   expect(host.textContent).not.toContain('All of it');
   await click(button('See it'));
   expect(host.textContent).toContain('All of it');
@@ -306,7 +306,7 @@ it('looks again when something moved, and does not keep what is new', async () =
   });
   publish.mockRejectedValueOnce(new RequestError('Ben changed “Soup”.', 409, 'moved', '', { id: 'i' }));
   await click(button('Publish'));
-  await vi.waitFor(() => expect(host.textContent).toContain('1 change by Ben'));
+  await vi.waitFor(() => expect(host.textContent).toContain('changes by Ben'));
   expect(host.textContent).toContain('Ben changed “Soup”.');
   expect(host.textContent).toContain('All of it');
   expect(close).not.toHaveBeenCalled();

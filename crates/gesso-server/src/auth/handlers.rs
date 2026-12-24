@@ -46,6 +46,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/login/begin", post(login_begin))
         .route("/login/finish", post(login_finish))
         .route("/invite/accept", post(password::invite_accept))
+        .route("/invite/look", post(invite_look))
         .route("/invite/begin", post(invite_begin))
         .route("/invite/finish", post(invite_finish));
     let signed_in = Router::new()
@@ -521,6 +522,19 @@ impl WireBody for NameBody {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct InviteLookBody {
+    token: String,
+}
+
+impl WireBody for InviteLookBody {
+    const MAX_BYTES: usize = 512;
+    fn validate(&self) -> Res<()> {
+        check_b64(&self.token, TOKEN_FIELD_MAX)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct InviteBeginBody {
     token: String,
     name: String,
@@ -910,6 +924,26 @@ async fn create_invite(
     Ok(Json(
         json!({ "token": token, "role": body.role, "design": body.design, "expiresAt": expires_at }),
     ))
+}
+
+/// Who invites to what. The token is the proof that this may be told.
+async fn invite_look(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Wire(body): Wire<InviteLookBody>,
+) -> Res<Json<Value>> {
+    check_ip(&state, ip)?;
+    let hash = session::hash_token(&body.token);
+    let Some(found) = users::invitation(&state.pool, &hash, now()).await? else {
+        state.auth.ip_lock.record_failure(&ip, now_u64());
+        return Err(ApiError::not_found().into());
+    };
+    Ok(Json(json!({
+        "site": found.site,
+        "sender": found.sender,
+        "role": found.role,
+        "design": found.may_design,
+    })))
 }
 
 async fn invite_begin(

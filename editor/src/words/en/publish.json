@@ -56,20 +56,14 @@
   "later": "Publish on a day you choose…",
   "menu.hint": "At the end. You can move it later.",
   "menu.label": "Show in the menu",
-  "others.changes": {
-    "one": "{count} change by {who}",
-    "other": "{count} changes by {who}"
-  },
+  "others.changes": "changes by {who}",
   "others.former": "a former member",
   "others.hide": "Hide it",
   "others.own": "What changed",
   "others.ownHide": "Hide what changed",
   "others.see": "See it",
   "others.title": "Also goes online:",
-  "others.unread": {
-    "one": "{count} change by {who} that nobody has kept",
-    "other": "{count} changes by {who} that nobody has kept"
-  },
+  "others.unread": "changes by {who} that nobody has kept",
   "panel.again": "Try again",
   "panel.changes": "Publish the changes to this {one}",
   "panel.close": "Close",

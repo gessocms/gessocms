@@ -114,7 +114,7 @@ function Statistics({ siteId }: { siteId: string }) {
   return (
     <a class="home-statistics" href={tabUrl('Analytics')} onClick={follow}>
       <h2>{t('pages.home.statistics')}</h2>
-      <p>{!value ? t('pages.home.statistics_hint') : value.enabled ? t('pages.home.views', { count: views, number: views.toLocaleString() }) : t('pages.home.not_counted')}</p>
+      <p>{!value ? t('pages.home.statistics_hint') : value.enabled ? t('pages.home.views', { count: views, number: views.toLocaleString() }) : can('manageSettings') ? t('pages.home.not_counted') : t('pages.home.not_counted_owner')}</p>
     </a>
   );
 }
