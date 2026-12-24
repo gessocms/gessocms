@@ -54,6 +54,16 @@ const loadTemplates = () => {
   return (import.meta.env.DEV ? import('./Templates') : (import(/* @vite-ignore */ url) as Promise<typeof import('./Templates')>)).then((mod) => mod.Templates);
 };
 
+const loadLive = () => {
+  const url = './live.js';
+  return (import.meta.env.DEV ? import('./Live') : (import(/* @vite-ignore */ url) as Promise<typeof import('./Live')>)).then((mod) => mod.Live);
+};
+/** Says what went online, and when the live site could not follow. */
+function LiveCard() {
+  const { screen: Live } = useScreen(loadLive);
+  return Live ? <Live /> : null;
+}
+
 /** The bell and its list. The list comes with the first click. */
 function Bell({ siteId, state }: { siteId: string; state: ReturnType<typeof useDesk> }) {
   const [Panel, set] = useState<typeof import('./Bell').BellPanel>();
@@ -147,6 +157,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
         {settings && owner && <Parts small label={settings.label} tabs={settings.screens} open={tab} />}
         {screen()}
       </main>
+      {writer && site.id && <LiveCard />}
     </>
   );
 }

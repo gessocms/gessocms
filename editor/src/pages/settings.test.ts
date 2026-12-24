@@ -22,6 +22,7 @@ describe('audit log', () => {
     expect(eventName('login_failed')).toBe('Sign-in failed');
     expect(eventName('page.schedule.cancel')).toBe('Page schedule cancelled');
     expect(eventName('page.create')).toBe('Page created');
+    expect(eventName('site.facts.undo')).toBe('Own details taken out again');
     expect(eventName('item.update')).toBe('Item changed');
     expect(eventName('item.unpublish')).toBe('Item taken offline');
     expect(eventName('collection.order')).toBe('Collection order changed');

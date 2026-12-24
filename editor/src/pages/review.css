@@ -8,7 +8,7 @@
 :is(.leave-home, .address-dialog, .confirm-dialog) .confirm-actions { margin-top: var(--space-6); }
 
 .live-card {
-  position: fixed; z-index: 40; right: var(--space-4); bottom: var(--space-4); width: min(400px, calc(100vw - 32px));
+  position: fixed; z-index: 40; right: var(--space-4); bottom: calc(var(--foot, 0px) + var(--space-4)); width: min(400px, calc(100vw - 32px));
   display: flex; align-items: start; gap: var(--space-3); padding: var(--space-4); overflow-wrap: anywhere; text-align: left; white-space: normal;
   background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: 0 12px 36px var(--shade-2);
   font-size: var(--text-body); animation: live-in .25s ease-out;

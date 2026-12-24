@@ -79,6 +79,8 @@ const NAMES: Record<string, string> = {
   'page.put_back': t('pages.auditLogic.page_put_back_to_the'),
   'site.metrics': t('pages.auditLogic.page_view_counting_changed'),
   'site.policy': t('pages.auditLogic.approval_rule_changed'),
+  'site.facts': t('pages.auditLogic.details_put_in'),
+  'site.facts.undo': t('pages.auditLogic.details_taken_out'),
   'site.settings': t('pages.auditLogic.site_address_language_or_time'),
   'webhook.redeliver': t('pages.auditLogic.webhook_sent_again'),
   'webhook.test': t('pages.auditLogic.webhook_test_sent'),

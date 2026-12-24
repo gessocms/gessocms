@@ -982,6 +982,8 @@
   "auditLogic.change_declined": "Change declined",
   "auditLogic.change_sent_for_review": "Change sent for review",
   "auditLogic.changed": "Changed: ",
+  "auditLogic.details_put_in": "Own details put into the example",
+  "auditLogic.details_taken_out": "Own details taken out again",
   "auditLogic.draft_edit_received": "Draft edit received",
   "auditLogic.draft_edited": "Draft edited",
   "auditLogic.draft_set_back_to_what": "Draft set back to what is live",
