@@ -106,7 +106,8 @@ it('says what visitors do not find yet, and publishes it', async () => {
   const file: Progress = { ...page, step: 'file', done: 0, failed: 22, total: 22 };
   const next = { needs_address: false, drafts: 0, needs_approval: false, planned: 0, has_menu: true, hidden: [{ id: 'b1', title: 'Blog', path: 'blog' }] };
   const publish = 'POST /api/editor/pages/b1/publish';
-  await show(job({ progress: [file, items], next }), { [publish]: [200, { publishedAt: 1, changed: true }] });
+  const checks = { seen: '1.0.0.0', path: '/blog/', findings: [], drafts: [], waiting: [] };
+  await show(job({ progress: [file, items], next }), { 'GET /api/editor/pages/b1/checks': [200, checks], [publish]: [200, { publishedAt: 1, changed: true }] });
   expect(box.textContent).toContain('Visitors do not find everything yet');
   // Many missing files are one line until somebody opens it.
   expect([...box.querySelectorAll('.import-fold')].map((fold) => [fold.querySelector('summary')!.textContent, (fold as HTMLDetailsElement).open]))
@@ -118,6 +119,7 @@ it('says what visitors do not find yet, and publishes it', async () => {
   await act(() => button('Publish it', step)!.click());
   await settle();
   expect(calls).toContain(publish);
+  expect(bodies.at(-1)).toEqual({ seen: '1.0.0.0' });
   expect(calls.filter((call) => call === 'GET ').length).toBe(asked + 1);
 });
 
@@ -125,11 +127,11 @@ it('asks about the drafts that a page leads on to', async () => {
   vi.stubGlobal('__gesso', { permissions: ['edit', 'publish', 'manageSchema'] });
   const items: Progress = { ...page, step: 'item', total: 9, done: 9, published: 9 };
   const next = { needs_address: false, drafts: 0, needs_approval: false, planned: 0, has_menu: true, hidden: [{ id: 'h1', title: 'Home', path: '' }] };
-  const blog = { id: 'b1', title: 'Blog', kind: 'page', path: '/blog/', suggested: true, ready: true, findings: [] };
+  const blog = { id: 'b1', seen: 'b1.1', title: 'Blog', kind: 'page', path: '/blog/', suggested: true, ready: true, findings: [] };
   const other = { id: 'p9', title: 'Prices', kind: 'page', path: '/prices/', suggested: false, ready: true, findings: [] };
   const publish = 'POST /api/editor/pages/h1/publish';
   await show(job({ progress: [items], next }), {
-    'GET /api/editor/pages/h1/checks': [200, { path: '/', findings: [], drafts: [blog, other] }],
+    'GET /api/editor/pages/h1/checks': [200, { seen: '1.0.0.0', path: '/', findings: [], drafts: [blog, other], waiting: [{ name: 'Ben', agent: false, edits: 2, at: 1 }] }],
     [publish]: [200, { publishedAt: 1, changed: true }],
   });
   await act(() => button('Publish it', box)!.click());
@@ -137,11 +139,12 @@ it('asks about the drafts that a page leads on to', async () => {
   expect(calls).not.toContain(publish);
   const dialog = document.querySelector('dialog')!;
   expect(dialog.textContent).toContain('Publish the start page?');
+  expect(dialog.textContent).toContain('Also goes online: 2 changes by Ben.');
   expect([...dialog.querySelectorAll('input')].map((input) => input.checked)).toEqual([true, false]);
   await act(() => button('Publish', dialog)!.click());
   await settle();
   expect(calls).toContain(publish);
-  expect(bodies.at(-1)).toEqual({ with: ['b1'] });
+  expect(bodies.at(-1)).toEqual({ seen: '1.0.0.0', with: [{ id: 'b1', seen: 'b1.1' }] });
 });
 
 it('says who can do the rest', async () => {

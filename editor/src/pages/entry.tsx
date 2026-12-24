@@ -10,7 +10,7 @@ import { withApproval } from './approvals';
 import { createAndSwitch, runPublish, slugError, type PublishAction } from './flow';
 import { pageBackToLive } from '../publish/back';
 import { begin } from '../publish/begin';
-import type { Checks, Finding } from '../publish/checks';
+import { isMoved, type Checks, type Finding } from '../publish/checks';
 import { loadZone } from '../publish/siteZone';
 import { besideIt, stateLine, tone, waits } from '../publish/standing';
 import type { Done, Mending, Subject, With } from '../publish/subject';
@@ -223,13 +223,13 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       setNote(message(e));
     }
   };
-  const unpublish = async () => {
+  const unpublish = async (plan?: string) => {
     if (!page || busy) return;
     setNote('unpublish');
     tell(undefined);
     const change = page.siteId ? { siteId: page.siteId, kind: 'page.unpublish' as const, targetId: page.id } : null;
     try {
-      const done = await withApproval('publish', change, (extra) => publishCurrent('unpublish', {}, extra));
+      const done = await withApproval('publish', change, (extra) => publishCurrent('unpublish', { plan }, extra));
       setNote('');
       if (done) tell({ what: 'offline', subject: pageSubject(page), done: done.value });
     } catch (e) {
@@ -377,7 +377,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
               class="text-btn"
               disabled={!live || busy}
               aria-busy={unpublishing}
-              onClick={() => live!.leave(page!.id, 'unpublish', page!.siteId).then(go => go && void unpublish(), e => setNote(message(e)))}
+              onClick={() => live!.leave(page!.id, 'unpublish', page!.siteId).then(go => go && void unpublish(go.plan), e => setNote(message(e)))}
             >
               {unpublishing ? t('pages.entry.unpublishing') : t('pages.entry.unpublish')}
             </button>
@@ -398,14 +398,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
 }
 
 /** Publish or unpublish the open page. Flushes saves first and records the result on the store. */
-export function publishCurrent(action: PublishAction, { also, menu }: With, headers?: Record<string, string>): Promise<Done> {
+export function publishCurrent(action: PublishAction, what: With & { plan?: string }, headers?: Record<string, string>): Promise<Done> {
   const h = host();
   const page = h.store.getState().page;
   return runPublish({
     allowed: can('publish'),
     headers,
-    also,
-    menu,
+    what,
+    plan: what.plan,
     action,
     page: page ? { id: page.id } : null,
     flush: () => h.flushPersist(),
@@ -413,12 +413,6 @@ export function publishCurrent(action: PublishAction, { also, menu }: With, head
     cookie: document.cookie,
     post: fetch,
     setStanding: (id, standing) => h.store.setStanding(id, standing),
-    revision: () => h.pageRevision?.(),
-    pull: async () => {
-      const before = h.store.getState().page?.root;
-      await h.pullPage?.();
-      return h.store.getState().page?.root === before;
-    },
   });
 }
 
@@ -439,7 +433,10 @@ function pageSubject({ id, name, kind, siteId }: Page): Subject {
     async refresh() {
       if (h.store.getState().page?.id === id) await h.pullPage?.();
     },
-    publish: (what, headers) => publishCurrent('publish', what, headers),
+    publish: (what, headers) => publishCurrent('publish', what, headers).catch((cause: unknown) => {
+      if (isMoved(cause)) void h.pullPage?.();
+      throw cause;
+    }),
   };
 }
 

@@ -47,7 +47,7 @@ export interface ContentApi {
   listPages(siteId: string, after?: string): Promise<PageList>;
   listTrashed(siteId: string): Promise<PageList>;
   patchPage(id: string, body: PagePatch): Promise<PageRow>;
-  trashPage(id: string): Promise<void>;
+  trashPage(id: string, plan?: string): Promise<void>;
   /** Null for an item template, which is not in the list of pages. */
   restorePage(id: string): Promise<PageRow | null>;
   purgePage(id: string): Promise<void>;
@@ -187,8 +187,8 @@ export function createHttpContent(extra?: Record<string, string>): ContentApi {
     async patchPage(id, body) {
       return pageRowFromEditor(await send(`/pages/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }));
     },
-    async trashPage(id) {
-      await send(`/pages/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    async trashPage(id, plan) {
+      await send(`/pages/${encodeURIComponent(id)}${plan ? '?plan=' + encodeURIComponent(plan) : ''}`, { method: 'DELETE' });
     },
     async restorePage(id) {
       const page = await send(`/pages/${encodeURIComponent(id)}/restore`, { method: 'POST', body: '{}' });

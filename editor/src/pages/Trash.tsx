@@ -15,9 +15,10 @@ const pathOf = (id: string) => '/pages/' + encodeURIComponent(id);
 export async function moveToTrash({ id, name, siteId }: PageRef): Promise<boolean> {
   const url = './live.js';
   const { leave }: typeof import('./Live') = import.meta.env.DEV ? await import('./Live') : await import(/* @vite-ignore */ url);
-  if (!(await leave(id, 'trash', siteId, name))) return false;
+  const go = await leave(id, 'trash', siteId, name);
+  if (!go) return false;
   const change = siteId ? { siteId, kind: 'page.trash' as const, targetId: id } : null;
-  return !!(await withApproval('delete', change, (headers) => request(pathOf(id), { method: 'DELETE', headers })));
+  return !!(await withApproval('delete', change, (headers) => request(pathOf(id) + (go.plan ? '?plan=' + encodeURIComponent(go.plan) : ''), { method: 'DELETE', headers })));
 }
 
 /** Pages that were moved to the trash, newest first. */

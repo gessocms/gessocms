@@ -4,7 +4,8 @@ import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { isReady, type ApprovalState } from '../pages/Approval';
 import { begin } from '../publish/begin';
-import type { Checks } from '../publish/checks';
+import { checksOf, type Checks } from '../publish/checks';
+import { follows } from '../publish/plan';
 import { besideIt, stateLine, tone, waits } from '../publish/standing';
 import { plannedText } from '../publish/siteZone';
 import { knowZone } from '../publish/siteZone';
@@ -244,7 +245,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       again((n) => n + 1);
     },
     async publish(what, extra) {
-      const done = await publishItem(item.id, item.doc.revision, extra, what).catch((cause: unknown) => {
+      const done = await publishItem(item.id, what, extra).catch((cause: unknown) => {
         if (cause instanceof RequestError && cause.status === 409) void item.pull();
         throw cause;
       });
@@ -291,7 +292,10 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     wait(true);
     try {
       await item.flush();
-      const kept = await keepTime('item', item.id, stopped);
+      const checks = await checksOf('item', item.id);
+      // Whoever keeps the time sees first what others wrote.
+      if (checks.waiting.length || checks.review) return void show({ what: 'publish', start: 'day' });
+      const kept = await keepTime('item', item.id, stopped, checks.seen);
       setPlan(kept);
       tell({ what: 'planned', subject, at: kept.publish_at });
       await item.reload();
@@ -485,8 +489,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {publisher && approval?.status === 'unenrolled' && !approval.required
-          ? t('publish.when.until') : t('publish.when.editStops')}</span>{' '}
+        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {approval && follows(plan, approval)}</span>{' '}
           {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>}</p>
       )}
       {plan?.status === 'stale' && !clean && (
@@ -592,7 +595,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       )}
       {panel && panel.what !== 'publish' && Panels && (
         <Panels.ItemPanel
-          what={panel.what} thread={panel.thread} item={item} site={site} field={field} reveal={reveal} busy={busy} send={send}
+          what={panel.what} thread={panel.thread} item={item}
+          plan={plan?.status === 'pending' ? { publishAt: plan.publish_at, by: plan.by ?? null, you: !!plan.you, current: plan.current !== false } : undefined} site={site} field={field} reveal={reveal} busy={busy} send={send}
           trashed={() => {
             forget(item.id);
             go(listUrl(collection.id));

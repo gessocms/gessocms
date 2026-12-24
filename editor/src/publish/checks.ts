@@ -1,5 +1,5 @@
 /** What the server says about a draft before it goes live. */
-import { request } from '../api/request';
+import { request, RequestError } from '../api/request';
 import { stored, store } from '../collections/remember';
 import type { Standing } from '../state/types';
 
@@ -25,14 +25,22 @@ export interface NamedDraft {
   id: string;
   title: string;
   kind: 'item' | 'template' | 'page' | 'part';
+  /** What this says is about the draft as it was then. Goes back with it. */
+  seen: string;
+  /** Visitors see an older version of it. */
+  public?: boolean;
   /** Where visitors would find it. */
   path?: string;
   /** Name of the collection of an item. */
   collection?: string;
   /** Without it, visitors would miss something. */
   suggested: boolean;
-  /** False while it still has contact data of the starter, or cannot be published at all. */
+  /** False while somebody has to look at it first: it has contact data of the starter, text of others, waits for a review, or cannot be published at all. */
   ready: boolean;
+  /** Changes of others that go online with it. */
+  waiting?: Others[];
+  /** Somebody else has to approve it first. */
+  review?: boolean;
   /** Came with the starter, and nobody has changed it. */
   sample?: boolean;
   /** The menu, the header or the footer leads there. */
@@ -55,7 +63,18 @@ export interface Others {
   at: number;
 }
 
+/** The date a draft goes online by itself. Publishing it earlier ends that. */
+export interface Planned {
+  publishAt: string;
+  by: string | null;
+  you: boolean;
+  /** It takes the draft along as it is now. */
+  current: boolean;
+}
+
 export interface Checks {
+  /** What this answer is about. Publishing sends it back, and the server refuses when the draft has moved. */
+  seen: string;
   /** Where the draft will be. */
   path: string | null;
   /** The same with the public address of the site, once it has one. */
@@ -66,6 +85,7 @@ export interface Checks {
   drafts: NamedDraft[];
   standing: Standing;
   waiting: Others[];
+  plan?: Planned | null;
   /** Somebody else has to approve it first. */
   review: boolean;
   /** Whether the menu leads there. `null`: it cannot be put there with this. */
@@ -78,6 +98,22 @@ export interface Checks {
 
 export const checksOf = (kind: 'page' | 'item', id: string, signal?: AbortSignal) =>
   request<Checks>(`/${kind}s/${encodeURIComponent(id)}/checks`, { signal });
+
+/** The server refused, because a draft is not what somebody was shown. It says which one. */
+export const isMoved = (cause: unknown): cause is RequestError =>
+  cause instanceof RequestError && (cause.code === 'moved' || cause.code === 'look_first');
+
+/** A draft that goes along, as it was shown. */
+export interface Along {
+  id: string;
+  seen: string;
+}
+export const along = (drafts: readonly NamedDraft[], chosen: ReadonlySet<string>): Along[] =>
+  drafts.filter(({ id }) => chosen.has(id)).map(({ id, seen }) => ({ id, seen }));
+
+/** What stays chosen when the server was asked again: the drafts that are what they were. */
+export const stillChosen = (before: readonly NamedDraft[], now: readonly NamedDraft[], chosen: ReadonlySet<string>): Set<string> =>
+  new Set(along(now, chosen).filter(({ id, seen }) => before.some((old) => old.id === id && old.seen === seen)).map(({ id }) => id));
 
 /** Drafts that somebody left out before. They stay on the list, but nobody is asked about them again. */
 const LEFT = 'gesso.left-out';
@@ -109,16 +145,12 @@ export function worstOf(drafts: NamedDraft[], chosen: ReadonlySet<string>): 'sto
   return levels.includes('stop') ? 'stop' : levels.includes('warn') ? 'warn' : undefined;
 }
 
-/** Said by the list of drafts, in better words. */
-export const LISTED = ['reference_draft', 'template_draft', 'link_draft', 'list_drafts', 'part_draft'];
-
 /** Whether the button publishes without a question. */
 export const goesAtOnce = ({ atOnce, drafts }: Checks) => atOnce && !asks(drafts);
 
-/** What the panel shows. What visitors see already is not asked about again. */
-export function sorted({ findings, drafts }: Pick<Checks, 'findings' | 'drafts'>) {
-  const said = drafts.length ? LISTED : [];
-  const open = findings.filter((f) => !f.known && !said.includes(f.code));
+/** What the panel shows. What visitors see already is not asked about again, and what a chosen draft settles is not said. */
+export function sorted({ findings }: Pick<Checks, 'findings'>, chosen: ReadonlySet<string> = new Set()) {
+  const open = findings.filter((f) => !f.known && !f.drafts?.some((id) => chosen.has(id)));
   return {
     stop: open.filter((f) => f.level === 'stop'),
     look: open.filter((f) => f.level === 'warn'),

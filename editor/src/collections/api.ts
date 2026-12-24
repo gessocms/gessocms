@@ -4,7 +4,7 @@ import { request } from '../api/request';
 import type { Choice, Collection, Data, Field, FieldOptions, FieldType, ItemDoc, Kit, Row, Settings, Value } from './model';
 import type { MediaItem } from '../media/api';
 import type { ApprovalState } from '../pages/Approval';
-import type { NamedDraft } from '../publish/checks';
+import type { Along, NamedDraft, Others, Planned } from '../publish/checks';
 import type { Standing } from '../state/types';
 import type { Done, With } from '../publish/subject';
 
@@ -177,15 +177,17 @@ export async function sendForReview(id: string, note = ''): Promise<ApprovalStat
   const { revision } = await request<ApprovalState>(path);
   return post<ApprovalState>(path, { action: 'submit', revision, note });
 }
-/** Publish a draft, and the drafts in `also` in the same step. Without a revision, whatever the draft is now. */
-export const publishItem = (id: string, revision: number | undefined, extra?: Extra, { also = [], menu }: With = {}) =>
-  post<Done>(`/items/${at(id)}/publish`, { revision, with: also, menu }, extra);
-export const unpublishItem = (id: string, extra?: Extra) => post<Done>(`/items/${at(id)}/unpublish`, {}, extra);
+/** Publish a draft, and the drafts in `also` in the same step, as somebody was shown them. */
+export const publishItem = (id: string, { seen, also, menu }: With, extra?: Extra) =>
+  post<Done>(`/items/${at(id)}/publish`, { seen, with: also, menu }, extra);
+/** `plan` is the date it is planned for, as somebody was told. That ends. */
+const planned = (plan?: string) => (plan ? 'plan=' + encodeURIComponent(plan) : '');
+export const unpublishItem = (id: string, plan?: string, extra?: Extra) => post<Done>(`/items/${at(id)}/unpublish?${planned(plan)}`, {}, extra);
 /** Make the draft what visitors see. Answers with the draft. */
 export const itemBackToLive = (id: string, seen: Record<string, unknown>) =>
   post<{ draft: ItemDoc }>(`/items/${at(id)}/back-to-live`, seen).then((r) => r.draft);
-export const trashItem = (id: string, detach: boolean, extra?: Extra) =>
-  remove(`/items/${at(id)}${detach ? '?detach=true' : ''}`, extra);
+export const trashItem = (id: string, detach: boolean, plan?: string, extra?: Extra) =>
+  remove(`/items/${at(id)}?${[detach && 'detach=true', planned(plan)].filter(Boolean).join('&')}`, extra);
 export const restoreItem = (id: string) => post<ItemDoc>(`/items/${at(id)}/restore`);
 export const purgeItem = (id: string) => remove(`/items/${at(id)}/permanent`);
 
@@ -205,16 +207,25 @@ export type BulkAction = 'set' | 'publish' | 'unpublish' | 'trash' | 'restore' |
 export interface BulkResult {
   done: number;
   failed: number;
-  results: { id: string; ok: boolean; error?: { message?: string } }[];
+  results: { id: string; ok: boolean; error?: { error?: string; message?: string; plan?: string } }[];
   /** What went out with them. */
   with?: BulkResult['results'];
 }
+/** What to say about an item that somebody chose to publish. */
+export interface Chosen {
+  id: string;
+  title: string;
+  seen: string;
+  waiting: Others[];
+  plan: Planned | null;
+  review: boolean;
+}
 /** The drafts that visitors would miss when these items go live, without those that are `known`. */
 export const draftsFor = (collection: string, ids: string[], known: string[] = []) =>
-  post<{ drafts: NamedDraft[] }>(`/collections/${at(collection)}/items/drafts`, { ids, known });
+  post<{ drafts: NamedDraft[]; chosen: Chosen[] }>(`/collections/${at(collection)}/items/drafts`, { ids, known });
 export const bulk = (
   collection: string,
-  body: { action: BulkAction; ids: string[]; set?: Data; unset?: string[]; add?: Data; remove?: Data; detach?: boolean; with?: string[] },
+  body: { action: BulkAction; ids: string[]; set?: Data; unset?: string[]; add?: Data; remove?: Data; detach?: boolean; with?: Along[]; seen?: Record<string, string>; plans?: Record<string, string> },
   extra?: Extra,
 ) => post<BulkResult>(`/collections/${at(collection)}/items/bulk`, body, extra);
 export const orderItems = (collection: string, ids: string[], after?: string, extra?: Extra) =>

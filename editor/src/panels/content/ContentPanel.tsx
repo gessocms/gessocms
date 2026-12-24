@@ -171,7 +171,7 @@ export function ContentPanel() {
       .then((m) => m.leave(page.id, 'trash', siteId, page.title))
       .then((go) =>
         go
-          ? change(api, siteId, 'delete', 'page.trash', page.id, (via) => via.trashPage(page.id))
+          ? change(api, siteId, 'delete', 'page.trash', page.id, (via) => via.trashPage(page.id, go.plan))
           : undefined,
       )
       .then((done) => {

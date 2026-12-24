@@ -52,12 +52,15 @@ it('never empties a field unless it is to be replaced', () => {
 
 it('asks about the drafts that many posts name, like for one post', async () => {
   const sent: [string, Record<string, unknown>][] = [];
-  const craft = { id: 'craft', title: 'Craft', kind: 'item', collection: 'Tags', suggested: true, ready: true, findings: [] };
-  const home = { id: 'home', title: 'Home', kind: 'page', path: '/', suggested: true, ready: true, findings: [] };
+  const craft = { id: 'craft', seen: 'c1', title: 'Craft', kind: 'item', collection: 'Tags', suggested: true, ready: true, findings: [] };
+  const home = { id: 'home', seen: 'h1', title: 'Home', kind: 'page', path: '/', suggested: true, ready: true, findings: [] };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     sent.push([url, JSON.parse(init.body as string)]);
     const ok = { ok: true }, no = { ok: false, error: { message: 'It has no title.' } };
-    const body = url.endsWith('/drafts') ? { drafts: [craft, home] }
+    const body = url.endsWith('/drafts') ? { drafts: [craft, home], chosen: [
+      { id: 'a', title: 'A', seen: 'a1', waiting: [{ name: 'Ben', agent: false, edits: 2, at: 1 }], plan: null, review: false },
+      { id: 'b', title: 'B', seen: 'b1', waiting: [], plan: null, review: false },
+    ] }
       : { done: 2, failed: 0, results: [{ id: 'a', ...ok }, { id: 'b', ...ok }], with: [{ id: 'craft', ...ok }, { id: 'home', ...no }] };
     return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   });
@@ -71,10 +74,34 @@ it('asks about the drafts that many posts name, like for one post', async () => 
   await act(async () => button('Publish').click());
   await vi.waitFor(() => expect(button('Publish all 4')).toBeTruthy());
   expect(sent).toEqual([['/api/editor/collections/c/items/drafts', { ids: ['a', 'b'], known: [] }]]);
+  expect(host.textContent).toContain('In 1 of them others have changed something: Ben.');
   await act(async () => button('Publish all 4').click());
   await vi.waitFor(() => expect(host.textContent).toContain('2 published, with 1 more draft. 1 could not be.'));
-  expect(sent[1][1]).toEqual({ action: 'publish', ids: ['a', 'b'], with: ['craft', 'home'] });
+  expect(sent[1][1]).toEqual({ action: 'publish', ids: ['a', 'b'], seen: { a: 'a1', b: 'b1' }, with: [{ id: 'craft', seen: 'c1' }, { id: 'home', seen: 'h1' }] });
   expect(host.querySelector('.referrers a')!.getAttribute('href')).toBe('?page=home');
   expect(host.querySelector('.referrers')!.textContent).toContain('It has no title.');
+  vi.unstubAllGlobals();
+});
+
+it('names the plans that end before it takes anything off the site', async () => {
+  const sent: [string, Record<string, unknown>][] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!init?.body) return Response.json({ sites: [{ timeZone: 'UTC' }] });
+    sent.push([url, JSON.parse(init.body as string)]);
+    return Response.json(url.endsWith('/drafts') ? { drafts: [], chosen: [
+      { id: 'a', title: 'A', seen: 'a1', waiting: [], plan: { publishAt: '2099-05-07T07:00:00Z', by: 'Ben', you: false, current: true }, review: false },
+      { id: 'b', title: 'B', seen: 'b1', waiting: [], plan: null, review: false },
+    ] } : { done: 2, failed: 0, results: [{ id: 'a', ok: true }, { id: 'b', ok: true }] });
+  });
+  const host = document.body.appendChild(document.createElement('div'));
+  const button = (text: string) => [...host.querySelectorAll('button')].filter((b) => b.textContent === text).at(-1)!;
+  act(() => render(<BulkBar {...({
+    collection: { id: 'c', name: 'Posts', singular_name: 'Post', fields: [] }, siteId: 's', actions: ['unpublish'],
+    selection: { all: false, ids: new Set(['a', 'b']) }, total: 2, source: { total: 0, row: () => undefined }, clear() {}, done() {},
+  } as unknown as Parameters<typeof BulkBar>[0])} />, host));
+  await act(async () => button('Unpublish').click());
+  await vi.waitFor(() => expect(host.textContent).toContain('1 is planned for a date. That plan ends.'));
+  await act(async () => button('Unpublish').click());
+  await vi.waitFor(() => expect(sent.at(-1)![1]).toEqual({ action: 'unpublish', ids: ['a', 'b'], plans: { a: '2099-05-07T07:00:00Z' } }));
   vi.unstubAllGlobals();
 });

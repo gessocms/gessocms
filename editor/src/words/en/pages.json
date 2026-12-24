@@ -1241,7 +1241,6 @@
   "flow.open_a_page_before_publishing": "Open a page before publishing.",
   "flow.slug_is_too_long": "Slug is too long.",
   "flow.that_slug_is_reserved": "That slug is reserved.",
-  "flow.the_latest_version_is_on": "{message} The latest version is on your canvas now. Check it, then publish again.",
   "flow.title_has_characters_that_are": "Title has characters that are not allowed.",
   "flow.title_is_required": "Title is required.",
   "flow.title_is_too_long": "Title is too long.",

@@ -3,7 +3,7 @@ import { isAhead, keepTime, tomorrowIn } from './plans';
 
 const at = '2099-03-20T09:05:00.000Z';
 
-it('keeps the time for the draft as it is now', async () => {
+it('keeps the time for the draft as it was shown', async () => {
   const sent: [string, unknown][] = [];
   vi.stubGlobal('document', { cookie: '' });
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -11,11 +11,11 @@ it('keeps the time for the draft as it is now', async () => {
     const body = init?.body ? { publish_at: at, status: 'pending' } : { revision: 'now' };
     return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   });
-  const kept = await keepTime('item', 'i', { publish_at: at, status: 'stale', reason: null });
+  const kept = await keepTime('item', 'i', { publish_at: at, status: 'stale', reason: null }, '3.0.0.0');
   expect(kept).toEqual({ publish_at: at, status: 'pending', reason: null });
   expect(sent).toEqual([
     ['/api/editor/items/i/approval', undefined],
-    ['/api/editor/items/i/schedule', { revision: 'now', publish_at: at }],
+    ['/api/editor/items/i/schedule', { revision: 'now', seen: '3.0.0.0', publish_at: at }],
   ]);
 });
 

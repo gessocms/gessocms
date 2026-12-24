@@ -3,11 +3,14 @@ import { useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { AddressPrompt } from '../pages/Address';
 import { AlsoDrafts } from '../publish/AlsoDrafts';
-import { asks, chosenAtFirst, rememberLeft, worstOf, type NamedDraft } from '../publish/checks';
+import { along, asks, chosenAtFirst, rememberLeft, worstOf, type Checks } from '../publish/checks';
+import { othersText } from '../publish/others';
+import { endsPlan } from '../publish/plan';
+import type { With } from '../publish/subject';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { follow } from '../ui/route';
-import { draftsOf, fetchAgain, getJob, publishPage, publishRest, type Job, type Report } from './api';
+import { checksFor, fetchAgain, getJob, publishPage, publishRest, type Job, type Report } from './api';
 import { count, linkTo, listOf, oldAddress } from './logic';
 import { t } from '../words';
 
@@ -19,15 +22,18 @@ type Hidden = NonNullable<Job['next']>['hidden'][number];
 const named = ({ path }: Hidden) => (path ? t('imports.NextSteps.the_page', { path }) : t('imports.NextSteps.the_start_page'));
 
 /** The page leads on to other drafts, so they can go out in the same step. */
-function Together({ page, drafts, publish, close }: { page: Hidden; drafts: NamedDraft[]; publish: (also: string[]) => void; close: () => void }) {
+function Together({ page, checks, publish, close }: { page: Hidden; checks: Checks; publish: (what: With) => void; close: () => void }) {
+  const { drafts, waiting, plan } = checks;
   const [also, choose] = useState<ReadonlySet<string>>(() => chosenAtFirst(drafts));
   return <Dialog title={t('imports.NextSteps.publish', { page: named(page) })} class="import-dialog" onDismiss={close}>
+    {waiting.length > 0 && <p>{t('publish.others.title')} {othersText(waiting)}.</p>}
+    {plan && <p>{endsPlan(plan)}</p>}
     <AlsoDrafts drafts={drafts} chosen={also} choose={choose} />
     <div class="confirm-actions">
       <Button onClick={close}>{t('imports.NextSteps.cancel')}</Button>
       <Button variant="primary" disabled={worstOf(drafts, also) === 'stop'} onClick={() => {
         rememberLeft(drafts, also);
-        publish([...also]);
+        publish({ seen: checks.seen, also: along(drafts, also) });
       }}>{t('imports.NextSteps.publish_2')}</Button>
     </div>
   </Dialog>;
@@ -38,7 +44,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [address, keep] = useState('');
-  const [asking, ask] = useState<{ page: Hidden; drafts: NamedDraft[] }>();
+  const [asking, ask] = useState<{ page: Hidden; checks: Checks }>();
   const { next } = job;
   if (!next) return null;
   async function act(action: (id: string) => Promise<Job>) {
@@ -53,17 +59,21 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     }
     wait(false);
   }
-  const goLive = (page: Hidden, also: string[] = []) => act(async (id) => {
-    await publishPage(page.id, also);
+  const goLive = (page: Hidden, what: With) => act(async (id) => {
+    await publishPage(page.id, what);
     return getJob(id);
   });
   async function look(page: Hidden) {
     wait(true);
-    // Without an answer the page can still go live. The next steps name what is hidden then.
-    const drafts = await draftsOf(page.id).catch(() => []);
-    if (!asks(drafts)) return goLive(page);
+    fail('');
+    try {
+      const checks = await checksFor(page.id);
+      if (asks(checks.drafts) || checks.waiting.length || checks.plan) ask({ page, checks });
+      else await goLive(page, { seen: checks.seen });
+    } catch (cause) {
+      fail(messageOf(cause));
+    }
     wait(false);
-    ask({ page, drafts });
   }
   const files = job.progress.find((p) => p.step === 'file')?.failed ?? 0;
   const { menu } = report;
@@ -116,9 +126,9 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     <h2 id="import-next">{t('imports.NextSteps.what_to_do_next')}</h2>
     {error && <p role="alert">{error}</p>}
     <ol class="import-next">{steps}</ol>
-    {asking && <Together {...asking} close={() => ask(undefined)} publish={(also) => {
+    {asking && <Together {...asking} close={() => ask(undefined)} publish={(what) => {
       ask(undefined);
-      void goLive(asking.page, also);
+      void goLive(asking.page, what);
     }} />}
   </section>;
 }

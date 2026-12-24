@@ -1,5 +1,5 @@
 import type { LiveState } from '../pages/api';
-import type { Finding } from './checks';
+import type { Along, Finding } from './checks';
 import type { Standing } from '../state/types';
 
 /** What the server says after something went online, came back or left. */
@@ -19,8 +19,10 @@ export interface Done {
 }
 
 export interface With {
+  /** What was shown, as the checks name it. */
+  seen?: string;
   /** Drafts that go out in the same step. */
-  also?: string[];
+  also?: Along[];
   /** Put the page at the end of the menu. */
   menu?: boolean;
 }

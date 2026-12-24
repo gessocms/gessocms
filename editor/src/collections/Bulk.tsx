@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { Button, Dialog, Select } from '../ui/controls';
 import { AlsoDrafts } from '../publish/AlsoDrafts';
-import { bulk, draftsFor } from './api';
-import { chosenAtFirst, rememberLeft, type NamedDraft } from '../publish/checks';
+import { bulk, draftsFor, type Chosen } from './api';
+import { along, chosenAtFirst, rememberLeft, type NamedDraft } from '../publish/checks';
+import { loadZone, plannedText } from '../publish/siteZone';
 import { FieldControl } from './FieldControl';
 import { countText, isEmpty, itemUrl, type Choice, type Collection, type Data, type Value } from './model';
 import type { MediaItem } from '../media/api';
@@ -55,6 +56,32 @@ const QUESTIONS: Record<Exclude<BulkAction, 'set'>, (n: number) => string> = {
   delete: (n) => t('collections.Bulk.deleted_for_good_with_versions', { value: n === 1 ? t('collections.Bulk.it_is') : t('collections.Bulk.they_are') }),
 };
 
+/** What nobody should learn only afterwards: whose changes go online too, what waits, and which plans end. */
+function Before({ rows, publish }: { rows: Chosen[]; publish: boolean }) {
+  const others = publish ? rows.filter((row) => row.waiting.length) : [];
+  const review = publish ? rows.filter((row) => row.review) : [];
+  const plans = rows.filter((row) => row.plan && !review.includes(row));
+  const names = [...new Set(others.flatMap((row) => row.waiting.map(({ name }) => name ?? t('publish.others.former'))))];
+  const who = names.length > 5 ? [...names.slice(0, 5), '…'].join(', ') : names.join(', ');
+  const parts: [string, Chosen[]][] = [
+    [t('publish.bulk.others', { count: others.length, who }), others],
+    [t('publish.bulk.review', { count: review.length }), review],
+    [t('publish.bulk.plans', { count: plans.length }), plans],
+  ];
+  return <>{parts.map(([line, of]) => of.length > 0 && (
+    <details key={line}>
+      <summary>{line}</summary>
+      <ul class="referrers">
+        {of.slice(0, 50).map((row) => (
+          <li key={row.id}><a href={itemUrl(row.id)} target="_blank">{row.title || t('collections.Bulk.an_item_further_down')}</a>{' '}
+            <small>{of === plans ? plannedText(row.plan!.publishAt, true) : of === others ? row.waiting.map(({ name }) => name ?? t('publish.others.former')).join(', ') : ''}</small></li>
+        ))}
+      </ul>
+      {of.length > 50 && <p>{t('collections.Bulk.and_more', { value: of.length - 50 })}</p>}
+    </details>
+  ))}</>;
+}
+
 type How = 'add' | 'remove' | 'set';
 /** What a change of one field sends. Without a value, only `set` does something: it empties the field. */
 export function changeOf(how: How, key: string, value: Value | undefined): { set?: Data; unset?: string[]; add?: Data; remove?: Data } | undefined {
@@ -74,7 +101,8 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
   const [value, setValue] = useState<Value>();
   const [refs, setRefs] = useState<ReadonlyMap<string, Choice>>(new Map());
   const [media, setMedia] = useState<ReadonlyMap<string, MediaItem>>(new Map());
-  const [drafts, find] = useState<NamedDraft[] | null>(action === 'publish' ? null : []);
+  const [drafts, find] = useState<NamedDraft[] | null>(['publish', 'unpublish', 'trash'].includes(action) ? null : []);
+  const [rows, tellRows] = useState<Chosen[]>([]);
   const [also, choose] = useState<ReadonlySet<string>>(new Set());
   const abort = useRef<AbortController | null>(null);
   const field = collection.fields.find((f) => f.key === key);
@@ -89,18 +117,23 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
     (known.current ??= selection.all ? (await source.idsOf(0, Infinity, signal)).filter((id) => !selection.ids.has(id)) : [...selection.ids]);
   // Whoever publishes many posts hears of their drafts like whoever publishes one.
   useEffect(() => {
-    if (action !== 'publish') return;
+    if (drafts) return;
     const stop = new AbortController();
     void (async () => {
       const ids = await idsOf(stop.signal);
       const found = new Map<string, NamedDraft>();
-      for (let at = 0; at < ids.length && found.size < WITH && !stop.signal.aborted; at += CHUNK) {
-        for (const draft of (await draftsFor(collection.id, ids.slice(at, at + CHUNK), [...found.keys()])).drafts) found.set(draft.id, draft);
+      const all: Chosen[] = [];
+      for (let at = 0; at < ids.length && !stop.signal.aborted; at += CHUNK) {
+        const part = await draftsFor(collection.id, ids.slice(at, at + CHUNK), [...found.keys()]);
+        all.push(...part.chosen);
+        if (action === 'publish') for (const draft of part.drafts) found.set(draft.id, draft);
       }
       for (const id of ids) found.delete(id);
-      return [...found.values()].slice(0, WITH);
-    })().then((list) => {
+      if (all.some((row) => row.plan)) await loadZone();
+      return { list: [...found.values()].slice(0, WITH), all };
+    })().then(({ list, all }) => {
       if (stop.signal.aborted) return;
+      tellRows(all);
       choose(chosenAtFirst(list));
       find(list);
     }, () => {
@@ -122,8 +155,15 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
     try {
       ids = await idsOf(stop.signal);
       const body = action === 'set' ? changeOf(how, key, value) : action === 'trash' ? { detach } : {};
+      // Exactly what the question was about.
+      const told = (part: string[]) => {
+        const of = rows.filter((row) => part.includes(row.id));
+        return action === 'publish' ? { seen: Object.fromEntries(of.map((row) => [row.id, row.seen])) }
+          : action === 'unpublish' || action === 'trash' ? { plans: Object.fromEntries(of.flatMap((row) => (row.plan ? [[row.id, row.plan.publishAt]] : []))) } : {};
+      };
       for (; at < ids.length && !stop.signal.aborted; at += CHUNK) {
-        const part = await bulk(collection.id, { action, ids: ids.slice(at, at + CHUNK), ...body, ...(!at && also.size ? { with: [...also] } : {}) });
+        const now = ids.slice(at, at + CHUNK);
+        const part = await bulk(collection.id, { action, ids: now, ...body, ...told(now), ...(!at && also.size ? { with: along(drafts ?? [], also) } : {}) });
         out.done += part.done;
         for (const { id, ok, error: why } of part.results) if (!ok) out.failed.push({ id, title: titleOf(source, id), message: why?.message ?? t('collections.Bulk.it_was_refused') });
         for (const { id, ok, error: why } of part.with ?? []) {
@@ -206,7 +246,8 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
                 : how === 'set' && several ? t('collections.Bulk.the_drafts_of_lose_what', { items, name: field.name }) : t('collections.Bulk.the_drafts_of_change', { items })} {t('collections.Bulk.the_site_changes_when_you')}</p>}
             </div>
           ) : <p>{QUESTIONS[action](count)}</p>}
-          {!drafts ? <p role="status">{t('collections.Bulk.looking_for_drafts_that_they')}</p> : <AlsoDrafts drafts={drafts} chosen={also} choose={choose} going={known.current ?? undefined} />}
+          {drafts && <Before rows={rows} publish={action === 'publish'} />}
+          {!drafts ? <p role="status">{action === 'publish' ? t('collections.Bulk.looking_for_drafts_that_they') : t('publish.bulk.loading')}</p> : <AlsoDrafts drafts={drafts} chosen={also} choose={choose} going={known.current ?? undefined} />}
           {action === 'trash' && (
             <label class="check">
               <input type="checkbox" checked={detach} onChange={(e) => setDetach(e.currentTarget.checked)} />

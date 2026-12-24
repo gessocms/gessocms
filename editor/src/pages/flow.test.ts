@@ -1,3 +1,4 @@
+import { isMoved } from '../publish/checks';
 import { describe, expect, it, vi } from 'vitest';
 import { isNode } from '../state';
 import type { Node, Page } from '../state/types';
@@ -58,61 +59,29 @@ describe('publish button', () => {
     expect(post).toHaveBeenCalledWith('/api/editor/pages/p/publish', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-csrf-token': 'tok' },
+      body: '{}',
     });
   });
 
   it('sends the drafts that go out in the same step, and the place in the menu', async () => {
     const post = vi.fn(async () => json({ id: 'p', publishedAt: 42, standing: LIVE }));
-    const also = ['blog', 'ada'];
+    const also = [{ id: 'blog', seen: '4.0.0.0' }, { id: 'ada', seen: '1.0.0.0' }];
     await runPublish({
-      allowed: true, action: 'publish', page: { id: 'p' }, flush: async () => {}, sticky: () => null, cookie: '', post, also, menu: true,
-      setStanding: () => {}, revision: () => 3,
-    });
-    expect(JSON.parse((post.mock.calls as unknown as [string, RequestInit][])[0][1].body as string)).toEqual({ revision: 3, with: also, menu: true });
-  });
-
-  const stale = (you: boolean) =>
-    json(
-      { error: 'conflict', message: 'Ana changed this page.', by: { name: 'Ana', you }, revision: 9, page: { id: 'p' } },
-      409,
-    );
-  const publishAt = (post: typeof fetch, same: boolean) => {
-    let revision = 7;
-    return runPublish({
-      allowed: true,
-      action: 'publish',
-      page: { id: 'p' },
-      flush: async () => {},
-      sticky: () => null,
-      cookie: '',
-      post,
+      allowed: true, action: 'publish', page: { id: 'p' }, flush: async () => {}, sticky: () => null, cookie: '', post, what: { seen: '3.0.0.0', also, menu: true },
       setStanding: () => {},
-      revision: () => revision,
-      pull: async () => {
-        revision = 9;
-        return same;
-      },
     });
-  };
-  const bodies = (post: { mock: { calls: unknown[][] } }) =>
-    post.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)));
-
-  it('publishes the revision on screen, or shows what someone else changed instead', async () => {
-    const post = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => stale(false));
-    await expect(publishAt(post, false)).rejects.toThrow(/^Ana changed this page\. .*Check it, then publish again\.$/);
-    expect(bodies(post)).toEqual([{ revision: 7 }]);
-    // Someone else's change needs a look even when it does not show on the canvas.
-    const again = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => stale(false));
-    await expect(publishAt(again, true)).rejects.toThrow(/publish again/);
-    expect(again).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((post.mock.calls as unknown as [string, RequestInit][])[0][1].body as string)).toEqual({ seen: '3.0.0.0', with: also, menu: true });
   });
 
-  it('does not ask twice when only this user changed something off the canvas', async () => {
-    const post = vi
-      .fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json({ id: 'p', publishedAt: 42, standing: LIVE }))
-      .mockImplementationOnce(async () => stale(true));
-    await publishAt(post, true);
-    expect(bodies(post)).toEqual([{ revision: 7 }, { revision: 9 }]);
+  it('says that a draft moved, with everything the server knows about it', async () => {
+    const post = vi.fn(async () => json({ error: 'moved', message: 'Ana changed “About”.', id: 'p', title: 'About', by: 'Ana' }, 409));
+    const refused = await runPublish({
+      allowed: true, action: 'publish', page: { id: 'p' }, flush: async () => {}, sticky: () => null, cookie: '', post, what: { seen: '3.0.0.0' },
+      setStanding: () => {},
+    }).catch((cause: unknown) => cause);
+    expect(isMoved(refused)).toBe(true);
+    expect(refused).toMatchObject({ message: 'Ana changed “About”.', body: { id: 'p', by: 'Ana' } });
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it('does not publish when flushPersist rejects', async () => {
@@ -121,7 +90,7 @@ describe('publish button', () => {
       publishAfterFlush(
         () => Promise.reject(new Error('save failed')),
         () => null,
-        () => postPublish('p', 'gesso_csrf=tok', post),
+        () => postPublish('p', 'gesso_csrf=tok', post, {}),
       ),
     ).rejects.toThrow('save failed');
     expect(post).not.toHaveBeenCalled();

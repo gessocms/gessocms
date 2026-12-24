@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../state';
+import { RequestError } from '../api/request';
 import { NEW } from '../state/standing';
 import { begin } from './begin';
 import { goesAtOnce, sorted, type Checks, type Finding, type NamedDraft } from './checks';
@@ -11,17 +12,19 @@ import type { Done, Subject } from './subject';
 import * as went from './went';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+Element.prototype.scrollIntoView ??= () => {};
 HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
 
 const LIVE = { ...NEW, public: true, pending: 'changes' as const };
 const finding = (code: string, level: Finding['level'], more: Partial<Finding> = {}): Finding => ({ code, level, title: code, message: 'About ' + code + '.', ...more });
 const checks = (findings: Finding[] = [], drafts: NamedDraft[] = [], more: Partial<Checks> = {}): Checks => ({
+  seen: '1.0.0.0',
   path: '/blog/soup/', url: null, live: null, findings, drafts, standing: NEW, waiting: [], review: false, menu: null, atOnce: false, ...more,
 });
-const ada: NamedDraft = { id: 'ada', title: 'Ada', kind: 'item', collection: 'Authors', suggested: true, ready: true, findings: [] };
-const design: NamedDraft = { id: 'd', title: 'Post page', kind: 'template', suggested: true, ready: true, findings: [] };
-const home: NamedDraft = { id: 'h', title: 'North Studio', kind: 'page', path: '/', suggested: true, ready: true, findings: [] };
-const pulled: NamedDraft = { id: 'p', title: 'Old news', kind: 'page', path: '/news/', suggested: false, ready: true, findings: [] };
+const ada: NamedDraft = { id: 'ada', seen: 'ada1', title: 'Ada', kind: 'item', collection: 'Authors', suggested: true, ready: true, findings: [] };
+const design: NamedDraft = { id: 'd', seen: 'd1', title: 'Post page', kind: 'template', suggested: true, ready: true, findings: [] };
+const home: NamedDraft = { id: 'h', seen: 'h1', title: 'North Studio', kind: 'page', path: '/', suggested: true, ready: true, findings: [] };
+const pulled: NamedDraft = { id: 'p', seen: 'p1', title: 'Old news', kind: 'page', path: '/news/', suggested: false, ready: true, findings: [] };
 
 const done: Done = { staticExport: 'ok', error: null, path: '/blog/soup/', url: null, version: 'v2', canPutBack: true };
 const publish = vi.fn(async () => done), reveal = vi.fn(), close = vi.fn(), google = vi.fn();
@@ -75,7 +78,7 @@ it('publishes at once, and mentions what visitors saw before', async () => {
   answer = checks([finding('alt', 'warn', { known: true }), finding('noindex', 'note', { known: true })], [], { standing: LIVE, atOnce: true });
   const tell = vi.spyOn(went, 'tell');
   expect(await begin(subject, look)).toBeNull();
-  expect(publish).toHaveBeenCalledWith({});
+  expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0' });
   expect(look).not.toHaveBeenCalled();
   const said = tell.mock.calls[0]![0]!;
   expect(said).toMatchObject({ what: 'online', older: 1, done });
@@ -102,14 +105,14 @@ it('names what somebody else wrote, and shows it', async () => {
 });
 
 it('publishes the drafts that stay chosen, and the place in the menu', async () => {
-  await show(checks([finding('reference_draft', 'warn', { fields: ['author'] })], [ada, design], { menu: false }));
+  await show(checks([finding('reference_draft', 'warn', { fields: ['author'], drafts: ['ada'] })], [ada, design], { menu: false }));
   expect(host.textContent).not.toContain('About reference_draft');
   const menu = host.querySelector<HTMLInputElement>('.panel-menu input')!;
   expect(menu.checked).toBe(false);
   await click(menu);
   await click(host.querySelectorAll<HTMLElement>('.named-drafts input')[1]!);
   await click(button('Publish'));
-  expect(publish).toHaveBeenCalledWith({ also: ['ada'], menu: true }, undefined);
+  expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0', also: [{ id: 'ada', seen: 'ada1' }], menu: true }, undefined);
   expect(close).toHaveBeenCalled();
 });
 
@@ -148,7 +151,7 @@ it('keeps what asks for nothing in one closed line', async () => {
   await show(checks(found));
   const passed = host.querySelector<HTMLDetailsElement>('.panel-passed')!;
   expect([passed.open, passed.querySelector('summary')!.textContent]).toEqual([false, 'Everything is fine · 1 older problem on this page · 1 thing to know']);
-  expect(sorted({ findings: found, drafts: [] }).look).toEqual([]);
+  expect(sorted({ findings: found }).look).toEqual([]);
 });
 
 it('plans a day on the clocks of the site', async () => {
@@ -162,7 +165,7 @@ it('plans a day on the clocks of the site', async () => {
   expect(button('Publish')).toBeUndefined();
   await click(button('Schedule'));
   // Summer time in Lisbon.
-  expect(asked.at(-1)).toEqual(['POST /api/editor/items/i/schedule', { publish_at: '2099-05-07T08:00:00Z', revision: 'r', with: ['ada'] }]);
+  expect(asked.at(-1)).toEqual(['POST /api/editor/items/i/schedule', { publish_at: '2099-05-07T08:00:00Z', revision: 'r', seen: '1.0.0.0', with: [{ id: 'ada', seen: 'ada1' }] }]);
   expect(publish).not.toHaveBeenCalled();
 });
 
@@ -180,14 +183,14 @@ it('does not plan what is over', async () => {
 
 it('names what visitors would miss, and leaves what somebody took off the site to them', async () => {
   const sample = { ...ada, id: 's', title: 'Learning to prune', collection: 'Journal', sample: true };
-  await show(checks([finding('list_drafts', 'warn')], [pulled, home, design, sample]));
+  await show(checks([finding('list_drafts', 'warn', { drafts: ['s'] })], [pulled, home, design, sample]));
   expect([...host.querySelectorAll('.named-drafts label')].map((l) => [l.textContent, l.querySelector('input')!.checked])).toEqual([
     ['North StudioFront page', true], ['Post pageDesign of these pages', true], ['Learning to pruneJournal, sample text', true], ['Old newsPage at /news/', false],
   ]);
   expect(host.textContent).not.toContain('About list_drafts');
   await click(button('Leave all out'));
   await click(button('Publish'));
-  expect(publish).toHaveBeenCalledWith({ also: [], menu: undefined }, undefined);
+  expect(publish).toHaveBeenCalledWith({ seen: '1.0.0.0', also: [], menu: undefined }, undefined);
 });
 
 it('does not ask again about what was left out', async () => {
@@ -249,7 +252,7 @@ it('tells about a plan that did not work out, and keeps its time', async () => {
   await show(checks());
   expect(host.querySelector('.panel-when')!.textContent).toContain('It did not go online as planned. ');
   await click(button('Keep the time'));
-  await vi.waitFor(() => expect(asked).toContainEqual(['POST /api/editor/items/i/schedule', { revision: 'r', publish_at: '2099-05-07T07:00:00Z' }]));
+  await vi.waitFor(() => expect(asked).toContainEqual(['POST /api/editor/items/i/schedule', { revision: 'r', seen: '1.0.0.0', publish_at: '2099-05-07T07:00:00Z' }]));
 });
 
 it('does not cut the list of other drafts: the dialog around it scrolls', async () => {
@@ -276,4 +279,51 @@ it('schedules a post whose publication date is still to come, and says so', asyn
   answer = checks([], [], { standing: LIVE, atOnce: true });
   expect(await begin(dated, vi.fn())).toBeNull();
   expect(said).toHaveBeenLastCalledWith({ what: 'planned', subject: dated, at: due });
+});
+
+it('says what a page leads to while that stays offline', async () => {
+  await show(checks([finding('link_draft', 'warn', { drafts: ['h'] }), finding('link_draft', 'warn', { message: 'It links to Old news.', drafts: ['p'] })], [home, pulled]));
+  expect(host.querySelector('.panel-findings')!.textContent).toContain('It links to Old news.');
+  expect(rows()).toHaveLength(1);
+  await click(host.querySelector<HTMLElement>('.named-drafts input')!);
+  expect(rows()).toHaveLength(2);
+  expect(host.querySelector('.panel-passed')!.textContent).not.toContain('Everything is fine');
+});
+
+it('names whose text goes along, and what waits for a review', async () => {
+  await show(checks([], [
+    { ...ada, public: true, ready: false, waiting: [{ name: 'Ben', agent: false, edits: 2, at: 1 }], review: true },
+  ]));
+  expect(host.querySelector('.named-drafts small')!.textContent).toBe('Authors, visitors see an older version, with changes by Ben, waits for a review');
+  expect(host.querySelector<HTMLInputElement>('.named-drafts input')!.checked).toBe(false);
+});
+
+it('looks again when something moved, and does not keep what is new', async () => {
+  await show(checks([], [ada, home]));
+  answer = checks([], [{ ...ada, seen: 'ada2', waiting: [{ name: 'Ben', agent: false, edits: 1, at: 1 }], ready: false }, home], {
+    seen: '2.0.0.0', waiting: [{ name: 'Ben', agent: false, edits: 1, at: 1 }],
+  });
+  publish.mockRejectedValueOnce(new RequestError('Ben changed “Soup”.', 409, 'moved', '', { id: 'i' }));
+  await click(button('Publish'));
+  await vi.waitFor(() => expect(host.textContent).toContain('1 change by Ben'));
+  expect(host.textContent).toContain('Ben changed “Soup”.');
+  expect(host.textContent).toContain('All of it');
+  expect(close).not.toHaveBeenCalled();
+  await click(button('Publish'));
+  expect(publish).toHaveBeenLastCalledWith({ seen: '2.0.0.0', also: [{ id: 'h', seen: 'h1' }], menu: undefined }, undefined);
+});
+
+it('opens the panel when somebody was faster than the button', async () => {
+  answer = checks([], [], { standing: LIVE, atOnce: true });
+  publish.mockRejectedValueOnce(new RequestError('Ben changed “Soup”.', 409, 'moved', '', { id: 'i' }));
+  expect(await begin(subject, vi.fn())).toBeUndefined();
+});
+
+it('says who planned it, what goes online then, and that publishing now ends it', async () => {
+  plan = { publish_at: '2099-05-07T07:00:00Z', status: 'pending', reason: null, by: 'Ben', you: false, current: false };
+  await show(checks());
+  expect(host.querySelector('.panel-when')!.textContent).toContain('It goes online as it was when Ben planned it.');
+  expect(host.querySelector('.panel-when')!.textContent).not.toContain('ends that plan');
+  await click(host.querySelectorAll<HTMLElement>('.panel-when input[type=radio]')[0]!);
+  expect(host.querySelector('.panel-when')!.textContent).toContain('Publishing now ends that plan.');
 });

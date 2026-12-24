@@ -16,6 +16,8 @@ export interface Went {
   look?: () => void;
   /** A list that went online with it, and that the menu does not lead to. */
   list?: string;
+  /** What was planned before, and whether it is again. */
+  plan?: { publishAt: string; again: boolean } | null;
   /** Somebody else has the newer version already. */
   noticesLeft?: boolean;
 }
@@ -41,11 +43,11 @@ export function useWent(): Went | undefined {
 
 /** Put the version from before this one back online. The draft stays as it is. */
 export async function putBack({ subject, done }: Went): Promise<void> {
-  const back = await request<Done & { noticesLeft: boolean }>(`/${subject.kind}s/${encodeURIComponent(subject.id)}/put-back`, {
+  const back = await request<Done & Pick<Went, 'plan' | 'noticesLeft'>>(`/${subject.kind}s/${encodeURIComponent(subject.id)}/put-back`, {
     method: 'POST',
     body: { version: done?.version ?? undefined },
   });
-  tell({ what: 'back', subject, done: back, noticesLeft: back.noticesLeft });
+  tell({ what: 'back', subject, done: back, noticesLeft: back.noticesLeft, plan: back.plan });
   // The draft is ahead of what visitors see again.
   await subject.refresh().catch(() => {});
 }

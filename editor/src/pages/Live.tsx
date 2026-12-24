@@ -5,7 +5,8 @@ import { Button, Dialog, Select } from '../ui/controls';
 import { withApproval } from './approvals';
 import { messageOf } from '../api/request';
 import { can } from '../state/role';
-import { plannedText } from '../publish/siteZone';
+import { endsPlan } from '../publish/plan';
+import { loadZone, plannedText } from '../publish/siteZone';
 import { putBack, tell, useWent } from '../publish/went';
 import { deployLine, frontLine, livePage, makeHome, readStatus, rebuild, type LivePage, type Status } from './liveApi';
 import { t } from '../words';
@@ -127,7 +128,11 @@ export function Live() {
   const line = !went || failed ? ''
     : went.what === 'online' && went.subject.lays ? t('publish.said.design')
     : went.what === 'online' && went.subject.part ? t('publish.said.part')
-    : went.what === 'back' ? went.noticesLeft ? t('publish.said.left') : ''
+    : went.what === 'back' ? [
+      went.plan?.again && t('publish.said.again', { when: plannedText(went.plan.publishAt, true) }),
+      went.plan && !went.plan.again && t('publish.said.planOver', { when: plannedText(went.plan.publishAt, true) }),
+      went.noticesLeft && t('publish.said.left'),
+    ].filter(Boolean).join(' ')
     : went.what === 'offline' ? went.subject.lays ? t('publish.said.offlineDesign') : front || t('publish.said.offline')
     : '';
   // Everything that points at a page from outside needs the address first.
@@ -179,13 +184,17 @@ export function ViewLive({ id }: { id: string }) {
 }
 
 type Action = 'unpublish' | 'trash';
+/** Go on, and end this plan. */
+export interface Go {
+  plan?: string;
+}
 
 interface LeaveProps {
   page: LivePage;
   action: Action;
   siteId?: string | null;
   name?: string;
-  answer: (go: boolean) => void;
+  answer: (go: Go | undefined) => void;
 }
 
 function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
@@ -198,15 +207,16 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
     try {
       const change = siteId ? { siteId, kind: 'page.home' as const, targetId: next } : null;
       // While the new home page waits for an approval, this one has to stay.
-      answer(!next || !!await withApproval('publish', change, headers => makeHome(next, headers)));
+      const on = !next || await withApproval('publish', change, headers => makeHome(next, headers));
+      answer(on ? { plan: page.plan?.publishAt } : undefined);
     } catch (cause) {
       fail((cause as Error).message);
       wait(false);
     }
   }
   const what = page.home ? t('pages.Live.your_home_page') : name ? `“${name}”` : t('pages.Live.this_page');
-  return <Dialog class="leave-home" title={action === 'trash' ? t('pages.Live.move_to_the_trash', { what }) : t('pages.Live.unpublish_2', { what })} onDismiss={() => answer(false)}>
-    {!page.home ? <p>
+  return <Dialog class="leave-home" title={action === 'trash' ? t('pages.Live.move_to_the_trash', { what }) : t('pages.Live.unpublish_2', { what })} onDismiss={() => answer(undefined)}>
+    {!page.path ? null : !page.home ? <p>
       {t('pages.Live.visitors_see_this_page_at', { path: page.path })}
     </p> : page.pages.length ? <>
       <p>{t('pages.Live.this_page_is_the_front')}</p>
@@ -218,9 +228,10 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
       </label>
       {next && <p>{t('pages.Live.its_current_address_keeps_working')}</p>}
     </> : <p>{t('pages.Live.it_is_the_only_live')}</p>}
+    {page.plan && <p>{endsPlan(page.plan)}</p>}
     {error && <p role="alert">{error}</p>}
     <div class="confirm-actions">
-      <Button disabled={busy} onClick={() => answer(false)}>{t('pages.Live.keep_it')}</Button>
+      <Button disabled={busy} onClick={() => answer(undefined)}>{t('pages.Live.keep_it')}</Button>
       <Button variant="danger" disabled={busy} onClick={go}>{busy ? t('pages.Live.one_moment') : verb}</Button>
     </div>
   </Dialog>;
@@ -228,15 +239,16 @@ function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
 
 /**
  * Ask before a page goes offline. For the home page, which would leave
- * visitors without a front page, also offer another one. Resolves to whether
- * to go on.
+ * visitors without a front page, also offer another one. Resolves to nothing
+ * when it stays.
  */
-export async function leave(id: string, action: Action, siteId?: string | null, name?: string): Promise<boolean> {
+export async function leave(id: string, action: Action, siteId?: string | null, name?: string): Promise<Go | undefined> {
   const page = await livePage(id);
-  if (!page.path && action === 'trash') return true;
-  if (!page.home && action === 'unpublish') return confirm(t('pages.Live.unpublish_this_page_its_draft'));
+  if (page.plan) await loadZone();
+  if (!page.path && !page.plan && action === 'trash') return {};
+  if (!page.home && !page.plan && action === 'unpublish') return confirm(t('pages.Live.unpublish_this_page_its_draft')) ? {} : undefined;
   const box = document.body.appendChild(document.createElement('div'));
-  const answer = await new Promise<boolean>(resolve =>
+  const answer = await new Promise<Go | undefined>(resolve =>
     render(<LeaveSite page={page} action={action} siteId={siteId} name={name} answer={resolve} />, box));
   render(null, box);
   box.remove();

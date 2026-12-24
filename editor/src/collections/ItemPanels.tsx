@@ -3,6 +3,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hook
 import { messageOf, request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { withApproval } from '../pages/approvals';
+import type { Planned } from '../publish/checks';
+import { endsPlan, plannedMeanwhile } from '../publish/plan';
 import { can } from '../state/role';
 import type { Node } from '../state/types';
 import { Button, Dialog } from '../ui/controls';
@@ -30,6 +32,8 @@ export interface PanelProps {
   field: string;
   reveal: (field: string) => void;
   busy: boolean;
+  /** The date it is planned for. Taking it away ends that. */
+  plan?: Planned;
   /** Ask for a review. Gives the reason when that did not work. */
   send: (note: string) => Promise<string | undefined>;
   trashed: () => void;
@@ -249,7 +253,8 @@ function Preview({ item, site, close }: PanelProps) {
   );
 }
 
-function Trash({ item, trashed, close }: PanelProps) {
+function Trash({ item, plan: told, trashed, close }: PanelProps) {
+  const [plan, learn] = useState(told);
   const { collection, doc } = item;
   const one = lower(singular(collection));
   const [busy, wait] = useState(false);
@@ -266,14 +271,16 @@ function Trash({ item, trashed, close }: PanelProps) {
     fail('');
     try {
       const change = { siteId: collection.site_id, kind: 'item.delete' as const, targetId: item.id };
-      const done = await withApproval('delete', change, (extra) => trashItem(item.id, used, extra).then(() => true));
+      const done = await withApproval('delete', change, (extra) => trashItem(item.id, used, plan?.publishAt, extra).then(() => true));
       if (!done) return close();
       const text = t('collections.ItemPanels.is_in_the_trash', { title: doc.title || t('collections.ItemPanels.untitled') });
       // References that were taken out elsewhere do not come back by themselves.
       announce(used ? text : { text, action: { label: t('collections.ItemPanels.undo'), run: undo } });
       trashed();
     } catch (cause) {
-      fail(messageOf(cause));
+      const planned = plannedMeanwhile(cause);
+      if (planned) learn(planned);
+      else fail(messageOf(cause));
     } finally {
       wait(false);
     }
@@ -281,6 +288,7 @@ function Trash({ item, trashed, close }: PanelProps) {
   return (
     <Dialog title={t('collections.ItemPanels.move_this_to_the_trash', { one })} onDismiss={() => busy || close()}>
       <p>{doc.live ? t('collections.ItemPanels.it_goes_off_the_site') : ''}{t('collections.ItemPanels.you_can_restore_it_from')}</p>
+      {plan && <p>{endsPlan(plan)}</p>}
       {used && (
         <>
           <p>{referrers.length === 1 ? t('collections.ItemPanels.one_item_points') : t('collections.ItemPanels.items_point', { count: referrers.length })} {t('collections.ItemPanels.at_it_the_reference_is', { value: referrers.some((r) => r.live) ? t('collections.ItemPanels.also_on_the_site') : '' })}</p>
@@ -330,7 +338,8 @@ function WithNote({ item, busy, send, close }: PanelProps) {
   );
 }
 
-function Unpublish({ item, close }: PanelProps) {
+function Unpublish({ item, plan: told, close }: PanelProps) {
+  const [plan, learn] = useState(told);
   const one = lower(singular(item.collection));
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
@@ -339,14 +348,16 @@ function Unpublish({ item, close }: PanelProps) {
     fail('');
     try {
       const change = { siteId: item.collection.site_id, kind: 'item.unpublish' as const, targetId: item.id };
-      const done = await withApproval('publish', change, (extra) => unpublishItem(item.id, extra).then(() => true));
+      const done = await withApproval('publish', change, (extra) => unpublishItem(item.id, plan?.publishAt, extra).then(() => true));
       if (done) {
         await item.reload();
         announce(t('collections.ItemPanels.it_is_off_the_site'));
       }
       close();
     } catch (cause) {
-      fail(messageOf(cause));
+      const planned = plannedMeanwhile(cause);
+      if (planned) learn(planned);
+      else fail(messageOf(cause));
     } finally {
       wait(false);
     }
@@ -354,6 +365,7 @@ function Unpublish({ item, close }: PanelProps) {
   return (
     <Dialog title={t('collections.ItemPanels.take_this_off_the_site', { one })} onDismiss={() => busy || close()}>
       <p>{t('collections.ItemPanels.visitors_no_longer_find_it')}</p>
+      {plan && <p>{endsPlan(plan)}</p>}
       {error && <p class="field-error" role="alert">{error}</p>}
       <div class="confirm-actions">
         <Button disabled={busy} onClick={close}>{t('collections.ItemPanels.leave_it_on_the_site')}</Button>

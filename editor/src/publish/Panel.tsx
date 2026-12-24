@@ -9,7 +9,9 @@ import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsavedInside } from '../ui/unsaved';
 import { AlsoDrafts } from './AlsoDrafts';
-import { checksOf, chosenAtFirst, rememberLeft, sorted, worstOf, type Checks, type Finding, type Others } from './checks';
+import { along, checksOf, chosenAtFirst, isMoved, rememberLeft, sorted, stillChosen, worstOf, type Checks, type Finding, type Others } from './checks';
+import { othersText } from './others';
+import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
 import { waits } from './standing';
 import { plannedFor, type Mending, type Subject, type With } from './subject';
@@ -47,7 +49,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const [failed, fail] = useState('');
   const [attempt, retry] = useState(0);
   const [chosen, choose] = useState<ReadonlySet<string>>(() => chosenAtFirst(known?.drafts));
-  const decided = useRef(!!known);
+  const shown = useRef(known);
   const [menu, toMenu] = useState(false);
   const [time, setTime] = useState<Time>({ day: start === 'day', local: '' });
   const [seen, see] = useState(start === 'changes');
@@ -61,16 +63,18 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     fail('');
     (async () => {
       await subject.flush();
-      const [checks, approval, plan] = await Promise.all([
-        known && !attempt ? known : checksOf(kind, id),
+      // First what is sent back later: whatever is shown is then as new, or newer.
+      const checks = known && !attempt ? known : await checksOf(kind, id);
+      const [approval, plan] = await Promise.all([
         request<ApprovalState>(path + '/approval'),
         request<Plan | null>(path + '/schedule'),
         loadZone(),
       ]);
       if (!live) return;
+      const before = shown.current;
+      shown.current = checks;
       setFound({ checks, approval, plan });
-      if (!decided.current) choose(chosenAtFirst(checks.drafts));
-      decided.current = true;
+      choose((chosen) => (before ? stillChosen(before.drafts, checks.drafts, chosen) : chosenAtFirst(checks.drafts)));
       const planned = plan?.status === 'pending' && isAhead(plan) ? toLocal(plan.publish_at, siteZone()) : '';
       setTime((old) => ({ day: old.day || !!planned, local: old.local || planned || tomorrowIn(siteZone()) }));
       if (approval.can_approve || approval.can_request_changes) see(true);
@@ -92,13 +96,14 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       await work();
     } catch (cause) {
       errors.fail(cause);
+      if (isMoved(cause)) see(cause.body.id === id);
       // Something else may stand in the way than what was found before.
       if (what === 'go') again();
     } finally {
       wait('');
     }
   }
-  const taken = (): With => ({ also: [...chosen], menu: menu || undefined });
+  const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: menu || undefined });
   const publish = (headers?: Record<string, string>) => run('go', async () => {
     const done = await subject.publish(taken(), headers);
     rememberLeft(found!.checks.drafts, chosen);
@@ -113,10 +118,10 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const schedule = () => run('go', async () => {
     const at = toUtc(time.local, siteZone());
     if (!at || !(Date.parse(at) > Date.now())) throw fieldProblem('publish_at', t('publish.when.past'));
-    const { also = [], menu } = taken();
+    const { seen, also, menu } = taken();
     const planned = await request<Plan>(path + '/schedule', {
       method: 'POST',
-      body: { publish_at: at, revision: found!.approval.revision, with: also, menu },
+      body: { publish_at: at, revision: found!.approval.revision, seen, with: also, menu },
     });
     rememberLeft(found!.checks.drafts, chosen);
     await subject.refresh();
@@ -132,7 +137,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     again();
   });
   const keep = (plan: Plan) => run('other', async () => {
-    await keepTime(kind, id, plan);
+    await keepTime(kind, id, plan, found!.checks.seen);
     await subject.refresh();
     changed?.();
     again();
@@ -152,9 +157,9 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const { standing } = checks;
   const open = waits(standing);
   const ready = publisher && isReady(approval);
-  const parts = sorted(checks);
-  const stopped = parts.stop.length > 0 || worstOf(checks.drafts, chosen) === 'stop';
   const offers = ready && open ? checks.drafts : [];
+  const parts = sorted(checks, offers.length ? chosen : undefined);
+  const stopped = parts.stop.length > 0 || worstOf(checks.drafts, chosen) === 'stop';
   const planned = plan?.status === 'pending' ? plan : undefined;
   const stopped_plan = plan?.status === 'stale' && isAhead(plan) ? plan : undefined;
   const review = (can('edit') || can('approve')) && (
@@ -181,6 +186,9 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       )}
       <AlsoOnline others={checks.waiting} seen={seen} see={() => see(!seen)} own={standing.public && open} />
       {seen && <section class="panel-changes">{changes({ revision: approval.revision, close, busy: !!busy })}</section>}
+      {!ready && planned && open && (
+        <p role="status">{t('publish.when.planned', { when: plannedText(planned.publish_at, true) })} {follows(planned, approval)}</p>
+      )}
       {!ready && review}
       <Findings title={t('publish.problems.stop')} rows={parts.stop} mend={mend} leave={leave} mended={again} tone="stop" />
       <Findings title={t('publish.problems.look')} rows={parts.look} mend={mend} leave={leave} mended={again} tone="look" />
@@ -192,7 +200,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         </label>
       )}
       {ready && open && (
-        <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} due={subject.due} disabled={!!busy} errors={errors}>
+        <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} approval={approval} due={subject.due} disabled={!!busy} errors={errors}>
           {stopped_plan && <Button disabled={!!busy} onClick={() => void keep(stopped_plan)}>{t('publish.when.keep')}</Button>}
           {planned && <div class="panel-off">
             <Button disabled={!!busy} onClick={() => void callOff(false)}>{t('publish.when.off')}</Button>
@@ -234,7 +242,7 @@ function AlsoOnline({ others, seen, see, own }: { others: Others[]; seen: boolea
   return (
     <p class="panel-others">
       <strong>{t('publish.others.title')}</strong>{' '}
-      {others.map(({ name, agent, edits }) => agent ? t('publish.others.unread', { count: edits, who: name ?? t('publish.others.former') }) : t('publish.others.changes', { count: edits, who: name ?? t('publish.others.former') })).join(', ')}.{' '}
+      {othersText(others)}.{' '}
       <Button variant="ghost" aria-expanded={seen} onClick={see}>{seen ? t('publish.others.hide') : t('publish.others.see')}</Button>
     </p>
   );

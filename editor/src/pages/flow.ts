@@ -1,8 +1,9 @@
+import type { With } from '../publish/subject';
 import { NEW } from '../state/standing';
 import type { Node, Page, Standing } from '../state/types';
 import { fieldProblem } from '../ui/fieldErrors';
 import {
-  patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, StaleDraft, trashPage, type Outcome,
+  patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, trashPage, type Outcome,
 } from './api';
 import { t } from '../words';
 
@@ -89,10 +90,10 @@ export interface PublishDeps {
   allowed: boolean;
   /** Sent along, for an owner who skips a required approval. */
   headers?: Record<string, string>;
-  /** Drafts that go out in the same step. */
-  also?: string[];
-  /** Put the page at the end of the menu. */
-  menu?: boolean;
+  /** What to publish, as somebody was shown it. */
+  what?: With;
+  /** For `unpublish`: the date it is planned for, as somebody was told. */
+  plan?: string;
   action: PublishAction;
   page: { id: string } | null;
   flush: () => Promise<void>;
@@ -100,10 +101,6 @@ export interface PublishDeps {
   cookie: string;
   post: typeof fetch;
   setStanding: (id: string, standing: Standing) => void;
-  /** Draft revision on screen. */
-  revision?: () => number | undefined;
-  /** Load what others changed. Resolves to whether the page on screen stayed the same. */
-  pull?: () => Promise<boolean>;
 }
 
 /**
@@ -118,18 +115,11 @@ export async function runPublish(deps: PublishDeps): Promise<Outcome> {
   if (!page) throw new Error(t('pages.flow.open_a_page_before_publishing'));
   return publishAfterFlush(deps.flush, deps.sticky, async () => {
     if (deps.action === 'unpublish') {
-      const offline = await postUnpublish(page.id, deps.cookie, deps.post, deps.headers);
+      const offline = await postUnpublish(page.id, deps.cookie, deps.post, deps.headers, deps.plan);
       deps.setStanding(page.id, offline.standing ?? NEW);
       return offline;
     }
-    const publish = () => postPublish(page.id, deps.cookie, deps.post, deps.revision?.(), deps.headers, deps.also, deps.menu);
-    const live = await publish().catch(async (e: unknown) => {
-      if (!(e instanceof StaleDraft) || !deps.pull) throw e;
-      const same = await deps.pull();
-      // Nothing to look at again after changing, say, the SEO title in this tab.
-      if (e.you && same) return publish();
-      throw new Error(t('pages.flow.the_latest_version_is_on', { message: e.message }));
-    });
+    const live = await postPublish(page.id, deps.cookie, deps.post, deps.what ?? {}, deps.headers);
     if (live.standing) deps.setStanding(page.id, live.standing);
     return live;
   });
@@ -199,9 +189,9 @@ export async function runPatchPage(
   return patchPage(id, body, deps.cookie, deps.post);
 }
 
-export async function runTrashPage(id: string, deps: PageMetaDeps): Promise<void> {
+export async function runTrashPage(id: string, deps: PageMetaDeps, plan?: string): Promise<void> {
   requireAllowed(deps);
-  await trashPage(id, deps.cookie, deps.post);
+  await trashPage(id, deps.cookie, deps.post, plan);
 }
 
 export async function runRestorePage(id: string, deps: PageMetaDeps): Promise<void> {

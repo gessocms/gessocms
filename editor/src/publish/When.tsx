@@ -1,7 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { Input } from '../ui/controls';
 import { plannedText, siteZone, zonePlace } from './siteZone';
+import type { ApprovalState } from '../pages/Approval';
 import type { Plan } from '../pages/plans';
+import { follows } from './plan';
 import { t } from '../words';
 
 export interface Time {
@@ -11,10 +13,11 @@ export interface Time {
 }
 
 /** Now, or a day somebody chooses. */
-export function When({ time, set, plan, due, disabled, errors, children }: {
+export function When({ time, set, plan, approval, due, disabled, errors, children }: {
   time: Time;
   set: (next: Time) => void;
   plan: Plan | null;
+  approval: ApprovalState;
   /** The publication date decides. */
   due?: string;
   disabled: boolean;
@@ -29,6 +32,7 @@ export function When({ time, set, plan, due, disabled, errors, children }: {
       {planned && (
         <p role="status">
           {t('publish.when.planned', { when: plannedText(planned.publish_at, true) })}
+          {' '}{follows(planned, approval)}
           {together.length > 0 && <> {t('publish.when.together')} {together.slice(0, 5).map((other) => `“${other.title || t('publish.When.untitled')}”`).join(', ')}
             {together.length > 5 && ` + ${together.length - 5}`}.</>}
         </p>
@@ -40,6 +44,7 @@ export function When({ time, set, plan, due, disabled, errors, children }: {
       {due ? <p>{t('publish.when.due', { when: plannedText(due, true) })} {t('publish.when.until')} {t('publish.when.running')}</p> : <>
       <label><input type="radio" name="when" checked={!time.day} onChange={() => set({ ...time, day: false })} /> {t('publish.when.now')}</label>
       <label><input type="radio" name="when" checked={time.day} onChange={() => set({ ...time, day: true })} /> {t('publish.when.day')}</label>
+      {planned && !time.day && <small>{t('publish.when.ends')}</small>}
       {time.day && (
         <div class="panel-day">
           <label>
@@ -47,7 +52,7 @@ export function When({ time, set, plan, due, disabled, errors, children }: {
             <Input type="datetime-local" value={time.local} onInput={(e) => set({ day: true, local: e.currentTarget.value })} {...errors.at('publish_at')} />
           </label>
           {errors.note('publish_at')}
-          <small>{t('publish.when.until')} {t('publish.when.running')}</small>
+          <small>{!planned && t('publish.when.until')} {t('publish.when.running')}</small>
         </div>
       )}
       </>}

@@ -361,6 +361,7 @@ async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
     ] {
         answer["front"] = front.clone();
         answer["live"] = json!(2);
+        answer["plan"] = Value::Null;
         let uri = format!("/api/editor/pages/{id}/live");
         assert_eq!(live.get(&uri).await.json(), answer);
     }

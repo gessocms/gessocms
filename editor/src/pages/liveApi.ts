@@ -1,3 +1,4 @@
+import type { Planned } from '../publish/checks';
 import { request } from '../api/request';
 import type { LiveState } from './api';
 import { withApproval } from './approvals';
@@ -33,6 +34,8 @@ export type LivePage = {
   front: string | null;
   /** How many pages are live. */
   live: number;
+  /** A date it is planned for. Taking it offline ends that. */
+  plan?: Planned | null;
 };
 
 /** What visitors who open the site find there, after a page went offline. */

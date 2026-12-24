@@ -750,12 +750,15 @@ pub(crate) async fn live_link(
 /// could take its place.
 async fn live_address(
     State(state): State<AppState>,
+    user: Option<Extension<AuthUser>>,
     Subject(target): Subject,
 ) -> Result<Json<Value>, ApiError> {
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let about = gesso_db::targets::info_in(&mut conn, &target)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let me = user.map_or(String::new(), |Extension(user)| user.0.user_id);
+    let plan = seen::planned(&mut conn, &me, &target).await?;
     drop(conn);
     let about = Facts::from_info(target, about);
     let (front, live) = gesso_db::pages::front(&state.pool, &about.site).await?;
@@ -777,6 +780,7 @@ async fn live_address(
         "pages": pages,
         "front": front,
         "live": live,
+        "plan": plan,
     })))
 }
 

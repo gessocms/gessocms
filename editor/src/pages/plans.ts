@@ -9,15 +9,20 @@ export interface Plan {
   reason: string | null;
   /** What the same person planned for the same moment. */
   with?: { id: string; title: string }[];
+  /** Who planned it, while it waits. */
+  by?: string | null;
+  you?: boolean;
+  /** It takes the draft along as it is now, and not an older text. */
+  current?: boolean;
 }
 
 export const isAhead = (plan: Plan, now = Date.now()) => Date.parse(plan.publish_at) > now;
 
-/** The same time again, for the draft as it is now. */
-export async function keepTime(kind: 'page' | 'item', id: string, plan: Plan): Promise<Plan> {
+/** The same time again, for the draft as it was shown. */
+export async function keepTime(kind: 'page' | 'item', id: string, plan: Plan, seen: string): Promise<Plan> {
   const path = `/${kind}s/${encodeURIComponent(id)}`;
   const { revision } = await request<{ revision: string }>(path + '/approval');
-  const kept = await request<Plan>(path + '/schedule', { method: 'POST', body: { revision, publish_at: plan.publish_at } });
+  const kept = await request<Plan>(path + '/schedule', { method: 'POST', body: { revision, seen, publish_at: plan.publish_at } });
   return { ...kept, reason: null };
 }
 

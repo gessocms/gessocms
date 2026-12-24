@@ -1,4 +1,4 @@
-import { checksOf, goesAtOnce, sorted, type Checks } from './checks';
+import { checksOf, goesAtOnce, isMoved, sorted, type Checks } from './checks';
 import { plannedFor, type Subject } from './subject';
 import { tell } from './went';
 
@@ -11,7 +11,12 @@ export async function begin(subject: Subject, look: (checks: Checks) => void): P
   await subject.flush();
   const checks = await checksOf(subject.kind, subject.id).catch(() => undefined);
   if (!checks || !goesAtOnce(checks)) return checks;
-  const done = await subject.publish({});
+  const done = await subject.publish({ seen: checks.seen }).catch((cause: unknown) => {
+    // Somebody was faster. The panel shows what is new.
+    if (isMoved(cause)) return undefined;
+    throw cause;
+  });
+  if (!done) return undefined;
   const at = plannedFor(done);
   if (at) {
     tell({ what: 'planned', subject, at });
