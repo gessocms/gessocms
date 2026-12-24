@@ -81,15 +81,16 @@ pub(super) async fn session_user(state: &AppState, headers: &HeaderMap) -> Optio
         .await
         .ok()
         .flatten()?;
-    if due && !headers.contains_key(UNATTENDED) {
+    if due && headers.contains_key(IN_USE) {
         touch(state, hash, now);
     }
     Some(user)
 }
 
-/// Sent by the editor with what it asks for by itself while nobody touches it.
-/// An open tab alone must not keep a session alive.
-const UNATTENDED: &str = "x-gesso-unattended";
+/// Sent by the editor when somebody typed, clicked or scrolled in it a moment
+/// ago. Nothing else counts as use: not what an open tab asks for by itself,
+/// and not a picture, a frame or a link, which another website can have too.
+const IN_USE: &str = "x-gesso-in-use";
 
 /// Write down that a session was used. Nobody waits for it. One at a time: a
 /// session that is left out is due again with its next request.

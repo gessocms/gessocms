@@ -8,7 +8,8 @@ pub(super) struct Browser {
     app: Router,
     pub(super) cookies: BTreeMap<String, String>,
     ip: IpAddr,
-    pub(super) unattended: bool,
+    /// A tab that nobody touches.
+    pub(super) alone: bool,
 }
 
 impl Browser {
@@ -17,7 +18,7 @@ impl Browser {
             app: env.app.clone(),
             cookies: BTreeMap::new(),
             ip: ip.parse().unwrap(),
-            unattended: false,
+            alone: false,
         }
     }
 
@@ -36,8 +37,8 @@ impl Browser {
         if !jar.is_empty() {
             req = req.header(header::COOKIE, jar.join("; "));
         }
-        if self.unattended {
-            req = req.header("x-gesso-unattended", "1");
+        if !self.alone {
+            req = req.header("x-gesso-in-use", "1");
         }
         let body = match body {
             Some(b) => {

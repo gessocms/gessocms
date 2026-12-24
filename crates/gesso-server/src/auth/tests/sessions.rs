@@ -43,12 +43,12 @@ async fn an_unused_session_ends_and_an_open_tab_does_not_count_as_use() {
 
     // Asked for by itself, the tab changes nothing.
     set_seen(&env, 2 * HOUR).await;
-    me.unattended = true;
+    me.alone = true;
     assert!(me.is_in().await);
     settle(&env).await;
     assert!(seen_ago(&env).await >= 2 * HOUR);
     // A person does.
-    me.unattended = false;
+    me.alone = false;
     assert!(me.is_in().await);
     settle(&env).await;
     assert!(seen_ago(&env).await < HOUR);
