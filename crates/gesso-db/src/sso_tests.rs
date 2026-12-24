@@ -70,7 +70,8 @@ async fn read(pool: &SqlitePool) -> State {
 async fn write(pool: &SqlitePool, state: &State) {
     let mut tx = crate::begin_immediate(pool).await.unwrap();
     sqlx::raw_sql(
-        "DELETE FROM users; DELETE FROM sso; DELETE FROM audit_log; DELETE FROM password_resets;",
+        "DELETE FROM users; DELETE FROM sso; DELETE FROM audit_log; DELETE FROM password_resets;
+         DELETE FROM sso_removed;",
     )
     .execute(&mut *tx)
     .await
@@ -129,6 +130,8 @@ enum Step {
     /// Sign in with the provider, which says these groups.
     Enter(&'static str, ByGroup),
     ResetLink(&'static str),
+    /// A reset link used with the provider, which says these groups.
+    ResetWithProvider(&'static str, ByGroup),
     /// `gesso reset-owner`, and the link it prints.
     ResetOwner(&'static str),
 }
@@ -158,6 +161,9 @@ fn steps() -> Vec<Step> {
             Step::Enter(who, ByGroup::Role(Role::Editor)),
             Step::Enter(who, ByGroup::Role(Role::Owner)),
             Step::ResetLink(who),
+            Step::ResetWithProvider(who, ByGroup::Unused),
+            Step::ResetWithProvider(who, ByGroup::Nothing),
+            Step::ResetWithProvider(who, ByGroup::Role(Role::Editor)),
             Step::ResetOwner(who),
         ]);
     }
@@ -266,6 +272,16 @@ async fn take(pool: &SqlitePool, step: Step) {
         }
         Step::Enter(who, groups) => {
             come_in(pool, who, Purpose::Login, groups).await;
+        }
+        Step::ResetWithProvider(who, groups) => {
+            if users::get(pool, who).await.unwrap().is_none() {
+                return;
+            }
+            let key = hash("reset");
+            passwords::create_reset(pool, who, &key, false, NOW, LATER)
+                .await
+                .unwrap();
+            come_in(pool, who, Purpose::Reset(key), groups).await;
         }
         Step::ResetLink(who) | Step::ResetOwner(who) => {
             let role = users::get(pool, who).await.unwrap().map(|u| u.role);

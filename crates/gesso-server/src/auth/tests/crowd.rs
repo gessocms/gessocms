@@ -197,3 +197,23 @@ async fn the_log_groups_what_strangers_repeat() {
     assert_eq!(failed.len(), 2, "{failed:?}");
     assert!(failed.iter().all(|(n, since)| *n > 20 && since.is_some()));
 }
+
+#[tokio::test]
+async fn a_passkey_works_from_a_locked_address_in_any_browser() {
+    let env = env().await;
+    let key = Authenticator::new(1);
+    Client::new(&env).setup(&key).await;
+    lock_address(&env, "10.0.0.2").await;
+    let mut new = Client::from_ip(&env, "10.0.0.2");
+    let r = new.login(&key, 1).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    // Being wrong still has to wait.
+    let forger = Authenticator::new(5);
+    let opts = new.post("/api/auth/login/begin", json!({})).await;
+    let challenge = Client::challenge(&opts);
+    let (cd, ad, _) = key.assert(&challenge, 2);
+    let (_, _, sig) = forger.assert(&challenge, 2);
+    let forged = login_json(&key, &cd, &ad, &sig);
+    let r = new.post("/api/auth/login/finish", forged).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+}

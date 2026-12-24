@@ -176,7 +176,7 @@ Failed password, passkey and code attempts use in-memory exponential backoff (cl
 
 A caller is an IP address, or a browser in which this account signed in before (see [a new browser](#a-new-browser)). So strangers behind the same address cannot lock you out of the browser you use. The limits are the same for both. Wrong codes of two-step sign-in count for the account from all addresses together, and separately for each of its own browsers.
 
-Whoever opens a valid invitation or reset link does not wait for the lock of their address.
+Whoever opens a valid invitation or reset link, or signs in with a passkey, does not wait for the lock of their address.
 
 Pending WebAuthn challenges expire in two minutes, five per caller, 1000 globally. A sign-in at an identity provider has ten minutes, ten per caller. When there are too many, those of unknown callers go first. The lock for passwords has no part in it, because there is nothing to guess: only codes the provider refuses count, up to a pause of one minute. An answer nobody asked for is turned away without being counted.
 

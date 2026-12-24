@@ -835,8 +835,12 @@ async fn callers_are_locked_after_repeated_failures() {
     }
     let r = c.post("/api/auth/login/finish", junk).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
-    let r = c.post("/api/auth/login/begin", json!({})).await;
+    let guess = json!({ "email": "a@x.test", "password": "a guess, not the password" });
+    let r = c.post("/api/auth/password/login", guess).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    // Somebody else at this address may have a passkey that is right.
+    let r = c.post("/api/auth/login/begin", json!({})).await;
+    assert_eq!(r.status, StatusCode::OK);
 }
 
 #[tokio::test]

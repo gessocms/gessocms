@@ -464,13 +464,19 @@ async fn fail_sign_in(
     Reply::Api(ApiError::unauthorized())
 }
 
-/// Like [`fail_sign_in`] for what nobody can guess, such as a link or a
-/// challenge. Only those who are wrong wait for the lock: whoever has the
+/// Like [`fail_sign_in`] for what nobody can guess, such as a link or the
+/// signature of a passkey. Only those who are wrong wait for the lock: whoever has the
 /// right one is not one of the strangers at the same address.
-async fn refuse(state: &AppState, from: (IpAddr, &Caller), event: &str, reason: &str) -> Reply {
+async fn refuse(
+    state: &AppState,
+    from: (IpAddr, &Caller),
+    account: Option<&str>,
+    event: &str,
+    reason: &str,
+) -> Reply {
     match check_lock(state, from.1) {
         Err(locked) => locked,
-        Ok(()) => fail_sign_in(state, from, None, event, reason).await,
+        Ok(()) => fail_sign_in(state, from, account, event, reason).await,
     }
 }
 
@@ -675,12 +681,12 @@ async fn finish_registration(
         .map_err(bad)?;
     let claimed_id = b64url_decode(&body.id).ok_or(()).map_err(bad)?;
     let Some((challenge, payload)) = consume_challenge(state, kind, &cd).await? else {
-        return Err(refuse(state, from, "register_failed", "challenge").await);
+        return Err(refuse(state, from, None, "register_failed", "challenge").await);
     };
     let reg = match webauthn::verify_registration(&expect(state, &challenge), &cd, &att) {
         Ok(r) if webauthn::ct_eq(&r.credential_id, &claimed_id) => r,
-        Ok(_) => return Err(refuse(state, from, "register_failed", "credential_id").await),
-        Err(e) => return Err(refuse(state, from, "register_failed", e.as_str()).await),
+        Ok(_) => return Err(refuse(state, from, None, "register_failed", "credential_id").await),
+        Err(e) => return Err(refuse(state, from, None, "register_failed", e.as_str()).await),
     };
     Ok((reg, payload))
 }
@@ -816,7 +822,6 @@ async fn login_begin(
 }
 
 async fn assertion_options(state: &AppState, who: &Caller, scope: Value) -> Res<Json<Value>> {
-    check_lock(state, who)?;
     let challenge = issue_challenge(state, who, "login", &scope).await?;
     Ok(Json(json!({
         "challenge": b64url(&challenge),
@@ -849,22 +854,21 @@ async fn verify_login(
     scope: Value,
 ) -> Res<users::User> {
     let who = from.1;
-    check_lock(state, who)?;
     let (Some(cd), Some(ad), Some(sig)) = (
         b64url_decode(&body.client_data_json),
         b64url_decode(&body.authenticator_data),
         b64url_decode(&body.signature),
     ) else {
-        return Err(fail_sign_in(state, from, None, "login_failed", "encoding").await);
+        return Err(refuse(state, from, None, "login_failed", "encoding").await);
     };
     let Some((challenge, _)) = consume_challenge(state, "login", &cd)
         .await?
         .filter(|(_, purpose)| *purpose == scope)
     else {
-        return Err(fail_sign_in(state, from, None, "login_failed", "challenge").await);
+        return Err(refuse(state, from, None, "login_failed", "challenge").await);
     };
     let Some(pk) = users::passkey(&state.pool, &body.id).await? else {
-        return Err(fail_sign_in(state, from, None, "login_failed", "unknown_credential").await);
+        return Err(refuse(state, from, None, "login_failed", "unknown_credential").await);
     };
     state
         .auth
@@ -881,9 +885,7 @@ async fn verify_login(
     ) {
         Ok(n) => n,
         Err(e) => {
-            return Err(
-                fail_sign_in(state, from, Some(&pk.user_id), "login_failed", e.as_str()).await,
-            )
+            return Err(refuse(state, from, Some(&pk.user_id), "login_failed", e.as_str()).await)
         }
     };
     // Compare-and-set: a concurrent replay of the same assertion loses.
@@ -896,12 +898,10 @@ async fn verify_login(
     )
     .await?
     {
-        return Err(
-            fail_sign_in(state, from, Some(&pk.user_id), "login_failed", "sign_count").await,
-        );
+        return Err(refuse(state, from, Some(&pk.user_id), "login_failed", "sign_count").await);
     }
     let Some(user) = users::get(&state.pool, &pk.user_id).await? else {
-        return Err(fail_sign_in(state, from, None, "login_failed", "no_user").await);
+        return Err(refuse(state, from, None, "login_failed", "no_user").await);
     };
     state
         .auth

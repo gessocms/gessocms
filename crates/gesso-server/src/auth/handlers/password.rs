@@ -368,7 +368,7 @@ pub(super) async fn recover(
     let hash = session::hash_token(&body.key);
     if !passwords::key_works(&state.pool, &hash, now()).await? {
         let from = (ip, &Caller::address(ip));
-        return Err(refuse(&state, from, "recovery_failed", "invalid_key").await);
+        return Err(refuse(&state, from, None, "recovery_failed", "invalid_key").await);
     }
     // Before the link is used up: a password would open nothing.
     if gesso_db::sso::is_no_use(&state.pool, &hash, now()).await? {
