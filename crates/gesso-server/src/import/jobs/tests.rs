@@ -557,7 +557,13 @@ async fn a_cancelled_import_can_go_on_or_be_taken_back() {
     let state = app.state.clone();
     let job = imports::get(&app.pool, &id).await.unwrap().unwrap();
     let work_on = tokio::spawn(async move { run::run(&state, job).await });
+    let since = std::time::Instant::now();
     while count(&app, "SELECT count(*) FROM items").await == 0 {
+        assert!(
+            !work_on.is_finished() && since.elapsed() < Duration::from_secs(60),
+            "no item came: {:#}",
+            show(&owner, &id).await
+        );
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
     let job = owner
