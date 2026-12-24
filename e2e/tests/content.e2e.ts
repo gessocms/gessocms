@@ -74,7 +74,7 @@ test('a planned post goes online as its planner saw it, and takes the text of ot
 
 test('the cursor stays in view in a long text', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  expect(await longText(browser(), BIN)).toEqual({ 1440: [true, true], 390: [true, true] });
+  expect(await longText(browser(), BIN)).toEqual({ 1440: [true, true, true], 390: [true, true, true] });
 });
 
 test('a long list is searched, kept as a view, opened with the keyboard and published together', { timeout: 120_000 }, async ({ app }) => {

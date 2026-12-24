@@ -255,7 +255,9 @@ export function longText(browser: Browser, bin: string) {
       await editor.keyboard.press('Enter');
       await editor.evaluate(() => scrollBy(0, 200));
       await editor.keyboard.press('Backspace');
-      out[width] = [up, await seen()];
+      // Nothing of the text shows above the bar.
+      const top = await editor.evaluate(() => !!document.elementFromPoint(innerWidth / 2, 2)?.closest('.item-head'));
+      out[width] = [up, await seen(), top];
     }
     return out;
   });

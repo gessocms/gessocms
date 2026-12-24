@@ -1,7 +1,7 @@
-/* What stays on top while a long text scrolls below it: the two bars and the tools. */
-html:has(.item-screen) { scroll-padding: 165px 0 24px; }
+/* What stays on top while a long text scrolls below it: the bar and the tools. */
+html:has(.item-screen) { scroll-padding: 112px 0 24px; }
 .item-screen { min-width: 0; }
-.item-head { position: sticky; z-index: 3; top: 58px; display: flex; align-items: center; gap: var(--space-3); min-height: 56px; margin: -24px calc(-1 * var(--gutter)) var(--space-4); padding: 0 var(--gutter); border-bottom: 1px solid var(--line); background: var(--paper); }
+.item-head { position: sticky; z-index: 3; top: 0; display: flex; align-items: center; gap: var(--space-3); min-height: 56px; margin: -24px calc(-1 * var(--gutter)) var(--space-4); padding: 0 var(--gutter); border-bottom: 1px solid var(--line); background: var(--paper); }
 .item-head .item-back { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .item-head .item-back svg { flex: none; }
 .item-place { display: flex; flex: none; align-items: center; gap: 2px; color: var(--muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
@@ -9,7 +9,7 @@ html:has(.item-screen) { scroll-padding: 165px 0 24px; }
 .item-place span[aria-hidden] { opacity: .3; }
 .item-place a:hover { color: var(--ink); background: var(--wash); }
 .item-saves { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-left: auto; white-space: nowrap; }
-.item-saves .save-panel { right: var(--gutter); left: auto; top: 118px; }
+.item-saves .save-panel { right: var(--gutter); left: auto; position: absolute; top: calc(100% + 6px); }
 .dashboard main .item-saves .save-panel { color: var(--ink); }
 .item-saves .save-panel h2 { color: var(--bad); }
 .item-actions { display: flex; flex: none; align-items: center; gap: 2px; }
@@ -36,7 +36,7 @@ html:has(.item-screen) { scroll-padding: 165px 0 24px; }
 .title-input::placeholder { color: var(--muted); }
 .item-main .rt--field .rt-sheet { max-height: none; }
 .item-main .rt--field .rt-text { min-height: 300px; font-size: 16px; }
-.item-main .rt--field .rt-top { position: sticky; z-index: 2; top: 114px; border-radius: var(--radius-control) var(--radius-control) 0 0; background: var(--surface); }
+.item-main .rt--field .rt-top { position: sticky; z-index: 2; top: 56px; border-radius: var(--radius-control) var(--radius-control) 0 0; background: var(--surface); }
 .item-side .rt--field .rt-text { min-height: 110px; }
 
 .item-search-settings { padding-top: var(--space-3); border-top: 1px solid var(--line); }
@@ -68,10 +68,7 @@ html:has(.item-screen) { scroll-padding: 165px 0 24px; }
 /* Writing on a small screen has one bar: the way back, what is saved, and what can be done. */
 @media (max-width: 900px) {
   body:has(.item-screen) :is(.dash-bar, .foot-bar) { display: none; }
-  html:has(.item-screen) { scroll-padding-top: 112px; }
-  .item-head { top: 0; margin-top: -16px; }
-  .item-main .rt--field .rt-top { top: 56px; }
-  .item-saves .save-panel { top: 62px; }
+  .item-head { margin-top: -16px; }
 }
 @media (max-width: 700px) {
   .item-head { gap: var(--space-2); }
