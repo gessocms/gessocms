@@ -16,7 +16,7 @@ A role is a set of named permissions. The server checks the permission on every 
 | Publish, schedule, unpublish pages and items | yes | yes | | | |
 | Decide a review | yes | yes | | yes | |
 | Change the menu | yes | yes | | | |
-| Change the design: colors, fonts, header, footer, components, layouts, collections and fields; import | yes | [if an owner allows it](#may-change-the-design) | | | |
+| Change the design: colors, fonts, header, footer, new shared parts, layouts, collections and fields; import | yes | [if an owner allows it](#may-change-the-design) | | | |
 | Move pages and items to the trash; delete media and saved versions | yes | yes | | | |
 | Delete a page or an item for good | yes | | | | |
 | Manage the team | yes | | | | |
@@ -27,7 +27,7 @@ A role is a set of named permissions. The server checks the permission on every 
 
 An owner decides for each editor whether they **May change the design**, under **Team** and when inviting somebody. Editors from before this setting have it. New invitations start without it.
 
-An editor without it writes, publishes and changes the menu. Gesso does not show them the screens for colors, components, collections and fields, nor **Build**, and the server refuses changes to the appearance and to collections. Within the page itself the setting is, for now, a matter of tidiness and not of protection: a person who can edit a page can still send any change of that page to the API.
+An editor without it writes, publishes and changes the menu. Gesso does not show them the screens for colors, collections and fields, nor **Build**, and the server refuses changes to the appearance and to collections. Within the page itself the setting is, for now, a matter of tidiness and not of protection: a person who can edit a page can still send any change of that page to the API.
 
 **Contributor** suits a writer or a client who prepares changes that somebody else puts live. **Reviewer** suits a person who reads, comments and approves but should not change the content. Owner, Editor and Viewer can do what they could before these roles existed, with two exceptions: deleting a page for good is now owner-only, and so are the mail, Turnstile and origin settings of a form.
 
