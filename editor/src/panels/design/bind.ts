@@ -3,11 +3,12 @@ import { sourceName } from '../../canvas/names';
 import { clipUtf8 } from '../../layers/blocks';
 import type { Binding, BoundProp, Format, Node, Op, Page } from '../../state';
 import type { Collection, Field } from './collections';
+import { t } from '../../words';
 
 /** A part of a block that can show a field. */
 export type Part = 'text' | 'image' | 'href' | 'alt';
 
-export const PART_NAMES: Record<Part, string> = { text: 'Text', image: 'Image', href: 'Address', alt: 'Image description' };
+export const PART_NAMES: Record<Part, string> = { text: t('panels.design.bind.text'), image: t('panels.design.bind.image'), href: 'Address', alt: t('panels.design.bind.image_description') };
 
 /** An item that the blocks at some place can read. */
 export interface Scope {
@@ -28,13 +29,13 @@ export interface SourceGroup {
 
 /** What every item has. `$slug` is left out: an address is more useful. */
 const SYSTEM: Record<string, [name: string, type: string]> = {
-  $title: ['Title', 'text'],
-  $url: ['Address of its page', 'address'],
-  $author: ['Written by', 'text'],
-  $published_at: ['Date published', 'datetime'],
-  $updated_at: ['Date changed', 'datetime'],
-  $index: ['Number in the list', 'number'],
-  $slug: ['Last part of the address', 'text'],
+  $title: [t('panels.design.bind.title'), 'text'],
+  $url: [t('panels.design.bind.address_of_its_page'), 'address'],
+  $author: [t('panels.design.bind.written_by'), 'text'],
+  $published_at: [t('panels.design.bind.date_published'), 'datetime'],
+  $updated_at: [t('panels.design.bind.date_changed'), 'datetime'],
+  $index: [t('panels.design.bind.number_in_the_list'), 'number'],
+  $slug: [t('panels.design.bind.last_part_of_the_address'), 'text'],
 };
 const WORDS = ['text', 'longtext', 'number', 'date', 'datetime', 'select', 'file', 'url', 'email', 'ref', 'multiref'];
 const TYPES: Record<Part, readonly string[]> = {
@@ -85,7 +86,7 @@ export function sourcesFor(part: Part, kind: Node['kind'], { collection, row, li
   if (row) {
     const sources =
       row.type === 'gallery'
-        ? part === 'image' ? [{ source: row.key, name: 'This image', type: 'image' }] : []
+        ? part === 'image' ? [{ source: row.key, name: t('panels.design.bind.this_image'), type: 'image' }] : []
         : (row.options.fields ?? []).flatMap((f) => (fits(part, kind, f.type) ? [{ source: `${row.key}.${f.key}`, name: f.name, type: f.type }] : []));
     groups.unshift({ name: `Each of “${row.name}”`, sources });
   }

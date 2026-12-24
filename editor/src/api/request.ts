@@ -1,5 +1,6 @@
 import { isRecord } from '../state/guards';
 import { csrfFromCookie } from './csrf';
+import { t } from '../words';
 
 /** A refused request, with the server's own explanation and code. */
 export class RequestError extends Error {
@@ -39,10 +40,10 @@ export async function request<T = unknown>(path: string, options: RequestOptions
 }
 
 function fallback(status: number): string {
-  if (status === 401) return 'Sign in again to continue.';
-  if (status === 403) return 'You don’t have permission to do that.';
-  return 'The request failed. Please try again.';
+  if (status === 401) return t('api.request.sign_in_again_to_continue');
+  if (status === 403) return t('api.request.you_dont_have_permission_to');
+  return t('api.request.the_request_failed_please_try');
 }
 
 export const messageOf = (cause: unknown) =>
-  cause instanceof Error && cause.message ? cause.message : 'The request failed. Please try again.';
+  cause instanceof Error && cause.message ? cause.message : t('api.request.the_request_failed_please_try');

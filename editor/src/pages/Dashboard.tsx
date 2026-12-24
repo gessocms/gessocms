@@ -8,16 +8,17 @@ import { tabOf, tabUrl } from './settingsTabs';
 import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
+import { t } from '../words';
 
 /** The files in `templates/`, in the order people choose from. */
 export const starters = [
-  { id: 'north-studio', name: 'North Studio', detail: 'Architecture or design practice: selected work, the studio, and how to get in touch.' },
-  { id: 'product-launch', name: 'Product launch', detail: 'One page for a product: what it does, what it costs, and answers to the first questions.' },
-  { id: 'blog', name: 'Blog', detail: 'Posts with authors and tags, each on a page of its own, and a feed for readers.' },
-  { id: 'journal', name: 'Journal', detail: 'Essays and notes by one person, each on a quiet page of its own.' },
-  { id: 'portfolio', name: 'Portfolio', detail: 'Selected work for one person or a small team, with pages about you and how to reach you.' },
-  { id: 'changelog', name: 'Changelog', detail: 'Release notes and a short guide for software, on a dark page.' },
-  { id: 'blank', name: 'Blank', detail: 'One heading. Nothing else.' },
+  { id: 'north-studio', name: t('pages.Dashboard.north_studio'), detail: t('pages.Dashboard.architecture_or_design_practice_selected') },
+  { id: 'product-launch', name: t('pages.Dashboard.product_launch'), detail: t('pages.Dashboard.one_page_for_a_product') },
+  { id: 'blog', name: t('pages.Dashboard.blog'), detail: t('pages.Dashboard.posts_with_authors_and_tags') },
+  { id: 'journal', name: t('pages.Dashboard.journal'), detail: t('pages.Dashboard.essays_and_notes_by_one') },
+  { id: 'portfolio', name: t('pages.Dashboard.portfolio'), detail: t('pages.Dashboard.selected_work_for_one_person') },
+  { id: 'changelog', name: t('pages.Dashboard.changelog'), detail: t('pages.Dashboard.release_notes_and_a_short') },
+  { id: 'blank', name: t('pages.Dashboard.blank'), detail: t('pages.Dashboard.one_heading_nothing_else') },
 ];
 
 /** The home page of a starter with the name typed so far. It is only a picture: the card says what it is. */
@@ -57,13 +58,13 @@ function FirstSite() {
     e.preventDefault();
     if (busy) return;
     const invalid = titleError(name);
-    if (invalid) return errors.fail(fieldProblem('title', invalid.replace('Title', 'Site name')));
+    if (invalid) return errors.fail(fieldProblem('title', invalid.replace(t('pages.Dashboard.title'), t('pages.Dashboard.site_name'))));
     setBusy(true);
     errors.clear();
     try {
       const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected);
       unsaved.done();
-      location.assign(moving ? tabUrl('Import') : '?page=' + encodeURIComponent(page.id));
+      location.assign(moving ? tabUrl(t('pages.Dashboard.import')) : '?page=' + encodeURIComponent(page.id));
     } catch (err) {
       errors.fail(err);
       setBusy(false);
@@ -73,20 +74,19 @@ function FirstSite() {
     <form onSubmit={create}>
       <div class="first-site">
         <div>
-          <h1>Create your first site</h1>
+          <h1>{t('pages.Dashboard.create_your_first_site')}</h1>
           <p>
-            Start with a draft. You decide when to publish. Coming from WordPress or another system? Give your site a name and{' '}
-            <button type="button" class="link" disabled={busy} onClick={(e) => void create(e, true)}>import your content</button>.
+            {t('pages.Dashboard.start_with_a_draft_you', { button: <button type="button" class="link" disabled={busy} onClick={(e) => void create(e, true)}>{t('pages.Dashboard.import_your_content')}</button> })}
           </p>
-          <label class="site-name">Site name
-            <input required disabled={busy} value={name} placeholder="e.g. North Studio" onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
+          <label class="site-name">{t('pages.Dashboard.site_name')}
+            <input required disabled={busy} value={name} placeholder={t('pages.Dashboard.eg_north_studio')} onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
             {errors.note('title')}
           </label>
         </div>
         <div aria-hidden="true">{ring && <ring.RingPanel code={name.trim() ? ring.ringCode(name.trim()) : undefined} />}</div>
       </div>
       <fieldset disabled={busy}>
-        <legend>Choose a starting point</legend>
+        <legend>{t('pages.Dashboard.choose_a_starting_point')}</legend>
         <div class="starters">
           {starters.map(s => (
             <label key={s.id} class={'starter ' + s.id}>
@@ -100,8 +100,8 @@ function FirstSite() {
       </fieldset>
       {errors.rest()}
       <footer>
-        <span>Next, edit your homepage and choose <b>Publish</b> when it’s ready.</span>
-        <button disabled={busy} type="submit">{busy ? 'Creating…' : 'Create site'} <span aria-hidden="true">→</span></button>
+        <span>{t('pages.Dashboard.next_edit_your_homepage_and', { b: <b>{t('pages.Dashboard.publish')}</b> })}</span>
+        <button disabled={busy} type="submit">{busy ? t('pages.Dashboard.creating') : t('pages.Dashboard.create_site')} <span aria-hidden="true">→</span></button>
       </footer>
     </form>
   );
@@ -118,7 +118,7 @@ export function Dashboard() {
   // One function for good: panels reload their data when it changes.
   const select = useCallback((next: string) => {
     // Collections and Import have screens of their own behind the first one.
-    if (next === current.current && (!['Collections', 'Import'].includes(next) || location.search === tabUrl(next))) return true;
+    if (next === current.current && (![t('pages.Dashboard.collections'), t('pages.Dashboard.import')].includes(next) || location.search === tabUrl(next))) return true;
     return go(tabUrl(next));
   }, []);
   useEffect(() => onRoute(() => setTab(tabOf(location.search))), []);
@@ -159,7 +159,7 @@ export function Dashboard() {
       .then(mod => setPalette(() => mod.Palette), () => {
         // Without it, the pages can still be searched.
         search(false);
-        if (select('Pages')) requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
+        if (select(t('pages.Dashboard.pages'))) requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
       });
   }
   useEffect(() => {
@@ -177,17 +177,17 @@ export function Dashboard() {
   const firstSite = site?.name === '' && canEdit();
   const inbox = collaboration && site
     ? <collaboration.Inbox key={site.id} siteId={site.id} />
-    : <p role="status">{collaborationFailed ? 'Couldn’t open the inbox. Reload to try again.' : 'Opening inbox…'}</p>;
+    : <p role="status">{collaborationFailed ? t('pages.Dashboard.couldnt_open_the_inbox_reload') : t('pages.Dashboard.opening_inbox')}</p>;
   return (
     <div class={Library ? 'dashboard studio' + (collapsed ? ' folded' : '') : 'dashboard'}>
       <header class={firstSite ? "dash-bar onboarding" : "dash-bar"}>
-        <span class="wordmark">gesso<i /></span>
+        <span class="wordmark">{t('pages.Dashboard.gesso')}<i /></span>
         {Library && <>
-          <button class="fold" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => collapse(!collapsed)}>{collapsed ? '›' : '‹'}</button>
+          <button class="fold" aria-label={collapsed ? t('pages.Dashboard.expand_sidebar') : t('pages.Dashboard.collapse_sidebar')} onClick={() => collapse(!collapsed)}>{collapsed ? '›' : '‹'}</button>
           <strong class="current-section">{tab}</strong>
-          <button class="page-search" aria-label="Search and commands" aria-keyshortcuts="Meta+K Control+K" onClick={openSearch}>
+          <button class="page-search" aria-label={t('pages.Dashboard.search_and_commands')} aria-keyshortcuts={t('pages.Dashboard.metak_controlk')} onClick={openSearch}>
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
-            <span>Search</span> <kbd>{/Mac|iP/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+            <span>{t('pages.Dashboard.search')}</span> <kbd>{/Mac|iP/.test(navigator.platform) ? '⌘ K' : t('pages.Dashboard.ctrl_k')}</kbd>
           </button>
         </>}
         {collaboration && <collaboration.NotificationCenter />}
@@ -195,10 +195,10 @@ export function Dashboard() {
         <PageActions dashboard />
       </header>
       <main class={Library ? 'workspace' : ''}>
-        {failed ? <p role="alert">Couldn’t open the dashboard. <a href="">Reload</a></p>
+        {failed ? <p role="alert">{t('pages.Dashboard.couldnt_open_the_dashboard')} <a href="">{t('pages.Dashboard.reload')}</a></p>
           : firstSite ? <FirstSite /> : Library && site
             ? <Library tab={tab} select={select} name={name} media={<MediaButton />} inbox={inbox} site={site}
-                rename={name => setSite({ ...site, name })} useLayout={setLayout} /> : <p role="status">Opening dashboard…</p>}
+                rename={name => setSite({ ...site, name })} useLayout={setLayout} /> : <p role="status">{t('pages.Dashboard.opening_dashboard')}</p>}
       </main>
       {searching && Palette && site && <Palette siteId={site.id} close={() => search(false)} newPage={() => setLayout('blank')} />}
       {layout && <NewPageDialog dashboard initialLayout={layout} onClose={() => setLayout('')} />}

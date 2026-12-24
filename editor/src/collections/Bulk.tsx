@@ -9,6 +9,7 @@ import { countText, isEmpty, itemUrl, type Choice, type Collection, type Data, t
 import type { MediaItem } from '../media/api';
 import type { RowSource } from './rows';
 import { BULK, chosenCount, type BulkAction, type Selection } from './table';
+import { t } from '../words';
 
 /** The most the server takes at once. */
 const CHUNK = 200;
@@ -32,11 +33,11 @@ export function BulkBar({ collection, siteId, actions, selection, total, source,
   const count = chosenCount(selection, total);
   const items = countText(count, collection);
   return (
-    <div class="bulk-bar" role="region" aria-label="Chosen items">
-      <strong role="status">{items} chosen</strong>
+    <div class="bulk-bar" role="region" aria-label={t('collections.Bulk.chosen_items')}>
+      <strong role="status">{t('collections.Bulk.chosen', { items })}</strong>
       <span>
         {actions.map((action) => <Button key={action} variant={action === 'trash' || action === 'delete' ? 'danger' : 'secondary'} onClick={() => ask(action)}>{BULK[action].name}</Button>)}
-        <Button variant="ghost" onClick={clear}>Clear</Button>
+        <Button variant="ghost" onClick={clear}>{t('collections.Bulk.clear')}</Button>
       </span>
       {asking && <BulkDialog key={asking} action={asking} items={items} count={count} {...{ collection, siteId, selection, source }} close={() => ask(undefined)} done={() => {
         ask(undefined);
@@ -47,11 +48,11 @@ export function BulkBar({ collection, siteId, actions, selection, total, source,
 }
 
 const QUESTIONS: Record<Exclude<BulkAction, 'set'>, (n: number) => string> = {
-  publish: () => 'Each of them goes on the site as its draft is now. Those that are not complete are left out, and you see which.',
-  unpublish: () => 'They leave the site at once. The drafts stay.',
-  trash: () => 'They leave the site at once. You can restore them from the trash.',
-  restore: () => 'They come back as drafts.',
-  delete: (n) => `${n === 1 ? 'It is' : 'They are'} deleted for good, with versions and comments. It cannot be undone.`,
+  publish: () => t('collections.Bulk.each_of_them_goes_on'),
+  unpublish: () => t('collections.Bulk.they_leave_the_site_at'),
+  trash: () => t('collections.Bulk.they_leave_the_site_at_2'),
+  restore: () => t('collections.Bulk.they_come_back_as_drafts'),
+  delete: (n) => `${n === 1 ? t('collections.Bulk.it_is') : t('collections.Bulk.they_are')} deleted for good, with versions and comments. It cannot be undone.`,
 };
 
 type How = 'add' | 'remove' | 'set';
@@ -105,7 +106,7 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
     }, () => {
       if (stop.signal.aborted) return;
       find([]);
-      fail('Couldn’t check whether they name drafts.');
+      fail(t('collections.Bulk.couldnt_check_whether_they_name'));
     });
     return () => stop.abort();
   }, []);
@@ -124,10 +125,10 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
       for (; at < ids.length && !stop.signal.aborted; at += CHUNK) {
         const part = await bulk(collection.id, { action, ids: ids.slice(at, at + CHUNK), ...body, ...(!at && also.size ? { with: [...also] } : {}) });
         out.done += part.done;
-        for (const { id, ok, error: why } of part.results) if (!ok) out.failed.push({ id, title: titleOf(source, id), message: why?.message ?? 'It was refused.' });
+        for (const { id, ok, error: why } of part.results) if (!ok) out.failed.push({ id, title: titleOf(source, id), message: why?.message ?? t('collections.Bulk.it_was_refused') });
         for (const { id, ok, error: why } of part.with ?? []) {
           if (ok) out.also++;
-          else out.failed.push({ id, title: drafts?.find((d) => d.id === id)?.title ?? 'A draft', message: why?.message ?? 'It was refused.' });
+          else out.failed.push({ id, title: drafts?.find((d) => d.id === id)?.title ?? t('collections.Bulk.a_draft'), message: why?.message ?? t('collections.Bulk.it_was_refused') });
         }
         tell(Math.min(at + CHUNK, ids.length));
       }
@@ -142,50 +143,50 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
   }
   const finish = () => (outcome ? done() : close());
   return (
-    <Dialog title={outcome ? 'Done' : action === 'set' ? `Change a field of ${items}` : `${name}: ${items}?`} onDismiss={() => progress === undefined && finish()}>
+    <Dialog title={outcome ? t('collections.Bulk.done') : action === 'set' ? t('collections.Bulk.change_a_field_of', { items }) : `${name}: ${items}?`} onDismiss={() => progress === undefined && finish()}>
       {outcome ? (
         <>
           <p role="status">
-            {outcome.done.toLocaleString()} {BULK[action].done}{outcome.also > 0 && `, with ${outcome.also} more ${outcome.also === 1 ? 'draft' : 'drafts'}`}.
-            {outcome.failed.length > 0 && ` ${outcome.failed.length.toLocaleString()} could not be.`}
-            {outcome.left > 0 && ` ${outcome.left.toLocaleString()} left as they were.`}
+            {outcome.done.toLocaleString()} {BULK[action].done}{outcome.also > 0 && t('collections.Bulk.with_more', { also: outcome.also, value: outcome.also === 1 ? t('collections.Bulk.draft') : t('collections.Bulk.drafts') })}.
+            {outcome.failed.length > 0 && t('collections.Bulk.could_not_be', { count: outcome.failed.length.toLocaleString() })}
+            {outcome.left > 0 && t('collections.Bulk.left_as_they_were', { left: outcome.left.toLocaleString() })}
           </p>
           {outcome.failed.length > 0 && (
             <ul class="referrers">
               {outcome.failed.slice(0, 50).map((f) => <li key={f.id}><a href={drafts?.some((d) => d.id === f.id && d.kind !== 'item') ? `?page=${encodeURIComponent(f.id)}` : itemUrl(f.id)} target="_blank">{f.title}</a> <small>{f.message}</small></li>)}
             </ul>
           )}
-          {outcome.failed.length > 50 && <p>And {outcome.failed.length - 50} more.</p>}
+          {outcome.failed.length > 50 && <p>{t('collections.Bulk.and_more', { value: outcome.failed.length - 50 })}</p>}
           {error && <p class="field-error" role="alert">{error}</p>}
-          <div class="confirm-actions"><Button variant="primary" onClick={finish}>Back to the list</Button></div>
+          <div class="confirm-actions"><Button variant="primary" onClick={finish}>{t('collections.Bulk.back_to_the_list')}</Button></div>
         </>
       ) : progress !== undefined ? (
         <>
-          <p role="status">{doing} {progress.toLocaleString()} of {count.toLocaleString()}…</p>
+          <p role="status">{t('collections.Bulk.of', { doing, progress: progress.toLocaleString(), count: count.toLocaleString() })}</p>
           <progress aria-label={doing} value={progress} max={count} />
-          <div class="confirm-actions"><Button onClick={() => abort.current?.abort()}>Stop</Button></div>
+          <div class="confirm-actions"><Button onClick={() => abort.current?.abort()}>{t('collections.Bulk.stop')}</Button></div>
         </>
       ) : (
         <>
           {action === 'set' ? (
             <div class="stack">
               <label>
-                Field
+                {t('collections.Bulk.field')}
                 <Select value={key} onChange={(e) => {
                   setKey(e.currentTarget.value);
                   setValue(undefined);
                 }}>
-                  <option value="">Choose a field</option>
+                  <option value="">{t('collections.Bulk.choose_a_field')}</option>
                   {collection.fields.filter((f) => !f.options.unique && f.type !== 'richtext' && f.type !== 'repeater' && f.type !== 'json').map((f) => <option key={f.id} value={f.key}>{f.name}</option>)}
                 </Select>
               </label>
               {several && (
                 <label>
-                  What to do
+                  {t('collections.Bulk.what_to_do')}
                   <Select value={how} onChange={(e) => setHow(e.currentTarget.value as How)}>
-                    <option value="add">Add to what is there</option>
-                    <option value="remove">Remove from what is there</option>
-                    <option value="set">Replace everything that is there</option>
+                    <option value="add">{t('collections.Bulk.add_to_what_is_there')}</option>
+                    <option value="remove">{t('collections.Bulk.remove_from_what_is_there')}</option>
+                    <option value="set">{t('collections.Bulk.replace_everything_that_is_there')}</option>
                   </Select>
                 </label>
               )}
@@ -201,21 +202,21 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
                   }}
                 />
               )}
-              {field && <p>{isEmpty(value) ? (how === 'set' ? `${field.name} is emptied in the drafts of ${items}.` : 'Nothing is chosen yet.')
-                : how === 'set' && several ? `The drafts of ${items} lose what they have in ${field.name} now.` : `The drafts of ${items} change.`} The site changes when you publish them, and the history of each item keeps it as it was.</p>}
+              {field && <p>{isEmpty(value) ? (how === 'set' ? t('collections.Bulk.is_emptied_in_the_drafts', { name: field.name, items }) : t('collections.Bulk.nothing_is_chosen_yet'))
+                : how === 'set' && several ? t('collections.Bulk.the_drafts_of_lose_what', { items, name: field.name }) : t('collections.Bulk.the_drafts_of_change', { items })} {t('collections.Bulk.the_site_changes_when_you')}</p>}
             </div>
           ) : <p>{QUESTIONS[action](count)}</p>}
-          {!drafts ? <p role="status">Looking for drafts that they name…</p> : <AlsoDrafts drafts={drafts} chosen={also} choose={choose} going={known.current ?? undefined} />}
+          {!drafts ? <p role="status">{t('collections.Bulk.looking_for_drafts_that_they')}</p> : <AlsoDrafts drafts={drafts} chosen={also} choose={choose} going={known.current ?? undefined} />}
           {action === 'trash' && (
             <label class="check">
               <input type="checkbox" checked={detach} onChange={(e) => setDetach(e.currentTarget.checked)} />
-              <span>Also those that other items point at<small>The references are taken out there. Otherwise they are left, and you see which.</small></span>
+              <span>{t('collections.Bulk.also_those_that_other_items')}<small>{t('collections.Bulk.the_references_are_taken_out')}</small></span>
             </label>
           )}
           {error && <p class="field-error" role="alert">{error}</p>}
           <div class="confirm-actions">
-            <Button onClick={close}>Cancel</Button>
-            <Button variant={danger ? 'danger' : 'primary'} disabled={!drafts || (action === 'set' && !(key && changeOf(how, key, value)))} onClick={() => void run()}>{action === 'set' ? 'Change it' : also.size ? `Publish all ${(count + also.size).toLocaleString()}` : name}</Button>
+            <Button onClick={close}>{t('collections.Bulk.cancel')}</Button>
+            <Button variant={danger ? 'danger' : 'primary'} disabled={!drafts || (action === 'set' && !(key && changeOf(how, key, value)))} onClick={() => void run()}>{action === 'set' ? t('collections.Bulk.change_it') : also.size ? t('collections.Bulk.publish_all', { value: (count + also.size).toLocaleString() }) : name}</Button>
           </div>
         </>
       )}
@@ -228,5 +229,5 @@ function titleOf(source: RowSource, id: string): string {
     const row = source.row(i);
     if (row?.id === id) return row.title;
   }
-  return 'An item further down';
+  return t('collections.Bulk.an_item_further_down');
 }

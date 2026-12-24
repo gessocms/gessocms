@@ -2,6 +2,7 @@ import type { Binding, Filter, FilterOp, ListSettings, Node, Op, Page, SortKey }
 import { bindPart, describeSource, partsOf, partSource, sourcesFor, type Scope } from './bind';
 import type { Collection, Field } from './collections';
 import { applyLayout } from './layouts';
+import { t } from '../../words';
 
 /** Most items one list may show, as in gesso-core. */
 export const MAX_ITEMS = 1000;
@@ -132,7 +133,7 @@ export function sortColumns(collection: Collection): Column[] {
     column('$title', collection),
     column('$published_at', collection),
     column('$updated_at', collection),
-    { source: '$position', name: 'Order set by hand', type: 'position' },
+    { source: '$position', name: t('panels.design.lists.order_set_by_hand'), type: 'position' },
     ...collection.fields
       .filter((f) => SORTS.includes(f.type) && f.key !== collection.titleField)
       .map((f) => ({ source: f.key, name: f.name, type: f.type, field: f })),
@@ -144,18 +145,18 @@ export function filterColumns(collection: Collection): Column[] {
     ...collection.fields
       .filter((f) => FILTERS.includes(f.type))
       .map((f) => ({ source: f.key, name: f.name, type: f.type, field: f })),
-    { source: '$published_at', name: 'Date published', type: 'datetime' },
-    { source: '$slug', name: 'The item itself', type: 'item', field: { key: '$slug', name: 'Item', type: 'item', options: { collection: collection.slug } } },
+    { source: '$published_at', name: t('panels.design.lists.date_published'), type: 'datetime' },
+    { source: '$slug', name: t('panels.design.lists.the_item_itself'), type: 'item', field: { key: '$slug', name: t('panels.design.lists.item'), type: 'item', options: { collection: collection.slug } } },
   ];
 }
 
 /** The two directions, in words that suit what is sorted. */
 export function directions(type: string | undefined): [asc: string, desc: string] {
-  if (type === 'date' || type === 'datetime') return ['Oldest first', 'Newest first'];
-  if (type === 'number') return ['Lowest first', 'Highest first'];
-  if (type === 'bool') return ['No first', 'Yes first'];
-  if (type === 'position') return ['First to last', 'Last to first'];
-  return ['A to Z', 'Z to A'];
+  if (type === 'date' || type === 'datetime') return [t('panels.design.lists.oldest_first'), t('panels.design.lists.newest_first')];
+  if (type === 'number') return [t('panels.design.lists.lowest_first'), t('panels.design.lists.highest_first')];
+  if (type === 'bool') return [t('panels.design.lists.no_first'), t('panels.design.lists.yes_first')];
+  if (type === 'position') return [t('panels.design.lists.first_to_last'), t('panels.design.lists.last_to_first')];
+  return [t('panels.design.lists.a_to_z'), t('panels.design.lists.z_to_a')];
 }
 
 export const newSort = (column: Column): SortKey => ({
@@ -163,23 +164,23 @@ export const newSort = (column: Column): SortKey => ({
   dir: column.type === 'date' || column.type === 'datetime' ? 'desc' : 'asc',
 });
 
-const FILLED: [FilterOp, string][] = [['not_empty', 'is filled in'], ['empty', 'is empty']];
+const FILLED: [FilterOp, string][] = [['not_empty', t('panels.design.lists.is_filled_in')], ['empty', t('panels.design.lists.is_empty')]];
 
 /** How a filter can compare a type of field. The first is what a new filter starts with. */
 export function comparisons(type: string): [FilterOp, string][] {
   switch (type) {
     case 'text': case 'longtext': case 'url': case 'email': case 'color':
-      return [['contains', 'contains'], ['eq', 'is'], ['ne', 'is not'], ...FILLED];
+      return [['contains', 'contains'], ['eq', 'is'], ['ne', t('panels.design.lists.is_not')], ...FILLED];
     case 'number':
-      return [['eq', 'is'], ['ne', 'is not'], ['gt', 'is more than'], ['gte', 'is at least'], ['lt', 'is less than'], ['lte', 'is at most'], ...FILLED];
+      return [['eq', 'is'], ['ne', t('panels.design.lists.is_not')], ['gt', t('panels.design.lists.is_more_than')], ['gte', t('panels.design.lists.is_at_least')], ['lt', t('panels.design.lists.is_less_than')], ['lte', t('panels.design.lists.is_at_most')], ...FILLED];
     case 'date': case 'datetime':
-      return [['gte', 'is on or after'], ['gt', 'is after'], ['lte', 'is on or before'], ['lt', 'is before'], ...FILLED];
+      return [['gte', t('panels.design.lists.is_on_or_after')], ['gt', t('panels.design.lists.is_after')], ['lte', t('panels.design.lists.is_on_or_before')], ['lt', t('panels.design.lists.is_before')], ...FILLED];
     case 'bool':
       return [['eq', 'is']];
     case 'item':
-      return [['ne', 'is not'], ['eq', 'is']];
+      return [['ne', t('panels.design.lists.is_not')], ['eq', 'is']];
     case 'select': case 'ref': case 'multiref':
-      return [['eq', type === 'multiref' ? 'has' : 'is'], ['ne', type === 'multiref' ? 'does not have' : 'is not'], ...FILLED];
+      return [['eq', type === 'multiref' ? 'has' : 'is'], ['ne', type === 'multiref' ? t('panels.design.lists.does_not_have') : t('panels.design.lists.is_not')], ...FILLED];
     default:
       return FILLED;
   }

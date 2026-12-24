@@ -1,6 +1,8 @@
+import { t } from '../words';
+
 /** What happened to the site after a setting was saved (`staticExport`). */
 export function exportNote(result: unknown): string {
-  if (result === 'ok') return 'Saved. Your site is up to date.';
-  if (result === 'no_site') return 'Saved. It applies when you publish your first page.';
-  return 'Saved, but the site could not be rebuilt. Publish a page to try again.';
+  if (result === 'ok') return t('pages.exportNote.saved_your_site_is_up');
+  if (result === 'no_site') return t('pages.exportNote.saved_it_applies_when_you');
+  return t('pages.exportNote.saved_but_the_site_could');
 }

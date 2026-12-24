@@ -1,10 +1,11 @@
 import type { Saves } from './api/saves';
 import type { GessoHost } from './state';
 import type { Page } from './state/types';
+import { t } from './words';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
-  if (!h) throw new Error('no host');
+  if (!h) throw new Error(t('app.nav.no_host'));
   h.openPage = openPage;
   h.showPage = showPage;
   return h;

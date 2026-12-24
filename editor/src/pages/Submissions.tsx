@@ -4,6 +4,7 @@ import { messageOf, request } from '../api/request';
 import { Button, Dialog, Table } from '../ui/controls';
 import type { SiteForm } from './Forms';
 import { csvUrl, deletionBatches, type Removal } from './formsLogic';
+import { t } from '../words';
 
 interface Submission { id: number; createdAt: number; answers: string[] }
 interface Batch { submissions: Submission[]; nextBefore: number | null }
@@ -48,7 +49,7 @@ export function Submissions({ form, path }: { form: SiteForm; path: string }) {
       setNext(null);
     }
     choose(new Set());
-    setNotice(deleted === 1 ? 'One response deleted.' : deleted + ' responses deleted.');
+    setNotice(deleted === 1 ? t('pages.Submissions.one_response_deleted') : deleted + t('pages.Submissions.responses_deleted'));
   });
   const toggle = (id: number, on: boolean) => {
     const after = new Set(chosen);
@@ -56,47 +57,47 @@ export function Submissions({ form, path }: { form: SiteForm; path: string }) {
     else after.delete(id);
     choose(after);
   };
-  const count = removal && ('all' in removal ? 'every response' : removal.ids.length === 1 ? 'this response' : removal.ids.length + ' responses');
+  const count = removal && ('all' in removal ? t('pages.Submissions.every_response') : removal.ids.length === 1 ? t('pages.Submissions.this_response') : removal.ids.length + ' responses');
 
   return <section class="site-forms-panel">
-    {removal && <Dialog title="Delete responses" onDismiss={() => confirmRemoval(undefined)}>
-      <p>Delete {count} to “{form.title}”? This cannot be undone.</p>
+    {removal && <Dialog title={t('pages.Submissions.delete_responses')} onDismiss={() => confirmRemoval(undefined)}>
+      <p>{t('pages.Submissions.delete_to_this_cannot_be', { count, title: form.title })}</p>
       <div class="confirm-actions">
-        <Button onClick={() => confirmRemoval(undefined)}>Keep</Button>
-        <Button variant="danger" onClick={() => { confirmRemoval(undefined); void remove(removal); }}>Delete</Button>
+        <Button onClick={() => confirmRemoval(undefined)}>{t('pages.Submissions.keep')}</Button>
+        <Button variant="danger" onClick={() => { confirmRemoval(undefined); void remove(removal); }}>{t('pages.Submissions.delete')}</Button>
       </div>
     </Dialog>}
-    <h2>{form.title} submissions</h2>
+    <h2>{t('pages.Submissions.submissions', { title: form.title })}</h2>
     <div class="site-forms-actions">
-      <a class="g-button g-button--secondary" href={csvUrl(form.id)}>Export CSV</a>
+      <a class="g-button g-button--secondary" href={csvUrl(form.id)}>{t('pages.Submissions.export_csv')}</a>
       <Button disabled={busy || !chosen.size}
-        onClick={() => confirmRemoval({ ids: [...chosen] })}>Delete selected{chosen.size > 0 && ' (' + chosen.size + ')'}</Button>
-      <Button variant="danger" disabled={busy || !rows?.length} onClick={() => confirmRemoval({ all: true })}>Delete all</Button>
+        onClick={() => confirmRemoval({ ids: [...chosen] })}>{t('pages.Submissions.delete_selected')}{chosen.size > 0 && ' (' + chosen.size + ')'}</Button>
+      <Button variant="danger" disabled={busy || !rows?.length} onClick={() => confirmRemoval({ all: true })}>{t('pages.Submissions.delete_all')}</Button>
     </div>
-    {error && <p role="alert">{error} {!rows && <Button onClick={() => void load()}>Retry</Button>}</p>}
+    {error && <p role="alert">{error} {!rows && <Button onClick={() => void load()}>{t('pages.Submissions.retry')}</Button>}</p>}
     {notice && <p role="status">{notice}</p>}
-    {!rows && busy && <p role="status">Loading submissions…</p>}
-    {rows?.length === 0 && next === null && <p>No submissions yet.</p>}
+    {!rows && busy && <p role="status">{t('pages.Submissions.loading_submissions')}</p>}
+    {rows?.length === 0 && next === null && <p>{t('pages.Submissions.no_submissions_yet')}</p>}
     {rows && rows.length > 0 && <Table caption={`${form.title} submissions`}>
       <thead><tr>
-        <th scope="col"><input type="checkbox" aria-label="Select all shown" checked={rows.every(row => chosen.has(row.id))}
+        <th scope="col"><input type="checkbox" aria-label={t('pages.Submissions.select_all_shown')} checked={rows.every(row => chosen.has(row.id))}
           onChange={event => choose(new Set(event.currentTarget.checked ? rows.map(row => row.id) : []))} /></th>
-        <th scope="col">Submitted</th>
+        <th scope="col">{t('pages.Submissions.submitted')}</th>
         {form.fields.map((field, index) => <th scope="col" key={index}>{field.label}</th>)}
-        <th scope="col">Actions</th>
+        <th scope="col">{t('pages.Submissions.actions')}</th>
       </tr></thead>
       <tbody>{rows.map(row => {
         const at = new Date(row.createdAt);
         return <tr key={row.id}>
-          <td><input type="checkbox" aria-label={'Select the response of ' + readable(at)} checked={chosen.has(row.id)}
+          <td><input type="checkbox" aria-label={t('pages.Submissions.select_the_response_of') + readable(at)} checked={chosen.has(row.id)}
             onChange={event => toggle(row.id, event.currentTarget.checked)} /></td>
           <td><time dateTime={at.toISOString()}>{readable(at)}</time></td>
           {row.answers.map((answer, index) => <td key={index}>{answer}</td>)}
-          <td><Button disabled={busy} aria-label={'Delete the response of ' + readable(at)}
-            onClick={() => confirmRemoval({ ids: [row.id] })}>Delete</Button></td>
+          <td><Button disabled={busy} aria-label={t('pages.Submissions.delete_the_response_of') + readable(at)}
+            onClick={() => confirmRemoval({ ids: [row.id] })}>{t('pages.Submissions.delete')}</Button></td>
         </tr>;
       })}</tbody>
     </Table>}
-    {next !== null && <Button disabled={busy} onClick={() => void load(next)}>Load more</Button>}
+    {next !== null && <Button disabled={busy} onClick={() => void load(next)}>{t('pages.Submissions.load_more')}</Button>}
   </section>;
 }

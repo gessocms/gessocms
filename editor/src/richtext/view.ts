@@ -13,6 +13,7 @@ import { schema } from './schema';
 import { slashMenu, type Block } from './slash';
 import type { Uploads } from './uploads';
 import { isFigure, nodeViews } from './views';
+import { t } from '../words';
 
 const held = new PluginKey<boolean>('held');
 
@@ -45,8 +46,8 @@ const hints = (first: () => string) =>
         const { $from, empty } = selection;
         const line = $from.parent;
         if (!empty || !$from.depth || line.content.size) return null;
-        if (line.type === schema.nodes.heading) return hint($from.before(), 2, 'Heading');
-        return line.type === schema.nodes.paragraph && $from.depth === 1 ? hint($from.before(), 2, 'Write, or type / to add a block') : null;
+        if (line.type === schema.nodes.heading) return hint($from.before(), 2, t('richtext.view.heading'));
+        return line.type === schema.nodes.paragraph && $from.depth === 1 ? hint($from.before(), 2, t('richtext.view.write_or_type_to_add')) : null;
       },
     },
   });

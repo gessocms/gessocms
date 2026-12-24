@@ -1,19 +1,20 @@
 import { sourceName } from '../canvas/names';
 import type { Binding, Filter, Node } from '../state/types';
+import { t } from '../words';
 
 const COMPARED: Record<Filter['op'], string> = {
   eq: 'is',
-  ne: 'is not',
+  ne: t('versions.bindings.is_not'),
   contains: 'contains',
-  gt: 'is more than',
-  gte: 'is at least',
-  lt: 'is less than',
-  lte: 'is at most',
-  empty: 'is empty',
-  not_empty: 'is filled in',
+  gt: t('versions.bindings.is_more_than'),
+  gte: t('versions.bindings.is_at_least'),
+  lt: t('versions.bindings.is_less_than'),
+  lte: t('versions.bindings.is_at_most'),
+  empty: t('versions.bindings.is_empty'),
+  not_empty: t('versions.bindings.is_filled_in'),
 };
 
-const value = (v: Filter['value']) => (v === '$current' ? 'the item shown' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? ''));
+const value = (v: Filter['value']) => (v === '$current' ? t('versions.bindings.the_item_shown') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? ''));
 
 /**
  * What a block shows from a collection, in the words of the panel that sets it. The names of
@@ -25,18 +26,18 @@ export function bindingFacts({ kind, binding }: Pick<Node, 'kind' | 'binding'>):
   const image = kind === 'image';
   const listed = kind === 'collection-list';
   const facts: [string, string | number | undefined][] = [
-    ['Collection', collection],
-    [listed ? 'Repeats' : image ? 'Image from' : 'Shows field', sourceName(props.label ?? (image ? props.src : '') ?? field) || sourceName(field)],
-    ['Image description from', props.alt && sourceName(props.alt)],
-    ['Links to', sourceName(props.href ?? href ?? '')],
-    ['Date from', props.datetime && sourceName(props.datetime)],
-    ['Order', list.sort?.map(({ field: by, dir }) => sourceName(by) + (dir === 'desc' ? ', last to first' : ', first to last')).join(', then ')],
-    ['Only items where', list.filter?.map((f) => `${sourceName(f.field)} ${COMPARED[f.op]} ${value(f.value)}`.trim()).join(' and ')],
-    ['Items left out at the start', list.offset || undefined],
-    ['Items shown', listed ? (list.limit ?? 'All') : undefined],
-    ['Items on a page', list.per_page],
-    ['Text when nothing matches', list.empty],
-    ['Section when nothing matches', list.hide_empty ? 'Hidden' : undefined],
+    [t('versions.bindings.collection'), collection],
+    [listed ? t('versions.bindings.repeats') : image ? t('versions.bindings.image_from') : t('versions.bindings.shows_field'), sourceName(props.label ?? (image ? props.src : '') ?? field) || sourceName(field)],
+    [t('versions.bindings.image_description_from'), props.alt && sourceName(props.alt)],
+    [t('versions.bindings.links_to'), sourceName(props.href ?? href ?? '')],
+    [t('versions.bindings.date_from'), props.datetime && sourceName(props.datetime)],
+    [t('versions.bindings.order'), list.sort?.map(({ field: by, dir }) => sourceName(by) + (dir === 'desc' ? t('versions.bindings.last_to_first') : t('versions.bindings.first_to_last'))).join(', then ')],
+    [t('versions.bindings.only_items_where'), list.filter?.map((f) => `${sourceName(f.field)} ${COMPARED[f.op]} ${value(f.value)}`.trim()).join(' and ')],
+    [t('versions.bindings.items_left_out_at_the'), list.offset || undefined],
+    [t('versions.bindings.items_shown'), listed ? (list.limit ?? t('versions.bindings.all')) : undefined],
+    [t('versions.bindings.items_on_a_page'), list.per_page],
+    [t('versions.bindings.text_when_nothing_matches'), list.empty],
+    [t('versions.bindings.section_when_nothing_matches'), list.hide_empty ? t('versions.bindings.hidden') : undefined],
   ];
   return facts.flatMap(([what, shown]) => (shown === undefined || shown === '' ? [] : [[what, String(shown)] as [string, string]]));
 }

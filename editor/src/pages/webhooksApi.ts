@@ -1,53 +1,54 @@
 import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';
+import { t } from '../words';
 
 /** What the server can send, in the order it is offered. */
 export const EVENT_GROUPS: readonly { title: string; events: readonly (readonly [id: string, label: string])[] }[] = [
   {
-    title: 'Pages',
+    title: t('pages.webhooksApi.pages'),
     events: [
-      ['page.published', 'Page published'],
-      ['page.unpublished', 'Page unpublished'],
-      ['page.trashed', 'Page moved to trash'],
-      ['page.restored', 'Page restored'],
-      ['page.deleted', 'Page permanently deleted'],
+      ['page.published', t('pages.webhooksApi.page_published')],
+      ['page.unpublished', t('pages.webhooksApi.page_unpublished')],
+      ['page.trashed', t('pages.webhooksApi.page_moved_to_trash')],
+      ['page.restored', t('pages.webhooksApi.page_restored')],
+      ['page.deleted', t('pages.webhooksApi.page_permanently_deleted')],
     ],
   },
   {
-    title: 'Content and design',
+    title: t('pages.webhooksApi.content_and_design'),
     events: [
-      ['content.updated', 'Content updated'],
-      ['item.created', 'Collection item created'],
-      ['item.updated', 'Collection item updated'],
-      ['item.published', 'Collection item published'],
-      ['item.unpublished', 'Collection item unpublished'],
-      ['item.trashed', 'Collection item moved to trash'],
-      ['item.restored', 'Collection item restored'],
-      ['item.deleted', 'Collection item permanently deleted'],
-      ['appearance.updated', 'Appearance updated'],
+      ['content.updated', t('pages.webhooksApi.content_updated')],
+      ['item.created', t('pages.webhooksApi.collection_item_created')],
+      ['item.updated', t('pages.webhooksApi.collection_item_updated')],
+      ['item.published', t('pages.webhooksApi.collection_item_published')],
+      ['item.unpublished', t('pages.webhooksApi.collection_item_unpublished')],
+      ['item.trashed', t('pages.webhooksApi.collection_item_moved_to_trash')],
+      ['item.restored', t('pages.webhooksApi.collection_item_restored')],
+      ['item.deleted', t('pages.webhooksApi.collection_item_permanently_deleted')],
+      ['appearance.updated', t('pages.webhooksApi.appearance_updated')],
     ],
   },
-  { title: 'Forms', events: [['form.submitted', 'Form submitted']] },
+  { title: t('pages.webhooksApi.forms'), events: [['form.submitted', t('pages.webhooksApi.form_submitted')]] },
   {
-    title: 'Reviews and comments',
+    title: t('pages.webhooksApi.reviews_and_comments'),
     events: [
-      ['review.submitted', 'Review requested'],
-      ['review.approved', 'Review approved'],
-      ['review.changes_requested', 'Changes requested'],
-      ['review.declined', 'Review declined'],
-      ['review.withdrawn', 'Review withdrawn'],
-      ['comment.created', 'Comment added'],
-      ['comment.resolved', 'Comment resolved'],
-      ['comment.reopened', 'Comment reopened'],
+      ['review.submitted', t('pages.webhooksApi.review_requested')],
+      ['review.approved', t('pages.webhooksApi.review_approved')],
+      ['review.changes_requested', t('pages.webhooksApi.changes_requested')],
+      ['review.declined', t('pages.webhooksApi.review_declined')],
+      ['review.withdrawn', t('pages.webhooksApi.review_withdrawn')],
+      ['comment.created', t('pages.webhooksApi.comment_added')],
+      ['comment.resolved', t('pages.webhooksApi.comment_resolved')],
+      ['comment.reopened', t('pages.webhooksApi.comment_reopened')],
     ],
   },
   {
-    title: 'Schedules',
+    title: t('pages.webhooksApi.schedules'),
     events: [
-      ['schedule.created', 'Page or item scheduled'],
-      ['schedule.cancelled', 'Schedule cancelled'],
-      ['schedule.stale', 'Schedule stopped'],
-      ['schedule.failed', 'Scheduled publishing failed'],
+      ['schedule.created', t('pages.webhooksApi.page_or_item_scheduled')],
+      ['schedule.cancelled', t('pages.webhooksApi.schedule_cancelled')],
+      ['schedule.stale', t('pages.webhooksApi.schedule_stopped')],
+      ['schedule.failed', t('pages.webhooksApi.scheduled_publishing_failed')],
     ],
   },
 ];
@@ -107,14 +108,14 @@ export function isDelivery(v: unknown): v is Delivery {
 }
 
 export function eventLabel(id: string): string {
-  if (id === 'webhook.test') return 'Test ping';
+  if (id === 'webhook.test') return t('pages.webhooksApi.test_ping');
   return WEBHOOK_EVENTS.find((event) => event.id === id)?.label ?? id;
 }
 
 export function deliveryLabel(delivery: Pick<Delivery, 'status' | 'attempts'>): string {
-  if (delivery.status === 'success') return 'Delivered';
-  if (delivery.status === 'pending') return delivery.attempts > 0 ? 'Will retry' : 'Pending';
-  return 'Failed';
+  if (delivery.status === 'success') return t('pages.webhooksApi.delivered');
+  if (delivery.status === 'pending') return delivery.attempts > 0 ? t('pages.webhooksApi.will_retry') : t('pages.webhooksApi.pending');
+  return t('pages.webhooksApi.failed');
 }
 
 async function failure(res: Response): Promise<Error> {
@@ -122,9 +123,9 @@ async function failure(res: Response): Promise<Error> {
   if (isRecord(body) && typeof body.message === 'string' && body.message) {
     return Object.assign(new Error(body.message), { field: body.field });
   }
-  if (res.status === 401) return new Error('Sign in again to continue.');
-  if (res.status === 403) return new Error('Only owners can manage webhooks.');
-  return new Error('Couldn’t complete that request. Try again.');
+  if (res.status === 401) return new Error(t('pages.webhooksApi.sign_in_again_to_continue'));
+  if (res.status === 403) return new Error(t('pages.webhooksApi.only_owners_can_manage_webhooks'));
+  return new Error(t('pages.webhooksApi.couldnt_complete_that_request_try'));
 }
 
 function headers(cookie: string): HeadersInit {
@@ -144,7 +145,7 @@ async function send(path: string, init?: RequestInit, cookie = document.cookie, 
 export async function listWebhooks(cookie = document.cookie, get: typeof fetch = fetch): Promise<Webhook[]> {
   const data: unknown = await send('', { method: 'GET' }, cookie, get);
   if (!isRecord(data) || !Array.isArray(data.webhooks) || !data.webhooks.every(isWebhook)) {
-    throw new Error('Unexpected response from the server.');
+    throw new Error(t('pages.webhooksApi.unexpected_response_from_the_server'));
   }
   return data.webhooks;
 }
@@ -155,7 +156,7 @@ export async function createWebhook(
   post: typeof fetch = fetch,
 ): Promise<Webhook> {
   const data: unknown = await send('', { method: 'POST', body: JSON.stringify(body) }, cookie, post);
-  if (!isWebhook(data)) throw new Error('Unexpected response from the server.');
+  if (!isWebhook(data)) throw new Error(t('pages.webhooksApi.unexpected_response_from_the_server'));
   return data;
 }
 
@@ -166,7 +167,7 @@ export async function patchWebhook(
   post: typeof fetch = fetch,
 ): Promise<Webhook> {
   const data: unknown = await send('/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(body) }, cookie, post);
-  if (!isWebhook(data)) throw new Error('Unexpected response from the server.');
+  if (!isWebhook(data)) throw new Error(t('pages.webhooksApi.unexpected_response_from_the_server'));
   return data;
 }
 
@@ -181,20 +182,20 @@ export async function listDeliveries(
 ): Promise<Delivery[]> {
   const data: unknown = await send('/' + encodeURIComponent(id) + '/deliveries', { method: 'GET' }, cookie, get);
   if (!isRecord(data) || !Array.isArray(data.deliveries) || !data.deliveries.every(isDelivery)) {
-    throw new Error('Unexpected response from the server.');
+    throw new Error(t('pages.webhooksApi.unexpected_response_from_the_server'));
   }
   return data.deliveries;
 }
 
 export async function testWebhook(id: string, cookie = document.cookie, post: typeof fetch = fetch): Promise<Delivery> {
   const data: unknown = await send('/' + encodeURIComponent(id) + '/test', { method: 'POST', body: '{}' }, cookie, post);
-  if (!isDelivery(data)) throw new Error('Unexpected response from the server.');
+  if (!isDelivery(data)) throw new Error(t('pages.webhooksApi.unexpected_response_from_the_server'));
   return data;
 }
 
 export async function getDelivery(id: string, delivery: string): Promise<DeliveryDetail> {
   const data: unknown = await send('/' + encodeURIComponent(id) + '/deliveries/' + encodeURIComponent(delivery));
-  if (!isDelivery(data) || !('payload' in data)) throw new Error('Unexpected response from the server.');
+  if (!isDelivery(data) || !('payload' in data)) throw new Error(t('pages.webhooksApi.unexpected_response_from_the_server'));
   return data as DeliveryDetail;
 }
 
@@ -202,6 +203,6 @@ export async function getDelivery(id: string, delivery: string): Promise<Deliver
 export async function redeliver(id: string, delivery: string): Promise<Delivery> {
   const path = '/' + encodeURIComponent(id) + '/deliveries/' + encodeURIComponent(delivery) + '/redeliver';
   const data: unknown = await send(path, { method: 'POST', body: '{}' });
-  if (!isDelivery(data)) throw new Error('Unexpected response from the server.');
+  if (!isDelivery(data)) throw new Error(t('pages.webhooksApi.unexpected_response_from_the_server'));
   return data;
 }

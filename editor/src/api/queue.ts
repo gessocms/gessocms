@@ -6,6 +6,7 @@
  */
 import { isRecord } from '../state/guards';
 import { csrfFromCookie } from './csrf';
+import { t } from '../words';
 
 /** A pause this long after the last edit sends it. */
 export const PAUSE_MS = 500;
@@ -133,7 +134,7 @@ export interface Wire<O, D, T extends Target> {
 /** An edit the server does not take, with whatever builds on it. The others go on without it. */
 type Refused<O, D> = Batch<O> & { problem: Problem<D> };
 
-export const OTHER_ACCOUNT = 'Another account is signed in on this browser now. Sign in as yourself again to save your edits.';
+export const OTHER_ACCOUNT = t('api.queue.another_account_is_signed_in');
 
 export function newId(): string {
   return crypto.randomUUID().replaceAll('-', '');
@@ -188,14 +189,14 @@ async function readOutcome<D>(
     kind: 'stop',
     problem: { reason, message, field, clash },
   });
-  if (status === 401) return stop('signin', 'You’re signed out. Sign in again to save your edits.');
+  if (status === 401) return stop('signin', t('api.queue.youre_signed_out_sign_in'));
   if (status === 403) return stop('denied', `You don’t have permission to edit this ${noun}.`);
   if (status === 404 || status === 410) return stop('gone', `This ${noun} was deleted.`);
   if (isRecord(body) && body.error === 'other_account') return stop('signin', OTHER_ACCOUNT);
   const clash = status === 409 && isRecord(body) ? readClash(body, theirs) : null;
   if (clash) return stop('conflict', said || `Someone else changed this ${noun}.`, clash);
   // Named, the message stands next to its input and needs no introduction.
-  return stop('rejected', !said ? 'The server refused this edit.' : field ? said : `The server refused this edit: ${said}`);
+  return stop('rejected', !said ? t('api.queue.the_server_refused_this_edit') : field ? said : `The server refused this edit: ${said}`);
 }
 
 export class Queue<O, D, T extends Target = Target> {
@@ -555,7 +556,7 @@ export class Queue<O, D, T extends Target = Target> {
       this.offline = outcome.offline;
       const backoff = Math.min(1000 * 2 ** this.tries++, MAX_BACKOFF_MS) * (0.75 + Math.random() / 2);
       this.retryAt = Date.now() + Math.max(backoff, outcome.after);
-      this.fail('Your edits aren’t saved yet. They’re kept on this device and will be sent again.');
+      this.fail(t('api.queue.your_edits_arent_saved_yet'));
     } else if (outcome.problem.reason === 'rejected' && item.patch.length > 1) {
       // Close in on the edit that is refused, so the others in the batch are still saved.
       this.items.splice(0, 1, ...this.halves(item.patch, outcome.problem).map((patch) => ({ ...item, patch, batch: newId() })));

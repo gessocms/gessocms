@@ -1,5 +1,6 @@
 import { drag, hurry, INTRO, motion, step, stir, typed, type Motion } from './ringMotion';
 import { DOT, HEIGHT, line, LINES, LINE_WIDTH, LOW, shapeOf, SIGNAL, TURN, WIDTH } from './ringShape';
+import { t } from '../words';
 
 /**
  * What the picture can be told about the form next to it. It gets no field and
@@ -103,7 +104,7 @@ export function draw(g: CanvasRenderingContext2D, m: Motion): void {
 /** Brings `canvas` to life. `intro` lays the lines one by one; without it the first frame is the still picture. */
 export function start(canvas: HTMLCanvasElement, { code, intro, secret }: { code?: number; intro: boolean; secret: boolean }): Live {
   const g = canvas.getContext('2d');
-  if (!g) throw new Error('no canvas');
+  if (!g) throw new Error(t('auth.ring.no_canvas'));
   const m = motion(code, intro, secret);
   // The panel can be a fraction of a pixel larger than the canvas.
   const panel = canvas.parentElement!;

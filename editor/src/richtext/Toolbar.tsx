@@ -10,6 +10,7 @@ import { Float } from './Float';
 import { Icon } from './icons';
 import { schema } from './schema';
 import type { Block } from './slash';
+import { t } from '../words';
 
 const { nodes: n, marks: m } = schema;
 const MAC = /Mac|iP(hone|ad|od)/.test(globalThis.navigator?.platform ?? '');
@@ -17,8 +18,8 @@ const MAC = /Mac|iP(hone|ad|od)/.test(globalThis.navigator?.platform ?? '');
 /** Keys as they are written on the reader's keyboard. */
 export function keysLabel(shortcut: string): string {
   const keys = shortcut.replace(/[a-z]$/, (letter) => letter.toUpperCase());
-  if (!MAC) return keys.replace('Mod', 'Ctrl').replaceAll('-', '+');
-  return keys.replace('Mod', '⌘').replace('Shift', '⇧').replace('Alt', '⌥').replaceAll('-', '');
+  if (!MAC) return keys.replace(t('richtext.Toolbar.mod'), t('richtext.Toolbar.ctrl')).replaceAll('-', '+');
+  return keys.replace(t('richtext.Toolbar.mod'), '⌘').replace(t('richtext.Toolbar.shift'), '⇧').replace(t('richtext.Toolbar.alt'), '⌥').replaceAll('-', '');
 }
 
 const items = (el: HTMLElement) =>
@@ -78,7 +79,7 @@ type ToolProps = {
 export function Tool({ label, icon, keys, pressed, disabled, class: className = '', onClick, children }: ToolProps) {
   return (
     <button type="button" class={`rt-tool ${className}`} aria-label={children ? undefined : label} aria-pressed={pressed}
-      aria-keyshortcuts={keys?.replace('Mod', MAC ? 'Meta' : 'Control').replaceAll('-', '+')}
+      aria-keyshortcuts={keys?.replace(t('richtext.Toolbar.mod'), MAC ? t('richtext.Toolbar.meta') : t('richtext.Toolbar.control')).replaceAll('-', '+')}
       title={keys ? `${label} (${keysLabel(keys)})` : label} disabled={disabled} onClick={onClick}>
       {icon && <Icon name={icon} />}
       {children}
@@ -157,14 +158,14 @@ export function Menu({ label, icon, text, items: choices, one = false, onClose }
 }
 
 const STYLES: { kind: BlockKind; label: string; icon: string; keys?: string; command: Command }[] = [
-  { kind: 'text', label: 'Text', icon: 'text', keys: 'Mod-Alt-0', command: setBlock(n.paragraph) },
-  { kind: 'h2', label: 'Heading', icon: 'H2', keys: 'Mod-Alt-2', command: setBlockType(n.heading, { level: 2 }) },
-  { kind: 'h3', label: 'Subheading', icon: 'H3', keys: 'Mod-Alt-3', command: setBlockType(n.heading, { level: 3 }) },
-  { kind: 'h4', label: 'Small heading', icon: 'H4', keys: 'Mod-Alt-4', command: setBlockType(n.heading, { level: 4 }) },
-  { kind: 'quote', label: 'Quote', icon: 'quote', keys: 'Mod-Shift-b', command: toggleQuote() },
-  { kind: 'code', label: 'Code block', icon: 'codeblock', keys: 'Mod-Alt-c', command: setBlockType(n.code_block) },
+  { kind: 'text', label: t('richtext.Toolbar.text'), icon: 'text', keys: 'Mod-Alt-0', command: setBlock(n.paragraph) },
+  { kind: 'h2', label: t('richtext.Toolbar.heading'), icon: 'H2', keys: 'Mod-Alt-2', command: setBlockType(n.heading, { level: 2 }) },
+  { kind: 'h3', label: t('richtext.Toolbar.subheading'), icon: 'H3', keys: 'Mod-Alt-3', command: setBlockType(n.heading, { level: 3 }) },
+  { kind: 'h4', label: t('richtext.Toolbar.small_heading'), icon: 'H4', keys: 'Mod-Alt-4', command: setBlockType(n.heading, { level: 4 }) },
+  { kind: 'quote', label: t('richtext.Toolbar.quote'), icon: 'quote', keys: 'Mod-Shift-b', command: toggleQuote() },
+  { kind: 'code', label: t('richtext.Toolbar.code_block'), icon: 'codeblock', keys: 'Mod-Alt-c', command: setBlockType(n.code_block) },
 ];
-const LISTS = { bullets: 'Bulleted list', numbers: 'Numbered list', tasks: 'Task list' } as const;
+const LISTS = { bullets: t('richtext.Toolbar.bulleted_list'), numbers: t('richtext.Toolbar.numbered_list'), tasks: t('richtext.Toolbar.task_list') } as const;
 
 type Props = {
   view: EditorView;
@@ -197,25 +198,25 @@ export function Toolbar({ view, state, floating = false, blocks, onLink, onUndo,
     return true;
   };
   return (
-    <Bar label="Formatting" onEscape={() => view.focus()}>
-      <Menu label="Style" text={STYLES.find((s) => s.kind === kind)?.label ?? LISTS[kind as keyof typeof LISTS] ?? 'Style'} one onClose={() => view.focus()}
+    <Bar label={t('richtext.Toolbar.formatting')} onEscape={() => view.focus()}>
+      <Menu label={t('richtext.Toolbar.style')} text={STYLES.find((s) => s.kind === kind)?.label ?? LISTS[kind as keyof typeof LISTS] ?? t('richtext.Toolbar.style')} one onClose={() => view.focus()}
         items={STYLES.map((s) => ({ id: s.kind, label: s.label, icon: s.icon, keys: s.keys, checked: s.kind === kind, disabled: s.kind !== kind && !s.command(state), run: () => s.kind !== kind && run(s.command) }))} />
       <span class="rt-group">
-        {mark(m.strong, 'Bold', 'bold', 'Mod-b')}
-        {mark(m.em, 'Italic', 'italic', 'Mod-i')}
-        {mark(m.underline, 'Underline', 'underline', 'Mod-u', true)}
-        {mark(m.strike, 'Strikethrough', 'strike', 'Mod-Shift-x', true)}
-        {mark(m.highlight, 'Highlight', 'highlight', 'Mod-Shift-h', true)}
-        {mark(m.code, 'Inline code', 'code', 'Mod-e', true)}
-        <Tool label="Link" icon="link" keys="Mod-k" pressed={markActive(state, m.link)} disabled={!toggleMark(m.link, { href: '#' })(state) && state.selection.$from.parent.type.spec.code === true} onClick={onLink} />
-        <Menu label="More formatting" icon="more" onClose={() => view.focus()} items={[
-          option(m.underline, 'Underline', 'Mod-u'),
-          option(m.strike, 'Strikethrough', 'Mod-Shift-x'),
-          option(m.highlight, 'Highlight', 'Mod-Shift-h'),
-          option(m.code, 'Inline code', 'Mod-e'),
-          option(m.sup, 'Superscript', 'Mod-.'),
-          option(m.sub, 'Subscript', 'Mod-,'),
-          { id: 'clear', label: 'Clear formatting', disabled: state.selection.empty, run: () => run(clear) },
+        {mark(m.strong, t('richtext.Toolbar.bold'), 'bold', 'Mod-b')}
+        {mark(m.em, t('richtext.Toolbar.italic'), 'italic', 'Mod-i')}
+        {mark(m.underline, t('richtext.Toolbar.underline'), 'underline', 'Mod-u', true)}
+        {mark(m.strike, t('richtext.Toolbar.strikethrough'), 'strike', 'Mod-Shift-x', true)}
+        {mark(m.highlight, t('richtext.Toolbar.highlight'), 'highlight', 'Mod-Shift-h', true)}
+        {mark(m.code, t('richtext.Toolbar.inline_code'), 'code', 'Mod-e', true)}
+        <Tool label={t('richtext.Toolbar.link')} icon="link" keys="Mod-k" pressed={markActive(state, m.link)} disabled={!toggleMark(m.link, { href: '#' })(state) && state.selection.$from.parent.type.spec.code === true} onClick={onLink} />
+        <Menu label={t('richtext.Toolbar.more_formatting')} icon="more" onClose={() => view.focus()} items={[
+          option(m.underline, t('richtext.Toolbar.underline'), 'Mod-u'),
+          option(m.strike, t('richtext.Toolbar.strikethrough'), 'Mod-Shift-x'),
+          option(m.highlight, t('richtext.Toolbar.highlight'), 'Mod-Shift-h'),
+          option(m.code, t('richtext.Toolbar.inline_code'), 'Mod-e'),
+          option(m.sup, t('richtext.Toolbar.superscript'), 'Mod-.'),
+          option(m.sub, t('richtext.Toolbar.subscript'), 'Mod-,'),
+          { id: 'clear', label: t('richtext.Toolbar.clear_formatting'), disabled: state.selection.empty, run: () => run(clear) },
         ]} />
       </span>
       {!floating && (
@@ -225,14 +226,14 @@ export function Toolbar({ view, state, floating = false, blocks, onLink, onUndo,
               <Tool key={list} label={LISTS[list]} icon={list} pressed={kind === list} disabled={!toggleList(list)(state)}
                 keys={{ numbers: 'Mod-Shift-7', bullets: 'Mod-Shift-8', tasks: 'Mod-Shift-9' }[list]} onClick={() => run(toggleList(list))} />
             ))}
-            <Menu label="Add a block" icon="plus" onClose={() => view.focus()}
+            <Menu label={t('richtext.Toolbar.add_a_block')} icon="plus" onClose={() => view.focus()}
               items={blocks.filter((b) => !['text', 'h2', 'h3', 'h4', 'bullets', 'numbers', 'tasks'].includes(b.id)).map((b) => ({ id: b.id, label: b.title, hint: b.hint, icon: b.icon, run: () => b.run(view) }))} />
           </span>
           <span class="rt-group rt-group--end">
-            <Tool label="Undo" icon="undo" keys="Mod-z" disabled={!onUndo && !undoDepth(state)} onClick={() => (onUndo ? onUndo(false) : run(undo))} />
-            <Tool label="Redo" icon="redo" keys="Mod-Shift-z" disabled={!onUndo && !redoDepth(state)} onClick={() => (onUndo ? onUndo(true) : run(redo))} />
-            {onFind && <Tool label="Find in text" icon="find" keys="Mod-f" onClick={onFind} />}
-            {onExpand && <Tool label="Write in full screen" icon="expand" keys="Mod-Shift-f" onClick={onExpand} />}
+            <Tool label={t('richtext.Toolbar.undo')} icon="undo" keys="Mod-z" disabled={!onUndo && !undoDepth(state)} onClick={() => (onUndo ? onUndo(false) : run(undo))} />
+            <Tool label={t('richtext.Toolbar.redo')} icon="redo" keys="Mod-Shift-z" disabled={!onUndo && !redoDepth(state)} onClick={() => (onUndo ? onUndo(true) : run(redo))} />
+            {onFind && <Tool label={t('richtext.Toolbar.find_in_text')} icon="find" keys="Mod-f" onClick={onFind} />}
+            {onExpand && <Tool label={t('richtext.Toolbar.write_in_full_screen')} icon="expand" keys="Mod-Shift-f" onClick={onExpand} />}
           </span>
         </>
       )}

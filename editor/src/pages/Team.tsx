@@ -5,6 +5,7 @@ import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { ResetLink, TwoStepPolicy } from './TeamAccess';
+import { t } from '../words';
 
 interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number }
 interface Invite { id: string; role: string; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
@@ -19,7 +20,7 @@ async function request(path: string, method = 'GET', role?: string) {
   return res.json();
 }
 
-const INVITED = { accepted: 'Accepted', expired: 'Expired', pending: 'Pending' };
+const INVITED = { accepted: t('pages.Team.accepted'), expired: t('pages.Team.expired'), pending: t('pages.Team.pending') };
 
 export function Team() {
   const [pending, setPending] = useState<{
@@ -55,7 +56,7 @@ export function Team() {
       if (reload) await refresh();
       setNotice(message);
     } catch (e) {
-      setError(e instanceof Explained ? e.message : 'Couldn’t update the team view. Refresh to check the latest changes.');
+      setError(e instanceof Explained ? e.message : t('pages.Team.couldnt_update_the_team_view'));
     } finally {
       setBusy(false);
     }
@@ -66,7 +67,7 @@ export function Team() {
     {pending && <Dialog title={pending.title} onDismiss={() => setPending(undefined)}>
       <p>{pending.message}</p>
       <div class="confirm-actions">
-        <Button onClick={() => setPending(undefined)}>Cancel</Button>
+        <Button onClick={() => setPending(undefined)}>{t('pages.Team.cancel')}</Button>
         <Button variant={pending.destructive ? 'danger' : 'primary'} onClick={() => {
           setPending(undefined);
           pending.action();
@@ -75,87 +76,87 @@ export function Team() {
     </Dialog>}
     {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} close={() => setReset(undefined)} />}
     <aside class="invite-box">
-      <h2>Invite a teammate</h2>
+      <h2>{t('pages.Team.invite_a_teammate')}</h2>
       {link ? <>
-        <p>Share this {roleLabel(role).toLowerCase()} link privately. It works once and expires in 72 hours.</p>
-        <Input readOnly aria-label="Invitation link" value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(link)} />
+        <p>{t('pages.Team.share_this_link_privately_it', { role: roleLabel(role).toLowerCase() })}</p>
+        <Input readOnly aria-label={t('pages.Team.invitation_link')} value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(link)} />
         <Button variant="primary" onClick={async () => {
-          try { await navigator.clipboard.writeText(link); setCopied(link); setNotice('Link copied.'); }
-          catch { setNotice('Select the link and copy it manually.'); }
-        }}>Copy link</Button>
-        <Button onClick={() => { if (!mayClose()) return; setLink(''); setNotice(''); }}>Done</Button>
+          try { await navigator.clipboard.writeText(link); setCopied(link); setNotice(t('pages.Team.link_copied')); }
+          catch { setNotice(t('pages.Team.select_the_link_and_copy')); }
+        }}>{t('pages.Team.copy_link')}</Button>
+        <Button onClick={() => { if (!mayClose()) return; setLink(''); setNotice(''); }}>{t('pages.Team.done')}</Button>
       </> : <>
-        <p>Choose what they can do on this site.</p>
-        <Select aria-label="Invite role" disabled={busy} value={role}
+        <p>{t('pages.Team.choose_what_they_can_do')}</p>
+        <Select aria-label={t('pages.Team.invite_role')} disabled={busy} value={role}
           onChange={e => { if (isInviteRole(e.currentTarget.value)) setRole(e.currentTarget.value); }}>
           {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label} · {r.detail}</option>)}
         </Select>
-        <Button variant="primary" disabled={busy} onClick={() => run(async () => setLink(await createInvite(role)))}>Create invite link</Button>
+        <Button variant="primary" disabled={busy} onClick={() => run(async () => setLink(await createInvite(role)))}>{t('pages.Team.create_invite_link')}</Button>
       </>}
-      {location.hostname === 'localhost' && <small>Local links work on this computer in a signed-out browser profile.</small>}
+      {location.hostname === 'localhost' && <small>{t('pages.Team.local_links_work_on_this')}</small>}
       {notice && <p role="status">{notice}</p>}
     </aside>
     <div>
-      {error && <p role="alert">{error} <Button onClick={() => run(refresh, '', false)}>Refresh</Button></p>}
-      <h2>Members · {members.length}</h2>
+      {error && <p role="alert">{error} <Button onClick={() => run(refresh, '', false)}>{t('pages.Team.refresh')}</Button></p>}
+      <h2>{t('pages.Team.members', { count: members.length })}</h2>
       {members.map(m => <div class="member" key={m.id}>
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
-        <span><strong>{m.name}{m.id === me && ' (you)'}</strong><small>Joined {new Date(m.createdAt).toLocaleDateString()}
-          {m.twoFactor ? ' · Two-step sign-in on' : m.passkeys ? ' · Uses a passkey' : ''}</small></span>
-        {m.id === me ? <span class="state">Owner</span> : <>
-          <Select aria-label={'Role for ' + m.name} value={m.role} disabled={busy} onChange={e => {
+        <span><strong>{m.name}{m.id === me && t('pages.Team.you')}</strong><small>{t('pages.Team.joined', { value: new Date(m.createdAt).toLocaleDateString() })}
+          {m.twoFactor ? t('pages.Team.two_step_sign_in_on') : m.passkeys ? t('pages.Team.uses_a_passkey') : ''}</small></span>
+        {m.id === me ? <span class="state">{t('pages.Team.owner')}</span> : <>
+          <Select aria-label={t('pages.Team.role_for') + m.name} value={m.role} disabled={busy} onChange={e => {
             const next = e.currentTarget.value;
             e.currentTarget.value = m.role;
             if (next !== m.role) setPending({
-              title: 'Change role',
-              message: 'Change ' + m.name + ' to ' + roleLabel(next).toLowerCase() + '? ' + (next === 'owner'
-                ? 'Owners have full administrative access.'
+              title: t('pages.Team.change_role'),
+              message: t('pages.Team.change') + m.name + ' to ' + roleLabel(next).toLowerCase() + '? ' + (next === 'owner'
+                ? t('pages.Team.owners_have_full_administrative_access')
                 : INVITE_ROLES.find(r => r.role === next)?.detail + '.'),
-              action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', next), 'Role updated.'),
+              action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', next), t('pages.Team.role_updated')),
             });
           }}>
-            {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label}</option>)}<option value="owner">Owner</option>
+            {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label}</option>)}<option value="owner">{t('pages.Team.owner')}</option>
           </Select>
-          <Button disabled={busy} aria-label={'Reset sign-in for ' + m.name} onClick={() => setReset(m)}>Reset sign-in</Button>
+          <Button disabled={busy} aria-label={t('pages.Team.reset_sign_in_for') + m.name} onClick={() => setReset(m)}>{t('pages.Team.reset_sign_in')}</Button>
           <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
-              title: 'Remove member',
-              message: 'Permanently remove ' + m.name + ' and their sign-in credentials?',
+              title: t('pages.Team.remove_member'),
+              message: t('pages.Team.permanently_remove') + m.name + t('pages.Team.and_their_sign_in_credentials'),
               destructive: true,
-              action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'DELETE'), 'Member removed.'),
+              action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'DELETE'), t('pages.Team.member_removed')),
             });
-          }}>Remove</Button>
+          }}>{t('pages.Team.remove')}</Button>
         </>}
       </div>)}
       {me && <TwoStepPolicy />}
-      <h2>Invitations</h2>
-      {!invites.length && !busy && <p>No invitations yet.</p>}
+      <h2>{t('pages.Team.invitations')}</h2>
+      {!invites.length && !busy && <p>{t('pages.Team.no_invitations_yet')}</p>}
       {invites.map(i => {
         const state = i.usedAt ? 'accepted' : i.expiresAt <= Date.now() ? 'expired' : 'pending';
         return <div class="member" key={i.id}>
-          <span><strong>{roleLabel(i.role)} invitation</strong>
-            <small>Created by {i.sender || 'former member'} · {date(i.createdAt)}</small>
-            <small>{i.usedAt ? 'Accepted ' + date(i.usedAt) : (state === 'expired' ? 'Expired ' : 'Expires ') + date(i.expiresAt)}</small>
+          <span><strong>{t('pages.Team.invitation', { role: roleLabel(i.role) })}</strong>
+            <small>{t('pages.Team.created_by', { sender: i.sender || t('pages.Team.former_member'), createdAt: date(i.createdAt) })}</small>
+            <small>{i.usedAt ? t('pages.Team.accepted_2') + date(i.usedAt) : (state === 'expired' ? t('pages.Team.expired_2') : t('pages.Team.expires')) + date(i.expiresAt)}</small>
           </span>
           <span class={'state ' + state}>{INVITED[state]}</span>
           {state === 'pending' && <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
-              title: 'Revoke invitation',
-              message: 'The invitation link will stop working immediately.',
+              title: t('pages.Team.revoke_invitation'),
+              message: t('pages.Team.the_invitation_link_will_stop'),
               destructive: true,
               action: () => void run(async () => {
                 await request('invites/' + encodeURIComponent(i.id), 'DELETE');
                 setLink('');
-              }, 'Invitation revoked.'),
+              }, t('pages.Team.invitation_revoked')),
             });
-          }}>Revoke</Button>}
+          }}>{t('pages.Team.revoke')}</Button>}
         </div>;
       })}
       {more && <Button disabled={busy} onClick={() => run(async () => {
         const batch = await request('invites?offset=' + invites.length);
         setInvites(invites.concat(batch.invites));
         setMore(batch.more);
-      }, '', false)}>Older invitations</Button>}
+      }, '', false)}>{t('pages.Team.older_invitations')}</Button>}
     </div>
   </section>;
 }

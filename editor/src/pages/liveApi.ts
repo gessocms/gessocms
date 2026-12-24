@@ -1,6 +1,7 @@
 import { request } from '../api/request';
 import type { LiveState } from './api';
 import { withApproval } from './approvals';
+import { t } from '../words';
 
 export type DeployRun = {
   /** `outdated`: the host does not have the latest changes, and none are on their way. */
@@ -36,8 +37,8 @@ export type LivePage = {
 export function frontLine({ front, live }: Pick<LivePage, 'front' | 'live'>): string {
   if (front !== null) return `Your home page is “${front}”.`;
   return live
-    ? 'Your site has no home page now, so visitors see a list of its pages there.'
-    : 'No page is live now, so visitors find no site until you publish one.';
+    ? t('pages.liveApi.your_site_has_no_home')
+    : t('pages.liveApi.no_page_is_live_now');
 }
 
 export type Site = {
@@ -51,10 +52,10 @@ export type Site = {
 };
 
 export const HOSTS: Record<string, string> = {
-  cloudflare: 'Cloudflare Pages',
-  netlify: 'Netlify',
-  s3: 'S3 or R2',
-  webhook: 'the deploy webhook',
+  cloudflare: t('pages.liveApi.cloudflare_pages'),
+  netlify: t('pages.liveApi.netlify'),
+  s3: t('pages.liveApi.s3_or_r2'),
+  webhook: t('pages.liveApi.the_deploy_webhook'),
 };
 
 async function call<T>(path: string, method = 'GET', body?: unknown, headers?: Record<string, string>): Promise<T> {
@@ -62,7 +63,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown, headers?: R
     return await request<T>(path, { method, body: body ?? (method === 'GET' ? undefined : {}), headers });
   } catch (cause) {
     // The browser's own words for a lost connection help nobody.
-    throw cause instanceof TypeError ? new Error('Connection interrupted. Try again.') : cause;
+    throw cause instanceof TypeError ? new Error(t('pages.liveApi.connection_interrupted_try_again')) : cause;
   }
 }
 
@@ -77,7 +78,7 @@ export const makeHome = (page: string, headers?: Record<string, string>) =>
 export async function readSite(siteId?: string): Promise<Site> {
   const { sites } = await call<{ sites?: Site[] }>('/sites');
   const found = sites?.find(s => s.id === siteId) ?? sites?.[0];
-  if (!found) throw new Error('Create a page first.');
+  if (!found) throw new Error(t('pages.liveApi.create_a_page_first'));
   return found;
 }
 
@@ -102,7 +103,7 @@ export function addressDoubt(raw: string): string {
 export function deployLine(run: DeployRun | null): string {
   if (!run) return '';
   const host = HOSTS[run.kind] ?? run.kind;
-  if (run.state === 'failed') return `Sending to ${host} failed. ${run.error ?? 'An owner can see why in Settings.'}`;
+  if (run.state === 'failed') return `Sending to ${host} failed. ${run.error ?? t('pages.liveApi.an_owner_can_see_why')}`;
   if (run.state === 'success') return '';
   if (run.state === 'outdated') return `${host[0]!.toUpperCase()}${host.slice(1)} still has the previous version. An owner can deploy it under Settings.`;
   const { done, total } = run.progress ?? { done: 0, total: 0 };

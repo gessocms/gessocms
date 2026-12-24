@@ -9,6 +9,7 @@ import { commands, matching, type Command } from './commands';
 import { Icon, SEARCH } from './Icon';
 import { itemUrl, sinceText, STATES } from './model';
 import './palette.css';
+import { t } from '../words';
 
 const PAUSE_MS = 140;
 interface Found {
@@ -37,7 +38,7 @@ async function search(site: string, q: string, signal: AbortSignal): Promise<Com
 }
 
 /** Everything at the tips of the fingers: make something, find something, go somewhere. */
-const KINDS: Record<Command['kind'], string> = { do: 'Make something new', items: 'Items', pages: 'Pages', collections: 'Collections', screens: 'Screens' };
+const KINDS: Record<Command['kind'], string> = { do: t('collections.Palette.make_something_new'), items: t('collections.Palette.items'), pages: t('collections.Palette.pages'), collections: t('collections.Palette.collections'), screens: t('collections.Palette.screens') };
 
 export function Palette({ siteId, close, newPage }: { siteId: string; close: () => void; newPage: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -97,7 +98,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
     if (go(url)) scrollTo(0, 0);
   }
   return (
-    <dialog class="palette" ref={dialog} aria-label="Search and commands"
+    <dialog class="palette" ref={dialog} aria-label={t('collections.Palette.search_and_commands')}
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -109,9 +110,9 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
       <label class="palette-search">
         <Icon path={SEARCH} size={18} />
         <input
-          type="text" role="combobox" aria-label="Search content, pages and commands" aria-expanded aria-controls={id + '-list'} aria-autocomplete="list"
+          type="text" role="combobox" aria-label={t('collections.Palette.search_content_pages_and_commands')} aria-expanded aria-controls={id + '-list'} aria-autocomplete="list"
           aria-activedescendant={list.length ? `${id}-${at}` : undefined} autocomplete="off" spellcheck={false} autofocus
-          placeholder="Search, or type what you want to do" value={text}
+          placeholder={t('collections.Palette.search_or_type_what_you')} value={text}
           onInput={(event) => {
             type(event.currentTarget.value);
             move(0);
@@ -128,9 +129,9 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
             }
           }}
         />
-        <button type="button" onClick={close}>Close</button>
+        <button type="button" onClick={close}>{t('collections.Palette.close')}</button>
       </label>
-      <ul id={id + '-list'} role="listbox" aria-label="Results">
+      <ul id={id + '-list'} role="listbox" aria-label={t('collections.Palette.results')}>
         {list.map((command, i) => (
           <li
             key={command.id} id={`${id}-${i}`} role="option" aria-selected={i === at} class={list[i - 1]?.kind === command.kind ? undefined : 'is-first'}
@@ -144,7 +145,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
         ))}
       </ul>
       <p role="status">
-        {found?.error && !waiting ? `Couldn’t search your content. ${found.error}` : !list.length ? (waiting ? 'Searching…' : `Nothing found for “${q}”`) : <span class="sr-only">{list.length === 1 ? '1 result' : `${list.length} results`}</span>}
+        {found?.error && !waiting ? t('collections.Palette.couldnt_search_your_content', { error: found.error }) : !list.length ? (waiting ? t('collections.Palette.searching') : t('collections.Palette.nothing_found_for', { q })) : <span class="sr-only">{list.length === 1 ? t('collections.Palette.1_result') : t('collections.Palette.results_2', { count: list.length })}</span>}
       </p>
     </dialog>
   );

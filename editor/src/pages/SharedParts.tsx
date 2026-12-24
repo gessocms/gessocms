@@ -11,15 +11,16 @@ import type { Around, Data } from './Appearance';
 import { pageName } from './pageName';
 import { sections } from './sections';
 import './shared-parts.css';
+import { t } from '../words';
 
 const BATCH = 12;
 const editHref = (id: string) => `?page=${encodeURIComponent(id)}#design`;
 
 type Place = '' | keyof Around;
 const PLACES: [Place, string][] = [
-  ['', 'Only where you add it'],
-  ['header', 'At the top of every page'],
-  ['footer', 'At the bottom of every page'],
+  ['', t('pages.SharedParts.only_where_you_add_it')],
+  ['header', t('pages.SharedParts.at_the_top_of_every')],
+  ['footer', t('pages.SharedParts.at_the_bottom_of_every')],
 ];
 
 const placeOf = (around: Around | undefined, id: string): Place =>
@@ -44,13 +45,13 @@ export function SharedParts({ siteId, writer, draft, change }: {
   const [removing, remove] = useState<SharedPart>();
   return (
     <section class="shared-parts">
-      <h1>Shared parts</h1>
-      <p>A shared part stands on several pages. Edit it once, publish it, and every page shows the change. A page can still use its own words, link and picture in it.</p>
-      {error && <LoadError retry={reload}>{'Could not load the shared parts. ' + error}</LoadError>}
-      {!parts && !error && <p role="status">Loading shared parts…</p>}
+      <h1>{t('pages.SharedParts.shared_parts')}</h1>
+      <p>{t('pages.SharedParts.a_shared_part_stands_on')}</p>
+      {error && <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_the_shared') + error}</LoadError>}
+      {!parts && !error && <p role="status">{t('pages.SharedParts.loading_shared_parts')}</p>}
       {parts?.length === 0 && (
         <p class="shared-empty">
-          There are no shared parts yet. Make one from a section you already have, or select a section while you edit a page and choose “Make a shared part”.
+          {t('pages.SharedParts.there_are_no_shared_parts')}
         </p>
       )}
       {!!parts?.length && (
@@ -59,20 +60,20 @@ export function SharedParts({ siteId, writer, draft, change }: {
             <li key={part.id}>
               <div>
                 <strong>{part.name}</strong>
-                <small>{part.publishedAt === null ? 'Not published yet. Visitors do not see it.' : part.hasUnpublishedEdits ? 'Published, with changes that are not live yet' : 'Published'}</small>
+                <small>{part.publishedAt === null ? t('pages.SharedParts.not_published_yet_visitors_do') : part.hasUnpublishedEdits ? t('pages.SharedParts.published_with_changes_that_are') : t('pages.SharedParts.published')}</small>
                 <Uses siteId={siteId} part={part} />
               </div>
-              <Select aria-label={`Where “${part.name}” stands`} value={placeOf(draft.around, part.id)}
+              <Select aria-label={t('pages.SharedParts.where_stands', { name: part.name })} value={placeOf(draft.around, part.id)}
                 onChange={(e) => change({ ...draft, around: putAt(draft.around, part.id, e.currentTarget.value as Place) })}>
                 {PLACES.map(([place, label]) => <option key={place} value={place}>{label}</option>)}
               </Select>
-              <a class="g-button g-button--secondary" href={editHref(part.id)} aria-label={`${writer ? 'Edit' : 'Open'} “${part.name}”`}>{writer ? 'Edit' : 'Open'}</a>
-              {can('delete') && <Button variant="danger" aria-label={`Delete “${part.name}”`} onClick={() => remove(part)}>Delete</Button>}
+              <a class="g-button g-button--secondary" href={editHref(part.id)} aria-label={`${writer ? t('pages.SharedParts.edit') : t('pages.SharedParts.open')} “${part.name}”`}>{writer ? t('pages.SharedParts.edit') : t('pages.SharedParts.open')}</a>
+              {can('delete') && <Button variant="danger" aria-label={t('pages.SharedParts.delete', { name: part.name })} onClick={() => remove(part)}>{t('pages.SharedParts.delete_2')}</Button>}
             </li>
           ))}
         </ul>
       )}
-      {parts && writer && <Button onClick={() => add(true)}>New shared part</Button>}
+      {parts && writer && <Button onClick={() => add(true)}>{t('pages.SharedParts.new_shared_part')}</Button>}
       {adding && <NewPart siteId={siteId} close={() => add(false)} />}
       {removing && <Delete part={removing} close={(gone) => (remove(undefined), gone && reload())} />}
     </section>
@@ -84,7 +85,7 @@ function Uses({ siteId, part }: { siteId: string; part: SharedPart }) {
   const [asked, ask] = useState(false);
   return (
     <details onToggle={(e) => e.currentTarget.open && ask(true)}>
-      <summary>Where it is used</summary>
+      <summary>{t('pages.SharedParts.where_it_is_used')}</summary>
       {asked && <UsesOf siteId={siteId} id={part.id} />}
     </details>
   );
@@ -92,16 +93,16 @@ function Uses({ siteId, part }: { siteId: string; part: SharedPart }) {
 
 function UsesOf({ siteId, id }: { siteId: string; id: string }) {
   const { value, error, reload } = useLoaded((signal) => loadUses(siteId, id, signal), [siteId, id]);
-  if (error) return <LoadError retry={reload}>{'Could not load this list. ' + error}</LoadError>;
-  if (!value) return <p role="status">Loading…</p>;
-  if (!value.length) return <p>Nowhere yet.</p>;
+  if (error) return <LoadError retry={reload}>{t('pages.SharedParts.could_not_load_this_list') + error}</LoadError>;
+  if (!value) return <p role="status">{t('pages.SharedParts.loading')}</p>;
+  if (!value.length) return <p>{t('pages.SharedParts.nowhere_yet')}</p>;
   return (
     <ul>
       {value.map((use) => (
         <li key={use.kind + use.id}>
           {use.kind === 'page' && !use.trashed ? <a href={`?page=${encodeURIComponent(use.id)}#design`}>{use.name}</a> : use.name}
-          {!use.live && ', not live yet'}
-          {!use.draft && ', only on the live page'}
+          {!use.live && t('pages.SharedParts.not_live_yet')}
+          {!use.draft && t('pages.SharedParts.only_on_the_live_page')}
         </li>
       ))}
     </ul>
@@ -119,12 +120,12 @@ function Delete({ part, close }: { part: SharedPart; close: (gone: boolean) => v
     );
   };
   return (
-    <Dialog title={`Delete “${part.name}”?`} onDismiss={() => close(false)}>
-      <p>It moves to the trash, where you can bring it back.</p>
+    <Dialog title={t('pages.SharedParts.delete_3', { name: part.name })} onDismiss={() => close(false)}>
+      <p>{t('pages.SharedParts.it_moves_to_the_trash')}</p>
       {problem && <p role="alert">{problem}</p>}
       <div class="confirm-actions">
-        <Button onClick={() => close(false)}>Cancel</Button>
-        <Button variant="danger" disabled={busy} onClick={submit}>{busy ? 'Deleting…' : 'Delete'}</Button>
+        <Button onClick={() => close(false)}>{t('pages.SharedParts.cancel')}</Button>
+        <Button variant="danger" disabled={busy} onClick={submit}>{busy ? t('pages.SharedParts.deleting') : t('pages.SharedParts.delete_2')}</Button>
       </div>
     </Dialog>
   );
@@ -171,18 +172,18 @@ function NewPart({ siteId, close }: { siteId: string; close: () => void }) {
     }
   }
   return (
-    <Dialog title="New shared part" onDismiss={dismiss}>
+    <Dialog title={t('pages.SharedParts.new_shared_part')} onDismiss={dismiss}>
       <form class="shared-new" onSubmit={submit}>
         <label>
-          Name
-          <Input maxLength={60} required value={name} placeholder="Call to action" disabled={busy} onInput={(e) => setName(e.currentTarget.value)} />
+          {t('pages.SharedParts.name')}
+          <Input maxLength={60} required value={name} placeholder={t('pages.SharedParts.call_to_action')} disabled={busy} onInput={(e) => setName(e.currentTarget.value)} />
         </label>
-        <p>It can start as a copy of a section you have. The page keeps its own.</p>
-        {pages.error && <LoadError retry={pages.reload}>{'Could not load your pages. ' + pages.error}</LoadError>}
+        <p>{t('pages.SharedParts.it_can_start_as_a')}</p>
+        {pages.error && <LoadError retry={pages.reload}>{t('pages.SharedParts.could_not_load_your_pages') + pages.error}</LoadError>}
         <label>
-          Page
+          {t('pages.SharedParts.page')}
           <Select value={source} disabled={!pages.value || busy} onChange={(e) => setSource(e.currentTarget.value)}>
-            <option value="">{pages.value ? 'Start empty' : 'Loading pages…'}</option>
+            <option value="">{pages.value ? t('pages.SharedParts.start_empty') : t('pages.SharedParts.loading_pages')}</option>
             {pages.value?.pages.map((each) => (
               <option key={each.id} value={each.id}>{pageName(each, pages.value!.pages, (p) => p.name)}</option>
             ))}
@@ -190,27 +191,27 @@ function NewPart({ siteId, close }: { siteId: string; close: () => void }) {
         </label>
         {(offset > 0 || pages.value?.more) && (
           <div class="ap-pages">
-            <Button disabled={!offset} onClick={() => turn(offset - BATCH)}>Previous pages</Button>
-            <Button disabled={!pages.value?.more} onClick={() => turn(offset + BATCH)}>More pages</Button>
+            <Button disabled={!offset} onClick={() => turn(offset - BATCH)}>{t('pages.SharedParts.previous_pages')}</Button>
+            <Button disabled={!pages.value?.more} onClick={() => turn(offset + BATCH)}>{t('pages.SharedParts.more_pages')}</Button>
           </div>
         )}
         {source && (
           <label>
-            Section
+            {t('pages.SharedParts.section')}
             <Select value={chosen} disabled={!all.length || busy} onChange={(e) => choose(e.currentTarget.value)}>
-              <option value="">{page.value ? (all.length ? 'Choose a section' : 'This page is empty') : 'Loading sections…'}</option>
+              <option value="">{page.value ? (all.length ? t('pages.SharedParts.choose_a_section') : t('pages.SharedParts.this_page_is_empty')) : t('pages.SharedParts.loading_sections')}</option>
               {all.map(({ node, name: title }) => <option key={node.id} value={node.id}>{title}</option>)}
             </Select>
           </label>
         )}
-        {page.error && <LoadError retry={page.reload}>{'Could not load this page. ' + page.error}</LoadError>}
+        {page.error && <LoadError retry={page.reload}>{t('pages.SharedParts.could_not_load_this_page') + page.error}</LoadError>}
         {section && alone && (
-          <div class="part-preview"><PagePreview key={chosen} pageId={source} root={alone} title={`Preview of ${section.name}`} part /></div>
+          <div class="part-preview"><PagePreview key={chosen} pageId={source} root={alone} title={t('pages.SharedParts.preview_of', { name: section.name })} part /></div>
         )}
         {problem && <p role="alert">{problem}</p>}
         <div class="confirm-actions">
-          <Button disabled={busy} onClick={dismiss}>Cancel</Button>
-          <Button variant="primary" type="submit" disabled={busy || !name.trim() || (!!source && !section)}>{busy ? 'Creating…' : 'Create and edit'}</Button>
+          <Button disabled={busy} onClick={dismiss}>{t('pages.SharedParts.cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !name.trim() || (!!source && !section)}>{busy ? t('pages.SharedParts.creating') : t('pages.SharedParts.create_and_edit')}</Button>
         </div>
       </form>
     </Dialog>

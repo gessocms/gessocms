@@ -4,6 +4,7 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { describeMedia, listMedia, thumbnail, uploadMedia, type MediaChange, type MediaItem } from './api';
 import { formatName, lengthOf, sizeOf } from './formats';
+import { t } from '../words';
 
 type Usage = {
   pages: { id: string; title: string; draft: boolean; published: boolean }[];
@@ -15,7 +16,7 @@ type Usage = {
 };
 
 const shownIn = (use: { draft: boolean; published: boolean }) =>
-  use.published ? (use.draft ? 'Draft and published' : 'Published only') : 'Draft only';
+  use.published ? (use.draft ? t('media.MediaDetails.draft_and_published') : t('media.MediaDetails.published_only')) : t('media.MediaDetails.draft_only');
 
 function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
   const [result, setResult] = useState<Usage>();
@@ -42,25 +43,25 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
   const inDrafts =
     !!result && [...result.pages, ...result.places.filter((place) => place.kind === 'item')].some((use) => use.draft);
   return (
-    <section class="asset-usage" aria-label="Where it is used">
-      <h4>Used in</h4>
+    <section class="asset-usage" aria-label={t('media.MediaDetails.where_it_is_used')}>
+      <h4>{t('media.MediaDetails.used_in')}</h4>
       {failed ? (
         <p role="alert">
-          Couldn’t check where it is used.{' '}
+          {t('media.MediaDetails.couldnt_check_where_it_is')}{' '}
           <button type="button" onClick={() => retry(attempt + 1)}>
-            Retry
+            {t('media.MediaDetails.retry')}
           </button>
         </p>
       ) : !result ? (
-        <p role="status">Checking…</p>
+        <p role="status">{t('media.MediaDetails.checking')}</p>
       ) : result.pages.length + result.places.length === 0 ? (
-        <p>Not used anywhere.</p>
+        <p>{t('media.MediaDetails.not_used_anywhere')}</p>
       ) : (
         <ul>
           {result.pages.map((page) => (
             <li key={page.id}>
               <a href={'?page=' + encodeURIComponent(page.id)} target="_blank" rel="noopener noreferrer">
-                {page.title || 'Untitled page'} <span aria-hidden="true">↗</span>
+                {page.title || t('media.MediaDetails.untitled_page')} <span aria-hidden="true">↗</span>
               </a>
               <small>{shownIn(page)}</small>
             </li>
@@ -78,21 +79,20 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
                 ) : (
                   name
                 )}
-                {!captions && <small>{item ? shownIn(place) : place.published ? 'On the live site' : 'Not on the live site'}</small>}
+                {!captions && <small>{item ? shownIn(place) : place.published ? t('media.MediaDetails.on_the_live_site') : t('media.MediaDetails.not_on_the_live_site')}</small>}
               </li>
             );
           })}
         </ul>
       )}
-      {result?.more && <p>Showing the first 50 of each kind.</p>}
+      {result?.more && <p>{t('media.MediaDetails.showing_the_first_50_of')}</p>}
       {!!result?.versions && (
         <p>
-          Also in saved versions of {result.versions} {result.versions === 1 ? 'page or item' : 'pages or items'}.
-          Restoring one of them needs this file.
+          {t('media.MediaDetails.also_in_saved_versions_of', { versions: result.versions, value: result.versions === 1 ? t('media.MediaDetails.page_or_item') : t('media.MediaDetails.pages_or_items') })}
         </p>
       )}
       {replace && result && (result.more || inDrafts) && (
-        <button class="asset-action" type="button" onClick={replace}>Replace in drafts</button>
+        <button class="asset-action" type="button" onClick={replace}>{t('media.MediaDetails.replace_in_drafts')}</button>
       )}
     </section>
   );
@@ -101,7 +101,7 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
 /** The file itself, as far as a browser can show it. */
 function Preview({ item }: { item: MediaItem }) {
   const [broken, breaks] = useState(false);
-  if (broken) return <p class="asset-empty" role="status">This browser cannot play the file. Download it to use it.</p>;
+  if (broken) return <p class="asset-empty" role="status">{t('media.MediaDetails.this_browser_cannot_play_the')}</p>;
   switch (item.kind) {
     case 'image':
       return <img class="asset-preview" src={thumbnail(item)} alt={item.alt} />;
@@ -117,7 +117,7 @@ function Preview({ item }: { item: MediaItem }) {
       return <audio class="asset-audio" src={item.src} controls preload="metadata" aria-label={item.name} onError={() => breaks(true)} />;
     default:
       return item.mime === 'application/pdf'
-        ? <iframe class="asset-pdf" src={item.src} title={`Pages of ${item.name}`} loading="lazy" />
+        ? <iframe class="asset-pdf" src={item.src} title={t('media.MediaDetails.pages_of', { name: item.name })} loading="lazy" />
         : null;
   }
 }
@@ -160,31 +160,31 @@ function Words({ item, saved, leave }: FormProps) {
   return (
     <form class="asset-form" onSubmit={save}>
       <label>
-        Name<span class="sr-only"> of {item.name}</span>
+        {t('media.MediaDetails.name')}<span class="sr-only"> {t('media.MediaDetails.of', { name: item.name })}</span>
         <input type="text" maxLength={255} required value={name} disabled={busy} onInput={(event) => rename(event.currentTarget.value)} {...errors.at('name')} />
       </label>
       {errors.note('name')}
       {image && (
         <>
           <label>
-            Alt text<span class="sr-only"> of {item.name}</span>
+            {t('media.MediaDetails.alt_text')}<span class="sr-only"> {t('media.MediaDetails.of', { name: item.name })}</span>
             <textarea
               rows={3}
               maxLength={300}
               value={alt}
               disabled={busy}
-              placeholder="Say what the image shows"
+              placeholder={t('media.MediaDetails.say_what_the_image_shows')}
               onInput={(event) => describe(event.currentTarget.value)}
               {...errors.at('alt', 'asset-alt-hint')}
             />
           </label>
           {errors.note('alt')}
-          <small id="asset-alt-hint">Pages that gave this image a text of their own keep it.</small>
+          <small id="asset-alt-hint">{t('media.MediaDetails.pages_that_gave_this_image')}</small>
         </>
       )}
       {errors.rest()}
       <button class="asset-action" type="submit" disabled={busy || !changed}>
-        {busy ? 'Saving…' : image ? 'Save name and alt text' : 'Save name'}
+        {busy ? t('media.MediaDetails.saving') : image ? t('media.MediaDetails.save_name_and_alt_text') : t('media.MediaDetails.save_name')}
       </button>
     </form>
   );
@@ -237,12 +237,12 @@ function Captions({ item, saved, leave }: FormProps) {
       wait('');
     }
   };
-  const upload = () => attempt('Uploading…', async () => {
+  const upload = () => attempt(t('media.MediaDetails.uploading'), async () => {
     const chosen = file.current?.files?.[0];
     if (!chosen) return;
     try {
       const done = await uploadMedia(chosen, '');
-      if (done.mime !== 'text/vtt') throw new Error('Captions have to be a WebVTT file, which ends in .vtt.');
+      if (done.mime !== 'text/vtt') throw new Error(t('media.MediaDetails.captions_have_to_be_a'));
       add(done);
     } finally {
       if (file.current) file.current.value = '';
@@ -250,7 +250,7 @@ function Captions({ item, saved, leave }: FormProps) {
   });
   const save = (event: Event) => {
     event.preventDefault();
-    void attempt('Saving…', async () => {
+    void attempt(t('media.MediaDetails.saving'), async () => {
       const captions = lines.map((line) => ({ ...line, language: line.language.trim(), label: line.label.trim() }));
       const done = await withApproval('edit', null, (extra) => describeMedia(item.id, { captions }, extra));
       if (!done) return;
@@ -259,17 +259,17 @@ function Captions({ item, saved, leave }: FormProps) {
     });
   };
   const unused = library.filter((other) => !lines.some((line) => line.mediaId === other.id));
-  const nameOf = (id: string) => library.find((other) => other.id === id)?.name ?? 'Captions';
+  const nameOf = (id: string) => library.find((other) => other.id === id)?.name ?? t('media.MediaDetails.captions');
   return (
-    <form class="asset-form" aria-label="Captions" onSubmit={save}>
-      <h4>Captions</h4>
-      {!lines.length && <small>Captions let people follow the video without sound. Add a WebVTT file for each language.</small>}
+    <form class="asset-form" aria-label={t('media.MediaDetails.captions')} onSubmit={save}>
+      <h4>{t('media.MediaDetails.captions')}</h4>
+      {!lines.length && <small>{t('media.MediaDetails.captions_let_people_follow_the')}</small>}
       {lines.map((line, index) => (
         <fieldset key={line.mediaId} class="caption-line" disabled={!!busy}>
           <legend>{nameOf(line.mediaId)}</legend>
           <label>
-            Language
-            <input type="text" required maxLength={35} placeholder="en, pt-BR" autocapitalize="off" spellcheck={false} value={line.language}
+            {t('media.MediaDetails.language')}
+            <input type="text" required maxLength={35} placeholder={t('media.MediaDetails.en_pt_br')} autocapitalize="off" spellcheck={false} value={line.language}
               onInput={(event) => {
                 const language = event.currentTarget.value;
                 const follows = !line.label || line.label === languageName(line.language);
@@ -277,34 +277,34 @@ function Captions({ item, saved, leave }: FormProps) {
               }} />
           </label>
           <label>
-            Name in the player
+            {t('media.MediaDetails.name_in_the_player')}
             <input type="text" maxLength={60} value={line.label} onInput={(event) => edit(index, { label: event.currentTarget.value })} />
           </label>
           <label class="caption-first">
             <input type="checkbox" checked={line.default}
               onChange={(event) => setLines(lines.map((other, i) => ({ ...other, default: i === index && event.currentTarget.checked })))} />
-            Shown from the start
+            {t('media.MediaDetails.shown_from_the_start')}
           </label>
-          <button class="asset-action" type="button" aria-label={`Remove the captions ${nameOf(line.mediaId)}`} onClick={() => setLines(lines.filter((_, i) => i !== index))}>Remove</button>
+          <button class="asset-action" type="button" aria-label={t('media.MediaDetails.remove_the_captions', { mediaId: nameOf(line.mediaId) })} onClick={() => setLines(lines.filter((_, i) => i !== index))}>{t('media.MediaDetails.remove')}</button>
         </fieldset>
       ))}
-      <input ref={file} class="sr-only" type="file" tabIndex={-1} aria-label="Captions file" accept="text/vtt,.vtt" onChange={() => void upload()} />
+      <input ref={file} class="sr-only" type="file" tabIndex={-1} aria-label={t('media.MediaDetails.captions_file')} accept="text/vtt,.vtt" onChange={() => void upload()} />
       <div class="asset-actions">
-        <button class="asset-action" type="button" disabled={!!busy} onClick={() => file.current?.click()}>Upload captions</button>
+        <button class="asset-action" type="button" disabled={!!busy} onClick={() => file.current?.click()}>{t('media.MediaDetails.upload_captions')}</button>
         {unused.length > 0 && (
-          <select aria-label="Captions from the library" value="" disabled={!!busy} onChange={(event) => {
+          <select aria-label={t('media.MediaDetails.captions_from_the_library')} value="" disabled={!!busy} onChange={(event) => {
             const chosen = unused.find((other) => other.id === event.currentTarget.value);
             event.currentTarget.value = '';
             if (chosen) add(chosen);
           }}>
-            <option value="">From the library…</option>
+            <option value="">{t('media.MediaDetails.from_the_library')}</option>
             {unused.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
           </select>
         )}
       </div>
       {errors.note('captions')}
       {errors.rest()}
-      {(changed || busy) && <button class="asset-action asset-confirm" type="submit" disabled={!!busy} {...errors.at('captions')}>{busy || 'Save captions'}</button>}
+      {(changed || busy) && <button class="asset-action asset-confirm" type="submit" disabled={!!busy} {...errors.at('captions')}>{busy || t('media.MediaDetails.save_captions')}</button>}
     </form>
   );
 }
@@ -335,37 +335,37 @@ export function MediaDetails({ item, saved, leave, close, replace, revision, onD
     sizeOf(item.bytes),
   ].filter(Boolean);
   return (
-    <section class="asset-details" aria-label="File details">
+    <section class="asset-details" aria-label={t('media.MediaDetails.file_details')}>
       <header>
         <h3 ref={heading} tabIndex={-1}>
           {item.name}
         </h3>
-        <button type="button" class="icon-btn" aria-label="Close details" onClick={close}>
+        <button type="button" class="icon-btn" aria-label={t('media.MediaDetails.close_details')} onClick={close}>
           ×
         </button>
       </header>
       <Preview key={item.id} item={item} />
       <dl>
-        <dt>File</dt>
+        <dt>{t('media.MediaDetails.file')}</dt>
         <dd>{facts.join(' · ')}</dd>
         {!saved && item.kind === 'image' && <>
-          <dt>Alt text</dt>
-          <dd>{item.alt || 'No alt text'}</dd>
+          <dt>{t('media.MediaDetails.alt_text')}</dt>
+          <dd>{item.alt || t('media.MediaDetails.no_alt_text')}</dd>
         </>}
         {item.kind === 'image' && <>
-          <dt>Responsive sizes</dt>
+          <dt>{t('media.MediaDetails.responsive_sizes')}</dt>
           <dd>
             {item.variants.length
-              ? item.variants.map((variant) => variant.width).join(', ') + ' px'
-              : 'Full size only'}
+              ? item.variants.map((variant) => variant.width).join(', ') + t('media.MediaDetails.px')
+              : t('media.MediaDetails.full_size_only')}
           </dd>
         </>}
       </dl>
       {saved && <Words key={item.id} item={item} saved={saved} leave={leave} />}
       {saved && item.kind === 'video' && <Captions key={item.id} item={item} saved={saved} leave={leave} />}
       <p class="asset-links">
-        <a href={item.src} download={item.name}>Download</a>
-        <button type="button" onClick={() => navigator.clipboard.writeText(item.src).then(() => copy('Copied.'), () => copy(item.src))}>Copy the address</button>
+        <a href={item.src} download={item.name}>{t('media.MediaDetails.download')}</a>
+        <button type="button" onClick={() => navigator.clipboard.writeText(item.src).then(() => copy(t('media.MediaDetails.copied')), () => copy(item.src))}>{t('media.MediaDetails.copy_the_address')}</button>
         <span role="status">{copied}</span>
       </p>
       {onDelete && (
@@ -379,7 +379,7 @@ export function MediaDetails({ item, saved, leave, close, replace, revision, onD
                 disabled={deleting}
                 onClick={() => onDelete(true)}
               >
-                Delete anyway
+                {t('media.MediaDetails.delete_anyway')}
               </button>
             </p>
           )}
@@ -387,10 +387,10 @@ export function MediaDetails({ item, saved, leave, close, replace, revision, onD
             class="asset-action"
             type="button"
             disabled={deleting}
-            aria-label={`Delete ${item.name}`}
+            aria-label={t('media.MediaDetails.delete', { name: item.name })}
             onClick={() => onDelete(false)}
           >
-            {deleting ? 'Deleting…' : 'Delete'}
+            {deleting ? t('media.MediaDetails.deleting') : t('media.MediaDetails.delete_2')}
           </button>
         </div>
       )}

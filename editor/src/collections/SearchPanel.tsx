@@ -4,6 +4,7 @@ import { Input } from '../ui/controls';
 import { TextArea } from './FieldControl';
 import { titleField, valueText, type Collection, type Content, type Names, type Value } from './model';
 import { SEO } from './wire';
+import { t } from '../words';
 
 export interface SiteInfo {
   name: string;
@@ -42,7 +43,7 @@ const cut = (text: string, length: number) => (text.length > length ? text.slice
 function Count({ text, limit }: { text: string; limit: number }) {
   const { length } = [...text];
   if (!length) return null;
-  return <small class="field-help">{length} of about {limit} characters{length > limit && ', so the end is cut off'}</small>;
+  return <small class="field-help">{t('collections.SearchPanel.of_about_characters', { length, limit })}{length > limit && t('collections.SearchPanel.so_the_end_is_cut')}</small>;
 }
 
 const isWebAddress = (text: string) => {
@@ -73,7 +74,7 @@ function WebAddress({ id, name, value, set, disabled, help }: {
         }}
         onBlur={() => wrong || type(undefined)} />
       <small id={`seo-${id}-note`} class={wrong ? 'field-error' : 'field-help'}>
-        {wrong ? 'Not saved until it is a full address that starts with https://.' : help}
+        {wrong ? t('collections.SearchPanel.not_saved_until_it_is') : help}
       </small>
     </div>
   );
@@ -93,7 +94,7 @@ export function SearchPanel({ content, collection, names, site, path, set, disab
   const { usual } = shown;
   const text = (key: string) => (typeof content.seo[key] === 'string' ? (content.seo[key] as string) : '');
   const base = site?.url?.replace(/\/$/, '') ?? '';
-  const host = base.replace(/^https?:\/\//, '').replace(/\/.*/, '') || site?.name || 'your site';
+  const host = base.replace(/^https?:\/\//, '').replace(/\/.*/, '') || site?.name || t('collections.SearchPanel.your_site');
   const hidden = content.seo.noindex === true;
   const field = (key: string, name: string, usually: string, limit: number | undefined, help: string) => (
     <div class="item-field" data-field={SEO + key}>
@@ -111,40 +112,40 @@ export function SearchPanel({ content, collection, names, site, path, set, disab
   return (
     <div class="search-panel">
       <figure class="search-result">
-        <figcaption>In a search</figcaption>
-        {hidden ? <p class="muted">Search engines are asked to leave it out.</p> : (
+        <figcaption>{t('collections.SearchPanel.in_a_search')}</figcaption>
+        {hidden ? <p class="muted">{t('collections.SearchPanel.search_engines_are_asked_to')}</p> : (
           <>
             <small>{host}{path.replace(/\/$/, '').replace(/\//g, ' › ')}</small>
-            <strong>{cut(shown.title, LIMIT.title) || 'Untitled'}</strong>
-            <span>{cut(shown.description, LIMIT.description) || <em>Search engines pick a sentence from the page.</em>}</span>
+            <strong>{cut(shown.title, LIMIT.title) || t('collections.SearchPanel.untitled')}</strong>
+            <span>{cut(shown.description, LIMIT.description) || <em>{t('collections.SearchPanel.search_engines_pick_a_sentence')}</em>}</span>
           </>
         )}
       </figure>
       <figure class="social-card">
-        <figcaption>When somebody shares it</figcaption>
+        <figcaption>{t('collections.SearchPanel.when_somebody_shares_it')}</figcaption>
         <div>
           {shown.image ? <img src={thumbnail(shown.image)} alt="" />
-            : <span class="social-blank">{shown.otherImage ? 'Your own image' : 'No image'}</span>}
+            : <span class="social-blank">{shown.otherImage ? t('collections.SearchPanel.your_own_image') : t('collections.SearchPanel.no_image')}</span>}
           <small>{host}</small>
-          <strong>{cut(shown.socialTitle, 90) || 'Untitled'}</strong>
+          <strong>{cut(shown.socialTitle, 90) || t('collections.SearchPanel.untitled')}</strong>
           {shown.socialDescription && <span>{cut(shown.socialDescription, 120)}</span>}
         </div>
       </figure>
-      {field('title', 'Search title', usual.title, LIMIT.title, `Empty: ${usual.titleField?.name ?? 'the title'} is used.`)}
-      {field('description', 'Search description', usual.description, LIMIT.description,
-        usual.descriptionField ? `Empty: ${usual.descriptionField.name} is used.` : 'One or two sentences that make people want to read it.')}
+      {field('title', t('collections.SearchPanel.search_title'), usual.title, LIMIT.title, `Empty: ${usual.titleField?.name ?? t('collections.SearchPanel.the_title')} is used.`)}
+      {field('description', t('collections.SearchPanel.search_description'), usual.description, LIMIT.description,
+        usual.descriptionField ? `Empty: ${usual.descriptionField.name} is used.` : t('collections.SearchPanel.one_or_two_sentences_that'))}
       <label class="check">
         <input type="checkbox" disabled={disabled} checked={hidden} onChange={(e) => set('noindex', e.currentTarget.checked || undefined)} />
-        <span>Hide from search engines<small>People with the address can still open it.</small></span>
+        <span>{t('collections.SearchPanel.hide_from_search_engines')}<small>{t('collections.SearchPanel.people_with_the_address_can')}</small></span>
       </label>
       <details class="more-fields">
-        <summary>Social networks and original address</summary>
-        {field('social_title', 'Social title', shown.title, undefined, 'Empty: the search title is used.')}
-        {field('social_description', 'Social description', shown.description, undefined, 'Empty: the search description is used.')}
+        <summary>{t('collections.SearchPanel.social_networks_and_original_address')}</summary>
+        {field('social_title', t('collections.SearchPanel.social_title'), shown.title, undefined, t('collections.SearchPanel.empty_the_search_title_is'))}
+        {field('social_description', t('collections.SearchPanel.social_description'), shown.description, undefined, t('collections.SearchPanel.empty_the_search_description_is'))}
         <WebAddress id="social_image" name="Social image" value={text('social_image')} disabled={disabled} set={(value) => set('social_image', value)}
-          help={usual.imageField ? `Empty: ${usual.imageField.name} is used. Or the full address of another image.` : 'The full address of an image. An editor can choose an image field for all of them in the collection settings.'} />
+          help={usual.imageField ? t('collections.SearchPanel.empty_is_used_or_the', { name: usual.imageField.name }) : t('collections.SearchPanel.the_full_address_of_an')} />
         <WebAddress id="canonical" name="Original address" value={text('canonical')} disabled={disabled} set={(value) => set('canonical', value)}
-          help="Only if the same text was published somewhere else first." />
+          help={t('collections.SearchPanel.only_if_the_same_text')} />
       </details>
     </div>
   );

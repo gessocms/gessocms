@@ -1,15 +1,16 @@
 import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';
 import type { Node, Page } from '../state/types';
+import { t } from '../words';
 
 async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
   if (isRecord(body) && typeof body.message === 'string' && body.message) {
     return Object.assign(new Error(body.message), { code: body.error, field: body.field });
   }
-  if (res.status === 401) return new Error('Sign in again to continue.');
-  if (res.status === 403) return new Error("You don't have permission to do that.");
-  if (res.status === 409) return new Error('A page with this slug already exists.');
+  if (res.status === 401) return new Error(t('pages.api.sign_in_again_to_continue'));
+  if (res.status === 403) return new Error(t('pages.api.you_dont_have_permission_to'));
+  if (res.status === 409) return new Error(t('pages.api.a_page_with_this_slug'));
   return new Error(`The server answered ${res.status}.`);
 }
 
@@ -62,7 +63,7 @@ export async function postPublish(
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
   if (!(isRecord(data) && typeof data.publishedAt === 'number')) {
-    throw new Error('Unexpected response from the server.');
+    throw new Error(t('pages.api.unexpected_response_from_the_server'));
   }
   return { ...outcome(data), at: data.publishedAt };
 }
@@ -103,7 +104,7 @@ export async function patchPage(
       typeof data.slug === 'string'
     )
   ) {
-    throw new Error('Unexpected response from the server.');
+    throw new Error(t('pages.api.unexpected_response_from_the_server'));
   }
   return { id: data.id, name: data.name, slug: data.slug };
 }
@@ -156,12 +157,12 @@ export async function postCreate(
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
   if (!(isRecord(data) && typeof data.id === 'string' && typeof data.name === 'string')) {
-    throw new Error('Unexpected response from the server.');
+    throw new Error(t('pages.api.unexpected_response_from_the_server'));
   }
   const root = data.root;
-  if (!nodeOk(root)) throw new Error('Unexpected response from the server.');
+  if (!nodeOk(root)) throw new Error(t('pages.api.unexpected_response_from_the_server'));
   if (data.siteId !== undefined && typeof data.siteId !== 'string') {
-    throw new Error('Unexpected response from the server.');
+    throw new Error(t('pages.api.unexpected_response_from_the_server'));
   }
   const page: Page = { id: data.id, name: data.name, root, publishedAt: null };
   if (typeof data.siteId === 'string') page.siteId = data.siteId;

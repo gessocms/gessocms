@@ -11,13 +11,14 @@ import {
   MAX_SORT, newSort, pagedList, scopeOf, setList, sortColumns, takesValue,
   type Column,
 } from './lists';
+import { t } from '../../words';
 
 const CURRENT = '$current';
 
 function openCollections(): void {
   void host().flushPersist().then(
     () => location.assign('?tab=Collections'),
-    () => alert('Couldn’t save your edits. Check your connection before leaving.'),
+    () => alert(t('panels.design.ListFields.couldnt_save_your_edits_check')),
   );
 }
 
@@ -40,30 +41,30 @@ export function ListFields({ node, page, collections, canEdit }: { node: Node; p
   if (collections && !collections.length) {
     return (
       <>
-        <p class="d-note">This site has no collections yet. Create one to list its items here.</p>
-        <button type="button" class="d-link d-go" onClick={openCollections}>Create a collection</button>
+        <p class="d-note">{t('panels.design.ListFields.this_site_has_no_collections')}</p>
+        <button type="button" class="d-link d-go" onClick={openCollections}>{t('panels.design.ListFields.create_a_collection')}</button>
       </>
     );
   }
   return (
     <>
       <label class="d-row">
-        <span>Shows</span>
-        <select class="g-select" aria-label="Collection" data-doc-input value={value} disabled={!canEdit || !collections}
+        <span>{t('panels.design.ListFields.shows')}</span>
+        <select class="g-select" aria-label={t('panels.design.ListFields.collection')} data-doc-input value={value} disabled={!canEdit || !collections}
           onChange={(e) => e.currentTarget.value && store.apply(chooseSource(node, e.currentTarget.value, all))}>
-          <option value="">Choose…</option>
-          {value && !known && <option value={value}>{collections ? value + ' (missing)' : value}</option>}
-          {fields.length > 0 && <optgroup label="Values of one item">{fields.map((s) => <option key={s.value} value={s.value}>{s.name}</option>)}</optgroup>}
-          {whole.length > 0 && <optgroup label="Collections">{whole.map((s) => <option key={s.value} value={s.value}>{s.name}</option>)}</optgroup>}
+          <option value="">{t('panels.design.ListFields.choose')}</option>
+          {value && !known && <option value={value}>{collections ? value + t('panels.design.ListFields.missing') : value}</option>}
+          {fields.length > 0 && <optgroup label={t('panels.design.ListFields.values_of_one_item')}>{fields.map((s) => <option key={s.value} value={s.value}>{s.name}</option>)}</optgroup>}
+          {whole.length > 0 && <optgroup label={t('panels.design.ListFields.collections')}>{whole.map((s) => <option key={s.value} value={s.value}>{s.name}</option>)}</optgroup>}
         </select>
       </label>
-      {nested && !fields.length && <p class="d-hint">A list inside another list can only show a field with several values, and these items have none.</p>}
+      {nested && !fields.length && <p class="d-hint">{t('panels.design.ListFields.a_list_inside_another_list')}</p>}
       {scope && (
         <>
-          <p class="list-looks-name" id="looks">Start from a layout</p>
+          <p class="list-looks-name" id="looks">{t('panels.design.ListFields.start_from_a_layout')}</p>
           <div class="list-looks" role="group" aria-labelledby="looks">
             {LAYOUTS.map(({ id, name, path }) => (
-              <button type="button" key={id} disabled={!canEdit} title={`${name}: replaces the blocks in this list`} onClick={() => store.apply(applyLayout(node, scope, id))}>
+              <button type="button" key={id} disabled={!canEdit} title={t('panels.design.ListFields.replaces_the_blocks_in_this', { name })} onClick={() => store.apply(applyLayout(node, scope, id))}>
                 <svg viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d={path} /></svg>
                 {name}
               </button>
@@ -75,29 +76,29 @@ export function ListFields({ node, page, collections, canEdit }: { node: Node; p
       {collection && <Filters collection={collection} settings={settings} canEdit={canEdit} change={change} page={page} all={all} />}
       {node.binding && (
         <>
-          <Whole label="Show" name="Number of items" empty="All items" value={settings.limit} min={1} max={MAX_ITEMS} disabled={!canEdit} set={(limit) => change({ limit })} />
-          <Whole label="Skip first" name="Items to skip" empty="None" value={settings.offset} min={0} max={100_000} disabled={!canEdit} set={(offset) => change({ offset: offset || undefined })} />
+          <Whole label={t('panels.design.ListFields.show')} name="Number of items" empty={t('panels.design.ListFields.all_items')} value={settings.limit} min={1} max={MAX_ITEMS} disabled={!canEdit} set={(limit) => change({ limit })} />
+          <Whole label={t('panels.design.ListFields.skip_first')} name="Items to skip" empty={t('panels.design.ListFields.none')} value={settings.offset} min={0} max={100_000} disabled={!canEdit} set={(offset) => change({ offset: offset || undefined })} />
           <label class="list-check">
             <input type="checkbox" checked={!!settings.per_page} disabled={!canEdit || (!!paged && paged.id !== node.id) || (nested && !settings.per_page)}
               onChange={(e) => change({ per_page: e.currentTarget.checked ? 12 : undefined })} />
-            Split over several pages
+            {t('panels.design.ListFields.split_over_several_pages')}
           </label>
-          {paged && paged.id !== node.id && <p class="d-note">Another list on this page is split over pages already. A page can have one.</p>}
-          {settings.per_page && <Whole label="Per page" name="Items per page" empty="12" value={settings.per_page} min={1} max={MAX_PER_PAGE} disabled={!canEdit} set={(n) => n && change({ per_page: n })} />}
+          {paged && paged.id !== node.id && <p class="d-note">{t('panels.design.ListFields.another_list_on_this_page')}</p>}
+          {settings.per_page && <Whole label={t('panels.design.ListFields.per_page')} name="Items per page" empty="12" value={settings.per_page} min={1} max={MAX_PER_PAGE} disabled={!canEdit} set={(n) => n && change({ per_page: n })} />}
           <label class="d-row">
-            <span>If empty</span>
-            <input class="g-input" data-doc-input aria-label="Text when nothing fits" placeholder="Show nothing" maxLength={250} value={settings.empty ?? ''}
+            <span>{t('panels.design.ListFields.if_empty')}</span>
+            <input class="g-input" data-doc-input aria-label={t('panels.design.ListFields.text_when_nothing_fits')} placeholder={t('panels.design.ListFields.show_nothing')} maxLength={250} value={settings.empty ?? ''}
               disabled={!canEdit} onInput={(e) => change({ empty: e.currentTarget.value })} />
           </label>
           {!settings.empty && (
             <label class="list-check">
               <input type="checkbox" checked={!!settings.hide_empty} disabled={!canEdit} onChange={(e) => change({ hide_empty: e.currentTarget.checked || undefined })} />
-              Then hide the section around it too
+              {t('panels.design.ListFields.then_hide_the_section_around')}
             </label>
           )}
         </>
       )}
-      <button type="button" class="d-link d-go" onClick={openCollections}>Edit items</button>
+      <button type="button" class="d-link d-go" onClick={openCollections}>{t('panels.design.ListFields.edit_items')}</button>
     </>
   );
 }
@@ -122,23 +123,23 @@ function Sorting({ collection, settings, canEdit, change }: RuleProps) {
   const put = (i: number, next?: { field: string; dir?: 'asc' | 'desc' }) => change({ sort: sort.flatMap((s, at) => (at === i ? (next ?? []) : s)) });
   return (
     <fieldset class="list-rules" disabled={!canEdit}>
-      <legend>Order</legend>
-      {!sort.length && <p class="d-note">As set for the collection</p>}
+      <legend>{t('panels.design.ListFields.order')}</legend>
+      {!sort.length && <p class="d-note">{t('panels.design.ListFields.as_set_for_the_collection')}</p>}
       {sort.map((s, i) => {
         const same = (c: Column) => c.source === s.field || (c.source === '$title' && s.field === collection.titleField);
         const column = columns.find(same);
         const [asc, desc] = directions(column?.type);
         return (
           <div class="list-rule" key={i}>
-            <select class="g-select" aria-label={`Sort by, ${i + 1}`} value={column?.source ?? s.field} onChange={(e) => put(i, newSort(columns.find((c) => c.source === e.currentTarget.value)!))}>
-              {!column && <option value={s.field}>{s.field} (missing)</option>}
+            <select class="g-select" aria-label={t('panels.design.ListFields.sort_by', { value: i + 1 })} value={column?.source ?? s.field} onChange={(e) => put(i, newSort(columns.find((c) => c.source === e.currentTarget.value)!))}>
+              {!column && <option value={s.field}>{t('panels.design.ListFields.missing_2', { field: s.field })}</option>}
               {columns.map((c) => <option key={c.source} value={c.source}>{c.name}</option>)}
             </select>
-            <select class="g-select" aria-label={`Direction, ${i + 1}`} value={s.dir ?? 'asc'} onChange={(e) => put(i, { ...s, dir: e.currentTarget.value as 'asc' | 'desc' })}>
+            <select class="g-select" aria-label={t('panels.design.ListFields.direction', { value: i + 1 })} value={s.dir ?? 'asc'} onChange={(e) => put(i, { ...s, dir: e.currentTarget.value as 'asc' | 'desc' })}>
               <option value="asc">{asc}</option>
               <option value="desc">{desc}</option>
             </select>
-            <button type="button" class="d-unplug" aria-label={`Remove sorting ${i + 1}`} onClick={() => put(i)}>×</button>
+            <button type="button" class="d-unplug" aria-label={t('panels.design.ListFields.remove_sorting', { value: i + 1 })} onClick={() => put(i)}>×</button>
           </div>
         );
       })}
@@ -146,7 +147,7 @@ function Sorting({ collection, settings, canEdit, change }: RuleProps) {
         <button type="button" class="d-link d-go" onClick={() => {
           const next = columns.find((c) => !sort.some((s) => s.field === c.source))!;
           change({ sort: [...sort, newSort(sort.length ? next : columns.find((c) => c.type === 'date') ?? columns[1])] });
-        }}>{sort.length ? 'Then sort by…' : 'Sort by…'}</button>
+        }}>{sort.length ? t('panels.design.ListFields.then_sort_by') : t('panels.design.ListFields.sort_by_2')}</button>
       )}
     </fieldset>
   );
@@ -181,23 +182,23 @@ function Filters({ collection, settings, canEdit, change, page, all }: RuleProps
   };
   return (
     <fieldset class="list-rules" disabled={!canEdit}>
-      <legend>Only items where</legend>
-      {!drafts.length && <p class="d-note">Every published item</p>}
+      <legend>{t('panels.design.ListFields.only_items_where')}</legend>
+      {!drafts.length && <p class="d-note">{t('panels.design.ListFields.every_published_item')}</p>}
       {drafts.map((d, i) => {
         const column = columns.find((c) => c.source === d.source);
         const ops = comparisons(column?.type ?? '');
         return (
           <div class="list-rule" key={i}>
-            <select class="g-select" aria-label={`Field, filter ${i + 1}`} value={d.source} onChange={(e) => put(i, start(columns.find((c) => c.source === e.currentTarget.value)!))}>
-              {!column && <option value={d.source}>{d.source} (missing)</option>}
+            <select class="g-select" aria-label={t('panels.design.ListFields.field_filter', { value: i + 1 })} value={d.source} onChange={(e) => put(i, start(columns.find((c) => c.source === e.currentTarget.value)!))}>
+              {!column && <option value={d.source}>{t('panels.design.ListFields.missing_3', { source: d.source })}</option>}
               {columns.map((c) => <option key={c.source} value={c.source}>{c.name}</option>)}
             </select>
-            <button type="button" class="d-unplug" aria-label={`Remove filter ${i + 1}`} onClick={() => put(i)}>×</button>
-            <select class="g-select" aria-label={`Comparison, filter ${i + 1}`} value={d.op} onChange={(e) => put(i, { op: e.currentTarget.value as FilterOp })}>
+            <button type="button" class="d-unplug" aria-label={t('panels.design.ListFields.remove_filter', { value: i + 1 })} onClick={() => put(i)}>×</button>
+            <select class="g-select" aria-label={t('panels.design.ListFields.comparison_filter', { value: i + 1 })} value={d.op} onChange={(e) => put(i, { op: e.currentTarget.value as FilterOp })}>
               {ops.map(([op, name]) => <option key={op} value={op}>{name}</option>)}
             </select>
             {column && takesValue(d.op) && (
-              <FilterInput column={column} op={d.op} label={`Value, filter ${i + 1}`} value={d.typed} current={comparesCurrent(column, page, all)} siteId={page.siteId} all={all} set={(typed) => put(i, { typed })} />
+              <FilterInput column={column} op={d.op} label={t('panels.design.ListFields.value_filter', { value: i + 1 })} value={d.typed} current={comparesCurrent(column, page, all)} siteId={page.siteId} all={all} set={(typed) => put(i, { typed })} />
             )}
           </div>
         );
@@ -206,7 +207,7 @@ function Filters({ collection, settings, canEdit, change, page, all }: RuleProps
         <button type="button" class="d-link d-go" onClick={() => {
           const current = page.collectionId === collection.id ? columns.find((c) => c.source === '$slug') : columns.find((c) => comparesCurrent(c, page, all));
           set([...drafts, start((!drafts.length && current) || columns[0])]);
-        }}>Add a filter…</button>
+        }}>{t('panels.design.ListFields.add_a_filter')}</button>
       )}
     </fieldset>
   );
@@ -232,8 +233,8 @@ function FilterInput({ column, op, label, value, current, siteId, all, set }: {
     const name = all.find((c) => c.slug === target)?.singular.toLowerCase() ?? 'item';
     return (
       <select class="g-select" aria-label={label} value={known?.slug ?? value} onChange={(e) => set(e.currentTarget.value)}>
-        <option value="">{items ? 'Choose…' : 'Loading…'}</option>
-        {current && <option value={CURRENT}>The {name} on this page</option>}
+        <option value="">{items ? t('panels.design.ListFields.choose') : t('panels.design.ListFields.loading')}</option>
+        {current && <option value={CURRENT}>{t('panels.design.ListFields.the_on_this_page', { name })}</option>}
         {value && value !== CURRENT && !known && <option value={value}>{value}</option>}
         {items?.map((item) => <option key={item.id} value={item.slug}>{item.title || item.slug}</option>)}
       </select>
@@ -242,7 +243,7 @@ function FilterInput({ column, op, label, value, current, siteId, all, set }: {
   if (column.type === 'select') {
     return (
       <select class="g-select" aria-label={label} value={value} onChange={(e) => set(e.currentTarget.value)}>
-        <option value="">Choose…</option>
+        <option value="">{t('panels.design.ListFields.choose')}</option>
         {column.field?.options.options?.map((c) => <option key={c.value} value={c.value}>{c.label || c.value}</option>)}
       </select>
     );
@@ -250,13 +251,13 @@ function FilterInput({ column, op, label, value, current, siteId, all, set }: {
   if (column.type === 'bool') {
     return (
       <select class="g-select" aria-label={label} value={value} onChange={(e) => set(e.currentTarget.value)}>
-        <option value="true">Yes</option>
-        <option value="false">No</option>
+        <option value="true">{t('panels.design.ListFields.yes')}</option>
+        <option value="false">{t('panels.design.ListFields.no')}</option>
       </select>
     );
   }
   const common = { class: 'g-input', 'data-doc-input': true, 'aria-label': label, onInput: (e: { currentTarget: HTMLInputElement }) => set(e.currentTarget.value) };
   if (column.type === 'number') return <input {...common} type="number" step="any" value={value} />;
   if (column.type === 'date' || column.type === 'datetime') return <input {...common} type="date" value={value.slice(0, 10)} />;
-  return <input {...common} type="text" maxLength={250} placeholder={op === 'contains' ? 'Words' : undefined} value={value} />;
+  return <input {...common} type="text" maxLength={250} placeholder={op === 'contains' ? t('panels.design.ListFields.words') : undefined} value={value} />;
 }

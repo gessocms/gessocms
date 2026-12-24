@@ -2,8 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie, isRecord } from '../auth/webauthn';
 import { Button, Dialog, Input } from '../ui/controls';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { t } from '../words';
 
-const ROLES = [['owner', 'Owners'], ['editor', 'Editors'], ['contributor', 'Contributors'], ['reviewer', 'Reviewers'], ['viewer', 'Viewers']] as const;
+const ROLES = [['owner', t('pages.TeamAccess.owners')], ['editor', t('pages.TeamAccess.editors')], ['contributor', t('pages.TeamAccess.contributors')], ['reviewer', t('pages.TeamAccess.reviewers')], ['viewer', t('pages.TeamAccess.viewers')]] as const;
 const POLICY = 'two-factor/policy';
 
 /** Errors keep the server's own words when it says what to do. */
@@ -15,7 +16,7 @@ async function request(path: string, method = 'GET', body?: object): Promise<unk
   const data: unknown = await res.json().catch(() => null);
   if (res.ok) return data;
   const said = [409, 422, 503].includes(res.status) && isRecord(data) ? data.message : '';
-  throw new Error(typeof said === 'string' && said ? said : 'That didn’t work. Reload and try again.');
+  throw new Error(typeof said === 'string' && said ? said : t('pages.TeamAccess.that_didnt_work_reload_and'));
 }
 
 /** The key sits after `#`, so it never reaches a server log. The query makes the browser load the page anew. */
@@ -39,33 +40,33 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
     setError('');
     try {
       const data = await request(`users/${encodeURIComponent(id)}/reset`, 'POST', { removeTwoFactor: both });
-      if (!isRecord(data) || typeof data.token !== 'string') throw new Error('Unexpected response from the server.');
+      if (!isRecord(data) || typeof data.token !== 'string') throw new Error(t('pages.TeamAccess.unexpected_response_from_the_server'));
       setLink(resetLink(location.origin, data.token));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That didn’t work. Reload and try again.');
+      setError(e instanceof Error ? e.message : t('pages.TeamAccess.that_didnt_work_reload_and'));
     } finally {
       setBusy(false);
     }
   }
 
-  return <Dialog title="Reset sign-in" onDismiss={dismiss}>
+  return <Dialog title={t('pages.TeamAccess.reset_sign_in')} onDismiss={dismiss}>
     {link ? <>
-      <p>Give this link to {name} privately. It works once and expires in 24 hours.</p>
-      <Input readOnly aria-label="Reset link" value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(true)} />
+      <p>{t('pages.TeamAccess.give_this_link_to_privately', { name })}</p>
+      <Input readOnly aria-label={t('pages.TeamAccess.reset_link')} value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(true)} />
     </> : <>
-      <p>Make a one-time link that lets {name} choose a new password. Nothing changes until it is used. Then every device of this account is signed out.</p>
+      <p>{t('pages.TeamAccess.make_a_one_time_link', { name })}</p>
       {twoFactor && <label class="access-choice"><input type="checkbox" checked={both} disabled={busy}
-        onChange={e => setBoth(e.currentTarget.checked)} /> Also turn off two-step sign-in, for a lost phone</label>}
+        onChange={e => setBoth(e.currentTarget.checked)} /> {t('pages.TeamAccess.also_turn_off_two_step')}</label>}
     </>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <div class="confirm-actions">
-      <Button disabled={busy} onClick={dismiss}>{link ? 'Done' : 'Cancel'}</Button>
+      <Button disabled={busy} onClick={dismiss}>{link ? t('pages.TeamAccess.done') : t('pages.TeamAccess.cancel')}</Button>
       {link ? <Button variant="primary" onClick={async () => {
-        try { await navigator.clipboard.writeText(link); setCopied(true); setNotice('Link copied.'); }
-        catch { setNotice('Select the link and copy it manually.'); }
-      }}>Copy link</Button>
-        : <Button variant="primary" disabled={busy} onClick={() => void create()}>Create link</Button>}
+        try { await navigator.clipboard.writeText(link); setCopied(true); setNotice(t('pages.TeamAccess.link_copied')); }
+        catch { setNotice(t('pages.TeamAccess.select_the_link_and_copy')); }
+      }}>{t('pages.TeamAccess.copy_link')}</Button>
+        : <Button variant="primary" disabled={busy} onClick={() => void create()}>{t('pages.TeamAccess.create_link')}</Button>}
     </div>
   </Dialog>;
 }
@@ -82,11 +83,11 @@ export function TwoStepPolicy() {
     setError('');
     try {
       const data = await request(POLICY, next ? 'PUT' : 'GET', next && { roles: next });
-      if (!isRecord(data) || !Array.isArray(data.roles)) throw new Error('Unexpected response from the server.');
+      if (!isRecord(data) || !Array.isArray(data.roles)) throw new Error(t('pages.TeamAccess.unexpected_response_from_the_server'));
       setRoles(data.roles.map(String));
-      if (next) setNotice('Saved.');
+      if (next) setNotice(t('pages.TeamAccess.saved'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That didn’t work. Reload and try again.');
+      setError(e instanceof Error ? e.message : t('pages.TeamAccess.that_didnt_work_reload_and'));
     } finally {
       setBusy(false);
     }
@@ -94,8 +95,8 @@ export function TwoStepPolicy() {
   useEffect(() => void run(), []);
 
   return <fieldset class="access-policy">
-    <legend>Require two-step sign-in</legend>
-    <p>People with these roles need a passkey, or a password and a code from an app on their phone. Anyone without it sets it up the next time they open Gesso.</p>
+    <legend>{t('pages.TeamAccess.require_two_step_sign_in')}</legend>
+    <p>{t('pages.TeamAccess.people_with_these_roles_need')}</p>
     {roles && ROLES.map(([role, label]) => <label class="access-choice" key={role}>
       <input type="checkbox" checked={roles.includes(role)} disabled={busy} onChange={e => {
         const on = e.currentTarget.checked;

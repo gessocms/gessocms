@@ -4,6 +4,7 @@ import { headers } from './api';
 import { insertMention, matching, mentionAt } from './mentions';
 import { useUnsaved } from '../ui/unsaved';
 import './comments.css';
+import { t } from '../words';
 
 interface Message {
   id: string;
@@ -37,7 +38,7 @@ async function request<T>(url: string, body?: object, signal?: AbortSignal): Pro
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
     throw new Error(
-      typeof detail?.message === 'string' ? detail.message : 'Unable to update comments. Try again.',
+      typeof detail?.message === 'string' ? detail.message : t('pages.Threads.unable_to_update_comments_try'),
     );
   }
   return response.json();
@@ -126,12 +127,12 @@ export function Threads({
           if (linked) setStatus(linked.status);
           else {
             setActive(undefined);
-            setError('This comment thread is unavailable.');
+            setError(t('pages.Threads.this_comment_thread_is_unavailable'));
           }
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError('Unable to load comments.');
+        if (!controller.signal.aborted) setError(t('pages.Threads.unable_to_load_comments'));
       });
     return () => controller.abort();
   }, [endpoint, attempt]);
@@ -194,16 +195,16 @@ export function Threads({
       setComposer(undefined);
       if (posting) setDraft('');
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Unable to update comments. Try again.');
+      setError(failure instanceof Error ? failure.message : t('pages.Threads.unable_to_update_comments_try'));
     } finally {
       setBusy(false);
     }
   }
 
   function anchor(nodeId: string | null) {
-    if (!nodeId) return <span class="comment-target">{sentence(noun)} comment</span>;
+    if (!nodeId) return <span class="comment-target">{t('pages.Threads.comment', { noun: sentence(noun) })}</span>;
     const label = about.labelOf(nodeId);
-    if (label === undefined) return <span class="comment-target">{sentence(part)} no longer on this {noun}</span>;
+    if (label === undefined) return <span class="comment-target">{t('pages.Threads.no_longer_on_this', { part: sentence(part), noun })}</span>;
     return (
       <button
         type="button"
@@ -235,17 +236,17 @@ export function Threads({
         <div>
           {(active || composer) && (
             <button type="button" class="comment-link" disabled={busy} onClick={back}>
-              ‹ All comments
+              {t('pages.Threads.all_comments')}
             </button>
           )}
           <h2 id="comments-title" ref={heading} tabIndex={-1}>
-            {composer ? 'New comment' : active ? 'Thread' : 'Comments'}
+            {composer ? t('pages.Threads.new_comment') : active ? t('pages.Threads.thread') : t('pages.Threads.comments')}
           </h2>
         </div>
         <button
           type="button"
           class="comments-close"
-          aria-label="Close comments"
+          aria-label={t('pages.Threads.close_comments')}
           disabled={busy}
           onClick={dismiss}
         >
@@ -254,7 +255,7 @@ export function Threads({
       </header>
       {!active && !composer && threads && (
         <div class="comments-filters">
-          <div class="comments-status" aria-label="Thread status" role="group">
+          <div class="comments-status" aria-label={t('pages.Threads.thread_status')} role="group">
             {(['open', 'resolved'] as const).map((value) => (
               <button
                 type="button"
@@ -262,18 +263,18 @@ export function Threads({
                 aria-pressed={status === value}
                 onClick={() => setStatus(value)}
               >
-                {value === 'open' ? 'Open' : 'Resolved'}
+                {value === 'open' ? t('pages.Threads.open') : t('pages.Threads.resolved')}
               </button>
             ))}
           </div>
           <label>
-            <span class="comments-sr">Comment scope</span>
+            <span class="comments-sr">{t('pages.Threads.comment_scope')}</span>
             <select
               value={scope}
               onChange={(event) => setScope(event.currentTarget.value === 'selected' ? 'selected' : 'all')}
             >
-              <option value="all">All on this {noun}</option>
-              <option value="selected">Selected {part}</option>
+              <option value="all">{t('pages.Threads.all_on_this', { noun })}</option>
+              <option value="selected">{t('pages.Threads.selected', { part })}</option>
             </select>
           </label>
         </div>
@@ -288,10 +289,10 @@ export function Threads({
               disabled={busy}
               onClick={() => void mutate(active.status === 'open' ? 'resolve' : 'reopen')}
             >
-              {active.status === 'open' ? 'Resolve' : 'Reopen'}
+              {active.status === 'open' ? t('pages.Threads.resolve') : t('pages.Threads.reopen')}
             </button>
           )}
-          {!writer && <span>{active.status === 'open' ? 'Open' : 'Resolved'}</span>}
+          {!writer && <span>{active.status === 'open' ? t('pages.Threads.open') : t('pages.Threads.resolved')}</span>}
         </div>
       )}
       {composer && <div class="comments-context">{anchor(composer.nodeId)}</div>}
@@ -300,7 +301,7 @@ export function Threads({
           {error}{' '}
           {!threads && (
             <button type="button" class="comment-link" onClick={() => retry(attempt + 1)}>
-              Retry
+              {t('pages.Threads.retry')}
             </button>
           )}
         </div>
@@ -309,14 +310,14 @@ export function Threads({
         <div class="comments-scroll" ref={list}>
           {!threads && !error && (
             <p class="comments-empty" role="status">
-              Loading comments…
+              {t('pages.Threads.loading_comments')}
             </p>
           )}
           {active &&
             active.messages.map((message) => (
               <article class="comment-message" key={message.id}>
                 <div class="comment-author">
-                  <b>{message.authorName || 'Former member'}</b>
+                  <b>{message.authorName || t('pages.Threads.former_member')}</b>
                   <time dateTime={message.createdAt}>{date.format(new Date(message.createdAt))}</time>
                 </div>
                 <p>{message.body}</p>
@@ -337,9 +338,9 @@ export function Threads({
                 >
                   <span class="comment-preview-meta">
                     {thread.nodeId ? about.labelOf(thread.nodeId)?.slice(0, 40) ?? sentence(part) : sentence(noun)} · {thread.messages.length}{' '}
-                    {thread.messages.length === 1 ? 'message' : 'messages'}
+                    {thread.messages.length === 1 ? t('pages.Threads.message') : t('pages.Threads.messages')}
                   </span>
-                  <strong>{first?.authorName || 'Former member'}</strong>
+                  <strong>{first?.authorName || t('pages.Threads.former_member')}</strong>
                   <span class="comment-excerpt">{first?.body}</span>
                 </button>
               );
@@ -348,7 +349,7 @@ export function Threads({
             <p class="comments-empty">
               {scope === 'selected' && !selected
                 ? about.hint
-                : `No ${status} comments on this ${scope === 'selected' ? part : noun}.`}
+                : t('pages.Threads.no_comments_on_this', { status, value: scope === 'selected' ? part : noun })}
             </p>
           )}
         </div>
@@ -362,7 +363,7 @@ export function Threads({
           }}
         >
           <label>
-            {composer ? 'Comment' : 'Reply'}
+            {composer ? t('pages.Threads.comment_2') : t('pages.Threads.reply')}
             <textarea
               value={draft}
               maxLength={MAX_BODY_LENGTH}
@@ -387,7 +388,7 @@ export function Threads({
             />
           </label>
           {suggested.length > 0 && (
-            <div class="comment-people" id="mentions" role="listbox" aria-label="Mention somebody">
+            <div class="comment-people" id="mentions" role="listbox" aria-label={t('pages.Threads.mention_somebody')}>
               {suggested.map((name, i) => (
                 <button
                   type="button"
@@ -411,14 +412,14 @@ export function Threads({
               busy || !draft.trim() || !!(composer?.nodeId && about.labelOf(composer.nodeId) === undefined)
             }
           >
-            {composer ? 'Post comment' : 'Post reply'}
+            {composer ? t('pages.Threads.post_comment') : t('pages.Threads.post_reply')}
           </button>
         </form>
       )}
       {writer && threads && !active && !composer && (
         <footer>
           <button type="button" class="comments-primary" onClick={() => setComposer({ nodeId: null })}>
-            Comment on {noun}
+            {t('pages.Threads.comment_on', { noun })}
           </button>
           {selected && (
             <button
@@ -426,7 +427,7 @@ export function Threads({
               class="comments-secondary"
               onClick={() => setComposer({ nodeId: selected.id })}
             >
-              Comment on {part}
+              {t('pages.Threads.comment_on_2', { part })}
             </button>
           )}
         </footer>

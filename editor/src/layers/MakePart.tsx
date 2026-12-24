@@ -5,6 +5,7 @@ import { toPart } from '../parts/ops';
 import { createPart } from '../parts/parts';
 import type { Node } from '../state';
 import { Button, Dialog, Input } from '../ui/controls';
+import { t } from '../words';
 
 /** Store a section of the page as a shared part. The page uses the part from then on. */
 export function MakePart({ siteId, node, close }: { siteId: string; node: Node; close: () => void }) {
@@ -21,7 +22,7 @@ export function MakePart({ siteId, node, close }: { siteId: string; node: Node; 
       // Somebody may have gone on editing while the name was asked for.
       const now = store.getState().page;
       const stored = now && findNode(now.root, node.id);
-      if (!stored) throw new Error('This section is not on the page any more.');
+      if (!stored) throw new Error(t('layers.MakePart.this_section_is_not_on'));
       const part = await createPart(siteId, name.trim(), stored);
       const { patch, id } = toPart(store.getState().page!.root, node.id, part);
       store.apply(patch);
@@ -33,17 +34,17 @@ export function MakePart({ siteId, node, close }: { siteId: string; node: Node; 
     }
   }
   return (
-    <Dialog title="Make a shared part" onDismiss={() => busy || close()}>
+    <Dialog title={t('layers.MakePart.make_a_shared_part')} onDismiss={() => busy || close()}>
       <form onSubmit={submit}>
-        <p>This section can then stand on several pages. Editing it changes all of them once it is published. Undo takes it back on this page.</p>
+        <p>{t('layers.MakePart.this_section_can_then_stand')}</p>
         <label>
-          Name
-          <Input autoFocus required maxLength={60} value={name} disabled={busy} placeholder="Call to action" onInput={(e) => setName(e.currentTarget.value)} />
+          {t('layers.MakePart.name')}
+          <Input autoFocus required maxLength={60} value={name} disabled={busy} placeholder={t('layers.MakePart.call_to_action')} onInput={(e) => setName(e.currentTarget.value)} />
         </label>
         {problem && <p role="alert">{problem}</p>}
         <div class="confirm-actions">
-          <Button disabled={busy} onClick={close}>Cancel</Button>
-          <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? 'Creating…' : 'Make a shared part'}</Button>
+          <Button disabled={busy} onClick={close}>{t('layers.MakePart.cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? t('layers.MakePart.creating') : t('layers.MakePart.make_a_shared_part')}</Button>
         </div>
       </form>
     </Dialog>

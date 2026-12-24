@@ -6,11 +6,12 @@ import { getEntries, getReport, type Entry, type Job, type Report, type Step } f
 import { count, linkTo, listOf, ONE, results, STEPS } from './logic';
 import { NextSteps } from './NextSteps';
 import { Differences, Fold } from './parts';
+import { t } from '../words';
 
 const DRAFTS = {
-  permission: 'Everything came in as drafts, because you may not publish. Ask somebody who can.',
-  approval: 'Everything came in as drafts, because this site asks for approval before something goes online.',
-  choice: 'Everything came in as drafts, as you chose.',
+  permission: t('imports.Outcome.everything_came_in_as_drafts'),
+  approval: t('imports.Outcome.everything_came_in_as_drafts_2'),
+  choice: t('imports.Outcome.everything_came_in_as_drafts_3'),
 };
 
 /** Entries with what there is to say about them, a page of them at a time: what failed in a step, or what went differently. */
@@ -34,10 +35,10 @@ function Remarks({ job, failed }: { job: Job; failed?: Step }) {
     wait(false);
   }
   useEffect(() => void load(0), []);
-  if (error && !list.length) return <p role="alert">{error} <Button onClick={() => void load(0)}>Try again</Button></p>;
+  if (error && !list.length) return <p role="alert">{error} <Button onClick={() => void load(0)}>{t('imports.Outcome.try_again')}</Button></p>;
   if (total === 0) return null;
   const all = <>
-    {!total && !error && <p role="status">Loading…</p>}
+    {!total && !error && <p role="status">{t('imports.Outcome.loading')}</p>}
     <ul class="import-list import-remarks">{list.map((entry) => {
       const href = linkTo(entry.step, entry.id);
       const name = entry.title || entry.source;
@@ -47,11 +48,11 @@ function Remarks({ job, failed }: { job: Job; failed?: Step }) {
       </li>;
     })}</ul>
     {error && <p role="alert">{error}</p>}
-    {next !== null && list.length > 0 && <div class="settings-actions"><Button disabled={busy} onClick={() => void load(next)}>{busy ? 'Loading…' : 'Show more'}</Button></div>}
+    {next !== null && list.length > 0 && <div class="settings-actions"><Button disabled={busy} onClick={() => void load(next)}>{busy ? t('imports.Outcome.loading') : t('imports.Outcome.show_more')}</Button></div>}
   </>;
   if (failed) return all;
   return <section class="settings-section">
-    <h2>{job.state === 'undone' ? 'What stayed' : 'Worth a look'}</h2>
+    <h2>{job.state === 'undone' ? t('imports.Outcome.what_stayed') : t('imports.Outcome.worth_a_look')}</h2>
     {all}
   </section>;
 }
@@ -61,7 +62,7 @@ function Failed({ job }: { job: Job }) {
   const steps = job.progress.filter((p) => p.failed);
   if (!steps.length) return null;
   return <section class="settings-section">
-    <h2>What could not be imported</h2>
+    <h2>{t('imports.Outcome.what_could_not_be_imported')}</h2>
     {steps.map((p) => <Fold key={p.step} title={p.failed === 1 ? `1 ${ONE[p.step].toLowerCase()}` : `${STEPS[p.step]}: ${p.failed.toLocaleString()}`}
       open={p.step !== 'file'}><Remarks job={job} failed={p.step} /></Fold>)}
   </section>;
@@ -82,9 +83,9 @@ function Made({ job }: { job: Job }) {
     return () => controller.abort();
   }, [job.id]);
   if (!made.length) return null;
-  const about: Partial<Record<Entry['step'], string>> = { page: 'Page', home: 'Start page', list: 'Page with the list', collection: 'Entries', template: 'Layout of each page' };
+  const about: Partial<Record<Entry['step'], string>> = { page: t('imports.Outcome.page'), home: t('imports.Outcome.start_page'), list: t('imports.Outcome.page_with_the_list'), collection: t('imports.Outcome.entries'), template: t('imports.Outcome.layout_of_each_page') };
   return <section class="settings-section">
-    <h2>What was made</h2>
+    <h2>{t('imports.Outcome.what_was_made')}</h2>
     <ul class="import-made">{made.map((entry) => <li key={entry.seq}>
       {entry.step === 'collection' ? <a href={'?collection=' + encodeURIComponent(entry.id!)} onClick={follow}>{entry.title}</a> : <a href={linkTo(entry.step, entry.id)}>{entry.title}</a>}
       <small>{about[entry.step]}</small>
@@ -111,29 +112,29 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
   const untitled = report?.notes.find((note) => note.kind === 'visibility' && note.name === 'untitled');
   if (job.state === 'undone') {
     return <>
-      <section class="settings-card"><h2>This import was taken back</h2><p>What it had made is gone. The export itself is not on the server any more, so upload it again to import it another time.</p></section>
+      <section class="settings-card"><h2>{t('imports.Outcome.this_import_was_taken_back')}</h2><p>{t('imports.Outcome.what_it_had_made_is')}</p></section>
       <Remarks job={job} />
     </>;
   }
   return <>
     {done && <section class="settings-card">
-      <h2>{failed ? `Imported, except for ${count(failed, 'thing')}` : 'Everything is here'}</h2>
+      <h2>{failed ? t('imports.Outcome.imported_except_for', { failed: count(failed, 'thing') }) : t('imports.Outcome.everything_is_here')}</h2>
       <ul class="import-results">{results(job).map((line) => <li key={line}>{line}</li>)}</ul>
       {report?.drafts_because ? <p>{DRAFTS[report.drafts_because]}</p>
-        : online > 0 && !silent && <p>{!job.next || job.next.hidden.length + job.next.drafts === 0 ? 'What was public before is online here now.'
-          : 'Visitors do not find everything yet that was public before. The next steps say why.'}</p>}
-      {silent && <p>{count(silent.count, 'entry', 'entries')} came in as drafts, because the file does not say what was public. Days of publication stay when you publish them.</p>}
-      {untitled && <p>{count(untitled.count, 'entry has', 'entries have')} no title in the file and came in as {untitled.count === 1 ? 'a draft' : 'drafts'}: {listOf([...untitled.items.slice(0, 5).map((one) => one.title), ...(untitled.count > 5 ? [`${(untitled.count - 5).toLocaleString()} more`] : [])])}.</p>}
-      {report && report.unused_files > 0 && <p>{count(report.unused_files, 'file')} of the old library stayed there, because nothing you imported shows {report.unused_files === 1 ? 'it' : 'them'}.</p>}
+        : online > 0 && !silent && <p>{!job.next || job.next.hidden.length + job.next.drafts === 0 ? t('imports.Outcome.what_was_public_before_is')
+          : t('imports.Outcome.visitors_do_not_find_everything')}</p>}
+      {silent && <p>{t('imports.Outcome.came_in_as_drafts_because', { count: count(silent.count, 'entry', 'entries') })}</p>}
+      {untitled && <p>{t('imports.Outcome.no_title_in_the_file', { count: count(untitled.count, t('imports.Outcome.entry_has'), t('imports.Outcome.entries_have')), value: untitled.count === 1 ? t('imports.Outcome.a_draft') : t('imports.Outcome.drafts'), value2: listOf([...untitled.items.slice(0, 5).map((one) => one.title), ...(untitled.count > 5 ? [`${(untitled.count - 5).toLocaleString()} more`] : [])]) })}</p>}
+      {report && report.unused_files > 0 && <p>{t('imports.Outcome.of_the_old_library_stayed', { unused_files: count(report.unused_files, 'file'), value: report.unused_files === 1 ? t('imports.Outcome.it') : t('imports.Outcome.them') })}</p>}
     </section>}
     {done && report && <NextSteps job={job} report={report} siteId={siteId} changed={changed} />}
     {done && <Made job={job} />}
     <Failed job={job} />
     {/* Until then they tell what is planned, with links to what is not there yet. */}
     {done && <Remarks job={job} />}
-    {error && <p role="alert">{error} <Button onClick={() => again((n) => n + 1)}>Try again</Button></p>}
+    {error && <p role="alert">{error} <Button onClick={() => again((n) => n + 1)}>{t('imports.Outcome.try_again')}</Button></p>}
     {report && report.notes.length + report.links.broken + report.lost.length + report.comments.total + report.menus.length > 0 && <section class="settings-section">
-      <h2>What did not come along as it was</h2>
+      <h2>{t('imports.Outcome.what_did_not_come_along')}</h2>
       <Differences notes={report.notes} links={report.links} comments={report.comments} menus={report.menus}
         lost={{ total: report.lost.length, list: report.lost }} />
     </section>}

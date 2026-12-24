@@ -7,6 +7,7 @@ import { can } from '../state/role';
 import { SHOWN_ONCE, useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import { savedTheme, saveTheme, type Theme } from '../ui/theme';
 import { isRecord } from './webauthn';
+import { t } from '../words';
 
 function isAccount(data: unknown): data is AccountInfo {
   const item = (v: unknown) => isRecord(v) && typeof v.id === 'string' && typeof v.label === 'string' && typeof v.created === 'number';
@@ -40,7 +41,7 @@ export function Account({ close }: { close: () => void }) {
   };
   useEffect(() => {
     dialog.current?.showModal();
-    void refresh().catch(() => setError('Couldn’t load your account. Reload to sign in again.'));
+    void refresh().catch(() => setError(t('auth.Account.couldnt_load_your_account_reload')));
   }, []);
 
   const open = (tab: typeof view) => run(async () => {
@@ -51,13 +52,13 @@ export function Account({ close }: { close: () => void }) {
     ]);
     setView(tab);
     setPanel(() => mod.Devices);
-  }, 'Couldn’t open settings. Try again.');
+  }, t('auth.Account.couldnt_open_settings_try_again'));
 
   const openPreferences = () => run(async () => {
     const url = './preferences.js';
     const mod = import.meta.env.DEV ? await import('../pages/Preferences') : await import(/* @vite-ignore */ url);
     setPreferences(() => mod.Preferences);
-  }, 'Couldn’t open settings. Try again.');
+  }, t('auth.Account.couldnt_open_settings_try_again'));
   const home = !Panel && !Preferences && !TwoStep && !settings;
 
   async function run(action: () => Promise<void>, message: string) {
@@ -79,57 +80,57 @@ export function Account({ close }: { close: () => void }) {
       close();
     }}>
       <header>
-        <h2 id="account-title">Account settings</h2>
-        <button aria-label="Close account" onClick={() => dialog.current?.close()}>×</button>
+        <h2 id="account-title">{t('auth.Account.account_settings')}</h2>
+        <button aria-label={t('auth.Account.close_account')} onClick={() => dialog.current?.close()}>×</button>
       </header>
       {user ? <>
         <div class="identity">
           <span aria-hidden="true">{Array.from(user.displayName)[0]}</span>
           <p><strong>{user.displayName}</strong><small>{roleLabel(user.role)}</small></p>
-          {home && <button disabled={busy} onClick={() => open('profile')}>Edit profile</button>}
+          {home && <button disabled={busy} onClick={() => open('profile')}>{t('auth.Account.edit_profile')}</button>}
         </div>
         {Panel ? <Panel view={view} user={user} refresh={refresh} back={() => setPanel(null)} /> :
           Preferences ? <Preferences back={() => setPreferences(null)} /> :
           TwoStep ? <TwoStep back={() => setTwoStep(null)} /> :
           settings ? <>
-            <p>Account name · <strong>{user.name}</strong></p>
+            <p>{t('auth.Account.account_name')} <strong>{user.name}</strong></p>
             <PasswordAccess mode="settings" back={() => {
               setSettings(false);
-              void run(refresh, 'Reopen your account to refresh settings.');
+              void run(refresh, t('auth.Account.reopen_your_account_to_refresh'));
             }} />
           </> : <>
-            <button class="security-link" disabled={busy} onClick={() => open('keys')}>Passkeys <span>{user.keys.length} ›</span></button>
-            <button class="security-link" disabled={busy} onClick={() => open('devices')}>Devices <span>{user.devices.length} ›</span></button>
-            <button class="security-link" onClick={() => setSettings(true)}>Password and recovery →</button>
+            <button class="security-link" disabled={busy} onClick={() => open('keys')}>{t('auth.Account.passkeys')} <span>{user.keys.length} ›</span></button>
+            <button class="security-link" disabled={busy} onClick={() => open('devices')}>{t('auth.Account.devices')} <span>{user.devices.length} ›</span></button>
+            <button class="security-link" onClick={() => setSettings(true)}>{t('auth.Account.password_and_recovery')}</button>
             <button class="security-link" disabled={busy} onClick={() => run(async () => {
               const url = './twofactor.js?v=2';
               const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
               setTwoStep(() => mod.TwoFactor);
-            }, 'Couldn’t open settings. Try again.')}>Two-step sign-in →</button>
-            <button class="security-link" disabled={busy} onClick={openPreferences}>Email notifications →</button>
-            <label>Colours of the editor
+            }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')}</button>
+            <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')}</button>
+            <label>{t('auth.Account.colours_of_the_editor')}
               <select value={theme} onChange={(e) => {
                 const next = e.currentTarget.value as Theme;
                 saveTheme(next);
                 setTheme(next);
               }}>
-                <option value="system">As on this device</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
+                <option value="system">{t('auth.Account.as_on_this_device')}</option>
+                <option value="light">{t('auth.Account.light')}</option>
+                <option value="dark">{t('auth.Account.dark')}</option>
               </select>
             </label>
           </>}
         {home && can('manageTeam') && <section>
-          <h3>Invite a teammate</h3>
+          <h3>{t('auth.Account.invite_a_teammate')}</h3>
           {link ? <>
-            <p>Share this {roleLabel(role).toLowerCase()} link privately. It works once and expires in 72 hours.</p>
-            <input aria-label="Invitation link" readOnly value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(true)} />
+            <p>{t('auth.Account.share_this_link_privately_it', { role: roleLabel(role).toLowerCase() })}</p>
+            <input aria-label={t('auth.Account.invitation_link')} readOnly value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(true)} />
             <button disabled={busy} onClick={() => run(async () => {
               await navigator.clipboard.writeText(link);
               setCopied(true);
-            }, 'Select the link above and copy it manually.')}>{copied ? 'Copied' : 'Copy link'}</button>
+            }, t('auth.Account.select_the_link_above_and'))}>{copied ? t('auth.Account.copied') : t('auth.Account.copy_link')}</button>
           </> : <>
-            <label>Access
+            <label>{t('auth.Account.access')}
               <select value={role} disabled={busy} onChange={e => {
                 if (isInviteRole(e.currentTarget.value)) setRole(e.currentTarget.value);
               }}>
@@ -137,11 +138,11 @@ export function Account({ close }: { close: () => void }) {
               </select>
             </label>
             <button disabled={busy} onClick={() => run(async () => setLink(await createInvite(role)),
-              'Couldn’t create an invitation. Try again.')}>Create invite link</button>
+              t('auth.Account.couldnt_create_an_invitation_try'))}>{t('auth.Account.create_invite_link')}</button>
           </>}
-          {location.hostname === 'localhost' && <p>Local site · Open the link on this computer in a signed-out browser profile.</p>}
+          {location.hostname === 'localhost' && <p>{t('auth.Account.local_site_open_the_link')}</p>}
         </section>}
-      </> : !error && <p>Loading account…</p>}
+      </> : !error && <p>{t('auth.Account.loading_account')}</p>}
       {error && <p role="alert">{error}</p>}
     </dialog>
   );

@@ -6,19 +6,20 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
 import { exportNote } from './exportNote';
+import { t } from '../words';
 
 export type Tag = { provider: string; id: string };
 type Reply = { tags: Tag[]; providers: { id: string; label: string }[]; staticExport?: string };
 
 const MAX_TAGS = 8;
 const fields: Record<string, [label: string, example: string]> = {
-  plausible: ['Domain or pa-… code', 'example.com'],
-  fathom: ['Site ID', 'ABCDEFGH'],
-  umami: ['Website ID', '94db1cb1-74f4-4a40-ad6c-962362670409'],
-  goatcounter: ['Code', 'mysite'],
-  simple_analytics: ['Domain (optional)', 'example.com'],
-  google: ['Measurement ID', 'G-XXXXXXXXXX'],
-  cloudflare: ['Site token', '32 letters and digits'],
+  plausible: [t('pages.Services.domain_or_pa_code'), 'example.com'],
+  fathom: [t('pages.Services.site_id'), 'ABCDEFGH'],
+  umami: [t('pages.Services.website_id'), '94db1cb1-74f4-4a40-ad6c-962362670409'],
+  goatcounter: [t('pages.Services.code'), 'mysite'],
+  simple_analytics: [t('pages.Services.domain_optional'), 'example.com'],
+  google: [t('pages.Services.measurement_id'), 'G-XXXXXXXXXX'],
+  cloudflare: [t('pages.Services.site_token'), '32 letters and digits'],
 };
 
 export function Services({ siteId }: { siteId: string }) {
@@ -76,18 +77,17 @@ export function Services({ siteId }: { siteId: string }) {
   if (failed)
     return (
       <p role="alert">
-        Unable to load analytics services. <Button onClick={() => reload((v) => v + 1)}>Retry</Button>
+        {t('pages.Services.unable_to_load_analytics_services')} <Button onClick={() => reload((v) => v + 1)}>{t('pages.Services.retry')}</Button>
       </p>
     );
-  if (!data) return <p>Loading analytics services…</p>;
+  if (!data) return <p>{t('pages.Services.loading_analytics_services')}</p>;
   return (
     <form class="appearance" onSubmit={save}>
-      <h1>Analytics services</h1>
+      <h1>{t('pages.Services.analytics_services')}</h1>
       <p>
-        Choose a service and paste its ID. Gesso adds the tag to every page and allows that service, and nothing
-        else, in the site’s security policy.
+        {t('pages.Services.choose_a_service_and_paste')}
       </p>
-      {!owner && <p>Only a site owner can change these.</p>}
+      {!owner && <p>{t('pages.Services.only_a_site_owner_can')}</p>}
       <fieldset disabled={!owner || busy}>
         {tags.map((tag, i) => {
           const [label, example] = fields[tag.provider] ?? ['ID', ''];
@@ -95,7 +95,7 @@ export function Services({ siteId }: { siteId: string }) {
             <div key={i}>
               <div class="ap-row">
                 <Select
-                  aria-label={`Service ${i + 1}`}
+                  aria-label={t('pages.Services.service', { value: i + 1 })}
                   value={tag.provider}
                   onChange={(e) =>
                     edit(tags.map((t, j) => (j === i ? { provider: e.currentTarget.value, id: '' } : t)))
@@ -106,7 +106,7 @@ export function Services({ siteId }: { siteId: string }) {
                   ))}
                 </Select>
                 <Input
-                  aria-label={`${label}, service ${i + 1}`}
+                  aria-label={t('pages.Services.service_2', { label, value: i + 1 })}
                   value={tag.id}
                   maxLength={253}
                   placeholder={example}
@@ -115,29 +115,29 @@ export function Services({ siteId }: { siteId: string }) {
                 />
                 <Button
                   variant="danger"
-                  aria-label={`Remove service ${i + 1}`}
+                  aria-label={t('pages.Services.remove_service', { value: i + 1 })}
                   onClick={() => edit(tags.filter((_, j) => j !== i))}
                 >
-                  Remove
+                  {t('pages.Services.remove')}
                 </Button>
               </div>
               {errors.note(`tags.${i}`)}
             </div>
           );
         })}
-        {!tags.length && <p>No services yet. Page views and Core Web Vitals are in Traffic &amp; vitals.</p>}
+        {!tags.length && <p>{t('pages.Services.no_services_yet_page_views')}</p>}
         <Button
           disabled={tags.length >= MAX_TAGS}
           onClick={() => edit([...tags, { provider: data.providers[0].id, id: '' }])}
         >
-          Add service
+          {t('pages.Services.add_service')}
         </Button>
       </fieldset>
       <div class="ap-save">
         {errors.rest()}
-        <span role="status">{note || (dirty ? 'Unsaved changes' : 'All changes saved')}</span>
+        <span role="status">{note || (dirty ? t('pages.Services.unsaved_changes') : t('pages.Services.all_changes_saved'))}</span>
         <Button type="submit" variant="primary" disabled={!owner || !dirty || busy}>
-          {busy ? 'Saving…' : 'Save services'}
+          {busy ? t('pages.Services.saving') : t('pages.Services.save_services')}
         </Button>
       </div>
     </form>

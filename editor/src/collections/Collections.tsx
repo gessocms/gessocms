@@ -4,6 +4,7 @@ import { useSearch } from '../ui/route';
 import { Home } from './Home';
 import { Notices } from '../ui/notice';
 import './collections.css';
+import { t } from '../words';
 
 const loadList = (): Promise<typeof import('./ItemList')> => {
   const url = './items.js';
@@ -21,10 +22,10 @@ const loadSchema = (): Promise<typeof import('./Schema')> => {
 function Waiting({ failed }: { failed: boolean }) {
   return failed ? (
     <p role="alert">
-      Couldn’t open this screen. <a href="">Reload</a>
+      {t('collections.Collections.couldnt_open_this_screen')} <a href="">{t('collections.Collections.reload')}</a>
     </p>
   ) : (
-    <p role="status">Opening…</p>
+    <p role="status">{t('collections.Collections.opening')}</p>
   );
 }
 

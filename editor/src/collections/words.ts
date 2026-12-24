@@ -2,20 +2,21 @@
 import type { Detail } from '../versions/describe';
 import { isEmpty, momentText, NO_NAMES, same, valueText, type Content, type Field, type Names, type Value } from './model';
 import { PUBLISHED_AT, SEO, SLUG, valueOf } from './wire';
+import { t } from '../words';
 
 const SEARCH: Record<string, string> = {
-  title: 'Search title',
-  description: 'Search description',
-  canonical: 'Original address',
-  noindex: 'Hidden from search engines',
-  social_title: 'Social title',
-  social_description: 'Social description',
-  social_image: 'Social image',
-  published_at: 'Publication date',
+  title: t('collections.words.search_title'),
+  description: t('collections.words.search_description'),
+  canonical: t('collections.words.original_address'),
+  noindex: t('collections.words.hidden_from_search_engines'),
+  social_title: t('collections.words.social_title'),
+  social_description: t('collections.words.social_description'),
+  social_image: t('collections.words.social_image'),
+  published_at: t('collections.words.publication_date'),
 };
 
 export function propName(fields: readonly Field[], prop: string): string {
-  if (prop === SLUG) return 'Address';
+  if (prop === SLUG) return t('collections.words.address');
   if (prop.startsWith(SEO)) return SEARCH[prop.slice(SEO.length)] ?? prop;
   return fields.find((f) => f.key === prop)?.name ?? prop;
 }
@@ -25,7 +26,7 @@ export function propText(fields: readonly Field[], prop: string, value: Value | 
   if (field) return valueText(field, value, names);
   if (isEmpty(value)) return '';
   if (prop === PUBLISHED_AT) return momentText(String(value));
-  return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
+  return typeof value === 'boolean' ? (value ? t('collections.words.yes') : t('collections.words.no')) : String(value);
 }
 
 /** Everything that differs, in the order of the form. */
@@ -45,7 +46,7 @@ export function describeItem(fields: readonly Field[], before: Content, after: C
       }
     }
     const [from, to] = [propText(fields, prop, a, names), propText(fields, prop, b, names)];
-    out.push(from !== to ? { what, before: from, after: to } : { what, before: 'As it was', after: 'Changed, with the same words' });
+    out.push(from !== to ? { what, before: from, after: to } : { what, before: t('collections.words.as_it_was'), after: t('collections.words.changed_with_the_same_words') });
   }
   return out;
 }

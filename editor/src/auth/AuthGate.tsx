@@ -7,6 +7,7 @@ import type { Live } from './ring';
 import { isSecret, overhear } from './ringEvents';
 import { RingPanel } from './RingPanel';
 import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, type Status } from './api';
+import { t } from '../words';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
 function takeInvite(): string | null {
@@ -85,7 +86,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       setStatus(await fetchStatus());
     } catch {
       setStatus(null);
-      setError("Couldn’t reach Gesso. Check your connection and try again.");
+      setError(t('auth.AuthGate.couldnt_reach_gesso_check_your'));
     }
   };
   useEffect(() => void refresh(), []);
@@ -94,7 +95,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     const url = './password.js?v=2';
     void (import.meta.env.DEV ? import('./Password') : import(/* @vite-ignore */ url)).then(
       (m) => setRecoverForm(() => m.Password),
-      () => setError("Couldn’t load recovery. Reload and try again."),
+      () => setError(t('auth.AuthGate.couldnt_load_recovery_reload_and')),
     );
   }, [recover]);
   const mustEnrol = !!status?.twoFactorSetup && !recoveryKey && !recover;
@@ -105,7 +106,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     const url = './twofactor.js?v=2';
     void (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url)).then(
       (m) => setTwoStep(() => m.TwoFactor),
-      () => setError('Couldn’t load two-step sign-in. Reload and try again.'),
+      () => setError(t('auth.AuthGate.couldnt_load_two_step_sign')),
     );
   }, [mustEnrol]);
 
@@ -125,8 +126,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
 
   if (entered) return <>{children}{page.current && leaving !== 'gone' ? signin() : null}</>;
   if (!status) return show(error
-    ? <section><p role="alert">{error}</p><button onClick={refresh}>Try again</button></section>
-    : <p role="status">Opening Gesso…</p>);
+    ? <section><p role="alert">{error}</p><button onClick={refresh}>{t('auth.AuthGate.try_again')}</button></section>
+    : <p role="status">{t('auth.AuthGate.opening_gesso')}</p>);
 
   const setup = status.setupRequired;
   const needsSetupToken = setup && !!status.setupTokenRequired;
@@ -136,11 +137,11 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   if (recoveryKey) return show(
     <>
       <section>
-        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
-        <h1>Save your recovery key</h1>
-        <p>Store this single-use key in a safe place. It replaces any previous key and won’t appear again.</p>
+        <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
+        <h1>{t('auth.AuthGate.save_your_recovery_key')}</h1>
+        <p>{t('auth.AuthGate.store_this_single_use_key')}</p>
         <RecoveryKey value={recoveryKey} />
-        <button class="secondary" onClick={() => { setRecoveryKey(''); void refresh(); }}>I’ve saved my key</button>
+        <button class="secondary" onClick={() => { setRecoveryKey(''); void refresh(); }}>{t('auth.AuthGate.ive_saved_my_key')}</button>
       </section>
     </>
   );
@@ -148,10 +149,10 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   if (mustEnrol) return show(
     <>
       <section>
-        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
-        {TwoStep ? <TwoStep done={refresh} refused={refused} /> : <p role="status">Loading…</p>}
+        <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
+        {TwoStep ? <TwoStep done={refresh} refused={refused} /> : <p role="status">{t('auth.AuthGate.loading')}</p>}
         {error && <p role="alert">{error}</p>}
-        <button class="secondary" onClick={() => void call('/logout', {}).then(refresh, () => setError('Couldn’t sign out. Try again.'))}>Sign out</button>
+        <button class="secondary" onClick={() => void call('/logout', {}).then(refresh, () => setError(t('auth.AuthGate.couldnt_sign_out_try_again')))}>{t('auth.AuthGate.sign_out')}</button>
       </section>
     </>
   );
@@ -159,11 +160,11 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   if ((passkey || recover) && !create) return show(
     <>
       <section>
-        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
+        <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
         {passkey ? (
           <>
-            <h1>Welcome back</h1>
-            <p>Sign in with the passkey you saved for this site.</p>
+            <h1>{t('auth.AuthGate.welcome_back')}</h1>
+            <p>{t('auth.AuthGate.sign_in_with_the_passkey')}</p>
             <button disabled={busy || !passkeyOk} onClick={async () => {
               setBusy(true);
               setError('');
@@ -172,18 +173,18 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
                 await refresh();
               } catch (err) {
                 if (err instanceof DOMException && err.name === 'NotAllowedError') {
-                  setError('Passkey request canceled or timed out. Try again when you’re ready.');
+                  setError(t('auth.AuthGate.passkey_request_canceled_or_timed'));
                 } else {
                   refused();
-                  setError(err instanceof Explained ? err.message : 'Couldn’t sign in. Try the device or password manager where you saved your passkey.');
+                  setError(err instanceof Explained ? err.message : t('auth.AuthGate.couldnt_sign_in_try_the'));
                 }
               } finally {
                 setBusy(false);
               }
-            }}>{busy ? 'Waiting for your passkey…' : 'Sign in with passkey'}</button>
-            {!passkeyOk && <p role="alert">Open Gesso in a passkey-compatible browser over HTTPS or on localhost.</p>}
+            }}>{busy ? t('auth.AuthGate.waiting_for_your_passkey') : t('auth.AuthGate.sign_in_with_passkey')}</button>
+            {!passkeyOk && <p role="alert">{t('auth.AuthGate.open_gesso_in_a_passkey')}</p>}
             {error && <p role="alert">{error}</p>}
-            <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>Use email and password</button>
+            <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>{t('auth.AuthGate.use_email_and_password')}</button>
           </>
         ) : RecoverForm ? (
           <RecoverForm mode="recover" resetKey={resetKey} refused={refused} back={(as) => {
@@ -197,7 +198,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             void refresh();
           }} />
         ) : (
-          <p role="status">Loading…</p>
+          <p role="status">{t('auth.AuthGate.loading')}</p>
         )}
       </section>
     </>
@@ -210,9 +211,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     errors.clear();
     if (create) {
       if ([...password].length < MIN_PASSWORD || new TextEncoder().encode(password).length > 512) {
-        return errors.fail(fieldProblem('password', 'Use at least 15 characters and no more than 512 bytes.'));
+        return errors.fail(fieldProblem('password', t('auth.AuthGate.use_at_least_15_characters')));
       }
-      if (password !== confirm) return errors.fail(fieldProblem('confirm', 'Passwords do not match.'));
+      if (password !== confirm) return errors.fail(fieldProblem('confirm', t('auth.AuthGate.passwords_do_not_match')));
     }
     setBusy(true);
     try {
@@ -241,16 +242,16 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       if (err instanceof Explained) {
         errors.fail(err);
       } else if (err instanceof Error && err.message === '429') {
-        errors.fail(Error('Too many attempts. Wait a moment and try again.'));
+        errors.fail(Error(t('auth.AuthGate.too_many_attempts_wait_a')));
       } else if (invite) {
-        errors.fail(Error('Couldn’t join. Try again or ask the owner for a new invitation.'));
+        errors.fail(Error(t('auth.AuthGate.couldnt_join_try_again_or')));
       } else if (setup) {
-        errors.fail(Error('Couldn’t create your account. Check the site address and try again.'));
+        errors.fail(Error(t('auth.AuthGate.couldnt_create_your_account_check')));
       } else if (code) {
         setCode('');
-        errors.fail(fieldProblem('code', 'That code didn’t work. Wait for the next one, or use a recovery code.'));
+        errors.fail(fieldProblem('code', t('auth.AuthGate.that_code_didnt_work_wait')));
       } else {
-        errors.fail(fieldProblem('password', 'Couldn’t sign in. Check your email and password.'));
+        errors.fail(fieldProblem('password', t('auth.AuthGate.couldnt_sign_in_check_your')));
       }
     } finally {
       setBusy(false);
@@ -261,32 +262,32 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     <>
       {/* Accounts made before emails were asked for sign in with their name. */}
       <form onSubmit={run} noValidate={!create}>
-        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
-        <h1>{setup ? 'Create the owner account' : invite ? 'Join this site' : 'Welcome back'}</h1>
-        <p>{setup ? 'You’ll manage this site and invite your team. Sign in later with this email and password.'
-          : invite ? 'Choose a name, email, and password to accept your invitation.'
-          : code !== undefined ? 'Enter the six digits your authenticator app shows for this site. A recovery code works too.'
-          : 'Sign in with the email and password for this site.'}</p>
+        <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
+        <h1>{setup ? t('auth.AuthGate.create_the_owner_account') : invite ? t('auth.AuthGate.join_this_site') : t('auth.AuthGate.welcome_back')}</h1>
+        <p>{setup ? t('auth.AuthGate.youll_manage_this_site_and')
+          : invite ? t('auth.AuthGate.choose_a_name_email_and')
+          : code !== undefined ? t('auth.AuthGate.enter_the_six_digits_your')
+          : t('auth.AuthGate.sign_in_with_the_email')}</p>
         {code !== undefined ? <label>
-          Code
+          {t('auth.AuthGate.code')}
           <input key="code" autoComplete="one-time-code" autoCapitalize="none" spellcheck={false} value={code} maxLength={64} required autoFocus
             disabled={busy} onInput={(e) => setCode(e.currentTarget.value)} {...errors.at('code')} />
           {errors.note('code')}
         </label> : <>
         {create && (
           <label>
-            Your name
+            {t('auth.AuthGate.your_name')}
             <input autoComplete="name" value={name} maxLength={64} required
               disabled={busy} onInput={(e) => setName(e.currentTarget.value)} />
           </label>
         )}
         <label>
-          Email
+          {t('auth.AuthGate.email')}
           <input type="email" autoComplete="username" value={email} maxLength={254} required
             disabled={busy} onInput={(e) => setEmail(e.currentTarget.value)} />
         </label>
         <label>
-          {create ? 'New password' : 'Password'}
+          {create ? t('auth.AuthGate.new_password') : t('auth.AuthGate.password')}
           <input type="password" autoComplete={create ? 'new-password' : 'current-password'}
             value={password} required disabled={busy}
             onInput={(e) => setPassword(e.currentTarget.value)}
@@ -296,10 +297,10 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         </>}
         {create && (
           <>
-            <small id="password-hint">Use at least 15 characters.</small>
+            <small id="password-hint">{t('auth.AuthGate.use_at_least_15_characters_2')}</small>
             {errors.note('password')}
             <label>
-              Confirm password
+              {t('auth.AuthGate.confirm_password')}
               <input type="password" autoComplete="new-password" value={confirm} required
                 disabled={busy} onInput={(e) => setConfirm(e.currentTarget.value)} {...errors.at('confirm')} />
             </label>
@@ -308,32 +309,32 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         )}
         {needsSetupToken && (
           <label>
-            Setup token
+            {t('auth.AuthGate.setup_token')}
             <input autoComplete="off" value={setupToken} maxLength={256} required
               disabled={busy} onInput={(e) => setSetupToken(e.currentTarget.value)} />
           </label>
         )}
         <button type="submit" disabled={busy || (create && !name.trim()) || !email.trim() || !password
           || (needsSetupToken && !setupToken.trim()) || code?.trim() === ''}>
-          {busy ? 'Please wait…' : create ? 'Create account' : 'Sign in'}
+          {busy ? t('auth.AuthGate.please_wait') : create ? t('auth.AuthGate.create_account') : t('auth.AuthGate.sign_in')}
         </button>
         {code !== undefined ? (
           <button type="button" class="secondary" disabled={busy}
-            onClick={() => { errors.clear(); setCode(undefined); }}>Back</button>
+            onClick={() => { errors.clear(); setCode(undefined); }}>{t('auth.AuthGate.back')}</button>
         ) : !create && (
           <>
             <button type="button" class="secondary" disabled={busy}
-              onClick={() => { errors.clear(); setPasskey(true); }}>Sign in with a passkey</button>
+              onClick={() => { errors.clear(); setPasskey(true); }}>{t('auth.AuthGate.sign_in_with_a_passkey')}</button>
             <button type="button" class="secondary" disabled={busy}
-              onClick={() => { errors.clear(); setRecover(true); }}>Use a recovery key</button>
+              onClick={() => { errors.clear(); setRecover(true); }}>{t('auth.AuthGate.use_a_recovery_key')}</button>
           </>
         )}
         {error && <p role="alert">{error}</p>}
         {errors.rest()}
         <p class="auth-note">{create
-          ? 'You can add a passkey later from Account settings. You’ll get a single-use recovery key after this step.'
-          : code !== undefined ? 'Lost your phone and your recovery codes? Ask an owner of this site for a reset link.'
-          : 'New here? Ask the site owner for an invitation link.'}</p>
+          ? t('auth.AuthGate.you_can_add_a_passkey')
+          : code !== undefined ? t('auth.AuthGate.lost_your_phone_and_your')
+          : t('auth.AuthGate.new_here_ask_the_site')}</p>
       </form>
     </>
   );

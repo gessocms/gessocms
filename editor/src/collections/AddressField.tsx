@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { Button, Input } from '../ui/controls';
 import { checkAddress, type Address } from './api';
+import { t } from '../words';
 
 const PAUSE_MS = 350;
 
@@ -91,7 +92,7 @@ export function AddressField({ collection, item, route, slug, live, before, set,
   };
   return (
     <div class="item-field" data-field="$slug">
-      <label for="field-address">Address</label>
+      <label for="field-address">{t('collections.AddressField.address')}</label>
       <span class="address-input">
         {route !== null && <span aria-hidden="true">/{route}{route && '/'}</span>}
         <Input id="field-address" value={text} disabled={disabled} spellcheck={false} autocapitalize="off" autocomplete="off"
@@ -110,25 +111,25 @@ export function AddressField({ collection, item, route, slug, live, before, set,
           }} />
       </span>
       <small id="field-address-note" class={taken || problem || error ? 'field-error' : 'field-help'} role="status">
-        {error ? `Could not check this address. ${error}`
+        {error ? t('collections.AddressField.could_not_check_this_address', { error })
           : taken ? (
             <>
-              {found.problem ?? 'Something else has this address.'} Not saved.{' '}
-              {found.slug && found.slug !== slug && <Button variant="ghost" onClick={() => use(found.slug)}>Use {found.slug}</Button>}
+              {found.problem ?? t('collections.AddressField.something_else_has_this_address')} {t('collections.AddressField.not_saved')}{' '}
+              {found.slug && found.slug !== slug && <Button variant="ghost" onClick={() => use(found.slug)}>{t('collections.AddressField.use', { slug: found.slug })}</Button>}
             </>
           )
           : problem ? problem
-          : live !== undefined && live !== slug ? `Visitors find it at ${live} until you publish. Then the old address leads here.`
-          : before ? 'The address it had on the site leads here, also when you change this.'
-          : follow && slug ? 'Follows the title until you change it.'
-          : route === null ? 'This collection has no pages of its own, so nobody visits it yet.'
-          : found ? 'Free. Saved.' : ''}
+          : live !== undefined && live !== slug ? t('collections.AddressField.visitors_find_it_at_until', { live })
+          : before ? t('collections.AddressField.the_address_it_had_on')
+          : follow && slug ? t('collections.AddressField.follows_the_title_until_you')
+          : route === null ? t('collections.AddressField.this_collection_has_no_pages')
+          : found ? t('collections.AddressField.free_saved') : ''}
       </small>
       {!disabled && !follow && onFollow && live === undefined && (
         <Button variant="ghost" class="address-follow" onClick={() => {
           editing.current = false;
           onFollow();
-        }}>Make it from the title</Button>
+        }}>{t('collections.AddressField.make_it_from_the_title')}</Button>
       )}
     </div>
   );

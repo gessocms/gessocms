@@ -7,6 +7,7 @@ import {
   count, fieldTargetOf, found, goesOnline, kindOf, listOf, listPages, staysBehind, targetOf, toggled, withCollection, withField, withKind,
 } from './logic';
 import { Differences, Fold, More } from './parts';
+import { t } from '../words';
 
 type Change = (next: Choices) => void;
 
@@ -30,12 +31,12 @@ function Radios<T extends string>({ name, legend, value, change, options }: {
   </fieldset>;
 }
 
-const FATE: Record<string, string> = { rename: 'gets a free address', reuse: 'is here already', known: 'is here already', skip: 'left out' };
+const FATE: Record<string, string> = { rename: t('imports.Review.gets_a_free_address'), reuse: t('imports.Review.is_here_already'), known: t('imports.Review.is_here_already'), skip: t('imports.Review.left_out') };
 
 const Samples = ({ list, total }: { list: Sample[]; total: number }) => <>
   <ul class="import-list">{list.map((one, i) => <li key={i}>
-    <span>{one.title || 'Untitled'}</span>
-    <small>{[one.address, one.status === 'published' ? '' : 'not public', FATE[one.action]].filter(Boolean).join(' · ')}</small>
+    <span>{one.title || t('imports.Review.untitled')}</span>
+    <small>{[one.address, one.status === 'published' ? '' : t('imports.Review.not_public'), FATE[one.action]].filter(Boolean).join(' · ')}</small>
   </li>)}</ul>
   <More total={total} shown={list.length} />
 </>;
@@ -53,7 +54,7 @@ function Names({ of: c, choices, change }: { of: PlannedCollection; choices: Cho
         type({ ...typed, [key]: undefined });
       }} />
   </label>;
-  return <div class="import-names">{input('name', 'Name')}{input('singular', 'Name of one entry')}</div>;
+  return <div class="import-names">{input('name', t('imports.Review.name'))}{input('singular', t('imports.Review.name_of_one_entry'))}</div>;
 }
 
 function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; plan: Plan; choices: Choices; change: Change }) {
@@ -73,47 +74,47 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
   return <section class="settings-card import-collection" aria-labelledby={id}>
     <div class="settings-row">
       <div><h3 id={id}>{c.name}</h3><p>{about}</p></div>
-      <label><span class="sr-only">Where {c.name} go</span>
+      <label><span class="sr-only">{t('imports.Review.where_go', { name: c.name })}</span>
         <Select value={target} onChange={(event) => change(withCollection(choices, c.source, event.currentTarget.value, c.route ?? c.source))}>
-          <option value="new">Make a new collection</option>
-          {plan.site_collections.map((s) => <option key={s.key} value={`to:${s.key}`}>Add to {s.name}</option>)}
-          <option value="skip">Leave out</option>
+          <option value="new">{t('imports.Review.make_a_new_collection')}</option>
+          {plan.site_collections.map((s) => <option key={s.key} value={`to:${s.key}`}>{t('imports.Review.add_to', { name: s.name })}</option>)}
+          <option value="skip">{t('imports.Review.leave_out')}</option>
         </Select>
       </label>
     </div>
     {target === 'new' && <Names of={c} choices={choices} change={change} />}
-    {target === 'new' && <label class="import-route">Address of each entry
+    {target === 'new' && <label class="import-route">{t('imports.Review.address_of_each_entry')}
       <span><span aria-hidden="true">/</span>
-        <Input class="plain" type="text" value={route} maxLength={120} placeholder="none" aria-describedby={id + '-route'} autoCapitalize="off" spellcheck={false}
+        <Input class="plain" type="text" value={route} maxLength={120} placeholder={t('imports.Review.none')} aria-describedby={id + '-route'} autoCapitalize="off" spellcheck={false}
           onInput={(event) => setRoute(event.currentTarget.value)}
           onChange={(event) => change(withCollection(choices, c.source, 'new', event.currentTarget.value.replace(/^\/+|\/+$/g, '')))} />
         <span aria-hidden="true">{route ? '/…/' : ''}</span></span>
-      <small id={id + '-route'}>{c.route ? '' : 'Empty: the entries get no pages of their own and only show up in lists. '}Every entry gets a page below this address.</small>
+      <small id={id + '-route'}>{c.route ? '' : t('imports.Review.empty_the_entries_get_no')}{t('imports.Review.every_entry_gets_a_page')}</small>
     </label>}
-    {into && c.missing_required.length > 0 && <p role="alert">{into.name} asks for {listOf(c.missing_required)}, which this export does not have. The entries come in as drafts until you fill that in.</p>}
+    {into && c.missing_required.length > 0 && <p role="alert">{t('imports.Review.asks_for_which_this_export', { name: into.name, missing_required: listOf(c.missing_required) })}</p>}
     {target !== 'skip' && <>
-      <Fold title="Fields">
-        <Table caption={'Fields of ' + c.name} class="import-fields">
-          <thead><tr><th scope="col">In the export</th><th scope="col">Example</th><th scope="col">Goes to</th></tr></thead>
+      <Fold title={t('imports.Review.fields')}>
+        <Table caption={t('imports.Review.fields_of') + c.name} class="import-fields">
+          <thead><tr><th scope="col">{t('imports.Review.in_the_export')}</th><th scope="col">{t('imports.Review.example')}</th><th scope="col">{t('imports.Review.goes_to')}</th></tr></thead>
           <tbody>{c.fields.map((f) => <tr key={f.source}>
-            <th scope="row">{f.name}<small>{kindOf(f.kind)}, in {f.filled.toLocaleString()} of {counts.total.toLocaleString()}</small></th>
-            <td data-label="Example">{f.sample || <span class="import-none">empty</span>}</td>
-            <td data-label="Goes to"><span class="import-to"><Select aria-label={`Where ${f.name} goes`} value={fieldTargetOf(f)}
+            <th scope="row">{f.name}<small>{t('imports.Review.in_of', { kind: kindOf(f.kind), filled: f.filled.toLocaleString(), total: counts.total.toLocaleString() })}</small></th>
+            <td data-label="Example">{f.sample || <span class="import-none">{t('imports.Review.empty')}</span>}</td>
+            <td data-label="Goes to"><span class="import-to"><Select aria-label={t('imports.Review.where_goes', { name: f.name })} value={fieldTargetOf(f)}
               onChange={(event) => change(withField(choices, c.source, f.source, event.currentTarget.value))}>
-              <option value="new">New field</option>
-              {f.can_date && <option value="published">Day of publication</option>}
+              <option value="new">{t('imports.Review.new_field')}</option>
+              {f.can_date && <option value="published">{t('imports.Review.day_of_publication')}</option>}
               {f.options.map((key) => <option key={key} value={`to:${key}`}>{into?.fields.find((o) => o.key === key)?.name ?? key}</option>)}
-              <option value="skip">Leave out</option>
+              <option value="skip">{t('imports.Review.leave_out')}</option>
             </Select>
-            {fieldTargetOf(f) === 'new' && f.kinds.length > 1 && <Select aria-label={`Type of ${f.name}`} value={f.kind}
+            {fieldTargetOf(f) === 'new' && f.kinds.length > 1 && <Select aria-label={t('imports.Review.type_of', { name: f.name })} value={f.kind}
               onChange={(event) => change(withKind(choices, c.source, f.source, event.currentTarget.value))}>
               {f.kinds.map((kind) => <option key={kind} value={kind}>{kindOf(kind)}</option>)}
             </Select>}</span>
-            {f.misfits > 0 && <small>{count(f.misfits, 'value does', 'values do')} not fit there and {f.misfits === 1 ? 'is' : 'are'} left out.</small>}</td>
+            {f.misfits > 0 && <small>{t('imports.Review.not_fit_there_and_left', { misfits: count(f.misfits, t('imports.Review.value_does'), t('imports.Review.values_do')), value: f.misfits === 1 ? t('imports.Review.is') : t('imports.Review.are') })}</small>}</td>
           </tr>)}</tbody>
         </Table>
       </Fold>
-      <Fold title="Entries"><Samples list={c.samples} total={counts.total} /></Fold>
+      <Fold title={t('imports.Review.entries')}><Samples list={c.samples} total={counts.total} /></Fold>
     </>}
   </section>;
 }
@@ -121,20 +122,20 @@ function Collection({ of: c, plan, choices, change }: { of: PlannedCollection; p
 function WhatGoesLive({ plan, choices, change }: { plan: Plan; choices: Choices; change: Change }) {
   if (!plan.publish.allowed) {
     return <p>{plan.publish.reason === 'approval'
-      ? 'This site asks for approval before something goes online. So everything comes in as drafts, and you can send them for review.'
-      : 'You may not publish, so everything comes in as drafts.'}</p>;
+      ? t('imports.Review.this_site_asks_for_approval')
+      : t('imports.Review.you_may_not_publish_so')}</p>;
   }
   const n = goesOnline(plan);
   const silent = choices.publish === 'as_before' ? plan.collections.filter((c) => c.is_silent && c.target !== 'skip') : [];
-  return <><Radios name="import-publish" legend="What goes online" value={choices.publish} change={(publish) => change({ ...choices, publish })} options={[
-    ['as_before', 'Publish what was public', n || !silent.length
-      ? `${count(n, 'entry or page goes', 'entries and pages go')} online when the import is done. Drafts and private ones stay drafts.`
-      : 'The file does not say what was public, so entries come in as drafts.'],
-    ['drafts', 'Bring everything in as drafts', 'Nothing changes for visitors. You publish when you have looked at it.'],
+  return <><Radios name="import-publish" legend={t('imports.Review.what_goes_online')} value={choices.publish} change={(publish) => change({ ...choices, publish })} options={[
+    ['as_before', t('imports.Review.publish_what_was_public'), n || !silent.length
+      ? `${count(n, t('imports.Review.entry_or_page_goes'), t('imports.Review.entries_and_pages_go'))} online when the import is done. Drafts and private ones stay drafts.`
+      : t('imports.Review.the_file_does_not_say')],
+    ['drafts', t('imports.Review.bring_everything_in_as_drafts'), t('imports.Review.nothing_changes_for_visitors_you')],
   ]} />
     {silent.map((c) => <Check key={c.source} on={choices.public.includes(c.source)}
       change={(on) => change({ ...choices, public: toggled(choices.public, c.source, on) })}>
-      The entries of {c.name} were public, so publish them too. The file does not say so.
+      {t('imports.Review.the_entries_of_were_public', { name: c.name })}
     </Check>)}
   </>;
 }
@@ -144,16 +145,16 @@ function MenuChoice({ menu, on, change }: { menu: Plan['menu']; on: boolean; cha
   if (!menu.links.length || (!menu.is_first && !menu.name)) return null;
   if (!menu.can) {
     return <p>{menu.reason === 'approval'
-      ? 'This site asks for approval, so the import does not touch its menu. You find the links of the old one in the report.'
-      : 'You may not change the menu of this site, so it stays as it is. You find the links of the old one in the report.'}</p>;
+      ? t('imports.Review.this_site_asks_for_approval_2')
+      : t('imports.Review.you_may_not_change_the')}</p>;
   }
-  const old = menu.name ? `the menu of the old site, “${menu.name}”` : 'a menu that leads to what is imported';
+  const old = menu.name ? `the menu of the old site, “${menu.name}”` : t('imports.Review.a_menu_that_leads_to');
   return <div class="import-menu">
     <Check on={on} change={change}>{menu.is_first
-      ? `Set up a header with ${old}, a footer, and colours that go with them.`
-      : `Replace the menu of this site with ${old}. The colours stay.`}</Check>
-    {on && <ul aria-label="Links of the menu">{menu.links.map((link, i) => <li key={i} class={link.depth ? 'is-below' : ''}>{link.label}</li>)}</ul>}
-    {on && menu.left_out.length > 0 && <small>{listOf(menu.left_out.slice(0, 8))} {menu.left_out.length === 1 ? 'leads' : 'lead'} nowhere on this site, so {menu.left_out.length === 1 ? 'it is' : 'they are'} left out.</small>}
+      ? t('imports.Review.set_up_a_header_with', { old })
+      : t('imports.Review.replace_the_menu_of_this', { old })}</Check>
+    {on && <ul aria-label={t('imports.Review.links_of_the_menu')}>{menu.links.map((link, i) => <li key={i} class={link.depth ? 'is-below' : ''}>{link.label}</li>)}</ul>}
+    {on && menu.left_out.length > 0 && <small>{t('imports.Review.nowhere_on_this_site_so', { left_out: listOf(menu.left_out.slice(0, 8)), value: menu.left_out.length === 1 ? t('imports.Review.leads') : t('imports.Review.lead'), value2: menu.left_out.length === 1 ? t('imports.Review.it_is') : t('imports.Review.they_are') })}</small>}
   </div>;
 }
 
@@ -217,8 +218,8 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
   }
 
   if (!plan || !choices) {
-    return error ? <p role="alert">{error} <Button onClick={() => again((n) => n + 1)}>Try again</Button></p>
-      : <p role="status">Working out what will be made…</p>;
+    return error ? <p role="alert">{error} <Button onClick={() => again((n) => n + 1)}>{t('imports.Review.try_again')}</Button></p>
+      : <p role="status">{t('imports.Review.working_out_what_will_be')}</p>;
   }
   const { pages, files, people, conflicts, redirects, known, aside } = plan;
   const { layouts } = choices;
@@ -229,71 +230,71 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
   const lists = listPages(plan);
   return <>
     <section class="import-found">
-      <h2>{plan.site.title ? `What is in “${plan.site.title}”` : 'What is in this file'}</h2>
-      <p>{found(plan)}. Nothing has changed on your site yet.</p>
+      <h2>{plan.site.title ? t('imports.Review.what_is_in', { title: plan.site.title }) : t('imports.Review.what_is_in_this_file')}</h2>
+      <p>{t('imports.Review.nothing_has_changed_on_your', { plan: found(plan) })}</p>
     </section>
     {known && <section class="settings-section">
-      <h2>Here already</h2>
-      <p>{count(known.entries, 'entry or page', 'entries and pages')} of this export came in with the import of {new Date(known.at).toLocaleDateString(undefined, { dateStyle: 'long' })}.</p>
-      <Radios name="import-known" legend="Here already" value={choices.known} change={(next) => void change({ ...choices, known: next })} options={[
-        ['skip', 'Leave them out', 'Also those that were changed here since. Only what is new comes in.'],
-        ['copy', 'Import them once more', 'As copies, with addresses that are free.'],
+      <h2>{t('imports.Review.here_already')}</h2>
+      <p>{t('imports.Review.of_this_export_came_in', { entries: count(known.entries, t('imports.Review.entry_or_page'), t('imports.Review.entries_and_pages')), value: new Date(known.at).toLocaleDateString(undefined, { dateStyle: 'long' }) })}</p>
+      <Radios name="import-known" legend={t('imports.Review.here_already')} value={choices.known} change={(next) => void change({ ...choices, known: next })} options={[
+        ['skip', t('imports.Review.leave_them_out'), t('imports.Review.also_those_that_were_changed')],
+        ['copy', t('imports.Review.import_them_once_more'), t('imports.Review.as_copies_with_addresses_that')],
       ]} />
     </section>}
     {behind.length > 0 && <section class="settings-card import-behind">
-      <h2>What stays at the old site</h2>
+      <h2>{t('imports.Review.what_stays_at_the_old')}</h2>
       <ul>{behind.map((line) => <li key={line}>{line}</li>)}</ul>
     </section>}
     <section class="settings-section">
-      <h2>What visitors see</h2>
+      <h2>{t('imports.Review.what_visitors_see')}</h2>
       <WhatGoesLive plan={plan} choices={choices} change={change} />
       {plan.scheduled > 0 && plan.publish.allowed && choices.publish === 'as_before' && <Check on={choices.schedule} change={(schedule) => void change({ ...choices, schedule })}>
-        Publish {count(plan.scheduled, 'entry', 'entries')} later, on the day that was planned at the old site.
+        {t('imports.Review.publish_later_on_the_day', { scheduled: count(plan.scheduled, 'entry', 'entries') })}
       </Check>}
       {plan.can_start && plan.site_front !== null && <Check on={choices.start_page} change={(start_page) => void change({ ...choices, start_page })}>
-        {plan.home !== null || choices.start_page ? 'Use the start page of the import as the home page.' : 'Make the import the home page.'} {plan.site_front ? `“${plan.site_front}”` : 'The one you have'} moves to another address, or to the trash when nothing is on it.
+        {plan.home !== null || choices.start_page ? t('imports.Review.use_the_start_page_of') : t('imports.Review.make_the_import_the_home')} {plan.site_front ? `“${plan.site_front}”` : t('imports.Review.the_one_you_have')} {t('imports.Review.moves_to_another_address_or')}
       </Check>}
       <MenuChoice menu={plan.menu} on={choices.menu} change={(menu) => void change({ ...choices, menu })} />
     </section>
     {plan.collections.length > 0 && <section class="settings-section">
-      <h2>Collections</h2>
+      <h2>{t('imports.Review.collections')}</h2>
       {plan.collections.map((c) => <Collection key={c.source} of={c} plan={plan} choices={choices} change={change} />)}
       {(listed.length > 0 || !layouts) && <Check on={layouts} change={(on) => void change({ ...choices, layouts: on })}>
-        Make a layout for the page of each entry{lists ? `, and a list of ${lists}` : layouts ? '' : ', and pages that list them'}. You can design them afterwards.
+        {t('imports.Review.make_a_layout_for_the', { value: lists ? t('imports.Review.and_a_list_of', { lists }) : layouts ? '' : t('imports.Review.and_pages_that_list_them') })}
       </Check>}
     </section>}
     {pages.counts.total > 0 && <section class="settings-section">
-      <h2>Pages</h2>
-      <Check on={choices.pages} change={(on) => void change({ ...choices, pages: on })}>Import {count(pages.counts.total, 'page')}</Check>
-      {choices.pages && <Fold title="Pages and their addresses"><Samples list={pages.list} total={pages.counts.total} /></Fold>}
+      <h2>{t('imports.Review.pages')}</h2>
+      <Check on={choices.pages} change={(on) => void change({ ...choices, pages: on })}>{t('imports.Review.import', { total: count(pages.counts.total, 'page') })}</Check>
+      {choices.pages && <Fold title={t('imports.Review.pages_and_their_addresses')}><Samples list={pages.list} total={pages.counts.total} /></Fold>}
     </section>}
     {(conflicts.total > 0 || aside.total > 0 || choices.on_conflict === 'skip') && <section class="settings-section">
-      <h2>Addresses in use</h2>
-      {aside.total > 0 && <p>{count(aside.total, 'draft', 'drafts')} of this site that nobody has seen yet {aside.total === 1 ? 'makes' : 'make'} room for what was public at the same address: {listOf([...aside.list.slice(0, 5).map((path) => `/${path}/`), ...(aside.total > 5 ? [`${aside.total - 5} more`] : [])])}. {aside.total === 1 ? 'It gets' : 'They get'} another address.</p>}
-      {conflicts.total > 0 && <p>{count(conflicts.total, 'address', 'addresses')} of the import {conflicts.total === 1 ? 'is' : 'are'} taken already.</p>}
-      {(conflicts.total > 0 || choices.on_conflict === 'skip') && <Radios name="import-conflict" legend="Addresses in use" value={choices.on_conflict} change={(on_conflict) => void change({ ...choices, on_conflict })} options={[
-        ['rename', 'Import them under a free address', 'The old addresses go on showing what is on your site.'],
-        ['skip', 'Leave them out', 'Only what has an address of its own comes in.'],
+      <h2>{t('imports.Review.addresses_in_use')}</h2>
+      {aside.total > 0 && <p>{t('imports.Review.of_this_site_that_nobody', { total: count(aside.total, 'draft', 'drafts'), value: aside.total === 1 ? t('imports.Review.makes') : t('imports.Review.make'), value2: listOf([...aside.list.slice(0, 5).map((path) => `/${path}/`), ...(aside.total > 5 ? [`${aside.total - 5} more`] : [])]), value3: aside.total === 1 ? t('imports.Review.it_gets') : t('imports.Review.they_get') })}</p>}
+      {conflicts.total > 0 && <p>{t('imports.Review.of_the_import_taken_already', { total: count(conflicts.total, 'address', 'addresses'), value: conflicts.total === 1 ? t('imports.Review.is') : t('imports.Review.are') })}</p>}
+      {(conflicts.total > 0 || choices.on_conflict === 'skip') && <Radios name="import-conflict" legend={t('imports.Review.addresses_in_use')} value={choices.on_conflict} change={(on_conflict) => void change({ ...choices, on_conflict })} options={[
+        ['rename', t('imports.Review.import_them_under_a_free'), t('imports.Review.the_old_addresses_go_on')],
+        ['skip', t('imports.Review.leave_them_out'), t('imports.Review.only_what_has_an_address')],
       ]} />}
-      {conflicts.total > 0 && <Fold title="Which ones">
+      {conflicts.total > 0 && <Fold title={t('imports.Review.which_ones')}>
         <ul class="import-list">{conflicts.list.map((c, i) => <li key={i}>
-          <span>{c.origin.title || 'Untitled'}</span><small>{c.wanted} {c.given === null ? 'is left out' : `becomes ${c.given}`}</small>
+          <span>{c.origin.title || t('imports.Review.untitled')}</span><small>{c.wanted} {c.given === null ? t('imports.Review.is_left_out') : t('imports.Review.becomes', { given: c.given })}</small>
         </li>)}</ul>
         <More total={conflicts.total} shown={conflicts.list.length} />
       </Fold>}
     </section>}
     {(files.total > 0 || (files.unused > 0 && !known)) && <section class="settings-section">
-      <h2>Pictures and files</h2>
-      <p>{count(files.total, 'file')} {files.total === 1 ? 'goes' : 'go'} into your media library{files.download > 0 && `, ${files.download.toLocaleString()} of them from the web`}.
-        {files.unused > 0 && ` ${count(files.unused, 'more file is', 'more files are')} in the old library, but nothing you import shows ${files.unused === 1 ? 'it' : 'them'}.`}</p>
-      {hosts.length > 0 && <fieldset class="import-checks"><legend>Fetch files from</legend>
+      <h2>{t('imports.Review.pictures_and_files')}</h2>
+      <p>{t('imports.Review.into_your_media_library', { total: count(files.total, 'file'), value: files.total === 1 ? t('imports.Review.goes') : t('imports.Review.go'), value2: files.download > 0 && t('imports.Review.of_them_from_the_web', { download: files.download.toLocaleString() }) })}
+        {files.unused > 0 && t('imports.Review.in_the_old_library_but', { unused: count(files.unused, t('imports.Review.more_file_is'), t('imports.Review.more_files_are')), value: files.unused === 1 ? t('imports.Review.it') : t('imports.Review.them') })}</p>
+      {hosts.length > 0 && <fieldset class="import-checks"><legend>{t('imports.Review.fetch_files_from')}</legend>
         {hosts.map((h) => <Check key={h.name} on={!choices.skip_hosts.includes(h.name)}
           change={(on) => void change({ ...choices, skip_hosts: toggled(choices.skip_hosts, h.name, !on) })}>{h.name} ({count(h.files, 'file')})</Check>)}
       </fieldset>}
     </section>}
     {people.length > 0 && <section class="settings-section">
-      <h2>Writers</h2>
-      <p>Their names come along. Choose who has an account here, so the entries belong to that person.</p>
+      <h2>{t('imports.Review.writers')}</h2>
+      <p>{t('imports.Review.their_names_come_along_choose')}</p>
       <ul class="import-people">{people.map((p) => <li key={p.slug}><label>
         <span>{p.name}<small>{count(p.items, 'entry', 'entries')}</small></span>
         <Select value={choices.people[p.slug] ?? ''} onChange={(event) => {
@@ -301,23 +302,23 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
           const id = event.currentTarget.value;
           void change({ ...choices, people: id ? { ...rest, [p.slug]: id } : rest });
         }}>
-          <option value="">Nobody here</option>
+          <option value="">{t('imports.Review.nobody_here')}</option>
           {plan.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </Select>
       </label></li>)}</ul>
     </section>}
     {(redirects.total > 0 || !choices.redirects) && <section class="settings-section">
-      <h2>Old addresses</h2>
+      <h2>{t('imports.Review.old_addresses')}</h2>
       <Check on={choices.redirects} change={(on) => void change({ ...choices, redirects: on })}>
-        Lead visitors from the old addresses to the new ones{redirects.total > 0 && ` (${redirects.total.toLocaleString()})`}
+        {t('imports.Review.lead_visitors_from_the_old')}{redirects.total > 0 && ` (${redirects.total.toLocaleString()})`}
       </Check>
-      {redirects.total > 0 && <Fold title="Which ones">
+      {redirects.total > 0 && <Fold title={t('imports.Review.which_ones')}>
         <ul class="import-list">{redirects.list.map((r) => <li key={r.from}><code>{r.from}</code><small>→ /{r.to}{r.to && '/'}</small></li>)}</ul>
         <More total={redirects.total} shown={redirects.list.length} />
       </Fold>}
     </section>}
     {differences > 0 && <section class="settings-section">
-      <h2>What does not come along as it was</h2>
+      <h2>{t('imports.Review.what_does_not_come_along')}</h2>
       <Differences notes={plan.notes} lost={plan.lost} comments={plan.comments} menus={plan.menus}
         links={{ broken: plan.links.broken, list: plan.links.list.map((l) => ({ href: l.href, place: l.origin })) }} />
     </section>}
@@ -325,9 +326,9 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       {plan.problems.map((problem) => <p key={problem} role="alert">{problem}</p>)}
       {error && <p role="alert">{error}</p>}
       <div class="settings-actions">
-        <Button variant="primary" disabled={busy || starting || plan.problems.length > 0} onClick={() => void run()}>{starting ? 'Starting…' : 'Start the import'}</Button>
-        <span role="status">{busy ? 'Working it out again…'
-          : `${count(plan.counts.items, 'entry', 'entries')} and ${count(plan.counts.pages, 'page')}. You can take it back afterwards.`}</span>
+        <Button variant="primary" disabled={busy || starting || plan.problems.length > 0} onClick={() => void run()}>{starting ? t('imports.Review.starting') : t('imports.Review.start_the_import')}</Button>
+        <span role="status">{busy ? t('imports.Review.working_it_out_again')
+          : t('imports.Review.and_you_can_take_it', { items: count(plan.counts.items, 'entry', 'entries'), pages: count(plan.counts.pages, 'page') })}</span>
       </div>
     </section>
   </>;

@@ -1,5 +1,6 @@
 import { readable } from '../ui/time';
 import { KIND_OPTIONS, type Field } from './formFields';
+import { t } from '../words';
 
 /** A change without a draft that waits, or waited, for an approval. */
 export interface RequestSummary {
@@ -31,33 +32,33 @@ export interface RequestView extends RequestSummary {
 }
 
 export const STATUS_LABELS: Record<RequestSummary['status'], string> = {
-  pending: 'Waiting for approval',
-  approved: 'Approved',
-  declined: 'Declined',
-  withdrawn: 'Withdrawn',
-  stale: 'Out of date',
+  pending: t('pages.requestLogic.waiting_for_approval'),
+  approved: t('pages.requestLogic.approved'),
+  declined: t('pages.requestLogic.declined'),
+  withdrawn: t('pages.requestLogic.withdrawn'),
+  stale: t('pages.requestLogic.out_of_date'),
 };
 
 const ROWS: Record<string, string> = {
-  '': 'Everything',
-  title: 'Title',
-  name: 'Name',
+  '': t('pages.requestLogic.everything'),
+  title: t('pages.requestLogic.title'),
+  name: t('pages.requestLogic.name'),
   slug: 'Address',
-  status: 'Status',
-  live: 'On the live site',
-  publishedAt: 'Published',
-  trashed: 'In the trash',
-  homePage: 'Home page',
-  open: 'Accepts responses',
-  botCheck: 'Bot check',
-  botCheckKey: 'Turnstile site key',
-  responseLimit: 'Maximum submissions',
-  allowedOrigins: 'Allowed origins',
-  fields: 'Fields',
-  items: 'Items',
-  publishedItems: 'Published items',
-  lastChange: 'Last change',
-  usedIn: 'Used in',
+  status: t('pages.requestLogic.status'),
+  live: t('pages.requestLogic.on_the_live_site'),
+  publishedAt: t('pages.requestLogic.published'),
+  trashed: t('pages.requestLogic.in_the_trash'),
+  homePage: t('pages.requestLogic.home_page'),
+  open: t('pages.requestLogic.accepts_responses'),
+  botCheck: t('pages.requestLogic.bot_check'),
+  botCheckKey: t('pages.requestLogic.turnstile_site_key'),
+  responseLimit: t('pages.requestLogic.maximum_submissions'),
+  allowedOrigins: t('pages.requestLogic.allowed_origins'),
+  fields: t('pages.requestLogic.fields'),
+  items: t('pages.requestLogic.items'),
+  publishedItems: t('pages.requestLogic.published_items'),
+  lastChange: t('pages.requestLogic.last_change'),
+  usedIn: t('pages.requestLogic.used_in'),
 };
 const TIMES = ['publishedAt', 'lastChange'];
 
@@ -87,8 +88,8 @@ function formField({ label, kind, required, options }: Field): string {
 /** Why this person can only look, or what will happen when they approve. */
 export function requestHint(view: RequestView): string {
   if (view.status !== 'pending') return '';
-  if (view.outdated) return 'What this would change is different now, so it cannot be approved. Ask for it to be sent again.';
-  if (view.conflict === 'submitted') return 'You sent this request, so somebody else has to approve it.';
-  if (view.conflict === 'permission') return 'Neither of you may make this change. An editor or owner has to approve it.';
-  return view.canApprove ? 'Approving makes this change on the site at once.' : 'This request waits for somebody who can approve it.';
+  if (view.outdated) return t('pages.requestLogic.what_this_would_change_is');
+  if (view.conflict === 'submitted') return t('pages.requestLogic.you_sent_this_request_so');
+  if (view.conflict === 'permission') return t('pages.requestLogic.neither_of_you_may_make');
+  return view.canApprove ? t('pages.requestLogic.approving_makes_this_change_on') : t('pages.requestLogic.this_request_waits_for_somebody');
 }

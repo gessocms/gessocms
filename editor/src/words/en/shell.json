@@ -1,0 +1,22 @@
+{
+  "BuildInspector.couldnt_load_your_pages": "Couldn't load your pages.",
+  "BuildInspector.pages": "Pages",
+  "Shell.canvas": "Canvas",
+  "Shell.couldnt_load_the_inspector": "Couldn’t load the inspector.",
+  "Shell.inspector": "Inspector",
+  "Shell.layers": "Layers",
+  "Shell.opening_inspector": "Opening inspector…",
+  "Shell.page_content": "Page content",
+  "Tabs.inspector": "Inspector",
+  "TopBar.canvas_width": "Canvas width",
+  "TopBar.controlshiftz_controly_metashiftz": "Control+Shift+Z Control+Y Meta+Shift+Z",
+  "TopBar.controlz_metaz": "Control+Z Meta+Z",
+  "TopBar.dashboard": "Dashboard",
+  "TopBar.gesso": "gesso",
+  "TopBar.history": "History",
+  "TopBar.publish": "Publish",
+  "TopBar.redo": "Redo",
+  "TopBar.undo": "Undo",
+  "tabDefinitions.design": "Design",
+  "tabDefinitions.pages": "Pages"
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button } from '../ui/controls';
 import type { Problem, Status } from './queue';
+import { t } from '../words';
 
 export interface Person {
   name: string;
@@ -50,28 +51,28 @@ function Attention({ problem, view, act }: { problem: Problem<unknown>; view: Sa
   const { sides, waiting } = view;
   const gone = clash?.overlaps.some((o) => o.gone);
   const known = !!sides.length;
-  const by = clash?.by && !clash.by.you ? clash.by.name : 'Other version';
+  const by = clash?.by && !clash.by.you ? clash.by.name : t('api.SaveStatus.other_version');
   const copy = () =>
     navigator.clipboard.writeText(view.copy()).then(
-      () => setCopied('Copied'),
-      () => setCopied('Couldn’t copy'),
+      () => setCopied(t('api.SaveStatus.copied')),
+      () => setCopied(t('api.SaveStatus.couldnt_copy')),
     );
   return (
-    <section class="save-panel" role="alert" aria-label="Edits not saved">
+    <section class="save-panel" role="alert" aria-label={t('api.SaveStatus.edits_not_saved')}>
       <h2>{message}</h2>
       {clash ? (
         <>
           <p>
             {known
-              ? 'You both edited the same thing, so nothing was overwritten.'
-              : 'Your edits are older than the changes Gesso can compare them with, so nothing was overwritten.'}
+              ? t('api.SaveStatus.you_both_edited_the_same')
+              : t('api.SaveStatus.your_edits_are_older_than')}
           </p>
           <ul>
             {sides.slice(0, SHOWN).map(({ what, mine, theirs }, i) => (
               <li key={i}>
                 <b>{what}</b>
                 <dl>
-                  <dt>Yours</dt>
+                  <dt>{t('api.SaveStatus.yours')}</dt>
                   <dd>{mine}</dd>
                   <dt>{by}</dt>
                   <dd>{theirs}</dd>
@@ -79,38 +80,38 @@ function Attention({ problem, view, act }: { problem: Problem<unknown>; view: Sa
               </li>
             ))}
           </ul>
-          {sides.length > SHOWN && <p>And {sides.length - SHOWN} more.</p>}
+          {sides.length > SHOWN && <p>{t('api.SaveStatus.and_more', { value: sides.length - SHOWN })}</p>}
         </>
       ) : (
         waiting > 0 && (
           <p>
             {reason === 'rejected'
-              ? 'This edit is kept on this device until you change or discard it. The others are saved.'
-              : 'Your edits are kept on this device until you decide.'}
+              ? t('api.SaveStatus.this_edit_is_kept_on')
+              : t('api.SaveStatus.your_edits_are_kept_on')}
           </p>
         )
       )}
       <div class="save-actions">
         {reason === 'signin' && (
           <a class="g-button g-button--primary" href="/editor/" target="_blank" rel="noopener">
-            Sign in
+            {t('api.SaveStatus.sign_in')}
           </a>
         )}
         {clash && !gone && (
           <Button variant="primary" onClick={act.keepMine}>
-            Keep mine
+            {t('api.SaveStatus.keep_mine')}
           </Button>
         )}
-        {clash && <Button onClick={act.useTheirs}>{gone || !known ? 'Discard mine' : 'Use theirs'}</Button>}
-        {!clash && <Button onClick={act.retry}>Retry</Button>}
+        {clash && <Button onClick={act.useTheirs}>{gone || !known ? t('api.SaveStatus.discard_mine') : t('api.SaveStatus.use_theirs')}</Button>}
+        {!clash && <Button onClick={act.retry}>{t('api.SaveStatus.retry')}</Button>}
         {!clash && reason !== 'signin' && (
           <Button variant="danger" onClick={act.discard}>
-            {reason === 'rejected' ? 'Discard this edit' : 'Discard my edits'}
+            {reason === 'rejected' ? t('api.SaveStatus.discard_this_edit') : t('api.SaveStatus.discard_my_edits')}
           </Button>
         )}
         {waiting > 0 && (
           <Button variant="ghost" onClick={copy}>
-            {copied || 'Copy mine'}
+            {copied || t('api.SaveStatus.copy_mine')}
           </Button>
         )}
       </div>
@@ -121,15 +122,15 @@ function Attention({ problem, view, act }: { problem: Problem<unknown>; view: Sa
 function label({ status, offline, note, noun }: SaveView): string {
   switch (status.kind) {
     case 'saving':
-      return 'Saving…';
+      return t('api.SaveStatus.saving');
     case 'waiting':
-      return status.offline ? 'Offline, will retry' : 'Not saved, will retry';
+      return status.offline ? t('api.SaveStatus.offline_will_retry') : t('api.SaveStatus.not_saved_will_retry');
     case 'stopped':
-      return 'Needs attention';
+      return t('api.SaveStatus.needs_attention');
     case 'loading':
-      return offline ? 'Offline' : `Loading the saved ${noun}…`;
+      return offline ? t('api.SaveStatus.offline') : `Loading the saved ${noun}…`;
     default:
-      return offline ? 'Offline' : note || 'Saved';
+      return offline ? t('api.SaveStatus.offline') : note || t('api.SaveStatus.saved');
   }
 }
 
@@ -141,7 +142,7 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
   useEffect(() => setOpen(true), [problem]);
   const state = status.kind === 'saved' && view.offline ? 'waiting' : status.kind;
   const text = label(view);
-  const names = people.map((p) => (p.you ? 'You, in another tab' : p.name));
+  const names = people.map((p) => (p.you ? t('api.SaveStatus.you_in_another_tab') : p.name));
   return (
     <>
       {(view.editable || state !== 'saved' || view.note) &&
@@ -151,7 +152,7 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
             class="save-state"
             data-state={state}
             aria-expanded={problem ? open : undefined}
-            title={problem ? problem.message : 'Your edits are kept on this device. Select to try again now.'}
+            title={problem ? problem.message : t('api.SaveStatus.your_edits_are_kept_on_2')}
             onClick={() => (problem ? setOpen(!open) : act.retry())}
           >
             {text}
@@ -165,7 +166,7 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
         {state === 'saving' || state === 'loading' ? '' : text}
       </span>
       {names.length > 0 && (
-        <span class="people" role="img" aria-label={`Also here: ${names.join(', ')}`} title={`Also here: ${names.join(', ')}`}>
+        <span class="people" role="img" aria-label={t('api.SaveStatus.also_here', { names: names.join(', ') })} title={t('api.SaveStatus.also_here', { names: names.join(', ') })}>
           {people.slice(0, 3).map((p, i) => (
             <i key={i} aria-hidden="true">
               {p.you ? '↔' : Array.from(p.name)[0]?.toUpperCase()}
@@ -176,12 +177,12 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
       )}
       {problem && open && <Attention key={problem.message} problem={problem} view={view} act={act} />}
       {!problem && elsewhere.length > 0 && (
-        <section class="save-panel" role="alert" aria-label="Edits not saved">
-          <h2>Edits on another {view.noun} aren’t saved</h2>
+        <section class="save-panel" role="alert" aria-label={t('api.SaveStatus.edits_not_saved')}>
+          <h2>{t('api.SaveStatus.edits_on_another_arent_saved', { noun: view.noun })}</h2>
           <ul>
             {elsewhere.map((p) => (
               <li key={p.href}>
-                <a href={p.href}>{p.name || `Untitled ${view.noun}`}</a>
+                <a href={p.href}>{p.name || t('api.SaveStatus.untitled', { noun: view.noun })}</a>
               </li>
             ))}
           </ul>

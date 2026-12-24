@@ -18,6 +18,7 @@ import {
   type DeliveryDetail,
   type Webhook,
 } from './webhooksApi';
+import { t } from '../words';
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -61,8 +62,8 @@ function WebhookForm({ initial, save, close }: {
     events: on ? [...new Set([...events, ...ids])] : events.filter((id) => !ids.includes(id)),
   });
   return <form class="settings-card" onSubmit={submit}>
-    <h2>{value.id ? 'Edit webhook' : 'New webhook'}</h2>
-    <label>Endpoint URL
+    <h2>{value.id ? t('pages.Webhooks.edit_webhook') : t('pages.Webhooks.new_webhook')}</h2>
+    <label>{t('pages.Webhooks.endpoint_url')}
       <Input required type="url" value={value.url} placeholder="https://" onInput={(e) => change({ ...value, url: e.currentTarget.value })}
         {...errors.at('url')} />
       {errors.note('url')}
@@ -75,7 +76,7 @@ function WebhookForm({ initial, save, close }: {
         {ids.length > 1 && <label>
           <input type="checkbox" checked={chosen === ids.length} ref={(box) => { if (box) box.indeterminate = chosen > 0 && chosen < ids.length; }}
             onChange={(e) => toggle(ids, e.currentTarget.checked)} />
-          All of these
+          {t('pages.Webhooks.all_of_these')}
         </label>}
         {group.events.map(([id, label]) => <label key={id}>
           <input type="checkbox" checked={events.includes(id)} onChange={(e) => toggle([id], e.currentTarget.checked)} />
@@ -84,9 +85,9 @@ function WebhookForm({ initial, save, close }: {
       </fieldset>;
     })}
     <div class="settings-actions">
-      <Button onClick={() => { if (mayClose()) close(); }}>Cancel</Button>
+      <Button onClick={() => { if (mayClose()) close(); }}>{t('pages.Webhooks.cancel')}</Button>
       <Button variant="primary" type="submit" disabled={busy || !value.url.trim() || events.length === 0}>
-        {value.id ? 'Save webhook' : 'Create webhook'}
+        {value.id ? t('pages.Webhooks.save_webhook') : t('pages.Webhooks.create_webhook')}
       </Button>
       {errors.rest()}
     </div>
@@ -117,7 +118,7 @@ export function Webhooks() {
     try {
       await action();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The request failed.');
+      setError(cause instanceof Error ? cause.message : t('pages.Webhooks.the_request_failed'));
     } finally {
       setBusy(false);
     }
@@ -130,7 +131,7 @@ export function Webhooks() {
   useEffect(() => {
     if (!open || !moving) return;
     const timer = setTimeout(() => {
-      listDeliveries(open).then(setLogs, (cause) => setError(cause instanceof Error ? cause.message : 'The request failed.'));
+      listDeliveries(open).then(setLogs, (cause) => setError(cause instanceof Error ? cause.message : t('pages.Webhooks.the_request_failed')));
     }, 3000);
     return () => clearTimeout(timer);
   }, [open, logs, moving]);
@@ -141,12 +142,12 @@ export function Webhooks() {
     if (value.id) {
       const next = await patchWebhook(value.id, body);
       setHooks((current) => current?.map((item) => item.id === next.id ? { ...next, secret: undefined } : item));
-      setNotice('Webhook saved.');
+      setNotice(t('pages.Webhooks.webhook_saved'));
     } else {
       const hook = await createWebhook(body);
       setHooks((current) => [...(current ?? []), { ...hook, secret: undefined }]);
       if (hook.secret) setSecret({ id: hook.id, value: hook.secret });
-      setNotice('Webhook created.');
+      setNotice(t('pages.Webhooks.webhook_created'));
     }
     edit(undefined);
   }
@@ -173,96 +174,96 @@ export function Webhooks() {
     {pending && <Dialog title={pending.title} onDismiss={() => setPending(undefined)}>
       <p>{pending.message}</p>
       <div class="confirm-actions">
-        <Button onClick={() => setPending(undefined)}>Cancel</Button>
+        <Button onClick={() => setPending(undefined)}>{t('pages.Webhooks.cancel')}</Button>
         <Button variant="danger" onClick={() => { setPending(undefined); pending.action(); }}>{pending.title}</Button>
       </div>
     </Dialog>}
     {detail && <Dialog title={eventLabel(detail.event)} onDismiss={() => setDetail(undefined)}>
-      <p>{deliveryLabel(detail)} · {detail.attempts} {detail.attempts === 1 ? 'attempt' : 'attempts'}{detail.responseCode !== null && ' · HTTP ' + detail.responseCode}{detail.error && ' · ' + detail.error}</p>
-      <p>Delivery <code>{detail.id}</code></p>
-      {detail.payload === null ? <p>The body of this delivery is no longer kept.</p>
+      <p>{deliveryLabel(detail)} · {detail.attempts} {detail.attempts === 1 ? t('pages.Webhooks.attempt') : t('pages.Webhooks.attempts')}{detail.responseCode !== null && t('pages.Webhooks.http') + detail.responseCode}{detail.error && ' · ' + detail.error}</p>
+      <p>{t('pages.Webhooks.delivery')} <code>{detail.id}</code></p>
+      {detail.payload === null ? <p>{t('pages.Webhooks.the_body_of_this_delivery')}</p>
         : <pre class="settings-payload" tabIndex={0}>{JSON.stringify(detail.payload, null, 2)}</pre>}
     </Dialog>}
     <header class="settings-toolbar">
-      <p>Send a signed HTTPS request when something happens on the site. A request that fails is tried again for about 15 hours.</p>
-      {!edited && <Button variant="primary" disabled={busy || !hooks} onClick={() => startEdit(blank)}>New webhook</Button>}
+      <p>{t('pages.Webhooks.send_a_signed_https_request')}</p>
+      {!edited && <Button variant="primary" disabled={busy || !hooks} onClick={() => startEdit(blank)}>{t('pages.Webhooks.new_webhook')}</Button>}
     </header>
-    {error && <p role="alert">{error} {!hooks && <Button onClick={() => void run(refresh)}>Retry</Button>}</p>}
+    {error && <p role="alert">{error} {!hooks && <Button onClick={() => void run(refresh)}>{t('pages.Webhooks.retry')}</Button>}</p>}
     {notice && <p role="status">{notice}</p>}
     {secret && <aside class="settings-secret">
-      <h2>Signing secret</h2>
-      <p>Copy this now. Gesso will not show it again.</p>
-      <Input readOnly aria-label="Signing secret" value={secret.value} onFocus={(e) => e.currentTarget.select()} />
+      <h2>{t('pages.Webhooks.signing_secret')}</h2>
+      <p>{t('pages.Webhooks.copy_this_now_gesso_will')}</p>
+      <Input readOnly aria-label={t('pages.Webhooks.signing_secret')} value={secret.value} onFocus={(e) => e.currentTarget.select()} />
       <div class="settings-actions">
-        <Button variant="primary" onClick={() => void copyText(secret.value).then((ok) => setNotice(ok ? 'Secret copied.' : 'Select the secret and copy it manually.'))}>Copy secret</Button>
-        <Button onClick={() => setSecret(undefined)}>I’ve saved it</Button>
+        <Button variant="primary" onClick={() => void copyText(secret.value).then((ok) => setNotice(ok ? t('pages.Webhooks.secret_copied') : t('pages.Webhooks.select_the_secret_and_copy')))}>{t('pages.Webhooks.copy_secret')}</Button>
+        <Button onClick={() => setSecret(undefined)}>{t('pages.Webhooks.ive_saved_it')}</Button>
       </div>
     </aside>}
     {edited && !edited.id && form}
-    {!hooks && busy && <p role="status">Loading webhooks…</p>}
-    {hooks?.length === 0 && !edited && <p>No webhooks yet.</p>}
+    {!hooks && busy && <p role="status">{t('pages.Webhooks.loading_webhooks')}</p>}
+    {hooks?.length === 0 && !edited && <p>{t('pages.Webhooks.no_webhooks_yet')}</p>}
     {hooks && hooks.length > 0 && <ul class="settings-list">
       {hooks.map((hook) => <li class="settings-card" key={hook.id}>
         <div class="settings-row">
           <div>
             <h2>{hook.url}</h2>
-            <p>{hook.enabled ? 'Active' : 'Paused'} · {hook.events.map(eventLabel).join(', ')}</p>
+            <p>{hook.enabled ? t('pages.Webhooks.active') : t('pages.Webhooks.paused')} · {hook.events.map(eventLabel).join(', ')}</p>
           </div>
           <div class="settings-actions">
             <Button disabled={busy} onClick={() => void run(async () => {
               const next = await patchWebhook(hook.id, { enabled: !hook.enabled });
               setHooks((current) => current?.map((item) => item.id === hook.id ? { ...next, secret: undefined } : item));
-              setNotice(next.enabled ? 'Webhook resumed.' : 'Webhook paused.');
-            })}>{hook.enabled ? 'Pause' : 'Resume'}</Button>
+              setNotice(next.enabled ? t('pages.Webhooks.webhook_resumed') : t('pages.Webhooks.webhook_paused'));
+            })}>{hook.enabled ? t('pages.Webhooks.pause') : t('pages.Webhooks.resume')}</Button>
             <Button disabled={busy} onClick={() => void run(async () => {
               const result = await testWebhook(hook.id);
               if (open === hook.id) setLogs(await listDeliveries(hook.id));
-              setNotice(result.status === 'success' ? 'Test delivery succeeded.' : 'Test delivery failed.');
-            })}>Test delivery</Button>
+              setNotice(result.status === 'success' ? t('pages.Webhooks.test_delivery_succeeded') : t('pages.Webhooks.test_delivery_failed'));
+            })}>{t('pages.Webhooks.test_delivery')}</Button>
             <Button disabled={busy} onClick={() => void run(() => showLogs(hook.id))}>
-              {open === hook.id ? 'Hide deliveries' : 'Deliveries'}
+              {open === hook.id ? t('pages.Webhooks.hide_deliveries') : t('pages.Webhooks.deliveries')}
             </Button>
-            <Button disabled={busy} onClick={() => startEdit({ id: hook.id, url: hook.url, events: hook.events })}>Edit</Button>
+            <Button disabled={busy} onClick={() => startEdit({ id: hook.id, url: hook.url, events: hook.events })}>{t('pages.Webhooks.edit')}</Button>
             <Button disabled={busy} onClick={() => setPending({
-              title: 'Replace secret',
-              message: 'Requests are signed with the new secret at once. Whoever checks the old one refuses them until it is replaced there too.',
+              title: t('pages.Webhooks.replace_secret'),
+              message: t('pages.Webhooks.requests_are_signed_with_the'),
               action: () => void run(async () => {
                 const next = await patchWebhook(hook.id, { rotateSecret: true });
                 if (next.secret) setSecret({ id: hook.id, value: next.secret });
               }),
-            })}>Replace secret</Button>
+            })}>{t('pages.Webhooks.replace_secret')}</Button>
             <Button variant="danger" disabled={busy} onClick={() => setPending({
-              title: 'Delete webhook',
-              message: 'Stop sending events to this URL? Recent delivery history is removed.',
+              title: t('pages.Webhooks.delete_webhook'),
+              message: t('pages.Webhooks.stop_sending_events_to_this'),
               action: () => void run(async () => {
                 await deleteWebhook(hook.id);
                 setHooks((current) => current?.filter((item) => item.id !== hook.id));
                 if (open === hook.id) { setOpen(''); setLogs(undefined); }
-                setNotice('Webhook deleted.');
+                setNotice(t('pages.Webhooks.webhook_deleted'));
               }),
-            })}>Delete</Button>
+            })}>{t('pages.Webhooks.delete')}</Button>
           </div>
         </div>
         {edited?.id === hook.id && form}
         {open === hook.id && <div class="settings-deliveries">
-          {!logs && busy && <p role="status">Loading deliveries…</p>}
-          {logs && logs.length === 0 && <p>No deliveries yet.</p>}
-          {logs && logs.length > 0 && <Table caption="Recent deliveries">
-            <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Code</th><th scope="col">Attempts</th><th scope="col">When</th><th scope="col">Actions</th></tr></thead>
+          {!logs && busy && <p role="status">{t('pages.Webhooks.loading_deliveries')}</p>}
+          {logs && logs.length === 0 && <p>{t('pages.Webhooks.no_deliveries_yet')}</p>}
+          {logs && logs.length > 0 && <Table caption={t('pages.Webhooks.recent_deliveries')}>
+            <thead><tr><th scope="col">{t('pages.Webhooks.event')}</th><th scope="col">{t('pages.Webhooks.status')}</th><th scope="col">{t('pages.Webhooks.code')}</th><th scope="col">{t('pages.Webhooks.attempts_2')}</th><th scope="col">{t('pages.Webhooks.when')}</th><th scope="col">{t('pages.Webhooks.actions')}</th></tr></thead>
             <tbody>{logs.map((row) => <tr key={row.id}>
-              <td>{eventLabel(row.event)}{row.redeliveryOf && ' · sent again'}</td>
+              <td>{eventLabel(row.event)}{row.redeliveryOf && t('pages.Webhooks.sent_again')}</td>
               <td>{deliveryLabel(row)}{row.error ? ' · ' + row.error : ''}
-                {row.status === 'pending' && row.attempts > 0 && row.nextAttemptAt !== null && <small> Next attempt {when(row.nextAttemptAt)}</small>}</td>
+                {row.status === 'pending' && row.attempts > 0 && row.nextAttemptAt !== null && <small> {t('pages.Webhooks.next_attempt', { nextAttemptAt: when(row.nextAttemptAt) })}</small>}</td>
               <td>{row.responseCode ?? '—'}</td>
               <td>{row.attempts}</td>
               <td><time dateTime={new Date(row.createdAt).toISOString()}>{when(row.createdAt)}</time></td>
               <td><div class="settings-actions">
-                <Button disabled={busy} onClick={() => void run(async () => setDetail(await getDelivery(hook.id, row.id)))}>View</Button>
+                <Button disabled={busy} onClick={() => void run(async () => setDetail(await getDelivery(hook.id, row.id)))}>{t('pages.Webhooks.view')}</Button>
                 {row.canRedeliver && <Button disabled={busy} onClick={() => void run(async () => {
                   const again = await redeliver(hook.id, row.id);
                   setLogs((current) => [again, ...(current ?? [])]);
-                  setNotice('Queued again.');
-                })}>Send again</Button>}
+                  setNotice(t('pages.Webhooks.queued_again'));
+                })}>{t('pages.Webhooks.send_again')}</Button>}
               </div></td>
             </tr>)}</tbody>
           </Table>}

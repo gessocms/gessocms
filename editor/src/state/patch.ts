@@ -2,6 +2,7 @@ import { cssOk } from '../canvas/css';
 import { findNode } from './find';
 import { hasValidProps, isBinding, isNode, MAX_STRING_LEN } from './guards';
 import type { Node, NodeId, Op, Patch } from './types';
+import { t } from '../words';
 
 export { findNode, MAX_STRING_LEN };
 
@@ -47,9 +48,9 @@ function validToken(s: string, max: number) {
 
 function requireProp(prop: string) {
   if (prop === '__proto__' || prop === 'constructor' || prop === 'prototype') {
-    throw new Error('invalid prop name');
+    throw new Error(t('state.patch.invalid_prop_name'));
   }
-  if (!validToken(prop, MAX_PROP_LEN)) throw new Error('invalid prop name');
+  if (!validToken(prop, MAX_PROP_LEN)) throw new Error(t('state.patch.invalid_prop_name'));
 }
 
 function valueWeight(v: unknown): number {
@@ -64,13 +65,13 @@ function valueWeight(v: unknown): number {
 }
 
 function checkValue(v: unknown, depth = 0) {
-  if (depth > 4 || valueWeight(v) > MAX_VALUE_WEIGHT) throw new Error('value too large');
-  if (typeof v === 'string' && v.length > MAX_STRING_LEN) throw new Error('string too long');
+  if (depth > 4 || valueWeight(v) > MAX_VALUE_WEIGHT) throw new Error(t('state.patch.value_too_large'));
+  if (typeof v === 'string' && v.length > MAX_STRING_LEN) throw new Error(t('state.patch.string_too_long'));
   if (Array.isArray(v)) {
     for (const x of v) checkValue(x, depth + 1);
   } else if (v && typeof v === 'object') {
     for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-      if (k.length > MAX_PROP_LEN) throw new Error('invalid prop name');
+      if (k.length > MAX_PROP_LEN) throw new Error(t('state.patch.invalid_prop_name'));
       checkValue(x, depth + 1);
     }
   }
@@ -79,14 +80,14 @@ function checkValue(v: unknown, depth = 0) {
 /** Same rules as `gesso_core::changes` subtree checks. */
 export function validateNode(node: Node, depth = 0, seen?: Set<string>) {
   const ids = seen ?? new Set<string>();
-  if (depth > MAX_DEPTH) throw new Error('tree too deep');
-  if (!validToken(node.id, MAX_ID_LEN)) throw new Error('invalid node id');
-  if (!validToken(node.kind, MAX_ID_LEN)) throw new Error('invalid kind');
+  if (depth > MAX_DEPTH) throw new Error(t('state.patch.tree_too_deep'));
+  if (!validToken(node.id, MAX_ID_LEN)) throw new Error(t('state.patch.invalid_node_id'));
+  if (!validToken(node.kind, MAX_ID_LEN)) throw new Error(t('state.patch.invalid_kind'));
   if (ids.has(node.id)) throw new Error(`node ${node.id} has duplicate ids`);
   ids.add(node.id);
-  if (ids.size > MAX_NODES) throw new Error('tree too large');
-  if (node.children.length > MAX_CHILDREN) throw new Error('too many children');
-  if (node.content !== undefined && node.content.length > MAX_STRING_LEN) throw new Error('string too long');
+  if (ids.size > MAX_NODES) throw new Error(t('state.patch.tree_too_large'));
+  if (node.children.length > MAX_CHILDREN) throw new Error(t('state.patch.too_many_children'));
+  if (node.content !== undefined && node.content.length > MAX_STRING_LEN) throw new Error(t('state.patch.string_too_long'));
   for (const [k, v] of Object.entries(node.props)) {
     requireProp(k);
     checkValue(v);
@@ -121,32 +122,32 @@ function insertAt(list: Node[], index: number, node: Node): Node[] {
 function applyOp(root: Node, op: Op): Node {
   switch (op.op) {
     case 'insert': {
-      if (!isNode(op.node)) throw new Error('invalid node');
+      if (!isNode(op.node)) throw new Error(t('state.patch.invalid_node'));
       validateNode(op.node);
       const existing = new Set(subtreeIds(root));
       const ids = subtreeIds(op.node);
-      if (existing.size + ids.length > MAX_NODES) throw new Error('tree too large');
+      if (existing.size + ids.length > MAX_NODES) throw new Error(t('state.patch.tree_too_large'));
       if (new Set(ids).size !== ids.length || ids.some((id) => existing.has(id))) {
         throw new Error(`node ${op.node.id} has duplicate ids`);
       }
       const parentDepth = depthOf(root, op.parent);
       if (parentDepth === undefined) throw new Error(`parent ${op.parent} not found`);
-      if (parentDepth + 1 + subtreeHeight(op.node) > MAX_DEPTH) throw new Error('tree too deep');
+      if (parentDepth + 1 + subtreeHeight(op.node) > MAX_DEPTH) throw new Error(t('state.patch.tree_too_deep'));
       return update(root, op.parent, (p) => ({ ...p, children: insertAt(p.children, op.index, op.node) }));
     }
     case 'remove': {
-      if (op.id === root.id) throw new Error('cannot remove the root');
+      if (op.id === root.id) throw new Error(t('state.patch.cannot_remove_the_root'));
       const parent = findParent(root, op.id);
       if (!parent) throw new Error(`node ${op.id} not found`);
       return update(root, parent.id, (p) => ({ ...p, children: p.children.filter((c) => c.id !== op.id) }));
     }
     case 'move': {
-      if (op.id === root.id) throw new Error('cannot move the root');
+      if (op.id === root.id) throw new Error(t('state.patch.cannot_move_the_root'));
       const node = findNode(root, op.id);
       const from = findParent(root, op.id);
       if (!node || !from) throw new Error(`node ${op.id} not found`);
       if (!findNode(root, op.parent)) throw new Error(`parent ${op.parent} not found`);
-      if (findNode(node, op.parent)) throw new Error('cannot move a node into itself');
+      if (findNode(node, op.parent)) throw new Error(t('state.patch.cannot_move_a_node_into'));
       const without = update(root, from.id, (p) => ({ ...p, children: p.children.filter((c) => c.id !== op.id) }));
       const dest = findNode(without, op.parent);
       if (!dest) throw new Error(`parent ${op.parent} not found`);
@@ -194,8 +195,8 @@ function applyOp(root: Node, op: Op): Node {
       });
     }
     case 'set_content': {
-      if (op.content !== null && typeof op.content !== 'string') throw new Error('invalid content');
-      if (op.content !== null && op.content.length > MAX_STRING_LEN) throw new Error('string too long');
+      if (op.content !== null && typeof op.content !== 'string') throw new Error(t('state.patch.invalid_content'));
+      if (op.content !== null && op.content.length > MAX_STRING_LEN) throw new Error(t('state.patch.string_too_long'));
       if (!findNode(root, op.id)) throw new Error(`node ${op.id} not found`);
       return update(root, op.id, (n) => {
         if (op.content !== null) return { ...n, content: op.content };
@@ -205,7 +206,7 @@ function applyOp(root: Node, op: Op): Node {
       });
     }
     case 'set_binding': {
-      if (op.binding !== null && !isBinding(op.binding)) throw new Error('invalid binding');
+      if (op.binding !== null && !isBinding(op.binding)) throw new Error(t('state.patch.invalid_binding'));
       if (!findNode(root, op.id)) throw new Error(`node ${op.id} not found`);
       return update(root, op.id, (n) => ({ ...n, binding: op.binding ?? undefined }));
     }
@@ -214,6 +215,6 @@ function applyOp(root: Node, op: Op): Node {
 
 /** Pure: returns a new tree, never mutates. Throws (leaving the input untouched) if any op is invalid. */
 export function applyPatch(root: Node, patch: Patch): Node {
-  if (patch.length > MAX_OPS) throw new Error('too many ops');
+  if (patch.length > MAX_OPS) throw new Error(t('state.patch.too_many_ops'));
   return patch.reduce(applyOp, root);
 }

@@ -2,6 +2,7 @@ import { nodeLabel } from '../layers/label';
 import type { Node } from '../state/types';
 import { bindingFacts } from './bindings';
 import { diffTrees } from './compareTrees';
+import { t } from '../words';
 
 /** One thing that differs, as a reader sees it. An empty side means there was nothing. */
 export interface Detail {
@@ -25,26 +26,26 @@ export interface PageSettings {
 }
 
 const PROPS: Record<string, string> = {
-  text: 'Text',
-  label: 'Label',
-  alt: 'Alt text',
+  text: t('versions.describe.text'),
+  label: t('versions.describe.label'),
+  alt: t('versions.describe.alt_text'),
   src: 'Image',
   href: 'Link',
-  level: 'Heading level',
-  anchor: 'Anchor',
-  padding: 'Padding',
-  gap: 'Gap',
-  format: 'Written as',
+  level: t('versions.describe.heading_level'),
+  anchor: t('versions.describe.anchor'),
+  padding: t('versions.describe.padding'),
+  gap: t('versions.describe.gap'),
+  format: t('versions.describe.written_as'),
 };
 const SETTINGS: Record<string, string> = {
-  title: 'Search title',
-  description: 'Meta description',
-  canonical: 'Canonical URL',
-  noindex: 'Hidden from search engines',
-  social_title: 'Social title',
-  social_description: 'Social description',
-  social_image: 'Social image',
-  redirects: 'Old addresses that lead here',
+  title: t('versions.describe.search_title'),
+  description: t('versions.describe.meta_description'),
+  canonical: t('versions.describe.canonical_url'),
+  noindex: t('versions.describe.hidden_from_search_engines'),
+  social_title: t('versions.describe.social_title'),
+  social_description: t('versions.describe.social_description'),
+  social_image: t('versions.describe.social_image'),
+  redirects: t('versions.describe.old_addresses_that_lead_here'),
 };
 const FORMATS: Record<string, string> = {
   'date:long': '4 March 2027',
@@ -53,7 +54,7 @@ const FORMATS: Record<string, string> = {
   'number:0': '1,235',
   'number:2': '1,234.50',
 };
-const WIDTHS: Record<string, string> = { tablet: ' on tablets', mobile: ' on phones' };
+const WIDTHS: Record<string, string> = { tablet: t('versions.describe.on_tablets'), mobile: t('versions.describe.on_phones') };
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** The full words are shown below the title. */
@@ -80,7 +81,7 @@ const plain = (html: string) =>
 
 function shown(value: unknown): string {
   if (value === undefined || value === null || value === '') return '';
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'boolean') return value ? t('versions.describe.yes') : t('versions.describe.no');
   if (Array.isArray(value)) return value.map((slug) => '/' + String(slug)).join(', ');
   return String(value);
 }
@@ -105,12 +106,12 @@ function details(before: Node, after: Node): Detail[] {
     const [left, right] = [shown(a), shown(b)];
     if (left !== right) out.push({ what, before: left, after: right, ...(image && { image }) });
   };
-  if (before.kind !== after.kind) add('Kind of block', before.kind, after.kind);
+  if (before.kind !== after.kind) add(t('versions.describe.kind_of_block'), before.kind, after.kind);
   const [a, b]: Record<string, unknown>[] = [before.props, after.props];
   const words = before.kind === 'button' ? 'label' : 'text';
   add(PROPS[words], wording(before), wording(after));
   if (!out.length && (before.content !== after.content || a[words] !== b[words] || a.rich !== b.rich)) {
-    out.push({ what: 'Text formatting', before: 'As it was', after: 'Changed, with the same words' });
+    out.push({ what: t('versions.describe.text_formatting'), before: t('versions.describe.as_it_was'), after: t('versions.describe.changed_with_the_same_words') });
   }
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (key === words || key === 'rich') continue;
@@ -141,7 +142,7 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
   const blocks = new Map<string, BlockChange>();
   for (const { kind, before, after, parent } of found) {
     const node = (after ?? before)!;
-    const title = node.kind === 'page' ? 'The whole page' : sentence(short(nodeLabel(node)));
+    const title = node.kind === 'page' ? t('versions.describe.the_whole_page') : sentence(short(nodeLabel(node)));
     if (kind === 'added' || kind === 'removed') {
       if (parent !== null && whole.has(parent)) continue;
       const text = allText(node);
@@ -158,8 +159,8 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
         kind,
         title: title + more(node),
         details: [
-          ...(picture ? [one('Image', picture, true)] : []),
-          ...(text ? [one('Text', text)] : []),
+          ...(picture ? [one(t('versions.describe.image'), picture, true)] : []),
+          ...(text ? [one(t('versions.describe.text'), text)] : []),
           ...bindingFacts(node).map(([what, value]) => one(what, value)),
         ],
       });
@@ -170,7 +171,7 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
       const list = details(before!, after!);
       if (list.length) blocks.set(node.id, { id: node.id, kind, title, details: list });
     } else if (known) {
-      known.details.push({ what: 'Position', before: 'As it was', after: 'Moved' });
+      known.details.push({ what: t('versions.describe.position'), before: t('versions.describe.as_it_was'), after: t('versions.describe.moved') });
     } else {
       blocks.set(node.id, { id: node.id, kind, title, details: [] });
     }
@@ -185,8 +186,8 @@ export function describeSettings(live: PageSettings, draft: PageSettings): Detai
     const [before, after] = [shown(a), shown(b)];
     if (before !== after) out.push({ what, before, after });
   };
-  add('Page title', live.title, draft.title);
-  add('Address', `/${live.slug}`, `/${draft.slug}`);
+  add(t('versions.describe.page_title'), live.title, draft.title);
+  add(t('versions.describe.address'), `/${live.slug}`, `/${draft.slug}`);
   for (const [key, what] of Object.entries(SETTINGS)) add(what, live.metadata[key], draft.metadata[key]);
   return out;
 }

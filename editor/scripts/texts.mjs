@@ -20,7 +20,12 @@ const NEVER = /^(class|className|id|key|role|type|kind|href|src|rel|target|name|
 /** Calls whose words nobody reads: they look something up, or compare. */
 const LOOKUP = /^(querySelector|querySelectorAll|closest|matches|getItem|setItem|removeItem|addEventListener|removeEventListener|createElement|setAttribute|getAttribute|removeAttribute|hasAttribute|toggleAttribute|setProperty|getPropertyValue|removeProperty|includes|startsWith|endsWith|indexOf|split|has|get|getElementById|import|execCommand|supports|matchMedia|getContext|RegExp|warn|debug|info|dispatchEvent|Event|CustomEvent|request|call|fetch|post|cssText|replaceSync|insertRule|Intl|formatToParts|createHTMLDocument|parseFromString|createContextualFragment|append|getData|setData|css|h)$/;
 
-const isWord = (text) => /\p{L}{2}/u.test(text);
+/** What stands between the tags as it is, or one or another of it. */
+const THROUGH = new Set(['ConditionalExpression', 'LogicalExpression', 'TemplateLiteral', 'BinaryExpression', 'ParenthesizedExpression']);
+
+/** An address, a permission, an option or a tag: the same in every language. */
+const CODE = /^(https?:\/\/\S*|\/\S*|[a-z]+:[a-z]+|--[\w-]+|<.*>)$/;
+const isWord = (text) => /\p{L}{2}/u.test(text) && !CODE.test(text.trim());
 /** Written like a sentence or a label: a capital letter first, or words with a space that are no code. */
 function reads(text) {
   const bare = text.trim();
@@ -87,7 +92,7 @@ export function texts(file, code) {
         }
         case 'JSXExpressionContainer': {
           const up = path[at - 1]?.node;
-          if (up?.type === 'JSXElement' || up?.type === 'JSXFragment') return { place: 'child', name: '', element: elementOf(path, at - 1) };
+          if (up?.type === 'JSXElement' || up?.type === 'JSXFragment') return { place: 'child', name: '', element: elementOf(path, at - 1), direct: path.slice(at + 1).every((step) => THROUGH.has(step.node.type)) };
           break;
         }
         case 'Property':
@@ -126,8 +131,8 @@ export function texts(file, code) {
   const isText = (text, context) => {
     const { place, name } = context;
     if (!isWord(text) || place === 'compare' || place === 'key') return false;
-    if (place === 'child') return true;
-    if (NEVER.test(name) && !(name === 'name' && place === 'prop')) return false;
+    if (place === 'child') return context.direct || reads(text);
+    if (place !== 'call' && NEVER.test(name) && !(name === 'name' && place === 'prop')) return false;
     if (place === 'call' && LOOKUP.test(name)) return false;
     if (place === 'attr' && /^aria-(label|description|valuetext)$|^(title|placeholder|alt|label|help)$/.test(name)) return true;
     return reads(text);
@@ -170,7 +175,7 @@ export function texts(file, code) {
     let run = [];
     const flush = () => {
       const edge = (node) => node.type !== 'JSXText' && !counts(node);
-      const blank = (node) => node.type === 'JSXText' && !jsxText(node.value).trim();
+      const blank = (node) => (node.type === 'JSXText' ? !jsxText(node.value).trim() : node.expression?.type === 'Literal' && !String(node.expression.value).trim());
       while (run.length && (edge(run[0]) || blank(run[0]))) run.shift();
       while (run.length && (edge(run.at(-1)) || blank(run.at(-1)))) run.pop();
       if (run.some((node) => node.type === 'JSXText' && isWord(jsxText(node.value)))) {

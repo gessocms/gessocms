@@ -2,6 +2,7 @@ import { embedOf } from '../canvas/embed';
 import { count, fileKind, linkOf, mediaId } from './allow';
 import { fullLanguage } from './languages';
 import { flattenTable } from './html';
+import { t } from '../words';
 
 /**
  * Turns what Word, Google Docs, Notion and web pages put on the clipboard into
@@ -285,7 +286,7 @@ const local = (src: string) => src.replace(/^https?:\/\/[^/]+(?=\/media\/)/, (or
 function files(body: HTMLElement) {
   for (const el of all(body, 'video[src],audio[src],source[src]')) el.setAttribute('src', local(el.getAttribute('src') ?? ''));
   // The type of a file is written beside its name on a published page.
-  for (const a of all(body, 'figure a')) {
+  for (const a of all(body, t('richtext.paste.figure_a'))) {
     const src = local(a.getAttribute('href') ?? '');
     if (!fileKind(src.split(/[?#]/)[0])) continue;
     a.setAttribute('href', src);

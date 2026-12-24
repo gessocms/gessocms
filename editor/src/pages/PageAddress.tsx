@@ -8,6 +8,7 @@ import { withApproval } from './approvals';
 import { MAX_SLUG_LEN, runPatchPage } from './flow';
 import { livePage, makeHome, type LivePage } from './liveApi';
 import './page-address.css';
+import { t } from '../words';
 
 export interface PageRef {
   id: string;
@@ -89,10 +90,10 @@ function Rename({ page, answer }: { page: PageRef; answer: (value?: Renamed) => 
   }
 
   return (
-    <Dialog title={template ? 'Rename' : 'Rename or change address'} class="address-form" onDismiss={dismiss}>
+    <Dialog title={template ? t('pages.PageAddress.rename') : t('pages.PageAddress.rename_or_change_address')} class="address-form" onDismiss={dismiss}>
       <form onSubmit={save}>
         <label>
-          Title
+          {t('pages.PageAddress.title')}
           <Input
             value={title}
             disabled={busy}
@@ -102,7 +103,7 @@ function Rename({ page, answer }: { page: PageRef; answer: (value?: Renamed) => 
         </label>
         {errors.note('title')}
         {!template && <label>
-          Address
+          {t('pages.PageAddress.address')}
           <span class="address-path">
             <span aria-hidden="true">/</span>
             <Input
@@ -119,18 +120,18 @@ function Rename({ page, answer }: { page: PageRef; answer: (value?: Renamed) => 
         {errors.note('slug')}
         <p id="address-note">
           {template
-            ? 'Only people who edit the site see this name.'
+            ? t('pages.PageAddress.only_people_who_edit_the')
             : home
-            ? 'This is the home page. It gets an address of its own when another page becomes the home page.'
-            : note || 'Lowercase letters, numbers and hyphens.'}
+            ? t('pages.PageAddress.this_is_the_home_page')
+            : note || t('pages.PageAddress.lowercase_letters_numbers_and_hyphens')}
         </p>
         {errors.rest()}
         <div class="confirm-actions">
           <Button disabled={busy} onClick={dismiss}>
-            Cancel
+            {t('pages.PageAddress.cancel')}
           </Button>
           <Button variant="primary" type="submit" disabled={busy || !changed}>
-            {busy ? 'Saving…' : 'Save'}
+            {busy ? t('pages.PageAddress.saving') : t('pages.PageAddress.save')}
           </Button>
         </div>
       </form>
@@ -158,32 +159,32 @@ function MakeHome({ page, answer }: { page: PageRef; answer: (value?: boolean) =
 
   const ready = !!live?.path && !live.home;
   return (
-    <Dialog title="Make home page" class="address-form" onDismiss={() => !busy && answer()}>
+    <Dialog title={t('pages.PageAddress.make_home_page')} class="address-form" onDismiss={() => !busy && answer()}>
       {failed ? (
-        <p role="alert">Couldn’t check where this page is live. Close this and try again.</p>
+        <p role="alert">{t('pages.PageAddress.couldnt_check_where_this_page')}</p>
       ) : !live ? (
-        <p role="status">Checking the live site…</p>
+        <p role="status">{t('pages.PageAddress.checking_the_live_site')}</p>
       ) : live.home ? (
-        <p>“{page.name}” is the home page already.</p>
+        <p>{t('pages.PageAddress.is_the_home_page_already', { name: page.name })}</p>
       ) : !live.path ? (
-        <p>Publish “{page.name}” first. Only a page that visitors can see can become the home page.</p>
+        <p>{t('pages.PageAddress.publish_first_only_a_page', { name: page.name })}</p>
       ) : (
         <>
-          <p>Visitors who open your site will see “{page.name}”, as it was last published.</p>
+          <p>{t('pages.PageAddress.visitors_who_open_your_site', { name: page.name })}</p>
           <p>
-            {live.front !== null && `“${live.front}” goes back to an address of its own. `}
-            Links to {live.path} keep working and lead to the front page.
+            {live.front !== null && t('pages.PageAddress.goes_back_to_an_address', { front: live.front })}
+            {t('pages.PageAddress.links_to_keep_working_and', { path: live.path })}
           </p>
         </>
       )}
       {errors.rest()}
       <div class="confirm-actions">
         <Button disabled={busy} onClick={() => answer()}>
-          {ready ? 'Cancel' : 'Close'}
+          {ready ? t('pages.PageAddress.cancel') : t('pages.PageAddress.close')}
         </Button>
         {ready && (
           <Button variant="primary" disabled={busy} onClick={go}>
-            {busy ? 'One moment…' : 'Make home page'}
+            {busy ? t('pages.PageAddress.one_moment') : t('pages.PageAddress.make_home_page')}
           </Button>
         )}
       </div>

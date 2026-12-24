@@ -16,6 +16,7 @@ import { Uploads, type Picture } from './uploads';
 import { createView, hold, retype, showValue } from './view';
 import { selectedFigure } from './views';
 import { minutesToRead, wordsIn } from './words';
+import { t } from '../words';
 
 export type RichTextProps = {
   /** The name of the field, for people who cannot see where it stands. */
@@ -93,7 +94,7 @@ export function RichText(props: RichTextProps) {
   const busy = useRef(0);
 
   const library = async (pos: number | null, kind: MediaKind) => {
-    const picture = await latest.current.pickMedia?.(kind).catch(() => setNotice('The media library could not be opened. Try again.'));
+    const picture = await latest.current.pickMedia?.(kind).catch(() => setNotice(t('richtext.RichText.the_media_library_could_not')));
     const v = view.current;
     if (!v || v.isDestroyed) return;
     if (picture) {
@@ -174,7 +175,7 @@ export function RichText(props: RichTextProps) {
       uploads: uploads.current,
       slashId,
       blocks: () => latestBlocks.current,
-      placeholder: () => latest.current.placeholder ?? 'Write, paste, or type / to add a block',
+      placeholder: () => latest.current.placeholder ?? t('richtext.RichText.write_paste_or_type_to'),
       readOnly: () => !!latest.current.readOnly,
       attributes: (state) => {
         const { label: name, readOnly: fixed, required, invalid, describedBy } = latest.current;
@@ -296,8 +297,8 @@ export function RichText(props: RichTextProps) {
 
   const stats = (
     <span class="rt-stats">
-      {words.toLocaleString()} {words === 1 ? 'word' : 'words'}
-      {words > 0 && ` · ${minutesToRead(words)} min read`}
+      {words.toLocaleString()} {words === 1 ? t('richtext.RichText.word') : t('richtext.RichText.words')}
+      {words > 0 && t('richtext.RichText.min_read', { words: minutesToRead(words) })}
     </span>
   );
   const findBar = v && state && finding && (
@@ -318,8 +319,8 @@ export function RichText(props: RichTextProps) {
   const extras = (
     <>
       <p class="rt-notice" role="status">
-        {count > 0 ? `Uploading ${count === 1 ? 'a file' : `${count} files`}…` : notice}
-        {!count && notice && <button type="button" class="rt-tool" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button>}
+        {count > 0 ? t('richtext.RichText.uploading', { value: count === 1 ? t('richtext.RichText.a_file') : t('richtext.RichText.files', { count }) }) : notice}
+        {!count && notice && <button type="button" class="rt-tool" aria-label={t('richtext.RichText.dismiss_message')} onClick={() => setNotice('')}>×</button>}
       </p>
       <input ref={file} type="file" accept="image/*" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(e) => {
         const files = [...(e.currentTarget.files ?? [])];
@@ -361,7 +362,7 @@ export function RichText(props: RichTextProps) {
       <dialog {...around} ref={(el) => {
         dialog.current = el;
         root.current = el;
-      }} class="rt rt--full" data-theme={theme} aria-label={`Writing: ${label}`} onCancel={(e) => {
+      }} class="rt rt--full" data-theme={theme} aria-label={t('richtext.RichText.writing', { label })} onCancel={(e) => {
         // The file dialog reports its own cancel here too.
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
@@ -370,9 +371,9 @@ export function RichText(props: RichTextProps) {
         <header>
           <strong>{label}</strong>
           {stats}
-          <Tool label="Find in text" icon="find" keys="Mod-f" onClick={() => setFinding(true)} />
-          <Tool label={theme === 'dark' ? 'Use light colors' : 'Use dark colors'} icon={theme === 'dark' ? 'sun' : 'moon'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
-          <Button variant="primary" onClick={leaveFull}>Done</Button>
+          <Tool label={t('richtext.RichText.find_in_text')} icon="find" keys="Mod-f" onClick={() => setFinding(true)} />
+          <Tool label={theme === 'dark' ? t('richtext.RichText.use_light_colors') : t('richtext.RichText.use_dark_colors')} icon={theme === 'dark' ? 'sun' : 'moon'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
+          <Button variant="primary" onClick={leaveFull}>{t('richtext.RichText.done')}</Button>
         </header>
         {toolbar}
         {findBar}

@@ -5,6 +5,7 @@
 import { RequestError } from '../api/request';
 import { sendForm, type Upload } from '../api/upload';
 import { isMediaKind, KINDS, type MediaKind } from './formats';
+import { t } from '../words';
 
 export type { MediaKind } from './formats';
 
@@ -132,11 +133,11 @@ async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
   if (isRecord(body) && typeof body.message === 'string') return new Error(body.message);
   const byStatus: Record<number, string> = {
-    401: 'Sign in again to continue.',
-    403: "You don't have permission to do that.",
-    409: 'This file is still used on a page.',
-    413: 'That file is too large.',
-    415: 'The library does not take files of this type.',
+    401: t('media.api.sign_in_again_to_continue'),
+    403: t('media.api.you_dont_have_permission_to'),
+    409: t('media.api.this_file_is_still_used'),
+    413: t('media.api.that_file_is_too_large'),
+    415: t('media.api.the_library_does_not_take'),
   };
   return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
 }
@@ -154,8 +155,8 @@ function isMediaUsage(v: unknown): v is MediaUsage {
 export class MediaInUseError extends Error {
   pages: MediaUsage[];
   /** `reason` is a sentence of the server that names the places. */
-  constructor(pages: MediaUsage[], reason = 'This file is still in use.') {
-    super(reason + ' Delete it anyway?');
+  constructor(pages: MediaUsage[], reason = t('media.api.this_file_is_still_in')) {
+    super(reason + t('media.api.delete_it_anyway'));
     this.pages = pages;
   }
 }
@@ -200,7 +201,7 @@ export async function listMedia(
   const res = await get('/api/editor/media' + (params.size ? '?' + params : ''), { signal });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
-  if (!isMediaPage(data)) throw new Error('Unexpected response from the server.');
+  if (!isMediaPage(data)) throw new Error(t('media.api.unexpected_response_from_the_server'));
   return data;
 }
 
@@ -210,7 +211,7 @@ export async function getMedia(id: string, signal?: AbortSignal, get: Fetch = fe
   if (res.status === 404) return null;
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
-  if (!isMediaItem(data)) throw new Error('Unexpected response from the server.');
+  if (!isMediaItem(data)) throw new Error(t('media.api.unexpected_response_from_the_server'));
   return data;
 }
 
@@ -231,7 +232,7 @@ export async function uploadMedia(
   const res = await post(body, { 'x-csrf-token': csrfFromCookie(cookie) }, upload);
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
-  if (!isMediaItem(data)) throw new Error('Unexpected response from the server.');
+  if (!isMediaItem(data)) throw new Error(t('media.api.unexpected_response_from_the_server'));
   return data;
 }
 
@@ -260,7 +261,7 @@ export async function describeMedia(
     throw new RequestError(text('message') || (await failure(res)).message, res.status, text('error'), text('field'));
   }
   const data: unknown = await res.json();
-  if (!isMediaItem(data)) throw new Error('Unexpected response from the server.');
+  if (!isMediaItem(data)) throw new Error(t('media.api.unexpected_response_from_the_server'));
   return data;
 }
 
@@ -277,7 +278,7 @@ export async function replaceDraftMedia(id: string, replacementId: string) {
   const data: unknown = await res.json();
   if (!isRecord(data) || !isNum(data.pagesUpdated) || !isNum(data.itemsUpdated) || !isNum(data.referencesUpdated) ||
     !Array.isArray(data.pageIds) || !data.pageIds.every((id) => typeof id === 'string')) {
-    throw new Error('Unexpected response from the server.');
+    throw new Error(t('media.api.unexpected_response_from_the_server'));
   }
   return {
     draftsUpdated: data.pagesUpdated + data.itemsUpdated,

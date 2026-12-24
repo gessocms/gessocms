@@ -42,7 +42,7 @@ export function fillIn(file: string, code: string, words: Words, language = 'en'
       if (Array.isArray(at)) return at.forEach((one) => look(one, inChild));
       if (!at || typeof at !== 'object' || typeof (at as Node).type !== 'string') return;
       const here = at as Node;
-      if (here.type === 'ImportDeclaration' && (here.source as { value: string }).value.endsWith('/words')) return void edits.push({ start: here.start, end: here.end, code: '' });
+      if (here.type === 'ImportDeclaration' && isCatalogue(here)) return void edits.push({ start: here.start, end: here.end, code: '' });
       if (!top || here !== node) {
         const container = here.type === 'JSXExpressionContainer' && inChild ? (here.expression as Node) : undefined;
         if (container && isCall(container)) return void edits.push({ start: here.start, end: here.end, code: call(container, true) });
@@ -59,6 +59,7 @@ export function fillIn(file: string, code: string, words: Words, language = 'en'
     }
     return out + code.slice(from, end);
   };
+  const isCatalogue = (node: Node) => /(^|\/)words$/.test((node.source as { value: string }).value) && (node.specifiers as { local: { name: string } }[]).every((one) => one.local.name === 't');
   const isCall = (node: Node) => node.type === 'CallExpression' && (node.callee as { name?: string }).name === 't';
 
   const call = (node: Node, child: boolean): string => {

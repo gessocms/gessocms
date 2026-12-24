@@ -1,3 +1,5 @@
+import { t } from '../words';
+
 // Pure helpers between the server's JSON and the WebAuthn browser API.
 // Server data is never spread into browser options: each needed field is read,
 // validated and copied into a typed object.
@@ -17,7 +19,7 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-const invalid = () => new Error('invalid options');
+const invalid = () => new Error(t('auth.webauthn.invalid_options'));
 
 function str(v: unknown): string {
   if (typeof v !== 'string') throw invalid();

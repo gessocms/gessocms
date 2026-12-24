@@ -1,3 +1,5 @@
+import { t } from '../../words';
+
 export interface ModelPreset {
   id: string;
   label: string;
@@ -25,54 +27,54 @@ export const PROVIDERS: ProviderInfo[] = [
   },
   {
     id: 'anthropic',
-    label: 'Anthropic',
+    label: t('panels.ai.models.anthropic'),
     default_model: 'claude-haiku-5-5',
     models: [
-      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
-      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
-      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
-      { id: 'claude-fable-5-2', label: 'Claude Fable 5.2' },
+      { id: 'claude-haiku-5-5', label: t('panels.ai.models.claude_haiku_55') },
+      { id: 'claude-sonnet-5-5', label: t('panels.ai.models.claude_sonnet_55') },
+      { id: 'claude-opus-5-5', label: t('panels.ai.models.claude_opus_55') },
+      { id: 'claude-fable-5-2', label: t('panels.ai.models.claude_fable_52') },
     ],
   },
   {
     id: 'google',
-    label: 'Google',
+    label: t('panels.ai.models.google'),
     default_model: 'gemini-4-neon',
     models: [
-      { id: 'gemini-4-neon', label: 'Gemini 4 Neon' },
-      { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon' },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+      { id: 'gemini-4-neon', label: t('panels.ai.models.gemini_4_neon') },
+      { id: 'gemini-4-carbon', label: t('panels.ai.models.gemini_4_carbon') },
+      { id: 'gemini-3.8-flash', label: t('panels.ai.models.gemini_38_flash') },
     ],
   },
   {
     id: 'mistral',
-    label: 'Mistral',
+    label: t('panels.ai.models.mistral'),
     default_model: 'mistral-small-latest',
     models: [
-      { id: 'mistral-small-latest', label: 'Mistral Small' },
-      { id: 'mistral-medium-latest', label: 'Mistral Medium' },
-      { id: 'mistral-large-latest', label: 'Mistral Large' },
+      { id: 'mistral-small-latest', label: t('panels.ai.models.mistral_small') },
+      { id: 'mistral-medium-latest', label: t('panels.ai.models.mistral_medium') },
+      { id: 'mistral-large-latest', label: t('panels.ai.models.mistral_large') },
     ],
   },
   {
     id: 'groq',
-    label: 'Groq',
+    label: t('panels.ai.models.groq'),
     default_model: 'llama-3.3-70b-versatile',
     models: [
-      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B' },
-      { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B' },
-      { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B' },
+      { id: 'llama-3.3-70b-versatile', label: t('panels.ai.models.llama_33_70b') },
+      { id: 'openai/gpt-oss-20b', label: t('panels.ai.models.gpt_oss_20b') },
+      { id: 'openai/gpt-oss-120b', label: t('panels.ai.models.gpt_oss_120b') },
     ],
   },
   {
     id: 'xai',
     label: 'xAI',
     default_model: 'grok-4.7',
-    models: [{ id: 'grok-4.7', label: 'Grok 4.7' }],
+    models: [{ id: 'grok-4.7', label: t('panels.ai.models.grok_47') }],
   },
   {
     id: 'custom',
-    label: 'Custom (OpenAI-compatible)',
+    label: t('panels.ai.models.custom_openai_compatible'),
     default_model: 'llama3.2',
     models: [],
   },
@@ -85,7 +87,7 @@ export function providerOf(list: ProviderInfo[], id: string): ProviderInfo | und
 }
 
 export function providerLabel(list: ProviderInfo[], id: string | undefined): string {
-  return providerOf(list, id ?? '')?.label ?? 'Provider';
+  return providerOf(list, id ?? '')?.label ?? t('panels.ai.models.provider');
 }
 
 export function isPreset(list: ProviderInfo[], provider: string, model: string): boolean {

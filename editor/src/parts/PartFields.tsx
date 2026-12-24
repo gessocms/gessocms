@@ -8,8 +8,9 @@ import type { OwnWords } from '../state/types';
 import { toSections, type PartNode } from './ops';
 import { ownFields, withOwn, type OwnField } from './own';
 import './parts.css';
+import { t } from '../words';
 
-const LABELS = { text: 'Words', href: 'Link', src: 'Picture', alt: 'Describe the picture' };
+const LABELS = { text: t('parts.PartFields.words'), href: 'Link', src: 'Picture', alt: t('parts.PartFields.describe_the_picture') };
 const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** What a page says itself in a shared part, and the way out of it. */
@@ -19,31 +20,31 @@ export function PartFields({ node, canEdit }: { node: PartNode; canEdit: boolean
   const part = useDoc((s) => s.parts?.[node.props.part]);
   const loaded = useDoc((s) => !!s.parts);
   if (!part) {
-    return <p class="d-note" role="status">{loaded ? 'This shared part does not exist any more. Remove this block.' : 'Loading the shared part…'}</p>;
+    return <p class="d-note" role="status">{loaded ? t('parts.PartFields.this_shared_part_does_not') : t('parts.PartFields.loading_the_shared_part')}</p>;
   }
   const own = node.props.own ?? {};
   const fields = ownFields(part.blocks ?? []);
   const save = (value: OwnWords) => store.apply([{ op: 'set', id: node.id, prop: 'own', value }]);
   return (
     <details class="d-sec part-fields" open>
-      <summary>Shared part</summary>
+      <summary>{t('parts.PartFields.shared_part')}</summary>
       <p class="d-note">
-        “{part.name}” is the same on every page that uses it. What you write here is only for this page.
-        {part.publishedAt === null && ' It is not published yet, so visitors do not see it.'}
+        {t('parts.PartFields.is_the_same_on_every', { name: part.name })}
+        {part.publishedAt === null && t('parts.PartFields.it_is_not_published_yet')}
       </p>
       {fields.map((field) => (
         <Field key={field.id + field.key} field={field} value={own[field.id]?.[field.key]} canEdit={canEdit}
           save={(value) => save(withOwn(own, field, value))} />
       ))}
       <div class="part-actions">
-        <a class="g-button g-button--secondary" href={`?page=${encodeURIComponent(part.id)}#design`}>Edit the shared part</a>
+        <a class="g-button g-button--secondary" href={`?page=${encodeURIComponent(part.id)}#design`}>{t('parts.PartFields.edit_the_shared_part')}</a>
         <button type="button" class="g-button g-button--secondary" disabled={!canEdit || !root || !part.blocks?.length}
           onClick={() => {
             const { patch, id } = toSections(root!, node, part);
             store.apply(patch);
             store.select(id);
           }}>
-          Use as a normal section
+          {t('parts.PartFields.use_as_a_normal_section')}
         </button>
       </div>
     </details>
@@ -57,17 +58,17 @@ function Field({ field, value, canEdit, save }: { field: OwnField; value?: strin
   const label = `${blockName(field.kind)}: ${LABELS[field.key].toLowerCase()}`;
   const problem = typed?.trim() ? hrefError(typed) : null;
   const reset = value !== undefined && canEdit && (
-    <button type="button" class="d-link" aria-label={`Use what the part says for ${label}`} onClick={() => (type(undefined), save(''))}>
-      Use what the part says
+    <button type="button" class="d-link" aria-label={t('parts.PartFields.use_what_the_part_says', { label })} onClick={() => (type(undefined), save(''))}>
+      {t('parts.PartFields.use_what_the_part_says_2')}
     </button>
   );
   if (field.key === 'src') {
     return (
       <div class="part-field">
         <span>{label}</span>
-        <button type="button" class="g-button g-button--secondary" aria-label={`Choose another picture for ${label}`} disabled={!canEdit}
+        <button type="button" class="g-button g-button--secondary" aria-label={t('parts.PartFields.choose_another_picture_for', { label })} disabled={!canEdit}
           onClick={() => void loadMediaPicker().then((m) => setPicker(() => m.MediaPicker))}>
-          Choose another picture
+          {t('parts.PartFields.choose_another_picture')}
         </button>
         {reset}
         {Picker && <Picker onClose={() => setPicker(null)} onPick={(image) => (setPicker(null), save(image.src))} />}

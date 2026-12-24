@@ -149,7 +149,7 @@ if (process.argv[1] === import.meta.filename) {
   }
   for (const [book, texts] of Object.entries(books)) {
     const kept = Object.entries(texts).filter(([key]) => used.has(`${book}.${key}`)).sort(([a], [b]) => (a < b ? -1 : 1));
-    writeFileSync(join(EN, book + '.json'), JSON.stringify(Object.fromEntries(kept), null, 2) + '\n');
+    if (kept.length) writeFileSync(join(EN, book + '.json'), JSON.stringify(Object.fromEntries(kept), null, 2) + '\n');
   }
   console.log(`${count} texts moved, ${used.size} in the catalogue`);
 }

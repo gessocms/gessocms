@@ -2,6 +2,7 @@ import { Plugin, PluginKey, type EditorState } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { fileKind, mediaId } from './allow';
 import { shownAs } from './commands';
+import { t } from '../words';
 
 /** What the media library says about a file. `name` is what the file is called there. */
 export type Picture = { src: string; alt: string; name?: string; width: number | null; height: number | null };
@@ -59,13 +60,13 @@ export class Uploads {
     const job = this.jobs.get(id) as Job;
     this.send(job.file)
       .then((picture) => {
-        if (!(isImage(job.file) ? mediaId : fileKind)(picture.src)) throw new Error('The server did not accept this file.');
+        if (!(isImage(job.file) ? mediaId : fileKind)(picture.src)) throw new Error(t('richtext.uploads.the_server_did_not_accept'));
         job.picture = picture;
         job.state = 'done';
       })
       .catch((e: unknown) => {
         job.state = 'failed';
-        job.error = e instanceof Error && e.message ? e.message : 'The upload did not finish.';
+        job.error = e instanceof Error && e.message ? e.message : t('richtext.uploads.the_upload_did_not_finish');
       })
       .finally(() => this.report(job));
   }

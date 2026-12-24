@@ -3,6 +3,7 @@ import { PagePreview } from '../canvas/PagePreview';
 import type { Node } from '../state/types';
 import { getVersionRoot, type VersionSummary } from './api';
 import { compareTrees } from './compareTrees';
+import { t } from '../words';
 
 export function Comparison({ siteId, pageId, version, draft, isNode }: {
   siteId: string;
@@ -18,10 +19,10 @@ export function Comparison({ siteId, pageId, version, draft, isNode }: {
     const request = new AbortController();
     void getVersionRoot(siteId, pageId, version.id, request.signal).then((saved) => {
       if (request.signal.aborted) return;
-      if (!isNode(saved)) throw new Error('Unexpected response from the server.');
+      if (!isNode(saved)) throw new Error(t('versions.Comparison.unexpected_response_from_the_server'));
       setSource({ saved });
     }).catch((err: unknown) => {
-      if (!request.signal.aborted) setError(err instanceof Error ? err.message : 'Preview unavailable.');
+      if (!request.signal.aborted) setError(err instanceof Error ? err.message : t('versions.Comparison.preview_unavailable'));
     });
     return () => request.abort();
   }, [siteId, pageId, version.id, isNode, attempt]);
@@ -29,26 +30,26 @@ export function Comparison({ siteId, pageId, version, draft, isNode }: {
   if (error) return (
     <div class="version-feedback">
       <p role="alert">{error}</p>
-      <button type="button" class="content-link" onClick={() => { setError(''); retry(attempt + 1); }}>Retry</button>
+      <button type="button" class="content-link" onClick={() => { setError(''); retry(attempt + 1); }}>{t('versions.Comparison.retry')}</button>
     </div>
   );
-  if (!source || !counts) return <p class="version-feedback" role="status">Loading comparison…</p>;
+  if (!source || !counts) return <p class="version-feedback" role="status">{t('versions.Comparison.loading_comparison')}</p>;
   const changed = Object.values(counts).some(Boolean);
   return (
     <div class="version-comparison">
-      <div class="version-results" role="status" aria-label="Changes in the current draft">
+      <div class="version-results" role="status" aria-label={t('versions.Comparison.changes_in_the_current_draft')}>
         {changed ? Object.entries(counts).map(([kind, count]) => (
           <span key={kind}><strong>{count}</strong> {kind}</span>
-        )) : <span>No page element changes</span>}
+        )) : <span>{t('versions.Comparison.no_page_element_changes')}</span>}
       </div>
       <div class="version-previews">
         <figure>
-          <figcaption>Saved version <strong>{version.name || 'Unnamed version'}</strong></figcaption>
-          <PagePreview pageId={pageId} root={source.saved} title="Saved version preview" />
+          <figcaption>{t('versions.Comparison.saved_version')} <strong>{version.name || t('versions.Comparison.unnamed_version')}</strong></figcaption>
+          <PagePreview pageId={pageId} root={source.saved} title={t('versions.Comparison.saved_version_preview')} />
         </figure>
         <figure>
-          <figcaption>Current draft</figcaption>
-          <PagePreview pageId={pageId} root={draft} title="Current draft preview" />
+          <figcaption>{t('versions.Comparison.current_draft')}</figcaption>
+          <PagePreview pageId={pageId} root={draft} title={t('versions.Comparison.current_draft_preview')} />
         </figure>
       </div>
     </div>

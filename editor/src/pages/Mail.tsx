@@ -4,6 +4,7 @@ import { Button, Input, Select, Table } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { keepsPassword, mailDraft, mailPayload, type MailDraft, type MailView } from './mailLogic';
+import { t } from '../words';
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -41,10 +42,10 @@ export function Mail({ siteId }: { siteId: string }) {
     const failed = errors.rest();
     return failed ? (
       <p>
-        {failed} <Button onClick={() => void load()}>Retry</Button>
+        {failed} <Button onClick={() => void load()}>{t('pages.Mail.retry')}</Button>
       </p>
     ) : (
-      <p role="status">Loading mail settings…</p>
+      <p role="status">{t('pages.Mail.loading_mail_settings')}</p>
     );
   }
   const set = (change: Partial<MailDraft>) => {
@@ -58,8 +59,7 @@ export function Mail({ siteId }: { siteId: string }) {
     <section class="settings-panel">
       <header class="settings-toolbar">
         <p>
-          Email about reviews, comments, mentions, scheduled pages and form responses. Everyone chooses in their
-          account what they receive.
+          {t('pages.Mail.email_about_reviews_comments_mentions')}
         </p>
       </header>
       <form
@@ -68,11 +68,11 @@ export function Mail({ siteId }: { siteId: string }) {
           event.preventDefault();
           void run(async () => {
             show(await request<MailView>(path, { method: 'PUT', body: mailPayload(draft) }));
-            setNotice('Mail settings saved.');
+            setNotice(t('pages.Mail.mail_settings_saved'));
           });
         }}
       >
-        <h2>Mail server</h2>
+        <h2>{t('pages.Mail.mail_server')}</h2>
         <div class="settings-events">
           <label>
             <input
@@ -80,11 +80,11 @@ export function Mail({ siteId }: { siteId: string }) {
               checked={draft.enabled}
               onChange={(event) => set({ enabled: event.currentTarget.checked })}
             />{' '}
-            Send email notifications
+            {t('pages.Mail.send_email_notifications')}
           </label>
         </div>
         <label>
-          From address
+          {t('pages.Mail.from_address')}
           <Input
             type="email"
             required={draft.enabled}
@@ -95,18 +95,18 @@ export function Mail({ siteId }: { siteId: string }) {
           {errors.note('from')}
         </label>
         <label>
-          Send with
+          {t('pages.Mail.send_with')}
           <Select
             value={draft.method}
             onChange={(event) => set({ method: event.currentTarget.value === 'resend' ? 'resend' : 'smtp' })}
           >
-            <option value="smtp">SMTP server</option>
-            <option value="resend">Resend</option>
+            <option value="smtp">{t('pages.Mail.smtp_server')}</option>
+            <option value="resend">{t('pages.Mail.resend')}</option>
           </Select>
         </label>
         {draft.method === 'resend' ? (
           <label>
-            Resend API key {view.resendConfigured && '(saved)'}
+            {t('pages.Mail.resend_api_key')} {view.resendConfigured && t('pages.Mail.saved')}
             <Input
               type="password"
               maxLength={256}
@@ -121,7 +121,7 @@ export function Mail({ siteId }: { siteId: string }) {
         ) : (
           <>
             <label>
-              Host
+              {t('pages.Mail.host')}
               <Input
                 required={draft.enabled}
                 value={draft.smtpHost}
@@ -131,7 +131,7 @@ export function Mail({ siteId }: { siteId: string }) {
               {errors.note('smtpHost')}
             </label>
             <label>
-              Port
+              {t('pages.Mail.port')}
               <Input
                 type="number"
                 min={1}
@@ -144,7 +144,7 @@ export function Mail({ siteId }: { siteId: string }) {
               {errors.note('smtpPort')}
             </label>
             <label>
-              Username
+              {t('pages.Mail.username')}
               <Input
                 autocomplete="off"
                 value={draft.smtpUsername}
@@ -154,7 +154,7 @@ export function Mail({ siteId }: { siteId: string }) {
               {errors.note('smtpUsername')}
             </label>
             <label>
-              Password {kept && '(saved)'}
+              {t('pages.Mail.password')} {kept && t('pages.Mail.saved')}
               <Input
                 type="password"
                 maxLength={256}
@@ -166,13 +166,13 @@ export function Mail({ siteId }: { siteId: string }) {
               {errors.note('smtpPassword')}
             </label>
             {view.smtpConfigured && !kept && !draft.smtpPassword && (
-              <p>The saved password belongs to the previous server and account. Enter it again.</p>
+              <p>{t('pages.Mail.the_saved_password_belongs_to')}</p>
             )}
           </>
         )}
         <div class="settings-actions">
           <Button variant="primary" type="submit" disabled={busy || !dirty}>
-            Save changes
+            {t('pages.Mail.save_changes')}
           </Button>
           <Button
             disabled={busy || dirty || !ready}
@@ -181,12 +181,12 @@ export function Mail({ siteId }: { siteId: string }) {
                 const result = await request<{ sent: boolean; to: string; error?: string }>(path + '/test', {
                   method: 'POST',
                 });
-                if (!result.sent) throw new Error('The test mail to ' + result.to + ' failed: ' + result.error);
-                setNotice('A test mail was sent to ' + result.to + '.');
+                if (!result.sent) throw new Error(t('pages.Mail.the_test_mail_to') + result.to + ' failed: ' + result.error);
+                setNotice(t('pages.Mail.a_test_mail_was_sent') + result.to + '.');
               })
             }
           >
-            Send a test to me
+            {t('pages.Mail.send_a_test_to_me')}
           </Button>
           {errors.rest()}
           {notice && <span role="status">{notice}</span>}
@@ -194,21 +194,20 @@ export function Mail({ siteId }: { siteId: string }) {
       </form>
       {(view.waiting > 0 || view.failures.length > 0) && (
         <section class="settings-card">
-          <h2>Delivery</h2>
+          <h2>{t('pages.Mail.delivery')}</h2>
           {view.waiting > 0 && (
             <p>
-              {view.waiting} {view.waiting === 1 ? 'mail is' : 'mails are'} waiting. A failed mail is tried again for
-              about nine hours.
+              {t('pages.Mail.waiting_a_failed_mail_is', { waiting: view.waiting, value: view.waiting === 1 ? t('pages.Mail.mail_is') : t('pages.Mail.mails_are') })}
             </p>
           )}
           {view.failures.length > 0 && (
-            <Table caption="Mails that could not be sent">
+            <Table caption={t('pages.Mail.mails_that_could_not_be')}>
               <thead>
                 <tr>
-                  <th scope="col">When</th>
-                  <th scope="col">To</th>
-                  <th scope="col">Subject</th>
-                  <th scope="col">Problem</th>
+                  <th scope="col">{t('pages.Mail.when')}</th>
+                  <th scope="col">{t('pages.Mail.to')}</th>
+                  <th scope="col">{t('pages.Mail.subject')}</th>
+                  <th scope="col">{t('pages.Mail.problem')}</th>
                 </tr>
               </thead>
               <tbody>

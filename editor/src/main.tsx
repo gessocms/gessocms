@@ -5,6 +5,7 @@ import { boot, type Signin } from './boot';
 import './state';
 import './styles.css';
 import { applyTheme } from './ui/theme';
+import { t } from './words';
 
 applyTheme();
 
@@ -37,5 +38,5 @@ async function start() {
 
 void start().catch(() => {
   root.textContent = '';
-  document.querySelector('.startup')!.firstChild!.textContent = 'Gesso failed to load.';
+  document.querySelector('.startup')!.firstChild!.textContent = t('app.main.gesso_failed_to_load');
 });

@@ -15,6 +15,7 @@ interface Files {
   parts: typeof import('./en/parts.json');
   richtext: typeof import('./en/richtext.json');
   shell: typeof import('./en/shell.json');
+  state: typeof import('./en/state.json');
   ui: typeof import('./en/ui.json');
   versions: typeof import('./en/versions.json');
 }

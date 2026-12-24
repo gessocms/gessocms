@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
+import { t } from '../words';
 
 type Topic = 'mentions' | 'comments' | 'reviews' | 'schedules' | 'forms';
 interface View {
@@ -10,11 +11,11 @@ interface View {
 }
 
 const TOPICS: [Topic, string][] = [
-  ['mentions', 'Someone mentions me'],
-  ['comments', 'New comments and replies'],
-  ['reviews', 'Review requests and decisions'],
-  ['schedules', 'Scheduled pages: published, stopped or failed'],
-  ['forms', 'Form responses'],
+  ['mentions', t('pages.Preferences.someone_mentions_me')],
+  ['comments', t('pages.Preferences.new_comments_and_replies')],
+  ['reviews', t('pages.Preferences.review_requests_and_decisions')],
+  ['schedules', t('pages.Preferences.scheduled_pages_published_stopped_or')],
+  ['forms', t('pages.Preferences.form_responses')],
 ];
 
 const PATH = '/notifications/preferences';
@@ -50,16 +51,16 @@ export function Preferences({ back }: { back: () => void }) {
 
   return (
     <section class="access-panel">
-      <h3>Email notifications</h3>
-      {!view && !error && <p>Loading your choices…</p>}
+      <h3>{t('pages.Preferences.email_notifications')}</h3>
+      {!view && !error && <p>{t('pages.Preferences.loading_your_choices')}</p>}
       {view && (
         <>
           <p>
             {!view.mailEnabled
-              ? 'This site does not send email yet. An owner can turn it on in Settings, under Mail. Your choices are kept until then.'
+              ? t('pages.Preferences.this_site_does_not_send')
               : view.email
-                ? 'Sent to ' + view.email + '.'
-                : 'Your account has no email address, so nothing can be sent to you.'}
+                ? t('pages.Preferences.sent_to') + view.email + '.'
+                : t('pages.Preferences.your_account_has_no_email')}
           </p>
           {TOPICS.filter(([topic]) => topic !== 'forms' || view.canReceiveForms).map(([topic, label]) => (
             <label class="account-choice" key={topic}>
@@ -74,10 +75,10 @@ export function Preferences({ back }: { back: () => void }) {
           ))}
         </>
       )}
-      {saved && <p role="status">Saved.</p>}
+      {saved && <p role="status">{t('pages.Preferences.saved')}</p>}
       {error && <p role="alert">{error}</p>}
       <button class="secondary" disabled={busy} onClick={back}>
-        Back to account
+        {t('pages.Preferences.back_to_account')}
       </button>
     </section>
   );

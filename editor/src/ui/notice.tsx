@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button } from './controls';
 import './notice.css';
+import { t } from '../words';
 
 export interface Notice {
   text: string;
@@ -71,7 +72,7 @@ export function Notices() {
               {notice.action.label}
             </Button>
           )}
-          <Button variant="ghost" aria-label="Dismiss" onClick={close}>
+          <Button variant="ghost" aria-label={t('ui.notice.dismiss')} onClick={close}>
             ×
           </Button>
         </div>

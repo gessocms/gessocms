@@ -2,6 +2,7 @@ import type { VNode } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { isRecord } from '../state/guards';
+import { t } from '../words';
 
 /** What went wrong with a form, and at which of its fields. */
 export interface Problem {
@@ -11,19 +12,19 @@ export interface Problem {
 
 /** The server's shortest answers, in words that say what to do. */
 const PLAIN: Record<string, string> = {
-  required: 'Fill in this field.',
-  'too long': 'This is too long.',
-  'too many': 'There are too many of these already.',
-  'invalid slug': 'Use lowercase letters, numbers, and hyphens.',
-  'invalid email': 'Enter an email address, such as name@example.com.',
-  'invalid name': 'Enter a name of up to 64 characters.',
+  required: t('ui.fieldErrors.fill_in_this_field'),
+  'too long': t('ui.fieldErrors.this_is_too_long'),
+  'too many': t('ui.fieldErrors.there_are_too_many_of'),
+  'invalid slug': t('ui.fieldErrors.use_lowercase_letters_numbers_and'),
+  'invalid email': t('ui.fieldErrors.enter_an_email_address_such'),
+  'invalid name': t('ui.fieldErrors.enter_a_name_of_up'),
 };
 /** Answers about one input that do not say which. */
 const ABOUT: Record<string, string> = { 'invalid email': 'email', 'invalid name': 'name' };
 
 function plain(message: string): string {
   if (Object.hasOwn(PLAIN, message)) return PLAIN[message];
-  if (/^\w+ is not allowed$/i.test(message)) return 'Use a public https:// address. Addresses inside a private network are refused.';
+  if (/^\w+ is not allowed$/i.test(message)) return t('ui.fieldErrors.use_a_public_https_address');
   if (/^invalid [\w ]+$/.test(message)) return `This is not a valid ${message.slice(8)}. Check it and try again.`;
   return message;
 }

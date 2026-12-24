@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { t } from '../../words';
 
 type Panel = typeof import('./AiPanel').AiPanel;
 
@@ -30,7 +31,7 @@ export function AiSlot() {
       live = false;
     };
   }, []);
-  if (failed) return <p class="load-error" role="alert">Couldn't load AI.</p>;
-  if (!Panel) return <p class="slot-label">AI</p>;
+  if (failed) return <p class="load-error" role="alert">{t('panels.ai.AiSlot.couldnt_load_ai')}</p>;
+  if (!Panel) return <p class="slot-label">{t('panels.ai.AiSlot.ai')}</p>;
   return <Panel />;
 }

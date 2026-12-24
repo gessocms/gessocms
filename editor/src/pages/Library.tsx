@@ -7,8 +7,9 @@ import { activityLine } from './activity';
 import { SETTINGS_TABS, tabLabel } from './settingsTabs';
 import { follow, useSearch } from '../ui/route';
 import { readable, shortDay } from '../ui/time';
+import { t } from '../words';
 
-const states = { draft: 'Draft', scheduled: 'Scheduled', published: 'Published', changed: 'Unpublished changes' };
+const states = { draft: t('pages.Library.draft'), scheduled: t('pages.Library.scheduled'), published: t('pages.Library.published'), changed: t('pages.Library.unpublished_changes') };
 type Card = { id: string; name: string; slug: string; status: keyof typeof states; scheduledFor?: string | null; updatedAt: number; live: string | null };
 type PageActions = typeof import('./PageAddress');
 type Batch = { pages: Card[]; more: boolean };
@@ -42,7 +43,7 @@ function Thumbnail({ page, large = false }: { page: { id: string }; large?: bool
     return () => controller.abort();
   }, [visible, source, page.id]);
   return <div class={large ? 'draft-frame' : 'thumbnail'} ref={box} aria-hidden={!large}>
-    {visible && source ? <PagePreview pageId={page.id} root={source} title={large ? 'Draft preview' : 'Draft thumbnail'} inert={!large} /> : failed ? 'Preview unavailable' : null}
+    {visible && source ? <PagePreview pageId={page.id} root={source} title={large ? t('pages.Library.draft_preview') : t('pages.Library.draft_thumbnail')} inert={!large} /> : failed ? t('pages.Library.preview_unavailable') : null}
   </div>;
 }
 
@@ -50,14 +51,14 @@ function Preview({ page, close }: { page: Card; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [mobile, setMobile] = useState(false);
   useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog class="draft-preview" aria-label="Draft preview" ref={dialog} onClose={close}>
+  return <dialog class="draft-preview" aria-label={t('pages.Library.draft_preview')} ref={dialog} onClose={close}>
     <header>
       <strong>{page.name}</strong>
       <div class="view-toggle">
-        <button aria-pressed={!mobile} onClick={() => setMobile(false)}>Desktop</button>
-        <button aria-pressed={mobile} onClick={() => setMobile(true)}>Phone</button>
+        <button aria-pressed={!mobile} onClick={() => setMobile(false)}>{t('pages.Library.desktop')}</button>
+        <button aria-pressed={mobile} onClick={() => setMobile(true)}>{t('pages.Library.phone')}</button>
       </div>
-      <button class="quiet" onClick={() => dialog.current?.close()}>Close</button>
+      <button class="quiet" onClick={() => dialog.current?.close()}>{t('pages.Library.close')}</button>
     </header>
     <div class={mobile ? 'phone-preview' : ''}><Thumbnail page={page} large /></div>
   </dialog>;
@@ -84,8 +85,8 @@ function History({ page, close }: { page?: Card; close: () => void }) {
     return () => controller.abort();
   }, [before, page]);
   return <section class="timeline">
-    {page && <button class="quiet" onClick={close}>← All activity</button>}
-    <h1 class="screen-title">{page ? page.name + ' · Edit history' : 'Activity'}</h1>
+    {page && <button class="quiet" onClick={close}>{t('pages.Library.all_activity')}</button>}
+    <h1 class="screen-title">{page ? page.name + t('pages.Library.edit_history') : t('pages.Library.activity')}</h1>
     {rows.map(row => {
       const { who, what } = activityLine(row.action, row.actor);
       return <div key={row.id} class="event-row">
@@ -94,9 +95,9 @@ function History({ page, close }: { page?: Card; close: () => void }) {
         <time>{readable(row.at)}</time>
       </div>;
     })}
-    {!rows.length && !busy && <p>No page activity yet.</p>}
-    {failed ? <p role="alert">Couldn’t load history. <a href="">Reload</a></p> : busy ? <p>Loading history…</p> :
-      next !== null && <button class="quiet" onClick={() => setBefore(String(next))}>Older activity</button>}
+    {!rows.length && !busy && <p>{t('pages.Library.no_page_activity_yet')}</p>}
+    {failed ? <p role="alert">{t('pages.Library.couldnt_load_history')} <a href="">{t('pages.Library.reload')}</a></p> : busy ? <p>{t('pages.Library.loading_history')}</p> :
+      next !== null && <button class="quiet" onClick={() => setBefore(String(next))}>{t('pages.Library.older_activity')}</button>}
   </section>;
 }
 
@@ -129,7 +130,7 @@ function CardMenu({ page, siteId, done, trashed }: { page: Card; siteId: string;
     try {
       if (await act()) then();
     } catch (cause) {
-      fail(cause instanceof TypeError ? 'Couldn’t open this. Reload and try again.' : (cause as Error).message);
+      fail(cause instanceof TypeError ? t('pages.Library.couldnt_open_this_reload_and') : (cause as Error).message);
       box.current!.open = true;
     }
   }
@@ -143,11 +144,11 @@ function CardMenu({ page, siteId, done, trashed }: { page: Card; siteId: string;
     close();
     box.current.querySelector('summary')?.focus();
   }}>
-    <summary aria-label={`More actions for ${page.name}`}>More</summary>
+    <summary aria-label={t('pages.Library.more_actions_for', { name: page.name })}>{t('pages.Library.more')}</summary>
     <div>
-      <button type="button" onClick={() => void run(async () => (await actions()).renamePage(ref))}>Rename or change address</button>
-      {page.slug && <button type="button" onClick={() => void run(async () => (await actions()).makeHomePage(ref))}>Make home page</button>}
-      <button type="button" class="danger" onClick={() => void run(async () => (await loadTrash()).moveToTrash(ref), trashed)}>Move to trash</button>
+      <button type="button" onClick={() => void run(async () => (await actions()).renamePage(ref))}>{t('pages.Library.rename_or_change_address')}</button>
+      {page.slug && <button type="button" onClick={() => void run(async () => (await actions()).makeHomePage(ref))}>{t('pages.Library.make_home_page')}</button>}
+      <button type="button" class="danger" onClick={() => void run(async () => (await loadTrash()).moveToTrash(ref), trashed)}>{t('pages.Library.move_to_trash')}</button>
       {failed && <p role="alert">{failed}</p>}
     </div>
   </details>;
@@ -209,8 +210,8 @@ function LeftEdits() {
   }, []);
   // The writing screen says it by itself.
   const items = desk && !new URLSearchParams(search).has('item') ? desk.stuck('') : [];
-  return items.length ? <p role="alert" class="left-edits">Your changes are not saved yet, and are kept in this browser: {items.map(({ page, name }, i) =>
-    <>{i > 0 && ', '}<a key={page} href={'?item=' + encodeURIComponent(page)} onClick={follow}>{name || 'Untitled'}</a></>)}</p> : null;
+  return items.length ? <p role="alert" class="left-edits">{t('pages.Library.your_changes_are_not_saved')} {items.map(({ page, name }, i) =>
+    <>{i > 0 && ', '}<a key={page} href={'?item=' + encodeURIComponent(page)} onClick={follow}>{name || t('pages.Library.untitled')}</a></>)}</p> : null;
 }
 
 export type SiteTools = {
@@ -220,7 +221,7 @@ export type SiteTools = {
 };
 
 /** What people read above each group of the menu. */
-const GROUPS: Record<string, string> = { Content: 'Content', Appearance: 'Appearance', Extensions: 'Extensions', Workspace: 'Workspace' };
+const GROUPS: Record<string, string> = { Content: t('pages.Library.content'), Appearance: t('pages.Library.appearance'), Extensions: t('pages.Library.extensions'), Workspace: t('pages.Library.workspace') };
 
 export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools & {
   media: ComponentChildren; inbox: ComponentChildren; tab: string; select: (tab: string) => boolean; name: string;
@@ -233,11 +234,11 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const team = can('manageTeam');
   const writer = can('edit');
   const groups = {
-    Content: ['Pages', ...(site.id ? ['Collections', 'Calendar'] : []), 'Media', ...(site.id ? ['Forms'] : []),
-      ...(site.id && writer && can('manageSchema') ? ['Import'] : [])],
-    ...(site.id ? { Appearance: ['Themes', 'Components', 'Navigation'] } : {}),
-    Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations'] : []), ...(writer ? ['AI settings'] : [])],
-    Workspace: [...(team ? ['Team'] : []), 'Activity'],
+    Content: [t('pages.Library.pages'), ...(site.id ? [t('pages.Library.collections'), t('pages.Library.calendar')] : []), t('pages.Library.media'), ...(site.id ? [t('pages.Library.forms')] : []),
+      ...(site.id && writer && can('manageSchema') ? [t('pages.Library.import')] : [])],
+    ...(site.id ? { Appearance: [t('pages.Library.themes'), t('pages.Library.components'), t('pages.Library.navigation')] } : {}),
+    Extensions: [t('pages.Library.marketplace'), ...(site.id ? [t('pages.Library.plugins'),t('pages.Library.integrations')] : []), ...(writer ? [t('pages.Library.ai_settings')] : [])],
+    Workspace: [...(team ? [t('pages.Library.team')] : []), t('pages.Library.activity')],
   };
   const [Overview, setOverview] = useState<typeof import('./Overview').Overview | null>(null);
   useEffect(() => {
@@ -254,7 +255,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
     void (import.meta.env.DEV ? import('./Calendar') : import(/* @vite-ignore */ url))
       .then(mod => setCalendar(() => mod.Calendar), () => failCalendar(true));
   }, [tab, Calendar]);
-  const extra = !['Overview', 'Pages', 'Activity', 'Team', 'Calendar', 'Inbox'].includes(tab);
+  const extra = ![t('pages.Library.overview'), t('pages.Library.pages'), t('pages.Library.activity'), t('pages.Library.team'), t('pages.Library.calendar'), t('pages.Library.inbox')].includes(tab);
   useEffect(() => {
     if (!extra || Workspace) return;
     const url = './workspace.js';
@@ -283,7 +284,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const [notice, say] = useState('');
   const openTrash = () => {
     say('');
-    void loadTrash().then(mod => setTrash(() => mod.Trash), () => say('Couldn’t open the trash. Reload to try again.'));
+    void loadTrash().then(mod => setTrash(() => mod.Trash), () => say(t('pages.Library.couldnt_open_the_trash_reload')));
   };
   useEffect(() => {
     if (tab !== 'Team' || !team || Team) return;
@@ -319,17 +320,17 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   return <>
     {preview && <Preview page={preview} close={() => setPreview(undefined)} />}
     <button class="rail-toggle" aria-expanded={expanded} aria-controls="site-nav" onClick={() => expand(!expanded)}>
-      <span aria-hidden="true">{expanded ? '×' : '☰'}</span> Workspace
+      <span aria-hidden="true">{expanded ? '×' : '☰'}</span> {t('pages.Library.workspace')}
     </button>
-    <nav id="site-nav" class="site-nav" aria-label="Workspace" onKeyDown={e => {
+    <nav id="site-nav" class="site-nav" aria-label={t('pages.Library.workspace')} onKeyDown={e => {
       if (e.key === 'Escape') { expand(false); document.querySelector<HTMLButtonElement>('.rail-toggle')?.focus(); }
     }}>
       <div class="site-id"><b>{site.name.split(/\s+/).slice(0,2).map(n => n[0]).join('').toUpperCase() || 'G'}</b>
-        <strong>{site.name || 'Gesso'}</strong>
+        <strong>{site.name || t('pages.Library.gesso')}</strong>
       </div>
-      {destination('Overview')}
-      {site.id && can('comment') && destination('Inbox')}
-      {site.id && destination('Analytics')}
+      {destination(t('pages.Library.overview'))}
+      {site.id && can('comment') && destination(t('pages.Library.inbox'))}
+      {site.id && destination(t('pages.Library.analytics'))}
       {Object.entries(groups).map(([group, labels]) => <details open key={group}>
         <summary>{GROUPS[group]}</summary>
         {labels.map(label => label === 'Media' ? <div class="nav-media" key={label}>{media}</div>
@@ -338,76 +339,76 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
           </div> : destination(label))}
       </details>)}
       <div class="nav-bottom">
-        {site.id && destination('Site settings', 'Settings')}
-        {destination('Account', name || 'Account')}
+        {site.id && destination(t('pages.Library.site_settings'), t('pages.Library.settings'))}
+        {destination(t('pages.Library.account'), name || t('pages.Library.account'))}
       </div>
     </nav>
     {writer && site.id && <LeftEdits />}
     {tab === 'Overview' ? Overview ? <Overview name={name} select={select} siteId={site.id} /> :
-      <p role="status">{loadError ? 'Couldn’t load overview. Reload to try again.' : 'Opening overview…'}</p> :
+      <p role="status">{loadError ? t('pages.Library.couldnt_load_overview_reload_to') : t('pages.Library.opening_overview')}</p> :
     tab === 'Inbox' ? can('comment') ? inbox
-      : <section class="inbox"><h1>Editorial inbox</h1><p class="inbox-intro">Only people who can comment have an inbox. Your role can read pages and their comments.</p></section> :
+      : <section class="inbox"><h1>{t('pages.Library.editorial_inbox')}</h1><p class="inbox-intro">{t('pages.Library.only_people_who_can_comment')}</p></section> :
     tab === 'Calendar' ? Calendar ? <Calendar siteId={site.id} /> :
-      <p role="status">{calendarFailed ? 'Couldn’t open the publishing calendar.' : 'Opening calendar…'}</p> :
+      <p role="status">{calendarFailed ? t('pages.Library.couldnt_open_the_publishing_calendar') : t('pages.Library.opening_calendar')}</p> :
     extra ? Workspace ? <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} /> :
-      <p>{loadError ? 'Couldn’t load tools. Reload to try again.' : 'Loading…'}</p> :
+      <p>{loadError ? t('pages.Library.couldnt_load_tools_reload_to') : t('pages.Library.loading')}</p> :
     tab === 'Activity' ? <History key={page?.id || 'all'} page={page} close={() => setPage(undefined)} /> :
       tab === 'Team' ? <>
-        <h1 class="screen-title">Team</h1>
-        {!team ? <p>Only owners can manage the team.</p> : Team ? <Team /> :
-          <p>{teamFailed ? 'Couldn’t load team settings.' : 'Loading team…'}</p>}
+        <h1 class="screen-title">{t('pages.Library.team')}</h1>
+        {!team ? <p>{t('pages.Library.only_owners_can_manage_the')}</p> : Team ? <Team /> :
+          <p>{teamFailed ? t('pages.Library.couldnt_load_team_settings') : t('pages.Library.loading_team')}</p>}
       </> : Trash ? <Trash siteId={site.id} back={() => { setTrash(undefined); refresh(n => n + 1); }} /> :
       <>
         <div class="library-head">
-          <h1 class="screen-title">Pages</h1>
-          {site.id && <button class="quiet" onClick={openTrash}>Trash</button>}
+          <h1 class="screen-title">{t('pages.Library.pages')}</h1>
+          {site.id && <button class="quiet" onClick={openTrash}>{t('pages.Library.trash')}</button>}
         </div>
         <p role="status" class="library-notice">{notice}</p>
         <div class="library-tools">
           <svg class="search-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6">
             <circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/>
           </svg>
-          <input type="search" aria-label="Search pages" placeholder="Search pages" maxLength={120} value={query}
+          <input type="search" aria-label={t('pages.Library.search_pages')} placeholder={t('pages.Library.search_pages')} maxLength={120} value={query}
             onInput={e => { search(e.currentTarget.value); move(0); }} />
-          <select aria-label="Publication status" value={status} onChange={e => { filter(e.currentTarget.value); move(0); }}>
-            <option value="">All statuses</option>
+          <select aria-label={t('pages.Library.publication_status')} value={status} onChange={e => { filter(e.currentTarget.value); move(0); }}>
+            <option value="">{t('pages.Library.all_statuses')}</option>
             {Object.entries(states).map(([value,label]) => <option value={value} key={value}>{label}</option>)}
           </select>
-          <div class="view-toggle">{['Grid','List'].map((label,i) =>
+          <div class="view-toggle">{[t('pages.Library.grid'),t('pages.Library.list')].map((label,i) =>
             <button key={label} aria-label={label} title={label} aria-pressed={compact === !!i} onClick={() => toggle(!!i)}>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6">
                 <path d={i ? 'M2 3h14M2 9h14M2 15h14' : 'M2 2h5v5H2zM11 2h5v5h-5zM2 11h5v5H2zM11 11h5v5h-5z'}/>
               </svg>
             </button>)}</div>
         </div>
-        {failed ? <p role="alert">Couldn’t load pages. <a href="">Reload</a></p> : !data ? <p>Loading pages…</p> :
+        {failed ? <p role="alert">{t('pages.Library.couldnt_load_pages')} <a href="">{t('pages.Library.reload')}</a></p> : !data ? <p>{t('pages.Library.loading_pages')}</p> :
           <div class={compact ? 'page-cards as-list' : 'page-cards'}>
             {data.pages.map(p => <article class="page-card" key={p.id + p.updatedAt}>
               <a href={href(p.id)}>
                 {!compact && <Thumbnail page={p} />}
                 <div class="card-meta">
-                  <span class={'state ' + (p.scheduledFor ? 'scheduled' : p.status)} title={p.scheduledFor ? 'Goes live ' + readable(Date.parse(p.scheduledFor)) : undefined}>
-                    {p.scheduledFor ? 'Scheduled ' + shortDay(p.scheduledFor) : states[p.status]}</span>
+                  <span class={'state ' + (p.scheduledFor ? 'scheduled' : p.status)} title={p.scheduledFor ? t('pages.Library.goes_live') + readable(Date.parse(p.scheduledFor)) : undefined}>
+                    {p.scheduledFor ? t('pages.Library.scheduled_2') + shortDay(p.scheduledFor) : states[p.status]}</span>
                   <strong>{p.name}</strong><small>/{p.slug}</small>
                 </div>
               </a>
               <div class="card-actions">
                 <time title={readable(p.updatedAt)} dateTime={new Date(p.updatedAt).toISOString()}>
-                  Edited {shortDay(p.updatedAt)}
+                  {t('pages.Library.edited', { updatedAt: shortDay(p.updatedAt) })}
                 </time>
-                {p.live && <a href={p.live} target="_blank" rel="noopener" aria-label={`View ${p.name} live`}>View live</a>}
-                <button onClick={() => setPreview(p)}>Preview</button>
-                <button onClick={() => { if (!select('Activity')) return; setPage(p); window.scrollTo(0, 0); }}>History</button>
+                {p.live && <a href={p.live} target="_blank" rel="noopener" aria-label={t('pages.Library.view_live', { name: p.name })}>{t('pages.Library.view_live_2')}</a>}
+                <button onClick={() => setPreview(p)}>{t('pages.Library.preview')}</button>
+                <button onClick={() => { if (!select(t('pages.Library.activity'))) return; setPage(p); window.scrollTo(0, 0); }}>{t('pages.Library.history')}</button>
                 {writer && <CardMenu page={p} siteId={site.id} done={() => refresh(n => n + 1)}
                   trashed={() => { say(`“${p.name}” is in the trash.`); refresh(n => n + 1); }} />}
               </div>
             </article>)}
           </div>}
-        {data && !failed && !data.pages.length && <p>{query || status ? 'No pages match these filters.' : 'No pages yet.'}</p>}
+        {data && !failed && !data.pages.length && <p>{query || status ? t('pages.Library.no_pages_match_these_filters') : t('pages.Library.no_pages_yet')}</p>}
         {(offset > 0 || data?.more) && <div class="pagination">
-          <button class="quiet" disabled={!offset} onClick={() => paginate(offset-12)}>Previous</button>
-          <span>Page {1 + offset/12}</span>
-          <button class="quiet" disabled={!data?.more} onClick={() => paginate(offset+12)}>Next</button>
+          <button class="quiet" disabled={!offset} onClick={() => paginate(offset-12)}>{t('pages.Library.previous')}</button>
+          <span>{t('pages.Library.page', { value: 1 + offset/12 })}</span>
+          <button class="quiet" disabled={!data?.more} onClick={() => paginate(offset+12)}>{t('pages.Library.next')}</button>
         </div>}
         {Templates && !query && !status && <Templates siteId={site.id} Thumbnail={Thumbnail} />}
       </>}

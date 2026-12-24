@@ -5,6 +5,7 @@ import { Button, Dialog } from '../ui/controls';
 import { withApproval } from './approvals';
 import type { PageRef } from './PageAddress';
 import './trash.css';
+import { t } from '../words';
 
 type Gone = { id: string; title: string; slug: string };
 
@@ -55,27 +56,27 @@ export function Trash({ siteId, back }: { siteId: string; back: () => void }) {
   return (
     <section class="page-trash">
       <button type="button" class="quiet" onClick={back}>
-        ← All pages
+        {t('pages.Trash.all_pages')}
       </button>
-      <h1 class="screen-title">Trash</h1>
-      <p>Visitors cannot see these pages. Restore one to work on it again.</p>
+      <h1 class="screen-title">{t('pages.Trash.trash')}</h1>
+      <p>{t('pages.Trash.visitors_cannot_see_these_pages')}</p>
       <div role="status">
         {restored && (
           <p class="trash-note">
-            “{restored.title}” is back as a draft. Visitors see it once you publish it.{' '}
-            <a href={'?page=' + encodeURIComponent(restored.id)}>Open the page</a>
+            {t('pages.Trash.is_back_as_a_draft', { title: restored.title })}{' '}
+            <a href={'?page=' + encodeURIComponent(restored.id)}>{t('pages.Trash.open_the_page')}</a>
           </p>
         )}
       </div>
       {error && (
         <p role="alert">
-          {error} {!pages && <Button onClick={() => load(attempt + 1)}>Try again</Button>}
+          {error} {!pages && <Button onClick={() => load(attempt + 1)}>{t('pages.Trash.try_again')}</Button>}
         </p>
       )}
-      {!pages && !error && <p role="status">Loading the trash…</p>}
-      {pages?.length === 0 && <p>The trash is empty.</p>}
+      {!pages && !error && <p role="status">{t('pages.Trash.loading_the_trash')}</p>}
+      {pages?.length === 0 && <p>{t('pages.Trash.the_trash_is_empty')}</p>}
       {!!pages?.length && (
-        <ul aria-label="Pages in the trash">
+        <ul aria-label={t('pages.Trash.pages_in_the_trash')}>
           {pages.map((page) => (
             <li key={page.id}>
               <div id={'gone-' + page.id}>
@@ -95,12 +96,12 @@ export function Trash({ siteId, back }: { siteId: string; back: () => void }) {
                       )
                     }
                   >
-                    Restore
+                    {t('pages.Trash.restore')}
                   </Button>
                 )}
                 {can('purge') && (
                   <Button variant="danger" aria-describedby={'gone-' + page.id} disabled={busy} onClick={() => setDoomed(page)}>
-                    Delete forever
+                    {t('pages.Trash.delete_forever')}
                   </Button>
                 )}
               </div>
@@ -109,10 +110,10 @@ export function Trash({ siteId, back }: { siteId: string; back: () => void }) {
         </ul>
       )}
       {doomed && (
-        <Dialog class="confirm-dialog" title={`Delete “${doomed.title}” forever?`} onDismiss={() => setDoomed(undefined)}>
-          <p>Its content, saved versions, comments and reviews are deleted too. This cannot be undone.</p>
+        <Dialog class="confirm-dialog" title={t('pages.Trash.delete_forever_2', { title: doomed.title })} onDismiss={() => setDoomed(undefined)}>
+          <p>{t('pages.Trash.its_content_saved_versions_comments')}</p>
           <div class="confirm-actions">
-            <Button onClick={() => setDoomed(undefined)}>Keep it in the trash</Button>
+            <Button onClick={() => setDoomed(undefined)}>{t('pages.Trash.keep_it_in_the_trash')}</Button>
             <Button
               variant="danger"
               onClick={() => {
@@ -120,7 +121,7 @@ export function Trash({ siteId, back }: { siteId: string; back: () => void }) {
                 void run(doomed, () => request(pathOf(doomed.id) + '/permanent', { method: 'DELETE' }));
               }}
             >
-              Delete forever
+              {t('pages.Trash.delete_forever')}
             </Button>
           </div>
         </Dialog>

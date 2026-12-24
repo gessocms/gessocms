@@ -1,9 +1,11 @@
+import { t } from '../words';
+
 /** Languages to choose from for a code block. Any other name is kept as it is. */
 export const LANGUAGES: [string, string][] = [
-  ['', 'Plain text'], ['bash', 'Bash'], ['c', 'C'], ['cpp', 'C++'], ['csharp', 'C#'], ['css', 'CSS'], ['diff', 'Diff'],
-  ['go', 'Go'], ['graphql', 'GraphQL'], ['html', 'HTML'], ['java', 'Java'], ['javascript', 'JavaScript'], ['json', 'JSON'],
-  ['kotlin', 'Kotlin'], ['markdown', 'Markdown'], ['php', 'PHP'], ['python', 'Python'], ['ruby', 'Ruby'], ['rust', 'Rust'],
-  ['sql', 'SQL'], ['swift', 'Swift'], ['toml', 'TOML'], ['typescript', 'TypeScript'], ['xml', 'XML'], ['yaml', 'YAML'],
+  ['', t('richtext.languages.plain_text')], ['bash', t('richtext.languages.bash')], ['c', 'C'], ['cpp', 'C++'], ['csharp', 'C#'], ['css', 'CSS'], ['diff', t('richtext.languages.diff')],
+  ['go', t('richtext.languages.go')], ['graphql', 'GraphQL'], ['html', 'HTML'], ['java', t('richtext.languages.java')], ['javascript', 'JavaScript'], ['json', 'JSON'],
+  ['kotlin', t('richtext.languages.kotlin')], ['markdown', t('richtext.languages.markdown')], ['php', 'PHP'], ['python', t('richtext.languages.python')], ['ruby', t('richtext.languages.ruby')], ['rust', t('richtext.languages.rust')],
+  ['sql', 'SQL'], ['swift', t('richtext.languages.swift')], ['toml', 'TOML'], ['typescript', 'TypeScript'], ['xml', 'XML'], ['yaml', 'YAML'],
 ];
 
 const SHORT: Record<string, string> = {

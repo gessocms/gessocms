@@ -16,6 +16,7 @@ import {
   type Sides,
   type Unit,
 } from './style';
+import { t } from '../../words';
 
 export function SelectField({
   label,
@@ -78,7 +79,7 @@ export function ColorField({
       <span class="d-color">
         <input
           type="color"
-          aria-label={label + ' swatch'}
+          aria-label={label + t('panels.design.fields.swatch')}
           value={toColorInput(named ? (theme[named.name] ?? '') : value)}
           onInput={(e) => onChange(e.currentTarget.value)}
         />
@@ -182,7 +183,7 @@ export function LengthField({
           onKeyDown={onKey}
         />
         <select
-          aria-label={label + ' unit'}
+          aria-label={label + t('panels.design.fields.unit')}
           data-doc-input
           value={unit}
           onChange={(e) => {
@@ -226,10 +227,10 @@ export function SpacingField({
           type="button"
           class={linked ? 'd-link is-on' : 'd-link'}
           aria-pressed={linked}
-          aria-label={linked ? 'Unlink ' + label : 'Link ' + label}
+          aria-label={linked ? t('panels.design.fields.unlink') + label : t('panels.design.fields.link') + label}
           onClick={() => onLinked(!linked)}
         >
-          {linked ? 'Edit sides' : 'Link sides'}
+          {linked ? t('panels.design.fields.edit_sides') : t('panels.design.fields.link_sides')}
         </button>
       </div>
       {linked ? (

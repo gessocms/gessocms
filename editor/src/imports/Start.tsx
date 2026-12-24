@@ -5,16 +5,17 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { startFeed, type Job } from './api';
 import { startFile } from './send';
+import { t } from '../words';
 
 const TYPES = '.xml,.wxr,.json,.zip,.csv,.tsv,.md,.markdown,.rss,.atom,.gz';
 
 const GUIDES: [string, string][] = [
-  ['WordPress', 'In your WordPress dashboard, open Tools → Export, choose All content and select Download Export File. You get a file that ends in .xml. Leave the old site online until the import is done: the pictures are fetched from there.'],
-  ['Ghost', 'Open Settings → Import/Export and select Export content. You get a .json file. Keep the old site online for the pictures.'],
-  ['Webflow', 'Open a collection in the CMS and select Export. You get a .csv file for each collection. To bring the pages, export the code of the site as a .zip.'],
-  ['Hugo, Jekyll, Astro, Eleventy', 'Pack the folder with the Markdown files, and the pictures beside them, into one .zip.'],
-  ['A site made of web pages', 'Pack the folder with the .html files, styles and pictures into one .zip.'],
-  ['A spreadsheet', 'Save it as .csv. The first row names the columns.'],
+  ['WordPress', t('imports.Start.in_your_wordpress_dashboard_open')],
+  [t('imports.Start.ghost'), t('imports.Start.open_settings_importexport_and_select')],
+  [t('imports.Start.webflow'), t('imports.Start.open_a_collection_in_the')],
+  [t('imports.Start.hugo_jekyll_astro_eleventy'), t('imports.Start.pack_the_folder_with_the')],
+  [t('imports.Start.a_site_made_of_web'), t('imports.Start.pack_the_folder_with_the_2')],
+  [t('imports.Start.a_spreadsheet'), t('imports.Start.save_it_as_csv_the')],
 ];
 
 /** Choose an export, or name a feed. */
@@ -29,7 +30,7 @@ export function Start({ siteId, open }: { siteId: string; open: (job: Job) => vo
   const stop = useRef<AbortController | undefined>(undefined);
   const errors = useFieldErrors({ site_url: 'address' });
   const feedErrors = useFieldErrors();
-  const { done } = useUnsaved(sent !== undefined, 'Leave now? The upload stops.');
+  const { done } = useUnsaved(sent !== undefined, t('imports.Start.leave_now_the_upload_stops'));
   useEffect(() => () => stop.current?.abort(), []);
 
   const pick = (list?: FileList | null) => {
@@ -39,7 +40,7 @@ export function Start({ siteId, open }: { siteId: string; open: (job: Job) => vo
   };
   async function upload(event: Event) {
     event.preventDefault();
-    if (!file) return errors.fail(fieldProblem('file', 'Choose the file you exported.'));
+    if (!file) return errors.fail(fieldProblem('file', t('imports.Start.choose_the_file_you_exported')));
     const controller = (stop.current = new AbortController());
     errors.clear();
     setSent(0);
@@ -54,7 +55,7 @@ export function Start({ siteId, open }: { siteId: string; open: (job: Job) => vo
   }
   async function read(event: Event) {
     event.preventDefault();
-    if (!feed.trim()) return feedErrors.fail(fieldProblem('url', 'Enter the address of the site or its feed.'));
+    if (!feed.trim()) return feedErrors.fail(fieldProblem('url', t('imports.Start.enter_the_address_of_the')));
     feedErrors.clear();
     ask(true);
     try {
@@ -70,42 +71,42 @@ export function Start({ siteId, open }: { siteId: string; open: (job: Job) => vo
       onDragOver={(event) => { event.preventDefault(); hover(true); }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) hover(false); }}
       onDrop={(event) => { event.preventDefault(); hover(false); pick(event.dataTransfer?.files); }}>
-      <h2>From a file</h2>
+      <h2>{t('imports.Start.from_a_file')}</h2>
       <input ref={input} class="sr-only" type="file" accept={TYPES} tabIndex={-1} aria-hidden="true"
         onChange={(event) => { pick(event.currentTarget.files); event.currentTarget.value = ''; }} />
       <div class="import-file">
         <Button disabled={sent !== undefined} onClick={() => input.current?.click()} {...errors.at('file', 'import-file-name')}>
-          {file ? 'Choose another file' : 'Choose file'}
+          {file ? t('imports.Start.choose_another_file') : t('imports.Start.choose_file')}
         </Button>
-        <span id="import-file-name">{file ? <><b>{file.name}</b> {sizeOf(file.size)}</> : 'or drop it here. WordPress, Ghost, Webflow, Markdown, CSV, JSON and zips of web pages work.'}</span>
+        <span id="import-file-name">{file ? <><b>{file.name}</b> {sizeOf(file.size)}</> : t('imports.Start.or_drop_it_here_wordpress')}</span>
       </div>
       {errors.note('file')}
-      {file && <label>Address of the old site
+      {file && <label>{t('imports.Start.address_of_the_old_site')}
         <Input class="plain" type="text" inputMode="url" autoComplete="url" value={address} disabled={sent !== undefined} placeholder="https://example.com"
           onInput={(event) => setAddress(event.currentTarget.value)} {...errors.at('address', 'import-address-help')} />
         {errors.note('address')}
-        <small id="import-address-help">Optional. Most exports name it themselves. With it, links between your pages and old addresses keep working.</small>
+        <small id="import-address-help">{t('imports.Start.optional_most_exports_name_it')}</small>
       </label>}
       {errors.rest()}
       {sent !== undefined ? <div class="import-sending">
-        <progress max={1} value={sent} aria-label="Upload" />
-        <span role="status">{sent < 1 ? `${Math.floor(sent * 100)}% sent` : 'Saving the file…'}</span>
-        <Button onClick={() => stop.current?.abort()}>Stop</Button>
-      </div> : file && <div class="settings-actions"><Button variant="primary" type="submit">Upload and look inside</Button></div>}
+        <progress max={1} value={sent} aria-label={t('imports.Start.upload')} />
+        <span role="status">{sent < 1 ? t('imports.Start.sent', { floor: Math.floor(sent * 100) }) : t('imports.Start.saving_the_file')}</span>
+        <Button onClick={() => stop.current?.abort()}>{t('imports.Start.stop')}</Button>
+      </div> : file && <div class="settings-actions"><Button variant="primary" type="submit">{t('imports.Start.upload_and_look_inside')}</Button></div>}
     </form>
     <form class="settings-card" onSubmit={read} noValidate>
-      <h2>From a feed</h2>
-      <label>Address of the site or its RSS feed
+      <h2>{t('imports.Start.from_a_feed')}</h2>
+      <label>{t('imports.Start.address_of_the_site_or')}
         <Input class="plain" type="text" inputMode="url" value={feed} disabled={asking} placeholder="https://example.com/feed/"
           onInput={(event) => setFeed(event.currentTarget.value)} {...feedErrors.at('url', 'import-feed-help')} />
         {feedErrors.note('url')}
-        <small id="import-feed-help">Feeds often hold only the newest posts, and some hold only their beginnings. An export has everything.</small>
+        <small id="import-feed-help">{t('imports.Start.feeds_often_hold_only_the')}</small>
       </label>
       {feedErrors.rest()}
-      <div class="settings-actions"><Button type="submit" disabled={asking}>{asking ? 'Starting…' : 'Read the feed'}</Button></div>
+      <div class="settings-actions"><Button type="submit" disabled={asking}>{asking ? t('imports.Start.starting') : t('imports.Start.read_the_feed')}</Button></div>
     </form>
     <section class="settings-section">
-      <h2>How to get the file</h2>
+      <h2>{t('imports.Start.how_to_get_the_file')}</h2>
       <div class="import-guides">{GUIDES.map(([name, text]) => <details key={name}><summary>{name}</summary><p>{text}</p></details>)}</div>
     </section>
   </>;

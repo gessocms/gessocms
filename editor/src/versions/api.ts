@@ -1,6 +1,7 @@
 import { csrfFromCookie } from '../api/csrf';
 import type { Seen } from '../api/queue';
 import { isRecord } from '../state/guards';
+import { t } from '../words';
 
 export interface VersionSummary {
   id: string;
@@ -29,12 +30,12 @@ function toSummary(v: VersionRow): VersionSummary {
 async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
   if (isRecord(body) && typeof body.message === 'string') {
-    const hint = body.error === 'conflict' && body.page ? ' The latest version is on your canvas now. Restore again to replace it.' : '';
+    const hint = body.error === 'conflict' && body.page ? t('versions.api.the_latest_version_is_on') : '';
     return new Error(body.message + hint);
   }
   const byStatus: Record<number, string> = {
-    401: 'Sign in again to continue.',
-    403: "You don't have permission to do that.",
+    401: t('versions.api.sign_in_again_to_continue'),
+    403: t('versions.api.you_dont_have_permission_to'),
   };
   return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
 }
@@ -52,7 +53,7 @@ export async function listVersions(siteId: string, pageId: string, get: typeof f
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
   if (!(isRecord(data) && Array.isArray(data.versions) && data.versions.every(isVersion))) {
-    throw new Error('Unexpected response from the server.');
+    throw new Error(t('versions.api.unexpected_response_from_the_server'));
   }
   return data.versions.map(toSummary);
 }
@@ -71,7 +72,7 @@ export async function saveVersion(
   });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
-  if (!isVersion(data)) throw new Error('Unexpected response from the server.');
+  if (!isVersion(data)) throw new Error(t('versions.api.unexpected_response_from_the_server'));
   return toSummary(data);
 }
 
@@ -85,7 +86,7 @@ export async function getVersionRoot(
   const res = await get(`${versionsUrl(siteId, pageId)}/${encodeURIComponent(versionId)}`, { signal });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
-  if (!isRecord(data) || !isRecord(data.root)) throw new Error('Unexpected response from the server.');
+  if (!isRecord(data) || !isRecord(data.root)) throw new Error(t('versions.api.unexpected_response_from_the_server'));
   return data.root;
 }
 
@@ -120,7 +121,7 @@ export async function restoreVersion(
       isRecord(data.root)
     )
   ) {
-    throw new Error('Unexpected response from the server.');
+    throw new Error(t('versions.api.unexpected_response_from_the_server'));
   }
   return { ...data, id: data.id, name: data.name, siteId: data.siteId, root: data.root };
 }

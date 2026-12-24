@@ -7,6 +7,7 @@ import { describeSource, formatsFor, nameSource, PART_NAMES, partSource, setForm
 import type { Collection } from './collections';
 import { SelectField } from './fields';
 import { host } from './host';
+import { t } from '../../words';
 
 type Menu = typeof import('./BindMenu').BindMenu;
 
@@ -54,11 +55,11 @@ export function Plug({ node, part, collections, canEdit, can, children }: {
         <div class="d-row">
           <span>{name}</span>
           <div class="d-bound">
-            <button type="button" class="d-chip" disabled={!canEdit} aria-haspopup="dialog" aria-label={`${name} shows ${label}. Change`} title={label} onClick={open}>
+            <button type="button" class="d-chip" disabled={!canEdit} aria-haspopup="dialog" aria-label={t('panels.design.Plug.shows_change', { name, label })} title={label} onClick={open}>
               <PlugIcon /><span>{label}</span>
             </button>
             <button
-              type="button" class="d-unplug" disabled={!canEdit} aria-label={`Disconnect ${name.toLowerCase()}`} title="Disconnect and keep what it shows now"
+              type="button" class="d-unplug" disabled={!canEdit} aria-label={t('panels.design.Plug.disconnect', { name: name.toLowerCase() })} title={t('panels.design.Plug.disconnect_and_keep_what_it')}
               onClick={() => root && store.apply(unbindPart(node, part, shown))}
             >×</button>
           </div>
@@ -66,13 +67,13 @@ export function Plug({ node, part, collections, canEdit, can, children }: {
       ) : can && canEdit ? (
         <div class="d-plugged">
           <div>{children}</div>
-          <button type="button" class="d-plug" aria-haspopup="dialog" aria-label={`Show a field as the ${name.toLowerCase()}`} title="Show a field" onClick={open}><PlugIcon /></button>
+          <button type="button" class="d-plug" aria-haspopup="dialog" aria-label={t('panels.design.Plug.show_a_field_as_the', { name: name.toLowerCase() })} title={t('panels.design.Plug.show_a_field')} onClick={open}><PlugIcon /></button>
         </div>
       ) : children}
       {source && formats.length > 0 && (
-        <SelectField label="Format" empty="As stored" value={(node.props as { format?: string }).format ?? ''} options={formats} disabled={!canEdit} onChange={(v) => store.apply(setFormat(node, v))} />
+        <SelectField label={t('panels.design.Plug.format')} empty={t('panels.design.Plug.as_stored')} value={(node.props as { format?: string }).format ?? ''} options={formats} disabled={!canEdit} onChange={(v) => store.apply(setFormat(node, v))} />
       )}
-      {failed && <p class="d-hint" role="alert">Couldn’t open the fields. Try again.</p>}
+      {failed && <p class="d-hint" role="alert">{t('panels.design.Plug.couldnt_open_the_fields_try')}</p>}
       {menu && <menu.View id={node.id} part={part} anchor={menu.anchor} close={() => setMenu(null)} />}
     </>
   );

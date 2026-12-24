@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
 import { Tabs } from './Tabs';
+import { t } from '../words';
 
 function isPanel(v: unknown): v is ComponentType {
   return typeof v === 'function';
@@ -32,8 +33,8 @@ function ContentSlot() {
       live = false;
     };
   }, []);
-  if (failed) return <p class="load-error" role="alert">Couldn't load your pages.</p>;
-  if (!Panel) return <p class="slot-label">Pages</p>;
+  if (failed) return <p class="load-error" role="alert">{t('shell.BuildInspector.couldnt_load_your_pages')}</p>;
+  if (!Panel) return <p class="slot-label">{t('shell.BuildInspector.pages')}</p>;
   return <Panel />;
 }
 

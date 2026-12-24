@@ -1,54 +1,55 @@
 import type {
   Choices, CollectionChoice, FieldChoice, Job, JobRow, Note, Plan, PlannedCollection, PlannedField, Progress, Step,
 } from './api';
+import { t } from '../words';
 
 export const count = (n: number, one: string, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** Every export has another name for its things, so these are the ones of this site. */
 export const STEPS: Record<Step, string> = {
-  collection: 'Collections',
-  field: 'Fields',
-  file: 'Pictures and files',
-  aside: 'Drafts that make room',
-  item: 'Entries',
-  link: 'References between entries',
-  page: 'Pages',
-  template: 'Layouts',
-  list: 'List pages',
-  home: 'Start page',
-  redirect: 'Old addresses',
-  look: 'Menu and header',
-  front: 'Home page',
+  collection: t('imports.logic.collections'),
+  field: t('imports.logic.fields'),
+  file: t('imports.logic.pictures_and_files'),
+  aside: t('imports.logic.drafts_that_make_room'),
+  item: t('imports.logic.entries'),
+  link: t('imports.logic.references_between_entries'),
+  page: t('imports.logic.pages'),
+  template: t('imports.logic.layouts'),
+  list: t('imports.logic.list_pages'),
+  home: t('imports.logic.start_page'),
+  redirect: t('imports.logic.old_addresses'),
+  look: t('imports.logic.menu_and_header'),
+  front: t('imports.logic.home_page'),
 };
 
 export const ONE: Record<Step, string> = {
-  collection: 'Collection',
-  field: 'Field',
-  file: 'File',
-  aside: 'Draft of this site',
-  item: 'Entry',
-  link: 'Reference',
-  page: 'Page',
-  template: 'Layout',
-  list: 'List page',
-  home: 'Start page',
-  redirect: 'Old address',
-  look: 'Menu',
-  front: 'Home page',
+  collection: t('imports.logic.collection'),
+  field: t('imports.logic.field'),
+  file: t('imports.logic.file'),
+  aside: t('imports.logic.draft_of_this_site'),
+  item: t('imports.logic.entry'),
+  link: t('imports.logic.reference'),
+  page: t('imports.logic.page'),
+  template: t('imports.logic.layout'),
+  list: t('imports.logic.list_page'),
+  home: t('imports.logic.start_page'),
+  redirect: t('imports.logic.old_address'),
+  look: t('imports.logic.menu'),
+  front: t('imports.logic.home_page'),
 };
 
 export const isActive = (job: Pick<JobRow, 'state'>) => ['reading', 'running', 'undoing'].includes(job.state);
 
 export function stateOf(job: Pick<JobRow, 'state' | 'is_undo'>): string {
   switch (job.state) {
-    case 'reading': return 'Reading the file';
-    case 'review': return 'Waits for you';
-    case 'running': return 'Importing';
-    case 'undoing': return 'Taking it back';
-    case 'cancelled': return job.is_undo ? 'Taken back in part' : 'Cancelled';
-    case 'failed': return job.is_undo ? 'Taken back in part' : 'Stopped';
-    case 'done': return 'Imported';
-    case 'undone': return 'Taken back';
+    case 'reading': return t('imports.logic.reading_the_file');
+    case 'review': return t('imports.logic.waits_for_you');
+    case 'running': return t('imports.logic.importing');
+    case 'undoing': return t('imports.logic.taking_it_back');
+    case 'cancelled': return job.is_undo ? t('imports.logic.taken_back_in_part') : t('imports.logic.cancelled');
+    case 'failed': return job.is_undo ? t('imports.logic.taken_back_in_part') : t('imports.logic.stopped');
+    case 'done': return t('imports.logic.imported');
+    case 'undone': return t('imports.logic.taken_back');
   }
 }
 
@@ -108,8 +109,8 @@ export function staysBehind(plan: Plan, format: string | null): string[] {
   const codes = [...of('shortcode'), ...of('block').filter((note) => note.name !== 'Elementor')];
   const types = of('content_type').filter((note) => note.name !== 'trash');
   if (plan.comments.total) out.push(`${count(plan.comments.total, 'comment')} by visitors. This site has no comments.`);
-  if ([...codes, ...types].some((note) => FORMS.test(note.name))) out.push('Forms, and what people sent with them. Build them again under Forms.');
-  if (types.some((note) => note.name.startsWith('shop_'))) out.push('Orders, coupons and other data of the shop.');
+  if ([...codes, ...types].some((note) => FORMS.test(note.name))) out.push(t('imports.logic.forms_and_what_people_sent'));
+  if (types.some((note) => note.name.startsWith('shop_'))) out.push(t('imports.logic.orders_coupons_and_other_data'));
   const plugins = codes.filter((note) => !FORMS.test(note.name));
   if (plugins.length) out.push(`What plugins showed inside the text: ${names(plugins)}.`);
   const fields = of('field').filter((note) => note.detail.startsWith('Pages have no'));
@@ -120,8 +121,8 @@ export function staysBehind(plan: Plan, format: string | null): string[] {
   }
   // What is here already shows its files.
   if (plan.files.unused && !plan.known) out.push(`${count(plan.files.unused, 'file')} of the old library that nothing shows.`);
-  if (format === 'WordPress') out.push('The theme, plugins and their settings, and the accounts of writers and readers.');
-  if (format === 'Ghost') out.push('The theme and its settings, members, newsletters and the accounts of writers.');
+  if (format === 'WordPress') out.push(t('imports.logic.the_theme_plugins_and_their'));
+  if (format === 'Ghost') out.push(t('imports.logic.the_theme_and_its_settings'));
   return out;
 }
 
@@ -129,7 +130,7 @@ export function staysBehind(plan: Plan, format: string | null): string[] {
 export function listPages(plan: Plan): string {
   return listOf(plan.lists.filter((list) => list.place !== 'taken').map((list) => {
     const name = plan.collections.find((c) => c.source === list.collection)?.name ?? list.collection;
-    return `${name} ${typeof list.place === 'object' ? 'on your page' : 'at'} /${list.path}${list.path && '/'}`;
+    return `${name} ${typeof list.place === 'object' ? t('imports.logic.on_your_page') : 'at'} /${list.path}${list.path && '/'}`;
   }));
 }
 
@@ -186,51 +187,51 @@ export function toggled(list: string[], value: string, on: boolean): string[] {
 }
 
 const KINDS: Record<string, string> = {
-  text: 'Short text',
-  longtext: 'Long text',
-  richtext: 'Formatted text',
-  number: 'Number',
-  date: 'Date',
-  datetime: 'Date and time',
-  bool: 'Yes or no',
-  select: 'Choice',
-  image: 'Picture',
-  gallery: 'Pictures',
-  file: 'File',
+  text: t('imports.logic.short_text'),
+  longtext: t('imports.logic.long_text'),
+  richtext: t('imports.logic.formatted_text'),
+  number: t('imports.logic.number'),
+  date: t('imports.logic.date'),
+  datetime: t('imports.logic.date_and_time'),
+  bool: t('imports.logic.yes_or_no'),
+  select: t('imports.logic.choice'),
+  image: t('imports.logic.picture'),
+  gallery: t('imports.logic.pictures'),
+  file: t('imports.logic.file'),
   url: 'Link',
-  email: 'E-mail address',
-  color: 'Color',
-  ref: 'Another entry',
-  multiref: 'Other entries',
-  json: 'Data',
+  email: t('imports.logic.e_mail_address'),
+  color: t('imports.logic.color'),
+  ref: t('imports.logic.another_entry'),
+  multiref: t('imports.logic.other_entries'),
+  json: t('imports.logic.data'),
 };
 export const kindOf = (kind: string) => KINDS[kind] ?? kind;
 
 const LOST: Record<string, string> = {
-  too_long: 'The address is too long.',
-  characters: 'No browser can ask for it.',
-  reserved: 'The site keeps this name for itself.',
-  in_use: 'Another page answers there.',
-  external: 'It led to another site.',
+  too_long: t('imports.logic.the_address_is_too_long'),
+  characters: t('imports.logic.no_browser_can_ask_for'),
+  reserved: t('imports.logic.the_site_keeps_this_name'),
+  in_use: t('imports.logic.another_page_answers_there'),
+  external: t('imports.logic.it_led_to_another_site'),
 };
 export const lostBecause = (reason: string) => LOST[reason] ?? '';
 
 const NOTES: Record<Note['kind'], string> = {
-  shortcode: 'Shortcode',
-  block: 'Block',
+  shortcode: t('imports.logic.shortcode'),
+  block: t('imports.logic.block'),
   element: 'HTML',
   style: 'Style',
-  embed: 'Embedded content',
-  content_type: 'Content type',
-  field: 'Field',
-  visibility: 'Not public',
-  address: 'Address',
-  media: 'File',
-  comments: 'Comments',
-  reference: 'Reference',
-  file: 'In the export',
+  embed: t('imports.logic.embedded_content'),
+  content_type: t('imports.logic.content_type'),
+  field: t('imports.logic.field'),
+  visibility: t('imports.logic.not_public'),
+  address: t('imports.logic.address'),
+  media: t('imports.logic.file'),
+  comments: t('imports.logic.comments'),
+  reference: t('imports.logic.reference'),
+  file: t('imports.logic.in_the_export'),
 };
-const VISIBILITY: Record<string, string> = { password: 'Behind a password', private: 'Private', scheduled: 'Scheduled', untitled: 'Without a title' };
+const VISIBILITY: Record<string, string> = { password: t('imports.logic.behind_a_password'), private: t('imports.logic.private'), scheduled: t('imports.logic.scheduled'), untitled: t('imports.logic.without_a_title') };
 
 /** The heading of a remark about the export. */
 export function nameOf({ kind, name }: Pick<Note, 'kind' | 'name'>): string {
@@ -270,7 +271,7 @@ export function results(job: Pick<Job, 'progress'>): string[] {
   say('item', 'entry', 'entries');
   say('page', 'page');
   say('file', 'file');
-  say('redirect', 'old address leads to its new page', 'old addresses lead to their new pages');
-  if (of('look')?.done) lines.push('The menu of the site, in its header');
+  say('redirect', t('imports.logic.old_address_leads_to_its'), t('imports.logic.old_addresses_lead_to_their'));
+  if (of('look')?.done) lines.push(t('imports.logic.the_menu_of_the_site'));
   return lines;
 }

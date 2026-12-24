@@ -2,6 +2,7 @@ import { Traffic } from './Traffic';
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Select, Table } from '../ui/controls';
+import { t } from '../words';
 
 type Panel = ComponentType<{ siteId: string; writer: boolean }>;
 // Plain paths, not `new URL(path, import.meta.url)`: Vite resolves that form to
@@ -17,7 +18,7 @@ const panels: Record<string, () => Promise<Panel>> = {
   },
 };
 
-const PANEL_LABELS: Record<string, string> = { SEO: 'SEO', Services: 'Services' };
+const PANEL_LABELS: Record<string, string> = { SEO: 'SEO', Services: t('pages.Analytics.services') };
 
 function OnDemand({ name, siteId, writer }: { name: string; siteId: string; writer: boolean }) {
   const [Panel, set] = useState<Panel>();
@@ -27,8 +28,8 @@ function OnDemand({ name, siteId, writer }: { name: string; siteId: string; writ
       .then((panel) => set(() => panel))
       .catch(() => fail(true));
   }, [name]);
-  if (failed) return <p role="alert">Could not load {PANEL_LABELS[name]}. Reload the editor to try again.</p>;
-  return Panel ? <Panel writer={writer} siteId={siteId} /> : <p>Loading {PANEL_LABELS[name]}…</p>;
+  if (failed) return <p role="alert">{t('pages.Analytics.could_not_load_reload_the', { PANEL_LABELS: PANEL_LABELS[name] })}</p>;
+  return Panel ? <Panel writer={writer} siteId={siteId} /> : <p>{t('pages.Analytics.loading', { PANEL_LABELS: PANEL_LABELS[name] })}</p>;
 }
 
 type Day = [number, number, number, number];
@@ -58,7 +59,7 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
   return (
     <section class="extension-view">
       <div class="analysis-tabs">
-        {Object.entries<string>({ publishing: 'Publishing', traffic: 'Traffic & vitals', ...PANEL_LABELS }).map(([name, label]) => (
+        {Object.entries<string>({ publishing: t('pages.Analytics.publishing'), traffic: 'Traffic & vitals', ...PANEL_LABELS }).map(([name, label]) => (
           <Button
             variant={section === name ? 'primary' : undefined}
             aria-pressed={section === name}
@@ -68,9 +69,9 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
           </Button>
         ))}
         {!panels[section] && (
-          <Select aria-label="Reporting period" value={days} onChange={(e) => change(e.currentTarget.value)}>
+          <Select aria-label={t('pages.Analytics.reporting_period')} value={days} onChange={(e) => change(e.currentTarget.value)}>
             {['7', '30', '90'].map((n) => (
-              <option value={n}>Last {n} days</option>
+              <option value={n}>{t('pages.Analytics.last_days', { n })}</option>
             ))}
           </Select>
         )}
@@ -81,16 +82,16 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
         <Traffic siteId={siteId} days={days} />
       ) : (
         <>
-          <h1>Publishing analytics</h1>
-          <p>Activity on existing pages, grouped by day in UTC. Only days with activity are shown.</p>
+          <h1>{t('pages.Analytics.publishing_analytics')}</h1>
+          <p>{t('pages.Analytics.activity_on_existing_pages_grouped')}</p>
           {error ? (
-            <p role="alert">Couldn’t load activity.</p>
+            <p role="alert">{t('pages.Analytics.couldnt_load_activity')}</p>
           ) : !rows ? (
-            <p>Loading…</p>
+            <p>{t('pages.Analytics.loading_2')}</p>
           ) : (
             <>
               <div class="report-stats">
-                {['Pages created', 'Edits', 'Publishes'].map((label, i) => (
+                {[t('pages.Analytics.pages_created'), t('pages.Analytics.edits'), t('pages.Analytics.publishes')].map((label, i) => (
                   <div key={label}>
                     {label}
                     <strong>{rows.reduce((sum, row) => sum + row[i + 1], 0)}</strong>
@@ -98,10 +99,10 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
                 ))}
               </div>
               {rows.length ? (
-                <Table caption="Daily publishing activity">
+                <Table caption={t('pages.Analytics.daily_publishing_activity')}>
                   <thead>
                     <tr>
-                      {['Day', 'Created', 'Edits', 'Publishes'].map((label) => (
+                      {[t('pages.Analytics.day'), t('pages.Analytics.created'), t('pages.Analytics.edits'), t('pages.Analytics.publishes')].map((label) => (
                         <th scope="col">{label}</th>
                       ))}
                     </tr>
@@ -118,7 +119,7 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
                   </tbody>
                 </Table>
               ) : (
-                <p>No publishing activity in this period.</p>
+                <p>{t('pages.Analytics.no_publishing_activity_in_this')}</p>
               )}
             </>
           )}

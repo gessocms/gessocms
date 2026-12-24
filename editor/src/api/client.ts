@@ -2,6 +2,7 @@ import { isNode, isRecord } from '../state';
 import { subtreeIds } from '../state/patch';
 import type { Page } from '../state/types';
 import { createMockClient } from './client.mock';
+import { t } from '../words';
 
 export interface PageSummary {
   id: string;
@@ -39,7 +40,7 @@ export function createHttpClient(base = '/api/editor'): ApiClient {
 
   async function req<T>(path: string, guard: (v: unknown) => v is T, init?: RequestInit): Promise<T> {
     const data: unknown = await (await send(path, init)).json();
-    if (!guard(data)) throw new Error('invalid response');
+    if (!guard(data)) throw new Error(t('api.client.invalid_response'));
     return data;
   }
 

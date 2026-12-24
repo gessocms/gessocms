@@ -1,4 +1,5 @@
 import type { Node } from '../state/types';
+import { t } from '../words';
 
 /**
  * What a field, or a value every item has, is called on the canvas and in the layers.
@@ -7,10 +8,10 @@ import type { Node } from '../state/types';
 export function sourceName(raw: string): string {
   const named: Record<string, string> = {
     $url: 'address',
-    $slug: 'last part of the address',
-    $index: 'number in the list',
-    $published_at: 'date published',
-    $updated_at: 'date changed',
+    $slug: t('canvas.names.last_part_of_the_address'),
+    $index: t('canvas.names.number_in_the_list'),
+    $published_at: t('canvas.names.date_published'),
+    $updated_at: t('canvas.names.date_changed'),
   };
   return raw
     .split('.')

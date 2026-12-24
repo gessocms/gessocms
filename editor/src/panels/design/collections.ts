@@ -1,4 +1,5 @@
 import { host } from './host';
+import { t } from '../../words';
 
 export interface Choice {
   value: string;
@@ -60,7 +61,7 @@ export function collectionsFrom(data: unknown): Collection[] {
           id: c.id,
           slug: c.slug,
           name: c.name,
-          singular: text(c.singular_name) ?? 'Item',
+          singular: text(c.singular_name) ?? t('panels.design.collections.item'),
           route: text(c.route),
           templateId: text(c.template_page_id),
           titleField: text(c.title_field),

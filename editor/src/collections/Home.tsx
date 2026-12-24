@@ -12,6 +12,7 @@ import { newItemId } from './ids';
 import { collectionUrl, lower, singular, type Collection } from './model';
 import { Kits, NewCollection } from './NewCollection';
 import { announce } from '../ui/notice';
+import { t } from '../words';
 
 /** The address of an empty new item. The server hears of it with the first edit. */
 export const newItemUrl = (collection: string) => collectionUrl(collection) + '&new=' + newItemId();
@@ -51,15 +52,15 @@ function Tools({ siteId, all, collection, set, reload }: {
   }
   return (
     <>
-      <Menu label={<Icon path={MORE} />} variant="ghost" aria-label={`More for ${collection.name}`}>
-        <a href={collectionUrl(collection.id, 'fields')} onClick={follow}>Edit fields</a>
-        <a href={collectionUrl(collection.id, 'settings')} onClick={follow}>Settings</a>
-        <button type="button" onClick={() => void duplicate()}>Duplicate without items</button>
+      <Menu label={<Icon path={MORE} />} variant="ghost" aria-label={t('collections.Home.more_for', { name: collection.name })}>
+        <a href={collectionUrl(collection.id, 'fields')} onClick={follow}>{t('collections.Home.edit_fields')}</a>
+        <a href={collectionUrl(collection.id, 'settings')} onClick={follow}>{t('collections.Home.settings')}</a>
+        <button type="button" onClick={() => void duplicate()}>{t('collections.Home.duplicate_without_items')}</button>
         <hr />
-        <button type="button" disabled={at === 0} onClick={() => void move(-1)}><Icon path={UP} /> Move up</button>
-        <button type="button" disabled={at === all.length - 1} onClick={() => void move(1)}><Icon path={DOWN} /> Move down</button>
+        <button type="button" disabled={at === 0} onClick={() => void move(-1)}><Icon path={UP} /> {t('collections.Home.move_up')}</button>
+        <button type="button" disabled={at === all.length - 1} onClick={() => void move(1)}><Icon path={DOWN} /> {t('collections.Home.move_down')}</button>
         <hr />
-        <button type="button" class="danger" onClick={() => remove(true)}>Delete</button>
+        <button type="button" class="danger" onClick={() => remove(true)}>{t('collections.Home.delete')}</button>
       </Menu>
       {removing && (
         <DeleteCollection
@@ -96,17 +97,17 @@ export function DeleteCollection({ collection, close, done }: { collection: Coll
     }
   }
   return (
-    <Dialog title={`Delete ${name}?`} onDismiss={() => busy || close()}>
+    <Dialog title={t('collections.Home.delete_2', { name })} onDismiss={() => busy || close()}>
       <p>
         {items
-          ? `This deletes ${count(items, 'item')} for good${live ? `, and takes ${count(live, 'page')} off the site` : ''}. It cannot be undone.`
-          : 'The collection has no items. Its fields and settings are deleted for good.'}
+          ? t('collections.Home.this_deletes_for_good_it', { items: count(items, 'item'), value: live ? t('collections.Home.and_takes_off_the_site', { live: count(live, 'page') }) : '' })
+          : t('collections.Home.the_collection_has_no_items')}
       </p>
       {error && <p class="field-error" role="alert">{error}</p>}
       <div class="confirm-actions">
-        <Button disabled={busy} onClick={close}>Keep it</Button>
+        <Button disabled={busy} onClick={close}>{t('collections.Home.keep_it')}</Button>
         <Button variant="danger" disabled={busy} onClick={() => void remove()}>
-          {items ? `Delete ${name} and ${count(items, 'item')}` : `Delete ${name}`}
+          {items ? t('collections.Home.delete_and', { name, items: count(items, 'item') }) : t('collections.Home.delete_3', { name })}
         </Button>
       </div>
     </Dialog>
@@ -123,24 +124,24 @@ export function Home({ siteId }: { siteId: string }) {
     <section class="collections-home">
       <header class="collection-head">
         <div>
-          <h1>Collections</h1>
-          <p>Posts, products, people: content that has the same shape and shows up in many places.</p>
+          <h1>{t('collections.Home.collections')}</h1>
+          <p>{t('collections.Home.posts_products_people_content_that')}</p>
         </div>
         {designer && !!all?.length && (
           <Button variant="primary" onClick={() => make('')}>
-            <Icon path={PLUS} /> New collection
+            <Icon path={PLUS} /> {t('collections.Home.new_collection')}
           </Button>
         )}
       </header>
-      {error && <LoadError retry={reload}>Couldn’t load the collections.</LoadError>}
-      {!all && !error && <p role="status">Loading collections…</p>}
+      {error && <LoadError retry={reload}>{t('collections.Home.couldnt_load_the_collections')}</LoadError>}
+      {!all && !error && <p role="status">{t('collections.Home.loading_collections')}</p>}
       {all && !all.length && (designer ? (
         <div class="collections-empty">
-          <h2>What do you want to publish?</h2>
-          <p>Start with a template and change it later, or design your own fields.</p>
+          <h2>{t('collections.Home.what_do_you_want_to')}</h2>
+          <p>{t('collections.Home.start_with_a_template_and')}</p>
           <Kits choose={make} />
         </div>
-      ) : <p>There are no collections yet. An editor or owner can add one.</p>)}
+      ) : <p>{t('collections.Home.there_are_no_collections_yet')}</p>)}
       {!!all?.length && (
         <ul class="collection-list">
           {all.map((c) => (
@@ -153,12 +154,12 @@ export function Home({ siteId }: { siteId: string }) {
               </a>
               <span class="collection-facts">
                 <span>{count(c.items, 'item')}</span>
-                <span>{c.live ? `${c.live.toLocaleString()} live` : 'None live'}</span>
+                <span>{c.live ? t('collections.Home.live', { live: c.live.toLocaleString() }) : t('collections.Home.none_live')}</span>
                 {c.route && <span class="mono">/{c.route}/</span>}
               </span>
               {writer && (
-                <Button aria-label={`New ${lower(singular(c))}`} onClick={() => go(newItemUrl(c.id))}>
-                  <Icon path={PLUS} /> New
+                <Button aria-label={t('collections.Home.new', { c: lower(singular(c)) })} onClick={() => go(newItemUrl(c.id))}>
+                  <Icon path={PLUS} /> {t('collections.Home.new_2')}
                 </Button>
               )}
               {designer && <Tools siteId={siteId} all={all} collection={c} set={set} reload={reload} />}

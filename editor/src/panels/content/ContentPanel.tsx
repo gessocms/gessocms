@@ -6,10 +6,11 @@ import type { GessoHost } from '../../state';
 import { can, type Permission } from '../../state/role';
 import type { Node } from '../../state/types';
 import { appendById, createHttpContent, type Collection, type ContentApi, type FieldError, type PageRow } from './api';
+import { t } from '../../words';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
-  if (!h) throw new Error('gesso not booted');
+  if (!h) throw new Error(t('panels.content.ContentPanel.gesso_not_booted'));
   return h;
 }
 
@@ -79,7 +80,7 @@ export function ContentPanel() {
         );
       },
       () => {
-        if (live) setLoadError("Couldn't load content.");
+        if (live) setLoadError(t('panels.content.ContentPanel.couldnt_load_content'));
       },
     );
     return () => {
@@ -116,7 +117,7 @@ export function ContentPanel() {
         });
       })
       .catch(() => {
-        if (!cancelled) setLoadError("Couldn't load content.");
+        if (!cancelled) setLoadError(t('panels.content.ContentPanel.couldnt_load_content'));
       });
     return () => {
       cancelled = true;
@@ -126,10 +127,10 @@ export function ContentPanel() {
   const showErr = (e: unknown) => {
     const fe = errField(e);
     if (!fe) {
-      setErrors({ _: e instanceof Error && e.message ? e.message : "Couldn't save." });
+      setErrors({ _: e instanceof Error && e.message ? e.message : t('panels.content.ContentPanel.couldnt_save') });
       return;
     }
-    if (fe.status === 403) setErrors({ _: "You can't edit this." });
+    if (fe.status === 403) setErrors({ _: t('panels.content.ContentPanel.you_cant_edit_this') });
     else if (fe.field) setErrors({ [fe.field]: fe.message });
     else setErrors({ _: fe.message });
   };
@@ -212,7 +213,7 @@ export function ContentPanel() {
       .finally(() => setBusy(false));
   };
 
-  if (!api) return <p class="slot-label">Pages</p>;
+  if (!api) return <p class="slot-label">{t('panels.content.ContentPanel.pages')}</p>;
 
   return (
     <div class="content-panel">
@@ -220,9 +221,9 @@ export function ContentPanel() {
       {errors._ && <p role="alert">{errors._}</p>}
 
       <section>
-        <h2>Pages</h2>
+        <h2>{t('panels.content.ContentPanel.pages')}</h2>
         {pages.length === 0 ? (
-          <p class="slot-label">No pages</p>
+          <p class="slot-label">{t('panels.content.ContentPanel.no_pages')}</p>
         ) : (
           <ul class="content-list">
             {pages.map((p) => (
@@ -236,9 +237,9 @@ export function ContentPanel() {
                     }}
                   >
                     <label class="field">
-                      Title
+                      {t('panels.content.ContentPanel.title')}
                       <input
-                        aria-label={`Rename ${p.title}`}
+                        aria-label={t('panels.content.ContentPanel.rename', { title: p.title })}
                         value={pageEdit.title}
                         aria-invalid={errors.title ? true : undefined}
                         onInput={(e) => setPageEdit({ ...pageEdit, title: e.currentTarget.value })}
@@ -246,9 +247,9 @@ export function ContentPanel() {
                       {errors.title && <span role="alert">{errors.title}</span>}
                     </label>
                     <label class="field">
-                      Slug
+                      {t('panels.content.ContentPanel.slug')}
                       <input
-                        aria-label={`Slug for ${p.title}`}
+                        aria-label={t('panels.content.ContentPanel.slug_for', { title: p.title })}
                         value={pageEdit.slug}
                         aria-invalid={errors.slug ? true : undefined}
                         onInput={(e) => setPageEdit({ ...pageEdit, slug: e.currentTarget.value })}
@@ -256,10 +257,10 @@ export function ContentPanel() {
                       {errors.slug && <span role="alert">{errors.slug}</span>}
                     </label>
                     <button type="submit" class="content-link" disabled={busy}>
-                      Save
+                      {t('panels.content.ContentPanel.save')}
                     </button>
                     <button type="button" class="content-link" onClick={() => setPageEdit(null)}>
-                      Cancel
+                      {t('panels.content.ContentPanel.cancel')}
                     </button>
                   </form>
                 ) : (
@@ -278,16 +279,16 @@ export function ContentPanel() {
                         <button
                           type="button"
                           class="content-link"
-                          aria-label={`Rename ${p.title}`}
+                          aria-label={t('panels.content.ContentPanel.rename', { title: p.title })}
                           onClick={() => {
                             setErrors({});
                             setPageEdit({ id: p.id, title: p.title, slug: p.slug });
                           }}
                         >
-                          Edit
+                          {t('panels.content.ContentPanel.edit')}
                         </button>
-                        <button type="button" class="content-link" aria-label={`Move ${p.title} to trash`} onClick={() => moveToTrash(p)}>
-                          Trash
+                        <button type="button" class="content-link" aria-label={t('panels.content.ContentPanel.move_to_trash', { title: p.title })} onClick={() => moveToTrash(p)}>
+                          {t('panels.content.ContentPanel.trash')}
                         </button>
                       </span>
                     )}
@@ -313,33 +314,33 @@ export function ContentPanel() {
                 .finally(() => setBusy(false));
             }}
           >
-            Load more
+            {t('panels.content.ContentPanel.load_more')}
           </button>
         )}
       </section>
 
-      {restored && <p role="status">“{restored}” is back as a draft. Visitors see it once you publish it.</p>}
+      {restored && <p role="status">{t('panels.content.ContentPanel.is_back_as_a_draft', { restored })}</p>}
       {trashed.length > 0 && (
         <section>
-          <h2>Trash</h2>
+          <h2>{t('panels.content.ContentPanel.trash')}</h2>
           <ul class="content-list">
             {trashed.map((p) => (
               <li key={p.id}>
                 <span>{p.title}</span>
-                <span class="content-muted">{p.slug.startsWith('template:') ? 'Item template' : `/${p.slug}`}</span>
+                <span class="content-muted">{p.slug.startsWith('template:') ? t('panels.content.ContentPanel.item_template') : `/${p.slug}`}</span>
                 {can('delete') && (
                   <span class="content-tools">
-                    <button type="button" class="content-link" aria-label={`Restore ${p.title}`} onClick={() => restoreTrashed(p)}>
-                      Restore
+                    <button type="button" class="content-link" aria-label={t('panels.content.ContentPanel.restore', { title: p.title })} onClick={() => restoreTrashed(p)}>
+                      {t('panels.content.ContentPanel.restore_2')}
                     </button>
                     {can('purge') && (
                       <button
                         type="button"
                         class="content-link"
-                        aria-label={`Permanently delete ${p.title}`}
+                        aria-label={t('panels.content.ContentPanel.permanently_delete', { title: p.title })}
                         onClick={() => purgeTrashed(p)}
                       >
-                        Delete forever
+                        {t('panels.content.ContentPanel.delete_forever')}
                       </button>
                     )}
                   </span>
@@ -351,9 +352,9 @@ export function ContentPanel() {
       )}
 
       <section>
-        <h2>Collections</h2>
+        <h2>{t('panels.content.ContentPanel.collections')}</h2>
         {collections.length === 0 ? (
-          <p class="slot-label">No collections{can('manageSchema') && <>. <a class="content-link" href="?tab=Collections">Set one up</a></>}</p>
+          <p class="slot-label">{t('panels.content.ContentPanel.no_collections')}{can('manageSchema') && <>. <a class="content-link" href="?tab=Collections">{t('panels.content.ContentPanel.set_one_up')}</a></>}</p>
         ) : (
           <>
             <ul class="content-list">
@@ -361,13 +362,13 @@ export function ContentPanel() {
                 <li key={c.id}>
                   <a class="content-link" href={collectionUrl(c.id)}>{c.name}</a>
                   <span class="content-muted">
-                    {shown.split(',').includes(c.slug) && 'On this page · '}
-                    {(c.items ?? 0).toLocaleString()} {c.items === 1 ? 'item' : 'items'}
+                    {shown.split(',').includes(c.slug) && t('panels.content.ContentPanel.on_this_page')}
+                    {(c.items ?? 0).toLocaleString()} {c.items === 1 ? t('panels.content.ContentPanel.item') : t('panels.content.ContentPanel.items')}
                   </span>
                 </li>
               ))}
             </ul>
-            <p class="slot-label content-note">Items and fields open in the content workspace. Your edits to this page are kept.</p>
+            <p class="slot-label content-note">{t('panels.content.ContentPanel.items_and_fields_open_in')}</p>
           </>
         )}
       </section>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Shell } from './shell';
 import { loadPages } from './shell/lazyPages';
 import { onBack } from './ui/back';
+import { t } from './words';
 
 function pageId() {
   return new URLSearchParams(location.search).get('page') || null;
@@ -11,7 +12,7 @@ export function App() {
   const [Dashboard, setDashboard] = useState<typeof import('./pages/Dashboard').Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    const fail = () => setError("Couldn't load the page.");
+    const fail = () => setError(t('app.App.couldnt_load_the_page'));
     const open = async (initial: boolean) => {
       setError(null);
       const id = pageId();
@@ -29,6 +30,6 @@ export function App() {
     return onBack(() => void open(false).catch(fail));
   }, []);
   if (Dashboard) return <Dashboard />;
-  if (!import.meta.env.DEV && !pageId()) return <p class="load-error">{error || 'Opening dashboard…'}</p>;
+  if (!import.meta.env.DEV && !pageId()) return <p class="load-error">{error || t('app.App.opening_dashboard')}</p>;
   return <Shell error={error} />;
 }

@@ -2,13 +2,14 @@ import type { BlockKind } from '../../blocks/registry';
 import { makeBlock } from '../../layers/blocks';
 import type { Node, Op, StyleKey } from '../../state';
 import { bindPart, sourcesFor, type Part, type Scope, type Source } from './bind';
+import { t } from '../../words';
 
 export type LayoutId = 'cards' | 'rows' | 'grid' | 'links';
 export const LAYOUTS: readonly { id: LayoutId; name: string; path: string }[] = [
-  { id: 'cards', name: 'Cards', path: 'M2 3h16v18H2zM22 3h16v18H22zM2 10h16M22 10h16M5 14h8M25 14h8M5 17h10M25 17h10' },
-  { id: 'rows', name: 'Rows', path: 'M2 4h7M14 4h24M14 7h16M2 12h7M14 12h24M14 15h16M2 20h7M14 20h24' },
-  { id: 'grid', name: 'Pictures', path: 'M2 3h10v9H2zM15 3h10v9H15zM28 3h10v9H28zM2 16h8M15 16h8M28 16h8M2 19h5M15 19h5M28 19h5' },
-  { id: 'links', name: 'Links', path: 'M2 5h20M2 10h26M2 15h16M2 20h23' },
+  { id: 'cards', name: t('panels.design.layouts.cards'), path: 'M2 3h16v18H2zM22 3h16v18H22zM2 10h16M22 10h16M5 14h8M25 14h8M5 17h10M25 17h10' },
+  { id: 'rows', name: t('panels.design.layouts.rows'), path: 'M2 4h7M14 4h24M14 7h16M2 12h7M14 12h24M14 15h16M2 20h7M14 20h24' },
+  { id: 'grid', name: t('panels.design.layouts.pictures'), path: 'M2 3h10v9H2zM15 3h10v9H15zM28 3h10v9H28zM2 16h8M15 16h8M28 16h8M2 19h5M15 19h5M28 19h5' },
+  { id: 'links', name: t('panels.design.layouts.links'), path: 'M2 5h20M2 10h26M2 15h16M2 20h23' },
 ];
 
 type Style = Partial<Record<StyleKey, string>>;

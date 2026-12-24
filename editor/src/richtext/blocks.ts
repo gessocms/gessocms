@@ -5,6 +5,7 @@ import type { MediaKind } from '../media/formats';
 import { insertRule, insertTable, setBlock, toggleList, toggleQuote } from './commands';
 import { schema } from './schema';
 import type { Block } from './slash';
+import { t } from '../words';
 
 const { nodes: n } = schema;
 
@@ -23,24 +24,24 @@ export function blocksFor({ upload, library, embed }: Asks): Block[] {
     id, title, hint, words, icon, run: action,
   });
   return [
-    block('text', 'Text', 'Plain paragraph', 'paragraph normal', 'text', run(setBlock(n.paragraph))),
-    block('h2', 'Heading', 'Starts a section', 'title h1 h2 large', 'H2', run(setBlockType(n.heading, { level: 2 }))),
-    block('h3', 'Subheading', 'Inside a section', 'heading h3 medium', 'H3', run(setBlockType(n.heading, { level: 3 }))),
-    block('h4', 'Small heading', 'Inside a subsection', 'h4', 'H4', run(setBlockType(n.heading, { level: 4 }))),
-    block('bullets', 'Bulleted list', 'In any order', 'bullets unordered ul points', 'bullets', run(toggleList('bullets'))),
-    block('numbers', 'Numbered list', 'Step by step', 'ordered ol steps', 'numbers', run(toggleList('numbers'))),
-    block('tasks', 'Task list', 'With checkboxes', 'todo checklist checkbox', 'tasks', run(toggleList('tasks'))),
-    block('quote', 'Quote', 'Someone else’s words', 'blockquote citation', 'quote', run(toggleQuote())),
-    ...(upload ? [block('image', 'Image', 'Upload from this device', 'picture photo upload', 'image', upload)] : []),
+    block('text', t('richtext.blocks.text'), t('richtext.blocks.plain_paragraph'), t('richtext.blocks.paragraph_normal'), 'text', run(setBlock(n.paragraph))),
+    block('h2', t('richtext.blocks.heading'), t('richtext.blocks.starts_a_section'), t('richtext.blocks.title_h1_h2_large'), 'H2', run(setBlockType(n.heading, { level: 2 }))),
+    block('h3', t('richtext.blocks.subheading'), t('richtext.blocks.inside_a_section'), t('richtext.blocks.heading_h3_medium'), 'H3', run(setBlockType(n.heading, { level: 3 }))),
+    block('h4', t('richtext.blocks.small_heading'), t('richtext.blocks.inside_a_subsection'), 'h4', 'H4', run(setBlockType(n.heading, { level: 4 }))),
+    block('bullets', t('richtext.blocks.bulleted_list'), t('richtext.blocks.in_any_order'), t('richtext.blocks.bullets_unordered_ul_points'), 'bullets', run(toggleList('bullets'))),
+    block('numbers', t('richtext.blocks.numbered_list'), t('richtext.blocks.step_by_step'), t('richtext.blocks.ordered_ol_steps'), 'numbers', run(toggleList('numbers'))),
+    block('tasks', t('richtext.blocks.task_list'), t('richtext.blocks.with_checkboxes'), t('richtext.blocks.todo_checklist_checkbox'), 'tasks', run(toggleList('tasks'))),
+    block('quote', t('richtext.blocks.quote'), t('richtext.blocks.someone_elses_words'), t('richtext.blocks.blockquote_citation'), 'quote', run(toggleQuote())),
+    ...(upload ? [block('image', t('richtext.blocks.image'), t('richtext.blocks.upload_from_this_device'), t('richtext.blocks.picture_photo_upload'), 'image', upload)] : []),
     ...(library ? [
-      block('library', 'Image from library', 'Already uploaded', 'media picture photo', 'library', () => library('image')),
-      block('video', 'Video', 'MP4 or WebM, with its captions', 'film movie clip media', 'video', () => library('video')),
-      block('audio', 'Audio', 'A recording with a player', 'sound music podcast media', 'audio', () => library('audio')),
-      block('file', 'File', 'A PDF or another file to open or save', 'document pdf download attachment media', 'file', () => library('document')),
+      block('library', t('richtext.blocks.image_from_library'), t('richtext.blocks.already_uploaded'), t('richtext.blocks.media_picture_photo'), 'library', () => library('image')),
+      block('video', t('richtext.blocks.video'), t('richtext.blocks.mp4_or_webm_with_its'), t('richtext.blocks.film_movie_clip_media'), 'video', () => library('video')),
+      block('audio', t('richtext.blocks.audio'), t('richtext.blocks.a_recording_with_a_player'), t('richtext.blocks.sound_music_podcast_media'), 'audio', () => library('audio')),
+      block('file', t('richtext.blocks.file'), t('richtext.blocks.a_pdf_or_another_file'), t('richtext.blocks.document_pdf_download_attachment_media'), 'file', () => library('document')),
     ] : []),
-    block('table', 'Table', 'Rows and columns', 'grid', 'table', run(insertTable())),
-    block('code', 'Code block', 'Keeps every space', 'pre snippet program', 'codeblock', run(setBlockType(n.code_block))),
-    block('embed', 'Embed', 'YouTube, Vimeo, Google Maps, Calendly', 'youtube video map calendar iframe', 'embed', embed),
-    block('divider', 'Divider', 'A line across', 'horizontal rule hr separator', 'divider', run(insertRule)),
+    block('table', t('richtext.blocks.table'), t('richtext.blocks.rows_and_columns'), 'grid', 'table', run(insertTable())),
+    block('code', t('richtext.blocks.code_block'), t('richtext.blocks.keeps_every_space'), t('richtext.blocks.pre_snippet_program'), 'codeblock', run(setBlockType(n.code_block))),
+    block('embed', t('richtext.blocks.embed'), t('richtext.blocks.youtube_vimeo_google_maps_calendly'), t('richtext.blocks.youtube_video_map_calendar_iframe'), 'embed', embed),
+    block('divider', t('richtext.blocks.divider'), t('richtext.blocks.a_line_across'), t('richtext.blocks.horizontal_rule_hr_separator'), 'divider', run(insertRule)),
   ];
 }

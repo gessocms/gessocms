@@ -9,6 +9,7 @@ import { can } from '../state/role';
 import { collectionsChanged } from '../collections/changed';
 import { follow } from '../ui/route';
 import { SETTINGS_TABS, tabLabel } from './settingsTabs';
+import { t } from '../words';
 
 type Props = SiteTools & {
   writer: boolean; tab: string; select: (tab: string) => void;
@@ -17,8 +18,8 @@ type Props = SiteTools & {
 };
 type Product = { id: string; name: string; detail: string; layout?: boolean };
 const layouts: Product[] = [
-  { id: 'landing', name: 'Landing page', detail: 'Headline, introduction and call to action', layout: true },
-  { id: 'article', name: 'Article', detail: 'A starting point for long-form writing', layout: true },
+  { id: 'landing', name: t('pages.Workspace.landing_page'), detail: t('pages.Workspace.headline_introduction_and_call_to'), layout: true },
+  { id: 'article', name: t('pages.Workspace.article'), detail: t('pages.Workspace.a_starting_point_for_long'), layout: true },
 ];
 
 function KitForm({ site, kit }: Props & { kit: Product }) {
@@ -38,26 +39,26 @@ function KitForm({ site, kit }: Props & { kit: Product }) {
       }));
       collectionsChanged();
     } catch (cause) {
-      errors.fail(!(cause instanceof RequestError) ? new Error('Connection interrupted. Check your changes before retrying.')
-        : cause.status === 409 && cause.code !== 'other_account' ? fieldProblem('name', 'That collection already exists. Choose a different name.')
+      errors.fail(!(cause instanceof RequestError) ? new Error(t('pages.Workspace.connection_interrupted_check_your_change'))
+        : cause.status === 409 && cause.code !== 'other_account' ? fieldProblem('name', t('pages.Workspace.that_collection_already_exists_choose'))
         : cause);
     } finally { wait(false); }
   };
   return <form class="name-form" onSubmit={submit}>
     {!saved && <>
-      <label>Collection name
+      <label>{t('pages.Workspace.collection_name')}
         <Input required disabled={busy} value={name} onInput={e => { errors.clear(); setName(e.currentTarget.value); }}
           {...errors.at('name')} />
         {errors.note('name')}
       </label>
-      <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Install kit'}</Button>
+      <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? t('pages.Workspace.saving') : t('pages.Workspace.install_kit')}</Button>
     </>}
     {errors.rest()}
-    {saved && <p role="status">{saved.name} installed. <a class="g-button g-button--ghost" href={'?collection=' + encodeURIComponent(saved.id)} onClick={follow}>Open {saved.name} →</a></p>}
+    {saved && <p role="status">{t('pages.Workspace.installed', { name: saved.name })} <a class="g-button g-button--ghost" href={'?collection=' + encodeURIComponent(saved.id)} onClick={follow}>{t('pages.Workspace.open', { name: saved.name })}</a></p>}
   </form>;
 }
 
-const KINDS = { '': 'All', layouts: 'Page layouts', kits: 'Collection kits', plugins: 'Plugins' };
+const KINDS = { '': t('pages.Workspace.all'), layouts: t('pages.Workspace.page_layouts'), kits: t('pages.Workspace.collection_kits'), plugins: t('pages.Workspace.plugins') };
 
 function Marketplace(props: Props) {
   const [filter, choose] = useState('');
@@ -70,26 +71,26 @@ function Marketplace(props: Props) {
   }, []);
   const catalog = [...layouts, ...kits];
   return <>
-    <h1>Marketplace</h1>
-    <p>Bundled by Gesso. Start a draft or add a collection with predefined fields.</p>
+    <h1>{t('pages.Workspace.marketplace')}</h1>
+    <p>{t('pages.Workspace.bundled_by_gesso_start_a')}</p>
     <div class="catalog-filter">
       {Object.entries(KINDS).map(([kind, label]) =>
         <button key={kind} aria-pressed={filter === kind} onClick={() => choose(kind)}>{label}</button>)}
     </div>
-    {filter === 'plugins' ? <Workspace {...props} tab="Plugins" inside /> : <div class="catalog">
+    {filter === 'plugins' ? <Workspace {...props} tab={t('pages.Workspace.plugins')} inside /> : <div class="catalog">
       {catalog.filter(item => !filter || Boolean(item.layout) === (filter === 'layouts')).map(item =>
         <article key={item.id}>
-          <div aria-hidden="true" class={'cover cover-' + item.id}>{item.layout ? item.id === 'article' ? 'Aa' : '↗' : <i />}</div>
-          <small>{item.layout ? 'Page layout' : 'Collection kit'}</small>
+          <div aria-hidden="true" class={'cover cover-' + item.id}>{item.layout ? item.id === 'article' ? t('pages.Workspace.aa') : '↗' : <i />}</div>
+          <small>{item.layout ? t('pages.Workspace.page_layout') : t('pages.Workspace.collection_kit')}</small>
           <h2>{item.name}</h2><p>{item.detail}</p>
           {props.writer && (item.layout ?
-            <Button variant="primary" onClick={() => props.useLayout(item.id)}>Use layout</Button> :
+            <Button variant="primary" onClick={() => props.useLayout(item.id)}>{t('pages.Workspace.use_layout')}</Button> :
             can('manageSchema') && <Button variant="primary" aria-expanded={active === item.id} onClick={() => open(active === item.id ? '' : item.id)}>
-              {active === item.id ? 'Close' : 'Set up kit'}
+              {active === item.id ? t('pages.Workspace.close') : t('pages.Workspace.set_up_kit')}
             </Button>)}
           {active === item.id && <KitForm {...props} kit={item} />}
         </article>)}
-      {failed && filter !== 'layouts' && <p role="alert">Couldn’t load the collection kits. <a href="">Reload</a></p>}
+      {failed && filter !== 'layouts' && <p role="alert">{t('pages.Workspace.couldnt_load_the_collection_kits')} <a href="">{t('pages.Workspace.reload')}</a></p>}
     </div>}
   </>;
 }
@@ -102,12 +103,12 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const { Analytics } = import.meta.env.DEV ? await import('./Analytics') : await import(/* @vite-ignore */ url);
     return () => <Analytics siteId={siteId} writer={writer} />;
   }
-  if (['Plugins','Integrations'].includes(tab)) {
+  if ([t('pages.Workspace.plugins'),t('pages.Workspace.integrations')].includes(tab)) {
     const url = './extensions.js';
     const { Extensions } = import.meta.env.DEV ? await import('./Extensions') : await import(/* @vite-ignore */ url);
     return () => <Extensions tab={tab} siteId={siteId} writer={writer} titled={!props.inside} />;
   }
-  if (['Themes', 'Components', 'Navigation'].includes(tab)) {
+  if ([t('pages.Workspace.themes'), t('pages.Workspace.components'), t('pages.Workspace.navigation')].includes(tab)) {
     const url = './appearance.js';
     const { Appearance } = import.meta.env.DEV ? await import('./Appearance') : await import(/* @vite-ignore */ url);
     return () => <Appearance tab={tab} siteId={siteId} writer={writer} />;
@@ -159,22 +160,22 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   }
   const url = './account.js?v=2';
   const { Account } = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
-  return () => <Account close={() => select('Pages')} />;
+  return () => <Account close={() => select(t('pages.Workspace.pages'))} />;
 }
 
 
 /** Screens that show a panel of the editor, which has no title of its own. */
-const TITLED = ['AI settings', 'Account'];
+const TITLED = [t('pages.Workspace.ai_settings'), t('pages.Workspace.account')];
 
 function SettingsShell({ tab, select, owner, children }: {
   tab: string; select: (tab: string) => void; owner: boolean; children: ComponentChildren;
 }) {
   return <section class="site-settings">
     <header class="settings-heading">
-      <h1>Settings</h1>
-      {owner && <nav class="settings-tabs" aria-label="Settings">
+      <h1>{t('pages.Workspace.settings')}</h1>
+      {owner && <nav class="settings-tabs" aria-label={t('pages.Workspace.settings')}>
         {Object.entries(SETTINGS_TABS).map(([id, label]) =>
-          <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => select(id)}>{id === 'Site settings' ? 'Site' : label}</button>)}
+          <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => select(id)}>{id === 'Site settings' ? t('pages.Workspace.site') : label}</button>)}
       </nav>}
     </header>
     {children}
@@ -193,13 +194,13 @@ export function Workspace(props: Props) {
   if (tab === 'Marketplace') return <Marketplace {...props} />;
   if (settings) {
     const owner = can('manageSettings');
-    const inner = !owner && tab !== 'Site settings' ? <p>Only owners can manage {tabLabel(tab).toLowerCase()}.</p>
+    const inner = !owner && tab !== 'Site settings' ? <p>{t('pages.Workspace.only_owners_can_manage', { tab: tabLabel(tab).toLowerCase() })}</p>
       : Panel ? <Panel />
-      : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>;
+      : <p>{failed ? t('pages.Workspace.couldnt_load_settings_reload_to') : t('pages.Workspace.loading')}</p>;
     return <SettingsShell tab={tab} select={select} owner={owner}>{inner}</SettingsShell>;
   }
   return <>
     {TITLED.includes(tab) && <h1 class="screen-title">{tabLabel(tab)}</h1>}
-    {Panel ? <Panel /> : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>}
+    {Panel ? <Panel /> : <p>{failed ? t('pages.Workspace.couldnt_load_settings_reload_to') : t('pages.Workspace.loading')}</p>}
   </>;
 }

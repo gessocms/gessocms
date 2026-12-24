@@ -6,6 +6,7 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { AddressPrompt } from './Address';
 import { deployLine, type DeployRun, type Site } from './liveApi';
+import { t } from '../words';
 
 type Kind = 'cloudflare' | 'netlify' | 's3' | 'webhook';
 
@@ -28,39 +29,39 @@ type Host = { kind: Kind; name: string; about: string; fields: Field[] };
 
 const HOSTS: Host[] = [
   {
-    kind: 'cloudflare', name: 'Cloudflare Pages', about: 'Sends the site to a Pages project you created.',
+    kind: 'cloudflare', name: t('pages.Deploy.cloudflare_pages'), about: t('pages.Deploy.sends_the_site_to_a'),
     fields: [
-      { name: 'accountId', label: 'Account ID' },
-      { name: 'project', label: 'Project name' },
-      { name: 'token', label: 'API token', secret: true, hint: 'Needs the permission “Cloudflare Pages: Edit”.' },
+      { name: 'accountId', label: t('pages.Deploy.account_id') },
+      { name: 'project', label: t('pages.Deploy.project_name') },
+      { name: 'token', label: t('pages.Deploy.api_token'), secret: true, hint: t('pages.Deploy.needs_the_permission_cloudflare_pages') },
     ],
   },
   {
-    kind: 'netlify', name: 'Netlify', about: 'Sends the site to a Netlify project.',
+    kind: 'netlify', name: t('pages.Deploy.netlify'), about: t('pages.Deploy.sends_the_site_to_a_2'),
     fields: [
-      { name: 'siteId', label: 'Project ID', hint: 'Shown in Netlify under Project configuration.' },
-      { name: 'token', label: 'Personal access token', secret: true },
+      { name: 'siteId', label: t('pages.Deploy.project_id'), hint: t('pages.Deploy.shown_in_netlify_under_project') },
+      { name: 'token', label: t('pages.Deploy.personal_access_token'), secret: true },
     ],
   },
   {
-    kind: 's3', name: 'S3 or R2', about: 'Copies the site to a storage bucket at Amazon, Cloudflare or another provider.',
+    kind: 's3', name: t('pages.Deploy.s3_or_r2'), about: t('pages.Deploy.copies_the_site_to_a'),
     fields: [
-      { name: 'endpoint', label: 'Endpoint', hint: 'For example, https://s3.eu-west-1.amazonaws.com' },
-      { name: 'bucket', label: 'Bucket' },
-      { name: 'region', label: 'Region', preset: 'auto' },
+      { name: 'endpoint', label: t('pages.Deploy.endpoint'), hint: t('pages.Deploy.for_example_httpss3eu_west_1amazonawscom') },
+      { name: 'bucket', label: t('pages.Deploy.bucket') },
+      { name: 'region', label: t('pages.Deploy.region'), preset: 'auto' },
       {
-        name: 'prefix', label: 'Folder in the bucket', optional: true,
-        hint: 'Gesso removes files it did not send from this folder. Without a folder it only touches its own files.',
+        name: 'prefix', label: t('pages.Deploy.folder_in_the_bucket'), optional: true,
+        hint: t('pages.Deploy.gesso_removes_files_it_did'),
       },
-      { name: 'accessKey', label: 'Access key', secret: true },
-      { name: 'secretKey', label: 'Secret key', secret: true },
+      { name: 'accessKey', label: t('pages.Deploy.access_key'), secret: true },
+      { name: 'secretKey', label: t('pages.Deploy.secret_key'), secret: true },
     ],
   },
   {
-    kind: 'webhook', name: 'Deploy webhook', about: 'Calls an address after publishing, so your own build can take over.',
+    kind: 'webhook', name: t('pages.Deploy.deploy_webhook'), about: t('pages.Deploy.calls_an_address_after_publishing'),
     fields: [
-      { name: 'url', label: 'Address to call' },
-      { name: 'token', label: 'Bearer token', secret: true, optional: true },
+      { name: 'url', label: t('pages.Deploy.address_to_call') },
+      { name: 'token', label: t('pages.Deploy.bearer_token'), secret: true, optional: true },
     ],
   },
 ];
@@ -69,13 +70,13 @@ const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle:
 
 /** How a host is doing, in one line and as a colour. */
 export function describe(row?: Target): [state: string, text: string] {
-  if (!row?.configured) return ['off', 'Not set up'];
+  if (!row?.configured) return ['off', t('pages.Deploy.not_set_up')];
   if (row.lastStatus === 'running') {
     return ['running', deployLine({ state: 'running', kind: row.kind, progress: row.progress })];
   }
   if (row.lastStatus === 'failed') return ['failed', `Last deploy failed. ${row.lastError ?? ''}`.trim()];
   if (row.outdated && row.lastDeployedAt) return ['waiting', `New changes are not sent yet. Deployed ${when(row.lastDeployedAt)}`];
-  return row.lastDeployedAt ? ['ok', `Deployed ${when(row.lastDeployedAt)}`] : ['off', 'Ready, never deployed'];
+  return row.lastDeployedAt ? ['ok', `Deployed ${when(row.lastDeployedAt)}`] : ['off', t('pages.Deploy.ready_never_deployed')];
 }
 
 async function read(): Promise<Target[]> {
@@ -127,7 +128,7 @@ function HostCard({ host, row, reload, deploy }: { host: Host; row?: Target; rel
       const value = String(data.get(name)).trim();
       if (value) body[name] = value;
     }
-    await send(host.kind, 'PUT', body, 'The settings were not saved.');
+    await send(host.kind, 'PUT', body, t('pages.Deploy.the_settings_were_not_saved'));
     type(false);
     await reload();
     show(false);
@@ -140,30 +141,30 @@ function HostCard({ host, row, reload, deploy }: { host: Host; row?: Target; rel
         {row?.configured && <p class="host-state" data-state={state} role="status">{text}</p>}
       </div>
       <div class="settings-actions">
-        <Button aria-expanded={open} aria-label={`${row?.configured ? 'Settings' : 'Set up'}: ${host.name}`} onClick={toggle}>
-          {open ? 'Close' : row?.configured ? 'Settings' : 'Set up'}
+        <Button aria-expanded={open} aria-label={`${row?.configured ? t('pages.Deploy.settings') : t('pages.Deploy.set_up')}: ${host.name}`} onClick={toggle}>
+          {open ? t('pages.Deploy.close') : row?.configured ? t('pages.Deploy.settings') : t('pages.Deploy.set_up')}
         </Button>
-        {row?.configured && <Button variant="primary" disabled={!!busy || state === 'running'} aria-label={`Deploy to ${host.name}`}
-          onClick={() => void run('deploy', deploy)}>{state === 'running' ? 'Deploying…' : 'Deploy now'}</Button>}
+        {row?.configured && <Button variant="primary" disabled={!!busy || state === 'running'} aria-label={t('pages.Deploy.deploy_to', { name: host.name })}
+          onClick={() => void run('deploy', deploy)}>{state === 'running' ? t('pages.Deploy.deploying') : t('pages.Deploy.deploy_now')}</Button>}
       </div>
     </div>
     {row?.progress && state === 'running' && row.progress.total > 0 &&
-      <progress aria-label={`Files sent to ${host.name}`} max={row.progress.total} value={row.progress.done} />}
+      <progress aria-label={t('pages.Deploy.files_sent_to', { name: host.name })} max={row.progress.total} value={row.progress.done} />}
     {errors.rest()}
     {open && <form class="settings-fields" onInput={() => type(true)} onSubmit={e => { e.preventDefault(); void save(e.currentTarget); }}>
-      {host.fields.map(f => <label key={f.name}>{f.label}{f.optional ? ' (optional)' : ''}
+      {host.fields.map(f => <label key={f.name}>{f.label}{f.optional ? t('pages.Deploy.optional') : ''}
         <Input name={f.name} type={(f.secret ? 'password' : 'text') as 'text'} autocomplete="off" spellcheck={false}
           required={!f.optional && !(f.secret && row?.configured)}
           defaultValue={f.secret ? undefined : row?.config[f.name] ?? f.preset}
-          placeholder={f.secret && row?.hint ? `Saved, ${row.hint}. Leave empty to keep it.` : undefined}
+          placeholder={f.secret && row?.hint ? t('pages.Deploy.saved_leave_empty_to_keep', { hint: row.hint }) : undefined}
           {...errors.at(f.name)} />
         {errors.note(f.name)}
         {f.hint && <small>{f.hint}</small>}
       </label>)}
-      <label class="check"><input type="checkbox" name="autoDeploy" defaultChecked={row?.autoDeploy ?? true} /> Deploy whenever the live site changes</label>
+      <label class="check"><input type="checkbox" name="autoDeploy" defaultChecked={row?.autoDeploy ?? true} /> {t('pages.Deploy.deploy_whenever_the_live_site')}</label>
       <div class="settings-actions">
-        <Button variant="primary" type="submit" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save'}</Button>
-        <small>Tokens and keys are stored encrypted.</small>
+        <Button variant="primary" type="submit" disabled={!!busy}>{busy === 'save' ? t('pages.Deploy.saving') : t('pages.Deploy.save')}</Button>
+        <small>{t('pages.Deploy.tokens_and_keys_are_stored')}</small>
       </div>
     </form>}
   </li>;
@@ -181,27 +182,27 @@ export function Deploy({ site, saved }: { site: Site; saved: (site: Site) => voi
     return () => clearInterval(timer);
   }, [running]);
   const start = async (kind: Kind) => {
-    await send(kind + '/now', 'POST', {}, 'The deploy did not start.');
+    await send(kind + '/now', 'POST', {}, t('pages.Deploy.the_deploy_did_not_start'));
     await load();
   };
   if (!targets) {
     return failed
-      ? <p role="alert">Couldn’t load the deploy settings. <Button onClick={() => void load()}>Retry</Button></p>
-      : <p role="status">Loading deploy settings…</p>;
+      ? <p role="alert">{t('pages.Deploy.couldnt_load_the_deploy_settings')} <Button onClick={() => void load()}>{t('pages.Deploy.retry')}</Button></p>
+      : <p role="status">{t('pages.Deploy.loading_deploy_settings')}</p>;
   }
   return <section class="settings-section">
     <header>
-      <h2>Deploy</h2>
-      <p>Gesso serves the live site itself. Add a host here to send it a copy too. Only files that changed are sent.</p>
+      <h2>{t('pages.Deploy.deploy')}</h2>
+      <p>{t('pages.Deploy.gesso_serves_the_live_site')}</p>
     </header>
-    {asking && <Dialog class="address-dialog" title="Deploy without a public address?" onDismiss={() => ask(undefined)}>
+    {asking && <Dialog class="address-dialog" title={t('pages.Deploy.deploy_without_a_public_address')} onDismiss={() => ask(undefined)}>
       <AddressPrompt siteId={site.id} owner saved={next => { saved(next); ask(undefined); void start(asking); }} />
       <div class="confirm-actions">
-        <Button onClick={() => ask(undefined)}>Cancel</Button>
-        <Button onClick={() => { ask(undefined); void start(asking); }}>Deploy without it</Button>
+        <Button onClick={() => ask(undefined)}>{t('pages.Deploy.cancel')}</Button>
+        <Button onClick={() => { ask(undefined); void start(asking); }}>{t('pages.Deploy.deploy_without_it')}</Button>
       </div>
     </Dialog>}
-    {failed && <p role="alert">The connection was interrupted. What you see may be out of date.</p>}
+    {failed && <p role="alert">{t('pages.Deploy.the_connection_was_interrupted_what')}</p>}
     <ul class="settings-list">
       {HOSTS.map(host => <HostCard key={host.kind} host={host} row={targets.find(t => t.kind === host.kind)} reload={load}
         deploy={async () => {

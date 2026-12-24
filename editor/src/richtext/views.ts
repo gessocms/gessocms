@@ -5,6 +5,7 @@ import { embedOf } from '../canvas/embed';
 import { fileKind, mediaId } from './allow';
 import { LANGUAGES } from './languages';
 import type { Uploads } from './uploads';
+import { t } from '../words';
 
 type Options = {
   uploads: Uploads | null;
@@ -58,7 +59,7 @@ class FigureView implements NodeView {
   private draw() {
     const { attrs, content, type } = this.node;
     setAttr(this.dom, 'data-size', attrs.size);
-    this.contentDOM.dataset.placeholder = 'Add a caption';
+    this.contentDOM.dataset.placeholder = t('richtext.views.add_a_caption');
     this.contentDOM.classList.toggle('is-empty', content.size === 0);
     const job = this.options.uploads?.get(attrs.upload);
     const shown = JSON.stringify([attrs, job?.state, job?.error]);
@@ -104,7 +105,7 @@ class FigureView implements NodeView {
     const frame = this.options.frame?.(url);
     if (frame) return frame;
     const card = make('div', 'rt-card');
-    card.append(make('strong', '', embedOf(url)?.title ?? 'Embed'), make('span', '', url), make('small', '', 'Plays on the published page'));
+    card.append(make('strong', '', embedOf(url)?.title ?? t('richtext.views.embed')), make('span', '', url), make('small', '', t('richtext.views.plays_on_the_published_page')));
     return card;
   }
 
@@ -134,9 +135,9 @@ class FigureView implements NodeView {
       actions.append(button);
     };
     const { uploads, replace } = this.options;
-    if (job) add('Try again', () => uploads?.retry(upload));
-    if (replace) add('Choose from library', () => replace(this.getPos() ?? 0));
-    add('Remove', () => {
+    if (job) add(t('richtext.views.try_again'), () => uploads?.retry(upload));
+    if (replace) add(t('richtext.views.choose_from_library'), () => replace(this.getPos() ?? 0));
+    add(t('richtext.views.remove'), () => {
       const pos = this.getPos();
       if (pos !== undefined) this.view.dispatch(this.view.state.tr.delete(pos, pos + this.node.nodeSize));
       this.view.focus();

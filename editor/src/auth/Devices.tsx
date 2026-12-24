@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, Explained, removeLastPasskey } from './api';
+import { t } from '../words';
 
 interface Item { id: string; label: string; created: number }
 export interface AccountInfo {
@@ -43,18 +44,18 @@ export function Devices({ view, user, refresh, back }: Props) {
       await action();
       setEditing(null);
       setNotice(message);
-      try { await refresh(); } catch { setError('Reopen your account to refresh this list.'); }
+      try { await refresh(); } catch { setError(t('auth.Devices.reopen_your_account_to_refresh')); }
     } catch (e) {
       if (e instanceof Explained) setError(e.message);
-      else if (e instanceof DOMException && e.name === 'InvalidStateError') setError('This provider already has a passkey. Choose a different device or provider.');
-      else if (e instanceof DOMException && e.name === 'NotAllowedError') setError('Passkey request canceled or timed out. Please try again.');
-      else if (e instanceof Error && e.message === '429') setError('Too many attempts. Wait a moment before trying again.');
+      else if (e instanceof DOMException && e.name === 'InvalidStateError') setError(t('auth.Devices.this_provider_already_has_a'));
+      else if (e instanceof DOMException && e.name === 'NotAllowedError') setError(t('auth.Devices.passkey_request_canceled_or_timed'));
+      else if (e instanceof Error && e.message === '429') setError(t('auth.Devices.too_many_attempts_wait_a'));
       else if (e instanceof Error && /^(400|422)$/.test(e.message) && (profile || editing !== null)) {
-        errors.fail(fieldProblem('name', 'Use a name of up to 64 characters, on one line.'));
+        errors.fail(fieldProblem('name', t('auth.Devices.use_a_name_of_up')));
       } else if (e instanceof Error && e.message === '401') {
-        errors.fail(editing === '' && !user.keys.length ? fieldProblem('current', 'That password is not correct.')
-          : Error(view === 'keys' ? 'That passkey could not confirm the change. Try again, or sign in again first.' : 'Sign in again to continue.'));
-      } else setError('Couldn’t save the change. Check your connection and try again.');
+        errors.fail(editing === '' && !user.keys.length ? fieldProblem('current', t('auth.Devices.that_password_is_not_correct'))
+          : Error(view === 'keys' ? t('auth.Devices.that_passkey_could_not_confirm') : t('auth.Devices.sign_in_again_to_continue')));
+      } else setError(t('auth.Devices.couldnt_save_the_change_check'));
     } finally {
       setBusy(false);
     }
@@ -77,80 +78,80 @@ export function Devices({ view, user, refresh, back }: Props) {
   const profile = view === 'profile';
   const save = () => {
     if (!name.trim()) return;
-    if (profile) void run(() => call('/account', { name: name.trim() }), 'Profile saved.');
-    else if (editing) void run(() => call('/keys/rename', { id: editing, name: name.trim() }), 'Passkey renamed.');
-    else void run(() => changeKey(''), 'Passkey added.');
+    if (profile) void run(() => call('/account', { name: name.trim() }), t('auth.Devices.profile_saved'));
+    else if (editing) void run(() => call('/keys/rename', { id: editing, name: name.trim() }), t('auth.Devices.passkey_renamed'));
+    else void run(() => changeKey(''), t('auth.Devices.passkey_added'));
   };
 
   return (
     <section class="access-panel">
-      <h3>{{ profile: 'Edit profile', keys: 'Passkeys', devices: 'Devices' }[view]}</h3>
-      {profile && <p>You sign in as <strong>{user.email || user.name}</strong>. Your display name can change without affecting sign-in.</p>}
+      <h3>{{ profile: t('auth.Devices.edit_profile'), keys: 'Passkeys', devices: t('auth.Devices.devices') }[view]}</h3>
+      {profile && <p>{t('auth.Devices.you_sign_in_as_your', { strong: <strong>{user.email || user.name}</strong> })}</p>}
       {view === 'keys' && editing === null && <>
         <p>{user.keys.length === 0
-          ? 'Passkeys are optional. Add one to sign in with your fingerprint, face, or device PIN.'
-          : 'Keep a second passkey on another device or in a different password manager.'}</p>
+          ? t('auth.Devices.passkeys_are_optional_add_one')
+          : t('auth.Devices.keep_a_second_passkey_on')}</p>
         {user.keys.map(k => (
           <div class="access-row" key={k.id}>
             <strong>{k.label}</strong>
-            <small>{k.used ? 'Last used ' + date(k.used) : 'Added ' + date(k.created)}</small>
+            <small>{k.used ? t('auth.Devices.last_used') + date(k.used) : t('auth.Devices.added') + date(k.created)}</small>
             <div>
-              <button disabled={busy} onClick={() => { setName(k.label); setEditing(k.id); setNotice(''); }}>Rename</button>
+              <button disabled={busy} onClick={() => { setName(k.label); setEditing(k.id); setNotice(''); }}>{t('auth.Devices.rename')}</button>
               {(user.keys.length > 1 || user.passwordEnabled) && <button class="danger" disabled={busy} onClick={() => {
                 const last = user.keys.length === 1;
                 const msg = last
-                  ? 'Remove “' + k.label + '”? You will still sign in with email and password. Other sessions will be signed out.'
-                  : 'Remove “' + k.label + '” and sign out other sessions? Confirm with a different passkey.';
+                  ? t('auth.Devices.remove') + k.label + t('auth.Devices.you_will_still_sign_in')
+                  : t('auth.Devices.remove') + k.label + t('auth.Devices.and_sign_out_other_sessions');
                 if (confirm(msg)) {
-                  void run(() => changeKey(k.id), 'Passkey removed. Other sessions signed out.');
+                  void run(() => changeKey(k.id), t('auth.Devices.passkey_removed_other_sessions_signed'));
                 }
-              }}>Remove</button>}
+              }}>{t('auth.Devices.remove_2')}</button>}
             </div>
           </div>
         ))}
         {user.keys.length < 10 && <button disabled={busy} onClick={() => {
           setName(''); setEditing(''); setNotice(''); setError('');
-        }}>Add passkey</button>}
+        }}>{t('auth.Devices.add_passkey')}</button>}
       </>}
       {(profile || editing !== null) && (
         <form onSubmit={e => { e.preventDefault(); save(); }}>
-          <label>{profile ? 'Display name' : 'Passkey name'}
-            <input required maxLength={64} value={name} disabled={busy} placeholder={profile ? '' : 'e.g. Travel key'}
+          <label>{profile ? t('auth.Devices.display_name') : t('auth.Devices.passkey_name')}
+            <input required maxLength={64} value={name} disabled={busy} placeholder={profile ? '' : t('auth.Devices.eg_travel_key')}
               onInput={e => { setName(e.currentTarget.value); setNotice(''); errors.clear(); }} {...errors.at('name')} />
           </label>
           {errors.note('name')}
           {editing === '' && user.keys.length === 0 && (
             <>
-              <p>Confirm your current password, then save a passkey on this device or in a password manager.</p>
-              <label>Current password
+              <p>{t('auth.Devices.confirm_your_current_password_then')}</p>
+              <label>{t('auth.Devices.current_password')}
                 <input type="password" required autoComplete="current-password" value={currentPassword}
                   disabled={busy} onInput={e => { setCurrentPassword(e.currentTarget.value); errors.clear(); }} {...errors.at('current')} />
               </label>
               {errors.note('current')}
             </>
           )}
-          {editing === '' && user.keys.length > 0 && <p>First verify with an existing passkey. Then choose where to save the new one.</p>}
+          {editing === '' && user.keys.length > 0 && <p>{t('auth.Devices.first_verify_with_an_existing')}</p>}
           <button disabled={busy || !name.trim() || (editing === '' && user.keys.length === 0 && !currentPassword)}
-            type="submit">{busy ? 'Please wait…' : editing === '' ? (user.keys.length === 0 ? 'Add passkey' : 'Verify and add passkey') : 'Save changes'}</button>
+            type="submit">{busy ? t('auth.Devices.please_wait') : editing === '' ? (user.keys.length === 0 ? t('auth.Devices.add_passkey') : t('auth.Devices.verify_and_add_passkey')) : t('auth.Devices.save_changes')}</button>
         </form>
       )}
       {view === 'devices' && <>
-        <p>Each sign-in creates a session. Browser and device names are approximate.</p>
+        <p>{t('auth.Devices.each_sign_in_creates_a')}</p>
         {user.devices.map(d => (
           <div class="access-row" key={d.id}>
             <strong>{d.label}</strong>
-            {d.current && <em>This session</em>}
-            <small>Signed in {date(d.created)}<br />Expires {date(d.expires)}</small>
+            {d.current && <em>{t('auth.Devices.this_session')}</em>}
+            <small>{t('auth.Devices.signed_in_expires', { created: date(d.created), br: <br />, expires: date(d.expires) })}</small>
             {!d.current && <div><button class="danger" disabled={busy} onClick={() => {
-              if (confirm('Sign out this session on ' + d.label + '?')) {
-                void run(() => call('/devices/revoke', { id: d.id }), 'Session signed out.');
+              if (confirm(t('auth.Devices.sign_out_this_session_on') + d.label + '?')) {
+                void run(() => call('/devices/revoke', { id: d.id }), t('auth.Devices.session_signed_out'));
               }
-            }}>Sign out session</button></div>}
+            }}>{t('auth.Devices.sign_out_session')}</button></div>}
           </div>
         ))}
         {user.devices.length > 1 && <button disabled={busy} onClick={() => {
-          if (confirm('Sign out every other session for this account?')) void run(logoutOthers, 'Other sessions signed out.');
-        }}>Sign out other sessions</button>}
+          if (confirm(t('auth.Devices.sign_out_every_other_session'))) void run(logoutOthers, t('auth.Devices.other_sessions_signed_out'));
+        }}>{t('auth.Devices.sign_out_other_sessions')}</button>}
       </>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
@@ -159,7 +160,7 @@ export function Devices({ view, user, refresh, back }: Props) {
         if (!mayClose()) return;
         if (editing === null) back();
         else { setEditing(null); setCurrentPassword(''); setError(''); errors.clear(); }
-      }}>{editing === null ? 'Back to account' : 'Cancel'}</button>
+      }}>{editing === null ? t('auth.Devices.back_to_account') : t('auth.Devices.cancel')}</button>
     </section>
   );
 }

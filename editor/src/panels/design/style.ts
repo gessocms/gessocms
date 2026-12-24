@@ -1,3 +1,5 @@
+import { t } from '../../words';
+
 /** Length units the Design tab can emit. */
 export type Unit = '' | 'px' | '%' | 'rem' | 'em' | 'vh' | 'vw' | 'auto';
 
@@ -58,14 +60,14 @@ const NAMED = /^(inherit|transparent|currentcolor|black|white)$/i;
 
 /** Colors that follow the site theme. People see the label, the page stores the value. */
 export const THEME_COLORS = [
-  ['ink', 'Theme text'],
-  ['paper', 'Theme paper'],
-  ['accent', 'Theme accent'],
-  ['on-accent', 'Text on accent'],
-  ['link', 'Theme link'],
-  ['muted', 'Theme muted text'],
-  ['surface', 'Theme surface'],
-  ['line', 'Theme line'],
+  ['ink', t('panels.design.style.theme_text')],
+  ['paper', t('panels.design.style.theme_paper')],
+  ['accent', t('panels.design.style.theme_accent')],
+  ['on-accent', t('panels.design.style.text_on_accent')],
+  ['link', t('panels.design.style.theme_link')],
+  ['muted', t('panels.design.style.theme_muted_text')],
+  ['surface', t('panels.design.style.theme_surface')],
+  ['line', t('panels.design.style.theme_line')],
 ].map(([name, label]) => ({ name, label, value: `var(--site-${name})` }));
 
 export const themeColor = (raw: string) => {

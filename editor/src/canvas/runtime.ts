@@ -1,3 +1,5 @@
+import { t } from '../words';
+
 /**
  * Page renderer that runs inside the sandboxed canvas document.
  *
@@ -116,12 +118,12 @@ export function bootCanvas(
   };
 
   const REGIONS: Record<string, [string, string]> = {
-    header: ['Site header', 'Edit in Shared parts'],
-    nav: ['Site menu', 'Edit in Navigation'],
-    footer: ['Site footer', 'Edit in Shared parts'],
-    'site-header': ['Site header', 'Edit in Navigation'],
-    'site-footer': ['Site footer', 'Edit in Navigation'],
-    extension: ['Added by a plugin', 'Edit in Plugins'],
+    header: [t('canvas.runtime.site_header'), t('canvas.runtime.edit_in_shared_parts')],
+    nav: [t('canvas.runtime.site_menu'), t('canvas.runtime.edit_in_navigation')],
+    footer: [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_in_shared_parts')],
+    'site-header': [t('canvas.runtime.site_header'), t('canvas.runtime.edit_in_navigation')],
+    'site-footer': [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_in_navigation')],
+    extension: [t('canvas.runtime.added_by_a_plugin'), t('canvas.runtime.edit_in_plugins')],
   };
   /** Styles of the theme, the header and the plugins. A published page has them before those of text and lists. */
   const extras = new CSSStyleSheet();
@@ -211,7 +213,7 @@ export function bootCanvas(
           attrs: { 'data-card': '' },
           children: [
             el('b', 'b', { text: title || embed.title }),
-            el('s', 'span', { text: 'Shown on the published page' }),
+            el('s', 'span', { text: t('canvas.runtime.shown_on_the_published_page') }),
           ],
         }),
       ],
@@ -263,13 +265,13 @@ export function bootCanvas(
       // Its blocks are edited in the part, so a click on them picks the part.
       v.style = [['display', 'contents']];
       v.children = node.children.flatMap((c) => draw(c, { ...place, region: place.region || 'part' }, seen) ?? []);
-      return v.children.length ? v : missing({ ...v, style: [] }, 'This shared part has nothing to show');
+      return v.children.length ? v : missing({ ...v, style: [] }, t('canvas.runtime.this_shared_part_has_nothing'));
     }
     if (kind === 'image') {
       const image = rec(shown?.image);
       const src = publishedUrl(shown ? image?.src : props.src, true);
       v.style = styleOf(node);
-      if (!src) return main && preview ? null : missing(v, problem || (main ? `{${sourceName(main)}}` : 'Choose an image'));
+      if (!src) return main && preview ? null : missing(v, problem || (main ? `{${sourceName(main)}}` : t('canvas.runtime.choose_an_image')));
       v.tag = 'img';
       v.attrs.src = src;
       v.attrs.alt = str(shown ? image?.alt : props.alt);
@@ -279,7 +281,7 @@ export function bootCanvas(
     if (kind === 'embed') {
       const embed = embedOf(shown?.href ?? props.href);
       v.style = styleOf(node);
-      if (!embed) return missing(v, problem || 'Add a YouTube, Vimeo, Google Maps or Calendly address');
+      if (!embed) return missing(v, problem || t('canvas.runtime.add_a_youtube_vimeo_google'));
       const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
       return { ...v, attrs: { ...v.attrs, ...attrs }, children: children! };
     }
@@ -308,17 +310,17 @@ export function bootCanvas(
         if (!rows.length && list && empty.trim()) v.children = [el(node.id + '-empty', 'p', { text: empty })];
         const pager = !place.region && bound.pager?.node === node.id && drawHtml('pager', str(bound.pager?.html));
         if (pager) v.children.push(pager);
-        if (!place.region) v.hollow = 'Add blocks to show for each item';
+        if (!place.region) v.hollow = t('canvas.runtime.add_blocks_to_show_for');
         if (alone && rows.length && !field && !preview && !place.region && Array.isArray(bound.drafts) && bound.drafts.includes(binding?.collection)) {
-          v.attrs['data-draft'] = 'Drafts. Visitors do not see this part yet.';
+          v.attrs['data-draft'] = t('canvas.runtime.drafts_visitors_do_not_see');
         }
         return v;
       }
-      if (!binding) v.attrs['data-note'] = `Choose a collection for this list in the ${direct ? 'Page content' : 'Design'} panel`;
+      if (!binding) v.attrs['data-note'] = `Choose a collection for this list in the ${direct ? t('canvas.runtime.page_content') : t('canvas.runtime.design')} panel`;
       else if (problem) v.attrs['data-note'] = problem;
       else if (list) {
         v.attrs['data-note'] =
-          (field ? `This item has nothing in “${sourceName(field)}”, so ` : 'No published item fits this list yet, so ') + (empty.trim() ? `visitors read “${empty.trim()}”` : alone ? 'visitors do not see this part of the page' : 'it is empty on your site');
+          (field ? `This item has nothing in “${sourceName(field)}”, so ` : t('canvas.runtime.no_published_item_fits_this')) + (empty.trim() ? `visitors read “${empty.trim()}”` : alone ? t('canvas.runtime.visitors_do_not_see_this') : t('canvas.runtime.it_is_empty_on_your'));
       }
     }
 
@@ -350,7 +352,7 @@ export function bootCanvas(
       else if (kind === 'button') v.attrs.type = 'button';
     }
     if (words) v.text = str(shown?.text);
-    else if (kind === 'button') v.text = (!waits && str(props.label)) || own || 'Button';
+    else if (kind === 'button') v.text = (!waits && str(props.label)) || own || t('canvas.runtime.button');
     else if (kind === 'link') v.text = own || str(props.href);
     else v.text = own;
     // A tag that changes while somebody types, as when they make a word bold, would replace the element.
@@ -365,7 +367,7 @@ export function bootCanvas(
     const free = textual && !main && !to && !v.children.length && !place.region && !v.attrs['data-copy'];
     if (free) v.attrs['data-text'] = kind === 'text' && rich ? 'rich' : '';
     if (main && !place.region) v.attrs['data-bound'] = '';
-    if (!v.children.length && !v.text && !words) v.hollow = 'Empty ' + (names[kind] ?? kind);
+    if (!v.children.length && !v.text && !words) v.hollow = t('canvas.runtime.empty') + (names[kind] ?? kind);
     const day = str(shown?.datetime);
     if (v.text && (day || to || v.children.length)) {
       let run = day

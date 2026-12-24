@@ -1,3 +1,5 @@
+import { t } from '../words';
+
 export interface AuditFilter {
   category: string;
   actor: string;
@@ -35,64 +37,64 @@ export function auditQuery(filter: AuditFilter, before?: number): string {
 }
 
 const NAMES: Record<string, string> = {
-  login: 'Signed in',
-  login_failed: 'Sign-in failed',
-  password_login: 'Signed in with a password',
-  logout: 'Signed out',
-  logout_others: 'Signed out other sessions',
-  recovery_failed: 'Recovery failed',
-  password_recovered: 'Password reset',
-  reset_link_created: 'Reset link created',
-  two_factor_on: 'Two-step sign-in turned on',
-  two_factor_off: 'Two-step sign-in turned off',
-  two_factor_codes: 'New recovery codes',
-  two_factor_policy: 'Two-step sign-in requirement changed',
-  bootstrap: 'First owner created',
-  change_record: 'Draft edit received',
-  change_keep: 'Draft edited',
-  change_undo: 'Edit undone',
-  form_cap_reached: 'Form is full',
-  'appearance.follow_theme': 'Pages set to follow the theme',
-  'approval.bypass': 'Approval skipped',
-  'item.update': 'Item changed',
-  'media.update': 'Image description changed',
-  'page.approval.approve': 'Page approved',
-  'page.approval.request_changes': 'Page changes requested',
-  'page.approval.submit': 'Page sent for review',
-  'page.approval.withdraw': 'Page review withdrawn',
-  'page.schedule': 'Page scheduled',
-  'page.schedule.failed': 'Scheduled publish failed',
-  'page.schedule.stale': 'Scheduled publish stopped',
-  'page.seo': 'Search settings changed',
-  'page.trash': 'Page moved to trash',
-  'page.unpublish': 'Page taken offline',
-  'page.update': 'Page renamed or moved',
-  'review.approve': 'Change approved',
-  'review.decline': 'Change declined',
-  'review.submit': 'Change sent for review',
-  'site.rename': 'Site renamed',
-  'page.home': 'Home page changed',
-  'site.metrics': 'Page view counting changed',
-  'site.policy': 'Approval rule changed',
-  'site.settings': 'Site address or language changed',
-  'webhook.redeliver': 'Webhook sent again',
-  'webhook.test': 'Webhook test sent',
-  ai_prompt: 'AI asked',
+  login: t('pages.auditLogic.signed_in'),
+  login_failed: t('pages.auditLogic.sign_in_failed'),
+  password_login: t('pages.auditLogic.signed_in_with_a_password'),
+  logout: t('pages.auditLogic.signed_out'),
+  logout_others: t('pages.auditLogic.signed_out_other_sessions'),
+  recovery_failed: t('pages.auditLogic.recovery_failed'),
+  password_recovered: t('pages.auditLogic.password_reset'),
+  reset_link_created: t('pages.auditLogic.reset_link_created'),
+  two_factor_on: t('pages.auditLogic.two_step_sign_in_turned'),
+  two_factor_off: t('pages.auditLogic.two_step_sign_in_turned_2'),
+  two_factor_codes: t('pages.auditLogic.new_recovery_codes'),
+  two_factor_policy: t('pages.auditLogic.two_step_sign_in_requirement'),
+  bootstrap: t('pages.auditLogic.first_owner_created'),
+  change_record: t('pages.auditLogic.draft_edit_received'),
+  change_keep: t('pages.auditLogic.draft_edited'),
+  change_undo: t('pages.auditLogic.edit_undone'),
+  form_cap_reached: t('pages.auditLogic.form_is_full'),
+  'appearance.follow_theme': t('pages.auditLogic.pages_set_to_follow_the'),
+  'approval.bypass': t('pages.auditLogic.approval_skipped'),
+  'item.update': t('pages.auditLogic.item_changed'),
+  'media.update': t('pages.auditLogic.image_description_changed'),
+  'page.approval.approve': t('pages.auditLogic.page_approved'),
+  'page.approval.request_changes': t('pages.auditLogic.page_changes_requested'),
+  'page.approval.submit': t('pages.auditLogic.page_sent_for_review'),
+  'page.approval.withdraw': t('pages.auditLogic.page_review_withdrawn'),
+  'page.schedule': t('pages.auditLogic.page_scheduled'),
+  'page.schedule.failed': t('pages.auditLogic.scheduled_publish_failed'),
+  'page.schedule.stale': t('pages.auditLogic.scheduled_publish_stopped'),
+  'page.seo': t('pages.auditLogic.search_settings_changed'),
+  'page.trash': t('pages.auditLogic.page_moved_to_trash'),
+  'page.unpublish': t('pages.auditLogic.page_taken_offline'),
+  'page.update': t('pages.auditLogic.page_renamed_or_moved'),
+  'review.approve': t('pages.auditLogic.change_approved'),
+  'review.decline': t('pages.auditLogic.change_declined'),
+  'review.submit': t('pages.auditLogic.change_sent_for_review'),
+  'site.rename': t('pages.auditLogic.site_renamed'),
+  'page.home': t('pages.auditLogic.home_page_changed'),
+  'site.metrics': t('pages.auditLogic.page_view_counting_changed'),
+  'site.policy': t('pages.auditLogic.approval_rule_changed'),
+  'site.settings': t('pages.auditLogic.site_address_or_language_changed'),
+  'webhook.redeliver': t('pages.auditLogic.webhook_sent_again'),
+  'webhook.test': t('pages.auditLogic.webhook_test_sent'),
+  ai_prompt: t('pages.auditLogic.ai_asked'),
 };
 /** The last word of an event that has no name of its own. */
 const DONE: Record<string, string> = {
-  approve: 'approved', cancel: 'cancelled', close: 'closed', config: 'settings changed', configure: 'settings changed',
-  create: 'created', decline: 'declined', delete: 'deleted', disable: 'turned off', download: 'downloaded',
-  duplicate: 'duplicated', order: 'order changed',
-  enable: 'turned on', expire: 'expired',
-  export: 'exported', import: 'imported', install: 'installed', mail: 'mail settings changed', open: 'opened',
-  publish: 'published', replace: 'replaced', restore: 'restored', run: 'started', save: 'saved', settings: 'settings changed',
-  submit: 'sent for review', success: 'finished', uninstall: 'removed', update: 'changed', upload: 'uploaded', withdraw: 'withdrawn',
+  approve: 'approved', cancel: 'cancelled', close: 'closed', config: t('pages.auditLogic.settings_changed'), configure: t('pages.auditLogic.settings_changed'),
+  create: 'created', decline: 'declined', delete: 'deleted', disable: t('pages.auditLogic.turned_off'), download: 'downloaded',
+  duplicate: 'duplicated', order: t('pages.auditLogic.order_changed'),
+  enable: t('pages.auditLogic.turned_on'), expire: 'expired',
+  export: 'exported', import: 'imported', install: 'installed', mail: t('pages.auditLogic.mail_settings_changed'), open: 'opened',
+  publish: 'published', replace: 'replaced', restore: 'restored', run: 'started', save: 'saved', settings: t('pages.auditLogic.settings_changed'),
+  submit: t('pages.auditLogic.sent_for_review'), success: 'finished', uninstall: 'removed', update: 'changed', upload: 'uploaded', withdraw: 'withdrawn',
 };
 
 /** `page.schedule.cancel` reads as `Page schedule cancelled`. */
 export function eventName(event: string): string {
-  const known = NAMES[event] ?? NAMES[event.replace(/^item/, 'page')]?.replace('Page', 'Item');
+  const known = NAMES[event] ?? NAMES[event.replace(/^item/, 'page')]?.replace(t('pages.auditLogic.page'), t('pages.auditLogic.item'));
   if (known) return known;
   const words = event.split(/[._]/);
   const last = words.pop()!;
@@ -128,10 +130,10 @@ export function detailText({ event, detail, edits = 1, since }: AuditDetail): st
   const both = /\bfrom (none|").* to (none|")/s.test(text);
   if (both) return upper(text);
   if (event === 'page.update') {
-    return 'Changed: ' + text.split(', ').map((field) => PAGE_FIELDS[field] ?? field).join(', ');
+    return t('pages.auditLogic.changed') + text.split(', ').map((field) => PAGE_FIELDS[field] ?? field).join(', ');
   }
   // Rows from before both values were recorded name only the old one.
-  if (event === 'site.settings' || event === 'site.rename') return 'Before: ' + text;
+  if (event === 'site.settings' || event === 'site.rename') return t('pages.auditLogic.before') + text;
   if (event.startsWith('review.')) return eventName(text);
   if (event === 'approval.bypass') {
     return text.replace(/^([a-z]+\.[a-z._]+): /, (_, action: string) => eventName(action) + ': ');

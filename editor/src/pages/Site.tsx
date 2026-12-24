@@ -5,6 +5,7 @@ import { Button, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
+import { t } from '../words';
 
 const LANGUAGES = [
   'en', 'en-GB', 'en-US', 'ar', 'cs', 'da', 'de', 'el', 'es', 'es-MX', 'fi', 'fr', 'he', 'hi', 'hu', 'id', 'it', 'ja',
@@ -63,7 +64,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       setSearch(next.search);
       custom(false);
       saved(next);
-      note('Settings saved.');
+      note(t('pages.Site.settings_saved'));
     } catch (cause) {
       errors.fail(cause);
     } finally {
@@ -73,41 +74,40 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   const preset = !site.publicUrl && site.effectiveUrl;
   const choices = LANGUAGES.includes(lang) || other ? LANGUAGES : [lang, ...LANGUAGES];
   return <form class="settings-card" onSubmit={submit}>
-    <h2>General</h2>
-    <label>Site name
+    <h2>{t('pages.Site.general')}</h2>
+    <label>{t('pages.Site.site_name')}
       <Input class="plain" required maxLength={120} value={name} disabled={busy} onInput={edit(setName)} {...errors.at('name')} />
       {errors.note('name')}
     </label>
-    <label>Public address
+    <label>{t('pages.Site.public_address')}
       <Input type="text" inputMode="url" autocomplete="url" value={url} disabled={busy} onInput={edit(setUrl)}
         placeholder={preset || 'https://www.example.com'} {...errors.at('publicUrl', 'address-help')} />
       {errors.note('publicUrl')}
       <small id="address-help">{preset
-        ? `Set by the server: ${preset}. Enter another address to use that instead.`
-        : 'Where visitors find this site. Search engines, feeds and shared links use it. Without it, Gesso leaves out the sitemap and canonical links.'}</small>
+        ? t('pages.Site.set_by_the_server_enter', { preset })
+        : t('pages.Site.where_visitors_find_this_site')}</small>
     </label>
-    <label>Language
+    <label>{t('pages.Site.language')}
       <Select value={other ? '' : lang} disabled={busy} {...(other ? {} : errors.at('lang'))} onChange={e => {
         custom(!e.currentTarget.value);
         edit(setLang)(e);
       }}>
         {choices.map(tag => <option key={tag} value={tag}>{languageName(tag)}</option>)}
-        <option value="">Another language…</option>
+        <option value="">{t('pages.Site.another_language')}</option>
       </Select>
       {!other && errors.note('lang')}
-      <small>Tells browsers and screen readers how to read your pages aloud and translate them.</small>
+      <small>{t('pages.Site.tells_browsers_and_screen_readers')}</small>
     </label>
-    {other && <label>Language code
-      <Input required value={lang} disabled={busy} placeholder="For example, ca or sr-Latn" onInput={edit(setLang)} {...errors.at('lang')} />
+    {other && <label>{t('pages.Site.language_code')}
+      <Input required value={lang} disabled={busy} placeholder={t('pages.Site.for_example_ca_or_sr')} onInput={edit(setLang)} {...errors.at('lang')} />
       {errors.note('lang')}
     </label>}
     <label class="check"><input type="checkbox" checked={search} disabled={busy} aria-describedby="search-help"
-      onChange={e => { note(''); setSearch(e.currentTarget.checked); }} /> Publish a search file</label>
-    <p id="search-help">Puts the titles and texts of all public pages and items in <code>/search.json</code>, for a search box on
-      this site or another app. Pages hidden from search engines and private collections are left out.</p>
+      onChange={e => { note(''); setSearch(e.currentTarget.checked); }} /> {t('pages.Site.publish_a_search_file')}</label>
+    <p id="search-help">{t('pages.Site.puts_the_titles_and_texts', { code: <code>/search.json</code> })}</p>
     <div class="settings-actions">
       <Button variant="primary" type="submit" disabled={busy || !name.trim() || !lang.trim() || !changed}>
-        {busy ? 'Saving…' : 'Save changes'}
+        {busy ? t('pages.Site.saving') : t('pages.Site.save_changes')}
       </Button>
       {errors.rest()}
       {notice && <span role="status">{notice}</span>}
@@ -138,12 +138,10 @@ function Policy({ siteId }: { siteId: string }) {
     }
   };
   return <section class="settings-card">
-    <h2>Publishing</h2>
+    <h2>{t('pages.Site.publishing')}</h2>
     <label class="check"><input type="checkbox" checked={!!required} disabled={busy || required === undefined || !can('manageSettings')}
-      onChange={e => void change(e.currentTarget.checked)} /> Require approval before publishing</label>
-    <p>Pages, collection items, forms, the appearance, unpublishing and deleting then wait until somebody else has
-      approved exactly that change. Owners can go ahead alone with a reason, which the audit log keeps. They also give
-      a reason to change these site settings or a plugin.</p>
+      onChange={e => void change(e.currentTarget.checked)} /> {t('pages.Site.require_approval_before_publishing')}</label>
+    <p>{t('pages.Site.pages_collection_items_forms_the')}</p>
     {error && <p role="alert">{error}</p>}
   </section>;
 }
@@ -181,24 +179,24 @@ function LiveSite({ site }: { site: SiteRow }) {
   return <section class="settings-card">
     <div class="settings-row">
       <div>
-        <h2>Live site</h2>
+        <h2>{t('pages.Site.live_site')}</h2>
         <p role="status">
-          {!state ? 'Checking…'
-            : state === 'building' ? 'Updating…'
-              : state === 'failed' ? `Not up to date. ${status!.error}`
-                : pages ? `Up to date, ${pages} ${pages === 1 ? 'page' : 'pages'}.` : 'Nothing published yet.'}
+          {!state ? t('pages.Site.checking')
+            : state === 'building' ? t('pages.Site.updating')
+              : state === 'failed' ? t('pages.Site.not_up_to_date', { error: status!.error })
+                : pages ? t('pages.Site.up_to_date', { pages, value: pages === 1 ? t('pages.Site.page') : t('pages.Site.pages') }) : t('pages.Site.nothing_published_yet')}
         </p>
         {deploy && <p>{deploy}</p>}
         {error && <p role="alert">{error}</p>}
       </div>
       <div class="settings-actions">
-        {pages > 0 && <a class="g-button" href={site.effectiveUrl ?? '/'} target="_blank" rel="noopener">View site</a>}
-        {can('publish') && <Button disabled={state === 'building'} onClick={update}>{state === 'failed' ? 'Try again' : 'Update now'}</Button>}
+        {pages > 0 && <a class="g-button" href={site.effectiveUrl ?? '/'} target="_blank" rel="noopener">{t('pages.Site.view_site')}</a>}
+        {can('publish') && <Button disabled={state === 'building'} onClick={update}>{state === 'failed' ? t('pages.Site.try_again') : t('pages.Site.update_now')}</Button>}
       </div>
     </div>
     {can('edit') && pages > 0 && <div class="settings-row">
-      <p>Take the published site with you, to keep a copy or to host it yourself.</p>
-      <a class="g-button" href="/api/editor/export.zip">Download static site (.zip)</a>
+      <p>{t('pages.Site.take_the_published_site_with')}</p>
+      <a class="g-button" href="/api/editor/export.zip">{t('pages.Site.download_static_site_zip')}</a>
     </div>}
   </section>;
 }
@@ -213,23 +211,23 @@ export function Site({ id, rename }: { id: string; rename: (name: string) => voi
     if (!owner) return;
     const url = './deploy.js';
     void (import.meta.env.DEV ? import('./Deploy') : import(/* @vite-ignore */ url))
-      .then(mod => setDeploy(() => mod.Deploy), () => fail('Couldn’t load the deploy settings.'));
+      .then(mod => setDeploy(() => mod.Deploy), () => fail(t('pages.Site.couldnt_load_the_deploy_settings')));
   }, [id, owner]);
   function saved(next: SiteRow) {
     setSite(next);
     rename(next.name);
   }
-  if (!site) return <p role={failed ? 'alert' : 'status'}>{failed || 'Loading…'}</p>;
+  if (!site) return <p role={failed ? 'alert' : 'status'}>{failed || t('pages.Site.loading')}</p>;
   return <div class="settings-panel">
     {owner
       ? <General site={site} saved={saved} />
       : <section class="settings-card">
         <h2>{site.name}</h2>
-        <p>{site.effectiveUrl ?? 'No public address yet.'} Only owners can change these settings.</p>
+        <p>{site.effectiveUrl ?? t('pages.Site.no_public_address_yet')} {t('pages.Site.only_owners_can_change_these')}</p>
       </section>}
     <LiveSite site={site} />
     <Policy siteId={site.id} />
-    {owner && (Deploy ? <Deploy site={site} saved={saved} /> : <p role="status">{failed || 'Loading deploy settings…'}</p>)}
-    <p class="settings-note">Site ID <code>{site.id}</code></p>
+    {owner && (Deploy ? <Deploy site={site} saved={saved} /> : <p role="status">{failed || t('pages.Site.loading_deploy_settings')}</p>)}
+    <p class="settings-note">{t('pages.Site.site_id')} <code>{site.id}</code></p>
   </div>;
 }

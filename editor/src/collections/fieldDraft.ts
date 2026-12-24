@@ -1,6 +1,7 @@
 /** What the form of a field asks for, by type. The rules live in gesso-core/src/content/field.rs. */
 import type { FieldInput } from './api';
 import { CONVERSIONS, fieldKey, type Field, type FieldOptions, type FieldType, type SubField } from './model';
+import { t } from '../words';
 
 type Option = keyof FieldOptions;
 const TAKES: Record<FieldType, Option[]> = {
@@ -36,12 +37,12 @@ export function takes(type: FieldType, option: Option, inside = false): boolean 
 export function limitNames(type: FieldType, multiple: boolean | undefined): [string, string] | null {
   if (!TAKES[type].includes('min')) return null;
   switch (type) {
-    case 'number': return ['Lowest value', 'Highest value'];
-    case 'text': case 'longtext': case 'richtext': return ['Shortest, in characters', 'Longest, in characters'];
-    case 'select': return multiple ? ['Fewest choices', 'Most choices'] : null;
-    case 'gallery': return ['Fewest images', 'Most images'];
-    case 'repeater': return ['Fewest rows', 'Most rows'];
-    default: return ['Fewest items', 'Most items'];
+    case 'number': return [t('collections.fieldDraft.lowest_value'), t('collections.fieldDraft.highest_value')];
+    case 'text': case 'longtext': case 'richtext': return [t('collections.fieldDraft.shortest_in_characters'), t('collections.fieldDraft.longest_in_characters')];
+    case 'select': return multiple ? [t('collections.fieldDraft.fewest_choices'), t('collections.fieldDraft.most_choices')] : null;
+    case 'gallery': return [t('collections.fieldDraft.fewest_images'), t('collections.fieldDraft.most_images')];
+    case 'repeater': return [t('collections.fieldDraft.fewest_rows'), t('collections.fieldDraft.most_rows')];
+    default: return [t('collections.fieldDraft.fewest_items'), t('collections.fieldDraft.most_items')];
   }
 }
 
@@ -122,19 +123,19 @@ export function conversionNote(from: FieldType, to: FieldType): string {
   if (from === to) return '';
   const pair = `${from}>${to}`;
   const notes: Record<string, string> = {
-    'richtext>text': 'Headings, links, images and all formatting go. The words stay, on one line.',
-    'richtext>longtext': 'Headings, links, images and all formatting go. The words stay.',
-    'longtext>text': 'Line breaks become spaces.',
-    'datetime>date': 'The time of the day goes.',
-    'gallery>image': 'Only the first image stays.',
-    'multiref>ref': 'Only the first item stays.',
-    'text>number': 'Texts that are not a number go.',
-    'text>date': 'Texts that are not a date go.',
-    'text>datetime': 'Texts that are not a date go.',
-    'text>select': 'Texts that are not one of the choices go.',
-    'text>url': 'Texts that are not an address go.',
-    'text>email': 'Texts that are not an email address go.',
-    'text>color': 'Texts that are not a color go.',
+    'richtext>text': t('collections.fieldDraft.headings_links_images_and_all'),
+    'richtext>longtext': t('collections.fieldDraft.headings_links_images_and_all_2'),
+    'longtext>text': t('collections.fieldDraft.line_breaks_become_spaces'),
+    'datetime>date': t('collections.fieldDraft.the_time_of_the_day'),
+    'gallery>image': t('collections.fieldDraft.only_the_first_image_stays'),
+    'multiref>ref': t('collections.fieldDraft.only_the_first_item_stays'),
+    'text>number': t('collections.fieldDraft.texts_that_are_not_a'),
+    'text>date': t('collections.fieldDraft.texts_that_are_not_a_2'),
+    'text>datetime': t('collections.fieldDraft.texts_that_are_not_a_2'),
+    'text>select': t('collections.fieldDraft.texts_that_are_not_one'),
+    'text>url': t('collections.fieldDraft.texts_that_are_not_an'),
+    'text>email': t('collections.fieldDraft.texts_that_are_not_an_2'),
+    'text>color': t('collections.fieldDraft.texts_that_are_not_a_3'),
   };
-  return notes[pair] ?? 'The values stay.';
+  return notes[pair] ?? t('collections.fieldDraft.the_values_stay');
 }

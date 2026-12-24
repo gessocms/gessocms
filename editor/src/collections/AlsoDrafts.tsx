@@ -3,12 +3,13 @@ import { readable } from '../ui/time';
 import { Button } from '../ui/controls';
 import { openIn, type Finding, type NamedDraft } from './checks';
 import './alsoDrafts.css';
+import { t } from '../words';
 
 /** What it is, and where visitors find it. */
 function about({ kind, path, collection, sample, scheduled_for }: NamedDraft): string {
-  const what = kind === 'template' ? 'Design of these pages'
-    : kind === 'page' ? (path === '/' ? 'Front page' : `Page at ${path}`)
-    : [collection, sample && 'sample text'].filter(Boolean).join(', ');
+  const what = kind === 'template' ? t('collections.AlsoDrafts.design_of_these_pages')
+    : kind === 'page' ? (path === '/' ? t('collections.AlsoDrafts.front_page') : `Page at ${path}`)
+    : [collection, sample && t('collections.AlsoDrafts.sample_text')].filter(Boolean).join(', ');
   return scheduled_for ? `${what}, planned for ${readable(Date.parse(scheduled_for))}` : what;
 }
 
@@ -40,10 +41,10 @@ export function AlsoDrafts({ drafts, chosen, choose, disabled, going }: {
   const all = new Set([...chosen, ...(going ?? [])]);
   return (
     <fieldset class="named-drafts" aria-describedby={note} disabled={disabled}>
-      <legend>Publish these too</legend>
+      <legend>{t('collections.AlsoDrafts.publish_these_too')}</legend>
       <p id={note}>
-        {drafts.length === 1 ? 'Visitors do not see this draft yet.' : 'Visitors do not see these drafts yet.'}
-        {drafts.length > 2 && <Button variant="ghost" onClick={() => choose(new Set(some ? [] : rows.map((draft) => draft.id)))}>{some ? 'Leave all out' : 'Choose all'}</Button>}
+        {drafts.length === 1 ? t('collections.AlsoDrafts.visitors_do_not_see_this') : t('collections.AlsoDrafts.visitors_do_not_see_these')}
+        {drafts.length > 2 && <Button variant="ghost" onClick={() => choose(new Set(some ? [] : rows.map((draft) => draft.id)))}>{some ? t('collections.AlsoDrafts.leave_all_out') : t('collections.AlsoDrafts.choose_all')}</Button>}
       </p>
       <div>
         {rows.map((draft) => {
@@ -58,7 +59,7 @@ export function AlsoDrafts({ drafts, chosen, choose, disabled, going }: {
                   else next.delete(draft.id);
                   choose(next);
                 }} />
-                <span>{draft.title || 'Untitled'}<small>{about(draft)}</small></span>
+                <span>{draft.title || t('collections.AlsoDrafts.untitled')}<small>{about(draft)}</small></span>
               </label>
               {said && <Said id={said} found={found} />}
             </div>

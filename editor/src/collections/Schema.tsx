@@ -14,14 +14,15 @@ import { announce } from '../ui/notice';
 import { CollectionSettings } from './Settings';
 import { NO_QUERY } from './table';
 import './schema.css';
+import { t } from '../words';
 
 export function Schema({ siteId, id, show }: { siteId: string; id: string; show: string }) {
   const { value: collection, error, reload, set } = useLoaded((signal) => getCollection(id, signal), [id]);
   useEffect(() => {
     if (collection) document.title = `${collection.name} ${show} · gesso.`;
   }, [collection, show]);
-  if (error) return <LoadError retry={reload}>Couldn’t open this collection.</LoadError>;
-  if (!collection) return <p role="status">Opening…</p>;
+  if (error) return <LoadError retry={reload}>{t('collections.Schema.couldnt_open_this_collection')}</LoadError>;
+  if (!collection) return <p role="status">{t('collections.Schema.opening')}</p>;
   const changed = (next: Collection) => {
     set(next);
     collectionsChanged();
@@ -31,14 +32,14 @@ export function Schema({ siteId, id, show }: { siteId: string; id: string; show:
       <header class="collection-head">
         <div>
           <a class="item-back" href={collectionUrl(id)} onClick={follow}><Icon path={LEFT} /> {collection.name}</a>
-          <h1>{show === 'settings' ? 'Settings' : 'Fields'}</h1>
+          <h1>{show === 'settings' ? t('collections.Schema.settings') : t('collections.Schema.fields')}</h1>
         </div>
       </header>
-      <nav class="view-tabs" aria-label={`Setup of ${collection.name}`}>
-        <a href={collectionUrl(id, 'fields')} aria-current={show === 'fields' ? 'page' : undefined} onClick={follow}>Fields</a>
-        <a href={collectionUrl(id, 'settings')} aria-current={show === 'settings' ? 'page' : undefined} onClick={follow}>Settings</a>
+      <nav class="view-tabs" aria-label={t('collections.Schema.setup_of', { name: collection.name })}>
+        <a href={collectionUrl(id, 'fields')} aria-current={show === 'fields' ? 'page' : undefined} onClick={follow}>{t('collections.Schema.fields')}</a>
+        <a href={collectionUrl(id, 'settings')} aria-current={show === 'settings' ? 'page' : undefined} onClick={follow}>{t('collections.Schema.settings')}</a>
       </nav>
-      {!can('manageSchema') && <p class="item-note">Only editors and owners can change this.</p>}
+      {!can('manageSchema') && <p class="item-note">{t('collections.Schema.only_editors_and_owners_can')}</p>}
       {show === 'settings'
         ? <CollectionSettings key={id} collection={collection} saved={changed} deleted={() => go('?tab=Collections')} />
         : <Fields siteId={siteId} collection={collection} set={set} reload={() => {
@@ -70,11 +71,11 @@ export function TypeList({ choose, not = [] }: { choose: (type: FieldType) => vo
 function facts(field: Field, collection: Collection): string[] {
   const { options } = field;
   return [
-    field.key === collection.title_field && 'Names the item',
-    field.required && 'Needed to publish',
-    options.unique && 'No two the same',
+    field.key === collection.title_field && t('collections.Schema.names_the_item'),
+    field.required && t('collections.Schema.needed_to_publish'),
+    options.unique && t('collections.Schema.no_two_the_same'),
     options.collection && `from ${options.collection}`,
-    options.options && (options.options.length === 1 ? 'one choice' : `${options.options.length} choices`),
+    options.options && (options.options.length === 1 ? t('collections.Schema.one_choice') : `${options.options.length} choices`),
     options.fields && options.fields.map((f) => f.name).join(', '),
   ].filter((text): text is string => !!text);
 }
@@ -114,7 +115,7 @@ function Fields({ siteId, collection, set, reload }: {
   return (
     <>
       <p class="schema-intro">
-        What every {lower(collection.singular_name || 'item')} is made of. The writing screen shows the fields in this order.
+        {t('collections.Schema.what_every_is_made_of', { singular_name: lower(collection.singular_name || 'item') })}
       </p>
       <ol class="field-list" ref={list as never}>
         {fields.map((field, i) => (
@@ -132,10 +133,10 @@ function Fields({ siteId, collection, set, reload }: {
         ))}
       </ol>
       {designer && (
-        <Button onClick={() => add(true)}><Icon path={PLUS} /> Add a field</Button>
+        <Button onClick={() => add(true)}><Icon path={PLUS} /> {t('collections.Schema.add_a_field')}</Button>
       )}
       {adding && !type && (
-        <Dialog title="What kind of field?" class="wide-dialog" onDismiss={close}>
+        <Dialog title={t('collections.Schema.what_kind_of_field')} class="wide-dialog" onDismiss={close}>
           <TypeList choose={choose} />
         </Dialog>
       )}
@@ -189,15 +190,15 @@ function DeleteField({ collection, field, close, done }: { collection: Collectio
   }
   const items = used === undefined ? '' : `${used.toLocaleString()} ${used === 1 ? 'item' : 'items'}`;
   return (
-    <Dialog title={`Delete ${field.name}?`} onDismiss={() => busy || close()}>
-      {used === undefined && !unknown ? <p role="status">Checking what it holds…</p>
-        : used === 0 ? <p>No item has a value here. Pages that show this field show nothing in its place.</p>
-        : <p>{unknown ? 'All its values are' : `What ${items} hold${used === 1 ? 's' : ''} here is`} deleted for good, in drafts and on the site. It cannot be undone.</p>}
+    <Dialog title={t('collections.Schema.delete', { name: field.name })} onDismiss={() => busy || close()}>
+      {used === undefined && !unknown ? <p role="status">{t('collections.Schema.checking_what_it_holds')}</p>
+        : used === 0 ? <p>{t('collections.Schema.no_item_has_a_value')}</p>
+        : <p>{unknown ? t('collections.Schema.all_its_values_are') : t('collections.Schema.what_hold_here_is', { items, value: used === 1 ? 's' : '' })} {t('collections.Schema.deleted_for_good_in_drafts')}</p>}
       {error && <p class="field-error" role="alert">{error}</p>}
       <div class="confirm-actions">
-        <Button disabled={busy} onClick={close}>Keep it</Button>
+        <Button disabled={busy} onClick={close}>{t('collections.Schema.keep_it')}</Button>
         <Button variant="danger" disabled={busy || (used === undefined && !unknown)} onClick={() => void run()}>
-          {used ? `Delete it with the values of ${items}` : 'Delete the field'}
+          {used ? t('collections.Schema.delete_it_with_the_values', { items }) : t('collections.Schema.delete_the_field')}
         </Button>
       </div>
     </Dialog>

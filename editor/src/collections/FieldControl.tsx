@@ -10,6 +10,7 @@ import { announce } from '../ui/notice';
 import { rememberZone, toLocal, toUtc, usualZone, zoneName, zones } from './zones';
 import { useFocusNext } from '../ui/sortable';
 import './fields.css';
+import { t } from '../words';
 
 /** What the controls need to know of the form around them. */
 export interface FormContext {
@@ -48,7 +49,7 @@ export function FieldControl(props: Props) {
           value={typeof value === 'string' ? value : ''}
           onChange={(html) => onChange(html || undefined)}
           onUploading={(count) => form.uploading?.(path, count)}
-          placeholder={form.readOnly ? 'Nothing here yet' : field.options?.placeholder}
+          placeholder={form.readOnly ? t('collections.FieldControl.nothing_here_yet') : field.options?.placeholder}
           required={field.required}
           disabled={form.readOnly}
           error={problem}
@@ -59,7 +60,7 @@ export function FieldControl(props: Props) {
   }
   const alone = field.type === 'bool';
   const group = field.type === 'repeater' || (field.type === 'select' && !!field.options?.multiple);
-  const label = <>{field.name}{field.required && <span class="required" title="Needed to publish"> *</span>}</>;
+  const label = <>{field.name}{field.required && <span class="required" title={t('collections.FieldControl.needed_to_publish')}> *</span>}</>;
   const body = <Control {...props} id={id} describedBy={said} invalid={!!problem} />;
   const notes = (
     <>
@@ -113,8 +114,8 @@ function Control({ field, path, value, onChange, form, id, describedBy, invalid 
         ? <ManyChoices {...common} choices={options.options ?? []} value={value} change={onChange} />
         : (
           <Select {...common} value={text} onChange={typed}>
-            <option value="">{options.placeholder || 'None'}</option>
-            {text && !options.options?.some((o) => o.value === text) && <option value={text}>{text} (no longer a choice)</option>}
+            <option value="">{options.placeholder || t('collections.FieldControl.none')}</option>
+            {text && !options.options?.some((o) => o.value === text) && <option value={text}>{t('collections.FieldControl.no_longer_a_choice', { text })}</option>}
             {options.options?.map((o) => <option key={o.value} value={o.value}>{o.label || o.value}</option>)}
           </Select>
         );
@@ -150,14 +151,14 @@ function Control({ field, path, value, onChange, form, id, describedBy, invalid 
               }}
               onEmptyBack={several && ids.length ? () => set(ids.slice(0, -1)) : undefined} />
           )}
-          {form.readOnly && !ids.length && <p class="muted">None</p>}
+          {form.readOnly && !ids.length && <p class="muted">{t('collections.FieldControl.none')}</p>}
         </div>
       );
     }
     case 'color':
       return (
         <span class="color-field">
-          <input type="color" aria-label={`Pick ${lower(field.name)}`} disabled={form.readOnly} value={/^#[0-9a-f]{6}$/i.test(text) ? text : '#000000'} onInput={typed} />
+          <input type="color" aria-label={t('collections.FieldControl.pick', { name: lower(field.name) })} disabled={form.readOnly} value={/^#[0-9a-f]{6}$/i.test(text) ? text : '#000000'} onInput={typed} />
           <Input {...common} value={text} placeholder={options.placeholder || '#1a73e8'} spellcheck={false} onInput={typed} />
         </span>
       );
@@ -243,7 +244,7 @@ function NumberInput({ change, value, ...props }: Plain<Value | undefined> & { p
           change(number);
         }}
         onBlur={() => flag(!!draft.trim() && numberOf(draft) === undefined)} />
-      {wrong && <span class="field-error" role="alert">This is not a number, so it was not saved.</span>}
+      {wrong && <span class="field-error" role="alert">{t('collections.FieldControl.this_is_not_a_number')}</span>}
     </>
   );
 }
@@ -263,10 +264,10 @@ function JsonInput({ change, value, ...props }: Plain<Value | undefined>) {
             sent.current = parsed;
             change(parsed);
           } catch (cause) {
-            flag(cause instanceof Error ? cause.message : 'This is not JSON.');
+            flag(cause instanceof Error ? cause.message : t('collections.FieldControl.this_is_not_json'));
           }
         }} />
-      {wrong && <span class="field-error" role="status">Not saved until it is valid JSON. {wrong}</span>}
+      {wrong && <span class="field-error" role="status">{t('collections.FieldControl.not_saved_until_it_is', { wrong })}</span>}
     </>
   );
 }
@@ -287,7 +288,7 @@ function DateInput({ change, value, type, ...props }: Plain<string> & { type: 'd
           else if (!e.currentTarget.value && value) change('');
         }} />
       {value && !props.disabled && (
-        <Button variant="ghost" aria-label="Clear the date" onClick={() => {
+        <Button variant="ghost" aria-label={t('collections.FieldControl.clear_the_date')} onClick={() => {
           change('');
           input.current?.focus();
         }}><Icon path={CROSS} size={14} /></Button>
@@ -307,7 +308,7 @@ function Moment({ change, value, name, ...props }: Plain<string> & { name: strin
           turn(false);
           change(typeof local === 'string' && local ? toUtc(local, zone) : undefined);
         }} />
-      <Select aria-label={`Time zone of ${lower(name)}`} value={zone} disabled={props.disabled}
+      <Select aria-label={t('collections.FieldControl.time_zone_of', { name: lower(name) })} value={zone} disabled={props.disabled}
         onChange={(e) => {
           setZone(e.currentTarget.value);
           turn(!!value);
@@ -315,7 +316,7 @@ function Moment({ change, value, name, ...props }: Plain<string> & { name: strin
         }}>
         {zones(zone).map((each) => <option key={each} value={each}>{each === zone ? zoneName(each, at) : each.replace(/_/g, ' ')}</option>)}
       </Select>
-      {switched && value && <small class="field-help" role="status">The same moment, on the clocks of {zone.replace(/_/g, ' ')}.</small>}
+      {switched && value && <small class="field-help" role="status">{t('collections.FieldControl.the_same_moment_on_the', { zone: zone.replace(/_/g, ' ') })}</small>}
     </span>
   );
 }
@@ -387,7 +388,7 @@ function Rows({ field, path, value, onChange, form, id }: Props & { id: string }
     if (rowText(field, row, form.names)) {
       announce({
         text: `Row ${at + 1} was removed from ${field.name}.`,
-        action: { label: 'Undo', run: () => latest.current.insert(Math.min(at, latest.current.rows.length), row) },
+        action: { label: t('collections.FieldControl.undo'), run: () => latest.current.insert(Math.min(at, latest.current.rows.length), row) },
       });
     }
   }
@@ -408,7 +409,7 @@ function Rows({ field, path, value, onChange, form, id }: Props & { id: string }
                   move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
                 }}>
                   <span class="row-number">{i + 1}</span>
-                  <span class="row-text">{called || 'Empty'}</span>
+                  <span class="row-text">{called || t('collections.FieldControl.empty')}</span>
                 </summary>
                 <div class="row-fields">
                   {fields.map((sub) => (
@@ -424,20 +425,20 @@ function Rows({ field, path, value, onChange, form, id }: Props & { id: string }
               </details>
               {!form.readOnly && (
                 <span class="row-tools">
-                  <Button variant="ghost" aria-label={`Move row ${i + 1} up`} disabled={!i} onClick={() => move(i, i - 1)}><Icon path={UP} /></Button>
-                  <Button variant="ghost" aria-label={`Move row ${i + 1} down`} disabled={i === rows.length - 1} onClick={() => move(i, i + 1)}><Icon path={DOWN} /></Button>
-                  <Button variant="ghost" aria-label={`Remove row ${i + 1}`} onClick={() => remove(i)}><Icon path={CROSS} /></Button>
+                  <Button variant="ghost" aria-label={t('collections.FieldControl.move_row_up', { value: i + 1 })} disabled={!i} onClick={() => move(i, i - 1)}><Icon path={UP} /></Button>
+                  <Button variant="ghost" aria-label={t('collections.FieldControl.move_row_down', { value: i + 1 })} disabled={i === rows.length - 1} onClick={() => move(i, i + 1)}><Icon path={DOWN} /></Button>
+                  <Button variant="ghost" aria-label={t('collections.FieldControl.remove_row', { value: i + 1 })} onClick={() => remove(i)}><Icon path={CROSS} /></Button>
                 </span>
               )}
             </li>
           );
         })}
       </ol>
-      {!rows.length && form.readOnly && <p class="muted">None</p>}
+      {!rows.length && form.readOnly && <p class="muted">{t('collections.FieldControl.none')}</p>}
       {!form.readOnly && (
         <Button id={id} disabled={max !== undefined && rows.length >= max} onClick={() => insert(rows.length, startRow(fields))}>
-          <Icon path={PLUS} /> Add a row
-          <span class="sr-only"> to {field.name}</span>
+          <Icon path={PLUS} /> {t('collections.FieldControl.add_a_row')}
+          <span class="sr-only"> {t('collections.FieldControl.to', { name: field.name })}</span>
         </Button>
       )}
     </div>

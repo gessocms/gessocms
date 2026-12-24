@@ -10,6 +10,7 @@ import { CHECK, Icon, VIEWS } from './Icon';
 import type { Collection } from './model';
 import { announce } from '../ui/notice';
 import { isNarrowed, viewQuery } from './table';
+import { t } from '../words';
 
 /** Searches and filters that somebody kept under a name. */
 export function Views({ collection, views, reload, active, query, columns, open, close, mark }: {
@@ -33,22 +34,22 @@ export function Views({ collection, views, reload, active, query, columns, open,
   const worth = isNarrowed(query) || !!query.sort || !!query.state;
   return (
     <>
-      <Menu label={<><Icon path={VIEWS} /> {view ? <span>{view.name}{changed && ' *'}</span> : <span class="wide-only">Views</span>}</>} aria-label={view ? `View: ${view.name}` : 'Views'}>
-        {views.length ? <p class="menu-title">Views</p> : <p class="menu-title">Keep a search with its filters and columns under a name.</p>}
+      <Menu label={<><Icon path={VIEWS} /> {view ? <span>{view.name}{changed && ' *'}</span> : <span class="wide-only">{t('collections.Views.views')}</span>}</>} aria-label={view ? t('collections.Views.view', { name: view.name }) : t('collections.Views.views')}>
+        {views.length ? <p class="menu-title">{t('collections.Views.views')}</p> : <p class="menu-title">{t('collections.Views.keep_a_search_with_its')}</p>}
         {views.map((v) => (
           <button type="button" key={v.id} aria-current={v.id === active || undefined} onClick={() => open(v)}>
-            <span>{v.name}</span>{v.shared && <small>shared</small>}{v.id === active && <Icon path={CHECK} />}
+            <span>{v.name}</span>{v.shared && <small>{t('collections.Views.shared')}</small>}{v.id === active && <Icon path={CHECK} />}
           </button>
         ))}
         {(view || worth) && <hr />}
-        {view && <button type="button" onClick={close}>Show everything again</button>}
-        {view && changed && mayChange && <button type="button" onClick={() => void act(() => patchView(view.id, { query: now }), `“${view.name}” now shows this.`)}>Save the changes to “{view.name}”</button>}
-        {(worth || changed || !views.length) && <button type="button" onClick={() => name('new')}>Save this as a view</button>}
-        {view && mayChange && <button type="button" onClick={() => name(view)}>Rename</button>}
+        {view && <button type="button" onClick={close}>{t('collections.Views.show_everything_again')}</button>}
+        {view && changed && mayChange && <button type="button" onClick={() => void act(() => patchView(view.id, { query: now }), `“${view.name}” now shows this.`)}>{t('collections.Views.save_the_changes_to', { name: view.name })}</button>}
+        {(worth || changed || !views.length) && <button type="button" onClick={() => name('new')}>{t('collections.Views.save_this_as_a_view')}</button>}
+        {view && mayChange && <button type="button" onClick={() => name(view)}>{t('collections.Views.rename')}</button>}
         {view && mayChange && <button type="button" class="danger" onClick={() => void act(async () => {
           await deleteView(view.id);
           close();
-        }, `The view “${view.name}” was deleted. Its items are still there.`)}>Delete the view</button>}
+        }, `The view “${view.name}” was deleted. Its items are still there.`)}>{t('collections.Views.delete_the_view')}</button>}
       </Menu>
       {naming && (
         <NameView
@@ -76,7 +77,7 @@ function NameView({ view, close, save }: { view?: View; close: () => void; save:
   const errors = useFieldErrors();
   const { mayClose, done } = useUnsaved(name.trim() !== (view?.name ?? ''));
   return (
-    <Dialog title={view ? 'Rename the view' : 'Save this view'} onDismiss={() => !busy && mayClose() && close()}>
+    <Dialog title={view ? t('collections.Views.rename_the_view') : t('collections.Views.save_this_view')} onDismiss={() => !busy && mayClose() && close()}>
       <form class="stack" onSubmit={async (event) => {
         event.preventDefault();
         wait(true);
@@ -91,20 +92,20 @@ function NameView({ view, close, save }: { view?: View; close: () => void; save:
         }
       }}>
         <label>
-          Name
-          <Input required autofocus maxLength={64} value={name} disabled={busy} placeholder="Waiting for pictures" onInput={(e) => setName(e.currentTarget.value)} {...errors.at('name')} />
+          {t('collections.Views.name')}
+          <Input required autofocus maxLength={64} value={name} disabled={busy} placeholder={t('collections.Views.waiting_for_pictures')} onInput={(e) => setName(e.currentTarget.value)} {...errors.at('name')} />
           {errors.note('name')}
         </label>
         {can('manageSchema') && (
           <label class="check">
             <input type="checkbox" checked={shared} disabled={busy} onChange={(e) => share(e.currentTarget.checked)} />
-            <span>Everybody in the team sees it</span>
+            <span>{t('collections.Views.everybody_in_the_team_sees')}</span>
           </label>
         )}
         {errors.rest()}
         <div class="confirm-actions">
-          <Button disabled={busy} onClick={() => mayClose() && close()}>Cancel</Button>
-          <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Save view'}</Button>
+          <Button disabled={busy} onClick={() => mayClose() && close()}>{t('collections.Views.cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? t('collections.Views.saving') : t('collections.Views.save_view')}</Button>
         </div>
       </form>
     </Dialog>

@@ -8,10 +8,11 @@ import { loadParts, type SharedPart } from '../parts/parts';
 import { sectionOp, SECTIONS } from '../sections/catalogue';
 import { insertOp, makeBlock, removeOp } from './blocks';
 import { MakePart } from './MakePart';
+import { t } from '../words';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
-  if (!h) throw new Error('gesso not booted');
+  if (!h) throw new Error(t('layers.EditTools.gesso_not_booted'));
   return h;
 }
 
@@ -43,16 +44,16 @@ export function EditTools() {
   }, [build, Quick]);
   if (!page) return null;
   if (!build) return Quick ? <Quick root={page.root} selection={selection} writer={writer} /> :
-    <p role="status">{failed ? 'Couldn’t load page content. Try Build or reload.' : 'Loading content…'}</p>;
+    <p role="status">{failed ? t('layers.EditTools.couldnt_load_page_content_try') : t('layers.EditTools.loading_content')}</p>;
   const canRemove = writer && selection !== null && selection !== page.root.id;
   const node = canRemove && page.kind !== 'part' ? h.findNode(page.root, selection) : undefined;
   const section = node?.kind === 'section' || node?.kind === 'container' ? node : undefined;
   return (
     <div class="layers-tools">
       <label class="layers-add">
-        Add
+        {t('layers.EditTools.add')}
         <select
-          aria-label="Add block"
+          aria-label={t('layers.EditTools.add_block')}
           disabled={!writer}
           value={kind}
           onChange={(e) => {
@@ -68,33 +69,33 @@ export function EditTools() {
             h.store.select(node?.id ?? op.node.id);
           }}
         >
-          <option value="">Block</option>
+          <option value="">{t('layers.EditTools.block')}</option>
           {OFFERED.map((k) => (
             <option key={k} value={k}>
               {blockName(k)}
             </option>
           ))}
-          <optgroup label="Ready-made sections">
+          <optgroup label={t('layers.EditTools.ready_made_sections')}>
             {SECTIONS.map(({ id, name }) => <option key={id} value={'section:' + id}>{name}</option>)}
           </optgroup>
           {page.kind !== 'part' && parts.length > 0 && (
-            <optgroup label="Shared parts">
+            <optgroup label={t('layers.EditTools.shared_parts')}>
               {parts.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}
             </optgroup>
           )}
         </select>
       </label>
-      <button type="button" class="text-btn" aria-label="Remove block" disabled={!canRemove} onClick={() => {
+      <button type="button" class="text-btn" aria-label={t('layers.EditTools.remove_block')} disabled={!canRemove} onClick={() => {
         const id = h.store.getState().selection;
         const root = h.store.getState().page?.root;
         if (!id || !root) return;
         const op = removeOp(root, id);
         if (op) h.store.apply([op]);
       }}>
-        Remove
+        {t('layers.EditTools.remove')}
       </button>
       {section && site && writer && (
-        <button type="button" class="text-btn" onClick={() => ask(true)}>Make a shared part</button>
+        <button type="button" class="text-btn" onClick={() => ask(true)}>{t('layers.EditTools.make_a_shared_part')}</button>
       )}
       {asking && section && site && <MakePart siteId={site} node={section} close={() => ask(false)} />}
     </div>

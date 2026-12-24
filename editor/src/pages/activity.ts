@@ -1,3 +1,5 @@
+import { t } from '../words';
+
 /** What people did to a page or an item, as the activity lists say it. */
 const LABELS: Record<string, string> = {
   'page.create': 'created',
@@ -6,32 +8,32 @@ const LABELS: Record<string, string> = {
   'page.update': 'renamed',
   'page.publish': 'published',
   'page.unpublish': 'unpublished',
-  'page.home': 'made the home page',
-  'page.trash': 'moved to trash',
+  'page.home': t('pages.activity.made_the_home_page'),
+  'page.trash': t('pages.activity.moved_to_trash'),
   'page.restore': 'restored',
-  'page.delete': 'permanently deleted',
+  'page.delete': t('pages.activity.permanently_deleted'),
   'page.schedule': 'scheduled',
-  'page.schedule.cancel': 'cancelled the schedule of',
-  'page.approval.submit': 'sent for review',
+  'page.schedule.cancel': t('pages.activity.cancelled_the_schedule_of'),
+  'page.approval.submit': t('pages.activity.sent_for_review'),
   'page.approval.approve': 'approved',
-  'page.approval.request_changes': 'requested changes to',
-  'page.approval.withdraw': 'withdrew the review of',
+  'page.approval.request_changes': t('pages.activity.requested_changes_to'),
+  'page.approval.withdraw': t('pages.activity.withdrew_the_review_of'),
   change_keep: 'edited',
-  change_undo: 'undid an edit on',
-  version_save: 'saved a version of',
-  version_restore: 'restored a version of',
-  version_delete: 'deleted a version of',
+  change_undo: t('pages.activity.undid_an_edit_on'),
+  version_save: t('pages.activity.saved_a_version_of'),
+  version_restore: t('pages.activity.restored_a_version_of'),
+  version_delete: t('pages.activity.deleted_a_version_of'),
 };
 /** Things nobody did: the scheduler ran into them. */
 const OWN: Record<string, string> = {
-  'page.schedule.stale': 'stopped the schedule of',
-  'page.schedule.failed': 'could not publish on schedule',
+  'page.schedule.stale': t('pages.activity.stopped_the_schedule_of'),
+  'page.schedule.failed': t('pages.activity.could_not_publish_on_schedule'),
 };
 
 export function activityLine(action: string, actor: string | null): { who: string; what: string } {
   // Most things are said of an item as of a page.
   const shared = action.replace(/^item\./, 'page.');
   const own = OWN[shared];
-  if (own) return { who: 'Gesso', what: own };
-  return { who: actor || 'Former member', what: LABELS[action] ?? LABELS[shared] ?? 'updated' };
+  if (own) return { who: t('pages.activity.gesso'), what: own };
+  return { who: actor || t('pages.activity.former_member'), what: LABELS[action] ?? LABELS[shared] ?? 'updated' };
 }

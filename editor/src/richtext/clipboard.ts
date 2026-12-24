@@ -9,6 +9,7 @@ import { fullLanguage } from './languages';
 import { cleanHtml, looksLikeMarkdown, type PastedImage } from './paste';
 import { schema } from './schema';
 import { isImage, type Uploads } from './uploads';
+import { t } from '../words';
 
 function toFile({ type, base64, alt }: PastedImage, i: number): File {
   const bytes = Uint8Array.from(atob(base64.replace(/\s/g, '')), (c) => c.charCodeAt(0));
@@ -52,7 +53,7 @@ export function clipboard({ uploads, tell }: Options): Plugin {
 
   function add(view: EditorView, files: File[]): boolean {
     if (uploads) addFiles(view, files, uploads);
-    else tell('Files cannot be added here.');
+    else tell(t('richtext.clipboard.files_cannot_be_added_here'));
     return true;
   }
 

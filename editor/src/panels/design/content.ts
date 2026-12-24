@@ -2,6 +2,7 @@ import { embedOf } from '../../canvas/embed';
 import { clipUtf8 } from '../../layers/blocks';
 import type { Node, NodeId, Op } from '../../state';
 import { host } from './host';
+import { t } from '../../words';
 
 export const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 export type HeadingLevel = (typeof HEADING_LEVELS)[number];
@@ -26,15 +27,15 @@ export function isSafeHref(s: string): boolean {
 }
 
 export function hrefError(s: string): string | null {
-  if (!s.trim()) return 'Enter a URL.';
-  if (!isSafeHref(s.trim())) return 'Use http(s), mailto, tel, a site path, or #.';
+  if (!s.trim()) return t('panels.design.content.enter_a_url');
+  if (!isSafeHref(s.trim())) return t('panels.design.content.use_https_mailto_tel_a');
   return null;
 }
 
 /** Why visitors will not see an embed with this address, or null. */
 export function embedError(href: string): string | null {
   if (!href.trim() || embedOf(href)) return null;
-  return 'This cannot be embedded, so visitors see nothing here. Paste the address of a YouTube or Vimeo video, a Google Maps embed or a Calendly page.';
+  return t('panels.design.content.this_cannot_be_embedded_so');
 }
 
 /** Public path for an internal page. Empty slug is the home page. */
@@ -124,7 +125,7 @@ export function applyText(id: NodeId, prop: 'text' | 'label', value: string): vo
 
 /** Formatted text is kept whole or not at all: cut short, it would end inside a table or link. */
 export function applyRich(id: NodeId, html: string): string | null {
-  if (clipUtf8(html) !== html) return 'This block is full. Move part of the text to another block.';
+  if (clipUtf8(html) !== html) return t('panels.design.content.this_block_is_full_move');
   applyText(id, 'text', html);
   return null;
 }

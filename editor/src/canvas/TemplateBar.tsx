@@ -6,17 +6,18 @@ import { host } from '../panels/design/host';
 import { Popover } from '../panels/design/Popover';
 import type { Trial } from './bound';
 import './template-bar.css';
+import { t } from '../words';
 
 type Item = { id: string; title: string; slug: string; state: 'draft' | 'published' | 'changed' | 'trashed' };
 type Batch = { items: Item[]; next: string | null };
 
 const VALUES: { value: Trial['values']; label: string; title: string }[] = [
-  { value: undefined, label: 'Real', title: 'The values of this item' },
-  { value: 'long', label: 'Long', title: 'Every value much longer than usual' },
-  { value: 'short', label: 'Short', title: 'Every value as short as it gets' },
-  { value: 'empty', label: 'Empty', title: 'Nothing but what an item must have' },
+  { value: undefined, label: t('canvas.TemplateBar.real'), title: t('canvas.TemplateBar.the_values_of_this_item') },
+  { value: 'long', label: t('canvas.TemplateBar.long'), title: t('canvas.TemplateBar.every_value_much_longer_than') },
+  { value: 'short', label: t('canvas.TemplateBar.short'), title: t('canvas.TemplateBar.every_value_as_short_as') },
+  { value: 'empty', label: t('canvas.TemplateBar.empty'), title: t('canvas.TemplateBar.nothing_but_what_an_item') },
 ];
-const nameOf = (item: { title: string; slug: string }) => item.title || item.slug || 'Untitled';
+const nameOf = (item: { title: string; slug: string }) => item.title || item.slug || t('canvas.TemplateBar.untitled');
 
 /** Which item an item template is shown with, and how full its fields are. */
 export function TemplateBar() {
@@ -62,24 +63,24 @@ export function TemplateBar() {
   };
   const one = collection?.singular.toLowerCase() ?? 'item';
   return (
-    <div class="sample-bar" role="toolbar" aria-label={`Preview of the ${one} page`}>
+    <div class="sample-bar" role="toolbar" aria-label={t('canvas.TemplateBar.preview_of_the_page', { one })}>
       {!sample && asked ? (
-        <p>There is no {one} yet. <a href="?tab=Collections" onClick={leave}>Write one</a> to see it on this page.</p>
+        <p>{t('canvas.TemplateBar.there_is_no_yet_to', { one, a: <a href="?tab=Collections" onClick={leave}>{t('canvas.TemplateBar.write_one')}</a> })}</p>
       ) : (
         <>
-          <span class="sample-label">Shown with</span>
+          <span class="sample-label">{t('canvas.TemplateBar.shown_with')}</span>
           <span class="sample-item">
-            <button type="button" aria-label={`Previous ${one}`} disabled={at < 1} onClick={() => void step(-1)}>‹</button>
-            <button type="button" class="sample-name" aria-haspopup="dialog" aria-label={`Choose the ${one} to show, now ${sample ? nameOf(sample) : 'loading'}`} disabled={!slug}
+            <button type="button" aria-label={t('canvas.TemplateBar.previous', { one })} disabled={at < 1} onClick={() => void step(-1)}>‹</button>
+            <button type="button" class="sample-name" aria-haspopup="dialog" aria-label={t('canvas.TemplateBar.choose_the_to_show_now', { one, value: sample ? nameOf(sample) : t('canvas.TemplateBar.loading') })} disabled={!slug}
               onClick={(e) => setOpen(anchorOf(e.currentTarget))}>
-              <span>{sample ? nameOf(sample) : 'Loading…'}</span>
-              {sample && !sample.live && <small>Draft</small>}
+              <span>{sample ? nameOf(sample) : t('canvas.TemplateBar.loading_2')}</span>
+              {sample && !sample.live && <small>{t('canvas.TemplateBar.draft')}</small>}
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 3.5 3 3 3-3" /></svg>
             </button>
-            <button type="button" aria-label={`Next ${one}`} disabled={!list || (at === list.items.length - 1 && !list.next)} onClick={() => void step(1)}>›</button>
+            <button type="button" aria-label={t('canvas.TemplateBar.next', { one })} disabled={!list || (at === list.items.length - 1 && !list.next)} onClick={() => void step(1)}>›</button>
           </span>
-          {sample && <a class="sample-edit" href={'?item=' + encodeURIComponent(sample.id)} onClick={leave}>Edit {one}</a>}
-          <span class="sample-values" role="group" aria-label="Length of the values">
+          {sample && <a class="sample-edit" href={'?item=' + encodeURIComponent(sample.id)} onClick={leave}>{t('canvas.TemplateBar.edit', { one })}</a>}
+          <span class="sample-values" role="group" aria-label={t('canvas.TemplateBar.length_of_the_values')}>
             {VALUES.map(({ value, label, title }) => (
               <button type="button" key={label} title={title} aria-pressed={trial.values === value} onClick={() => store.set({ trial: { ...trial, values: value } })}>{label}</button>
             ))}
@@ -104,7 +105,7 @@ function leave(e: MouseEvent) {
   if (e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   const { href } = e.currentTarget as HTMLAnchorElement;
-  void host().flushPersist().then(() => location.assign(href), (cause: unknown) => alert(cause instanceof Error ? cause.message : 'Couldn’t save your edits.'));
+  void host().flushPersist().then(() => location.assign(href), (cause: unknown) => alert(cause instanceof Error ? cause.message : t('canvas.TemplateBar.couldnt_save_your_edits')));
 }
 
 function Chooser({ siteId, slug, one, anchor, current, first, choose, close }: {
@@ -132,24 +133,24 @@ function Chooser({ siteId, slug, one, anchor, current, first, choose, close }: {
     if (after) readItems(siteId, slug, words, after).then((next) => setFound({ items: [...found.items, ...next.items], next: next.next }), () => fail(true));
   };
   return (
-    <Popover label={`Choose the ${one} to show`} anchor={anchor} filled={!!found?.items.length && !typed.current} close={close}>
+    <Popover label={t('canvas.TemplateBar.choose_the_to_show', { one })} anchor={anchor} filled={!!found?.items.length && !typed.current} close={close}>
       <header>
-        <strong>Show with another {one}</strong>
-        <button type="button" class="bind-close" aria-label="Close" onClick={close}>×</button>
+        <strong>{t('canvas.TemplateBar.show_with_another', { one })}</strong>
+        <button type="button" class="bind-close" aria-label={t('canvas.TemplateBar.close')} onClick={close}>×</button>
       </header>
-      <input type="search" class="g-input" aria-label="Search" placeholder="Search" value={query}
+      <input type="search" class="g-input" aria-label={t('canvas.TemplateBar.search')} placeholder={t('canvas.TemplateBar.search')} value={query}
         onInput={(e) => { typed.current = true; search(e.currentTarget.value); }} />
       <div class="bind-list">
-        {failed && <p role="alert">Couldn’t load the list. Try again.</p>}
-        {!found && !failed && <p role="status">Loading…</p>}
-        {found && !found.items.length && <p role="status">Nothing matches “{words}”.</p>}
+        {failed && <p role="alert">{t('canvas.TemplateBar.couldnt_load_the_list_try')}</p>}
+        {!found && !failed && <p role="status">{t('canvas.TemplateBar.loading_2')}</p>}
+        {found && !found.items.length && <p role="status">{t('canvas.TemplateBar.nothing_matches', { words })}</p>}
         {found?.items.map((item) => (
           <button type="button" class="bind-option" key={item.id} aria-current={item.id === current || undefined} onClick={() => choose(item.id)}>
             <span>{nameOf(item)}</span>
-            {item.state === 'draft' && <small>Draft</small>}
+            {item.state === 'draft' && <small>{t('canvas.TemplateBar.draft')}</small>}
           </button>
         ))}
-        {found?.next && <button type="button" class="bind-option" onClick={more}><small>Show more</small></button>}
+        {found?.next && <button type="button" class="bind-option" onClick={more}><small>{t('canvas.TemplateBar.show_more')}</small></button>}
       </div>
     </Popover>
   );

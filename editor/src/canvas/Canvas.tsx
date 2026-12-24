@@ -9,15 +9,16 @@ import { openFrame } from './document';
 import { loadParts, partIds, withParts } from '../parts/parts';
 import { mainSource, sourceName } from './names';
 import { loadSite } from './site';
+import { t } from '../words';
 
 /** Dashboard section that edits each part of the page that is not in its own tree. */
 const SECTIONS: Record<string, string> = {
-  header: 'Components',
-  nav: 'Navigation',
-  'site-header': 'Navigation',
-  'site-footer': 'Navigation',
-  footer: 'Components',
-  extension: 'Plugins',
+  header: t('canvas.Canvas.components'),
+  nav: t('canvas.Canvas.navigation'),
+  'site-header': t('canvas.Canvas.navigation'),
+  'site-footer': t('canvas.Canvas.navigation'),
+  footer: t('canvas.Canvas.components'),
+  extension: t('canvas.Canvas.plugins'),
 };
 /** Longest the first paint waits for the theme, header and footer, so the page does not jump. */
 const HOLD_MS = 800;
@@ -32,7 +33,7 @@ let changed = () => {};
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
-  if (!h) throw new Error('gesso not booted');
+  if (!h) throw new Error(t('canvas.Canvas.gesso_not_booted'));
   return h;
 }
 
@@ -255,7 +256,7 @@ export function Canvas() {
       const marks = preview?.marks ?? [];
       const node = page && selection ? findNode(page.root, selection) : undefined;
       const plug =
-        page && node && canEdit() && !preview && canPlug(page, node) ? sourceName(mainSource(node)) || 'Connect' : '';
+        page && node && canEdit() && !preview && canPlug(page, node) ? sourceName(mainSource(node)) || t('canvas.Canvas.connect') : '';
       if (page?.siteId && trial !== lastTrial) {
         lastTrial = trial;
         try {
@@ -326,8 +327,8 @@ export function Canvas() {
       if (type === 'gesso:unwritable') {
         setAsked(
           <p class="canvas-note" role="alert">
-            The tools for formatted text did not load. Select the text again, or edit it in the panel.
-            <button type="button" class="g-btn g-btn--quiet" onClick={() => setAsked(null)}>Close</button>
+            {t('canvas.Canvas.the_tools_for_formatted_text')}
+            <button type="button" class="g-btn g-btn--quiet" onClick={() => setAsked(null)}>{t('canvas.Canvas.close')}</button>
           </p>,
         );
         return;
@@ -345,7 +346,7 @@ export function Canvas() {
         };
         loadAsks().then(
           (m) => m.answer(ask, setAsked, answer),
-          () => answer({ error: 'This could not be opened. Check your connection and try again.' }),
+          () => answer({ error: t('canvas.Canvas.this_could_not_be_opened') }),
         );
         return;
       }
@@ -371,13 +372,13 @@ export function Canvas() {
         if (!section) return;
         void host().flushPersist().then(
           () => location.assign('?tab=' + section),
-          (e: unknown) => alert(e instanceof Error ? e.message : 'Couldn’t save your edits.'),
+          (e: unknown) => alert(e instanceof Error ? e.message : t('canvas.Canvas.couldnt_save_your_edits')),
         );
         return;
       }
       if (type === 'gesso:link') {
         const cur = (data as { href?: unknown }).href;
-        post({ type: 'gesso:link', href: prompt('Link', typeof cur === 'string' ? cur : '') });
+        post({ type: 'gesso:link', href: prompt(t('canvas.Canvas.link'), typeof cur === 'string' ? cur : '') });
       }
     };
 
@@ -416,7 +417,7 @@ export function Canvas() {
           <iframe
             ref={iframeRef}
             class="canvas-frame"
-            title="Page canvas"
+            title={t('canvas.Canvas.page_canvas')}
             sandbox="allow-scripts"
             referrerpolicy="no-referrer"
             allow=""

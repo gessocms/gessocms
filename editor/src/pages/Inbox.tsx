@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { headers } from './api';
 import type { RequestSummary } from './requestLogic';
+import { t } from '../words';
 
 /** What a task is about: a page, or an item of a collection. */
 type About = { pageId: string | null; itemId?: string | null };
@@ -23,8 +24,8 @@ type ReviewTask = About & {
 };
 
 type Tasks = { comments: CommentTask[]; reviews: ReviewTask[]; requests: RequestSummary[] };
-const FILTERS = { all: 'All', comments: 'Comments', approvals: 'Approvals', decided: 'Decided' };
-const NOT_LOADED = 'Couldn’t load notifications.';
+const FILTERS = { all: t('pages.Inbox.all'), comments: t('pages.Inbox.comments'), approvals: t('pages.Inbox.approvals'), decided: t('pages.Inbox.decided') };
+const NOT_LOADED = t('pages.Inbox.couldnt_load_notifications');
 
 function draftLink({ pageId, itemId }: About, threadId?: string | null) {
   return (
@@ -112,13 +113,13 @@ export function Inbox({ siteId }: { siteId: string }) {
   const waiting = tasks ? tasks.reviews.length + tasks.requests.length : 0;
   return (
     <section class="inbox" aria-labelledby="inbox-title">
-      <h1 id="inbox-title">Editorial inbox</h1>
-      <p class="inbox-intro">Open discussions, and drafts and changes waiting for a decision.</p>
+      <h1 id="inbox-title">{t('pages.Inbox.editorial_inbox')}</h1>
+      <p class="inbox-intro">{t('pages.Inbox.open_discussions_and_drafts_and')}</p>
       {opened && Requests && (
         <Requests.RequestDialog key={opened} id={opened} close={closeRequest} decided={() => retry((n) => n + 1)} />
       )}
-      {requestsFailed && <p role="alert">Couldn’t open the requests. Reload to try again.</p>}
-      <div class="view-toggle inbox-filters" role="group" aria-label="Filter inbox">
+      {requestsFailed && <p role="alert">{t('pages.Inbox.couldnt_open_the_requests_reload')}</p>}
+      <div class="view-toggle inbox-filters" role="group" aria-label={t('pages.Inbox.filter_inbox')}>
         {Object.entries(FILTERS).map(([id, label]) => (
           <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
             {label}
@@ -138,31 +139,31 @@ export function Inbox({ siteId }: { siteId: string }) {
         Requests ? (
           <Requests.DecidedRequests siteId={siteId} open={openRequest} />
         ) : (
-          !requestsFailed && <p role="status">Loading decisions…</p>
+          !requestsFailed && <p role="status">{t('pages.Inbox.loading_decisions')}</p>
         )
       ) : failed ? (
         <p role="alert">
-          Couldn’t load the inbox.{' '}
+          {t('pages.Inbox.couldnt_load_the_inbox')}{' '}
           <button class="quiet" onClick={() => retry(attempt + 1)}>
-            Try again
+            {t('pages.Inbox.try_again')}
           </button>
         </p>
       ) : !tasks ? (
-        <p role="status">Loading inbox…</p>
+        <p role="status">{t('pages.Inbox.loading_inbox')}</p>
       ) : !reviews.length && !comments.length && !requests.length ? (
         <p>
           {filter === 'all'
-            ? 'You’re all caught up.'
+            ? t('pages.Inbox.youre_all_caught_up')
             : filter === 'comments'
-              ? 'No open comments.'
-              : 'No pending approvals.'}
+              ? t('pages.Inbox.no_open_comments')
+              : t('pages.Inbox.no_pending_approvals')}
         </p>
       ) : (
         <ul class="inbox-list">
           {requests.map((item) => (
             <li key={item.id}>
               <div>
-                <small>Change · {item.requestedBy || 'Former member'}</small>
+                <small>{t('pages.Inbox.change')} {item.requestedBy || t('pages.Inbox.former_member')}</small>
                 <button type="button" class="inbox-open" onClick={() => openRequest(item.id)}>
                   {item.title}
                 </button>
@@ -175,7 +176,7 @@ export function Inbox({ siteId }: { siteId: string }) {
             <li key={review.itemId ?? review.pageId}>
               <div>
                 <small>
-                  {review.status === 'in_review' ? 'Review' : 'Changes requested'} · {review.by || 'Former member'}
+                  {review.status === 'in_review' ? t('pages.Inbox.review') : t('pages.Inbox.changes_requested')} · {review.by || t('pages.Inbox.former_member')}
                 </small>
                 <a href={draftLink(review)}>{review.pageTitle}</a>
                 {review.note && <p>{review.note}</p>}
@@ -186,7 +187,7 @@ export function Inbox({ siteId }: { siteId: string }) {
           {comments.map((comment) => (
             <li key={comment.id}>
               <div>
-                <small>Comment · {comment.authorName || 'Former member'}</small>
+                <small>{t('pages.Inbox.comment')} {comment.authorName || t('pages.Inbox.former_member')}</small>
                 <a href={draftLink(comment, comment.id)}>{comment.pageTitle}</a>
                 <p>{comment.body}</p>
               </div>
@@ -200,26 +201,26 @@ export function Inbox({ siteId }: { siteId: string }) {
 }
 
 const notificationLabels: Record<string, string> = {
-  comment: 'left a comment',
-  reply: 'replied to a comment',
-  mention: 'mentioned you',
-  resolved: 'resolved a comment',
-  reopened: 'reopened a comment',
-  review_submitted: 'requested approval',
-  review_approved: 'approved the review',
-  changes_requested: 'requested changes',
-  review_withdrawn: 'withdrew the review',
-  request_submitted: 'asked for approval',
-  request_approved: 'approved your request',
-  request_declined: 'declined your request',
-  schedule_cancelled: 'cancelled the schedule of',
+  comment: t('pages.Inbox.left_a_comment'),
+  reply: t('pages.Inbox.replied_to_a_comment'),
+  mention: t('pages.Inbox.mentioned_you'),
+  resolved: t('pages.Inbox.resolved_a_comment'),
+  reopened: t('pages.Inbox.reopened_a_comment'),
+  review_submitted: t('pages.Inbox.requested_approval'),
+  review_approved: t('pages.Inbox.approved_the_review'),
+  changes_requested: t('pages.Inbox.requested_changes'),
+  review_withdrawn: t('pages.Inbox.withdrew_the_review'),
+  request_submitted: t('pages.Inbox.asked_for_approval'),
+  request_approved: t('pages.Inbox.approved_your_request'),
+  request_declined: t('pages.Inbox.declined_your_request'),
+  schedule_cancelled: t('pages.Inbox.cancelled_the_schedule_of'),
 };
 /** News that nobody in particular caused. */
 const eventLabels: Record<string, string> = {
-  request_stale: 'Your request is out of date',
-  schedule_published: 'Published on schedule',
-  schedule_stale: 'Schedule stopped',
-  schedule_failed: 'Scheduled publishing failed',
+  request_stale: t('pages.Inbox.your_request_is_out_of'),
+  schedule_published: t('pages.Inbox.published_on_schedule'),
+  schedule_stale: t('pages.Inbox.schedule_stopped'),
+  schedule_failed: t('pages.Inbox.scheduled_publishing_failed'),
 };
 
 type Notice = About & {
@@ -238,7 +239,7 @@ type Notice = About & {
 export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName'>): string {
   return (
     eventLabels[notice.kind] ??
-    (notice.actorName || 'A team member') + ' ' + (notificationLabels[notice.kind] ?? 'updated')
+    (notice.actorName || t('pages.Inbox.a_team_member')) + ' ' + (notificationLabels[notice.kind] ?? 'updated')
   );
 }
 
@@ -308,7 +309,7 @@ export function NotificationCenter() {
       );
       refresh();
     } catch {
-      setError('Couldn’t mark notifications as read.');
+      setError(t('pages.Inbox.couldnt_mark_notifications_as_read'));
     } finally {
       setSaving(false);
     }
@@ -320,7 +321,7 @@ export function NotificationCenter() {
       <button
         type="button"
         class="notification-bell"
-        aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}
+        aria-label={unread ? t('pages.Inbox.notifications') + unread + t('pages.Inbox.unread') : t('pages.Inbox.notifications_2')}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
@@ -351,26 +352,26 @@ export function NotificationCenter() {
         onClose={() => setOpen(false)}
       >
         <header>
-          <h2 id="notifications-title">Notifications</h2>
+          <h2 id="notifications-title">{t('pages.Inbox.notifications_2')}</h2>
           <button type="button" onClick={() => dialog.current?.close()}>
-            Close
+            {t('pages.Inbox.close')}
           </button>
         </header>
         {unread > 0 && (
           <button type="button" disabled={saving || loading} onClick={() => void markRead()}>
-            Mark all as read
+            {t('pages.Inbox.mark_all_as_read')}
           </button>
         )}
         {error && (
           <p role="alert">
             {error}{' '}
             <button type="button" onClick={refresh}>
-              Try again
+              {t('pages.Inbox.try_again')}
             </button>
           </p>
         )}
-        {!error && !data && <p role="status">Loading notifications…</p>}
-        {data && !data.notifications.length && <p>No notifications yet.</p>}
+        {!error && !data && <p role="status">{t('pages.Inbox.loading_notifications')}</p>}
+        {data && !data.notifications.length && <p>{t('pages.Inbox.no_notifications_yet')}</p>}
         {!!data?.notifications.length && (
           <ul class="inbox-list">
             {data.notifications.map((notice) => (
@@ -383,7 +384,7 @@ export function NotificationCenter() {
                 </div>
                 {!notice.readAt && (
                   <button type="button" disabled={saving || loading} onClick={() => void markRead(notice.id)}>
-                    Mark as read
+                    {t('pages.Inbox.mark_as_read')}
                   </button>
                 )}
               </li>

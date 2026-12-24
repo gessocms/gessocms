@@ -18,13 +18,14 @@ import { JOURNAL, overlay, readJournals, SaveQueue, type Journal } from './persi
 import { newId, OTHER_ACCOUNT, type Problem } from './queue';
 import { SaveStatus, type Person } from './SaveStatus';
 import { abandoned, HIDDEN_POLL_MS, hold, storage } from './tabs';
+import { t } from '../words';
 
 const POLL_MS = 5000;
 /** Longest a page waits to open while edits left on this device are sent. */
 const RECOVER_MS = 6000;
 const NOTE_MS = 4000;
 const HISTORY_MS = 300;
-const SIGNED_OUT: Problem = { reason: 'signin', message: 'You’re signed out. Sign in again to keep editing.' };
+const SIGNED_OUT: Problem = { reason: 'signin', message: t('api.saves.youre_signed_out_sign_in') };
 const OTHER: Problem = { reason: 'signin', message: OTHER_ACCOUNT };
 
 interface Live {
@@ -184,7 +185,7 @@ function start(host: GessoHost): Saves {
     queue.synced(raw.revision);
     if (!changed) return;
     const by = live?.revision === raw.revision ? live?.editedBy : null;
-    say(by && !by.you ? `${by.name}’s changes loaded` : 'Latest changes loaded');
+    say(by && !by.you ? `${by.name}’s changes loaded` : t('api.saves.latest_changes_loaded'));
   };
 
   let pulling = false;
@@ -358,12 +359,12 @@ function start(host: GessoHost): Saves {
     // The writing editor sends clean text, which cannot be cut: it would end inside a table or link.
     if (whole) {
       if (node?.kind !== 'text' || node.props.text === text) return;
-      if (clipUtf8(text) !== text) return say('This block is full. Move part of the text to another block.');
+      if (clipUtf8(text) !== text) return say(t('api.saves.this_block_is_full_move'));
       return store.apply([{ op: 'set', id, prop: 'text', value: text }]);
     }
     const patch = node && textEditPatch(node, text);
     if (patch) store.apply(patch);
-    if (node && clipUtf8(text) !== text) say('Block full, the rest isn’t kept');
+    if (node && clipUtf8(text) !== text) say(t('api.saves.block_full_the_rest_isnt'));
   };
 
   // --- leaving --------------------------------------------------------------

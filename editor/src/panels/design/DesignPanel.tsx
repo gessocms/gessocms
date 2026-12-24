@@ -9,6 +9,7 @@ import { host } from './host';
 import { palette } from '../../pages/themeColors';
 import { ColorField, LengthField, SelectField, SpacingField } from './fields';
 import { parseColor, parseShadow, readProp, readSides, serializeShadow, type Unit } from './style';
+import { t } from '../../words';
 
 const DISPLAY = [
   { value: 'block', label: 'block' },
@@ -27,7 +28,7 @@ const FLEX_DIR = [
 ];
 const WRAP = [
   { value: 'wrap', label: 'wrap' },
-  { value: 'nowrap', label: 'one line' },
+  { value: 'nowrap', label: t('panels.design.DesignPanel.one_line') },
 ];
 const ALIGN = [
   { value: 'flex-start', label: 'start' },
@@ -44,10 +45,10 @@ const JUSTIFY = [
   { value: 'space-around', label: 'around' },
 ];
 const FONTS = [
-  { value: 'inherit', label: 'Inherit' },
-  { value: 'system-ui, sans-serif', label: 'System' },
-  { value: 'Georgia, serif', label: 'Serif' },
-  { value: 'ui-monospace, monospace', label: 'Mono' },
+  { value: 'inherit', label: t('panels.design.DesignPanel.inherit') },
+  { value: 'system-ui, sans-serif', label: t('panels.design.DesignPanel.system') },
+  { value: 'Georgia, serif', label: t('panels.design.DesignPanel.serif') },
+  { value: 'ui-monospace, monospace', label: t('panels.design.DesignPanel.mono') },
 ];
 const WEIGHTS = [
   { value: '400', label: '400' },
@@ -76,9 +77,9 @@ function loadFields(): Promise<{ ContentFields: Fields }> {
 }
 
 const WHERE = {
-  '': 'Changes apply to every screen size.',
-  'tablet:': 'Changes apply to tablets and phones, 768 px and narrower.',
-  'mobile:': 'Changes apply to phones, 480 px and narrower.',
+  '': t('panels.design.DesignPanel.changes_apply_to_every_screen'),
+  'tablet:': t('panels.design.DesignPanel.changes_apply_to_tablets_and'),
+  'mobile:': t('panels.design.DesignPanel.changes_apply_to_phones_480'),
 };
 type Options = readonly { value: string; label: string }[];
 
@@ -117,9 +118,9 @@ export function DesignPanel() {
   }, [node?.id, at]);
 
   if (!node) return <div class="d-empty">
-    <strong>Select a layer</strong>
-    <p>Choose an element on the canvas or in Layers to adjust its layout, color and typography.</p>
-    <p>Double-click text on the canvas to edit it.</p>
+    <strong>{t('panels.design.DesignPanel.select_a_layer')}</strong>
+    <p>{t('panels.design.DesignPanel.choose_an_element_on_the')}</p>
+    <p>{t('panels.design.DesignPanel.double_click_text_on_the')}</p>
   </div>;
 
   const id = node.id;
@@ -144,14 +145,14 @@ export function DesignPanel() {
           <button
             type="button"
             class="d-link"
-            aria-label={'Reset ' + label}
-            title="Use the value from wider screens"
+            aria-label={t('panels.design.DesignPanel.reset') + label}
+            title={t('panels.design.DesignPanel.use_the_value_from_wider')}
             onClick={() => applyStyles(id, mine.map((n) => ({ prop: `${at}${n}`, value: '' })))}
           >
-            Reset
+            {t('panels.design.DesignPanel.reset_2')}
           </button>
         )}
-        {also.length > 0 && <small>Set separately for {also.join(' and ')}</small>}
+        {also.length > 0 && <small>{t('panels.design.DesignPanel.set_separately_for', { also: also.join(' and ') })}</small>}
       </div>
     );
   };
@@ -183,14 +184,14 @@ export function DesignPanel() {
   const textLayer = ['text', 'heading', 'link', 'button'].includes(node.kind);
   const typography = (
     <details class="d-sec" open={textLayer}>
-      <summary>Typography</summary>
-      {select('Font', 'font-family', FONTS)}
-      {length('Font size', 'font-size')}
-      {select('Weight', 'font-weight', WEIGHTS)}
-      {length('Line height', 'line-height', ['', 'px', '%', 'rem', 'em'])}
-      {length('Tracking', 'letter-spacing')}
-      {select('Alignment', 'text-align', ALIGNS)}
-      {color('Text color', 'color')}
+      <summary>{t('panels.design.DesignPanel.typography')}</summary>
+      {select(t('panels.design.DesignPanel.font'), 'font-family', FONTS)}
+      {length(t('panels.design.DesignPanel.font_size'), 'font-size')}
+      {select(t('panels.design.DesignPanel.weight'), 'font-weight', WEIGHTS)}
+      {length(t('panels.design.DesignPanel.line_height'), 'line-height', ['', 'px', '%', 'rem', 'em'])}
+      {length(t('panels.design.DesignPanel.tracking'), 'letter-spacing')}
+      {select(t('panels.design.DesignPanel.alignment'), 'text-align', ALIGNS)}
+      {color(t('panels.design.DesignPanel.text_color'), 'color')}
     </details>
   );
 
@@ -204,78 +205,78 @@ export function DesignPanel() {
         <p>{WHERE[at]}</p>
         {own.length > 0 && (
           <button type="button" class="d-link" onClick={() => applyStyles(id, own.map((prop) => ({ prop, value: '' })))}>
-            Reset all {own.length}
+            {t('panels.design.DesignPanel.reset_all', { count: own.length })}
           </button>
         )}
       </div>
       {textLayer && typography}
       <details class="d-sec" open={!textLayer && node.kind !== 'image'}>
-        <summary>Layout</summary>
-        {select('Display', 'display', DISPLAY)}
-        {select('Direction', 'flex-direction', FLEX_DIR)}
-        {select('Wrap', 'flex-wrap', WRAP)}
-        {length('Gap', 'gap')}
-        {select('Align', 'align-items', ALIGN)}
-        {select('Justify', 'justify-content', JUSTIFY)}
+        <summary>{t('panels.design.DesignPanel.layout')}</summary>
+        {select(t('panels.design.DesignPanel.display'), 'display', DISPLAY)}
+        {select(t('panels.design.DesignPanel.direction'), 'flex-direction', FLEX_DIR)}
+        {select(t('panels.design.DesignPanel.wrap'), 'flex-wrap', WRAP)}
+        {length(t('panels.design.DesignPanel.gap'), 'gap')}
+        {select(t('panels.design.DesignPanel.align'), 'align-items', ALIGN)}
+        {select(t('panels.design.DesignPanel.justify'), 'justify-content', JUSTIFY)}
       </details>
 
       <details class="d-sec" open>
-        <summary>Spacing</summary>
-        {spacing('Padding', 'padding')}
-        {spacing('Margin', 'margin')}
+        <summary>{t('panels.design.DesignPanel.spacing')}</summary>
+        {spacing(t('panels.design.DesignPanel.padding'), 'padding')}
+        {spacing(t('panels.design.DesignPanel.margin'), 'margin')}
       </details>
 
       <details class="d-sec" open={node.kind === 'image'}>
-        <summary>Size</summary>
-        {length('Width', 'width')}
-        {length('Height', 'height')}
-        {length('Min W', 'min-width')}
-        {length('Min H', 'min-height')}
-        {length('Max W', 'max-width')}
-        {length('Max H', 'max-height')}
+        <summary>{t('panels.design.DesignPanel.size')}</summary>
+        {length(t('panels.design.DesignPanel.width'), 'width')}
+        {length(t('panels.design.DesignPanel.height'), 'height')}
+        {length(t('panels.design.DesignPanel.min_w'), 'min-width')}
+        {length(t('panels.design.DesignPanel.min_h'), 'min-height')}
+        {length(t('panels.design.DesignPanel.max_w'), 'max-width')}
+        {length(t('panels.design.DesignPanel.max_h'), 'max-height')}
       </details>
 
       {!textLayer && typography}
 
       <details class="d-sec">
-        <summary>Background</summary>
-        {color('Fill', 'background-color')}
+        <summary>{t('panels.design.DesignPanel.background')}</summary>
+        {color(t('panels.design.DesignPanel.fill'), 'background-color')}
       </details>
 
       <details class="d-sec">
-        <summary>Border</summary>
-        {length('Border width', 'border-width')}
-        {select('Style', 'border-style', BORDERS)}
-        {color('Border color', 'border-color')}
-        {length('Radius', 'border-radius')}
+        <summary>{t('panels.design.DesignPanel.border')}</summary>
+        {length(t('panels.design.DesignPanel.border_width'), 'border-width')}
+        {select(t('panels.design.DesignPanel.style'), 'border-style', BORDERS)}
+        {color(t('panels.design.DesignPanel.border_color'), 'border-color')}
+        {length(t('panels.design.DesignPanel.radius'), 'border-radius')}
       </details>
 
       <details class="d-sec">
-        <summary>Effects</summary>
-        {cell('Shadow', ['box-shadow'], (
+        <summary>{t('panels.design.DesignPanel.effects')}</summary>
+        {cell(t('panels.design.DesignPanel.shadow'), ['box-shadow'], (
           <div>
-            <LengthField label="Shadow X" value={shadow.x} onChange={(v) => setShadow({ ...shadow, x: v })} />
-            <LengthField label="Shadow Y" value={shadow.y} onChange={(v) => setShadow({ ...shadow, y: v })} />
-            <LengthField label="Blur" value={shadow.blur} onChange={(v) => setShadow({ ...shadow, blur: v })} />
-            <LengthField label="Spread" value={shadow.spread} onChange={(v) => setShadow({ ...shadow, spread: v })} />
-            <ColorField label="Shadow" theme={theme} value={shadow.color} onChange={(v) => setShadow({ ...shadow, color: v })} />
+            <LengthField label={t('panels.design.DesignPanel.shadow_x')} value={shadow.x} onChange={(v) => setShadow({ ...shadow, x: v })} />
+            <LengthField label={t('panels.design.DesignPanel.shadow_y')} value={shadow.y} onChange={(v) => setShadow({ ...shadow, y: v })} />
+            <LengthField label={t('panels.design.DesignPanel.blur')} value={shadow.blur} onChange={(v) => setShadow({ ...shadow, blur: v })} />
+            <LengthField label={t('panels.design.DesignPanel.spread')} value={shadow.spread} onChange={(v) => setShadow({ ...shadow, spread: v })} />
+            <ColorField label={t('panels.design.DesignPanel.shadow')} theme={theme} value={shadow.color} onChange={(v) => setShadow({ ...shadow, color: v })} />
             <label class="d-row">
-              <span>Inset</span>
+              <span>{t('panels.design.DesignPanel.inset')}</span>
               <input
                 type="checkbox"
-                aria-label="Inset shadow"
+                aria-label={t('panels.design.DesignPanel.inset_shadow')}
                 checked={shadow.inset}
                 onChange={(e) => setShadow({ ...shadow, inset: e.currentTarget.checked })}
               />
             </label>
           </div>
         ))}
-        {cell('Opacity', ['opacity'], (
+        {cell(t('panels.design.DesignPanel.opacity'), ['opacity'], (
           <label class="d-row">
-            <span>Opacity</span>
+            <span>{t('panels.design.DesignPanel.opacity')}</span>
             <input
               data-doc-input
-              aria-label="Opacity"
+              aria-label={t('panels.design.DesignPanel.opacity')}
               inputMode="decimal"
               value={readProp(p, 'opacity')}
               maxLength={8}

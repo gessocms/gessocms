@@ -15,12 +15,13 @@ import type { MediaItem } from '../media/api';
 import { same, startValues, type Choice, type Collection, type Content, type ItemDoc, type Value } from './model';
 import { propName, propText } from './words';
 import { itemJournals, ItemQueue, JOURNAL, valueOf, withEdits, type ItemJournal, type ItemTarget } from './wire';
+import { t } from '../words';
 
 const POLL_MS = 5000;
 /** Longest an item waits to open while edits left on this device are sent. */
 const RECOVER_MS = 6000;
 const NOTE_MS = 4000;
-const SIGNED_OUT: Problem = { reason: 'signin', message: 'You’re signed out. Sign in again to keep editing.' };
+const SIGNED_OUT: Problem = { reason: 'signin', message: t('collections.desk.youre_signed_out_sign_in') };
 const OTHER: Problem = { reason: 'signin', message: OTHER_ACCOUNT };
 const TITLE_BYTES = 120;
 
@@ -166,7 +167,7 @@ export class OpenItem {
     this.doc = doc;
     this.content = next;
     if (others || queue.base !== doc.revision) queue.synced(doc.revision);
-    if (changed) this.say(this.editor && !this.editor.you ? `${this.editor.name}’s changes loaded` : 'Latest changes loaded');
+    if (changed) this.say(this.editor && !this.editor.you ? `${this.editor.name}’s changes loaded` : t('collections.desk.latest_changes_loaded'));
     else this.tell();
   }
 
@@ -256,7 +257,7 @@ export class OpenItem {
     const { fields } = this.collection;
     const names = { refs: this.refs, media: this.media };
     this.learn(clash.theirs);
-    const text = (content: Content, prop: string) => propText(fields, prop, valueOf(content, prop), names) || 'Empty';
+    const text = (content: Content, prop: string) => propText(fields, prop, valueOf(content, prop), names) || t('collections.desk.empty');
     return clash.overlaps.map(({ field }) => ({
       what: propName(fields, field),
       mine: text(this.content, field),

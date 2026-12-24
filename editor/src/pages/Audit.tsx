@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { Button, Input, Select, Table } from '../ui/controls';
 import { auditQuery, detailText, eventName, NO_FILTER, subjectName, type AuditFilter } from './auditLogic';
+import { t } from '../words';
 
 interface Entry {
   id: number;
@@ -74,17 +75,16 @@ export function Audit() {
   return (
     <section class="settings-panel settings-wide">
       <header class="settings-toolbar">
-        <p>Sign-ins, changes to people and settings, publishing, deletions and exports. Entries cannot be changed here.
-          The export has the entries that you see.</p>
+        <p>{t('pages.Audit.sign_ins_changes_to_people')}</p>
         <a class="g-button g-button--secondary" href={'/api/editor/audit.csv' + auditQuery(filter)} download>
-          Export CSV
+          {t('pages.Audit.export_csv')}
         </a>
       </header>
       <form class="settings-filters" role="search" onSubmit={(event) => event.preventDefault()}>
         <label>
-          Category
+          {t('pages.Audit.category')}
           <Select value={filter.category} onChange={(event) => set({ category: event.currentTarget.value })}>
-            <option value="">Everything</option>
+            <option value="">{t('pages.Audit.everything')}</option>
             {categories.map((name) => (
               <option key={name} value={name}>
                 {title(name)}
@@ -93,9 +93,9 @@ export function Audit() {
           </Select>
         </label>
         <label>
-          Person
+          {t('pages.Audit.person')}
           <Select value={filter.actor} onChange={(event) => set({ actor: event.currentTarget.value })}>
-            <option value="">Anyone</option>
+            <option value="">{t('pages.Audit.anyone')}</option>
             {people.map((person) => (
               <option key={person.id} value={person.id}>
                 {person.name}
@@ -104,7 +104,7 @@ export function Audit() {
           </Select>
         </label>
         <label>
-          From
+          {t('pages.Audit.from')}
           <Input
             type="date"
             value={filter.from}
@@ -113,7 +113,7 @@ export function Audit() {
           />
         </label>
         <label>
-          Until
+          {t('pages.Audit.until')}
           <Input
             type="date"
             value={filter.until}
@@ -122,7 +122,7 @@ export function Audit() {
           />
         </label>
         <label>
-          Search
+          {t('pages.Audit.search')}
           <Input
             type="search"
             maxLength={200}
@@ -136,27 +136,27 @@ export function Audit() {
             checked={filter.steps}
             onChange={(event) => set({ steps: event.currentTarget.checked })}
           />
-          Show undone edits and AI suggestions
+          {t('pages.Audit.show_undone_edits_and_ai')}
         </label>
-        {filtered && <Button onClick={() => setFilter(NO_FILTER)}>Clear filters</Button>}
+        {filtered && <Button onClick={() => setFilter(NO_FILTER)}>{t('pages.Audit.clear_filters')}</Button>}
       </form>
       {error && (
         <p role="alert">
-          {error} <Button onClick={() => void load(filter)}>Retry</Button>
+          {error} <Button onClick={() => void load(filter)}>{t('pages.Audit.retry')}</Button>
         </p>
       )}
-      {!entries && busy && <p role="status">Loading the audit log…</p>}
-      {entries?.length === 0 && <p>{filtered ? 'Nothing matches these filters.' : 'Nothing recorded yet.'}</p>}
+      {!entries && busy && <p role="status">{t('pages.Audit.loading_the_audit_log')}</p>}
+      {entries?.length === 0 && <p>{filtered ? t('pages.Audit.nothing_matches_these_filters') : t('pages.Audit.nothing_recorded_yet')}</p>}
       {entries && entries.length > 0 && (
-        <Table caption="Audit log">
+        <Table caption={t('pages.Audit.audit_log')}>
           <thead>
             <tr>
-              <th scope="col">When</th>
-              <th scope="col">What</th>
-              <th scope="col">Who</th>
-              <th scope="col">On</th>
-              <th scope="col">Detail</th>
-              <th scope="col">Address</th>
+              <th scope="col">{t('pages.Audit.when')}</th>
+              <th scope="col">{t('pages.Audit.what')}</th>
+              <th scope="col">{t('pages.Audit.who')}</th>
+              <th scope="col">{t('pages.Audit.on')}</th>
+              <th scope="col">{t('pages.Audit.detail')}</th>
+              <th scope="col">{t('pages.Audit.address')}</th>
             </tr>
           </thead>
           <tbody>
@@ -168,7 +168,7 @@ export function Audit() {
                   </time>
                 </td>
                 <td title={entry.event}>{eventName(entry.event)}</td>
-                <td title={entry.actorId ?? undefined}>{entry.actorName ?? (entry.actorId ? 'Former member' : '—')}</td>
+                <td title={entry.actorId ?? undefined}>{entry.actorName ?? (entry.actorId ? t('pages.Audit.former_member') : '—')}</td>
                 <td title={entry.subject ?? undefined}>{subjectName(entry) || '—'}</td>
                 <td>{detailText(entry)}</td>
                 <td>{entry.ip ?? ''}</td>
@@ -179,7 +179,7 @@ export function Audit() {
       )}
       {next !== null && (
         <Button disabled={busy} onClick={() => void load(filter, next)}>
-          Older entries
+          {t('pages.Audit.older_entries')}
         </Button>
       )}
     </section>
