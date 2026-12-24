@@ -21,7 +21,7 @@ Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
 2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the single-use recovery key Gesso shows once.
 3. On the dashboard, enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The ring beside the form [takes its shape](#the-ring) from this name.
-4. Choose a starter (**North Studio**, **Product launch**, **Blog**, **Journal**, **Portfolio**, **Changelog**, or **Blank**) and select **Create site**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Addresses such as `hello@example.com` are samples too; Gesso points out any that are left before you publish. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
+4. Choose a starter (**Local business**, **North Studio**, **Product launch**, **Blog**, **Journal**, **Portfolio**, **Changelog**, or **Blank**) and select **Create site**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Local business brings a form, a place for a map and four drawings for your library. Addresses, telephone numbers, opening hours, prices and promises in a starter are samples too; Gesso points out any that are left before you publish. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
 5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
 
 Use **Menu → Sign out** in the top right to end your session. To return, sign in with your email and password. Add a passkey later under **Account → Security** if you want device sign-in.
@@ -68,7 +68,7 @@ Choose **Publish changes** before leaving these screens. The menu, header, foote
 
 ## Collect responses
 
-Open **Forms → New form** and add up to 30 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read, export or delete responses. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A static export alone cannot receive responses.
+Open **Forms → New form** and add up to 30 fields. Share the public link from your running Gesso server, or put the form on a page with the **Form** block. Anyone with the link can submit while the form is open. Only the owner can read, export or delete responses. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A copy of the site on another host sends its forms to your Gesso server, which has to be running.
 
 ## Check activity and connect apps
 
@@ -128,7 +128,7 @@ Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `media/`, `bac
 
 The editor shell: canvas, layers, and the Design / Pages / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a panel that says what visitors will see. **Menu → History** shows earlier versions and brings them back.
 
-The binary ships its starters (`north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `changelog`, plus `blank`) as JSON: a theme, menu, pages and collections with sample items. `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
+The binary ships its starters (`local-business`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `changelog`, plus `blank`) as JSON: a theme, menu, pages, collections with sample items, and a list of what is made up in them (`samples`). `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
 
 ## Also in the binary
 

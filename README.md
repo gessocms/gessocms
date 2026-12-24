@@ -21,7 +21,7 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 ## What it does
 
 - **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Pages, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
-- **Dashboard.** Page library, activity, publishing calendar, starter templates (`north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and a unified inbox.
+- **Dashboard.** Page library, activity, publishing calendar, starter templates (`local-business`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and a unified inbox.
 - **Email and password accounts.** Create an owner account with your email and a password. Optional WebAuthn passkeys live under **Account → Security**. Argon2id password hashes, a single-use recovery key, and multi-device session management. Owners invite teammates. Two-step sign-in with an authenticator app, which owners can require per role. First-run setup needs the token from the terminal unless your browser is on the same computer.
 - **Review before publishing.** Owner, editor, contributor, reviewer, and viewer roles. A site can require a second person to approve every change to the live site. Dashboard and email notifications, signed webhooks with retries, and an audit log with CSV export.
 - **Nine first-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no store and no third-party plugin code.
