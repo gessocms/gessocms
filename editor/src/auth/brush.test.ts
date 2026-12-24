@@ -81,6 +81,16 @@ it('gives every brush its tip in the dot, bristles wider than the handle, and a 
   }
 });
 
+it('never curls a line of the stroke', () => {
+  for (let code = 0; code < 4096; code += 512) {
+    for (const line of stroke(shapeOf(code))) for (let i = 2; i < line.length; i++) {
+      const [[ax, ay], [bx, by], [cx, cy]] = line.slice(i - 2);
+      const turn = Math.atan2((bx - ax) * (cy - by) - (by - ay) * (cx - bx), (bx - ax) * (cx - bx) + (by - ay) * (cy - by));
+      expect(Math.abs(turn), `${code} at ${bx}, ${by}`).toBeLessThan(1);
+    }
+  }
+});
+
 it('gives different names different brushes', () => {
   const shapes = new Set(Array.from({ length: 300 }, (_, i) => JSON.stringify(shapeOf(brushCode(`Studio ${i}`)))));
   expect(shapes.size).toBeGreaterThan(280);

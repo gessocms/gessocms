@@ -78,7 +78,18 @@ export function stroke(s: Shape, upto = 1, after = 0): Line[] {
   const lines: Line[] = [];
   for (let i = 0; i < STROKE; i++) {
     const o = (i / (STROKE - 1)) * 2 - 1, dry = chance(i + 9);
-    const from = 0.19 * chance(i) ** 2 + 0.06 * o * o;
+    const at = (u: number): [x: number, y: number] => {
+      const [x, y] = path(s, u), [x2, y2] = path(s, u + 0.01);
+      const far = Math.hypot(x2 - x, y2 - y);
+      const wide = (o + 0.09 * Math.sin(o * 5 + u * 8)) * (9 + 28 * Math.sin(Math.PI * (0.07 + 0.83 * u)));
+      return [x - (y2 - y) / far * wide, y + (x2 - x) / far * wide];
+    };
+    let from = 0.19 * chance(i) ** 2 + 0.06 * o * o;
+    // On the inside of a tight bend a line would curl up. It begins after that instead.
+    for (let u = from; u < 0.3; u += 0.02) {
+      const [x, y] = at(u), [x2, y2] = at(u + 0.02);
+      if (Math.hypot(x2 - x, y2 - y) < 2) from = u + 0.02;
+    }
     const gap = dry > 0.6 ? mix(0.2, 0.62, chance(i + 60)) : 9;
     // Under the brush the stroke is as round as its bristles.
     const front = upto < 1 ? upto - 0.07 * o * o : 1;
@@ -91,12 +102,7 @@ export function stroke(s: Shape, upto = 1, after = 0): Line[] {
       if (u > gap && u < gap + dry * 0.09) {
         if (line.length > 1) lines.push(line);
         line = [];
-        continue;
-      }
-      const [x, y] = path(s, u), [x2, y2] = path(s, u + 0.01);
-      const far = Math.hypot(x2 - x, y2 - y);
-      const wide = (o + 0.09 * Math.sin(o * 5 + u * 8)) * (9 + 28 * Math.sin(Math.PI * (0.07 + 0.83 * u)));
-      line.push([x - (y2 - y) / far * wide, y + (x2 - x) / far * wide]);
+      } else if (u >= from) line.push(at(u));
     }
     if (line.length > 1) lines.push(line);
   }
@@ -143,7 +149,8 @@ export function brush(s: Shape, p: Pose): { hairs: Line[]; metal: Line[]; handle
   for (let i = 0; i < HAIRS; i++) {
     const o = (i / (HAIRS - 1)) * 2 - 1, side = Math.sin(o * 1.45) / Math.sin(1.45);
     const edge = i === 0 || i === HAIRS - 1;
-    const end = edge ? 0 : [0.3, 0.17, 0.07, 0][rank(i - 1)] + 0.1 * chance(i + 40);
+    // Pressed down, the short ones reach the ground too.
+    const end = edge ? 0 : ([0.3, 0.17, 0.07, 0][rank(i - 1)] + 0.1 * chance(i + 40)) * (1 - 0.65 * Math.max(0, Math.min(1, p.press)));
     // A few bristles never lie with the others.
     const stray = i === 3 ? -9 : i === HAIRS - 3 ? 9 : i === 9 ? -4 : 0;
     const line: Line = [];
