@@ -1,17 +1,22 @@
 //! Persistent schedules for publishing the draft of a page or an item.
 //!
-//! What goes live is the draft as it is then. An edit makes the schedule stale,
-//! unless the person who made it could have published it too: see [`follow_in`].
+//! What goes live is the text that was planned. Whoever planned it can go on
+//! writing, and the plan takes that along: see [`follow_in`]. What anybody else
+//! writes waits in the draft until somebody plans or publishes it.
 //!
 //! A schedule that ends keeps its row until the outcome is reported to the
 //! person who set it: [`unreported`] lists those, [`mark_reported`] settles one.
 
+use crate::pending::{self, Who};
 use crate::published::{self, Approval};
-use crate::targets;
-use crate::{approvals, audit, begin_immediate, items, DbError};
+use crate::revisions;
+use crate::targets::{self, Doc};
+use crate::{approvals, audit, begin_immediate, items, standing, DbError};
 use gesso_core::content::value::utc_from_ms;
-use gesso_core::content::{Target, TargetKind, ValidationError};
+use gesso_core::content::{Target, ValidationError};
 use gesso_core::roles::{Permission, Role};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlx::{Acquire, SqliteConnection, SqlitePool};
 
 /// Most outcomes handled in one pass.
@@ -118,7 +123,7 @@ pub async fn set_in(
 }
 
 /// Schedule a draft without the approval it needs. The caller records which
-/// owner did that and why. An edit makes the schedule stale.
+/// owner did that and why.
 pub async fn set_bypassed_in(
     conn: &mut SqliteConnection,
     target: &Target,
@@ -129,6 +134,63 @@ pub async fn set_bypassed_in(
     put(conn, target, actor, publish_at, due_at, Approval::Bypassed).await
 }
 
+/// What was planned, by whom and for when.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Plan {
+    /// Nobody once that account is gone.
+    pub actor: Option<String>,
+    pub publish_at: String,
+    pub due_at: i64,
+    pub bypass: bool,
+    pub approved: bool,
+    /// The draft revision it holds.
+    pub revision: Option<i64>,
+    /// Content of the draft, as a version holds it. A plan from outside may not
+    /// have it, and means the draft.
+    pub snapshot: Option<Value>,
+    pub authors: Option<Vec<Who>>,
+}
+
+/// The plan of a page or item that still waits for its time.
+pub async fn plan_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<Plan>, DbError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        actor: Option<String>,
+        publish_at: String,
+        due_at: i64,
+        bypass: bool,
+        approved: bool,
+        revision: Option<i64>,
+        snapshot_json: Option<String>,
+        authors_json: Option<String>,
+    }
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT actor, publish_at, due_at, bypass, approved, revision, snapshot_json, authors_json
+         FROM schedules WHERE target_id = ? AND status = 'pending'",
+    )
+    .bind(&target.id)
+    .fetch_optional(conn)
+    .await?;
+    row.map(|row| {
+        let snapshot = row.snapshot_json.as_deref().map(serde_json::from_str);
+        let authors = row.authors_json.as_deref().map(serde_json::from_str);
+        Ok(Plan {
+            actor: row.actor,
+            publish_at: row.publish_at,
+            due_at: row.due_at,
+            bypass: row.bypass,
+            approved: row.approved,
+            revision: row.revision,
+            snapshot: snapshot.transpose()?,
+            authors: authors.transpose()?,
+        })
+    })
+    .transpose()
+}
+
 async fn put(
     conn: &mut SqliteConnection,
     target: &Target,
@@ -137,80 +199,171 @@ async fn put(
     due_at: i64,
     approval: Approval,
 ) -> Result<(), DbError> {
+    let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+    let approved =
+        approval == Approval::Required && approvals::binds(conn, target, doc.site_id()).await?;
+    let plan = Plan {
+        actor: Some(actor.to_owned()),
+        publish_at: publish_at.to_owned(),
+        due_at,
+        bypass: approval == Approval::Bypassed,
+        approved,
+        revision: Some(revisions::current_in(conn, target).await?),
+        snapshot: Some(doc.snapshot()),
+        authors: Some(pending::authors_in(conn, target).await?),
+    };
+    store(conn, target, &plan).await
+}
+
+async fn store(conn: &mut SqliteConnection, target: &Target, plan: &Plan) -> Result<(), DbError> {
+    let text = |json: Option<Value>| json.map(|json| json.to_string());
+    let authors = plan.authors.as_ref().map(serde_json::to_value);
     sqlx::query(
-        "INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, bypass, revision)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-                 (SELECT revision FROM pages WHERE id = ?2 UNION ALL
-                  SELECT revision FROM items WHERE id = ?2))
+        "INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, bypass,
+                                approved, revision, snapshot_json, authors_json)
+         VALUES (?, ?, (SELECT id FROM users WHERE id = ?), ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(target_id) DO UPDATE SET actor = excluded.actor, publish_at = excluded.publish_at,
-         due_at = excluded.due_at, bypass = excluded.bypass, revision = excluded.revision,
-         status = 'pending', reported = 0, reason = NULL",
+         due_at = excluded.due_at, bypass = excluded.bypass, approved = excluded.approved,
+         revision = excluded.revision, snapshot_json = excluded.snapshot_json,
+         authors_json = excluded.authors_json, status = 'pending', reported = 0, reason = NULL",
     )
     .bind(target.kind.as_str())
     .bind(&target.id)
-    .bind(actor)
-    .bind(publish_at)
-    .bind(due_at)
-    .bind(approval == Approval::Bypassed)
+    .bind(&plan.actor)
+    .bind(&plan.publish_at)
+    .bind(plan.due_at)
+    .bind(plan.bypass)
+    .bind(plan.approved)
+    .bind(plan.revision)
+    .bind(text(plan.snapshot.clone()))
+    .bind(text(authors.transpose()?))
     .execute(conn)
     .await?;
     Ok(())
 }
 
-/// Keep the schedule after an edit by `user` that made revision `now` out of
-/// `before`: this person may publish, and nobody has to agree. It publishes the
-/// newest draft then.
+/// Take an edit into the plan that made revision `now` out of `before`: whoever
+/// planned this goes on with it. Somebody else's work in between stays out, and
+/// so does what needs an approval. Taking everything back is no new plan.
 pub(crate) async fn follow_in(
     conn: &mut SqliteConnection,
     target: &Target,
     user: &str,
     (before, now): (i64, i64),
 ) -> Result<(), DbError> {
-    // Stale only because of this edit: an earlier one that ended it did not
-    // take the revision along, and one that ended at its time has a reason.
-    let role: Option<Option<String>> = sqlx::query_scalar(
-        "SELECT (SELECT role FROM users WHERE id = ?1) FROM schedules
-         WHERE target_id = ?2 AND status = 'stale' AND reason IS NULL AND revision = ?3",
-    )
-    .bind(user)
-    .bind(&target.id)
-    .bind(before)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let role = role.flatten().as_deref().and_then(Role::parse);
-    if !role.is_some_and(|role| role.can(Permission::Publish)) {
+    let Some(plan) = plan_in(conn, target).await? else {
         return Ok(());
-    }
-    let info = targets::info_in(conn, target).await?;
-    let site = info.ok_or(DbError::NotFound)?.site_id;
-    if approvals::binds(conn, target, &site).await? {
-        return Ok(());
-    }
-    // Whoever scheduled it past an approval has not seen this edit.
-    sqlx::query(
-        "UPDATE schedules SET status = 'pending', bypass = 0, revision = ? WHERE target_id = ?",
-    )
-    .bind(now)
-    .bind(&target.id)
-    .execute(&mut *conn)
-    .await?;
-    // An item does not go online before the day it names.
-    let item = match target.kind {
-        TargetKind::Item => items::get_in(conn, &target.id).await?,
-        TargetKind::Page => None,
     };
-    if let Some(day) = item.and_then(|item| item.planned_date()) {
-        sqlx::query(
-            "UPDATE schedules SET publish_at = ?1, due_at = ?2
-             WHERE target_id = ?3 AND due_at < ?2",
-        )
-        .bind(moment(day))
-        .bind(day)
-        .bind(&target.id)
-        .execute(conn)
-        .await?;
+    if plan.actor.as_deref() != Some(user) || plan.revision != Some(before) {
+        return Ok(());
+    }
+    let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+    if approvals::binds(conn, target, doc.site_id()).await?
+        || standing::settled_in(conn, target).await?
+    {
+        return Ok(());
+    }
+    // An item does not go online before the day it names.
+    let day = match &doc {
+        Doc::Item { item, .. } => item.planned_date().filter(|day| *day > plan.due_at),
+        Doc::Page(_) => None,
+    };
+    let plan = Plan {
+        publish_at: day.map_or(plan.publish_at, moment),
+        due_at: day.unwrap_or(plan.due_at),
+        // Whoever scheduled it past an approval has not seen this edit.
+        bypass: false,
+        approved: false,
+        revision: Some(now),
+        snapshot: Some(doc.snapshot()),
+        authors: Some(pending::authors_in(conn, target).await?),
+        ..plan
+    };
+    store(conn, target, &plan).await
+}
+
+/// Somebody decided about the draft as it is now. That holds for a plan of the
+/// same text, also when the draft moves on.
+pub async fn agree_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    agreed: bool,
+) -> Result<(), DbError> {
+    let now = revisions::current_in(conn, target).await?;
+    sqlx::query(
+        "UPDATE schedules SET approved = ? WHERE target_id = ? AND status = 'pending' AND revision = ?",
+    )
+    .bind(agreed)
+    .bind(&target.id)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The draft is stored differently now and says the same. So does its plan.
+pub(crate) async fn respell_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    doc: &Doc,
+) -> Result<(), DbError> {
+    if let Some(mut plan) = plan_in(conn, target).await? {
+        plan.revision = Some(revisions::current_in(conn, target).await?);
+        plan.snapshot = Some(doc.snapshot());
+        store(conn, target, &plan).await?;
     }
     Ok(())
+}
+
+/// Remember the plan that ends because its draft goes online early with
+/// `version`, so that it is there again when that version leaves the site.
+pub async fn keep_with_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    version: &str,
+) -> Result<(), DbError> {
+    let Some(plan) = plan_in(conn, target).await? else {
+        return Ok(());
+    };
+    sqlx::query("UPDATE versions SET plan_json = ? WHERE id = ?")
+        .bind(serde_json::to_string(&plan)?)
+        .bind(version)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// What became of a plan that ended with a version, now that the version left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Again {
+    /// It is planned for this moment again.
+    Planned(String),
+    /// That moment is over.
+    Over(String),
+}
+
+/// Plan again what [`keep_with_in`] remembered, unless there is a newer plan.
+pub async fn plan_again_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    version: &str,
+    now: i64,
+) -> Result<Option<Again>, DbError> {
+    let kept: Option<String> = sqlx::query_scalar("SELECT plan_json FROM versions WHERE id = ?")
+        .bind(version)
+        .fetch_optional(&mut *conn)
+        .await?
+        .flatten();
+    let Some(kept) = kept else { return Ok(None) };
+    let plan: Plan = serde_json::from_str(&kept)?;
+    if due_in(conn, target).await?.is_some() {
+        return Ok(None);
+    }
+    if plan.due_at <= now {
+        return Ok(Some(Again::Over(plan.publish_at)));
+    }
+    store(conn, target, &plan).await?;
+    Ok(Some(Again::Planned(plan.publish_at)))
 }
 
 /// A moment as schedules keep it: `2026-12-31T09:30:00.000Z`.
@@ -284,41 +437,33 @@ async fn run_one(
     goes_live: &(impl Fn() + Sync),
 ) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
-    // Recheck eligibility under the write lock. A draft edit marks the schedule
-    // stale in its own transaction, and a second worker sees the terminal status.
-    let row: Option<(Option<String>, Option<String>, bool)> = sqlx::query_as(
-        "SELECT u.id, u.role, s.bypass FROM schedules s LEFT JOIN users u ON u.id = s.actor
-         WHERE s.target_id = ? AND s.status = 'pending' AND s.due_at <= ?",
-    )
-    .bind(&target.id)
-    .bind(now)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let Some((actor, role, bypass)) = row else {
+    // Look again under the write lock: a second worker sees the terminal status.
+    let plan = plan_in(&mut tx, target).await?;
+    let Some(plan) = plan.filter(|plan| plan.due_at <= now) else {
         return Ok(());
     };
+    let role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
+        .bind(&plan.actor)
+        .fetch_optional(&mut *tx)
+        .await?;
     let role = role.as_deref().and_then(Role::parse);
     let may = |permission| role.is_some_and(|role| role.can(permission));
     let (status, reason) =
-        if !may(Permission::Publish) || (bypass && !may(Permission::BypassApproval)) {
+        if !may(Permission::Publish) || (plan.bypass && !may(Permission::BypassApproval)) {
             (
                 "failed",
                 Some("the person who scheduled it can no longer publish"),
             )
         } else {
-            let approval = if bypass {
-                Approval::Bypassed
-            } else {
-                Approval::Required
-            };
             // A savepoint, so a refusal half way leaves nothing behind.
             let mut attempt = tx.begin().await?;
-            match published::publish_in(&mut attempt, target, approval, actor.as_deref()).await {
+            let actor = plan.actor.as_deref();
+            match published::publish_plan_in(&mut attempt, target, &plan).await {
                 Ok(_) => {
                     audit::record(
                         &mut *attempt,
                         &target.event("publish"),
-                        actor.as_deref(),
+                        actor,
                         Some(&target.id),
                         None,
                         Some("scheduled"),
@@ -331,7 +476,7 @@ async fn run_one(
                 Err(err) => {
                     attempt.rollback().await?;
                     match err {
-                        DbError::ApprovalRequired => ("stale", Some("the draft is not approved")),
+                        DbError::ApprovalRequired => ("stale", Some("nobody has approved it")),
                         DbError::Conflict | DbError::Address(_) => (
                             "failed",
                             Some("another published page or redirect uses its address"),

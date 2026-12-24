@@ -563,18 +563,16 @@ pub async fn authors_in(conn: &mut SqliteConnection, target: &Target) -> Result<
     };
     let mut fresh = HashSet::new();
     for (place, says) in differences(seen, &draft) {
-        let mut found = exact(place, says);
         if place.1 == BLOCK && says.is_some() && !seen.contains_key(place) {
             fresh.insert(place.0.as_str());
-            // It sits elsewhere since something beside it changed.
-            found = found.or_else(|| {
-                let texts = noted.get(&(place.0.as_str(), BLOCK))?;
-                let latest = texts.iter().filter(|(text, _)| **text != 0);
-                latest
-                    .max_by_key(|(_, (_, at))| *at)
-                    .map(|(_, (who, _))| *who)
-            });
         }
+        // Without an exact entry the program itself changed this last: a block
+        // sits elsewhere since something beside it moved, say.
+        let found = exact(place, says).or_else(|| {
+            let texts = noted.get(&(place.0.as_str(), place.1.as_str()))?;
+            let latest = texts.values().max_by_key(|(_, revision)| *revision);
+            latest.map(|(who, _)| *who)
+        });
         match found {
             Some(who) => hands.extend(serde_json::from_str::<Vec<Hand>>(who)?),
             None => unknown = true,

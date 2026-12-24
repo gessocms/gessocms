@@ -461,6 +461,8 @@ pub(crate) struct Published {
     pub live_at: Option<i64>,
     pub authors_json: Option<String>,
     pub created_at: i64,
+    /// The version it took the place of.
+    pub replaced: Option<String>,
 }
 
 /// The latest published versions, newest first.
@@ -470,7 +472,7 @@ pub(crate) async fn published_in(
     limit: i64,
 ) -> Result<Vec<Published>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT id, snapshot_json, live_at, authors_json, created_at FROM versions
+        "SELECT id, snapshot_json, live_at, authors_json, created_at, replaced FROM versions
          WHERE target_id = ? AND kind = 'published'
          ORDER BY created_at DESC, id DESC LIMIT ?",
     )
@@ -478,6 +480,44 @@ pub(crate) async fn published_in(
     .bind(limit)
     .fetch_all(conn)
     .await?)
+}
+
+/// One published version.
+pub(crate) async fn published_as_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<Published>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, snapshot_json, live_at, authors_json, created_at, replaced FROM versions
+         WHERE id = ? AND kind = 'published'",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Note which version left the site for this one. None when nothing was online.
+pub(crate) async fn replaces_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    before: Option<&str>,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE versions SET replaced = ? WHERE id = ?")
+        .bind(before)
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Whether [`crate::published::put_back_in`] has something to put back once
+/// this version is live.
+pub async fn can_put_back_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, DbError> {
+    let version = published_as_in(conn, id).await?;
+    Ok(match version.and_then(|version| version.replaced) {
+        Some(before) => published_as_in(conn, &before).await?.is_some(),
+        None => false,
+    })
 }
 
 /// Whether a version is the live one or the one before.

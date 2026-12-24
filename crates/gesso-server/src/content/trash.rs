@@ -100,6 +100,8 @@ pub(crate) struct TrashQuery {
     /// Take the item out of the items that point at it, instead of refusing.
     #[serde(default)]
     detach: bool,
+    /// The date it is planned for, as the person saw it. That ends.
+    plan: Option<String>,
 }
 
 pub(crate) async fn trash(
@@ -113,6 +115,8 @@ pub(crate) async fn trash(
     let user = allowed(user, Permission::Delete)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     super::parts::check_unused(&mut tx, &target).await?;
+    let (_, about) = Facts::draft(&mut tx, &target).await?;
+    crate::publish::seen::plan_known(&mut tx, &about, query.plan.as_deref()).await?;
     if approvals::guards_live(&mut tx, &target).await? {
         let action = target.event("trash");
         bypass.admit(&mut tx, &user, &target.id, &action).await?;

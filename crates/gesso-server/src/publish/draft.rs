@@ -2,6 +2,7 @@
 //! `/items/{id}/preview` answer with its page, `/checks` with what to look at
 //! before it goes live. Both put the page together exactly like a publish.
 
+use super::seen;
 use super::site::{Ask, Filled, Row, Site, Uses, What};
 use super::{blocking, parallel, PublishError};
 use crate::auth::AuthUser;
@@ -19,6 +20,7 @@ use gesso_core::zone::Zone;
 use gesso_db::listing::{self, Choice};
 use gesso_db::parts;
 use gesso_db::published::{self, PublishedItem, PublishedRow};
+use gesso_db::standing::Pending;
 use gesso_db::targets::Doc;
 use gesso_db::{addresses, items, DbError};
 use gesso_render::{FieldValue, Resolver};
@@ -30,6 +32,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 mod along;
 mod readable;
 mod waiting;
+
+pub(super) use waiting::{others_in, Others};
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -380,6 +384,9 @@ pub(super) async fn checks(
 ) -> Res<Json<Value>> {
     let sample = look.item.as_deref();
     let number = look.page.unwrap_or(1).max(1);
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let seen = seen::token(&mut conn, &target).await?;
+    drop(conn);
     let draft = Draft::load(&state, &target, sample, Of::Draft).await?;
     let drafts = named_drafts(&state, &draft).await?;
     let mut with = Offers::default();
@@ -397,7 +404,7 @@ pub(super) async fn checks(
         ids: std::slice::from_ref(&facts.target.id),
         collection: (facts.collection.as_deref()).filter(|_| facts.target.kind == TargetKind::Item),
     };
-    along::look(&state, going, Some(rows), &mut with.0).await?;
+    along::look(&state, &user, going, Some(rows), &mut with.0).await?;
     let waiting = waiting::of(&state, &user, &facts).await?;
     // Reading the site once more is only worth it when there is something to
     // compare.
@@ -419,6 +426,8 @@ pub(super) async fn checks(
     let site = super::address_of_site(&state, &mut conn, &facts.site).await?;
     drop(conn);
     Ok(Json(json!({
+        // What this answer is about. Publishing sends it back.
+        "seen": seen,
         "url": path.as_ref().and_then(|path| Some(site? + path)),
         "path": path,
         "live": live,
@@ -426,6 +435,7 @@ pub(super) async fn checks(
         "drafts": with.0,
         "standing": waiting.standing,
         "waiting": waiting.others,
+        "plan": waiting.plan,
         "review": waiting.review,
         "menu": waiting.menu,
         "shownOn": waiting.shown_on,
@@ -602,12 +612,22 @@ struct Offer {
     /// Id of that collection.
     #[serde(skip)]
     of: Option<String>,
+    /// What this says is about the draft as it was then. Publishing it too
+    /// sends this back.
+    seen: String,
+    /// Visitors see an older version of it.
+    public: bool,
     /// Without it, visitors would miss something. Not set for what somebody took
     /// off the site.
     suggested: bool,
-    /// Not while it still has contact data of the starter, or while publishing
-    /// would refuse it. Somebody has to choose it then.
+    /// Not while it still has contact data of the starter, holds what somebody
+    /// else wrote, waits for a review, or while publishing would refuse it.
+    /// Somebody has to choose it then.
     ready: bool,
+    /// Changes of others that go online with it.
+    waiting: Vec<Others>,
+    /// It has to be reviewed before it can go out.
+    review: bool,
     /// The agent that made it, while nobody has read it. Somebody has to choose
     /// it then.
     #[serde(rename = "unreadBy", skip_serializing_if = "Option::is_none")]
@@ -637,17 +657,22 @@ impl Offers {
 
     /// Add a page of the site, or a design.
     async fn page(&mut self, conn: &mut SqliteConnection, id: &str, suggested: bool) -> Res<()> {
-        let page: Option<(String, String, String, bool, Option<String>)> = sqlx::query_as(
+        let seen = seen::token(conn, &Target::page(id)).await;
+        type Found = (String, String, String, bool, Option<String>, bool);
+        let page: Option<Found> = sqlx::query_as(
             "SELECT title, slug, page_kind,
                     EXISTS (SELECT 1 FROM redirects WHERE target_id = ?1 AND source = slug),
-                    (SELECT publish_at FROM schedules WHERE target_id = ?1 AND status = 'pending')
-             FROM pages WHERE id = ?1 AND published_at IS NULL AND deleted_at IS NULL",
+                    (SELECT publish_at FROM schedules WHERE target_id = ?1 AND status = 'pending'),
+                    published_at IS NOT NULL
+             FROM pages WHERE id = ?1 AND (published_at IS NULL OR page_kind = 'part')
+               AND deleted_at IS NULL",
         )
         .bind(id)
         .fetch_optional(conn)
         .await
         .map_err(DbError::from)?;
-        let Some((title, slug, kind, was_public, scheduled_for)) = page.filter(|_| !self.has(id))
+        let Some((title, slug, kind, was_public, scheduled_for, public)) =
+            page.filter(|_| !self.has(id))
         else {
             return Ok(());
         };
@@ -663,8 +688,12 @@ impl Offers {
             path: page.then(|| address::url_path(&slug)),
             collection: None,
             of: None,
-            suggested: suggested && !was_public,
+            seen: seen?,
+            public,
+            suggested: suggested && !was_public && !public,
             ready: true,
+            waiting: Vec::new(),
+            review: false,
             unread_by: None,
             sample: false,
             in_menu: false,
@@ -675,6 +704,7 @@ impl Offers {
     }
 
     async fn item(&mut self, conn: &mut SqliteConnection, choice: &Choice) -> Res<()> {
+        let seen = seen::token(conn, &Target::item(&choice.id)).await;
         type Found = (Option<String>, String, String, bool, bool, Option<String>);
         let item: Option<Found> = sqlx::query_as(
             "SELECT c.route, c.name, i.slug, i.first_published_at IS NOT NULL, i.sample,
@@ -698,8 +728,12 @@ impl Offers {
             path: route.map(|route| address::url_path(&format!("{route}/{slug}"))),
             collection: Some(name),
             of: Some(choice.collection_id.clone()),
+            seen: seen?,
+            public: false,
             suggested: !was_public,
             ready: true,
+            waiting: Vec::new(),
+            review: false,
             unread_by: None,
             sample,
             in_menu: false,
@@ -723,6 +757,14 @@ impl Offers {
             }
             for (id, _) in part_drafts(&mut conn, page).await? {
                 self.page(&mut conn, &id, true).await?;
+            }
+            // Visitors see an older version of these, here and elsewhere.
+            let used = gesso_core::parts::used(&page.tree, &page.seo);
+            for part in parts::list_in(&mut conn, &page.site_id).await? {
+                let changed = part.standing.public && part.standing.pending != Pending::None;
+                if changed && used.contains(&part.id) {
+                    self.page(&mut conn, &part.id, false).await?;
+                }
             }
         }
         if draft.shape.is_some() {
@@ -908,11 +950,13 @@ impl Offers {
 /// without those that the caller has in `known`.
 pub(crate) async fn offers(
     state: &AppState,
+    user: &AuthUser,
     collection: &Collection,
     ids: &[String],
     known: &[String],
 ) -> Res<Value> {
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let chosen = chosen(&mut conn, user, collection, ids).await?;
     let fields = gesso_db::collections::list_fields_on(&mut conn, &collection.id).await?;
     let mut named: Vec<String> = Vec::new();
     for id in ids {
@@ -937,8 +981,37 @@ pub(crate) async fn offers(
         ids,
         collection: Some(&collection.id),
     };
-    along::look(state, going, None, &mut offers.0).await?;
-    Ok(json!({ "drafts": offers.0 }))
+    along::look(state, user, going, None, &mut offers.0).await?;
+    Ok(json!({ "drafts": offers.0, "chosen": chosen }))
+}
+
+/// What to say about each of the items that somebody chose to publish.
+async fn chosen(
+    conn: &mut SqliteConnection,
+    user: &AuthUser,
+    collection: &Collection,
+    ids: &[String],
+) -> Res<Vec<Value>> {
+    let me = user.0.user_id.as_str();
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        let target = Target::item(id);
+        let Some(info) = gesso_db::targets::info_in(conn, &target)
+            .await?
+            .filter(|info| info.collection_id.as_ref() == Some(&collection.id) && !info.deleted)
+        else {
+            continue;
+        };
+        out.push(json!({
+            "id": id,
+            "title": info.title,
+            "seen": seen::token(conn, &target).await?,
+            "waiting": others_in(conn, me, &target).await?,
+            "plan": seen::planned(conn, me, &target).await?,
+            "review": gesso_db::approvals::check(conn, &target).await.is_err(),
+        }));
+    }
+    Ok(out)
 }
 
 /// Lists of this page that visitors would find empty.

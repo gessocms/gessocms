@@ -15,8 +15,9 @@ use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::media::handlers;
 use crate::policy::Bypass;
-use crate::publish::{approval_for, go_live, owe_if, publish_with, take_down};
-use crate::subject::Subject;
+use crate::publish::seen::plan_known;
+use crate::publish::{go_live, owe_if, publish_with, take_down, Along, Shown};
+use crate::subject::{Facts, Subject};
 use crate::versions::check_user;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -637,6 +638,8 @@ pub(crate) struct PatchItem {
     status: Option<String>,
     data: Option<Map<String, Value>>,
     patch: Option<Vec<Op>>,
+    /// What the checks of this item said, for a write that goes live at once.
+    seen: Option<String>,
 }
 
 impl PatchItem {
@@ -863,21 +866,42 @@ async fn put_whole(
         .into());
     }
     let date = item.seo.get(PUBLISHED_AT).cloned();
+    let seen = body.seen.clone();
     body.apply(&mut item)?;
     check_date(user, date.as_ref(), item.seo.get(PUBLISHED_AT))?;
     let live = was_live || item.status == ItemStatus::Published;
     let mut approval = Approval::Required;
+    let target = Target::item(&item.id);
+    let about = Facts::of(&mut tx, &target).await?;
+    let told = Shown {
+        user,
+        about: &about,
+        seen: seen.as_deref(),
+    };
+    told.not_moved(&mut tx).await?;
+    if was_live && item.status == ItemStatus::Draft && seen.is_none() {
+        plan_known(&mut tx, &about, None).await?;
+    }
     if live {
         user.require(Permission::Publish)?;
         let site = live::site_of(&mut tx, &item.collection_id).await?;
         // Also when only this item was sent for review.
-        if approvals::binds(&mut tx, &Target::item(&item.id), &site).await? {
+        if approvals::binds(&mut tx, &target, &site).await? {
             let action = "item.update";
             bypass.admit(&mut tx, user, &item.id, action).await?;
         }
         approval = Approval::Bypassed;
     }
-    let item = live::put_item(&mut tx, state, actor, actor.user, &item, approval).await?;
+    let item = live::put_item(
+        &mut tx,
+        state,
+        actor,
+        actor.user,
+        &item,
+        approval,
+        Some(&told),
+    )
+    .await?;
     let item = body_of(&mut tx, &item.id).await?;
     let owed = owe_if(state, live);
     tx.commit().await.map_err(DbError::from)?;
@@ -1060,7 +1084,15 @@ struct Bulk {
     detach: bool,
     /// For `publish`: other drafts of the site to publish first.
     #[serde(default)]
-    with: Vec<String>,
+    with: Vec<Along>,
+    /// For `publish`, by item: what the answer about these items said of it, as
+    /// that names it.
+    #[serde(default)]
+    seen: BTreeMap<String, String>,
+    /// For `unpublish` and `trash`, by item: the date it was planned for. An
+    /// item with another plan stays.
+    #[serde(default)]
+    plans: BTreeMap<String, String>,
 }
 
 /// Items somebody is about to publish.
@@ -1086,12 +1118,13 @@ impl WireBody for Chosen {
 /// The drafts that visitors would miss when these items go live.
 async fn drafts(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
     _turn: Turn,
     Path(id): Path<String>,
     Wire(body): Wire<Chosen>,
 ) -> Res<Json<Value>> {
     let collection = require_collection(&state.pool, &id).await?;
-    let found = crate::publish::offers(&state, &collection, &body.ids, &body.known).await?;
+    let found = crate::publish::offers(&state, &user, &collection, &body.ids, &body.known).await?;
     Ok(Json(found))
 }
 
@@ -1201,12 +1234,12 @@ async fn bulk(
             Ok(()) => {
                 step.commit().await.map_err(DbError::from)?;
                 owed.note();
-                with.push(json!({ "id": other, "ok": true }));
+                with.push(json!({ "id": other.id(), "ok": true }));
             }
             Err(fail) => {
                 step.rollback().await.map_err(DbError::from)?;
                 let (_, error) = fail.body();
-                with.push(json!({ "id": other, "ok": false, "error": error }));
+                with.push(json!({ "id": other.id(), "ok": false, "error": error }));
             }
         }
     }
@@ -1285,16 +1318,26 @@ async fn one(
             }
         }
         BulkAction::Publish => {
-            let approval = approval_for(conn, user, bypass, &target, "publish").await?;
-            go_live(conn, state, actor, &target, approval).await?;
+            let (_, about) = Facts::draft(conn, &target).await?;
+            let shown = Shown {
+                user,
+                about: &about,
+                seen: body.seen.get(id).map(String::as_str),
+            };
+            let admitted = shown.admit(conn, bypass, "publish").await?;
+            go_live(conn, state, actor, &target, admitted).await?;
         }
         BulkAction::Unpublish => {
+            let about = Facts::of(conn, &target).await?;
+            plan_known(conn, &about, body.plans.get(id).map(String::as_str)).await?;
             if approvals::guards_live(conn, &target).await? {
                 bypass.admit(conn, user, id, "item.unpublish").await?;
             }
             take_down(conn, state, actor, &target).await?;
         }
         BulkAction::Trash => {
+            let about = Facts::of(conn, &target).await?;
+            plan_known(conn, &about, body.plans.get(id).map(String::as_str)).await?;
             if approvals::guards_live(conn, &target).await? {
                 bypass.admit(conn, user, id, "item.trash").await?;
             }

@@ -107,6 +107,7 @@ impl Batch {
 /// they are at hand.
 pub(super) async fn look(
     state: &AppState,
+    user: &AuthUser,
     going: Going<'_>,
     rows: Option<Vec<Row>>,
     offers: &mut [Offer],
@@ -199,8 +200,16 @@ pub(super) async fn look(
     for read in all {
         let offer = &mut offers[read.at];
         let keeps = |f: &Finding| f.level == Level::Stop || f.code == "sample_address";
-        offer.unread_by = gesso_db::pending::unread_in(&mut conn, &read.doc.target()).await?;
-        offer.ready = offer.unread_by.is_none() && !read.found.iter().any(keeps);
+        let target = read.doc.target();
+        offer.unread_by = gesso_db::pending::unread_in(&mut conn, &target).await?;
+        offer.waiting = others_in(&mut conn, &user.0.user_id, &target).await?;
+        offer.review = match gesso_db::approvals::check(&mut conn, &target).await {
+            Ok(()) => false,
+            Err(DbError::ApprovalRequired) => true,
+            Err(err) => return Err(err.into()),
+        };
+        let nobody = offer.unread_by.is_none() && offer.waiting.is_empty();
+        offer.ready = nobody && !offer.review && !read.found.iter().any(keeps);
         offer.findings = read.found;
     }
     Ok(())

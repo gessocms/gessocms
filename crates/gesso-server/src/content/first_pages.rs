@@ -4,6 +4,7 @@
 use super::live::Actor;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
+use crate::publish::Cleared;
 use crate::render::layout::{self, Layout};
 use gesso_core::changes::{extras_into_seo, Node as EditorNode};
 use gesso_core::content::{new_id, Collection, Page, Shape, Target, TargetKind};
@@ -91,7 +92,8 @@ pub(super) async fn create_in(
             id: page.id,
         };
         if publish && approvals::check(conn, &target).await.is_ok() {
-            crate::publish::go_live(conn, state, actor, &target, Approval::Required).await?;
+            let admitted = (Approval::Required, Cleared::own());
+            crate::publish::go_live(conn, state, actor, &target, admitted).await?;
         }
     }
     let about = &main.shape.collection;

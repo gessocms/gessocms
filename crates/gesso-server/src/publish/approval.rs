@@ -278,14 +278,6 @@ async fn change(
             .execute(&mut *tx)
             .await
             .map_err(DbError::from)?;
-            sqlx::query(
-                "UPDATE schedules SET status = 'stale', reason = 'the draft was sent for review'
-                 WHERE target_id = ? AND status = 'pending'",
-            )
-            .bind(&target.id)
-            .execute(&mut *tx)
-            .await
-            .map_err(DbError::from)?;
         }
         Action::Approve | Action::RequestChanges => {
             let updated = sqlx::query(
@@ -305,7 +297,9 @@ async fn change(
                     ApiError::conflict("Draft changed. Submit it for review again.").into(),
                 );
             }
-            if matches!(input.action, Action::Approve) {
+            let agreed = matches!(input.action, Action::Approve);
+            gesso_db::schedules::agree_in(&mut tx, &target, agreed).await?;
+            if agreed {
                 approvals::settle(&mut tx, &target).await?;
             }
         }

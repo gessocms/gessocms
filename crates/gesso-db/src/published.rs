@@ -11,7 +11,9 @@
 
 use crate::addresses::{self, Look};
 use crate::changes::SaveError;
+use crate::pending::Who;
 use crate::revisions::{self, Clash};
+use crate::schedules::{Again, Plan};
 use crate::stop::Watch;
 use crate::targets::{self, Doc};
 use crate::versions::{self, Went};
@@ -174,20 +176,85 @@ pub async fn publish_in(
     let info = targets::info_in(conn, target)
         .await?
         .ok_or(DbError::NotFound)?;
-    versions::keep_live_in(conn, &info.site_id, target, Went::default()).await?;
+    let before = versions::keep_live_in(conn, &info.site_id, target, Went::default()).await?;
     let authors = pending::authors_in(conn, target).await?;
     match target.kind {
         TargetKind::Page => drop(publish_page_in(conn, &target.id, approval).await?),
         TargetKind::Item => drop(publish_item_in(conn, &target.id, approval).await?),
     }
+    went_live(conn, &info.site_id, target, before, authors, by).await
+}
+
+/// Keep what is live since a moment ago, instead of the version `before`.
+async fn went_live(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+    before: Option<String>,
+    authors: Vec<Who>,
+    by: Option<&str>,
+) -> Result<String, DbError> {
     let went = Went {
         by,
         authors,
         now: true,
     };
-    versions::keep_live_in(conn, &info.site_id, target, went)
+    let now = versions::keep_live_in(conn, site_id, target, went)
         .await?
-        .ok_or(DbError::NotFound)
+        .ok_or(DbError::NotFound)?;
+    if before.as_ref() != Some(&now) {
+        versions::replaces_in(conn, &now, before.as_deref()).await?;
+    }
+    Ok(now)
+}
+
+/// Put a plan online: the text that was planned, also when the draft has moved
+/// on. The draft keeps what it says then, and so does its review.
+pub async fn publish_plan_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    plan: &Plan,
+) -> Result<String, DbError> {
+    let by = plan.actor.as_deref();
+    let approval = match plan.bypass {
+        true => Approval::Bypassed,
+        false => Approval::Required,
+    };
+    let info = targets::info_in(conn, target)
+        .await?
+        .filter(|info| !info.deleted)
+        .ok_or(DbError::NotFound)?;
+    let older = plan
+        .snapshot
+        .as_ref()
+        .filter(|_| plan.revision != Some(info.revision));
+    let Some(snapshot) = older else {
+        return publish_in(conn, target, approval, by).await;
+    };
+    let agreed = plan.bypass || plan.approved;
+    if !agreed && approvals::binds(conn, target, &info.site_id).await? {
+        return Err(DbError::ApprovalRequired);
+    }
+    let before = versions::keep_live_in(conn, &info.site_id, target, Went::default()).await?;
+    let now = now_ms();
+    show_in(conn, target, &info, snapshot.clone(), now).await?;
+    // Whether a draft waits is only looked at when it is not older than what
+    // is online.
+    let held = approvals::hold_in(conn, target).await?;
+    sqlx::query(match target.kind {
+        TargetKind::Page => "UPDATE pages SET updated_at = max(updated_at, ?) WHERE id = ?",
+        TargetKind::Item => "UPDATE items SET updated_at = max(updated_at, ?) WHERE id = ?",
+    })
+    .bind(now)
+    .bind(&target.id)
+    .execute(&mut *conn)
+    .await?;
+    approvals::keep_in(conn, target, held).await?;
+    if standing::settled_in(conn, target).await? {
+        pending::settle_in(conn, target).await?;
+    }
+    let authors = plan.authors.clone().unwrap_or_default();
+    went_live(conn, &info.site_id, target, before, authors, by).await
 }
 
 /// What putting an old version back did.
@@ -197,11 +264,15 @@ pub struct PutBack {
     pub left: String,
     /// The one that is live again.
     pub now: String,
+    /// What became of the plan that ended when `left` went online.
+    pub plan: Option<Again>,
 }
 
 /// Make the version live that was public before the last publish. The draft
-/// stays as it is, and so does its review. Fails with [`DbError::Address`]
-/// when something else answers at its address now.
+/// stays as it is, and so does its review. A plan that this publish ended is
+/// there again. Fails with [`DbError::NoEarlier`] when the page was not online
+/// right before, and with [`DbError::Address`] when something else answers at
+/// its address now.
 pub async fn put_back_in(
     conn: &mut SqliteConnection,
     target: &Target,
@@ -218,11 +289,41 @@ pub async fn put_back_in(
     let left = versions::keep_live_in(conn, site, target, Went::default())
         .await?
         .ok_or(DbError::NotPublic)?;
-    let mut latest = versions::published_in(conn, target, 2).await?.into_iter();
-    let (Some(leaves), Some(old)) = (latest.next(), latest.next()) else {
+    let leaves = versions::published_as_in(conn, &left).await?;
+    let old = match leaves.as_ref().and_then(|v| v.replaced.as_deref()) {
+        Some(id) => versions::published_as_in(conn, id).await?,
+        None => None,
+    };
+    let (Some(leaves), Some(old)) = (leaves, old) else {
         return Err(DbError::NoEarlier);
     };
-    let mut snapshot: Map<String, Value> = serde_json::from_str(&old.snapshot_json)?;
+    let snapshot = serde_json::from_str(&old.snapshot_json)?;
+    let at = old.live_at.unwrap_or(old.created_at);
+    show_in(conn, target, &info, snapshot, at).await?;
+    let authors = pending::parse(old.authors_json.as_deref())?;
+    let now = went_live(conn, site, target, Some(left.clone()), authors, by).await?;
+    // Whoever publishes the draft next takes these changes along again.
+    if !standing::settled_in(conn, target).await? {
+        let authors = pending::parse(leaves.authors_json.as_deref())?;
+        pending::reopen_in(conn, target, authors).await?;
+    }
+    let plan = schedules::plan_again_in(conn, target, &left, now_ms()).await?;
+    Ok(PutBack { left, now, plan })
+}
+
+/// Show visitors `snapshot`, the content of a version, as public since `at`.
+/// Everything that publishing a draft checks is checked. The draft stays.
+async fn show_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    info: &targets::Info,
+    snapshot: Value,
+    at: i64,
+) -> Result<(), DbError> {
+    let site = &info.site_id;
+    let Value::Object(mut snapshot) = snapshot else {
+        return Err(DbError::NotAnObject("snapshot_json"));
+    };
     let mut take = |key: &str| snapshot.remove(key).unwrap_or_default();
     let (slug, seo) = (take("slug"), take("seo"));
     let slug = slug.as_str().unwrap_or(&info.slug).to_owned();
@@ -230,7 +331,6 @@ pub async fn put_back_in(
         Value::Object(seo) => seo,
         _ => Map::new(),
     };
-    let at = old.live_at.unwrap_or(old.created_at);
     match target.kind {
         TargetKind::Page => {
             let title = take("title");
@@ -284,7 +384,7 @@ pub async fn put_back_in(
             sqlx::query(
                 "UPDATE items SET published_slug = ?1, published_data_json = ?2,
                      published_seo_json = ?3, published_at = ?4,
-                     first_published_at = coalesce(?5, first_published_at)
+                     first_published_at = coalesce(?5, first_published_at, ?4)
                  WHERE id = ?6",
             )
             .bind(&slug)
@@ -300,20 +400,7 @@ pub async fn put_back_in(
             }
         }
     }
-    let went = Went {
-        by,
-        authors: pending::parse(old.authors_json.as_deref())?,
-        now: true,
-    };
-    let now = versions::keep_live_in(conn, site, target, went)
-        .await?
-        .ok_or(DbError::NotFound)?;
-    // Whoever publishes the draft next takes these changes along again.
-    if !standing::settled_in(conn, target).await? {
-        let authors = pending::parse(leaves.authors_json.as_deref())?;
-        pending::reopen_in(conn, target, authors).await?;
-    }
-    Ok(PutBack { left, now })
+    Ok(())
 }
 
 /// Visitors find `target` at `path` now, and were sent to `was` before.

@@ -24,6 +24,7 @@ mod out_dir;
 mod precompress;
 mod redirects;
 pub(crate) mod schedule;
+pub(crate) mod seen;
 mod site;
 #[cfg(test)]
 mod tests;
@@ -38,7 +39,7 @@ use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use crate::subject::{Facts, Subject};
 use crate::webhooks::{Event, Hold, ItemAction, HOLD_MS};
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
@@ -63,6 +64,7 @@ pub(crate) use origin::{
 };
 pub(crate) use redirects::{redirect, redirects_of, Old, MAX_ALIASES};
 pub(crate) use schedule::plan_in;
+pub(crate) use seen::{Along, Cleared, Shown};
 
 /// Flags for `gesso publish`.
 #[derive(Debug, Clone, clap::Args)]
@@ -309,9 +311,11 @@ struct PublishBody {
     /// Draft revision on the user's screen. If the draft has moved on, nothing
     /// is published and the answer says who changed it.
     revision: Option<i64>,
+    /// What the checks of this draft said, as they name it.
+    seen: Option<String>,
     /// Drafts of the same site to publish in the same step.
     #[serde(default)]
-    with: Vec<String>,
+    with: Vec<Along>,
     /// Put the page at the end of the menu, unless it is there.
     #[serde(default)]
     menu: bool,
@@ -332,8 +336,9 @@ pub(crate) async fn publish_with(
     bypass: &Bypass,
     actor: Actor<'_>,
     site: &str,
-    id: &str,
+    along: &Along,
 ) -> Res<()> {
+    let id = along.id();
     let unknown = || Fail::field("with", "Something to publish with it is gone.");
     let target = gesso_db::targets::find_in(conn, id)
         .await?
@@ -345,22 +350,38 @@ pub(crate) async fn publish_with(
     if about.site != site {
         return Err(unknown());
     }
-    // Somebody was faster. Edits made since then are not what the user chose.
-    if published_at(conn, &target).await.is_ok() {
+    // Somebody was faster. An id alone means a draft that nobody sees yet, so
+    // edits made since then are not what the user chose.
+    if gesso_db::standing::settled_in(conn, &target).await?
+        || (along.seen().is_none() && published_at(conn, &target).await.is_ok())
+    {
         return Ok(());
     }
-    let approval = approval_for(conn, user, bypass, &target, "publish").await?;
-    go_live(conn, state, actor, &target, approval)
+    let shown = Shown {
+        user,
+        about: &about,
+        seen: along.seen(),
+    };
+    let named = |fail| named(fail, id, &about.title);
+    let admitted = shown.admit(conn, bypass, "publish").await.map_err(named)?;
+    go_live(conn, state, actor, &target, admitted)
         .await
-        .map_err(|err| named(err.into(), id, &about.title))
+        .map_err(|err| named(err.into()))
 }
 
 /// A refusal of a draft that should go out with another, with its name.
 fn named(fail: Fail, id: &str, title: &str) -> Fail {
-    match fail {
-        Fail::Api(err) => Fail::Api(err),
-        fail => {
-            let (_, body) = fail.body();
+    let (status, mut body) = fail.body();
+    match body["error"].as_str() {
+        // The answer names it already.
+        Some("moved" | "look_first") => Fail::Body(status, Box::new(body)),
+        Some("approval_required") => {
+            body["id"] = json!(id);
+            body["title"] = json!(title);
+            body["message"] = json!(format!("“{title}” needs approval before it goes live."));
+            Fail::Body(status, Box::new(body))
+        }
+        _ => {
             let why = body["message"].as_str().unwrap_or_default();
             Fail::Body(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -399,14 +420,19 @@ async fn publish(
             return Err(save_fail(&state.pool, &target, &user.0.user_id, err).await);
         }
     }
-    let approval = approval_for(&mut tx, &user, &bypass, &target, "publish").await?;
+    let shown = Shown {
+        user: &user,
+        about: &about,
+        seen: body.seen.as_deref(),
+    };
+    let admitted = shown.admit(&mut tx, &bypass, "publish").await?;
     let ip = ip.to_string();
     let actor = Actor {
         user: &user.0.user_id,
         ip: Some(&ip),
     };
-    for id in body.with.iter().filter(|id| **id != target.id) {
-        publish_with(&mut tx, &state, &user, &bypass, actor, &about.site, id).await?;
+    for other in body.with.iter().filter(|other| other.id() != target.id) {
+        publish_with(&mut tx, &state, &user, &bypass, actor, &about.site, other).await?;
     }
     if body.menu {
         menu_too(&mut tx, &user, &bypass, actor, &about).await?;
@@ -417,7 +443,7 @@ async fn publish(
     let was_public = before.is_some();
     let until = gesso_db::now_ms() + HOLD_MS;
     let hold = (was_public && body.with.is_empty()).then_some(until);
-    let version = go_live_held(&mut tx, &state, actor, &target, approval, hold).await?;
+    let version = go_live_held(&mut tx, &state, actor, &target, admitted, hold).await?;
     // Whoever publishes it here has it on the screen.
     gesso_db::pending::read_in(&mut tx, &target).await?;
     let host = match hold {
@@ -425,6 +451,12 @@ async fn publish(
         _ => false,
     };
     let at = published_at(&mut tx, &target).await.ok();
+    let can_put_back = match &version {
+        Some(version) if before.as_ref() != Some(version) => {
+            versions::can_put_back_in(&mut tx, version).await?
+        }
+        _ => false,
+    };
     let standing = gesso_db::standing::of(&mut tx, &target).await?;
     let live = version.is_some() || body.menu || !body.with.is_empty();
     let owed = owe_if(&state, live);
@@ -444,7 +476,7 @@ async fn publish(
         "publishedAt": at,
         "version": version,
         "standing": standing,
-        "canPutBack": was_public && version.is_some() && version != before,
+        "canPutBack": can_put_back,
         // When the host gets it, if somebody chose one.
         "hostGetsItAt": host.then_some(until),
         "staticExport": exported,
@@ -465,27 +497,6 @@ async fn published_at(conn: &mut sqlx::SqliteConnection, target: &Target) -> Res
         .fetch_optional(conn)
         .await?;
     at.flatten().ok_or(DbError::NotFound)
-}
-
-/// Whether this draft can go out as it is, or an owner lets it through. `verb`
-/// names what they do in the audit log.
-pub(crate) async fn approval_for(
-    conn: &mut sqlx::SqliteConnection,
-    user: &AuthUser,
-    bypass: &Bypass,
-    target: &Target,
-    verb: &str,
-) -> Result<Approval, ApiError> {
-    match gesso_db::approvals::check(conn, target).await {
-        Ok(()) => Ok(Approval::Required),
-        Err(DbError::ApprovalRequired) => {
-            bypass
-                .admit(conn, user, &target.id, &target.event(verb))
-                .await?;
-            Ok(Approval::Bypassed)
-        }
-        Err(err) => Err(err.into()),
-    }
 }
 
 /// What webhooks hear when this draft went live.
@@ -564,9 +575,9 @@ pub(crate) async fn go_live(
     state: &AppState,
     actor: Actor<'_>,
     target: &Target,
-    approval: Approval,
+    admitted: (Approval, Cleared),
 ) -> Result<(), DbError> {
-    let version = go_live_held(conn, state, actor, target, approval, None);
+    let version = go_live_held(conn, state, actor, target, admitted, None);
     version.await.map(drop)
 }
 
@@ -577,7 +588,7 @@ async fn go_live_held(
     state: &AppState,
     actor: Actor<'_>,
     target: &Target,
-    approval: Approval,
+    (approval, cleared): (Approval, Cleared),
     hold: Option<i64>,
 ) -> Result<Option<String>, DbError> {
     let before = match target.kind {
@@ -585,7 +596,7 @@ async fn go_live_held(
         TargetKind::Item => items::get_in(conn, &target.id).await?,
     };
     if let Some(due) = before.as_ref().and_then(Item::planned_date) {
-        plan_in(conn, state, actor, target, approval, due).await?;
+        plan_in(conn, state, actor, target, (approval, cleared), due).await?;
         return Ok(None);
     }
     let version = published::publish_in(conn, target, approval, Some(actor.user)).await?;
@@ -599,6 +610,7 @@ async fn go_live_held(
         None,
     )
     .await?;
+    gesso_db::schedules::keep_with_in(conn, target, &version).await?;
     let schedule = gesso_db::schedules::cancel_in(conn, target).await?;
     let why = format!("The {} was published early.", about.noun());
     crate::notify::schedule_cancelled(conn, state, &about, schedule, (actor.user, actor.ip), &why)
@@ -650,16 +662,25 @@ pub(crate) async fn take_down(
     crate::webhooks::queue_in(conn, &event).await
 }
 
+#[derive(serde::Deserialize)]
+struct TakeDown {
+    /// The date it is planned for, as the person saw it. That ends.
+    plan: Option<String>,
+}
+
 async fn unpublish(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
     ClientIp(ip): ClientIp,
     bypass: Bypass,
     Subject(target): Subject,
+    Query(query): Query<TakeDown>,
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     crate::content::parts::check_unused(&mut tx, &target).await?;
+    let (_, about) = Facts::draft(&mut tx, &target).await?;
+    seen::plan_known(&mut tx, &about, query.plan.as_deref()).await?;
     if gesso_db::approvals::guards_live(&mut tx, &target).await? {
         let action = target.event("unpublish");
         bypass.admit(&mut tx, &user, &target.id, &action).await?;

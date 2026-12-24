@@ -817,6 +817,30 @@ async fn session(pool: &SqlitePool, role: Role) -> String {
 }
 
 impl Editor {
+    /// Publish a page as somebody who has looked at its checks.
+    async fn publish_shown(&self, id: &str, session: &str) -> StatusCode {
+        let mut conn = self.pool.acquire().await.unwrap();
+        let seen = super::seen::token(&mut conn, &Target::page(id))
+            .await
+            .unwrap();
+        drop(conn);
+        let req = Request::post(format!("/api/editor/pages/{id}/publish"))
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(
+                header::COOKIE,
+                format!("gesso_csrf={}; {session}", self.csrf),
+            )
+            .header("x-csrf-token", &self.csrf);
+        let body = serde_json::json!({ "seen": seen }).to_string();
+        let sent = self
+            .app
+            .clone()
+            .oneshot(req.body(Body::from(body)).unwrap());
+        sent.await.unwrap().status()
+    }
+
     async fn post(&self, uri: &str, session: Option<&str>, csrf: bool) -> StatusCode {
         let mut cookie = format!("gesso_csrf={}", self.csrf);
         if let Some(s) = session {
@@ -984,17 +1008,12 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
     let body = axum::body::to_bytes(response.into_body(), 512)
         .await
         .unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
-        json!({"publish_at": publish_at, "status": "stale", "reason": null})
+        (&plan["status"], &plan["current"], &plan["you"]),
+        (&json!("pending"), &json!(false), &json!(false)),
+        "{plan}"
     );
-    schedules::run_due(&env.pool, i64::MAX, || ())
-        .await
-        .unwrap();
-    assert!(published::page_published_at(&env.pool, &id)
-        .await
-        .unwrap()
-        .is_none());
 
     let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
     let payload =
@@ -1028,7 +1047,9 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
         StatusCode::OK
     );
     let manual = format!("/api/editor/pages/{id}/publish");
-    assert_eq!(env.post(&manual, Some(&editor), true).await, StatusCode::OK);
+    let unseen = env.post(&manual, Some(&editor), true).await;
+    assert_eq!(unseen, StatusCode::CONFLICT, "it would end the plan");
+    assert_eq!(env.publish_shown(&id, &editor).await, StatusCode::OK);
     assert_eq!(
         schedules::status(&env.pool, &Target::page(&id))
             .await
@@ -1450,7 +1471,8 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
             .unwrap()
             .unwrap()
             .1,
-        "stale"
+        "pending",
+        "it goes if somebody approves it in time"
     );
     assert_eq!(
         request("schedule", &writer, schedule())
@@ -1539,10 +1561,11 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
             .unwrap()
             .unwrap()
             .1,
-        "stale"
+        "published"
     );
+    // What was approved, and not what somebody changed after that.
     let live = published::page_by_slug(&env.pool, &fixture.site_id, "unreleased").await;
-    assert!(live.unwrap().is_none());
+    assert_eq!(live.unwrap().unwrap().title, page.title);
 
     let revised_page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
     let withdraw =

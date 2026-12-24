@@ -566,7 +566,7 @@ async fn apply(
         Kind::ItemUpdate => {
             let item = restored(&proposal.after, target)?;
             let approval = Approval::Bypassed;
-            live::put_item(conn, state, actor, writer, &item, approval).await?;
+            live::put_item(conn, state, actor, writer, &item, approval, None).await?;
         }
         Kind::ItemUnpublish => {
             crate::publish::take_down(conn, state, actor, &Target::item(target)).await?;

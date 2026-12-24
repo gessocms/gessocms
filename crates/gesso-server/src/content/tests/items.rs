@@ -179,7 +179,9 @@ async fn edits_of_a_live_item_wait_for_a_publish() {
     assert_eq!(seen.expect(200).json()["data"]["data"]["title"], "News");
     let publish = format!("{path}/publish");
     cora.post(&publish, json!({})).await.expect(403);
-    desk.owner.post(&publish, json!({})).await.expect(200);
+    let refused = desk.owner.post(&publish, json!({})).await.expect(409);
+    assert_eq!(refused.json()["by"], json!(["cora"]));
+    desk.owner.publish(&path).await.expect(200);
     desk.public("/collections/posts/items/newer")
         .await
         .expect(200);
@@ -248,10 +250,7 @@ async fn nobody_approves_item_content_they_wrote() {
     rita.post(&approval, act("approve", &revision))
         .await
         .expect(200);
-    eddie
-        .post(&format!("{path}/publish"), json!({}))
-        .await
-        .expect(200);
+    eddie.publish(&path).await.expect(200);
     desk.public("/collections/posts/items/news")
         .await
         .expect(200);
@@ -448,7 +447,27 @@ async fn a_bulk_action_says_what_happened_to_each_item() {
     assert_eq!(refused["results"][0]["error"]["field"], "topic");
 
     cora.post(&path, ask("publish")).await.expect(403);
+    // Cora wrote some of it, and nobody was shown that.
     let done = desk.owner.post(&path, ask("publish")).await.expect(200);
+    let error = &done.json()["results"][0]["error"];
+    assert_eq!(
+        (&error["error"], &error["by"]),
+        (&json!("look_first"), &json!(["cora"]))
+    );
+    let shown = format!("/collections/{posts}/items/drafts");
+    let shown = desk
+        .owner
+        .post(&shown, json!({ "ids": [good, bad] }))
+        .await
+        .expect(200)
+        .json();
+    let chosen = shown["chosen"].as_array().unwrap();
+    assert_eq!(chosen[0]["waiting"][0]["name"], "cora", "{shown}");
+    let mut publish = ask("publish");
+    for one in chosen {
+        publish["seen"][one["id"].as_str().unwrap()] = one["seen"].clone();
+    }
+    let done = desk.owner.post(&path, publish).await.expect(200);
     let done = done.json();
     assert_eq!((&done["done"], &done["failed"]), (&json!(1), &json!(1)));
     assert_eq!(done["results"][0], json!({ "id": good, "ok": true }));
@@ -741,7 +760,7 @@ async fn an_item_has_the_history_schedule_comments_and_presence_of_a_page() {
     let calendar = desk.owner.get(calendar).await.expect(200).json();
     assert_eq!(calendar["schedules"][0]["kind"], "item");
     assert_eq!(calendar["schedules"][0]["collectionId"], json!(posts));
-    // An edit by somebody who cannot publish makes it stale, as with a page.
+    // An edit by somebody else stays out of it, as with a page.
     let cora = desk.app.person("cora", "contributor").await;
     let now = desk.item(&me).await;
     let set = json!({ "base": now["revision"], "client": "t", "set": { "body": "Third" } });
@@ -751,7 +770,7 @@ async fn an_item_has_the_history_schedule_comments_and_presence_of_a_page() {
         .get(&format!("{path}/schedule"))
         .await
         .expect(200);
-    assert!(after.text.contains("stale"), "{}", after.text);
+    assert_eq!(after.json()["current"], false, "{}", after.text);
 
     eddie
         .get(&format!("{path}/presence?client=e1"))
@@ -884,7 +903,7 @@ async fn a_review_holds_until_its_version_is_live_and_no_longer() {
     let whole = json!({ "data": { "title": "Rye crackers", "body": "Not reviewed" } });
     eddie.patch(&path, whole).await.expect(409);
     rita.post(&approval, act("approve")).await.expect(200);
-    eddie.post(&publish, Value::Null).await.expect(200);
+    eddie.publish(&path).await.expect(200);
 
     // A typo after that needs nobody else.
     eddie.patch(&path, set("With seeds.")).await.expect(200);
@@ -899,7 +918,7 @@ async fn a_review_holds_until_its_version_is_live_and_no_longer() {
 }
 
 #[tokio::test]
-async fn a_schedule_takes_an_edit_along_when_nobody_has_to_agree() {
+async fn a_schedule_takes_along_only_what_its_planner_writes() {
     let desk = Desk::new().await;
     let eddie = desk.app.person("eddie", "editor").await;
     let cora = desk.app.person("cora", "contributor").await;
@@ -910,31 +929,38 @@ async fn a_schedule_takes_an_edit_along_when_nobody_has_to_agree() {
     let at = "2099-01-01T12:30:00.000Z";
     let schedule = || async {
         let now = eddie.get(&format!("{path}/approval")).await.json();
-        let later = json!({ "publish_at": at, "revision": now["revision"] });
+        let seen = eddie.seen(&path).await;
+        let later = json!({ "publish_at": at, "revision": now["revision"], "seen": seen });
         eddie.post(&plan, later).await.expect(200);
     };
     let set = |text: &str| json!({ "set": { "body": text } });
-    let status = || async { desk.owner.get(&plan).await.expect(200).json()["status"].clone() };
+    let current = || async {
+        let now = desk.owner.get(&plan).await.expect(200).json();
+        assert_eq!(now["status"], "pending");
+        assert_eq!(now["publish_at"], at);
+        now["current"].clone()
+    };
+    let due = gesso_db::now_ms() + 100 * 366 * 24 * 3600 * 1000;
+    let online = || async {
+        crate::publish::schedule::fire_due(&desk.app.state, due)
+            .await
+            .unwrap();
+        desk.item(&id(&item)).await["live"]["data"]["body"].clone()
+    };
 
     schedule().await;
     eddie.patch(&path, set("A typo less")).await.expect(200);
-    desk.owner.patch(&path, set("Two less")).await.expect(200);
-    assert_eq!(status().await, "pending");
+    assert_eq!(current().await, true);
     cora.patch(&path, set("Not seen yet")).await.expect(200);
-    assert_eq!(status().await, "stale");
-    // The time is kept, and one request brings it back.
-    assert_eq!(desk.owner.get(&plan).await.json()["publish_at"], at);
-    schedule().await;
-    assert_eq!(status().await, "pending");
+    eddie.patch(&path, set("Not seen yet.")).await.expect(200);
+    assert_eq!(current().await, false);
+    assert_eq!(online().await, "A typo less");
+    assert_eq!(desk.item(&id(&item)).await["data"]["body"], "Not seen yet.");
 
-    let due = gesso_db::now_ms() + 100 * 366 * 24 * 3600 * 1000;
-    crate::publish::schedule::fire_due(&desk.app.state, due)
-        .await
-        .unwrap();
-    assert_eq!(
-        desk.item(&id(&item)).await["live"]["data"]["body"],
-        "Not seen yet"
-    );
+    // Planned again, with what Cora wrote.
+    schedule().await;
+    assert_eq!(current().await, true);
+    assert_eq!(online().await, "Not seen yet.");
 }
 
 #[tokio::test]

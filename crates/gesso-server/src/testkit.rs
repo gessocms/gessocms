@@ -342,6 +342,18 @@ impl Person {
         self.call(Method::POST, path, body).await
     }
 
+    /// The token that the checks of a page or an item answer with.
+    pub async fn seen(&self, of: &str) -> Value {
+        let checks = self.get(&format!("{of}/checks")).await.expect(200);
+        checks.json()["seen"].clone()
+    }
+
+    /// Publish a page or an item as the panel does, after a look at the checks.
+    pub async fn publish(&self, of: &str) -> Reply {
+        let seen = json!({ "seen": self.seen(of).await });
+        self.post(&format!("{of}/publish"), seen).await
+    }
+
     pub async fn patch(&self, path: &str, body: Value) -> Reply {
         self.call(Method::PATCH, path, body).await
     }

@@ -2036,7 +2036,7 @@ async fn bulk_replacement_keeps_live_usage_and_matches_the_variant() {
             .unwrap()
             .unwrap()
             .1,
-        "stale"
+        "pending"
     );
     let draft = gesso_db::pages::get(&env.pool, &page.id)
         .await

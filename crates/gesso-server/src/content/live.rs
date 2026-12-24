@@ -6,6 +6,7 @@ use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
 use crate::http::AppState;
 use crate::policy::Bypass;
+use crate::publish::{Cleared, Shown as Told};
 use crate::webhooks::{queue_in, Event, ItemAction};
 use gesso_core::changes::{ChangeSource, Patch};
 use gesso_core::content::{Collection, Item, ItemStatus, OnSite, Shape, Target};
@@ -143,7 +144,8 @@ pub(crate) async fn create_item(
             Err(DbError::ApprovalRequired) => Approval::Bypassed,
             Err(err) => return Err(err),
         };
-        crate::publish::plan_in(conn, state, actor, &target, approval, day).await?;
+        let admitted = (approval, Cleared::own());
+        crate::publish::plan_in(conn, state, actor, &target, admitted, day).await?;
     }
     Ok(item)
 }
@@ -195,6 +197,7 @@ async fn store(
 /// Write a whole item as API clients and review requests send it: the draft,
 /// signed by `writer`, and by `status` whether it is live. An item that is live
 /// shows the new content at once. The caller has checked that this is allowed.
+/// `told` is who sends it; nobody for a request that was reviewed.
 pub(crate) async fn put_item(
     conn: &mut SqliteConnection,
     state: &AppState,
@@ -202,7 +205,8 @@ pub(crate) async fn put_item(
     writer: &str,
     next: &Item,
     approval: Approval,
-) -> Result<Item, DbError> {
+    told: Option<&Told<'_>>,
+) -> Res<Item> {
     let before = items::get_in(conn, &next.id)
         .await?
         .ok_or(DbError::NotFound)?;
@@ -225,24 +229,27 @@ pub(crate) async fn put_item(
         };
         match saved {
             Ok(()) => {}
-            Err(SaveError::Db(err)) => return Err(err),
+            Err(SaveError::Db(err)) => return Err(err.into()),
             // Without a base there is nothing to compare with.
-            Err(SaveError::Clash(_)) => return Err(DbError::Conflict),
+            Err(SaveError::Clash(_)) => return Err(DbError::Conflict.into()),
         }
     }
     let target = Target::item(&next.id);
     match (next.status, before.status) {
         (ItemStatus::Published, _) => {
-            crate::publish::go_live(conn, state, actor, &target, approval).await?;
+            let cleared = match told {
+                Some(told) => told.clear(conn, false).await?,
+                None => Cleared::own(),
+            };
+            crate::publish::go_live(conn, state, actor, &target, (approval, cleared)).await?;
         }
         (ItemStatus::Draft, ItemStatus::Published) => {
             crate::publish::take_down(conn, state, actor, &target).await?;
         }
         _ => {}
     }
-    items::get_in(conn, &next.id)
-        .await?
-        .ok_or(DbError::NotFound)
+    let after = items::get_in(conn, &next.id).await?;
+    Ok(after.ok_or(DbError::NotFound)?)
 }
 
 /// Refuse to delete a collection that something still lists.

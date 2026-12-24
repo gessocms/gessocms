@@ -1003,6 +1003,22 @@ async fn rename_key(
     .bind(&id)
     .execute(&mut *conn)
     .await?;
+    for (table, column, at) in [
+        ("schedules", "snapshot_json", "$.data"),
+        ("versions", "plan_json", "$.snapshot.data"),
+    ] {
+        let sql = format!(
+            "UPDATE {table} SET {column} = json_remove(json_set({column}, ?2, json({column} -> ?1)), ?1)
+             WHERE json_type({column}, ?1) IS NOT NULL
+               AND target_id IN (SELECT id FROM items WHERE collection_id = ?3)"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(format!("{at}.{from}"))
+            .bind(format!("{at}.{to}"))
+            .bind(&id)
+            .execute(&mut *conn)
+            .await?;
+    }
     sqlx::query(
         "UPDATE comment_threads SET node_id = ?
          WHERE target_kind = 'item' AND node_id = ?

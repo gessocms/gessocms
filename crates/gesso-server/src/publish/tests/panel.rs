@@ -129,7 +129,8 @@ async fn what_somebody_else_wrote_is_named_first() {
     assert_eq!(desk.checks(&ben).await["waiting"][0]["name"], "ana");
 
     // Once it is live, the next edit is only one's own.
-    desk.publish(json!({})).await;
+    let seen = json!({ "seen": mine["seen"] });
+    desk.publish(seen).await;
     desk.say(&desk.ana, "Coffee €15").await;
     assert_eq!(desk.checks(&desk.ana).await["atOnce"], true);
 
@@ -249,8 +250,8 @@ async fn a_draft_of_an_agent_is_never_chosen_in_advance() {
     let rows = rows["pages"].as_array().unwrap();
     let row = rows.iter().find(|row| row["id"] == json!(made)).unwrap();
     assert_eq!(row["standing"]["unreadBy"], "Claude", "{row}");
-    let open = format!("/pages/{made}/publish");
-    let done = desk.ana.post(&open, json!({})).await.expect(200).json();
+    let open = format!("/pages/{made}");
+    let done = desk.ana.publish(&open).await.expect(200).json();
     assert!(done["standing"].get("unreadBy").is_none(), "{done}");
 }
 
@@ -295,4 +296,207 @@ async fn the_panel_names_the_address_that_visitors_will_type() {
     desk.ana.patch("/sites/s", site).await.expect(200);
     let checks = desk.checks(&desk.ana).await;
     assert_eq!(checks["url"], "https://coffee.test/prices/");
+}
+
+/// Everything that goes online is what a person was shown. What moved since
+/// then is refused by name: for the page, and for each draft that goes along.
+#[tokio::test]
+async fn nothing_goes_online_that_moved_after_it_was_shown() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let path = format!("/pages/{}", desk.page);
+    let publish = format!("{path}/publish");
+    desk.say(&desk.ana, "Coffee €14").await;
+    let seen = desk.ana.seen(&path).await;
+    desk.say(&ben, "Coffee €99").await;
+    let refused = desk.ana.post(&publish, json!({ "seen": seen })).await;
+    let refused = refused.expect(409).json();
+    assert_eq!(refused["error"], "moved");
+    assert_eq!(
+        (&refused["title"], &refused["what"], &refused["by"]),
+        (&json!("prices"), &json!("text"), &json!("ben"))
+    );
+    // Nor without having looked, or with something made up.
+    let refused = desk.ana.post(&publish, json!({})).await.expect(409).json();
+    assert_eq!(
+        (&refused["error"], &refused["by"]),
+        (&json!("look_first"), &json!(["ben"]))
+    );
+    let odd = json!({ "seen": "anything" });
+    desk.ana.post(&publish, odd).await.expect(409);
+    let shown = desk.checks(&desk.ana).await;
+    assert_eq!(shown["waiting"][0]["name"], "ben");
+    desk.publish(json!({ "seen": shown["seen"] })).await;
+
+    // A draft that goes along.
+    let other = desk.app.page("allergens").await;
+    let link = json!({ "id": new_id(), "kind": "link", "children": [],
+        "props": { "text": "Allergens", "href": "/allergens/" } });
+    desk.add(link).await;
+    let checks = desk.checks(&desk.ana).await;
+    let offer = &checks["drafts"][0];
+    assert_eq!(offer["ready"], true, "{checks}");
+    let rename = json!({ "title": "Nuts" });
+    ben.patch(&format!("/pages/{other}"), rename)
+        .await
+        .expect(200);
+    let with = |seen: &Value, along: Value| json!({ "seen": seen, "with": [along] });
+    let along = json!({ "id": other, "seen": offer["seen"] });
+    let refused = desk
+        .ana
+        .post(&publish, with(&checks["seen"], along))
+        .await
+        .expect(409)
+        .json();
+    assert_eq!(
+        (&refused["error"], &refused["id"], &refused["by"]),
+        (&json!("moved"), &json!(other), &json!("ben"))
+    );
+    let bare = with(&checks["seen"], json!(other));
+    let refused = desk.ana.post(&publish, bare).await.expect(409).json();
+    assert_eq!(
+        (&refused["error"], &refused["id"]),
+        (&json!("look_first"), &json!(other))
+    );
+    // Shown again, it names him, and nobody chose it in advance.
+    let checks = desk.checks(&desk.ana).await;
+    let offer = &checks["drafts"][0];
+    assert_eq!(
+        (&offer["ready"], &offer["waiting"][0]["name"]),
+        (&json!(false), &json!("ben"))
+    );
+    let along = json!({ "id": other, "seen": offer["seen"] });
+    desk.publish(with(&checks["seen"], along)).await;
+}
+
+/// A draft in a review does not go along unnoticed, and the refusal names it.
+#[tokio::test]
+async fn a_draft_in_a_review_is_named_before_it_goes_along() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let other = desk.app.page("allergens").await;
+    let approval = format!("/pages/{other}/approval");
+    let now = ben.get(&approval).await.expect(200).json();
+    let ask = json!({ "action": "submit", "revision": now["revision"], "note": "" });
+    ben.post(&approval, ask).await.expect(200);
+    let link = json!({ "id": new_id(), "kind": "link", "children": [],
+        "props": { "text": "Allergens", "href": "/allergens/" } });
+    desk.add(link).await;
+    let checks = desk.checks(&desk.ana).await;
+    let offer = &checks["drafts"][0];
+    assert_eq!(
+        (&offer["review"], &offer["ready"]),
+        (&json!(true), &json!(false))
+    );
+    let publish = format!("/pages/{}/publish", desk.page);
+    let along = json!({ "id": other, "seen": offer["seen"] });
+    let body = json!({ "seen": checks["seen"], "with": [along] });
+    let refused = desk.ana.post(&publish, body).await.expect(409).json();
+    assert_eq!(
+        (&refused["error"], &refused["id"], &refused["title"]),
+        (
+            &json!("approval_required"),
+            &json!(other),
+            &json!("allergens")
+        )
+    );
+}
+
+/// Publishing, taking down and deleting end a plan. Nobody does that without
+/// having been told, and what was planned can come back.
+#[tokio::test]
+async fn a_plan_does_not_end_unnoticed() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let path = format!("/pages/{}", desk.page);
+    let publish = format!("{path}/publish");
+    let plan = format!("{path}/schedule");
+    desk.say(&desk.ana, "Coffee €14").await;
+    let at = "2099-05-07T07:00:00.000Z";
+    let now = desk.ana.get(&format!("{path}/approval")).await.json();
+    let later = json!({ "revision": now["revision"], "publish_at": at });
+    desk.ana.post(&plan, later).await.expect(200);
+
+    let refused = ben.post(&publish, json!({})).await.expect(409).json();
+    assert_eq!(refused["error"], "look_first");
+    let checks = desk.checks(&desk.ana).await;
+    assert_eq!(checks["atOnce"], false);
+    assert_eq!(
+        checks["plan"],
+        json!({ "publishAt": at, "by": "ana", "you": true, "current": true })
+    );
+    let refused = desk.ana.post(&publish, json!({})).await.expect(409).json();
+    assert_eq!(
+        (&refused["error"], &refused["plan"]),
+        (&json!("look_first"), &json!(at))
+    );
+    let down = format!("{path}/unpublish");
+    let refused = ben.post(&down, json!({})).await.expect(409).json();
+    assert_eq!(
+        (&refused["by"], &refused["plan"]),
+        (&json!("ana"), &json!(at))
+    );
+    desk.ana.delete(&path).await.expect(409);
+
+    // Told, she publishes. Taking that back plans it again.
+    let done = desk.publish(json!({ "seen": checks["seen"] })).await;
+    assert_eq!(done["canPutBack"], true);
+    let back = json!({ "version": done["version"] });
+    let back = desk.ana.post(&format!("{path}/put-back"), back).await;
+    let back = back.expect(200).json();
+    assert_eq!(back["plan"], json!({ "publishAt": at, "again": true }));
+    assert_eq!(back["standing"]["goesLiveAt"], at);
+
+    // Without an earlier version there is nothing to put back, whoever asks.
+    let known = format!("{down}?plan={at}");
+    desk.ana.post(&known, json!({})).await.expect(200);
+    let done = desk.ana.publish(&path).await.expect(200).json();
+    assert_eq!(done["canPutBack"], false);
+    let back = desk.ana.post(&format!("{path}/put-back"), json!({})).await;
+    assert_eq!(back.expect(409).json()["error"], "no_earlier");
+}
+
+/// A page says which of the shared parts on it have changes that visitors do
+/// not see yet.
+#[tokio::test]
+async fn a_page_offers_the_changed_parts_on_it() {
+    let desk = Desk::new().await;
+    let text = new_id();
+    let node = json!({ "id": new_id(), "kind": "section", "props": {}, "children": [
+        { "id": text, "kind": "text", "props": { "text": "Open from 8" }, "children": [] }
+    ] });
+    let part = json!({ "name": "Hours", "node": node });
+    let part = desk.ana.post("/sites/s/parts", part).await.expect(201);
+    let part = part.json()["id"].as_str().unwrap().to_owned();
+    let of = format!("/pages/{part}");
+    desk.ana.publish(&of).await.expect(200);
+    let place =
+        json!({ "id": new_id(), "kind": "part", "props": { "part": part }, "children": [] });
+    desk.add(place).await;
+    let checks = desk.checks(&desk.ana).await;
+    assert_eq!(checks["drafts"], json!([]), "{checks}");
+    let tree = pages::get(&desk.app.pool, &part)
+        .await
+        .unwrap()
+        .unwrap()
+        .tree;
+    let first = tree.children[0]
+        .children
+        .first()
+        .unwrap_or(&tree.children[0]);
+    let words = json!({ "keep": true, "patch":
+        [{ "op": "set", "id": first.id, "prop": "text", "value": "Open from 9" }] });
+    let changes = format!("/sites/s/pages/{part}/changes");
+    desk.ana.post(&changes, words).await.expect(201);
+    let checks = desk.checks(&desk.ana).await;
+    let offer = &checks["drafts"][0];
+    assert_eq!(
+        (&offer["id"], &offer["public"], &offer["suggested"]),
+        (&json!(part), &json!(true), &json!(false)),
+        "{checks}"
+    );
+    let along = json!({ "id": part, "seen": offer["seen"] });
+    desk.publish(json!({ "seen": checks["seen"], "with": [along] }))
+        .await;
+    assert_eq!(desk.checks(&desk.ana).await["drafts"], json!([]));
 }

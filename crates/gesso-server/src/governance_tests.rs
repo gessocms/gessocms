@@ -940,29 +940,45 @@ async fn whoever_scheduled_a_page_hears_how_it_ended() {
     assert_eq!(app.events("page.schedule.cancel").await.len(), 1);
 
     ann.post(&schedule, body).await.expect(200);
-    // Ben could have published this himself. Cora could not.
+    // What others write stays out of the plan, and somebody who wants to see
+    // it reviewed does not end it either, until the moment comes.
+    let approval = format!("/pages/{page}/approval");
+    let plans = async || {
+        let mut all = notices(&ann).await;
+        all.retain(|(kind, _)| kind.starts_with("schedule"));
+        all
+    };
     rename(&ben, &page, "Launch!").await.expect(200);
+    let now = ben.get(&approval).await.expect(200).json();
+    let ask = json!({ "action": "submit", "revision": now["revision"], "note": "New name" });
+    ben.post(&approval, ask).await.expect(200);
     crate::publish::schedule::fire_due(&app.state, 0)
         .await
         .unwrap();
-    assert_eq!(notices(&ann).await.len(), 1);
-    let cora = app.person("cora", "contributor").await;
-    rename(&cora, &page, "Launch?").await.expect(200);
-    crate::publish::schedule::fire_due(&app.state, 0)
+    assert_eq!(plans().await.len(), 1);
+    crate::publish::schedule::fire_due(&app.state, i64::MAX)
         .await
         .unwrap();
-    let told = notices(&ann).await;
+    let told = plans().await;
     assert_eq!(told[0].0, "schedule_stale");
-    assert!(told[0].1.contains("changed after it was scheduled"));
+    assert!(
+        told[0].1.contains("nobody has approved it"),
+        "{}",
+        told[0].1
+    );
     assert_eq!(app.events("page.schedule.stale").await.len(), 1);
-    crate::publish::schedule::fire_due(&app.state, 0)
+    crate::publish::schedule::fire_due(&app.state, i64::MAX)
         .await
         .unwrap();
-    assert_eq!(notices(&ann).await.len(), 2, "said once");
+    assert_eq!(plans().await.len(), 2, "said once");
+    let owner = app.person("olga", "owner").await;
+    let now = owner.get(&approval).await.expect(200).json();
+    let withdraw = json!({ "action": "withdraw", "revision": now["revision"] });
+    owner.post(&approval, withdraw).await.expect(200);
 
-    ann.post(&schedule, later(&ann, &page).await)
-        .await
-        .expect(200);
+    let mut again = later(&ann, &page).await;
+    again["seen"] = ann.seen(&format!("/pages/{page}")).await;
+    ann.post(&schedule, again).await.expect(200);
     sqlx::query("UPDATE users SET role = 'viewer' WHERE name = 'ann'")
         .execute(&app.pool)
         .await
@@ -981,6 +997,35 @@ async fn whoever_scheduled_a_page_hears_how_it_ended() {
         .await
         .unwrap();
     assert_eq!(notices(&ben).await[0].0, "schedule_published");
+}
+
+/// Somebody agrees to what is planned. That goes online then, also when the
+/// draft has moved on.
+#[tokio::test]
+async fn a_plan_goes_as_it_was_approved() {
+    let app = App::new().await;
+    let ann = app.person("ann", "editor").await;
+    let ben = app.person("ben", "editor").await;
+    let page = app.page("launch").await;
+    ann.post(&format!("/pages/{page}/schedule"), later(&ann, &page).await)
+        .await
+        .expect(200);
+    let approval = format!("/pages/{page}/approval");
+    for (person, action) in [(&ann, "submit"), (&ben, "approve")] {
+        let now = person.get(&approval).await.expect(200).json();
+        let step = json!({ "action": action, "revision": now["revision"] });
+        person.post(&approval, step).await.expect(200);
+    }
+    rename(&ben, &page, "Something else").await.expect(200);
+    crate::publish::schedule::fire_due(&app.state, i64::MAX)
+        .await
+        .unwrap();
+    assert_eq!(notices(&ann).await[0].0, "schedule_published");
+    let live: (String, String) = sqlx::query_as("SELECT published_title, title FROM pages")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(live, ("launch".into(), "Something else".into()));
 }
 
 #[tokio::test]
@@ -1004,7 +1049,7 @@ async fn a_policy_switched_on_later_still_binds_a_waiting_schedule() {
     assert!(live.is_none());
     let told = notices(&ann).await;
     assert_eq!(told[0].0, "schedule_stale");
-    assert!(told[0].1.contains("not approved"));
+    assert!(told[0].1.contains("nobody has approved it"));
 }
 
 async fn outbox(app: &App) -> Vec<(String, String, String)> {

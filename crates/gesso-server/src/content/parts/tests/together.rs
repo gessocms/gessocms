@@ -262,7 +262,10 @@ async fn a_part_is_reviewed_planned_and_named_like_what_it_is() {
     desk.owner.post(&approval, approve).await.expect(200);
 
     let at = "2099-01-02T12:30:00Z";
-    let plan = json!({ "publish_at": at, "revision": ask_revision(&desk, &approval).await });
+    let seen = desk.owner.seen(&format!("/pages/{part}")).await;
+    let plan = json!({
+        "publish_at": at, "revision": ask_revision(&desk, &approval).await, "seen": seen,
+    });
     desk.owner
         .post(&format!("/pages/{part}/schedule"), plan)
         .await

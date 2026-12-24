@@ -8,6 +8,12 @@ ALTER TABLE versions ADD COLUMN authors_json TEXT
     CHECK (authors_json IS NULL OR json_valid(authors_json));
 -- Of a published version: when visitors first saw it (published_at).
 ALTER TABLE versions ADD COLUMN live_at INTEGER;
+-- Of a published version: the one it took the place of. Without it there is
+-- nothing to put back: it was the first, or the page was not online before.
+ALTER TABLE versions ADD COLUMN replaced TEXT;
+-- The plan that ended when this version went online early.
+ALTER TABLE versions ADD COLUMN plan_json TEXT
+    CHECK (plan_json IS NULL OR json_valid(plan_json));
 UPDATE versions SET kind = 'published', live_at = created_at
     WHERE target_kind = 'item' AND name = '';
 UPDATE versions SET kind = 'safety'
@@ -74,3 +80,64 @@ CREATE INDEX webhook_deliveries_held ON webhook_deliveries (held_for)
 -- An automatic deploy waits until then, so that a publish can be taken back
 -- before the host has it.
 ALTER TABLE deploy_targets ADD COLUMN due_at INTEGER;
+
+-- A plan puts online what was planned, not what the draft says by then. So an
+-- edit does not end it any more: see schedules::follow_in.
+ALTER TABLE schedules ADD COLUMN snapshot_json TEXT
+    CHECK (snapshot_json IS NULL OR json_valid(snapshot_json));
+ALTER TABLE schedules ADD COLUMN authors_json TEXT
+    CHECK (authors_json IS NULL OR json_valid(authors_json));
+-- Somebody had agreed to exactly this text when it was planned.
+ALTER TABLE schedules ADD COLUMN approved INTEGER NOT NULL DEFAULT 0;
+UPDATE schedules SET
+    snapshot_json = coalesce(
+        (SELECT json_object('title', title, 'slug', slug, 'tree', json(tree_json),
+                            'seo', json(seo_json)) FROM pages WHERE id = target_id),
+        (SELECT json_object('slug', slug, 'data', json(data_json), 'seo', json(seo_json))
+         FROM items WHERE id = target_id)),
+    approved = EXISTS (SELECT 1 FROM approvals a
+                       WHERE a.target_id = schedules.target_id AND a.status = 'approved')
+WHERE status = 'pending';
+DROP TRIGGER pages_revision;
+DROP TRIGGER items_revision;
+DROP TRIGGER pages_unapprove;
+DROP TRIGGER items_unapprove;
+CREATE TRIGGER pages_revision
+AFTER UPDATE OF site_id, slug, title, tree_json, seo_json ON pages
+WHEN OLD.site_id IS NOT NEW.site_id OR OLD.slug IS NOT NEW.slug
+     OR OLD.title IS NOT NEW.title OR OLD.tree_json IS NOT NEW.tree_json
+     OR OLD.seo_json IS NOT NEW.seo_json
+BEGIN
+    UPDATE pages SET revision = OLD.revision + 1 WHERE id = NEW.id;
+    INSERT INTO edits (target_kind, target_id, revision, at)
+    VALUES ('page', NEW.id, OLD.revision + 1, NEW.updated_at);
+    DELETE FROM edits WHERE target_id = NEW.id AND revision <= OLD.revision - 499;
+END;
+CREATE TRIGGER items_revision
+AFTER UPDATE OF collection_id, slug, data_json, seo_json ON items
+WHEN OLD.collection_id IS NOT NEW.collection_id OR OLD.slug IS NOT NEW.slug
+     OR OLD.data_json IS NOT NEW.data_json OR OLD.seo_json IS NOT NEW.seo_json
+BEGIN
+    UPDATE items SET revision = OLD.revision + 1 WHERE id = NEW.id;
+    INSERT INTO edits (target_kind, target_id, revision, at)
+    VALUES ('item', NEW.id, OLD.revision + 1, NEW.updated_at);
+    DELETE FROM edits WHERE target_id = NEW.id AND revision <= OLD.revision - 499;
+END;
+CREATE TRIGGER pages_unapprove
+AFTER UPDATE OF site_id, slug, title, tree_json, seo_json, updated_at ON pages
+WHEN OLD.site_id IS NOT NEW.site_id OR OLD.slug IS NOT NEW.slug
+     OR OLD.title IS NOT NEW.title OR OLD.tree_json IS NOT NEW.tree_json
+     OR OLD.seo_json IS NOT NEW.seo_json OR OLD.updated_at IS NOT NEW.updated_at
+BEGIN
+    UPDATE approvals SET status = 'draft'
+    WHERE target_id = NEW.id AND status IN ('approved', 'in_review');
+END;
+CREATE TRIGGER items_unapprove
+AFTER UPDATE OF collection_id, slug, data_json, seo_json, updated_at ON items
+WHEN OLD.collection_id IS NOT NEW.collection_id OR OLD.slug IS NOT NEW.slug
+     OR OLD.data_json IS NOT NEW.data_json OR OLD.seo_json IS NOT NEW.seo_json
+     OR OLD.updated_at IS NOT NEW.updated_at
+BEGIN
+    UPDATE approvals SET status = 'draft'
+    WHERE target_id = NEW.id AND status IN ('approved', 'in_review');
+END;

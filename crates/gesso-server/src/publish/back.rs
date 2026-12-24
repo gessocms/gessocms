@@ -6,9 +6,11 @@ use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res};
 use crate::http::{AppState, ClientIp};
 use crate::subject::{Facts, Subject};
+use crate::webhooks::Event;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use gesso_db::schedules::Again;
 use gesso_db::{audit, deploy, items, published, standing, versions, webhooks, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -77,6 +79,20 @@ pub(super) async fn put_back(
         let event = live_event(&mut tx, &about, before.as_ref()).await?;
         crate::webhooks::queue_in(&mut tx, &event).await?;
     }
+    // The plan that this publish had ended.
+    let plan = match done.plan {
+        Some(Again::Planned(publish_at)) => {
+            let more = json!({ "publishAt": publish_at });
+            let event = Event::Named {
+                name: "schedule.created",
+                data: about.data_with(more),
+            };
+            crate::webhooks::queue_in(&mut tx, &event).await?;
+            Some(json!({ "publishAt": publish_at, "again": true }))
+        }
+        Some(Again::Over(publish_at)) => Some(json!({ "publishAt": publish_at, "again": false })),
+        None => None,
+    };
     let since = versions::live_since(&mut tx, &done.left).await?;
     let left = told > 0 || deploy::sent_since(&mut tx, since).await?;
     let standing = standing::of(&mut tx, &target).await?;
@@ -90,6 +106,8 @@ pub(super) async fn put_back(
         "title": about.title,
         "version": done.now,
         "standing": standing,
+        // The plan that had ended: there again, or over by now.
+        "plan": plan,
         // Others have the version that left: webhooks, or a host.
         "noticesLeft": left,
         "staticExport": exported,

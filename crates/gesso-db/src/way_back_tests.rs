@@ -6,6 +6,7 @@ use crate::items::tests::{field, posts};
 use crate::pending::{self, Who};
 use crate::published::{self, Approval};
 use crate::revisions::{Author, Base};
+use crate::schedules::{self, Again};
 use crate::standing::{self, Pending, Standing};
 use crate::targets::Doc;
 use crate::versions::{self, NewNamed, MAX_PER_TARGET, MAX_PUBLISHED, MAX_SAFETY};
@@ -775,4 +776,84 @@ async fn a_person_is_named_for_a_draft_from_before_anybody_noted_places() {
         desk.authors(&target).await,
         [(ANA.to_owned(), 1), (BO.to_owned(), 1)]
     );
+}
+
+/// The version before is the one that this publish replaced, not any older one.
+#[tokio::test]
+async fn nothing_goes_back_online_after_a_page_was_taken_down() {
+    let desk = Desk::new().await;
+    let page = desk.page("hours").await;
+    let target = Target::page(&page.id);
+    let price = page.tree.children[1].id.clone();
+    let say = async |words: &str| {
+        desk.save(&target, ANA, vec![set(&price, "text", words)])
+            .await;
+        desk.publish(&target, ANA).await
+    };
+    let can = async |id: &str| {
+        let mut conn = desk.pool.acquire().await.unwrap();
+        versions::can_put_back_in(&mut conn, id).await.unwrap()
+    };
+    desk.publish(&target, ANA).await;
+    let second = say("Coffee €14").await;
+    assert!(can(&second).await);
+    let mut conn = desk.pool.acquire().await.unwrap();
+    published::unpublish_in(&mut conn, &target).await.unwrap();
+    drop(conn);
+    // The same text again, and a new one.
+    for words in ["Coffee €14", "Coffee €15"] {
+        let mut conn = desk.pool.acquire().await.unwrap();
+        published::unpublish_in(&mut conn, &target).await.unwrap();
+        drop(conn);
+        let version = say(words).await;
+        assert!(!can(&version).await, "{words}");
+        let err = desk.put_back(&target).await.unwrap_err();
+        assert!(matches!(err, DbError::NoEarlier), "{words}: {err:?}");
+    }
+}
+
+/// Publishing early ends a plan. Taking that back brings it back.
+#[tokio::test]
+async fn a_plan_comes_back_with_the_old_version() {
+    let desk = Desk::new().await;
+    let page = desk.page("hours").await;
+    let target = Target::page(&page.id);
+    let price = page.tree.children[1].id.clone();
+    let soon = "2099-01-01T00:00:00.000Z";
+    let early = async |due: i64| {
+        let mut conn = desk.pool.acquire().await.unwrap();
+        schedules::set_in(&mut conn, &target, BO, soon, due)
+            .await
+            .unwrap();
+        let version = published::publish_in(&mut conn, &target, Approval::Required, Some(ANA));
+        let version = version.await.unwrap();
+        schedules::keep_with_in(&mut conn, &target, &version)
+            .await
+            .unwrap();
+        schedules::cancel_in(&mut conn, &target).await.unwrap();
+    };
+    let planned = async || {
+        let mut conn = desk.pool.acquire().await.unwrap();
+        schedules::plan_in(&mut conn, &target).await.unwrap()
+    };
+    desk.publish(&target, ANA).await;
+    desk.save(&target, BO, vec![set(&price, "text", "Coffee €14")])
+        .await;
+    early(i64::MAX).await;
+    assert_eq!(planned().await, None);
+    let done = desk.put_back(&target).await.unwrap();
+    assert_eq!(done.plan, Some(Again::Planned(soon.into())));
+    let plan = planned().await.unwrap();
+    assert_eq!(plan.actor.as_deref(), Some(BO));
+    schedules::run_due(&desk.pool, i64::MAX, || ())
+        .await
+        .unwrap();
+    assert!(desk.live(&target).await.contains("€14"));
+
+    desk.save(&target, BO, vec![set(&price, "text", "Coffee €15")])
+        .await;
+    early(1).await;
+    let done = desk.put_back(&target).await.unwrap();
+    assert_eq!(done.plan, Some(Again::Over(soon.into())));
+    assert_eq!(planned().await, None);
 }

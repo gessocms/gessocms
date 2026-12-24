@@ -180,8 +180,11 @@ pub(crate) async fn hold_in(
     conn: &mut SqliteConnection,
     target: &Target,
 ) -> Result<Option<Held>, DbError> {
+    // A plan that holds an older text than the draft keeps that.
     let scheduled: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM schedules WHERE target_id = ? AND status = 'pending')",
+        "SELECT EXISTS (SELECT 1 FROM schedules WHERE target_id = ?1 AND status = 'pending'
+             AND revision = (SELECT revision FROM pages WHERE id = ?1 UNION ALL
+                             SELECT revision FROM items WHERE id = ?1))",
     )
     .bind(&target.id)
     .fetch_one(&mut *conn)
@@ -216,15 +219,7 @@ pub(crate) async fn keep_in(
             .await?;
     }
     if held.scheduled {
-        sqlx::query(
-            "UPDATE schedules SET status = 'pending', revision =
-               (SELECT revision FROM pages WHERE id = ?1 UNION ALL
-                SELECT revision FROM items WHERE id = ?1)
-             WHERE target_id = ?1",
-        )
-        .bind(&target.id)
-        .execute(conn)
-        .await?;
+        crate::schedules::respell_in(conn, target, &doc).await?;
     }
     Ok(())
 }
@@ -460,46 +455,49 @@ mod tests {
         plan.unwrap().unwrap().1
     }
 
-    #[tokio::test]
-    async fn a_schedule_follows_the_edits_of_people_who_may_publish() {
-        let (pool, page) = seed().await;
-        sqlx::query("UPDATE users SET role = 'contributor' WHERE id = ?")
-            .bind(BEN)
-            .execute(&pool)
+    async fn live(pool: &SqlitePool, id: &str) -> String {
+        sqlx::query_scalar("SELECT coalesce(published_title, '') FROM pages WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
             .await
-            .unwrap();
+            .unwrap()
+    }
+
+    /// What was planned goes online: with what its planner still wrote, and
+    /// without what anybody else did.
+    #[tokio::test]
+    async fn a_schedule_holds_the_text_that_was_planned() {
+        let (pool, page) = seed().await;
         let id = page.id.as_str();
         schedule(&pool, id).await;
         edit(&pool, id, "A typo less", ANN).await;
         edit(&pool, id, "Two less", ANN).await;
-        assert_eq!(plan(&pool, id).await, "pending");
-
-        // What somebody else wrote needs a look first, also after one more
-        // edit by a person who may publish.
         edit(&pool, id, "Something else", BEN).await;
-        assert_eq!(plan(&pool, id).await, "stale");
         edit(&pool, id, "Something else.", ANN).await;
-        assert_eq!(plan(&pool, id).await, "stale");
-
-        // A write that nobody signs ends it too.
-        schedule(&pool, id).await;
+        // Nor what nobody signed.
         sqlx::query("UPDATE pages SET title = 'By hand' WHERE id = ?")
             .bind(id)
             .execute(&pool)
             .await
             .unwrap();
-        assert_eq!(plan(&pool, id).await, "stale");
+        assert_eq!(plan(&pool, id).await, "pending");
+        schedules::run_due(&pool, 2, || ()).await.unwrap();
+        assert_eq!(plan(&pool, id).await, "published");
+        assert_eq!(live(&pool, id).await, "Two less");
+        let page = pages::get(&pool, id).await.unwrap().unwrap();
+        assert_eq!(page.title, "By hand", "the draft stays");
+        let mut conn = pool.acquire().await.unwrap();
+        let target = Target::page(id);
+        let waits = crate::pending::authors_in(&mut conn, &target)
+            .await
+            .unwrap();
+        drop(conn);
+        assert!(waits.iter().any(|who| who.user_id == BEN), "{waits:?}");
 
         schedule(&pool, id).await;
         edit(&pool, id, "The newest draft", ANN).await;
         schedules::run_due(&pool, 2, || ()).await.unwrap();
-        assert_eq!(plan(&pool, id).await, "published");
-        let live: String = sqlx::query_scalar("SELECT published_title FROM pages WHERE id = ?")
-            .bind(id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert_eq!(live, "The newest draft");
+        assert_eq!(live(&pool, id).await, "The newest draft");
     }
 
     #[tokio::test]
@@ -575,14 +573,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_schedule_does_not_follow_edits_that_need_approval() {
+    async fn a_schedule_leaves_out_edits_that_need_approval() {
         let (pool, page) = seed().await;
         let id = page.id.as_str();
         // One review of this page.
         approve(&pool, id).await;
         schedule(&pool, id).await;
         edit(&pool, id, "Changed after the review", ANN).await;
-        assert_eq!(plan(&pool, id).await, "stale");
+        schedules::run_due(&pool, 2, || ()).await.unwrap();
+        assert_eq!(live(&pool, id).await, "About", "what was approved");
         // Or the setting of the site.
         let mut conn = pool.acquire().await.unwrap();
         set_required(&mut conn, S, true, ANN).await.unwrap();
@@ -590,9 +589,28 @@ mod tests {
         approve(&pool, id).await;
         schedule(&pool, id).await;
         edit(&pool, id, "Changed again", ANN).await;
-        assert_eq!(plan(&pool, id).await, "stale");
         schedules::run_due(&pool, 2, || ()).await.unwrap();
-        assert_eq!(plan(&pool, id).await, "stale");
+        assert_eq!(live(&pool, id).await, "Changed after the review");
+    }
+
+    /// Nobody had to agree when it was planned, and then somebody has to.
+    #[tokio::test]
+    async fn an_older_plan_needs_an_approval_too() {
+        let (pool, page) = seed().await;
+        let id = page.id.as_str();
+        schedule(&pool, id).await;
+        edit(&pool, id, "Something else", BEN).await;
+        let mut conn = pool.acquire().await.unwrap();
+        set_required(&mut conn, S, true, ANN).await.unwrap();
+        drop(conn);
+        approve(&pool, id).await;
+        schedules::run_due(&pool, 2, || ()).await.unwrap();
+        assert_eq!(
+            plan(&pool, id).await,
+            "stale",
+            "that was about another text"
+        );
+        assert_eq!(live(&pool, id).await, "");
     }
 
     #[tokio::test]

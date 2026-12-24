@@ -118,10 +118,7 @@ pub async fn of(conn: &mut SqliteConnection, target: &Target) -> Result<Option<S
 }
 
 /// Whether visitors see exactly what the draft says.
-pub(crate) async fn settled_in(
-    conn: &mut SqliteConnection,
-    target: &Target,
-) -> Result<bool, DbError> {
+pub async fn settled_in(conn: &mut SqliteConnection, target: &Target) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(concat!(
         "SELECT EXISTS (SELECT 1 FROM pages p WHERE p.id = ?1 AND p.published_at IS NOT NULL AND NOT ",
         page_changed!(),

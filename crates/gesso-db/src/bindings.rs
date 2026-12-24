@@ -204,6 +204,25 @@ pub(crate) async fn rename_field_in(
     .await?;
     rewrite_rows(
         conn,
+        "SELECT target_id, snapshot_json FROM schedules
+         WHERE target_id IN (SELECT id FROM pages WHERE site_id = ?) AND target_kind = 'page'
+           AND instr(snapshot_json, '\"binding\"') > 0",
+        "UPDATE schedules SET snapshot_json = ? WHERE target_id = ?",
+        site_id,
+        &change,
+    )
+    .await?;
+    rewrite_rows(
+        conn,
+        "SELECT id, plan_json FROM versions WHERE site_id = ? AND target_kind = 'page'
+           AND instr(plan_json, '\"binding\"') > 0",
+        "UPDATE versions SET plan_json = ? WHERE id = ?",
+        site_id,
+        &change,
+    )
+    .await?;
+    rewrite_rows(
+        conn,
         "SELECT site_id, document FROM site_appearance WHERE site_id = ?
            AND instr(document, '\"binding\"') > 0",
         "UPDATE site_appearance SET document = ? WHERE site_id = ?",

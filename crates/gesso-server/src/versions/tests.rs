@@ -1288,7 +1288,14 @@ async fn restore_and_publish_stop_when_someone_else_wrote_since() {
         .await
         .unwrap();
     assert_eq!(live, None);
+    // A window that only got to know the new number has not shown Bob's text.
     let sent = ann.post(&publish, json!({ "revision": 2 })).await;
+    assert_eq!(sent.body["error"], "look_first");
+    let checks = format!("/api/editor/pages/{}/checks", env.page_id);
+    let token = ann.get(&checks).await.body["seen"].clone();
+    let sent = ann
+        .post(&publish, json!({ "revision": 2, "seen": token }))
+        .await;
     assert_eq!(sent.status, StatusCode::OK);
     assert_eq!(
         ann.post(&publish, json!({ "revison": 2 })).await.status,

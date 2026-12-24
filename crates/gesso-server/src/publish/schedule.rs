@@ -1,4 +1,5 @@
-use super::{approval_for, live_event, require_publisher};
+use super::seen::planned;
+use super::{live_event, require_publisher, Along, Cleared, Shown};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -33,14 +34,20 @@ async fn read(
     user: Option<Extension<AuthUser>>,
     Subject(target): Subject,
 ) -> Res<Json<Value>> {
-    let _user = user.ok_or_else(ApiError::unauthorized)?;
+    let Extension(user) = user.ok_or_else(ApiError::unauthorized)?;
     let schedule = schedules::status(&state.pool, &target).await?;
     let reason = schedules::reason(&state.pool, &target).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let with = schedules::together_in(&mut conn, &target).await?;
+    let planned = planned(&mut conn, &user.0.user_id, &target).await?;
     Ok(Json(match schedule {
         Some((publish_at, status)) => {
-            let plan = json!({ "publish_at": publish_at, "status": status, "reason": reason });
+            let mut plan = json!({ "publish_at": publish_at, "status": status, "reason": reason });
+            if let Some(now) = planned {
+                plan["by"] = json!(now.by);
+                plan["you"] = json!(now.you);
+                plan["current"] = json!(now.current);
+            }
             beside(plan, &with)
         }
         None => Value::Null,
@@ -60,16 +67,18 @@ fn beside(mut plan: Value, with: &[schedules::Together]) -> Value {
 struct SetSchedule {
     revision: String,
     publish_at: String,
+    /// What the checks of this draft said, as they name it.
+    seen: Option<String>,
     /// Drafts of the same site to publish at the same time.
     #[serde(default)]
-    with: Vec<String>,
+    with: Vec<Along>,
     /// Put the page at the end of the menu, where it shows once it is live.
     #[serde(default)]
     menu: bool,
 }
 
 impl WireBody for SetSchedule {
-    const MAX_BYTES: usize = 8 * 1024;
+    const MAX_BYTES: usize = 16 * 1024;
 
     fn validate(&self) -> Res<()> {
         match self.with.len() > super::MAX_WITH {
@@ -121,11 +130,12 @@ async fn set(
         ip: &ip,
         due_at,
     };
-    for id in input.with.iter().filter(|id| **id != target.id) {
-        let moves = together.iter().any(|other| other.id == *id);
-        plan.with(&mut tx, &about.site, id, moves).await?;
+    for other in input.with.iter().filter(|other| other.id() != target.id) {
+        let moves = together.iter().any(|known| known.id == other.id());
+        plan.with(&mut tx, &about.site, other, moves).await?;
     }
-    plan.set(&mut tx, &target, &doc).await?;
+    plan.set(&mut tx, &about, &doc, input.seen.as_deref())
+        .await?;
     // Whoever schedules a draft has it open.
     gesso_db::pending::read_in(&mut tx, &target).await?;
     if input.menu {
@@ -162,9 +172,10 @@ impl Plan<'_> {
         &self,
         conn: &mut SqliteConnection,
         site: &str,
-        id: &str,
+        along: &Along,
         moves: bool,
     ) -> Res<()> {
+        let id = along.id();
         let unknown = || Fail::field("with", "Something to publish with it is gone.");
         let target = gesso_db::targets::find_in(conn, id)
             .await?
@@ -177,17 +188,25 @@ impl Plan<'_> {
             return Err(unknown());
         }
         let sooner = schedules::due_in(conn, &target).await?;
-        if super::published_at(conn, &target).await.is_ok()
+        if gesso_db::standing::settled_in(conn, &target).await?
+            || (along.seen().is_none() && super::published_at(conn, &target).await.is_ok())
             || sooner.is_some_and(|due_at| due_at <= self.due_at && !moves)
         {
             return Ok(());
         }
-        self.set(conn, &target, &doc)
+        self.set(conn, &about, &doc, along.seen())
             .await
             .map_err(|fail| super::named(fail, id, &about.title))
     }
 
-    async fn set(&self, conn: &mut SqliteConnection, target: &Target, doc: &Doc) -> Res<()> {
+    async fn set(
+        &self,
+        conn: &mut SqliteConnection,
+        about: &Facts,
+        doc: &Doc,
+        seen: Option<&str>,
+    ) -> Res<()> {
+        let target = &about.target;
         let Self {
             state,
             user,
@@ -195,7 +214,7 @@ impl Plan<'_> {
             due_at,
             ..
         } = *self;
-        let actor = user.0.user_id.as_str();
+        let shown = Shown { user, about, seen };
         published::check_ready(conn, doc).await?;
         // An item does not go online before the day it names.
         let named = match doc {
@@ -203,12 +222,12 @@ impl Plan<'_> {
             Doc::Page(_) => None,
         };
         let due_at = named.map_or(due_at, |named| named.max(due_at));
-        let approval = approval_for(conn, user, bypass, target, "schedule").await?;
+        let admitted = shown.admit(conn, bypass, "schedule").await?;
         let actor = Actor {
-            user: actor,
+            user: &user.0.user_id,
             ip: Some(self.ip),
         };
-        Ok(plan_in(conn, state, actor, target, approval, due_at).await?)
+        Ok(plan_in(conn, state, actor, target, admitted, due_at).await?)
     }
 }
 
@@ -219,7 +238,7 @@ pub(crate) async fn plan_in(
     state: &AppState,
     actor: Actor<'_>,
     target: &Target,
-    approval: Approval,
+    (approval, _): (Approval, Cleared),
     due: i64,
 ) -> Result<(), DbError> {
     let about = &Facts::of(conn, target).await?;
