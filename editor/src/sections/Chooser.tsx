@@ -34,7 +34,8 @@ export function Chooser({ root, selection, site, onAdded, close }: {
     if (!op) return refuse(true);
     const { store } = host();
     const first = ((onAdded && firstWords(op.node)) || op.node).id;
-    close();
+    // Nothing behind a dialog that is still open can take the focus.
+    dialog.current?.close();
     onAdded?.(first);
     store.apply([op]);
     store.select(first);

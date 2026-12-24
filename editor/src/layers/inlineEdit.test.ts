@@ -18,6 +18,12 @@ const text = (value: string, rich?: boolean): Node => ({
 });
 
 describe('textEditPatch', () => {
+  it('keeps what is written in every block that has words on the page', () => {
+    for (const [kind, prop] of [['heading', 'text'], ['text', 'text'], ['link', 'text'], ['accordion', 'text'], ['button', 'label']]) {
+      const node = { id: 'n', kind, props: { [prop!]: 'Old' }, children: [] } as unknown as Node;
+      expect(textEditPatch(node, 'New')).toEqual([{ op: 'set', id: 'n', prop, value: 'New' }]);
+    }
+  });
   it('sets sanitized markup and marks heading/text as rich', () => {
     expect(textEditPatch(heading('Hello'), '<b>Hello</b>')).toEqual([
       { op: 'set', id: 'h1', prop: 'text', value: '<b>Hello</b>' },

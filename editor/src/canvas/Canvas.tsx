@@ -327,10 +327,10 @@ export function Canvas() {
       return { left: frame.left + x * scale, top: at(y - above), bottom: at(y + Math.min(height, 48)) };
     };
     const port: Port = {
-      write(id) {
+      write(id, sample = false) {
         dispatchEvent(new Event('gesso:canvas'));
         iframe.focus();
-        post({ type: 'gesso:write', id });
+        post({ type: 'gesso:write', id, sample });
       },
       where: (id) =>
         new Promise((done) => {

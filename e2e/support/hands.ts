@@ -463,3 +463,34 @@ export function editFromOutside(browser: Browser, bin: string, shots = '') {
     return steps;
   });
 }
+
+/** What somebody types the moment a block or a section stands on the page takes the place of its sample words. */
+export function typeAtOnce(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'local-business', async ({ base, editor, pages }) => {
+    const contact = pages.find(({ slug }) => slug === 'contact')!.id;
+    const typed = 'Is it open on Monday?';
+    const written: Record<string, string> = {};
+    const add = async (name: string, choose: () => Promise<void>) => {
+      await openEditor(editor, base, contact);
+      const before = new Set(all(await treeOf(editor)).map(({ id }) => id));
+      await choose();
+      await editor.frameLocator('.canvas-frame').locator('#page [contenteditable]:focus').waitFor();
+      await editor.keyboard.type(typed);
+      const now = async () => all(await treeOf(editor)).filter(({ id }) => !before.has(id)).map(wordsOf).find(Boolean) ?? '';
+      // The words cross from the window of the canvas.
+      for (let tries = 0; tries < 20 && (await now()) !== typed; tries++) await editor.waitForTimeout(50);
+      written[name] = await now();
+    };
+    for (const name of ['Text', 'Heading', 'Button', 'Link', 'Fold-out text', 'Formatted text']) {
+      await add(name, async () => {
+        await button(editor, '+ Add').click();
+        await editor.locator('.insert-sheet .quick-row').filter({ has: editor.locator('strong', { hasText: new RegExp(`^${name}$`) }) }).click();
+      });
+    }
+    await add('Questions', async () => {
+      await button(editor, 'Add a section').click();
+      await editor.getByRole('dialog').getByRole('button', { name: /^Questions/ }).click();
+    });
+    return Object.entries(written).filter(([, words]) => words !== typed);
+  });
+}

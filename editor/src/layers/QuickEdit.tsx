@@ -165,6 +165,6 @@ export function QuickEdit({ root, selection, writer }: Props) {
         </div>}
       </section>;
     })}
-    {writer && site && <AddSection class="quick-section" root={root} selection={selection} site={site} onAdded={(id) => h.write?.(id)} />}
+    {writer && site && <AddSection class="quick-section" root={root} selection={selection} site={site} onAdded={(id) => h.write?.(id, true)} />}
   </div>;
 }

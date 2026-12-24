@@ -84,7 +84,7 @@ export function bootCanvas(
   /** What stands around the page and this person may change somewhere else. */
   let opens: unknown[] = [];
   /** To be written in as soon as it is on the page. */
-  let next: string | null = null;
+  let next: { id: string; sample: boolean } | null = null;
   /** Edits sent, and how many of them the page on screen has seen. The same for selections. */
   let sent = 0;
   let picks = 0;
@@ -114,6 +114,7 @@ export function bootCanvas(
     extras: Fields | null;
   };
   /** Where a node is drawn: in a list, with which values, or in which part of the site. */
+  type At = import('../richtext/inPlace').Place['at'];
   type Place = { inList: boolean; values: Fields; region: string; drawn: Fields; like?: () => CanvasNode | undefined };
   /** One element of the published page. */
   type View = {
@@ -545,7 +546,7 @@ export function bootCanvas(
     twins();
     hands?.changed();
     settle();
-    if (next && editable && find(next)) begin(next);
+    if (next && editable && find(next.id)) begin(next.id, next.sample);
   }
 
   /** Point out the other items of a list that change with the selected block. */
@@ -905,7 +906,7 @@ export function bootCanvas(
     });
   }
 
-  async function startWriting(id: string, at: { x: number; y: number } | null): Promise<void> {
+  async function startWriting(id: string, at: At): Promise<void> {
     page.classList.add('waiting');
     const write = await loadWriter();
     page.classList.remove('waiting');
@@ -946,7 +947,7 @@ export function bootCanvas(
 
   const undo = (redo: boolean) => parent.postMessage({ type: 'gesso:undo', redo }, '*');
 
-  function startEdit(target: EventTarget | null, id: string, at: { x: number; y: number } | null): void {
+  function startEdit(target: EventTarget | null, id: string, at: At): void {
     if (!editable || editing) return;
     const el = hit(target);
     if (!el?.hasAttribute('data-text')) return;
@@ -962,18 +963,19 @@ export function bootCanvas(
     el.focus();
   }
 
-  /** Write in a block that was not clicked, with the cursor behind its last word. */
-  function begin(id: string): void {
+  /** Write in a block that was not clicked, with the cursor behind its last word or with a `sample` selected. */
+  function begin(id: string, sample = false): void {
     next = null;
     if (editing?.id === id) return;
     stopEdit();
-    const el = find(id);
+    const at = find(id);
+    const el = at?.localName === 'details' ? at.querySelector(':scope>summary') : at;
     if (!editable || editing || !(el instanceof HTMLElement)) return;
     picked = null;
     if (selId !== id) pick(id);
-    startEdit(el, id, null);
+    startEdit(el, id, sample ? 'all' : null);
     const s = getSelection();
-    if (editing) s?.selectAllChildren(el), s?.collapseToEnd();
+    if (editing) s?.selectAllChildren(el), sample || s?.collapseToEnd();
     paint();
     bringIn();
   }
@@ -1067,8 +1069,9 @@ export function bootCanvas(
       else twins(), paint();
       if (moved) bringIn();
     } else if (type === 'gesso:write' && typeof d.id === 'string') {
-      if (find(d.id)) begin(d.id);
-      else next = d.id;
+      const sample = d.sample === true;
+      if (find(d.id)) begin(d.id, sample);
+      else next = { id: d.id, sample };
     } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
     else if (type === 'gesso:answer') {
       const n = num(d.n) ?? 0;
@@ -1171,6 +1174,10 @@ export function bootCanvas(
         e.preventDefault();
         stopEdit();
         paint();
+      } else if (e.key === ' ' && !e.isComposing && editing.el.localName === 'summary') {
+        // The browser would fold the text instead of writing a space.
+        e.preventDefault();
+        document.execCommand('insertText', false, ' ');
       } else if (e.key === 'Enter' && !e.shiftKey) {
         // Only a list of lines goes on with Enter. Anywhere else the cursor stays where it is.
         e.preventDefault();

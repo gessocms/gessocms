@@ -12,6 +12,10 @@ let box: HTMLElement;
 const own = { texts: { contact: { form: 'F' } }, missing: ['latest'] };
 
 beforeEach(async () => {
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };

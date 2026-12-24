@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { editFromOutside, goWhereItIsWritten, moveBlocks, oneMore, placePictures, startPage } from '../support/hands.ts';
+import { editFromOutside, goWhereItIsWritten, moveBlocks, oneMore, placePictures, startPage, typeAtOnce } from '../support/hands.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -66,6 +66,10 @@ test('a new page opens with the cursor in an empty text, which visitors do not g
     other: true,
     visitors: [true, false],
   });
+});
+
+test('the first letter typed into a new block or section is kept', { timeout: 120_000 }, async ({ app }) => {
+  expect(await typeAtOnce(await browserOf(app), BIN)).toEqual([]);
 });
 
 test('a click on what is written elsewhere leads there', { timeout: 120_000 }, async ({ app }) => {

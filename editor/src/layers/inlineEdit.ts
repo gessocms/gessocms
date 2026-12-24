@@ -8,7 +8,7 @@ const plain = (html: string) =>
 
 /** Build the undoable patch for an inline canvas edit. Heading/text may carry sanitized markup. */
 export function textEditPatch(node: Node, raw: string): Patch | null {
-  if (node.kind === 'link') {
+  if (node.kind === 'link' || node.kind === 'accordion') {
     const value = clipUtf8(raw);
     return node.props.text === value ? null : [{ op: 'set', id: node.id, prop: 'text', value }];
   }

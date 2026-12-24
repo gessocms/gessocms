@@ -28,8 +28,8 @@ import { t } from '../words';
 
 /** What the canvas does for it. */
 export interface Port {
-  /** Put the cursor in a block. */
-  write(id: string): void;
+  /** Put the cursor in a block. The words of a `sample` are selected, so typing takes their place. */
+  write(id: string, sample?: boolean): void;
   /** Where a block is in the window, once it is drawn. */
   where(id: string): Promise<Anchor>;
 }
@@ -69,12 +69,12 @@ const host = (): GessoHost => globalThis.__gesso!;
 const tree = () => host().store.getState().page?.root;
 
 /** Put it on the page and go on where somebody writes next. */
-function put(op: Insert): void {
+function put(op: Insert, sample = false): void {
   const { store } = host();
   store.apply([op]);
   const words = firstWords(op.node);
   store.select((words ?? op.node).id);
-  if (words) port.write(words.id);
+  if (words) port.write(words.id, sample);
 }
 
 function place(node: Node, at: string | null): Insert | null {
@@ -228,7 +228,7 @@ function addTo(at: string | null): void {
         if (kind === 'image') return void choosePicture(at, false);
         const op = place(makeBlock(kind, undefined, start), at);
         if (!op) return failed();
-        put(op);
+        put(op, true);
       }}
       addSection={() => void chooseSection(at)}
     />,
@@ -239,7 +239,7 @@ async function chooseSection(at: string | null): Promise<void> {
   try {
     const { Chooser } = await loadChooser();
     const page = host().store.getState().page;
-    if (page?.siteId) show(<Chooser root={page.root} selection={at} site={page.siteId} onAdded={port.write} close={close} />);
+    if (page?.siteId) show(<Chooser root={page.root} selection={at} site={page.siteId} onAdded={(id) => port.write(id, true)} close={close} />);
   } catch {
     close();
     announce(t('sections.AddSection.couldnt_load_the_sections_try'));

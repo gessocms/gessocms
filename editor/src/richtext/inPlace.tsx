@@ -22,8 +22,8 @@ export interface Place {
   /** Where the tools are drawn. */
   tools: HTMLElement;
   html: string;
-  /** Where the pointer was, in the window of the canvas. */
-  at: { x: number; y: number } | null;
+  /** Where the pointer was, in the window of the canvas. Without it, the end of the text or `all` of it. */
+  at: { x: number; y: number } | 'all' | null;
   /** An embed as the canvas shows it. */
   frame(url: string): HTMLElement | null;
   change(html: string, words: number): void;
@@ -44,7 +44,11 @@ export interface Writing {
   stop(): void;
 }
 
-const inside = (view: EditorView, { x, y }: { x: number; y: number }) => {
+const inside = (view: EditorView, at: Place['at']) => {
+  const { doc } = view.state;
+  if (at === 'all') return TextSelection.between(doc.resolve(0), doc.resolve(doc.content.size));
+  if (!at) return TextSelection.atEnd(doc);
+  const { x, y } = at;
   const pos = view.posAtCoords({ left: x, top: y });
   return pos ? TextSelection.near(view.state.doc.resolve(pos.pos)) : TextSelection.atEnd(view.state.doc);
 };
@@ -114,7 +118,7 @@ export function write(place: Place): Writing {
           place.change(unwrap(html), place.block.textContent?.length ?? 0);
         }}
         onReady={(view) => {
-          if (place.at) view.dispatch(view.state.tr.setSelection(inside(view, place.at)));
+          view.dispatch(view.state.tr.setSelection(inside(view, place.at)));
           view.focus();
         }}
         frame={place.frame}

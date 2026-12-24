@@ -56,7 +56,7 @@ export interface GessoHost {
   /** Do something with a whole block, such as moving it. The canvas brings it. */
   act?: (act: import('../canvas/stage').Act) => void;
   /** Put the cursor in a block on the canvas. */
-  write?: (id: string) => void;
+  write?: (id: string, sample?: boolean) => void;
 }
 
 declare global {
