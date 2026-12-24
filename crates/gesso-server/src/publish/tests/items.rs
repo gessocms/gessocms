@@ -582,6 +582,13 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
     let news: String = news.fetch_one(&blog.env.pool).await.unwrap();
     let ann = blog.id(&blog.people, "ann").await;
     blog.design(&news, every_kind_of_list(&ann)).await;
+    // An old address that something new has taken since.
+    let site = &blog.env.f.site_id;
+    let old = fixture::page(&blog.env.pool, site, "old", "Old", page_of(&[])).await;
+    published::publish_page(&blog.env.pool, &old).await.unwrap();
+    gesso_db::redirects::add(&blog.env.pool, site, "old", &Target::item(&ann))
+        .await
+        .unwrap();
     let paths = (0..9).map(|n| format!("/blog/post-{n}"));
     let paths = paths.chain(["/blog", "/about", "/old", "/people/bob"].map(str::to_owned));
     let links: Vec<Value> = paths.map(|to| json!({ "label": to, "href": to })).collect();

@@ -135,6 +135,13 @@ pub enum Which<'a> {
     /// Of one collection.
     All(&'a str),
     Stretch(&'a str, Stretch<'a>),
+    /// Of one collection, those whose field `key` can have `id` in it. Some
+    /// have it somewhere else.
+    Naming {
+        collection: &'a str,
+        key: &'a str,
+        id: &'a str,
+    },
     /// Of any collection.
     Ids(&'a [String]),
 }
@@ -157,7 +164,7 @@ pub async fn look(
 ) -> Result<Vec<(String, PublishedItem)>, DbError> {
     let short = version.short();
     let from = match which {
-        Which::All(_) => format!("{short} l"),
+        Which::All(_) | Which::Naming { .. } => format!("{short} l"),
         // By id: SQLite would go through whole collections.
         Which::Ids(_) => format!(
             "json_each(?1) v CROSS JOIN items i ON i.id = v.value
@@ -172,6 +179,10 @@ pub async fn look(
     };
     let only = match which {
         Which::All(_) => "WHERE l.collection_id = ?1",
+        Which::Naming { .. } => {
+            "WHERE l.collection_id = ?1
+               AND (instr(l.short_json, ?2) > 0 OR instr(l.short_json, ?3) > 0)"
+        }
         _ => "",
     };
     let sql = format!(
@@ -184,6 +195,15 @@ pub async fn look(
     let query = sqlx::query_as::<_, Found>(AssertSqlSafe(sql));
     let query = match which {
         Which::All(id) => query.bind(id),
+        Which::Naming {
+            collection,
+            key,
+            id,
+        } => {
+            // Or it is too long, and only the item itself knows.
+            let left_out = format!("{}:{{}}", Value::from(key));
+            query.bind(collection).bind(id).bind(left_out)
+        }
         Which::Ids(ids) => query.bind(serde_json::to_string(ids)?),
         Which::Stretch(id, stretch) => {
             let (date, after) = stretch.start();
@@ -238,4 +258,97 @@ pub async fn rows(
         .bind(serde_json::to_string(ids)?)
         .fetch_all(conn)
         .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::items::tests::{field, posts};
+    use gesso_core::content::{new_id, FieldType, ItemStatus};
+    use serde_json::json;
+
+    fn slugs(found: &[(String, PublishedItem)]) -> Vec<&str> {
+        let mut slugs: Vec<&str> = found.iter().map(|(_, item)| &*item.slug).collect();
+        slugs.sort_unstable();
+        slugs
+    }
+
+    #[tokio::test]
+    async fn short_values_say_the_same_as_the_items() {
+        let plain = |key| field(key, FieldType::Json, json!({}));
+        let posts = posts(vec![plain("tag"), plain("body")]).await;
+        let (wanted, other) = (new_id(), new_id());
+        let mut many: Vec<String> = (0..30).map(|_| new_id()).collect();
+        many.push(wanted.clone());
+        let long = "word ".repeat(200);
+        for (slug, data) in [
+            ("one", json!({ "tag": wanted, "body": long })),
+            ("many", json!({ "tag": many, "body": long })),
+            ("other", json!({ "tag": other, "body": long })),
+            ("elsewhere", json!({ "tag": other, "body": wanted })),
+        ] {
+            posts.add(slug, ItemStatus::Published, data).await;
+        }
+        posts
+            .add("draft", ItemStatus::Draft, json!({ "tag": wanted }))
+            .await;
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let collection = posts.collection.id.as_str();
+        let naming = Which::Naming {
+            collection,
+            key: "tag",
+            id: &wanted,
+        };
+        let tag = |key: &str| key == "tag";
+        let live = look(&mut conn, Version::Live, naming, &tag).await.unwrap();
+        assert_eq!(slugs(&live), ["elsewhere", "many", "one"]);
+        for (_, item) in &live {
+            let keys: Vec<&String> = item.data.keys().collect();
+            assert_eq!(keys, ["tag"]);
+        }
+        let of_many = live.iter().find(|(_, item)| item.slug == "many").unwrap();
+        assert_eq!(of_many.1.data["tag"], json!(many));
+        let drafts = look(&mut conn, Version::Draft, naming, &tag).await.unwrap();
+        assert_eq!(slugs(&drafts), ["draft", "elsewhere", "many", "one"]);
+
+        // One after the other from the newest, each time from where it ended.
+        let all = look(&mut conn, Version::Live, Which::All(collection), &|_| true);
+        let all = all.await.unwrap();
+        assert!(all.iter().all(|(_, item)| item.data["body"].is_string()));
+        let mut dates: Vec<Date> = all.iter().map(|(_, item)| Date::of(item)).collect();
+        for oldest in [true, false] {
+            dates.sort();
+            if !oldest {
+                dates.reverse();
+            }
+            let mut read: Vec<Date> = Vec::new();
+            loop {
+                let stretch = Stretch {
+                    oldest,
+                    after: read.last(),
+                    most: 3,
+                };
+                let some = super::dates(&mut conn, collection, Version::Live, stretch);
+                let some = some.await.unwrap();
+                read.extend(some.iter().cloned());
+                if some.len() < 3 {
+                    break;
+                }
+            }
+            assert_eq!(read, dates);
+        }
+        let but = [all[0].1.id.as_str()];
+        assert_eq!(
+            count(&mut conn, collection, Version::Live, &but)
+                .await
+                .unwrap(),
+            3
+        );
+        assert_eq!(
+            count(&mut conn, collection, Version::Draft, &but)
+                .await
+                .unwrap(),
+            4
+        );
+    }
 }

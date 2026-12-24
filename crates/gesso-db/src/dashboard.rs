@@ -391,18 +391,22 @@ mod tests {
         let (_, all) = summary(pool).await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
         let one = crate::listing::counts_in(&mut conn, posts).await.unwrap();
+        drop(conn);
         assert_eq!((all.changed, one.changed), (read, read));
         assert_eq!((all.live, all.published, all.draft), (6, 4, 6));
 
-        let plan = sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {ITEMS}"));
-        let plan: Vec<(i64, i64, i64, String)> =
-            sqlx::query_as(plan).fetch_all(pool).await.unwrap();
-        let of_items = plan.iter().filter(|step| step.3.contains(" i "));
-        let of_items: Vec<&str> = of_items.map(|step| step.3.as_str()).collect();
-        assert_eq!(of_items.len(), 2, "{plan:?}");
-        assert!(
-            of_items[0].contains("USING COVERING INDEX") && of_items[1].contains("items_changed")
-        );
+        // The program that SQLite makes of it opens the table and never looks
+        // into a row of it.
+        let root = "SELECT rootpage FROM sqlite_schema WHERE type = 'table' AND name = 'items'";
+        let root: i64 = sqlx::query_scalar(root).fetch_one(pool).await.unwrap();
+        let steps = sqlx::AssertSqlSafe(format!("EXPLAIN {ITEMS}"));
+        let steps: Vec<(i64, String, i64, i64)> =
+            sqlx::query_as(steps).fetch_all(pool).await.unwrap();
+        let of = |name: &'static str| steps.iter().filter(move |step| step.1 == name);
+        let tables = of("OpenRead").filter(|step| step.3 == root);
+        let tables: Vec<i64> = tables.map(|step| step.2).collect();
+        assert_eq!(tables.len(), 2);
+        assert!(!of("Column").any(|step| tables.contains(&step.2)));
     }
 
     #[tokio::test]

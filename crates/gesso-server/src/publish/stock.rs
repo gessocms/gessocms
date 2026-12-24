@@ -9,8 +9,8 @@
 use super::media::MediaFiles;
 use super::{blocking, PublishError};
 use crate::render;
-use gesso_core::content::binding::Source;
-use gesso_core::content::{Dir, FieldType, ListConfig, Shape, SortKey};
+use gesso_core::content::binding::{Source, CURRENT};
+use gesso_core::content::{Dir, FieldType, FilterOp, ListConfig, Shape, SortKey};
 use gesso_core::zone::Zone;
 use gesso_db::glance::{self, Date, Stretch, Version, Which};
 use gesso_db::published::PublishedItem;
@@ -139,10 +139,13 @@ impl Stock {
 
         let mut sieve = Sieve::new(self, desk, shape, sort, &read.list, current);
         let enough = read.enough().unwrap_or(usize::MAX);
+        // Few items point at one other, and SQLite finds them.
+        let oldest = oldest.filter(|_| sieve.pointing.is_none());
         let mut size = FIRST;
         let mut after: Option<Date> = None;
         let mut ids = Vec::new();
         loop {
+            let pointing = sieve.pointing.clone();
             let which = match oldest {
                 Some(oldest) => Which::Stretch(
                     id,
@@ -152,7 +155,14 @@ impl Stock {
                         most: size,
                     },
                 ),
-                None => Which::All(id),
+                None => match &pointing {
+                    Some((key, to)) => Which::Naming {
+                        collection: id,
+                        key,
+                        id: to,
+                    },
+                    None => Which::All(id),
+                },
             };
             let mut some = sieve.look(which).await?;
             let is_last = oldest.is_none() || some.len() < size;
@@ -197,6 +207,8 @@ struct Sieve<'a> {
     keys: BTreeSet<String>,
     list: ListConfig,
     current: Option<Arc<(String, CollectionItem)>>,
+    /// A field that has to have this id in it.
+    pointing: Option<(String, String)>,
     /// What the items refer to, as far as it matters.
     around: Vec<Collection>,
     asked: HashSet<String>,
@@ -225,9 +237,20 @@ impl<'a> Sieve<'a> {
         // References go by the title of what they name.
         let shapes = desk.schema.iter();
         keys.extend(shapes.filter_map(|s| s.collection.title_field.clone()));
+        let pointing = current.and_then(|(_, item)| {
+            list.filter.iter().find_map(|f| {
+                let points = f.value.as_str() == Some(CURRENT)
+                    && matches!(f.op, FilterOp::Eq | FilterOp::Contains);
+                match Source::parse(&f.field) {
+                    Some(Source::Field(key)) if points => Some((key.to_owned(), item.id.clone())),
+                    _ => None,
+                }
+            })
+        });
         Self {
             stock,
             desk,
+            pointing,
             slug: shape.collection.slug.clone(),
             keys,
             list: ListConfig {
