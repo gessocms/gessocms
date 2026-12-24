@@ -59,14 +59,14 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [RecoverForm, setRecoverForm] = useState<typeof import('./Password').Password | null>(null);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
 
-  const [Sso, setSso] = useState<typeof import('./Sso').SsoPanel | null>(null);
+  const [Sso, setSso] = useState<typeof import('./SsoPanel').SsoPanel | null>(null);
   // With a required provider the other ways in are behind a button.
   const [other, setOther] = useState(false);
   const offer = status && !status.setupRequired ? status.sso : undefined;
   useEffect(() => {
     if (!offer) return;
     const url = './sso.js';
-    void (import.meta.env.DEV ? import('./Sso') : import(/* @vite-ignore */ url)).then(
+    void (import.meta.env.DEV ? import('./SsoPanel') : import(/* @vite-ignore */ url)).then(
       (m) => setSso(() => m.SsoPanel),
       () => { setOther(true); setError(t('auth.AuthGate.couldnt_load_every_way_to')); },
     );

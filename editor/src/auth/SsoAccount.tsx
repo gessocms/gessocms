@@ -7,8 +7,6 @@ import { messageFrom, Refused, send } from './send';
 import { leave } from './SsoPanel';
 import { SSO } from './ssoWords';
 
-export { SsoPanel, type Offer } from './SsoPanel';
-
 interface Mine {
   provider: string | null;
   connected?: boolean;

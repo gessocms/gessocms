@@ -33,7 +33,7 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
   const [view, setView] = useState<'profile' | 'keys'>('profile');
   const [settings, setSettings] = useState(false);
   const [Sessions, setSessions] = useState<typeof import('./Sessions').Sessions | null>(null);
-  const [Sso, setSso] = useState<typeof import('./Sso').SsoAccount | null>(null);
+  const [Sso, setSso] = useState<typeof import('./SsoAccount').SsoAccount | null>(null);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
   const [user, setUser] = useState<AccountInfo | null>(null);
   const { mayClose, done } = useUnsavedInside();
@@ -73,8 +73,8 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
     setSessions(() => mod.Sessions);
   }, t('auth.Account.couldnt_open_settings_try_again'));
   const openSso = () => run(async () => {
-    const url = './sso.js';
-    const mod = await (import.meta.env.DEV ? import('./Sso') : import(/* @vite-ignore */ url));
+    const url = './ssoAccount.js';
+    const mod = await (import.meta.env.DEV ? import('./SsoAccount') : import(/* @vite-ignore */ url));
     setSso(() => mod.SsoAccount);
   }, t('auth.Account.couldnt_open_settings_try_again'));
   const home = !Sessions && !Sso && !Panel && !Preferences && !TwoStep && !settings;
