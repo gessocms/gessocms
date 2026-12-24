@@ -360,6 +360,7 @@
               {
                 "id": "features-grid",
                 "kind": "container",
+                "props": { "repeats": "feature" },
                 "style": {
                   "display": "grid",
                   "grid-template-columns": "1fr 1fr 1fr",
@@ -526,6 +527,7 @@
               {
                 "id": "plans",
                 "kind": "container",
+                "props": { "repeats": "plan" },
                 "style": {
                   "display": "grid",
                   "grid-template-columns": "1fr 1fr",
@@ -596,6 +598,7 @@
                       {
                         "id": "plan-small-list",
                         "kind": "container",
+                        "props": { "repeats": "line" },
                         "style": {
                           "display": "flex",
                           "flex-direction": "column",
@@ -720,6 +723,7 @@
                       {
                         "id": "plan-team-list",
                         "kind": "container",
+                        "props": { "repeats": "line" },
                         "style": {
                           "display": "flex",
                           "flex-direction": "column",
@@ -823,6 +827,7 @@
               {
                 "id": "faq-grid",
                 "kind": "container",
+                "props": { "repeats": "question" },
                 "style": {
                   "display": "grid",
                   "grid-template-columns": "1fr 1fr",

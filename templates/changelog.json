@@ -385,6 +385,7 @@
           {
             "id": "steps",
             "kind": "section",
+            "props": { "repeats": "step" },
             "style": {
               "padding": "0px var(--site-gutter) 96px",
               "mobile:padding": "0px var(--site-gutter) 60px"

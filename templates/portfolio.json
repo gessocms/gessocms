@@ -66,6 +66,7 @@
               {
                 "id": "work-grid",
                 "kind": "container",
+                "props": { "repeats": "project" },
                 "style": {
                   "display": "grid",
                   "grid-template-columns": "1fr 1fr",
@@ -536,6 +537,7 @@
               {
                 "id": "services-grid",
                 "kind": "container",
+                "props": { "repeats": "service" },
                 "style": {
                   "display": "grid",
                   "grid-template-columns": "1fr 1fr 1fr",

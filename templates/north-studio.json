@@ -649,6 +649,7 @@
               {
                 "id": "steps-grid",
                 "kind": "container",
+                "props": { "repeats": "step" },
                 "style": {
                   "display": "grid",
                   "grid-template-columns": "1fr 1fr 1fr",
