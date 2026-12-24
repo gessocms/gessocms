@@ -475,7 +475,13 @@ async fn status(
     match user {
         // Signed in only as far as setting up the second step.
         Some(u) if u.needs_two_factor => body["twoFactorSetup"] = json!({ "name": u.name }),
-        Some(u) => body["user"] = me_json(&u),
+        Some(u) => {
+            body["user"] = me_json(&u);
+            // The page asks for the list only when there is something on it.
+            if session_rules::has_strangers(&state, &u.user_id, &headers).await? {
+                body["newBrowser"] = true.into();
+            }
+        }
         None => {}
     }
     Ok(Json(body))

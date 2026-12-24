@@ -4,7 +4,7 @@ import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
-import { ResetLink, TwoStepPolicy } from './TeamAccess';
+import { MoreRules, ResetLink, TwoStepPolicy } from './TeamAccess';
 
 interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number }
 interface Invite { id: string; role: string; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
@@ -126,6 +126,7 @@ export function Team() {
         </>}
       </div>)}
       {me && <TwoStepPolicy />}
+      {me && <MoreRules me={me} />}
       <h2>Invitations</h2>
       {!invites.length && !busy && <p>No invitations yet.</p>}
       {invites.map(i => {

@@ -1,0 +1,82 @@
+/** Every text for owners about how people sign in: sessions and the identity provider. */
+
+export const LIMITS = {
+  title: 'Sessions',
+  intro: 'People sign in again after this time. A shorter time also ends sessions that are open now.',
+  idle: 'Without use',
+  longest: 'In all',
+  save: 'Save',
+  saved: 'Saved.',
+};
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** 90 minutes stays 90 minutes, 1440 is one day. */
+export function duration(minutes: number): string {
+  if (minutes % 1440 === 0) return count(minutes / 1440, 'day');
+  return minutes % 60 === 0 ? count(minutes / 60, 'hour') : count(minutes, 'minute');
+}
+
+export const SETUP = {
+  title: 'Identity provider',
+  intro: 'Let your team sign in with Google Workspace, Microsoft Entra, Okta, Keycloak or any other OpenID Connect provider.',
+  none: 'Not set up. People sign in with a password or a passkey.',
+  setUp: 'Set up a provider',
+  edit: 'Edit',
+  remove: 'Remove',
+  confirmRemove: (it: string) => `Remove ${it}? People who only signed in with it can’t sign in until you send them a reset link.`,
+  removed: 'Provider removed.',
+  saved: 'Provider saved.',
+  nextStep: 'Saved. Now connect your own account to see that it works.',
+  connectMine: 'Connect my account',
+  summary: (issuer: string, people: number) => `${issuer} · ${people === 1 ? '1 person' : `${people} people`} connected`,
+  redirect: 'Redirect address',
+  redirectHint: 'Enter this at the provider as the allowed redirect address of a web application.',
+  label: 'Name on the button',
+  labelHint: 'What your team calls it, such as Google or Company login.',
+  issuer: 'Issuer',
+  issuerHint: 'For Google it is https://accounts.google.com. For Entra it is https://login.microsoftonline.com/ with your tenant ID and /v2.0.',
+  clientId: 'Client ID',
+  clientSecret: 'Client secret',
+  secretKept: 'Stored. Leave empty to keep it.',
+  secretHint: 'Leave empty only for a client without a secret.',
+  people: 'Who may come in',
+  create: 'Make an account for people who have none',
+  createHint: 'Otherwise they need an invitation.',
+  newcomerRole: 'Role of new people',
+  byGroupOnly: 'Only what their group says',
+  domains: 'Email domains of your team',
+  domainsHint: 'Separate them with spaces. Needed for providers where anybody can have an account.',
+  matchEmail: 'Connect existing accounts by email address the first time',
+  matchHint: 'Only for addresses the provider has checked, and never for owners.',
+  secondStep: 'This provider asks everybody for a second step',
+  secondHint: 'Then it counts where you require two-step sign-in.',
+  groups: 'Roles by group',
+  groupsHint: 'A person gets the role of their groups at every sign-in. Of several, the one that may do the most. Without a group that is listed they stay out.',
+  group: 'Group',
+  role: 'Role',
+  addGroup: 'Add a group',
+  removeGroup: (name: string) => `Remove ${name || 'this group'}`,
+  groupsClaim: 'Claim with the groups',
+  claimHint: 'Usually groups. Entra sends the object ID of a group in it, not its name.',
+  scopes: 'More scopes',
+  scopesHint: 'Some providers send groups only when asked for the scope groups.',
+  advanced: 'Advanced',
+  save: 'Save provider',
+  checking: 'Checking the provider…',
+  cancel: 'Cancel',
+  copy: 'Copy',
+  copied: 'Copied',
+  requireTitle: (it: string) => `Require ${it}`,
+  requireIntro: 'Passwords and passkeys stop working for everybody except the owners you choose here. They are the way back in when the provider is down.',
+  requireFirst: (it: string) => `Sign in with ${it} once as an owner first. Then you can require it.`,
+  requireNobody: 'An owner needs a password or a passkey for this.',
+  noLocal: 'has no password or passkey',
+  require: (it: string) => `Require ${it}`,
+  requireConfirm: 'Everybody else who came in with a password or passkey is signed out now.',
+  required: (it: string) => `Everybody signs in with ${it}. These owners can also use their password or passkey:`,
+  changeOwners: 'Save owners',
+  stop: 'Stop requiring it',
+  nowRequired: 'Required from now on.',
+  nowOptional: 'Passwords and passkeys work again for everybody.',
+};

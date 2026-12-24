@@ -12,6 +12,13 @@ function signIn({ id, permissions }: Record<string, unknown>): void {
   host.user = typeof id === 'string' ? id : '';
 }
 
+/** A new browser, or somebody back from the identity provider: rare, so its code comes when it is needed. */
+function arrivals(status: Record<string, unknown>): void {
+  const url = './arrivals.js';
+  void (import.meta.env.DEV ? import('./auth/Arrivals') : import(/* @vite-ignore */ url))
+    .then((m) => m.showArrivals(status), () => {});
+}
+
 /**
  * Read `/api/auth/status` and write what this person may do to the host. A
  * missing or invalid status allows nothing. Returns whether somebody is signed in.
@@ -20,6 +27,7 @@ export async function readRole(get: typeof fetch): Promise<boolean> {
   const s = await get('/api/auth/status').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const user = isRecord(s) && isRecord(s.user) ? s.user : null;
   signIn(user ?? {});
+  if (user && s && (s.newBrowser || globalThis.location?.search.includes('sso='))) arrivals(s);
   return !!user;
 }
 

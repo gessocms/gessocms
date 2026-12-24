@@ -1,0 +1,7 @@
+.arrivals { position: fixed; z-index: 90; inset: auto var(--space-4) var(--space-4) auto; width: min(420px, calc(100vw - 2 * var(--space-4))); box-sizing: border-box; display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-4); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: 0 16px 48px #0003; font-size: var(--text-body); line-height: 1.5; }
+.arrivals p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+.arrivals button { min-height: 36px; padding: 6px 12px; font: inherit; font-weight: var(--medium); color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; }
+.arrivals button:hover { background: var(--wash); }
+.arrivals button.danger { color: #a12618; }
+.arrivals button:disabled { opacity: .55; cursor: default; }
+.arrivals [role=alert] { color: #a12618; }

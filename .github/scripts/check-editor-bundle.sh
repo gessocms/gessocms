@@ -17,7 +17,12 @@
 # assets/live.js, loaded with pages.js to say whether the live site is current;
 # assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
-# assets/devices.js, loaded for profile, passkey and device settings;
+# assets/devices.js, loaded for profile and passkey settings, and assets/sessions.js
+# for the devices of an account;
+# assets/sso.js, loaded by the sign-in page and the account when an identity
+# provider is set up, assets/arrivals.js, loaded when a new browser signed in or
+# a provider sent somebody back, and assets/signInRules.js, loaded by the team
+# screen for sessions and the identity provider;
 # assets/password.js, loaded on demand for password access;
 # assets/twofactor.js, loaded for two-step sign-in settings and enrolment;
 # assets/ringPanel.js, the ring next to the name of the first site, and
@@ -141,7 +146,8 @@ declare -A ON_DEMAND=(
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4608}"
+  # Names every event, those of sessions and the identity provider too (0.2 KB).
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4864}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   # The Marketplace lists its kits from the server and opens what it made.
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6656}"
@@ -154,14 +160,23 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-7168}"
   # The item an item template is shown with. Shares the menu styles of bind.js.
   ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
-  # Includes reset links, the two-step sign-in policy and five roles.
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
+  # Includes reset links, the two-step sign-in policy, five roles, ending the sessions
+  # of a member and the way to signInRules.js (0.7 KB for both).
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-8192}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
   # The first screen also leads to an import, for people who move a site.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14848}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
+  # Everywhere an account is signed in. Used to be part of devices.js.
+  ["${DIST}/assets/sessions.js"]="${SESSIONS_BUDGET_BYTES:-4096}"
+  # The identity provider on the sign-in page and in an account. Loads only where there is one.
+  ["${DIST}/assets/sso.js"]="${SSO_BUDGET_BYTES:-7680}"
+  # What has to be said once after signing in: a new browser, or why a provider sent somebody back.
+  ["${DIST}/assets/arrivals.js"]="${ARRIVALS_BUDGET_BYTES:-5120}"
+  # How long sessions last and the settings of the identity provider, for owners.
+  ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-13312}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
   # Says at the field when an address cannot be embedded, and what each part of a
@@ -212,8 +227,9 @@ declare -A ON_DEMAND=(
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the
-  # ring beside the form with its still picture (1.4 KB, see ringPanel.js).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9728}"
+  # ring beside the form with its still picture (1.4 KB, see ringPanel.js), and
+  # room for the identity provider (0.3 KB; what it shows is in sso.js).
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-10240}"
   # The still picture of a site's ring, for the sign-in page and the first site.
   ["${DIST}/assets/ringPanel.js"]="${RING_PANEL_BUDGET_BYTES:-1792}"
   # The ring in motion. Decoration: it never gets a bigger budget than this.

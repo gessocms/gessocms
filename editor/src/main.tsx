@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { App } from './App';
-import { signed } from './api/signed';
+import { signed, watchInput } from './api/signed';
 import { boot, type Signin } from './boot';
 import './state';
 import './styles.css';
@@ -8,7 +8,7 @@ import './styles.css';
 const root = document.getElementById('app')!;
 const app = <App />;
 
-globalThis.fetch = signed(fetch.bind(globalThis), () => globalThis.__gesso?.user);
+globalThis.fetch = signed(fetch.bind(globalThis), () => globalThis.__gesso?.user, watchInput(window));
 
 async function start() {
   // The dev mock has no server, so it skips sign-in; real servers always gate.

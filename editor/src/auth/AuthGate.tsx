@@ -53,6 +53,19 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [RecoverForm, setRecoverForm] = useState<typeof import('./Password').Password | null>(null);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
 
+  const [Sso, setSso] = useState<typeof import('./Sso').SsoPanel | null>(null);
+  // With a required provider the other ways in are behind a button.
+  const [other, setOther] = useState(false);
+  const offer = status && !status.setupRequired ? status.sso : undefined;
+  useEffect(() => {
+    if (!offer) return;
+    const url = './sso.js';
+    void (import.meta.env.DEV ? import('./Sso') : import(/* @vite-ignore */ url)).then(
+      (m) => setSso(() => m.SsoPanel),
+      () => { setOther(true); setError('Couldn’t load every way to sign in. Reload and try again.'); },
+    );
+  }, [!!offer]);
+
   const ring = useRef<Live | null>(null);
   const [secret, hide] = useState(false);
   // The page as it was when the sign-in succeeded: it stays for the last
@@ -156,6 +169,22 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     </>
   );
 
+  // A key typed by hand is for a new password.
+  const sso = offer && Sso && (create || !recover || resetKey) && (
+    <Sso key={String(other)} offer={{ ...offer, required: offer.required && !other }} invite={invite} resetKey={resetKey} refused={refused}
+      other={offer.required && !invite && !other ? () => setOther(true) : undefined} />
+  );
+  if (offer?.required && (invite || !other)) return show(
+    <>
+      <section>
+        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
+        <h1>{invite ? 'Join this site' : 'Welcome back'}</h1>
+        {sso || <p role="status">Loading…</p>}
+        {error && <p role="alert">{error}</p>}
+      </section>
+    </>
+  );
+
   if ((passkey || recover) && !create) return show(
     <>
       <section>
@@ -185,7 +214,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             {error && <p role="alert">{error}</p>}
             <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>Use email and password</button>
           </>
-        ) : RecoverForm ? (
+        ) : RecoverForm ? (<>
+          {sso}
           <RecoverForm mode="recover" resetKey={resetKey} refused={refused} back={(as) => {
             setRecover(false);
             setResetKey('');
@@ -196,7 +226,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             if (as !== undefined) setStatus((now) => now && { ...now, user: null });
             void refresh();
           }} />
-        ) : (
+        </>) : (
           <p role="status">Loading…</p>
         )}
       </section>
@@ -267,6 +297,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
           : invite ? 'Choose a name, email, and password to accept your invitation.'
           : code !== undefined ? 'Enter the six digits your authenticator app shows for this site. A recovery code works too.'
           : 'Sign in with the email and password for this site.'}</p>
+        {code === undefined && sso}
         {code !== undefined ? <label>
           Code
           <input key="code" autoComplete="one-time-code" autoCapitalize="none" spellcheck={false} value={code} maxLength={64} required autoFocus

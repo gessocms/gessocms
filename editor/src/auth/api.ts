@@ -9,6 +9,8 @@ export interface Status {
   twoFactorSetup?: { name: string };
   /** The shape of the site's ring, once there is a site. See `ringCode`. */
   ring?: number;
+  /** The identity provider, when there is one. */
+  sso?: { label: string; required: boolean };
 }
 
 const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer', 'viewer'] satisfies Role[];
@@ -18,6 +20,7 @@ export function isStatus(v: unknown): v is Status {
   if ('setupTokenRequired' in v && typeof v.setupTokenRequired !== 'boolean') return false;
   if ('twoFactorSetup' in v && !isRecord(v.twoFactorSetup)) return false;
   if ('ring' in v && typeof v.ring !== 'number') return false;
+  if ('sso' in v && !(isRecord(v.sso) && typeof v.sso.label === 'string' && typeof v.sso.required === 'boolean')) return false;
   const u = v.user;
   return (
     u === null ||
@@ -33,8 +36,8 @@ export class Explained extends Error {}
 
 /** The status alone, except for `Explained`. */
 export async function refusal(res: Response): Promise<Error> {
-  const body: unknown = res.status === 409 || res.status === 503 ? await res.json().catch(() => null) : null;
-  return isRecord(body) && (body.error === 'other_account' || body.error === 'busy') && typeof body.message === 'string'
+  const body: unknown = [403, 409, 503].includes(res.status) ? await res.json().catch(() => null) : null;
+  return isRecord(body) && ['other_account', 'busy', 'sso_required'].includes(String(body.error)) && typeof body.message === 'string'
     ? new Explained(body.message)
     : new Error(String(res.status));
 }

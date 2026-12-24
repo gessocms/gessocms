@@ -111,6 +111,11 @@ pub(super) async fn set_limits(
     Ok(limits_json(limits))
 }
 
+pub(super) async fn has_strangers(state: &AppState, user: &str, headers: &HeaderMap) -> Res<bool> {
+    let found = browsers::strangers(&state.pool, user, &current(headers)?).await?;
+    Ok(!found.is_empty())
+}
+
 /// New browsers this person has not answered for.
 pub(super) async fn strangers(
     State(state): State<AppState>,

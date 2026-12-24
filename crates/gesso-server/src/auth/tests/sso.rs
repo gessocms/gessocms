@@ -1028,3 +1028,60 @@ async fn one_address_cannot_leave_a_thousand_times() {
     s.leave(&mut Browser::new(&s.env, "10.0.0.5"), json!({}))
         .await;
 }
+
+#[test]
+fn the_editor_has_words_for_every_reason() {
+    let words = include_str!("../../../../../editor/src/auth/ssoWords.ts");
+    let server = include_str!("../handlers/sso.rs");
+    let shown = |line: &str| {
+        let line = line.trim();
+        let word = match line.split_once("/editor/?sso=") {
+            Some((_, rest)) => rest.split('"').next(),
+            None if line.contains("=> (\"") => line.split('"').nth(1),
+            None => None,
+        };
+        word.filter(|w| !w.contains('{')).map(str::to_owned)
+    };
+    let reasons: Vec<String> = server.lines().filter_map(shown).collect();
+    assert!(reasons.len() > 10);
+    for reason in reasons {
+        let key = [format!("  {reason}: ("), format!("  '{reason}': (")];
+        assert!(
+            key.iter().any(|k| words.contains(k)) || reason == "connected",
+            "{reason}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_account_and_the_status_say_what_there_is() {
+    let mut s = scene(json!({})).await;
+    let account = s.owner.get("/api/auth/account").await.body;
+    assert_eq!(
+        account["sso"],
+        json!({ "label": "Test ID", "connected": false })
+    );
+    s.connect_owner().await;
+    let account = s.owner.get("/api/auth/account").await.body;
+    assert_eq!(account["sso"]["connected"], true);
+    assert!(s
+        .owner
+        .get("/api/auth/status")
+        .await
+        .body
+        .get("newBrowser")
+        .is_none());
+    let password = s.password.clone();
+    s.browser().sign_in(MAIL, &password).await;
+    let status = s.owner.get("/api/auth/status").await.body;
+    assert_eq!(status["newBrowser"], true);
+    let gone = s.owner.call(Method::DELETE, "/api/auth/sso", None).await;
+    assert_eq!(gone.status, StatusCode::OK);
+    assert!(s
+        .owner
+        .get("/api/auth/account")
+        .await
+        .body
+        .get("sso")
+        .is_none());
+}

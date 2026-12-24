@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
-import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, Explained, removeLastPasskey } from './api';
+import { assertion, call, completeRegistration, enrollPasskey, Explained, removeLastPasskey } from './api';
 
 interface Item { id: string; label: string; created: number }
 export interface AccountInfo {
@@ -11,11 +11,13 @@ export interface AccountInfo {
   role: string;
   passwordEnabled?: boolean;
   keys: (Item & { used: number | null })[];
-  devices: (Item & { expires: number; current: boolean })[];
+  devices: (Item & { expires: number; current: boolean; seen?: number; method?: string })[];
+  /** The identity provider, when there is one. */
+  sso?: { label: string; connected: boolean };
 }
 
 interface Props {
-  view: 'profile' | 'keys' | 'devices';
+  view: 'profile' | 'keys';
   user: AccountInfo;
   refresh: () => Promise<void>;
   back: () => void;
@@ -84,7 +86,7 @@ export function Devices({ view, user, refresh, back }: Props) {
 
   return (
     <section class="access-panel">
-      <h3>{{ profile: 'Edit profile', keys: 'Passkeys', devices: 'Devices' }[view]}</h3>
+      <h3>{profile ? 'Edit profile' : 'Passkeys'}</h3>
       {profile && <p>You sign in as <strong>{user.email || user.name}</strong>. Your display name can change without affecting sign-in.</p>}
       {view === 'keys' && editing === null && <>
         <p>{user.keys.length === 0
@@ -134,24 +136,6 @@ export function Devices({ view, user, refresh, back }: Props) {
             type="submit">{busy ? 'Please wait…' : editing === '' ? (user.keys.length === 0 ? 'Add passkey' : 'Verify and add passkey') : 'Save changes'}</button>
         </form>
       )}
-      {view === 'devices' && <>
-        <p>Each sign-in creates a session. Browser and device names are approximate.</p>
-        {user.devices.map(d => (
-          <div class="access-row" key={d.id}>
-            <strong>{d.label}</strong>
-            {d.current && <em>This session</em>}
-            <small>Signed in {date(d.created)}<br />Expires {date(d.expires)}</small>
-            {!d.current && <div><button class="danger" disabled={busy} onClick={() => {
-              if (confirm('Sign out this session on ' + d.label + '?')) {
-                void run(() => call('/devices/revoke', { id: d.id }), 'Session signed out.');
-              }
-            }}>Sign out session</button></div>}
-          </div>
-        ))}
-        {user.devices.length > 1 && <button disabled={busy} onClick={() => {
-          if (confirm('Sign out every other session for this account?')) void run(logoutOthers, 'Other sessions signed out.');
-        }}>Sign out other sessions</button>}
-      </>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
       {errors.rest()}

@@ -1,0 +1,3 @@
+.signin .sso > :first-child { margin-top: 0; }
+.signin .sso-or { display: flex; align-items: center; gap: var(--space-3); margin: 18px 0 0; font-size: var(--text-body); }
+.signin .sso-or::before, .signin .sso-or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }

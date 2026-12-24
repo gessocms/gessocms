@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie, isRecord } from '../auth/webauthn';
 import { Button, Dialog, Input } from '../ui/controls';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { MEMBER } from './memberSessionsWords';
 
 const ROLES = [['owner', 'Owners'], ['editor', 'Editors'], ['contributor', 'Contributors'], ['reviewer', 'Reviewers'], ['viewer', 'Viewers']] as const;
 const POLICY = 'two-factor/policy';
@@ -48,6 +49,19 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
     }
   }
 
+  async function end() {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await request(`users/${encodeURIComponent(id)}/logout`, 'POST', {});
+      setNotice(MEMBER.ended(isRecord(data) && typeof data.ended === 'number' ? data.ended : 0));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : MEMBER.failed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <Dialog title="Reset sign-in" onDismiss={dismiss}>
     {link ? <>
       <p>Give this link to {name} privately. It works once and expires in 24 hours.</p>
@@ -56,6 +70,7 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
       <p>Make a one-time link that lets {name} choose a new password. Nothing changes until it is used. Then every device of this account is signed out.</p>
       {twoFactor && <label class="access-choice"><input type="checkbox" checked={both} disabled={busy}
         onChange={e => setBoth(e.currentTarget.checked)} /> Also turn off two-step sign-in, for a lost phone</label>}
+      <p class="access-end">{MEMBER.hint(name)} <Button disabled={busy} onClick={() => void end()}>{MEMBER.signOut}</Button></p>
     </>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -68,6 +83,24 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
         : <Button variant="primary" disabled={busy} onClick={() => void create()}>Create link</Button>}
     </div>
   </Dialog>;
+}
+
+type Rules = typeof import('./SignInRules').SignInRules;
+
+/** Sessions and the identity provider: set once, so they load when an owner looks. */
+export function MoreRules({ me }: { me: string }) {
+  const [Rules, setRules] = useState<Rules | null>(null);
+  const [error, setError] = useState('');
+  if (Rules) return <Rules me={me} />;
+  return <p>
+    <Button onClick={() => {
+      setError('');
+      const url = './signInRules.js';
+      void (import.meta.env.DEV ? import('./SignInRules') : import(/* @vite-ignore */ url)).then(
+        (m) => setRules(() => m.SignInRules), () => setError(MEMBER.failed));
+    }}>{MEMBER.rules}</Button>
+    {error && <span role="alert"> {error}</span>}
+  </p>;
 }
 
 export function TwoStepPolicy() {
