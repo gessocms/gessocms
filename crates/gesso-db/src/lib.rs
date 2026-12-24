@@ -24,6 +24,7 @@ pub mod days;
 pub mod deploy;
 pub mod drafts;
 pub mod extensions;
+pub mod glance;
 pub mod imports;
 pub mod items;
 pub mod lifetimes;

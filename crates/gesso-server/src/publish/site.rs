@@ -2,19 +2,22 @@
 //! items, and how each page of the new site is put together from them.
 
 use super::media::MediaFiles;
+use super::nearby::Nearby;
+use super::stock::{Desk, Library, Stock};
 use super::texts::Texts;
 use super::{origin, parallel, redirects, PublishError};
 use crate::forms::page::{Frame, FILE as FORM_PAGE};
 use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
+use gesso_db::glance::{self, Version};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
 use gesso_render::{
-    fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, At,
-    CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, PageLinks,
-    PageMeta, Reads, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite, Resolver,
-    FEED_ENTRIES,
+    fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, Answer, At,
+    CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, Gaps, PageLinks,
+    PageMeta, Partly, Reads, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite,
+    Resolver, FEED_ENTRIES,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -81,19 +84,6 @@ impl Row {
         })
     }
 
-    /// Another page of the site of a draft. Only its addresses are looked at.
-    pub(super) fn beside(row: PublishedRow) -> Result<Self, PublishError> {
-        let seo: Map<String, Value> = serde_json::from_str(&row.seo_json).map_err(DbError::from)?;
-        Ok(Self {
-            hash: String::new(),
-            uses: Uses {
-                aliases: redirects::aliases(&row.slug, &seo)?,
-                ..Uses::default()
-            },
-            row,
-        })
-    }
-
     pub(super) fn hash_of(row: &PublishedRow) -> String {
         hash([
             row.id.as_bytes(),
@@ -103,23 +93,6 @@ impl Row {
             row.seo_json.as_bytes(),
             row.tree_json.as_bytes(),
         ])
-    }
-}
-
-/// The addresses of a site that are read whole. A request that puts it together
-/// more than once reads them once.
-pub(super) struct Known {
-    /// Path of the page of every item, and whether visitors can open it.
-    pub items: Vec<(String, bool)>,
-    moved: Vec<gesso_db::redirects::Redirect>,
-}
-
-impl Known {
-    pub(super) async fn load(pool: &sqlx::SqlitePool, site: &str) -> Result<Self, DbError> {
-        Ok(Self {
-            items: gesso_db::addresses::item_paths(pool, site).await?,
-            moved: gesso_db::redirects::list_for_site(pool, site).await?,
-        })
     }
 }
 
@@ -151,8 +124,9 @@ pub(super) struct Ask<'a> {
     pub all_drafts: bool,
     /// Next to this folder, long texts can wait on the disk.
     pub out: Option<&'a Path>,
-    /// Read when it is not at hand.
-    pub known: Option<&'a Known>,
+    /// For a single page: the addresses around it. The items are read when
+    /// [`Site::fill`] asks for them. Without it, everything is read at once.
+    pub near: Option<Nearby>,
 }
 
 /// An item as it is read, and its rich text.
@@ -183,6 +157,11 @@ pub(super) struct Site {
     pub drafts_of: Vec<String>,
     /// Slugs of drafts that the menu leaves out.
     pub menu_drafts: Vec<String>,
+    /// The addresses around a single page.
+    pub near: Option<Nearby>,
+    /// The items around it that were not read at once.
+    stock: Option<Stock>,
+    library: Library,
     /// By id of the collection: a key of everything a template brings along,
     /// and the template.
     templates: HashMap<String, (String, Template)>,
@@ -218,6 +197,22 @@ impl<'a> What<'a> {
             }),
         }
     }
+}
+
+/// A page to put together.
+#[derive(Clone)]
+pub(super) struct Shown {
+    pub what: Which,
+    pub path: String,
+    /// Of the list that is spread over pages.
+    pub number: u32,
+}
+
+#[derive(Clone)]
+pub(super) enum Which {
+    Page(Arc<Row>),
+    /// By id.
+    Item(String),
 }
 
 /// A page ready to be written.
@@ -277,18 +272,41 @@ impl Site {
             texts: Texts::new(ask.out),
             media_ids: BTreeSet::new(),
         };
+        let mut stock = ask.near.is_some().then(|| Stock {
+            version: match ask.all_drafts {
+                true => Version::Draft,
+                false => Version::Live,
+            },
+            own: Vec::new(),
+            asked: HashSet::new(),
+            known: Partly::default(),
+        });
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
             if reached.contains(shape.collection.slug.as_str()) {
                 let id = &shape.collection.id;
                 let shape = Arc::new(shape.clone());
-                let mut items;
-                let rows = match ask.all_drafts {
-                    true => drafts::item_rows(&mut conn, id),
-                    false => published::all_rows(&mut conn, id),
+                let mut items = Vec::new();
+                let nothing = match &mut stock {
+                    Some(stock) => {
+                        // Drafts can stand in for all of it, which are not many.
+                        let version = stock.version;
+                        let nothing =
+                            ask.stand_ins && glance::count(&mut conn, id, version, &[]).await? == 0;
+                        let whole = nothing.then(|| shape.collection.slug.clone());
+                        stock.known.whole.extend(whole);
+                        nothing
+                    }
+                    None => {
+                        let rows = match ask.all_drafts {
+                            true => drafts::item_rows(&mut conn, id),
+                            false => published::all_rows(&mut conn, id),
+                        };
+                        (items, read) = items_of(rows, &shape, read).await?;
+                        items.is_empty()
+                    }
                 };
-                (items, read) = items_of(rows, &shape, read).await?;
-                if items.is_empty() && ask.stand_ins {
+                if nothing && ask.stand_ins {
                     let drafts = published::stand_ins(&mut conn, id);
                     (items, read) = items_of(drafts, &shape, read).await?;
                     if !items.is_empty() {
@@ -318,6 +336,10 @@ impl Site {
             let shape = &schema[*at];
             read.media_ids.extend(media_of(shape, &item, &[]));
             new_paths.extend(shape.collection.path_of(&item.slug));
+            if let Some(stock) = &mut stock {
+                stock.asked.insert(item.id.clone());
+                stock.own.push((collection, item.clone()));
+            }
             items.retain(|(old, _): &Stored| old.id != item.id);
             let at = items.partition_point(|(i, _)| i.slug < item.slug);
             items.insert(at, (item, Vec::new()));
@@ -325,10 +347,11 @@ impl Site {
         let Reading { texts, media_ids } = read;
         let media_ids: Vec<String> = media_ids.into_iter().collect();
         let srcs: BTreeSet<&String> = all.iter().flat_map(|u| &u.images).collect();
-        let mut media = match ask.media_dir {
-            Some(dir) => MediaFiles::load(pool, dir, srcs, &media_ids).await?,
-            None => MediaFiles::default(),
+        let library = Library {
+            pool: pool.clone(),
+            dir: ask.media_dir.map(Path::to_path_buf),
         };
+        let mut media = library.files(srcs, &media_ids).await?;
         let forms = all.iter().flat_map(|u| &u.forms).cloned().collect();
         let lang = origin::language(&found);
         media.forms = crate::forms::embedded(pool, &site_id, &lang, forms).await?;
@@ -336,26 +359,6 @@ impl Site {
         if let Some((font, dir)) = head.font.as_ref().zip(ask.media_dir) {
             media.add(dir, crate::site::font_names(font, dir)?);
         }
-        let read;
-        let known = match ask.known {
-            Some(known) => known,
-            None => {
-                read = Known::load(pool, &site_id).await?;
-                &read
-            }
-        };
-        let old_paths = rows
-            .iter()
-            .map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
-        let mut paths: HashSet<&str> = rows.iter().map(|r| r.row.slug.as_str()).collect();
-        paths.extend(
-            known
-                .items
-                .iter()
-                .filter(|(_, live)| *live || ask.all_drafts)
-                .map(|(p, _)| &**p),
-        );
-        paths.extend(new_paths.iter().map(String::as_str));
         let base_url = origin::public_url(&found, ask.base_url, ask.default_url);
         let feeds: Vec<FeedLink> = match base_url.is_empty() {
             true => Vec::new(),
@@ -369,21 +372,26 @@ impl Site {
             }
         };
         let feed_files: Vec<String> = feeds.iter().flat_map(FeedLink::files).collect();
-        paths.extend(feed_files.iter().map(String::as_str));
-        let redirects = redirects::resolve(old_paths, &known.moved, &paths)?;
-        let hidden = known
-            .items
-            .iter()
-            .filter(|(_, live)| !live)
-            .map(|(p, _)| &**p);
-        // So does an old address of something that is not public any more.
-        let hidden = hidden.chain(known.moved.iter().map(|hop| hop.source.as_str()));
-        let offline = offline(pool, &site_id, hidden, &paths, &redirects).await?;
-        let menu_drafts = appearance.hidden_links(&offline);
-        let titles = rows
-            .iter()
-            .map(|r| (r.row.slug.clone(), r.row.title.clone()))
-            .collect();
+        let (redirects, titles, offline) = match &mut ask.near {
+            Some(near) => {
+                near.add(new_paths.into_iter().chain(feed_files));
+                let mut conn = pool.acquire().await.map_err(DbError::from)?;
+                near.look(&mut conn, appearance.leads_to()).await?;
+                let offline = appearance.leads_to().filter(|path| near.offline(path));
+                let offline = offline.map(str::to_owned).collect();
+                (redirects::Map::new(), HashMap::new(), offline)
+            }
+            None => {
+                let more = [new_paths, feed_files].concat();
+                let found = Addresses::load(pool, &site_id, rows, &more, ask.all_drafts).await?;
+                let titles = rows
+                    .iter()
+                    .map(|r| (r.row.slug.clone(), r.row.title.clone()));
+                (found.redirects, titles.collect(), found.offline)
+            }
+        };
+        let hidden = appearance.leads_to().filter(|path| offline.contains(*path));
+        let menu_drafts = hidden.map(str::to_owned).collect();
         let extensions = crate::extensions::runtime_for_site(pool, &site_id).await?;
         let made: Vec<(String, String, gesso_db::published::PublishedPage)> = templates
             .iter()
@@ -431,30 +439,172 @@ impl Site {
             texts,
             drafts_of,
             menu_drafts,
+            near: ask.near,
+            stock,
+            library,
             templates,
             titles,
             shared: String::new(),
         };
-        site.fingerprint(&shared_uses)?;
+        if site.stock.is_none() {
+            site.fingerprint(&shared_uses)?;
+        }
         super::blocking(move || {
-            for (at, items) in listed {
-                let shape = &site.schema[at];
-                let mut made = Vec::with_capacity(items.len());
-                let mut seo = Vec::with_capacity(items.len());
-                for (mut item, texts) in items {
-                    seo.push(std::mem::take(&mut item.seo));
-                    made.push(render::item_with(shape, &item, texts, &site.media));
-                }
+            for (place, (shape, items)) in listed.into_iter().enumerate() {
+                let collection = &site.schema[shape].collection;
                 site.render.collections.push(gesso_render::Collection {
-                    slug: shape.collection.slug.clone(),
-                    sort: shape.collection.settings.sort.clone(),
-                    items: made,
+                    slug: collection.slug.clone(),
+                    sort: collection.settings.sort.clone(),
+                    items: Vec::with_capacity(items.len()),
                 });
-                site.loaded.push(Loaded { shape: at, seo });
+                let seo = Vec::with_capacity(items.len());
+                site.loaded.push(Loaded { shape, seo });
+                site.add(place, items);
             }
             Ok(site)
         })
         .await
+    }
+
+    /// Finds the items of this site.
+    pub(super) fn resolver(&self) -> Resolver<'_> {
+        let render = &self.render;
+        let resolver = Resolver::new(&render.collections, &render.lang).in_zone(&render.zone);
+        match &self.stock {
+            Some(stock) => resolver.partly(&stock.known),
+            None => resolver,
+        }
+    }
+
+    /// Put these pages together, and read what they show as long as something is
+    /// missing. `more` are ids of items that somebody asks about besides. There
+    /// is nothing for an item that is not there.
+    pub(super) async fn fill(
+        mut self,
+        shown: Vec<Shown>,
+        more: Vec<String>,
+    ) -> Result<(Self, Vec<Option<Filled>>), PublishError> {
+        if let Some(near) = &mut self.near {
+            let above: Vec<&str> = (shown.iter())
+                .flat_map(|shown| above(&shown.path))
+                .collect();
+            let mut conn = self.library.pool.acquire().await.map_err(DbError::from)?;
+            near.look(&mut conn, above.iter().copied()).await?;
+            let titles = above.into_iter();
+            let titles = titles.filter_map(|path| Some((path.to_owned(), near.title(path)?)));
+            self.titles.extend(titles);
+        }
+        let mut missing = Gaps {
+            items: more.into_iter().collect(),
+            ..Gaps::default()
+        };
+        missing
+            .items
+            .extend(shown.iter().filter_map(|s| match &s.what {
+                Which::Item(id) => Some(id.clone()),
+                Which::Page(_) => None,
+            }));
+        let shown = Arc::new(shown);
+        loop {
+            self = self.read(missing).await?;
+            let all = shown.clone();
+            let filled;
+            (self, filled, missing) = super::blocking(move || {
+                let resolver = self.resolver();
+                let filled = super::parallel_by(1, &all, |shown| {
+                    let what = match &shown.what {
+                        Which::Page(row) => Some(What::Page(row)),
+                        Which::Item(id) => self.find(id).map(What::Item),
+                    };
+                    what.map(|what| self.page(&what, &shown.path, shown.number, &resolver))
+                        .transpose()
+                });
+                let filled: Vec<Option<Filled>> = filled.into_iter().collect::<Result<_, _>>()?;
+                let gaps = resolver.gaps();
+                drop(resolver);
+                Ok((self, filled, gaps))
+            })
+            .await?;
+            if let Some(stock) = &self.stock {
+                missing.items.retain(|id| !stock.asked.contains(id));
+            }
+            if missing.items.is_empty() && missing.lists.is_empty() {
+                return Ok((self, filled));
+            }
+        }
+    }
+
+    /// Read items by id, and those that lists ask for.
+    async fn read(mut self, missing: Gaps) -> Result<Self, PublishError> {
+        let Some(mut stock) = self.stock.take() else {
+            return Ok(self);
+        };
+        let mut ids = missing.items;
+        if !missing.lists.is_empty() {
+            let reached = self.render.collections.iter().map(|c| c.slug.clone());
+            let desk = Desk {
+                library: &self.library,
+                schema: &self.schema,
+                reached: &reached.collect(),
+                lang: &self.render.lang,
+                zone: &self.render.zone,
+            };
+            for question in missing.lists {
+                let current = question.current.as_ref().and_then(|id| self.find(id));
+                let current = current.map(|c| (c.shape.collection.slug.as_str(), c.item));
+                let answer: Answer = stock.answer(&desk, &question, current).await?;
+                ids.extend(answer.ids.iter().cloned());
+                stock.known.answers.push((question, answer));
+            }
+        }
+        let ids: Vec<String> = ids
+            .into_iter()
+            .filter(|id| stock.asked.insert(id.clone()))
+            .collect();
+        let found = match ids.is_empty() {
+            true => Vec::new(),
+            false => glance::rows(&mut *self.library.conn().await?, stock.version, &ids).await?,
+        };
+        self.stock = Some(stock);
+        let mut rows: HashMap<String, Vec<LiveRow>> = HashMap::new();
+        for found in found {
+            rows.entry(found.collection_id).or_default().push(found.row);
+        }
+        let mut read = Reading {
+            texts: std::mem::replace(&mut self.texts, Texts::new(None)),
+            media_ids: BTreeSet::new(),
+        };
+        let mut made = Vec::new();
+        for (at, loaded) in self.loaded.iter().enumerate() {
+            let shape = &self.schema[loaded.shape];
+            if let Some(rows) = rows.remove(&shape.collection.id) {
+                let shape = Arc::new(shape.clone());
+                let rows = tokio_stream::iter(rows.into_iter().map(Ok));
+                let items;
+                (items, read) = items_of(rows, &shape, read).await?;
+                made.push((at, items));
+            }
+        }
+        self.texts = read.texts;
+        let media_ids: Vec<String> = read.media_ids.into_iter().collect();
+        if !media_ids.is_empty() {
+            self.media.extend(self.library.files([], &media_ids).await?);
+        }
+        for (at, items) in made {
+            self.add(at, items);
+        }
+        Ok(self)
+    }
+
+    /// Items of the collection at this place, with what the library has for
+    /// them.
+    fn add(&mut self, at: usize, items: Vec<Stored>) {
+        let shape = &self.schema[self.loaded[at].shape];
+        for (mut item, texts) in items {
+            self.loaded[at].seo.push(std::mem::take(&mut item.seo));
+            let item = render::item_with(shape, &item, texts, &self.media);
+            self.render.collections[at].items.push(item);
+        }
     }
 
     /// Without a menu, a header and a footer, to show a piece of a page.
@@ -553,11 +703,6 @@ impl Site {
         self.templates.contains_key(collection_id)
     }
 
-    /// Whether an old address leads somewhere.
-    pub(super) fn forwards(&self, path: &str) -> bool {
-        Address::parse(path).is_ok_and(|source| self.redirects.contains_key(&source))
-    }
-
     /// What a browser may do with a draft of `page`.
     pub(super) fn preview_policy(&self, page: &RenderPage) -> String {
         let pages = [PageMeta::of(&self.render, page)];
@@ -596,8 +741,7 @@ impl Site {
             title: self.render.name.clone(),
             slug: String::new(),
         };
-        let above = path.match_indices('/').filter_map(|(at, _)| {
-            let slug = &path[..at];
+        let above = above(path).filter_map(|slug| {
             Some(Crumb {
                 title: self.titles.get(slug)?.clone(),
                 slug: slug.to_owned(),
@@ -756,6 +900,11 @@ impl Site {
             image: Subject::picture(&seo),
         })
     }
+}
+
+/// The paths above `path`, from the shortest on.
+fn above(path: &str) -> impl Iterator<Item = &str> {
+    path.match_indices('/').map(|(at, _)| &path[..at])
 }
 
 /// The feed of a collection whose settings ask for one.
@@ -932,22 +1081,45 @@ fn media_of(shape: &Shape, item: &PublishedItem, texts: &[LongText]) -> Vec<Stri
     out
 }
 
-/// Paths that visitors cannot open: drafts, pages in the trash, and those of
-/// `others` that nothing public answers at. `/` always
-/// answers, with a list of the pages when there is no home page.
-async fn offline<'a>(
-    pool: &sqlx::SqlitePool,
-    site_id: &str,
-    others: impl Iterator<Item = &'a str>,
-    live: &HashSet<&str>,
-    redirects: &redirects::Map,
-) -> Result<HashSet<String>, PublishError> {
-    let mut conn = pool.acquire().await.map_err(DbError::from)?;
-    let moved: HashSet<String> = redirects.keys().map(Address::text).collect();
-    let pages = gesso_db::pages::slugs_in(&mut conn, site_id).await?;
-    let pages = pages.into_iter().filter(|slug| is_address(slug));
-    Ok(pages
-        .chain(others.map(str::to_owned))
-        .filter(|slug| !slug.is_empty() && !moved.contains(slug) && !live.contains(&**slug))
-        .collect())
+/// Every address of a site, for a build.
+struct Addresses {
+    redirects: redirects::Map,
+    /// Paths that visitors cannot open: drafts, pages in the trash, and old
+    /// addresses of what is not public any more. `/` always answers, with a list
+    /// of the pages when there is no home page.
+    offline: HashSet<String>,
+}
+
+impl Addresses {
+    /// `rows` are the live pages, and `more` are other paths that answer.
+    /// [`Nearby`] says the same of a few of them.
+    async fn load(
+        pool: &sqlx::SqlitePool,
+        site_id: &str,
+        rows: &[Row],
+        more: &[String],
+        all_drafts: bool,
+    ) -> Result<Self, PublishError> {
+        let items = gesso_db::addresses::item_paths(pool, site_id).await?;
+        let moved = gesso_db::redirects::list_for_site(pool, site_id).await?;
+        let mut live: HashSet<&str> = rows.iter().map(|r| r.row.slug.as_str()).collect();
+        let answers = items.iter().filter(|(_, live)| *live || all_drafts);
+        live.extend(answers.map(|(path, _)| &**path));
+        live.extend(more.iter().map(String::as_str));
+        let old = (rows.iter()).map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
+        let redirects = redirects::resolve(old, &moved, &live)?;
+        let mut conn = pool.acquire().await.map_err(DbError::from)?;
+        let pages = gesso_db::pages::slugs_in(&mut conn, site_id).await?;
+        let pages = pages.into_iter().filter(|slug| is_address(slug));
+        let hidden = items.iter().filter(|(_, live)| !live).map(|(path, _)| path);
+        let others = hidden.chain(moved.iter().map(|hop| &hop.source)).cloned();
+        let forwards: HashSet<String> = redirects.keys().map(Address::text).collect();
+        let offline = pages
+            .chain(others)
+            .filter(|path| !path.is_empty() && !forwards.contains(path) && !live.contains(&**path));
+        Ok(Self {
+            offline: offline.collect(),
+            redirects,
+        })
+    }
 }

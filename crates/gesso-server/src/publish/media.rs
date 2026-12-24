@@ -158,6 +158,17 @@ impl MediaFiles {
         Ok(out)
     }
 
+    /// Know what `more` knows too.
+    pub(crate) fn extend(&mut self, more: Self) {
+        self.assets.extend(more.assets);
+        self.names.extend(more.names);
+        self.deleted.extend(more.deleted);
+        self.downloads.extend(more.downloads);
+        self.files.extend(more.files);
+        self.variant_dimensions.extend(more.variant_dimensions);
+        self.forms.extend(more.forms);
+    }
+
     /// Copy files of the library that no page tree refers to, such as fonts.
     /// `names` are paths inside it.
     pub(crate) fn add(&mut self, media_dir: &Path, names: Vec<String>) {

@@ -6,6 +6,7 @@ use super::super::parallel_by;
 use super::*;
 use regex::Regex;
 use serde_json::Map;
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 /// Domains reserved for examples, and one account that an earlier starter
@@ -33,11 +34,12 @@ struct Read {
     doc: Doc,
     /// Of a page or a design. Nothing when it cannot be read, which is said
     /// when it is opened.
-    row: Option<Row>,
+    row: Option<Arc<Row>>,
     /// Where visitors would find it, without the outer slashes.
     path: Option<String>,
     found: Vec<Finding>,
-    dead: Dead,
+    /// Paths of the site that it links to.
+    links: BTreeSet<String>,
 }
 
 /// The drafts, their items as they would be once published, and what they show.
@@ -72,7 +74,7 @@ impl Batch {
                         parts::Version::Next,
                     )
                     .await?;
-                    row = Row::new(stored).ok();
+                    row = Row::new(stored).ok().map(Arc::new);
                     path = (offer.kind == "page").then(|| page.slug.clone());
                     out.uses.extend(row.iter().map(|row| row.uses.clone()));
                 }
@@ -96,20 +98,20 @@ impl Batch {
                 row,
                 path,
                 found: Vec::new(),
-                dead: Dead::default(),
+                links: BTreeSet::new(),
             });
         }
         Ok(out)
     }
 }
 
-/// Say in each of `offers` what to look at. `live` are the live pages and the
-/// addresses, when they are at hand.
+/// Say in each of `offers` what to look at. `next` is the page that goes out in
+/// any case, if it is one.
 pub(super) async fn look(
     state: &AppState,
     user: &AuthUser,
     going: Going<'_>,
-    live: Option<(Vec<Row>, Arc<Known>)>,
+    next: Option<&Row>,
     offers: &mut [Offer],
 ) -> Res<()> {
     if offers.is_empty() {
@@ -126,6 +128,7 @@ pub(super) async fn look(
         items,
         uses,
     } = Batch::read(&mut conn, &schema, offers).await?;
+    let live = published::filled_in(&mut conn, going.site).await?;
     drop(conn);
     for read in &mut all {
         read.found = refusals(state, &read.doc).await?;
@@ -134,19 +137,9 @@ pub(super) async fn look(
 
     let mut designs = published::template_rows(pool, going.site).await?;
     designs.retain(|(id, _)| items.iter().any(|(collection, _)| collection == id));
-    let (rows, known) = match live {
-        Some(live) => live,
-        None => {
-            let rows = published::list_rows(pool, going.site).await?;
-            let rows = beside(rows).map_err(broken)?;
-            (rows, Arc::new(Known::load(pool, going.site).await?))
-        }
-    };
     let designs = blocking(move || designs_of(designs))
         .await
         .map_err(broken)?;
-    let paths = Paths::load(state, going.site, &known, &rows, None).await?;
-    let drafts: BTreeSet<String> = items.iter().map(|(_, item)| item.id.clone()).collect();
     let only: Vec<&Uses> = (uses.iter())
         .chain(designs.iter().map(|(_, row)| &row.uses))
         .collect();
@@ -160,37 +153,61 @@ pub(super) async fn look(
         stand_ins: false,
         all_drafts: false,
         out: Some(&state.public_dir),
-        known: Some(&known),
+        near: Some(Nearby::new(going.site, false, next)),
     };
-    let site = Site::load(pool, site, &rows, &designs, ask)
+    let site = Site::load(pool, site, &[], &designs, ask)
         .await
         .map_err(broken)?;
-    let filled = going.collection.map(str::to_owned);
-    let mut all = blocking(move || {
+    let shown = all.iter().map(|read| {
+        let what = match &read.row {
+            Some(row) => Which::Page(row.clone()),
+            None => Which::Item(read.doc.id().to_owned()),
+        };
+        let path = read.path.clone().unwrap_or_default();
+        Wanted {
+            what,
+            path,
+            number: 1,
+        }
+    });
+    // A design has no page of its own.
+    let has_page = |read: &Read| read.path.is_some();
+    let shown = shown.zip(&all).filter(|(_, read)| has_page(read));
+    let shown = shown.map(|(shown, _)| shown).collect();
+    let (site, filled) = site.fill(shown, Vec::new()).await.map_err(broken)?;
+    let going_in = going.collection.map(str::to_owned);
+    let (mut all, near) = blocking(move || {
         let desk = Desk {
             site: &site,
-            paths: &paths,
-            drafts: &drafts,
-            filled: filled.as_deref(),
+            live: &live,
+            filled: going_in.as_deref(),
         };
-        let looked = parallel_by(1, &all, |read| match &read.row {
-            Some(row) => desk.page(read, row),
-            None => desk.item(read),
+        let mut filled = filled.into_iter();
+        let pages: Vec<Option<Filled>> = (all.iter())
+            .map(|read| filled.next().flatten().filter(|_| has_page(read)))
+            .collect();
+        let each: Vec<(&Read, Option<Filled>)> = all.iter().zip(pages).collect();
+        let looked = parallel_by(1, &each, |(read, filled)| match &read.row {
+            Some(row) => desk.page(read, row, filled.as_ref()),
+            None => desk.item(read, filled.as_ref()),
         });
         for (read, looked) in all.iter_mut().zip(looked) {
-            let (found, dead) = looked?;
+            let (found, links) = looked?;
             read.found.extend(found);
-            read.dead = dead;
+            read.links = links;
         }
         site.texts.check()?;
-        Ok(all)
+        Ok((all, site.near))
     })
     .await
     .map_err(broken)?;
 
+    let mut near = near.ok_or_else(ApiError::internal)?;
     let mut conn = pool.acquire().await.map_err(DbError::from)?;
+    let links = all.iter().flat_map(|read| &read.links);
+    near.look(&mut conn, links.map(String::as_str)).await?;
     for read in &mut all {
-        others(&mut conn, &going, &schema, read).await?;
+        others(&mut conn, &going, &schema, &near, read).await?;
         for f in &mut read.found {
             // Any item of the collection fills its list.
             if f.code == "list_drafts" {
@@ -221,20 +238,19 @@ pub(super) async fn look(
     Ok(())
 }
 
-type Looked = Result<(Vec<Finding>, Dead), PublishError>;
+type Looked = Result<(Vec<Finding>, BTreeSet<String>), PublishError>;
 
 /// Everything that is read to look at the drafts.
 struct Desk<'a> {
     site: &'a Site,
-    paths: &'a Paths,
-    /// Ids of the items among them. They are read with those that are live.
-    drafts: &'a BTreeSet<String>,
+    /// Ids of the collections that visitors see something of.
+    live: &'a HashSet<String>,
     /// Id of a collection that gets an item in the same step.
     filled: Option<&'a str>,
 }
 
 impl Desk<'_> {
-    fn page(&self, read: &Read, row: &Row) -> Looked {
+    fn page(&self, read: &Read, row: &Row, filled: Option<&Filled>) -> Looked {
         let mut found = Vec::new();
         let page = row.row.parse()?;
         let tree = render::tree_with_props(&page);
@@ -248,50 +264,40 @@ impl Desk<'_> {
         broken_bindings(&tree, &self.site.schema, own, &mut found);
         // Where a relative address of a design leads depends on the item.
         let links = tree_paths(&tree, read.path.as_deref());
-        if let Some(path) = &read.path {
+        if let Some(filled) = filled {
             self.empty_lists(row, &mut found);
-            let resolver = self.resolver();
-            let filled = self.site.page(&What::Page(row), path, 1, &resolver)?;
-            lists(&self.site.schema, &filled, &mut found);
+            lists(&self.site.schema, filled, &mut found);
         }
-        Ok((found, Dead::among(links, self.paths, self.site)))
+        Ok((found, links))
     }
 
-    fn item(&self, read: &Read) -> Looked {
+    fn item(&self, read: &Read, filled: Option<&Filled>) -> Looked {
         let mut found = Vec::new();
         let Doc::Item { item, .. } = &read.doc else {
-            return Ok((found, Dead::default()));
+            return Ok((found, BTreeSet::new()));
         };
         let Some(subject) = self.site.find(&item.id) else {
-            return Ok((found, Dead::default()));
+            return Ok((found, BTreeSet::new()));
         };
         quality(&subject, read.path.is_some(), &mut found);
         let samples = sample_values(&subject.shape.fields, &item.data);
         found.extend(sample_note(samples));
         found.extend(made_up(&item.data));
-        let Some(path) = &read.path else {
-            return Ok((found, Dead::default()));
+        let (Some(path), Some(filled)) = (&read.path, filled) else {
+            return Ok((found, BTreeSet::new()));
         };
         let base = &self.site.render.base_url;
         let mut own = BTreeSet::new();
         for value in subject.item.data.values() {
             written_paths(value, base, Some(path), &mut own);
         }
-        let filled = self
-            .site
-            .page(&What::Item(subject), path, 1, &self.resolver())?;
-        lists(&self.site.schema, &filled, &mut found);
+        lists(&self.site.schema, filled, &mut found);
         if !own.is_empty() {
             let html = self.site.html(&filled.page)?;
             let shown = linked_paths(gesso_render::own_part(&html).1, base, Some(path));
             own.retain(|path| shown.contains(path));
         }
-        Ok((found, Dead::among(own, self.paths, self.site)))
-    }
-
-    fn resolver(&self) -> Resolver<'_> {
-        Resolver::new(&self.site.render.collections, &self.site.render.lang)
-            .in_zone(&self.site.render.zone)
+        Ok((found, own))
     }
 
     /// Lists that stay empty unless some of the other drafts go out too.
@@ -301,12 +307,7 @@ impl Desk<'_> {
                 continue;
             };
             let id = shape.collection.id.as_str();
-            let mut read = self.site.render.collections.iter();
-            let read = read.find(|c| c.slug == *slug);
-            let is_live = |c: &gesso_render::Collection| {
-                (c.items.iter()).any(|item| !self.drafts.contains(&item.id))
-            };
-            if self.filled != Some(id) && !read.is_some_and(is_live) {
+            if self.filled != Some(id) && !self.live.contains(id) {
                 let name = [shape.collection.name.as_str()];
                 // Which drafts fill it is known to the caller.
                 out.push(nothing_live(name.into_iter()).fields(vec![id.to_owned()]));
@@ -332,6 +333,7 @@ async fn others(
     conn: &mut SqliteConnection,
     going: &Going<'_>,
     schema: &[Shape],
+    near: &Nearby,
     read: &mut Read,
 ) -> Res<()> {
     let goes = |id: &str| going.ids.iter().any(|own| own == id);
@@ -387,8 +389,11 @@ async fn others(
     }
 
     let title = "Links and buttons";
-    let mut missing = std::mem::take(&mut read.dead.missing);
-    for url in std::mem::take(&mut read.dead.hidden) {
+    let Dead {
+        mut missing,
+        hidden,
+    } = Dead::among(std::mem::take(&mut read.links), near);
+    for url in hidden {
         let there = addresses::in_the_way(conn, going.site, url.trim_matches('/'), None).await?;
         let there = there.filter(|there| !there.trashed);
         match there.and_then(|there| Some((there.id?, there.title))) {

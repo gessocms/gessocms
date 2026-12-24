@@ -610,9 +610,25 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
                 "an author's name"
             }
             5 => {
-                let config = json!({ "per_page": dice(4) + 1, "offset": dice(3),
-                    "sort": [{ "field": "$title", "dir": if dice(2) == 0 { "asc" } else { "desc" } }] });
-                let tree = page_of(&[list("all", "articles", config)]);
+                let mut config = |spread: &str| {
+                    let fields = ["$title", "$published_at", "$position", "author.$title"];
+                    let dir = ["asc", "desc"][dice(2) as usize];
+                    let sort = match dice(5) as usize {
+                        4 => json!([]),
+                        at => json!([{ "field": fields[at], "dir": dir }]),
+                    };
+                    let filter = [
+                        json!([]),
+                        json!([{ "field": "author", "op": "eq", "value": person }]),
+                        json!([{ "field": "author.$title", "op": "ne", "value": "bob" }]),
+                        json!([{ "field": "$title", "op": "contains", "value": "1" }]),
+                        json!([{ "field": "cover", "op": "not_empty" }]),
+                    ][dice(5) as usize]
+                        .clone();
+                    json!({ spread: dice(4) + 1, "offset": dice(3), "sort": sort, "filter": filter })
+                };
+                let (all, some) = (config("per_page"), config("limit"));
+                let tree = page_of(&[list("all", "articles", all), list("some", "articles", some)]);
                 blog.design(&blog.index, tree).await;
                 "the list"
             }
@@ -680,7 +696,10 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
                 "the text"
             }
         };
-        blog.env.check(&format!("step {step}: {what}")).await;
+        let step = format!("step {step}: {what}");
+        blog.env.check(&step).await;
+        // Nobody who looks at one of its pages has to read the whole site.
+        assert!(super::alone::check(&blog.env, &step).await > 20);
     }
 }
 
@@ -717,7 +736,7 @@ async fn the_long_texts_of_many_items_do_not_stay_in_memory() {
         stand_ins: false,
         all_drafts: false,
         out: Some(&live),
-        known: None,
+        near: None,
     };
     let found = crate::publish::resolve_site(&blog.env.pool, None)
         .await

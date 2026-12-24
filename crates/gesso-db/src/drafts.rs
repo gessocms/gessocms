@@ -35,22 +35,6 @@ impl Row {
     }
 }
 
-/// The draft of every page, by address. Not those in the trash.
-pub async fn page_rows(pool: &SqlitePool, site_id: &str) -> Result<Vec<PublishedRow>, DbError> {
-    let mut conn = pool.acquire().await?;
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT NULL AS collection, id, site_id, slug, title, tree_json, seo_json, updated_at
-         FROM pages WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
-         ORDER BY slug, id",
-    )
-    .bind(site_id)
-    .fetch_all(&mut *conn)
-    .await?;
-    let mut rows: Vec<PublishedRow> = rows.into_iter().map(|row| row.parts().1).collect();
-    parts::place_in(&mut conn, site_id, rows.iter_mut(), parts::Version::Draft).await?;
-    Ok(rows)
-}
-
 /// The draft of every template in use, with the id of its collection.
 pub async fn template_rows(
     pool: &SqlitePool,
@@ -75,21 +59,32 @@ pub async fn template_rows(
     Ok(rows)
 }
 
-/// The draft of every item of a collection, by slug, with the date it has or
-/// would have.
+/// Items as they would be once published, with the date they have or would have.
+macro_rules! draft_items {
+    (from $from:literal) => {
+        concat!(
+            "SELECT i.id, i.collection_id, i.slug AS published_slug,
+                    i.data_json AS published_data_json, i.seo_json AS published_seo_json,
+                    i.updated_at AS published_at,
+                    coalesce(unixepoch(json_extract(i.seo_json, '$.published_at')) * 1000,
+                             i.first_published_at, i.updated_at) AS first_published_at,
+                    i.position, coalesce(u.display_name, u.name) AS author
+             FROM ",
+            $from
+        )
+    };
+}
+pub(crate) use draft_items;
+
+/// The draft of every item of a collection, by slug.
 pub fn item_rows<'c>(
     conn: &'c mut SqliteConnection,
     collection_id: &'c str,
 ) -> BoxStream<'c, Result<LiveRow, sqlx::Error>> {
-    sqlx::query_as(
-        "SELECT i.id, i.slug AS published_slug, i.data_json AS published_data_json,
-                i.seo_json AS published_seo_json, i.updated_at AS published_at,
-                coalesce(unixepoch(json_extract(i.seo_json, '$.published_at')) * 1000,
-                         i.first_published_at, i.updated_at) AS first_published_at,
-                i.position, coalesce(u.display_name, u.name) AS author
-         FROM items i LEFT JOIN users u ON u.id = i.created_by
-         WHERE i.collection_id = ? AND i.deleted_at IS NULL ORDER BY i.slug",
-    )
+    sqlx::query_as(concat!(
+        draft_items!(from "items i LEFT JOIN users u ON u.id = i.created_by"),
+        " WHERE i.collection_id = ? AND i.deleted_at IS NULL ORDER BY i.slug"
+    ))
     .bind(collection_id)
     .fetch(conn)
 }

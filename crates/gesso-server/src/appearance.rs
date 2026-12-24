@@ -549,15 +549,13 @@ impl Appearance {
         }
     }
 
-    /// Slugs among `offline` that the menu and the button of the header lead to.
-    pub fn hidden_links(&self, offline: &HashSet<String>) -> Vec<String> {
+    /// Slugs of the pages that the menu and the button of the header lead to.
+    pub(crate) fn leads_to(&self) -> impl Iterator<Item = &str> {
         let button = self.header.as_ref().and_then(|h| h.button.as_ref());
         let hrefs = self.links.iter().map(|l| l.href.as_str());
         hrefs
             .chain(button.map(|b| b.href.as_str()))
-            .filter(|href| is_offline(href, offline))
-            .filter_map(|href| page_slug(href).map(str::to_owned))
-            .collect()
+            .filter_map(page_slug)
     }
 
     pub fn favicon(&self) -> Option<String> {

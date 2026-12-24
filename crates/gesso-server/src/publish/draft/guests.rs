@@ -23,14 +23,12 @@ pub(crate) async fn shown(
         true => Around::Drafts,
         false => Around::Live,
     };
-    let draft = Draft::within(state, target, None, Of::Draft, around, None).await?;
+    let mut draft = Draft::within(state, target, None, Of::Draft, around, number).await?;
+    let filled = draft.filled.take();
+    let Some(filled) = filled.filter(|filled| number <= filled.pages.max(1)) else {
+        return Ok(None);
+    };
     blocking(move || {
-        let Some(filled) = draft.fill(number)? else {
-            return Ok(None);
-        };
-        if number > filled.pages.max(1) {
-            return Ok(None);
-        }
         let html = draft.site.html(&filled.page)?;
         draft.site.texts.check()?;
         let at = draft.path.as_deref().unwrap_or_default();

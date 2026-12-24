@@ -53,6 +53,9 @@ pub struct Resolver<'a> {
     /// The same orders by the item a reference field points at. Without them
     /// every author page would look at every post.
     pointing: Mutex<HashMap<(usize, String), Pointing<'a>>>,
+    /// Set when only a part of the items is here.
+    partly: Option<&'a Partly>,
+    gaps: Mutex<Gaps>,
 }
 
 /// Positions in [`Collection::items`].
@@ -100,6 +103,67 @@ pub struct ListRead {
     pub collection: String,
     pub list: ListConfig,
     pub page: u32,
+}
+
+impl ListRead {
+    /// The places among `matching` items that this page shows, and how many
+    /// the list has over all its pages.
+    #[must_use]
+    pub fn window(&self, matching: usize) -> (std::ops::Range<usize>, usize) {
+        let (from, to) = page_of(&self.list, self.page, matching);
+        (from..to, total_of(&self.list, matching))
+    }
+
+    /// How many matching items have to be known at most, from the first one,
+    /// to answer this. `None` when it says how many there are.
+    #[must_use]
+    pub fn enough(&self) -> Option<usize> {
+        let limit = self.list.limit.filter(|_| self.list.per_page.is_none())?;
+        Some(self.list.offset.unwrap_or(0) as usize + limit as usize)
+    }
+}
+
+/// One page of a list, asked of a site that is only here in part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    pub read: ListRead,
+    /// Id of the item around the list, when the filter compares with it.
+    pub current: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Answer {
+    /// Ids of the items on this page, in order. All of them are here.
+    pub ids: Vec<String>,
+    /// Over all pages, as [`ListRead::window`] says it.
+    pub total: usize,
+}
+
+/// What is known of a site whose items are not all here. A [`Resolver`] that
+/// has this fills in what it can and tells what it missed
+/// ([`Resolver::gaps`]), so that a single page can be made without reading the
+/// whole site.
+#[derive(Debug, Default)]
+pub struct Partly {
+    /// Slugs of the collections with all their items.
+    pub whole: BTreeSet<String>,
+    pub answers: Vec<(Question, Answer)>,
+}
+
+impl Partly {
+    #[must_use]
+    pub fn answer(&self, question: &Question) -> Option<&Answer> {
+        let mut all = self.answers.iter();
+        all.find_map(|(asked, answer)| (asked == question).then_some(answer))
+    }
+}
+
+/// What a [`Resolver`] was asked for and does not have.
+#[derive(Debug, Default)]
+pub struct Gaps {
+    /// Ids of items. There may be none with such an id.
+    pub items: BTreeSet<String>,
+    pub lists: Vec<Question>,
 }
 
 /// The item an item template shows. It need not be one of the published ones.
@@ -298,6 +362,27 @@ impl<'a> Resolver<'a> {
             zone: Zone::default(),
             orders: Mutex::default(),
             pointing: Mutex::default(),
+            partly: None,
+            gaps: Mutex::default(),
+        }
+    }
+
+    /// Only a part of the items is here.
+    #[must_use]
+    pub fn partly(mut self, known: &'a Partly) -> Self {
+        self.partly = Some(known);
+        self
+    }
+
+    /// What was asked for in vain so far, and forget it.
+    #[must_use]
+    pub fn gaps(&self) -> Gaps {
+        std::mem::take(&mut *self.gaps.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn miss(&self, add: impl FnOnce(&mut Gaps)) {
+        if self.partly.is_some() {
+            add(&mut self.gaps.lock().unwrap_or_else(PoisonError::into_inner));
         }
     }
 
@@ -322,7 +407,12 @@ impl<'a> Resolver<'a> {
     /// A published item by its id.
     #[must_use]
     pub fn item(&self, id: &str) -> Option<Current<'a>> {
-        let (c, i) = *self.ids.get(id)?;
+        let Some(&(c, i)) = self.ids.get(id) else {
+            self.miss(|gaps| {
+                gaps.items.insert(id.to_owned());
+            });
+            return None;
+        };
         let collection = &self.collections[c];
         Some(Current {
             collection: &collection.slug,
@@ -419,7 +509,7 @@ impl<'a> Resolver<'a> {
         let slice = self.slice(c, &read.list, current, read.page);
         let items = &self.collections[c].items;
         let shown = slice.shown().iter().map(|&i| &items[i as usize]);
-        (shown.collect(), total_of(&read.list, slice.order.len()))
+        (shown.collect(), slice.total)
     }
 
     fn slice(
@@ -430,6 +520,10 @@ impl<'a> Resolver<'a> {
         page: u32,
     ) -> Slice {
         let offset = config.offset.unwrap_or(0) as usize;
+        let slug = &self.collections[c].slug;
+        if let Some(partly) = self.partly.filter(|p| !p.whole.contains(slug)) {
+            return self.answered(partly, slug, config, current, page);
+        }
         // Only pages and lists without a limit have to know how many match.
         let enough = match (config.limit, config.per_page) {
             (Some(limit), None) => offset + limit as usize,
@@ -437,7 +531,55 @@ impl<'a> Resolver<'a> {
         };
         let order = self.order(c, config, current, enough);
         let (from, to) = page_of(config, page, order.len());
-        Slice { order, from, to }
+        Slice {
+            first: from.saturating_sub(offset) + 1,
+            total: total_of(config, order.len()),
+            order,
+            from,
+            to,
+        }
+    }
+
+    /// The same for a collection that is only here in part.
+    fn answered(
+        &self,
+        partly: &Partly,
+        slug: &str,
+        config: &ListConfig,
+        current: Option<Current<'_>>,
+        page: u32,
+    ) -> Slice {
+        let compares = |f: &Filter| f.value.as_str() == Some(CURRENT);
+        let question = Question {
+            read: ListRead {
+                collection: slug.to_owned(),
+                list: config.clone(),
+                page: config.per_page.map_or(1, |_| page.max(1)),
+            },
+            current: current
+                .filter(|_| config.filter.iter().any(compares))
+                .map(|current| current.item.id.clone()),
+        };
+        let answer = partly.answer(&question).cloned().unwrap_or_else(|| {
+            self.miss(|gaps| {
+                if !gaps.lists.contains(&question) {
+                    gaps.lists.push(question.clone());
+                }
+            });
+            Answer::default()
+        });
+        let places = answer.ids.iter().filter_map(|id| self.ids.get(id.as_str()));
+        let order: Order = places.map(|&(_, i)| i as u32).collect();
+        let before = config.per_page.map_or(0, |per| {
+            (question.read.page as usize - 1) * per.max(1) as usize
+        });
+        Slice {
+            first: before + 1,
+            total: answer.total,
+            from: 0,
+            to: order.len(),
+            order,
+        }
     }
 
     /// Positions of the items a list is about, in order. It may stop after
@@ -812,18 +954,17 @@ impl<'a> Pass<'_, 'a> {
         };
         let default = ListConfig::default();
         let config = binding.list.as_ref().unwrap_or(&default);
-        let offset = config.offset.unwrap_or(0) as usize;
         // Lists used to need a field, which meant nothing.
         let own = binding
             .field
             .as_ref()
             .zip(pick(scopes, &binding.collection));
-        let (entries, matching) = if let Some((field, scope)) = own {
+        let (entries, total) = if let Some((field, scope)) = own {
             let mut all = self.entries(scope, field);
             let len = all.len();
             let (from, to) = page_of(config, at.page, len);
             all.truncate(to);
-            (all.split_off(from), len)
+            (all.split_off(from), total_of(config, len))
         } else {
             if scopes.iter().any(|s| s.index.is_some()) {
                 return None;
@@ -840,18 +981,16 @@ impl<'a> Pass<'_, 'a> {
             };
             let collection = &self.collections[c];
             let slice = self.slice(c, config, at.item, at.page);
-            let first = slice.from.saturating_sub(offset) + 1;
             let shown = slice.shown().iter().enumerate().map(|(n, &i)| {
                 vec![Scope {
                     collection: &collection.slug,
                     item: &collection.items[i as usize],
                     entry: None,
-                    index: Some(first + n),
+                    index: Some(slice.first + n),
                 }]
             });
-            (shown.collect(), slice.order.len())
+            (shown.collect(), slice.total)
         };
-        let total = total_of(config, matching);
         let paging = config.per_page.map(|per_page| Paging {
             node: node.id.clone(),
             collection: binding.collection.clone(),
@@ -1329,6 +1468,10 @@ struct Slice {
     order: Order,
     from: usize,
     to: usize,
+    /// Place of its first entry in the list, from 1.
+    first: usize,
+    /// Entries of the list over all its pages.
+    total: usize,
 }
 
 impl Slice {

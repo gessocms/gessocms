@@ -89,8 +89,8 @@ pub use pager::page_links;
 pub use paths::{page_path, plain_origin};
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use resolve::{
-    At, Bound, Current, CutOff, ListRead, Paging, Reads, Resolved, Resolver, View,
-    MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
+    Answer, At, Bound, Current, CutOff, Gaps, ListRead, Paging, Partly, Question, Reads, Resolved,
+    Resolver, View, MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
 };
 pub use richtext::{
     linked_file, player_of, rich_text_embeds, rich_text_lacks_alt, rich_text_media,

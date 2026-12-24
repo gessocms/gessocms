@@ -14,6 +14,7 @@ use std::fs;
 use tower::ServiceExt;
 
 mod actions;
+mod alone;
 mod back;
 mod incremental;
 mod items;

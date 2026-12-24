@@ -5,11 +5,12 @@
 //! It yields to whatever is put at its address ([`crate::redirects::claim_in`]).
 
 use crate::targets::item_title;
-use crate::DbError;
+use crate::{redirects, DbError};
 use gesso_core::content::address::{self, Numbers, Source};
 use gesso_core::content::{validate_path, Target};
 use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
+use std::collections::HashMap;
 
 /// What already uses an address.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -321,6 +322,149 @@ pub async fn item_paths(pool: &SqlitePool, site_id: &str) -> Result<Vec<(String,
     Ok(out)
 }
 
+/// A page at an address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageThere {
+    pub id: String,
+    pub title: String,
+}
+
+/// Everything that a site has at one address, or that leads on from there.
+#[derive(Debug, Clone, Default)]
+pub struct There {
+    pub live_page: Option<PageThere>,
+    pub draft_page: Option<PageThere>,
+    /// The draft of a page is there, or that of a design or of something in the
+    /// trash.
+    pub taken: bool,
+    /// Visitors find an item there.
+    pub live_item: bool,
+    pub draft_item: bool,
+    pub redirect: Option<redirects::Redirect>,
+    /// Ids of the public pages that list it as an old address.
+    pub live_alias: Vec<String>,
+    /// Ids of the pages whose drafts do.
+    pub draft_alias: Vec<String>,
+}
+
+/// What is at each of these addresses. It looks up only those, however many
+/// pages and items the site has.
+pub async fn there(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    paths: &[String],
+) -> Result<HashMap<String, There>, DbError> {
+    let mut out: HashMap<String, There> = HashMap::new();
+    out.extend(paths.iter().map(|path| (path.clone(), There::default())));
+    if out.is_empty() {
+        return Ok(out);
+    }
+    let asked = serde_json::to_string(paths)?;
+
+    #[derive(sqlx::FromRow)]
+    struct PageRow {
+        path: String,
+        id: String,
+        title: String,
+        live: bool,
+        is_page: bool,
+    }
+    let pages: Vec<PageRow> = sqlx::query_as(
+        "SELECT v.value AS path, p.id, p.title, 0 AS live,
+                p.page_kind = 'page' AND p.deleted_at IS NULL AS is_page
+         FROM json_each(?2) v CROSS JOIN pages p ON p.site_id = ?1 AND p.slug = v.value
+         UNION ALL
+         SELECT v.value, p.id, p.published_title, 1,
+                p.page_kind = 'page' AND p.deleted_at IS NULL
+         FROM json_each(?2) v CROSS JOIN pages p INDEXED BY pages_published_slug_idx
+           ON p.site_id = ?1 AND p.published_slug = v.value AND p.published_at IS NOT NULL",
+    )
+    .bind(site_id)
+    .bind(&asked)
+    .fetch_all(&mut *conn)
+    .await?;
+    for row in pages {
+        let there = out.entry(row.path).or_default();
+        there.taken |= !row.live;
+        if row.is_page {
+            let place = match row.live {
+                true => &mut there.live_page,
+                false => &mut there.draft_page,
+            };
+            *place = Some(PageThere {
+                id: row.id,
+                title: row.title,
+            });
+        }
+    }
+
+    let below = paths.iter().filter_map(|path| path.rsplit_once('/'));
+    let below: Vec<(&str, &str)> = below.collect();
+    let items: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT c.route || '/' || i.slug, 0
+         FROM json_each(?2) v CROSS JOIN collections c
+           ON c.site_id = ?1 AND c.route = v.value ->> 0
+         CROSS JOIN items i ON i.collection_id = c.id AND i.slug = v.value ->> 1
+         WHERE i.deleted_at IS NULL
+         UNION ALL
+         SELECT c.route || '/' || i.published_slug, 1
+         FROM json_each(?2) v CROSS JOIN collections c
+           ON c.site_id = ?1 AND c.route = v.value ->> 0
+         CROSS JOIN items i INDEXED BY items_published_slug_idx
+           ON i.collection_id = c.id AND i.published_slug = v.value ->> 1
+              AND i.published_at IS NOT NULL
+         WHERE i.deleted_at IS NULL",
+    )
+    .bind(site_id)
+    .bind(serde_json::to_string(&below)?)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (path, live) in items {
+        let there = out.entry(path).or_default();
+        match live {
+            true => there.live_item = true,
+            false => there.draft_item = true,
+        }
+    }
+
+    for redirect in redirects::from_in(conn, site_id, &asked).await? {
+        let there = out.entry(redirect.source.clone()).or_default();
+        there.redirect = Some(redirect);
+    }
+
+    // Few pages list an old address, and an index knows which.
+    let aliases: Vec<(String, bool, String)> = sqlx::query_as(
+        "SELECT p.id, 0, a.value FROM pages p, json_each(p.seo_json, '$.gesso_redirects') a
+         WHERE p.site_id = ?1 AND p.page_kind = 'page' AND p.deleted_at IS NULL
+           AND (instr(p.seo_json, '\"gesso_redirects\"') > 0
+                OR instr(p.published_seo_json, '\"gesso_redirects\"') > 0)
+           AND a.type = 'text'
+         UNION ALL
+         SELECT p.id, 1, a.value
+         FROM pages p, json_each(p.published_seo_json, '$.gesso_redirects') a
+         WHERE p.site_id = ?1 AND p.page_kind = 'page' AND p.deleted_at IS NULL
+           AND p.published_at IS NOT NULL
+           AND (instr(p.seo_json, '\"gesso_redirects\"') > 0
+                OR instr(p.published_seo_json, '\"gesso_redirects\"') > 0)
+           AND a.type = 'text'",
+    )
+    .bind(site_id)
+    .fetch_all(conn)
+    .await?;
+    for (id, live, alias) in aliases {
+        let Ok(source) = Source::parse(&alias) else {
+            continue;
+        };
+        if let Some(there) = out.get_mut(&source.text()) {
+            match live {
+                true => there.live_alias.push(id),
+                false => there.draft_alias.push(id),
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// `base`, or `base-2` and so on: a path that nothing on the site uses, not
 /// even as an old address.
 pub async fn free_path_in(
@@ -346,7 +490,7 @@ pub async fn free_path_in(
 mod tests {
     use super::*;
     use crate::items::tests::{field, posts, Posts};
-    use crate::{collections, items, pages, published, redirects};
+    use crate::{collections, items, pages, published};
     use gesso_core::content::{new_id, FieldType, ItemStatus, Page};
     use serde_json::{json, Map};
 

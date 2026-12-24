@@ -4,7 +4,8 @@
 
 use super::blocking;
 use super::draft::broken;
-use super::site::{Ask, Row, Site, What};
+use super::nearby::Nearby;
+use super::site::{Ask, Row, Shown, Site, Which};
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState, Turn};
 use axum::extract::{Path, State};
@@ -17,10 +18,10 @@ use gesso_core::content::Shape;
 use gesso_core::sections::{self, Said, Section, Texts};
 use gesso_db::published::{self, PublishedRow};
 use gesso_db::DbError;
-use gesso_render::Resolver;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Stands for a form while the site has none. No real one has this id.
 const SAMPLE_FORM: &str = "00000000000000000000000000";
@@ -127,6 +128,7 @@ async fn preview(
         seo_json: serde_json::to_string(&seo).map_err(DbError::from)?,
         published_at: 0,
     })
+    .map(Arc::new)
     .map_err(broken)?;
     let only = [&row.uses];
     let ask = Ask {
@@ -139,7 +141,7 @@ async fn preview(
         stand_ins: true,
         all_drafts: false,
         out: None,
-        known: None,
+        near: Some(Nearby::new(&found.id, false, None)),
     };
     let site = Site::load(pool, found, &[], &[], ask)
         .await
@@ -147,12 +149,14 @@ async fn preview(
     let mut site = site.without_shell();
     let form = crate::forms::sample(SAMPLE_FORM, &site.render.lang);
     site.media.forms.insert(SAMPLE_FORM.to_owned(), form);
-    let shown = blocking(move || {
-        let resolver =
-            Resolver::new(&site.render.collections, &site.render.lang).in_zone(&site.render.zone);
-        let page = site.page(&What::Page(&row), "", 1, &resolver)?.page;
-        Ok((site.html(&page)?, site.preview_policy(&page)))
-    });
+    let shown = Shown {
+        what: Which::Page(row),
+        path: String::new(),
+        number: 1,
+    };
+    let (site, mut filled) = site.fill(vec![shown], Vec::new()).await.map_err(broken)?;
+    let page = filled.pop().flatten().ok_or_else(ApiError::not_found)?.page;
+    let shown = blocking(move || Ok((site.html(&page)?, site.preview_policy(&page))));
     let (html, policy) = shown.await.map_err(broken)?;
     let policy = HeaderValue::from_str(&policy).map_err(|_| ApiError::internal())?;
     let headers = [

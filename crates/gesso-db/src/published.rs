@@ -18,8 +18,9 @@ use crate::stop::Watch;
 use crate::targets::{self, Doc};
 use crate::versions::{self, Went};
 use crate::{
-    approvals, begin_immediate, collections, items, map_db_err, now_ms, pages, parse_object,
-    parse_some, parts, pending, redirects, schedules, standing, DbError, MAX_PAGE_BYTES,
+    approvals, begin_immediate, collections, drafts, items, map_db_err, now_ms, pages,
+    parse_object, parse_some, parts, pending, redirects, schedules, standing, DbError,
+    MAX_PAGE_BYTES,
 };
 use futures_util::stream::BoxStream;
 use futures_util::TryStreamExt;
@@ -993,7 +994,8 @@ macro_rules! live_items {
     };
     (from $from:literal) => {
         concat!(
-            "SELECT i.id, i.published_slug, i.published_data_json, i.published_seo_json,
+            "SELECT i.id, i.collection_id, i.published_slug, i.published_data_json,
+                    i.published_seo_json,
                     i.published_at, i.first_published_at, i.position,
                     coalesce(u.display_name, u.name) AS author
              FROM ",
@@ -1004,6 +1006,7 @@ macro_rules! live_items {
         " LEFT JOIN users u ON u.id = i.created_by"
     };
 }
+pub(crate) use live_items;
 
 /// The live version of an item as stored. A site can have thousands, so the
 /// caller parses them where it does not hold up anything else.
@@ -1031,6 +1034,29 @@ impl LiveRow {
             position: self.position,
             author: self.author.clone(),
         })
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// The JSON of its fields.
+    pub(crate) fn data(&self) -> &str {
+        &self.published_data_json
+    }
+
+    /// The item with these fields, and nothing for search engines.
+    pub(crate) fn with(self, data: Map<String, Value>) -> PublishedItem {
+        PublishedItem {
+            id: self.id,
+            slug: self.published_slug,
+            data,
+            seo: Map::new(),
+            updated_at: self.published_at,
+            published_at: self.first_published_at,
+            position: self.position,
+            author: self.author,
+        }
     }
 }
 
@@ -1074,16 +1100,9 @@ async fn some_of(
     keep: &(dyn Fn(&str) -> bool + Sync),
 ) -> Result<Vec<PublishedItem>, DbError> {
     let mut out = Vec::new();
-    while let Some(mut row) = rows.try_next().await? {
-        let data = parse_some(&row.published_data_json, "published_data_json", &|key| {
-            keep(key)
-        })?;
-        row.published_data_json = "{}".into();
-        row.published_seo_json = "{}".into();
-        out.push(PublishedItem {
-            data,
-            ..row.parse()?
-        });
+    while let Some(row) = rows.try_next().await? {
+        let data = parse_some(row.data(), "published_data_json", &|key| keep(key))?;
+        out.push(row.with(data));
     }
     Ok(out)
 }
@@ -1105,17 +1124,12 @@ pub fn stand_ins<'c>(
     conn: &'c mut SqliteConnection,
     collection_id: &'c str,
 ) -> BoxStream<'c, Result<LiveRow, sqlx::Error>> {
-    sqlx::query_as(
-        "SELECT i.id, i.slug AS published_slug, i.data_json AS published_data_json,
-                i.seo_json AS published_seo_json, i.updated_at AS published_at,
-                coalesce(unixepoch(json_extract(i.seo_json, '$.published_at')) * 1000,
-                         i.first_published_at, i.updated_at) AS first_published_at,
-                i.position, coalesce(u.display_name, u.name) AS author
-         FROM items i LEFT JOIN users u ON u.id = i.created_by
-         WHERE i.id IN (SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL
-                        ORDER BY updated_at DESC LIMIT 500)
-         ORDER BY i.slug",
-    )
+    sqlx::query_as(concat!(
+        drafts::draft_items!(from "items i LEFT JOIN users u ON u.id = i.created_by"),
+        " WHERE i.id IN (SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL
+                         ORDER BY updated_at DESC LIMIT 500)
+          ORDER BY i.slug"
+    ))
     .bind(collection_id)
     .fetch(conn)
 }

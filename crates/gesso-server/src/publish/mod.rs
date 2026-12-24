@@ -19,6 +19,7 @@ mod draft;
 mod jobs;
 pub(crate) mod managed;
 pub(crate) mod media;
+mod nearby;
 mod origin;
 mod out_dir;
 mod precompress;
@@ -27,6 +28,7 @@ pub(crate) mod schedule;
 mod sections;
 pub(crate) mod seen;
 mod site;
+mod stock;
 #[cfg(test)]
 mod tests;
 mod texts;
