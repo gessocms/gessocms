@@ -235,3 +235,263 @@ async fn what_the_front_page_leads_to_is_offered_with_the_first_item() {
         );
     }
 }
+
+/// The address of a film cannot bring markup along: not on the page, in the
+/// feed or in either API, and not when it was stored before that was checked.
+#[tokio::test]
+async fn an_address_with_markup_behind_it_reaches_nobody() {
+    let desk = Desk::new().await;
+    let part = json!({ "key": "text", "name": "Text", "type": "richtext" });
+    let fields = json!([
+        { "name": "Body", "type": "richtext" },
+        { "name": "Steps", "type": "repeater", "options": { "fields": [part] } }
+    ]);
+    let posts = desk.collection("Posts", fields).await;
+    let route = json!({ "route": "blog", "settings": { "public_api": true, "feed": true, "feed_full": true } });
+    let path = format!("/collections/{posts}");
+    desk.owner.patch(&path, route).await.expect(200);
+    let file = format!("/media/{}", "ab".repeat(32));
+    let hostile = ["video|webm", "audio|mp3"].map(|of| {
+        let (tag, ext) = of.split_once('|').unwrap();
+        let src = format!(
+            "{file}.{ext}?&amp;quot;&amp;gt;&amp;lt;img src=x onerror=alert(1)&amp;gt;.{ext}"
+        );
+        format!("<p>Words</p><figure><{tag} src='{src}'></{tag}></figure>")
+    });
+    for (n, html) in hostile.iter().enumerate() {
+        let slug = format!("post-{n}");
+        let data = json!({ "title": slug, "body": html, "steps": [{ "text": html }] });
+        let item = id(&desk.live(&posts, data).await);
+        let saved = desk.item(&item).await.to_string();
+        assert!(!saved.contains("onerror"), "{saved}");
+        for stored in [false, true] {
+            if stored {
+                sqlx::query(
+                    "UPDATE items SET published_data_json = json_set(published_data_json,
+                         '$.body', ?1, '$.steps[0].text', ?1) WHERE id = ?2",
+                )
+                .bind(html)
+                .bind(&item)
+                .execute(&desk.app.pool)
+                .await
+                .unwrap();
+                crate::publish::owe(&desk.app.state).pay().await;
+            }
+            let dir = desk.app.state.public_dir.join("blog");
+            let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+            let one = format!("/collections/posts/items/{slug}");
+            let ask = format!("{{ postsItem(slug: \"{slug}\") {{ data {{ body steps }} }} }}");
+            let graph = desk.owner.post("/graphql", json!({ "query": ask })).await;
+            for seen in [
+                read(&format!("{slug}/index.html")),
+                read("feed.xml"),
+                desk.public(&one).await.expect(200).text,
+                desk.public("/collections/posts/items")
+                    .await
+                    .expect(200)
+                    .text,
+                graph.expect(200).text,
+            ] {
+                assert!(seen.contains("Words"), "{seen}");
+                assert!(!seen.contains("onerror"), "{slug} {stored}: {seen}");
+            }
+        }
+    }
+}
+
+/// A post can be a film or a recording and nothing else.
+#[tokio::test]
+async fn a_text_that_is_only_a_film_is_content() {
+    let desk = Desk::new().await;
+    let fields = json!([{ "name": "Body", "type": "richtext", "required": true }]);
+    let posts = desk.collection("Posts", fields).await;
+    let path = format!("/collections/{posts}");
+    let route = json!({ "route": "blog" });
+    desk.owner.patch(&path, route).await.expect(200);
+    for (id, tag, ext) in [("ab", "video", "mp4"), ("cd", "audio", "mp3")] {
+        let file = id.repeat(32);
+        sqlx::query(
+            "INSERT INTO media (id, kind, mime, ext, bytes, width, height, original_name, created_at)
+             VALUES (?1, ?2, ?2 || '/' || ?3, ?3, 1, 0, 0, 'one', 0)",
+        )
+        .bind(&file)
+        .bind(tag)
+        .bind(ext)
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+        let src = format!("/media/{file}.{ext}");
+        let body = format!("<figure><{tag} src=\"{src}\"></{tag}></figure>");
+        // Publishing refuses an item with a required field that says nothing.
+        let data = json!({ "title": tag, "body": body });
+        assert_eq!(desk.live(&posts, data).await["state"], "published");
+        let page = desk.app.state.public_dir.join("blog").join(tag);
+        let page = std::fs::read_to_string(page.join("index.html")).unwrap();
+        assert!(page.contains(&format!("<{tag} ")), "{page}");
+    }
+    let body = desk.field_id(&posts, "body").await;
+    let plain = json!({ "type": "longtext" });
+    let refused = desk.owner.patch(&format!("/fields/{body}"), plain).await;
+    assert_eq!(refused.expect(409).json()["conversion"]["lost"], 2);
+}
+
+/// What is due goes live before anybody is told. When telling fails, the site
+/// shows it all the same, and is not built again each time it is tried.
+#[tokio::test]
+async fn what_was_scheduled_is_on_the_site_when_nobody_can_be_told() {
+    let desk = Desk::new().await;
+    let (posts, _) = blog(&desk).await;
+    let mut ids = Vec::new();
+    for title in ["Spring", "Summer"] {
+        let data = json!({ "title": title, "excerpt": "Short" });
+        ids.push(id(&desk.draft(&posts, data).await));
+        let at = "2099-03-20T12:00:00Z";
+        plan(&desk, &ids[ids.len() - 1], at, &[]).await.expect(200);
+    }
+    let run = async |sql: String| {
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql));
+        sql.execute(&desk.app.pool).await.unwrap();
+    };
+    run(format!(
+        "CREATE TRIGGER stop BEFORE UPDATE OF reported ON schedules WHEN NEW.target_id = '{}'
+         BEGIN SELECT RAISE(ABORT, 'the disk is full'); END",
+        ids[0]
+    ))
+    .await;
+    let fire = || crate::publish::schedule::fire_due(&desk.app.state, i64::MAX);
+    let public = desk.app.state.public_dir.join("blog");
+    let rebuild = &desk.app.state.rebuild;
+    let before = rebuild.asked();
+    assert!(fire().await.is_err());
+    assert!(public.join("spring/index.html").exists());
+    assert!(public.join("summer/index.html").exists());
+    assert!(fire().await.is_err());
+    assert_eq!(rebuild.asked(), before + 1);
+    let told = async || desk.app.events("item.publish").await.len();
+    assert_eq!(told().await, 2);
+    run("DROP TRIGGER stop".into()).await;
+    fire().await.unwrap();
+    assert_eq!(told().await, 2);
+}
+
+/// A page can name whoever wrote an item, so it follows when they change their
+/// name or leave.
+#[tokio::test]
+async fn the_site_follows_the_name_of_a_writer() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let writer = desk.app.person("wanda", "editor").await;
+    let made = json!({ "data": { "title": "Bread" } });
+    let made = writer
+        .post(&format!("/collections/{posts}/items"), made)
+        .await;
+    let path = format!("/items/{}/publish", id(&made.expect(201).json()));
+    writer.post(&path, json!({})).await.expect(200);
+    let tree = json!({ "id": "root", "kind": "page", "children": [{
+        "id": "list", "kind": "collection-list", "binding": { "collection": "posts", "list": {} },
+        "children": [{ "id": "by", "kind": "text",
+            "binding": { "collection": "posts", "field": "$author" } }],
+    }] });
+    let home = json!({ "title": "Home", "slug": "", "site_id": SITE });
+    let home = id(&desk.owner.post("/pages", home).await.expect(201).json());
+    sqlx::query("UPDATE pages SET tree_json = ? WHERE id = ?")
+        .bind(tree.to_string())
+        .bind(&home)
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+    let path = format!("/pages/{home}/publish");
+    desk.owner.post(&path, json!({})).await.expect(200);
+    let shows = |name: &str| {
+        let page = desk.app.state.public_dir.join("index.html");
+        std::fs::read_to_string(page).unwrap().contains(name)
+    };
+    assert!(shows("wanda"));
+
+    let builds = desk.app.state.rebuild.asked();
+    let name = json!({ "name": "Wanda Woolf" });
+    writer.post("/api/auth/account", name).await.expect(200);
+    desk.app.rebuilt(builds).await;
+    assert!(shows("Wanda Woolf"));
+
+    let builds = desk.app.state.rebuild.asked();
+    let account = format!("/api/auth/users/{}", writer.id);
+    desk.owner.delete(&account).await.expect(200);
+    desk.app.rebuilt(builds).await;
+    assert!(!shows("Wanda"));
+}
+
+/// Old links work again after a page or an item was in the trash. While it is
+/// there they lead nowhere, and others can have the addresses. Deleted for
+/// good, it takes them along.
+#[tokio::test]
+async fn old_addresses_wait_while_something_is_in_the_trash() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let path = format!("/collections/{posts}");
+    let route = json!({ "route": "blog" });
+    desk.owner.patch(&path, route).await.expect(200);
+    let item = id(&desk.live(&posts, json!({ "title": "one" })).await);
+    let new = json!({ "title": "One", "slug": "one", "site_id": SITE });
+    let page = id(&desk.owner.post("/pages", new).await.expect(201).json());
+    let public = desk.app.state.public_dir.clone();
+    let rules = || std::fs::read_to_string(public.join("_redirects")).unwrap_or_default();
+
+    let page = (format!("/pages/{page}"), "");
+    for (path, under) in [page, (format!("/items/{item}"), "blog/")] {
+        let publish = format!("{path}/publish");
+        let move_to = async |slug: &str| {
+            let to = match under {
+                "" => json!({ "slug": slug }),
+                _ => {
+                    let revision =
+                        desk.owner.get(&path).await.expect(200).json()["revision"].clone();
+                    json!({ "base": revision, "slug": slug })
+                }
+            };
+            desk.owner.patch(&path, to).await.expect(200);
+            desk.owner.post(&publish, json!({})).await.expect(200);
+        };
+        if under.is_empty() {
+            desk.owner.post(&publish, json!({})).await.expect(200);
+        }
+        for slug in ["two", "three", "four"] {
+            move_to(slug).await;
+        }
+        let leads = |from: &str, to: &str| {
+            let rule = format!("/{under}{from}/ /{under}{to}/ ");
+            rules().contains(&rule)
+        };
+        let all = ["one", "two", "three"];
+        assert!(all.iter().all(|old| leads(old, "four")), "{}", rules());
+
+        desk.owner.delete(&path).await.expect(204);
+        assert!(!rules().contains(&format!("/{under}one")), "{}", rules());
+        assert!(!public.join(format!("{under}one/index.html")).exists());
+        // Somebody takes one of them meanwhile.
+        let slug = format!("{under}two");
+        let new = json!({ "title": "Two", "slug": slug, "site_id": SITE });
+        let other = id(&desk.owner.post("/pages", new).await.expect(201).json());
+        let live = format!("/pages/{other}/publish");
+        desk.owner.post(&live, json!({})).await.expect(200);
+
+        let back = format!("{path}/restore");
+        desk.owner.post(&back, json!({})).await.expect(200);
+        assert!(!leads("one", "four"), "a draft is not on the site");
+        desk.owner.post(&publish, json!({})).await.expect(200);
+        assert!(
+            leads("one", "four") && leads("three", "four"),
+            "{}",
+            rules()
+        );
+        let two = std::fs::read_to_string(public.join(format!("{under}two/index.html")));
+        assert!(!leads("two", "four") && two.unwrap().contains("<title>Two"));
+
+        desk.owner.delete(&path).await.expect(204);
+        let gone = format!("{path}/permanent");
+        desk.owner.delete(&gone).await.expect(204);
+        let left = "SELECT count(*) FROM redirects";
+        let left = sqlx::query_scalar::<_, i64>(left);
+        assert_eq!(left.fetch_one(&desk.app.pool).await.unwrap(), 0);
+    }
+}

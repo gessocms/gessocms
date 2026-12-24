@@ -1222,7 +1222,9 @@ pub(crate) mod tests {
                 .unwrap();
         }
         drop(conn);
-        crate::schedules::run_due(&posts.pool, 10).await.unwrap();
+        crate::schedules::run_due(&posts.pool, 10, || ())
+            .await
+            .unwrap();
         assert!(posts.get("good").await.live.is_some());
         assert!(posts.get("bad").await.live.is_none());
         let kept: Vec<String> = sqlx::query_scalar("SELECT target_id FROM versions")

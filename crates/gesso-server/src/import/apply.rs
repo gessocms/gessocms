@@ -304,7 +304,10 @@ async fn apply_prepared(
     // Frees the locks of the files.
     drop(media_map.pending);
     let new: Vec<&str> = new.iter().map(String::as_str).collect();
-    crate::media::back_on_the_site(state, &new).await;
+    // The rest are drafts, and items of collections without pages.
+    if crate::media::is_awaited(state, &new).await {
+        crate::publish::owe(state).pay().await;
+    }
 
     let warnings = warnings.finish();
     let report = Report {

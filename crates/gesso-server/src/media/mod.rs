@@ -55,7 +55,7 @@ pub(crate) use handlers::Item;
 pub use handlers::{editor_router, public_router};
 pub use upload::upload_router;
 pub(crate) use upload::{
-    back_on_the_site, content_hash, ingest_bytes, ingest_file, rollback_ingested, Ingested,
+    content_hash, ingest_bytes, ingest_file, is_awaited, rollback_ingested, Ingested,
 };
 
 use crate::config::Config;

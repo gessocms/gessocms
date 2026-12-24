@@ -251,7 +251,8 @@ pub(crate) async fn look_source(
                  LEFT JOIN items i ON i.id = r.target_id
                  LEFT JOIN collections c ON c.id = i.collection_id
                  LEFT JOIN collections f ON f.id = r.collection_id
-                 WHERE r.site_id = ? AND r.source = ? AND coalesce(r.target_id, '') <> ?"
+                 WHERE r.site_id = ? AND r.source = ? AND coalesce(r.target_id, '') <> ?
+                   AND p.deleted_at IS NULL AND i.deleted_at IS NULL"
             ))
             .bind(site_id)
             .bind(&text)
@@ -477,6 +478,12 @@ mod tests {
             let found = source_in_the_way(&mut conn, site, &source, &about).await;
             assert_eq!(found.unwrap().map(|f| f.kind), kind, "{source:?}");
         }
+        // What is in the trash keeps its old addresses only until they are
+        // wanted elsewhere.
+        pages::trash_in(&mut conn, &other.id).await.unwrap();
+        let gone = Source::parse("/gone").unwrap();
+        let found = source_in_the_way(&mut conn, site, &gone, &about).await;
+        assert_eq!(found.unwrap(), None);
     }
 
     #[tokio::test]

@@ -5,7 +5,7 @@ use super::query::expands;
 use crate::http::ApiError;
 use crate::media::store::{file_name, parse_name};
 use gesso_core::content::address::url_path;
-use gesso_core::content::{Field, FieldType, Shape};
+use gesso_core::content::{Field, FieldType, Shape, SubField};
 use gesso_db::media::Media;
 use gesso_db::published::{self, PublishedItem};
 use serde_json::{json, Map, Value};
@@ -25,12 +25,8 @@ pub fn item_json(item: &PublishedItem, shape: &Shape, base: &str) -> Value {
     let mut data = Map::new();
     for f in &shape.fields {
         if let Some(v) = item.data.get(&f.key) {
-            let v = match v.as_str() {
-                Some(html) if f.field_type == FieldType::RichText => {
-                    Value::String(gesso_render::sanitize_rich_text(html))
-                }
-                _ => v.clone(),
-            };
+            let mut v = v.clone();
+            clean_rich_text(f.field_type, &f.options.fields, &mut v);
             data.insert(f.key.clone(), v);
         }
     }
@@ -43,6 +39,26 @@ pub fn item_json(item: &PublishedItem, shape: &Shape, base: &str) -> Value {
         "updatedAt": item.updated_at,
         "data": data,
     })
+}
+
+/// Clean `value` if it is rich text, and the rich text in the rows of a list
+/// of `parts`.
+fn clean_rich_text(ty: FieldType, parts: &[SubField], value: &mut Value) {
+    match (ty, value) {
+        (FieldType::RichText, Value::String(html)) => {
+            *html = gesso_render::sanitize_rich_text(html);
+        }
+        (FieldType::Repeater, Value::Array(rows)) => {
+            for row in rows {
+                for part in parts {
+                    if let Some(value) = row.get_mut(&part.key) {
+                        clean_rich_text(part.field_type, &[], value);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 fn file_json(media: &Media, field: &Field, base: &str) -> Option<Value> {

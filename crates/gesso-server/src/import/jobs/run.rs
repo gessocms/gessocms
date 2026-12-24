@@ -21,6 +21,7 @@ use crate::import::migrate::{
     IMAGE, TITLE,
 };
 use crate::media::{self, MediaError};
+use crate::publish::{self, Owed};
 use crate::webhooks::{self, Event};
 use gesso_core::content::address::Source;
 use gesso_core::content::value::utc_from_ms;
@@ -173,6 +174,8 @@ struct Run<'a> {
     bytes: u64,
     /// Hosts that did not answer.
     silent: HashSet<String>,
+    /// One rebuild for all of it, also when it ends before its end.
+    owed: Owed,
 }
 
 type Tx = gesso_db::Tx;
@@ -235,6 +238,7 @@ impl<'a> Run<'a> {
             },
             bytes: 0,
             silent: HashSet::new(),
+            owed: publish::owe_if(state, false),
             job,
         };
         run.recall().await?;
@@ -294,7 +298,12 @@ impl<'a> Run<'a> {
     }
 
     async fn settle(&self, tx: &mut Tx, at: usize) -> Result<(), Stop> {
-        Ok(imports::settle_in(tx, &self.job.id, &self.entries[at]).await?)
+        let e = &self.entries[at];
+        // Pages may be waiting for a file, which is looked up at the end.
+        if is_seen(e) || (e.step == Step::File && e.outcome == Outcome::Done) {
+            self.owed.note();
+        }
+        Ok(imports::settle_in(tx, &self.job.id, e).await?)
     }
 
     /// The sentence that ends a step nothing can go on without.
@@ -1565,27 +1574,28 @@ impl<'a> Run<'a> {
         } else {
             close(self.state, &self.job.id).await;
         }
-        if shows(&self.entries) {
-            crate::publish::export_and_deploy(self.state).await;
+        let new = self.of(Step::File).filter(|e| e.outcome == Outcome::Done);
+        let new: Vec<&str> = new.filter_map(|e| e.target_id.as_deref()).collect();
+        let seen = self.entries.iter().any(is_seen) || media::is_awaited(self.state, &new).await;
+        if seen {
+            self.owed.note();
+            self.owed.pay().await;
         } else {
-            let new = self
-                .of(Step::File)
-                .filter(|e| e.outcome == Outcome::Done)
-                .filter_map(|e| e.target_id.as_deref());
-            media::back_on_the_site(self.state, &new.collect::<Vec<_>>()).await;
+            self.owed.waive();
         }
         Ok(())
     }
 }
 
-/// Whether visitors notice what an import brought: something is live, a new
-/// collection came with a feed, or old addresses or the menu lead somewhere.
-pub(super) fn shows(entries: &[Entry]) -> bool {
-    let shown = |e: &Entry| {
-        let seen = matches!(e.step, Step::Collection | Step::Redirect | Step::Look);
-        e.live == Live::Yes || (seen && e.outcome == Outcome::Done)
-    };
-    entries.iter().any(shown)
+/// Whether visitors notice what came of an entry: something is live, a new
+/// collection came with a feed, or old addresses, the front of the site or the
+/// menu lead somewhere else.
+fn is_seen(e: &Entry) -> bool {
+    let seen = matches!(
+        e.step,
+        Step::Collection | Step::Redirect | Step::Look | Step::Front
+    );
+    e.live == Live::Yes || (seen && e.outcome == Outcome::Done)
 }
 
 /// Whether a draft is still what a new site begins with: one heading that says

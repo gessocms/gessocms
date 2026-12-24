@@ -68,6 +68,8 @@ pub(super) async fn profile(
     Wire(body): Wire<NameBody>,
 ) -> Res<Json<Value>> {
     let name = valid_name(&body.name)?;
+    // What they wrote can have their name on it. The answer does not wait.
+    let _owed = crate::publish::owe(&state);
     db::update_profile(&state.pool, &user.user_id, &name).await?;
     audit_event(&state, "profile_updated", Some(&user.user_id), ip, None).await;
     Ok(Json(json!({"ok":true})))

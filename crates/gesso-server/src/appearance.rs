@@ -6,6 +6,7 @@ use crate::http::{
     ApiError, AppState, ClientIp,
 };
 use crate::policy::Bypass;
+use crate::publish::{owe, Owed};
 use crate::webhooks::Event;
 use axum::{
     extract::{Path, State},
@@ -859,7 +860,8 @@ fn stale() -> Fail {
 }
 
 /// Write a checked document in one transaction. With `bypass`, only if the
-/// site asks for no approval or an owner gave a reason to go ahead.
+/// site asks for no approval or an owner gave a reason to go ahead. The rebuild is
+/// left to the caller.
 async fn commit(
     s: &AppState,
     user: &AuthUser,
@@ -867,7 +869,7 @@ async fn commit(
     bypass: Option<&Bypass>,
     id: &str,
     doc: Appearance,
-) -> Res<Appearance> {
+) -> Res<(Appearance, Owed)> {
     let mut tx = gesso_db::begin_immediate(&s.pool).await?;
     if let Some(bypass) = bypass {
         if approvals::required(&mut tx, id).await? {
@@ -880,9 +882,10 @@ async fn commit(
     let ip = ip.to_string();
     let actor = Actor::of(user, &ip);
     let doc = write_in(&mut tx, actor, id, doc).await?;
+    let owed = owe(s);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(s);
-    Ok(doc)
+    Ok((doc, owed))
 }
 
 async fn save(
@@ -895,8 +898,8 @@ async fn save(
 ) -> Res<Json<Appearance>> {
     user.require(Permission::ManageAppearance)?;
     let removed = prepare(&s, &user, &id, &mut doc).await?;
-    let mut doc = commit(&s, &user, ip, Some(&bypass), &id, doc).await?;
-    crate::publish::export_and_deploy(&s).await;
+    let (mut doc, owed) = commit(&s, &user, ip, Some(&bypass), &id, doc).await?;
+    owed.pay().await;
     doc.removed = removed;
     Ok(Json(doc))
 }
@@ -1053,8 +1056,8 @@ async fn store_webfont_again(
     }
     fetch_webfont(&s, &mut doc).await;
     // Pages look the same, so there is nothing to approve.
-    let doc = commit(&s, &user, ip, None, &id, doc).await?;
-    crate::publish::export_and_deploy(&s).await;
+    let (doc, owed) = commit(&s, &user, ip, None, &id, doc).await?;
+    owed.pay().await;
     Ok(Json(doc))
 }
 
@@ -1101,9 +1104,9 @@ async fn save_analytics(
     user.require(Permission::ManageSettings)?;
     let mut doc = load_site(&s, &id).await?;
     doc.analytics = Some(checked_tags(&body.tags)?).filter(|t| !t.is_empty());
-    let doc = commit(&s, &user, ip, Some(&bypass), &id, doc).await?;
+    let (doc, owed) = commit(&s, &user, ip, Some(&bypass), &id, doc).await?;
     let mut reply = analytics_json(&doc);
-    reply["staticExport"] = crate::publish::export_and_deploy(&s).await.into();
+    reply["staticExport"] = owed.pay().await.into();
     Ok(Json(reply))
 }
 

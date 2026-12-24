@@ -7,7 +7,7 @@ use crate::api_rest::fixture;
 use crate::config::test_config;
 use crate::http::encoding::{unpacks_to, Coding};
 use crate::http::{app_for_test, AppState};
-use crate::publish::{archive, export_and_deploy};
+use crate::publish::{archive, owe};
 use axum::body::{to_bytes, Body};
 use axum::http::header::{self, HeaderMap};
 use axum::http::{Method, Request, StatusCode};
@@ -72,7 +72,7 @@ async fn env_with(tree: Value, font_service: Option<String>) -> Env {
     let page = fixture::page(&pool, &site, "", "Home", tree).await;
     published::publish_page(&pool, &page).await.unwrap();
     let state = AppState::new(&cfg, pool);
-    assert_eq!(export_and_deploy(&state).await, "ok");
+    assert_eq!(owe(&state).pay().await, "ok");
     Env {
         app: app_for_test(state.clone()),
         state,

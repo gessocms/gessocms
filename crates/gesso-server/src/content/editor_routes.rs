@@ -224,9 +224,10 @@ async fn patch_site(
             audit::record(&mut *tx, event, actor, Some(&id), Some(&ip), detail).await?;
         }
     }
-    tx.commit().await.map_err(DbError::from)?;
     // The name, address and language are part of every page.
-    publish::export_and_deploy(&state).await;
+    let owed = publish::owe(&state);
+    tx.commit().await.map_err(DbError::from)?;
+    owed.pay().await;
     Ok(Json(SiteOut::new(&state, site)))
 }
 

@@ -247,8 +247,7 @@ fn walk(n: &Value, depth: usize, f: &mut dyn FnMut(&Value)) {
 
 /// Whether an address is of a library file that was deleted.
 fn leads_to_gone(href: &str, media: &dyn MediaSource) -> bool {
-    let src = href.split(['?', '#']).next().unwrap_or(href);
-    gesso_render::media_file_id(src).is_some_and(|id| {
+    gesso_render::linked_file(href).is_some_and(|(src, id)| {
         media.resolve(id).is_none()
             && media.resolve(src).is_none()
             && (media.deleted(src) || media.deleted(id))

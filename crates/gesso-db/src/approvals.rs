@@ -491,7 +491,7 @@ mod tests {
 
         schedule(&pool, id).await;
         edit(&pool, id, "The newest draft", ANN).await;
-        schedules::run_due(&pool, 2).await.unwrap();
+        schedules::run_due(&pool, 2, || ()).await.unwrap();
         assert_eq!(plan(&pool, id).await, "published");
         let live: String = sqlx::query_scalar("SELECT published_title FROM pages WHERE id = ?")
             .bind(id)
@@ -517,7 +517,7 @@ mod tests {
         .await
         .unwrap();
         drop(conn);
-        schedules::run_due(&pool, 2).await.unwrap();
+        schedules::run_due(&pool, 2, || ()).await.unwrap();
         assert_eq!(plan(&pool, id).await, "stale");
         // The review is withdrawn. An edit is only an edit then: its time has
         // passed, and the page would go live at once.
@@ -546,7 +546,7 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         set_required(&mut conn, S, true, ANN).await.unwrap();
         drop(conn);
-        schedules::run_due(&pool, 2).await.unwrap();
+        schedules::run_due(&pool, 2, || ()).await.unwrap();
         assert_eq!(plan(&pool, id).await, "stale");
     }
 
@@ -590,7 +590,7 @@ mod tests {
         schedule(&pool, id).await;
         edit(&pool, id, "Changed again", ANN).await;
         assert_eq!(plan(&pool, id).await, "stale");
-        schedules::run_due(&pool, 2).await.unwrap();
+        schedules::run_due(&pool, 2, || ()).await.unwrap();
         assert_eq!(plan(&pool, id).await, "stale");
     }
 

@@ -41,7 +41,7 @@ Dates stay as they were. Links between the pages of the old site lead to their n
 
 ## While it runs
 
-You can close the page, and stop the server: the import goes on where it was. If the server breaks off by itself, the import is tried once more and then waits for you. **Stop** keeps what is done, and **Go on** continues. If the old site does not answer, the import waits. Go on when it is back, or go on without the missing files: then nobody waits for that server again, and the report names what is missing.
+You can close the page, and stop the server: the import goes on where it was. If the server breaks off by itself, the import is tried once more and then waits for you. **Stop** keeps what is done, with everything that is online by then on the site, and **Go on** continues. If the old site does not answer, the import waits. Go on when it is back, or go on without the missing files: then nobody waits for that server again, and the report names what is missing.
 
 When it is done, the report has links to everything that was made, what could not be imported, and why.
 

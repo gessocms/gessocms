@@ -383,7 +383,7 @@ async fn a_feed_and_its_name_wait_for_the_first_item_that_is_approved() {
     let nor = format!("/collections/{}", id(&made.expect(201).json()));
 
     let dir = &desk.app.state.public_dir;
-    let rebuild = async || crate::publish::export_and_deploy(&desk.app.state).await;
+    let rebuild = async || crate::publish::owe(&desk.app.state).pay().await;
     rebuild().await;
     let read = |file: &str| std::fs::read_to_string(dir.join(file)).unwrap_or_default();
     assert!(!read(&first).contains("Not for you") && !read(&first).is_empty());
