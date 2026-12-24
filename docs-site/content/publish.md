@@ -72,7 +72,7 @@ Otherwise the publish panel opens. From top to bottom it has one sentence about 
 
 Exactly what the panel shows goes online. When somebody changes one of these drafts while you read, Gesso puts nothing online, names the draft and shows it again. That holds for every way to publish, also for [scripts](@/api.md#what-you-were-shown).
 
-A text keeps the names of those who wrote it until it is public, also when undo or an older version brings it back.
+A text keeps the names of those who wrote it until it is public, also when undo, an older version or a copy brings it back: a block pasted on another page, a shared part made of a section, a duplicated post.
 
 Drafts that an agent such as Claude made, and that nobody has read, say so in the panel and in the lists. They are never ticked for you.
 

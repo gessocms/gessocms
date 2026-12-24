@@ -10,7 +10,7 @@ use crate::content::new_id;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
 /// Entries of one list in a section, such as questions.
@@ -100,6 +100,36 @@ pub fn all() -> &'static BTreeMap<String, Section> {
 
 pub fn section(name: &str) -> Option<&'static Section> {
     SECTIONS.get(name)
+}
+
+/// Words that nobody wrote: those a new block or a ready-made section starts
+/// with.
+static EXAMPLES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    let mut all = HashSet::new();
+    for text in SECTIONS.values().flat_map(|section| section.texts.values()) {
+        match &text.default {
+            Said::Words(words) => drop(all.insert(words.as_str())),
+            Said::Entries(entries) => {
+                all.extend(
+                    entries
+                        .iter()
+                        .flat_map(BTreeMap::values)
+                        .map(String::as_str),
+                );
+            }
+        }
+    }
+    for (_, block) in crate::blocks::all() {
+        all.extend(block.start.props.values().filter_map(Value::as_str));
+    }
+    all
+});
+
+/// Whether the program offers these words, so that they say nothing about who
+/// wrote them.
+#[must_use]
+pub fn is_example(words: &str) -> bool {
+    EXAMPLES.contains(words)
 }
 
 /// The file as it is, for the editor and for agents.

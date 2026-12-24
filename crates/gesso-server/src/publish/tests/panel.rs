@@ -184,6 +184,127 @@ async fn a_copy_names_who_wrote_what_nobody_has_published() {
     assert_eq!(names(part).await, ["ben"]);
 }
 
+/// However short a text is and however it got into another draft: it says whose
+/// it is as long as nobody has published it.
+#[tokio::test]
+async fn a_short_text_keeps_its_author_in_every_copy() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let names = async |path: &str| {
+        let checks = desk.ana.get(&format!("{path}/checks")).await.expect(200);
+        let waiting = checks.json()["waiting"].clone();
+        let all = waiting.as_array().unwrap().iter();
+        all.map(|who| who["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let words = |id: &str, says: &str| json!({ "id": id, "kind": "text", "props": { "text": says }, "children": [] });
+    let section = |id: &str, says: &[(&str, &str)]| {
+        let children: Vec<_> = says.iter().map(|(id, says)| words(id, says)).collect();
+        json!({ "id": id, "kind": "section", "props": {}, "children": children })
+    };
+    let insert = |page: &str, node: &Value| json!([{ "op": "insert", "parent": page, "index": 0, "node": node }]);
+    let change = async |who: &Person, page: &str, patch: Value| {
+        let path = format!("/sites/s/pages/{page}/changes");
+        let body = json!({ "keep": true, "patch": patch });
+        who.post(&path, body).await.expect(201);
+    };
+    let part = async |name: &str, node: &Value| {
+        let part = json!({ "name": name, "node": node });
+        let part = desk.ana.post("/sites/s/parts", part).await.expect(201);
+        part.json()["id"].as_str().unwrap().to_owned()
+    };
+
+    // A part of a section that Ben put on the page, and one with a word of his.
+    let (top, text) = (new_id(), new_id());
+    let node = section(&top, &[(&text, "Closed")]);
+    change(&ben, &desk.page, insert(&desk.page, &node)).await;
+    let made = part("Closed", &node).await;
+    assert_eq!(names(&format!("/pages/{made}")).await, ["ben"]);
+    let (mine, his) = (new_id(), new_id());
+    let node = section(&top, &[(&mine, "Open"), (&his, "Monday")]);
+    let node =
+        json!({ "id": new_id(), "kind": "section", "props": {}, "children": node["children"] });
+    change(&desk.ana, &desk.page, insert(&desk.page, &node)).await;
+    let own = part("Mine", &node).await;
+    assert_eq!(names(&format!("/pages/{own}")).await, [""; 0]);
+    let set = json!([{ "op": "set", "id": his, "prop": "text", "value": "Tuesday" }]);
+    change(&ben, &desk.page, set).await;
+    let mut node = node;
+    node["children"][1]["props"]["text"] = json!("Tuesday");
+    let both = part("Both", &node).await;
+    assert_eq!(names(&format!("/pages/{both}")).await, ["ben"]);
+
+    // Pasted on another page, where it has ids of its own.
+    let other = desk.app.page("other").await;
+    let pasted = words(&new_id(), "Tuesday");
+    change(&desk.ana, &other, insert(&other, &pasted)).await;
+    assert_eq!(names(&format!("/pages/{other}")).await, ["ben"]);
+    // Words that the program offers belong to nobody.
+    let third = desk.app.page("third").await;
+    change(&ben, &other, insert(&other, &words(&new_id(), "Paragraph"))).await;
+    let mine = words(&new_id(), "Paragraph");
+    change(&desk.ana, &third, insert(&third, &mine)).await;
+    assert_eq!(names(&format!("/pages/{third}")).await, [""; 0]);
+
+    // The words of a page in a shared part, which becomes a normal section.
+    let tree = pages::get(&desk.app.pool, &made)
+        .await
+        .unwrap()
+        .unwrap()
+        .tree;
+    let inside = tree.children[0].children[0].id.clone();
+    desk.publish(json!({ "seen": desk.checks(&desk.ana).await["seen"] }))
+        .await;
+    let seen = desk.ana.seen(&format!("/pages/{made}")).await;
+    let path = format!("/pages/{made}/publish");
+    desk.ana
+        .post(&path, json!({ "seen": seen }))
+        .await
+        .expect(200);
+    let placed = new_id();
+    let use_it = json!({ "id": placed, "kind": "part", "props": { "part": made }, "children": [] });
+    change(&desk.ana, &third, insert(&third, &use_it)).await;
+    let differs = json!({ inside: { "text": "Shut" } });
+    let set = json!([{ "op": "set", "id": placed, "prop": "own", "value": differs }]);
+    change(&ben, &third, set).await;
+    let blocks = section(&new_id(), &[(&new_id(), "Shut")]);
+    let mut patch = insert(&third, &blocks);
+    patch
+        .as_array_mut()
+        .unwrap()
+        .insert(0, json!({ "op": "remove", "id": placed }));
+    change(&desk.ana, &third, patch).await;
+    assert_eq!(names(&format!("/pages/{third}")).await, ["ben"]);
+
+    // A template that starts as a copy of a page.
+    let posts = json!({ "name": "Posts", "slug": "posts", "route": "posts" });
+    let posts = desk.ana.post("/sites/s/collections", posts).await;
+    let posts = posts.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let path = format!("/collections/{posts}/templates");
+    let copy = json!({ "title": "Copy", "copy_of": third });
+    let copy = desk.ana.post(&path, copy).await.expect(201).json();
+    let copy = format!("/pages/{}", copy["id"].as_str().unwrap());
+    assert_eq!(names(&copy).await, ["ben"]);
+}
+
+/// A post that starts with what somebody else wrote in another one.
+#[tokio::test]
+async fn a_new_post_names_whose_long_text_it_repeats() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let posts = json!({ "name": "Posts", "slug": "posts", "kit": "posts" });
+    let posts = desk.ana.post("/sites/s/collections", posts).await;
+    let posts = posts.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let path = format!("/collections/{posts}/items");
+    let words = "Everything is baked here, every morning from four";
+    let new = |title: &str| json!({ "data": { "title": title, "excerpt": words } });
+    ben.post(&path, new("First")).await.expect(201);
+    let mine = desk.ana.post(&path, new("Second")).await.expect(201).json();
+    let checks = format!("/items/{}/checks", mine["id"].as_str().unwrap());
+    let checks = desk.ana.get(&checks).await.expect(200).json();
+    assert_eq!(checks["waiting"][0]["name"], "ben", "{checks}");
+}
+
 #[tokio::test]
 async fn what_an_agent_wrote_asks_until_a_person_keeps_it() {
     let desk = Desk::new().await;

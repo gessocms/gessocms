@@ -20,7 +20,7 @@ use gesso_core::parts;
 use gesso_core::roles::Permission;
 use gesso_db::parts::Version;
 use gesso_db::standing::{Pending, Standing};
-use gesso_db::{audit, targets, DbError};
+use gesso_db::{audit, pending, targets, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
@@ -162,13 +162,20 @@ async fn create(
         seo,
         updated_at: 0,
     };
+    let blocks = start.tree.clone();
     let start = start.with_new_ids();
+    let ids = pending::ids_of_copy(&blocks, &start.tree);
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let part =
         gesso_db::parts::create_in(&mut tx, &site, &start.title, start.tree, start.seo).await?;
-    gesso_db::pending::made_from_in(&mut tx, &Target::page(&part.id), actor.user).await?;
+    let made = Target::page(&part.id);
+    let source = match blocks.children.first() {
+        Some(top) => pending::page_with_in(&mut tx, &site, &top.id).await?,
+        None => None,
+    };
+    pending::made_from_in(&mut tx, &made, actor.user, source.as_ref(), &ids).await?;
     let who = Some(actor.user);
     audit::record(&mut *tx, "part.create", who, Some(&part.id), actor.ip, None).await?;
     tx.commit().await.map_err(DbError::from)?;

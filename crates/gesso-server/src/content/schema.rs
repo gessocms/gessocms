@@ -19,7 +19,7 @@ use gesso_core::content::{
     FieldOptions, FieldType, Page, Settings, MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
-use gesso_db::{audit, collections, pages, DbError};
+use gesso_db::{audit, collections, pages, pending, DbError};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -977,13 +977,18 @@ async fn create_template(
     let collection = collections::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let mut copy = None;
     let (tree, mut seo) = match &body.copy_of {
         Some(source) => {
             check_id(source)?;
             let page = pages::get_in_site(&mut tx, &collection.site_id, source)
                 .await?
                 .ok_or_else(|| Fail::field("copy_of", "There is no such page."))?;
+            let blocks = page.tree.clone();
             let mut page = page.with_new_ids();
+            let mut ids = pending::ids_of_copy(&blocks, &page.tree);
+            ids.insert(String::new(), String::new());
+            copy = Some((gesso_core::content::Target::page(source), ids));
             // The old addresses lead to the page they came from.
             page.seo.remove("gesso_redirects");
             (page.tree, page.seo)
@@ -1008,6 +1013,11 @@ async fn create_template(
         updated_at: 0,
     };
     let page = pages::create_template_in(&mut tx, &id, page).await?;
+    // Whose text it holds that nobody has published: theirs in the copy too.
+    if let Some((source, ids)) = copy {
+        let (made, user) = (gesso_core::content::Target::page(&page.id), &user.0.user_id);
+        pending::made_from_in(&mut tx, &made, user, Some(&source), &ids).await?;
+    }
     let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
     let event = "template.create";
     audit::record(&mut *tx, event, who, Some(&page.id), Some(&ip), Some(&id)).await?;
