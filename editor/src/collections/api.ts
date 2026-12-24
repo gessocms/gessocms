@@ -183,9 +183,11 @@ export const publishItem = (id: string, { seen, also, menu }: With, extra?: Extr
 /** `plan` is the date it is planned for, as somebody was told. That ends. */
 const planned = (plan?: string) => (plan ? 'plan=' + encodeURIComponent(plan) : '');
 export const unpublishItem = (id: string, plan?: string, extra?: Extra) => post<Done>(`/items/${at(id)}/unpublish?${planned(plan)}`, {}, extra);
-/** Make the draft what visitors see. Answers with the draft. */
+/** Make the draft what visitors see. Answers with the draft and the change that undo takes back. */
 export const itemBackToLive = (id: string, seen: Record<string, unknown>) =>
-  post<{ draft: ItemDoc }>(`/items/${at(id)}/back-to-live`, seen).then((r) => r.draft);
+  post<{ draft: ItemDoc; changeId: string | null }>(`/items/${at(id)}/back-to-live`, seen);
+export const undoItemChange = (site: string, id: string, change: string, seen: Record<string, unknown>) =>
+  post(`/sites/${at(site)}/items/${at(id)}/changes/${at(change)}/undo`, seen);
 export const trashItem = (id: string, detach: boolean, plan?: string, extra?: Extra) =>
   remove(`/items/${at(id)}?${[detach && 'detach=true', planned(plan)].filter(Boolean).join('&')}`, extra);
 export const restoreItem = (id: string) => post<ItemDoc>(`/items/${at(id)}/restore`);

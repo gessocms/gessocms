@@ -21,14 +21,16 @@ function host(): GessoHost {
   return h;
 }
 
-/** After every waiting edit, and only if one of those did not fail. */
-export async function restoreInto(h: GessoHost, siteId: string, pageId: string, versionId: string): Promise<void> {
+/** After every waiting edit, and only if one of those did not fail. Answers whether Undo takes it back. */
+export async function restoreInto(h: GessoHost, siteId: string, pageId: string, versionId: string): Promise<boolean> {
+  let undoable = false;
   await h.enqueuePersist(async (seen) => {
     const { root, ...page } = await restoreVersion(siteId, pageId, versionId, seen);
     if (!h.isNode(root)) throw new Error(t('versions.VersionsDialog.unexpected_response_from_the_server'));
-    h.store.load({ ...page, root });
+    undoable = h.store.replace({ ...page, root });
     return page;
   });
+  return undoable;
 }
 
 /** The page as it was, with what became of its words. */
@@ -47,7 +49,13 @@ function Shown({ siteId, pageId, before, after }: { siteId: string; pageId: stri
   );
 }
 
-export function VersionsDialog({ onClose }: { onClose: () => void }) {
+export interface VersionsProps {
+  onClose: () => void;
+  /** An older version is the draft now, and whether Undo takes that back. */
+  onRestored: (undoable: boolean) => void;
+}
+
+export function VersionsDialog({ onClose, onRestored }: VersionsProps) {
   const h = host();
   const page = h.useDoc((state) => state.page);
   const siteId = page?.siteId;
@@ -69,13 +77,15 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
       restore={writer ? {
         label: t('versions.history.restore'),
         async run(row) {
+          let undoable: boolean;
           try {
-            await restoreInto(h, siteId, page.id, row.id);
+            undoable = await restoreInto(h, siteId, page.id, row.id);
           } catch (cause) {
             void h.pullPage?.().catch(() => {});
             throw cause;
           }
           onClose();
+          onRestored(undoable);
         },
       } : undefined}
       keep={writer ? async (name) => {

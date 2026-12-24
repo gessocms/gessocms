@@ -8,7 +8,7 @@ import { DEVICES } from '../state/device';
 import { can } from '../state/role';
 import { withApproval } from './approvals';
 import { createAndSwitch, runPublish, slugError, type PublishAction } from './flow';
-import { pageBackToLive } from '../publish/back';
+import { pageBackToLive, tellReplaced } from '../publish/back';
 import { begin } from '../publish/begin';
 import { isMoved, type Checks, type Finding } from '../publish/checks';
 import { loadZone } from '../publish/siteZone';
@@ -251,8 +251,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const backToLive = async () => {
     if (!page || busy) return;
     setNote('back');
+    tell(undefined);
     try {
-      await pageBackToLive(h, page.id);
+      await pageBackToLive(h, pageSubject(page));
       setNote('');
     } catch (e) {
       setNote(messageOf(e));
@@ -379,7 +380,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>{t('pages.entry.make_home_page')}</button>}
             {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}
             <MediaButton />
-            <VersionsButton />
+            <VersionsButton onRestored={(undoable) => page && tellReplaced(h, pageSubject(page), {
+              title: t('versions.history.restoredTitle'), line: t('versions.history.restoredLine'),
+            }, undoable)} />
           </>}
           {standing.public && live && !placeless && <live.ViewLive key={page!.id + standing.pending} id={page!.id} />}
           {standing.public && (

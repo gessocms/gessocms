@@ -2,10 +2,12 @@ import { edited } from './standing';
 import { applyPatch, findNode } from './patch';
 import {
   invertPatch,
+  patchTo,
   pushHistory,
   readHistory,
   stillFits,
   treeStamp,
+  trimHistory,
   writeHistory,
   type ChangePair,
   type HistoryStore,
@@ -21,6 +23,8 @@ export interface EditOptions {
   history?: HistoryStore | null;
   /** Called with every edit, undo and redo of a page that has a server. */
   save?: (patch: Patch) => void;
+  /** Undo what the server did in one change. Runs `otherwise` when it cannot. */
+  takeBack?: (change: string, otherwise: () => void) => void;
   /** Called on load. May return the page with edits that are not saved yet. */
   open?: (page: Page) => Page;
   /** Edits with the same token are one undo step: a drag, a colour pick, one go at typing on the canvas. */
@@ -96,10 +100,12 @@ export function enableEditing(doc: DocStore, options: EditOptions = {}): DocStor
       doc.set({});
       return;
     }
-    // A step that was undone is finished. The next edit starts a new one.
-    to.push({ ...pair, coalesce: false });
+    // A step that was undone is finished. The next edit starts a new one, and doing it again is an edit of ours.
+    to.push({ ...pair, coalesce: false, change: undefined });
     applyTree(root, pair.selection);
-    save(pair[side]);
+    const { change } = pair;
+    if (change && side === 'inverse' && options.takeBack) options.takeBack(change, () => save(pair.inverse));
+    else save(pair[side]);
   };
   const { load } = doc;
   return Object.assign(doc, {
@@ -111,6 +117,25 @@ export function enableEditing(doc: DocStore, options: EditOptions = {}): DocStor
       undo = saved?.undo ?? [];
       redo = saved?.redo ?? [];
       load(page);
+    },
+    replace(page: Page, change?: string) {
+      const { page: old, selection } = doc.getState();
+      redo = [];
+      let fits = false;
+      try {
+        const patch = patchTo(old!.root, page.root);
+        const { inverse, next } = invertPatch(old!.root, patch);
+        fits = treeStamp(next) === treeStamp(page.root);
+        const now = Date.now();
+        if (fits && (patch.length || change)) undo = trimHistory([...undo, { patch, inverse, at: now, since: now, selection, coalesce: false, change }]);
+      } catch {
+        /* more than fits into one step */
+      }
+      // Older steps were made on what is no longer there.
+      if (!fits) undo = [];
+      show(page, selection);
+      remember();
+      return fits;
     },
     refresh(page: Page) {
       undo = stillFits(page.root, undo, 'inverse');

@@ -4,7 +4,11 @@ import { request } from '../api/request';
 import type { Done, Subject } from './subject';
 
 export interface Went {
-  what: 'online' | 'offline' | 'back' | 'planned';
+  what: 'online' | 'offline' | 'back' | 'planned' | 'draft';
+  /** What became of the draft, when that is all that happened. */
+  said?: { title: string; line: string };
+  /** Takes it back, as long as nothing was written since. */
+  undo?: () => void;
   /** When it goes online by itself. */
   at?: string;
   subject: Subject;
