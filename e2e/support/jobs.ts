@@ -169,10 +169,8 @@ async function goOnline({ base, editor, visitor }: Site, by: Hands) {
   await by.write('+49 221 555 0142', start.getByLabel('Phone'));
   await by.write('Monday to Friday, 8:00 to 17:00', start.getByLabel('Opening hours'));
   await by.write('7 Market Lane, Cologne', start.getByLabel('Address', { exact: true }));
-  // The words and pictures are still those of the example. A page that has some goes out only when somebody ticks it.
-  await by.press(start.getByRole('checkbox', { name: 'Home' }));
-  await by.press(start.getByRole('checkbox', { name: 'Contact' }));
-  await by.press(start.getByRole('button', { name: 'Put 2 pages online' }));
+  // The words and pictures are still those that the starter suggests for this trade, and the button says so.
+  await by.press(start.getByRole('button', { name: 'Put Home and Contact online with our suggested words', exact: true }));
   await editor.getByRole('heading', { name: 'Your site is online' }).waitFor();
   // Every page that a visitor can get to.
   const pages = new Map<string, string>([['/', '']]);
@@ -187,6 +185,8 @@ async function goOnline({ base, editor, visitor }: Site, by: Hands) {
   return {
     pages: pages.size,
     broken,
+    /** Nobody has written the prices yet. */
+    prices: (await visitor.request.get(`${base}/prices`)).status(),
     missing: ['+49 221 555 0142', 'Monday to Friday, 8:00 to 17:00', '7 Market Lane, Cologne', 'tel:+492215550142', 'q=7+Market+Lane'].filter((text) => !all.includes(text)),
     madeUp: ['0555 0100', '05550100', '12 Garden Street', '12+Garden', 'Tuesday to Saturday', '€14'].filter((text) => all.includes(text)),
   };

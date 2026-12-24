@@ -11,9 +11,8 @@ const BIN =
 
 /** One more action than this and the test fails. Fewer is fine. */
 const JOBS: [string, Job, number, unknown][] = [
-  // Two of them tick a page whose words are still those of the example.
-  // The prices stay a draft until somebody writes them, and the card says that a button leads there.
-  ['a shop goes online with its own phone number, hours and address', 'online', 6, { pages: 3, broken: ['/prices'], missing: [], madeUp: [] }],
+  // Three entries and one button. The prices of the example stay a draft, and nothing leads there.
+  ['a shop goes online with its own phone number, hours and address', 'online', 4, { pages: 2, broken: [], prices: 404, missing: [], madeUp: [] }],
   ['a typo is corrected on a page that is live', 'typo', 5, 'A new first line'],
   ['a typo is corrected from the public address of the page', 'typoThere', 4, 'A new first line'],
   ['a page of one’s own goes online and into the menu', 'page', 7, { text: 1, menu: 1 }],
