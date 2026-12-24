@@ -25,6 +25,7 @@ test('an old site moves in, is seen by visitors, and is taken back', { timeout: 
     sitemap: '200 /sitemap.xml',
     about: '200 /workshop/',
     remark: 'Shortcode: old-slider',
+    why: ['Half an idea\npublished or scheduled by hand'],
     after: '404 /posts/',
     front: '200 /',
     inside: 'Three bakers',

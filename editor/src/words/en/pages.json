@@ -1308,6 +1308,7 @@
   "requestLogic.last_change": "Last change",
   "requestLogic.maximum_submissions": "Maximum submissions",
   "requestLogic.name": "Name",
+  "requestLogic.neither_of_you_may_design": "Neither of you may make this change. Somebody who may change the design has to approve it.",
   "requestLogic.neither_of_you_may_make": "Neither of you may make this change. An editor or owner has to approve it.",
   "requestLogic.on_the_live_site": "On the live site",
   "requestLogic.out_of_date": "Out of date",

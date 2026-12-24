@@ -1093,6 +1093,7 @@ async fn a_change_of_the_menu_needs_nobody_who_may_change_the_design() {
     let (made, path, decide) = ask(&wim, change).await;
     assert_eq!(made["title"], "Change the site appearance");
     assert_eq!(desk(&eddie).await, 0);
+    assert_eq!(eddie.get(&path).await.json()["conflict"], "design");
     let refused = eddie.post(&path, decide.clone()).await.expect(403);
     let told = "Somebody who may change the design";
     assert!(refused.text.contains(told), "{}", refused.text);

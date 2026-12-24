@@ -29,7 +29,7 @@ export interface RequestView extends RequestSummary {
   /** The target changed since, so it can no longer be approved. */
   outdated: boolean;
   canApprove: boolean;
-  conflict: 'submitted' | 'permission' | null;
+  conflict: 'submitted' | 'permission' | 'design' | null;
   canDecline: boolean;
   canWithdraw: boolean;
 }
@@ -95,6 +95,7 @@ export function requestHint(view: RequestView): string {
   if (view.status !== 'pending') return '';
   if (view.outdated) return t('pages.requestLogic.what_this_would_change_is');
   if (view.conflict === 'submitted') return t('pages.requestLogic.you_sent_this_request_so');
+  if (view.conflict === 'design') return t('pages.requestLogic.neither_of_you_may_design');
   if (view.conflict === 'permission') return t('pages.requestLogic.neither_of_you_may_make');
   return view.canApprove ? t('pages.requestLogic.approving_makes_this_change_on') : t('pages.requestLogic.this_request_waits_for_somebody');
 }

@@ -984,7 +984,10 @@ impl Stored {
         {
             Some("edited")
         } else if !user.can(needed) && !self.requester.is_some_and(|who| who.can(needed)) {
-            Some("permission")
+            Some(match needed {
+                Permission::ManageAppearance | Permission::ManageSchema => "design",
+                _ => "permission",
+            })
         } else {
             None
         })
@@ -1212,14 +1215,17 @@ async fn settle_as(
                     )
                     .into())
                 }
+                Some("design") => {
+                    return Err(ApiError::forbidden(
+                        "Neither of you may make this change. Somebody who may change the design must approve it.",
+                    )
+                    .into())
+                }
                 Some(_) => {
-                    let why = match request.proposal.permission() {
-                        Permission::ManageAppearance | Permission::ManageSchema => {
-                            "Neither of you may make this change. Somebody who may change the design must approve it."
-                        }
-                        _ => "Neither of you may make this change. An editor must approve it.",
-                    };
-                    return Err(ApiError::forbidden(why).into());
+                    return Err(ApiError::forbidden(
+                        "Neither of you may make this change. An editor must approve it.",
+                    )
+                    .into())
                 }
                 None => {}
             }
