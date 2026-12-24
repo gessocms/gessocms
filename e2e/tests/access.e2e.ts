@@ -59,7 +59,7 @@ test('a teammate comes in with the identity provider and an owner signs them out
     await member.getByRole('button', { name: 'Media', exact: true }).waitFor();
 
     await click('Team');
-    expect(await owner.getByLabel('Role for Wren').inputValue()).toBe('editor');
+    await expect(owner.getByLabel('Role for Wren').locator('option:checked')).toHaveText('Editor, by group');
     await click('Reset sign-in for Wren');
     await click('Sign out everywhere');
     await owner.getByText('1 session ended.').waitFor();
@@ -76,7 +76,7 @@ test('a teammate comes in with the identity provider and an owner signs them out
     await member.getByText('An owner of this site removed your access').waitFor();
     await rules();
     await click('Let Wren in again');
-    await owner.getByText('Wren can sign in again.').waitFor();
+    await owner.getByText('Wren is no longer kept out.').waitFor();
     await enter.click();
     await member.getByRole('button', { name: 'Media', exact: true }).waitFor();
   } finally {

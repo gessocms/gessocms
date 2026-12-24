@@ -9,7 +9,15 @@ export const MEMBER = {
   /** A password alone opens nothing while the provider is required. */
   resetWith: (name: string, it: string) => `Make a one-time link that lets ${name} connect ${it} to this account. Owners who may use a password can choose a new one instead. Nothing changes until it is used. Then the old password stops working and every device is signed out.`,
   remove: (name: string) => `Permanently remove ${name} and their sign-in credentials?`,
-  keptOut: 'They can’t come back with the identity provider until an owner lets them in again under Sessions and identity provider.',
-  byGroup: 'Their role comes from a group at the identity provider. At their next sign-in they get that role again, so change the group there too.',
+  keptOut: 'They stay out, also with an identity provider, until an owner invites them or lets them in again under Sessions and identity provider.',
+  /** There is nothing to compare somebody at a provider with. */
+  unknown: 'Gesso has no email address of them, so it may not recognize them at a provider.',
+  invites: 'Open invitations end too, because one of them could be theirs.',
+  byGroup: 'Their role comes from a group at the identity provider. As long as that group gives a role here, it decides again at their next sign-in with the provider, so change the group there too.',
+  fromGroup: (role: string) => `${role}, by group`,
   failed: 'Couldn’t load this. Try again.',
 };
+
+/** What an owner reads before somebody is removed. */
+export const removal = (m: { name: string; email?: string | null; sso?: boolean }, openInvites: boolean) =>
+  [MEMBER.remove(m.name), MEMBER.keptOut, !m.email && !m.sso && MEMBER.unknown, openInvites && MEMBER.invites].filter(Boolean).join(' ');

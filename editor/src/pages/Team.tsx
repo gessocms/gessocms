@@ -4,10 +4,10 @@ import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
-import { MEMBER } from './memberSessionsWords';
+import { MEMBER, removal } from './memberSessionsWords';
 import { MoreRules, ResetLink, TwoStepPolicy } from './TeamAccess';
 
-interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number; sso?: boolean; byGroup?: boolean }
+interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean }
 interface Invite { id: string; role: string; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -102,10 +102,10 @@ export function Team() {
         <span><strong>{m.name}{m.id === me && ' (you)'}</strong><small>Joined {new Date(m.createdAt).toLocaleDateString()}
           {m.twoFactor ? ' · Two-step sign-in on' : m.passkeys ? ' · Uses a passkey' : ''}</small></span>
         {m.id === me ? <span class="state">Owner</span> : <>
-          <Select aria-label={'Role for ' + m.name} value={m.role} disabled={busy} onChange={e => {
+          <Select aria-label={'Role for ' + m.name} value={m.byGroup ? '' : m.role} disabled={busy} onChange={e => {
             const next = e.currentTarget.value;
-            e.currentTarget.value = m.role;
-            if (next !== m.role) setPending({
+            e.currentTarget.value = m.byGroup ? '' : m.role;
+            if (next) setPending({
               title: 'Change role',
               message: 'Change ' + m.name + ' to ' + roleLabel(next).toLowerCase() + '? ' + (next === 'owner'
                 ? 'Owners have full administrative access.'
@@ -113,13 +113,15 @@ export function Team() {
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', next), 'Role updated.'),
             });
           }}>
+            {/* Every role can be given by hand then, also the one they have. */}
+            {m.byGroup && <option value="">{MEMBER.fromGroup(roleLabel(m.role))}</option>}
             {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label}</option>)}<option value="owner">Owner</option>
           </Select>
           <Button disabled={busy} aria-label={'Reset sign-in for ' + m.name} onClick={() => setReset(m)}>Reset sign-in</Button>
           <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
               title: 'Remove member',
-              message: MEMBER.remove(m.name) + (m.sso ? ' ' + MEMBER.keptOut : ''),
+              message: removal(m, invites.some(i => !i.usedAt && i.expiresAt > Date.now())),
               destructive: true,
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'DELETE'), 'Member removed.'),
             });

@@ -24,7 +24,7 @@ export interface Rules {
 }
 interface Provider {
   label: string; issuer: string; clientId: string; hasSecret: boolean; rules: Rules;
-  proven: boolean; required: boolean; connected: number;
+  proven: boolean; required: boolean; connected: number; byGroup: number;
 }
 interface Owner { id: string; name: string; local: boolean; exempt: boolean; connected: boolean }
 interface Removed { id: string; name: string; email: string | null; at: number }
@@ -203,6 +203,7 @@ function ProviderForm({ state, saved, cancel }: { state: Setup; saved: (s: Setup
           onClick={() => rule({ groups: draft.rules.groups.filter((_, at) => at !== n) })}>×</Button>
       </div>)}
       {errors.note('groups')}
+      {!byGroup && !!old?.rules.groups.length && !!old.byGroup && <p aria-live="polite"><strong>{SETUP.noGroups(old.byGroup)}</strong></p>}
       <div class="rule-row"><Button disabled={busy} onClick={() => rule(withGroup(draft.rules))}>{SETUP.addGroup}</Button></div>
       <details>
         <summary>{SETUP.advanced}</summary>
@@ -293,18 +294,18 @@ function IdentityProvider({ me }: { me: string }) {
           {!p.required && <Button variant="danger" disabled={busy} onClick={() => setRemoving(true)}>{SETUP.remove}</Button>}
         </div>
         {mine && !mine.connected && <ConnectMine label={p.label} />}
-        {!!state.removed.length && <div class="rule-form">
-          <h3>{SETUP.keptOut}</h3>
-          <p>{SETUP.keptOutHint}</p>
-          {state.removed.map((r) => <div class="member" key={r.id}>
-            <span><strong>{r.name}</strong><small>{r.email && r.email + ' · '}{SETUP.removedOn(new Date(r.at).toLocaleDateString())}</small></span>
-            <Button disabled={busy} aria-label={SETUP.letInName(r.name)}
-              onClick={() => void run(() => setup('DELETE', '/sso/removed/' + encodeURIComponent(r.id)), SETUP.letInDone(r.name))}>{SETUP.letIn}</Button>
-          </div>)}
-        </div>}
         <Requirement key={String(p.required)} provider={p} owners={state.owners} me={me} busy={busy}
           change={(required, exempt) => void run(() => setup('PUT', '/sso/required', { required, exempt }), required ? SETUP.nowRequired : SETUP.nowOptional)} />
       </>}
+    {!editing && !!state?.removed.length && <div class="rule-form">
+      <h3>{SETUP.keptOut}</h3>
+      <p>{SETUP.keptOutHint}</p>
+      {state.removed.map((r) => <div class="member" key={r.id}>
+        <span><strong>{r.name}</strong><small>{r.email && r.email + ' · '}{SETUP.removedOn(new Date(r.at).toLocaleDateString())}</small></span>
+        <Button disabled={busy} aria-label={SETUP.letInName(r.name)}
+          onClick={() => void run(() => setup('DELETE', '/sso/removed/' + encodeURIComponent(r.id)), SETUP.letInDone(r.name))}>{SETUP.letIn}</Button>
+      </div>)}
+    </div>}
     {removing && p && <Dialog title={SETUP.remove} onDismiss={() => setRemoving(false)}>
       <p>{SETUP.confirmRemove(p.label)}</p>
       <div class="confirm-actions">

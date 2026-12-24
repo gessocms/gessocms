@@ -155,11 +155,11 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `GET` | `/api/auth/sso/mine` | session | — | `{ "provider", "required", "connected", "email", "password", "passkeys", "canDisconnect" }` |
 | `POST` | `/api/auth/sso/connect` | session | `{ "currentPassword" }` or `{ "assertion" }` | `{ "url" }` |
 | `POST` | `/api/auth/sso/disconnect` | session | — | `{ "ok": true }`. 409 when it is the only way in. |
-| `GET` | `/api/auth/sso` | owner | — | `{ "provider", "owners", "removed", "redirectUri" }`. `removed` lists people an owner removed, as `{ "id", "name", "email", "at" }`. The client secret is never sent, `hasSecret` says whether there is one. |
+| `GET` | `/api/auth/sso` | owner | — | `{ "provider", "owners", "removed", "redirectUri" }`. `removed` lists people an owner removed and did not let in again, as `{ "id", "name", "email", "at" }`, also without a provider. `provider.connected` counts connected people, `provider.byGroup` those whose role came from a group. The client secret is never sent, `hasSecret` says whether there is one. |
 | `PUT` | `/api/auth/sso` | owner | `{ "label", "issuer", "clientId", "clientSecret"?, "rules" }` | The same. Without `clientSecret` the stored one stays. `rules`: `create`, `newcomerRole`, `domains`, `matchEmail`, `secondStep`, `groups` as `[{ "group", "role" }]`, `groupsClaim`, `scopes`, `askAgainHours` (12; 0 for as long as other sessions). 422 names the `field`. |
 | `DELETE` | `/api/auth/sso` | owner | — | The same. 409 while it is required. |
 | `PUT` | `/api/auth/sso/required` | owner | `{ "required", "exempt" }` | The same. `exempt` lists the owners who can still use a password or passkey. 409 when nobody could get in without the provider. |
-| `DELETE` | `/api/auth/sso/removed/{id}` | owner | — | The same. The person can come back with the provider. |
+| `DELETE` | `/api/auth/sso/removed/{id}` | owner | — | The same. What was kept to recognize the person is deleted, so the provider can bring them back. |
 | `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "email", "role", "passwordEnabled", "keys", "devices", "sso"?: { "label", "connected" } }`. A device has `seen`, its last use, and `method`: `password`, `passkey`, `sso`, or empty for older ones. |
 | `POST` | `/api/auth/account` | session | `{ "name" }` | `{ "ok": true }` (display name) |
 | `POST` | `/api/auth/devices/revoke` | session | `{ "id" }` | `{ "ok": true }` |

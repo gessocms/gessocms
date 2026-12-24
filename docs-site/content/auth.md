@@ -116,7 +116,7 @@ These notes are a starting point and were not tried with each provider. Their ow
 
 - **An account that is connected.** People connect theirs under **Account**. That takes their current password or a passkey.
 - **An invitation or a reset link.** Both can be used with the provider in place of a new password.
-- **The same email address**, if you allow it, the first time only. The provider has to have checked the address. It never works for an owner.
+- **The same email address**, if you allow it, the first time only. The provider has to have checked the address. It never works for an owner. If the provider does not say whether it checked, a person whose address belongs to an account here stays out until it does, or until they connect that account from the inside. Everybody else comes in as if this were off.
 - **New people**, if you allow it, with the role you choose.
 
 **Email domains** narrow the last one down to your own people. A domain counts only when the provider says that it checked the address. If it does not say so, the sign-in page and the audit log give that as the reason. Then invite the person, or leave the domains empty if all accounts at the provider belong to your team.
@@ -125,15 +125,22 @@ Without one of these, somebody who comes from the provider stays out. Gesso reme
 
 ### Roles by group
 
-Give a group a role, and people get it at every sign-in. Of several groups, the one that may do the most counts. Once a role came from a group, somebody who is in none of the listed groups any more cannot sign in with the provider. When they try, all their sessions end and the account becomes a viewer, so that a password it may still have opens little. The role for new people is not for them. A role somebody was given by hand, with an invitation for example, stays when no group gives them another one. The groups never take the last owner away, nor the role of an owner who keeps a password for emergencies.
+Give a group a role, and people get it at every sign-in with the provider. Of several groups, the one that may do the most counts. Once a role came from a group, somebody who is in none of the listed groups any more cannot sign in with the provider. The same happens when you take the last group off the list; the form then says how many people have such a role. When they try, all their sessions end and the account becomes a viewer, so that a password it may still have opens little. Give them a role under **Team**, and they can sign in with the provider again. The role for new people is not for them. A role somebody was given by hand, with an invitation for example, stays when no group gives them another one. The groups never take the last owner away, nor the role of an owner who keeps a password for emergencies.
 
 New people without a listed group stay out, unless you also choose a role for them. When you change which group gives which role, people whose role came from a group sign in again.
 
-The group decides again at every sign-in. If you change the role of such a person under **Team**, they get the role of their group back the next time, so change the group too.
+The group decides again at every sign-in with the provider, and only then. Somebody who also has a password or a passkey keeps the role until they next use the provider, unless you [require it](#require-it). If you change the role of such a person under **Team**, they get the role of their group back the next time, so change the group too.
 
 ### Remove somebody
 
-Removing a member under **Team** ends their sessions and deletes the account. They do not get a new one with the provider, whatever their group says. The settings of the provider list them under **Removed people**. **Let in again** takes them off the list, and so does an invitation they accept with the provider.
+Removing a member under **Team** ends their sessions and deletes the account. They stay out, also with an identity provider, until an owner invites them or lets them in again. It does not matter whether their group gives a role, whether they disconnected the provider before, or whether you set one up later.
+
+- Gesso recognizes them by the ID they had at a provider and by their email addresses here and there, checked or not. So it also keeps out somebody else who gets one of these addresses later, until you let them in.
+- It keeps their name, these IDs and these addresses for that, and nothing else. For members it remembers an ID or address they had at a provider before, and deletes it with the account or when they are let in again.
+- Open invitations end, because one of them could be theirs. Invite the others again.
+- It cannot recognize somebody who comes with another account at the provider and an address it has never seen. Close their account at the provider as well.
+
+**Sessions and identity provider** under **Team** lists them as **Removed people**. **Let in again** deletes everything Gesso kept about them. So does an invitation they accept with the provider. An invitation they accept with a password gives them an account, which they can connect to the provider after you let them in again.
 
 ### Require it
 
