@@ -113,11 +113,7 @@ async fn pass(url: &str, key: &str, line: &str) -> Option<String> {
             sent = send().await;
         }
     }
-    let failed = |text: &str| {
-        let id = message.get("id").filter(|id| !id.is_null())?;
-        let error = json!({ "code": -32603, "message": text });
-        Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }).to_string())
-    };
+    let failed = |text: &str| failure(&message, text).map(|answer| answer.to_string());
     match sent {
         Ok(reply) if reply.status == 202 => None,
         Ok(reply) if reply.status == 401 => failed(say::KEY_ENDED),
@@ -133,6 +129,21 @@ async fn pass(url: &str, key: &str, line: &str) -> Option<String> {
         },
         Err(_) => failed(say::SILENT),
     }
+}
+
+/// An error for a message that waits for an answer. For several at once it is
+/// a list with one for each that does.
+fn failure(message: &Value, text: &str) -> Option<Value> {
+    let one = |message: &Value| {
+        let id = message.get("id").filter(|id| !id.is_null())?;
+        let error = json!({ "code": -32603, "message": text });
+        Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }))
+    };
+    let Some(several) = message.as_array() else {
+        return one(message);
+    };
+    let answers: Vec<Value> = several.iter().filter_map(one).collect();
+    (!answers.is_empty()).then_some(Value::Array(answers))
 }
 
 #[cfg(test)]
@@ -250,7 +261,38 @@ mod tests {
         let (url, _) = answers(vec![reply("404", "<html>")]).await;
         assert_eq!(message(pass(&url, "key", ping).await), say::ODD);
 
-        // The answer to several messages at once, and one nobody waits for.
+        // Several at once: each that waits hears it, in one list.
+        let several = r#"[{"jsonrpc":"2.0","id":1,"method":"ping"},
+            {"jsonrpc":"2.0","method":"notifications/initialized"},
+            {"jsonrpc":"2.0","id":"b","method":"ping"}]"#;
+        let (nobody, served) = answers(vec![]).await;
+        served.await.unwrap();
+        for (replies, text) in [
+            (vec![reply("401", "{}")], say::KEY_ENDED),
+            (vec![busy(), busy()], say::TOO_MANY),
+            (vec![reply("503", "{}")], say::BUSY),
+            (vec![reply("404", "<html>")], say::ODD),
+            (vec![], say::SILENT),
+        ] {
+            let url = match replies.is_empty() {
+                true => nobody.clone(),
+                false => answers(replies).await.0,
+            };
+            let line = pass(&url, "key", several).await.unwrap();
+            assert!(!line.contains('\n'));
+            let error = json!({ "code": -32603, "message": text });
+            assert_eq!(
+                serde_json::from_str::<Value>(&line).unwrap(),
+                json!([
+                    { "jsonrpc": "2.0", "id": 1, "error": error },
+                    { "jsonrpc": "2.0", "id": "b", "error": error },
+                ])
+            );
+        }
+        let ready = r#"[{"jsonrpc":"2.0","method":"notifications/initialized"}]"#;
+        assert_eq!(pass(&nobody, "key", ready).await, None);
+
+        // The answer to several messages at once.
         let many = r#"[{"jsonrpc":"2.0","id":1,"result":{}}]"#;
         let (url, _) = answers(vec![reply("200", many)]).await;
         let line = pass(&url, "key", &format!("[{ping}]")).await.unwrap();
