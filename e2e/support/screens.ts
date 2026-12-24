@@ -220,7 +220,7 @@ export function refusedFields(browser: Browser, bin: string): Promise<Record<str
     out.address = await refusal(editor.getByLabel('Public address'));
     await open('Themes');
     await editor.getByLabel('Stylesheet URL').fill('https://example.com/font.css');
-    await button(editor, 'Save changes').click();
+    await button(editor, 'Publish changes').click();
     out.webfont = await refusal(editor.getByLabel('Stylesheet URL'));
     await open('Webhooks');
     await button(editor, 'New webhook').click();
@@ -310,11 +310,11 @@ export function reviewDraft(browser: Browser, bin: string): Promise<Record<strin
       gesso.applyTextEdit(first(gesso.store.getState().page!.root)!.id, 'A new first line');
       await gesso.flushPersist();
     });
-    await button(writer, 'Check and send').click();
+    await button(writer, 'Send for review').click();
     const review = writer.locator('.editorial-review');
     await review.locator('textarea').fill('Please look at the first line.');
     await button(review, 'Send for review').click();
-    await review.getByText('Awaiting review').waitFor();
+    await review.getByText('Waiting for review').waitFor();
     await writer.context().close();
 
     const reviewer = await join(browser, site, 'reviewer', 'Rita Reviewer');
@@ -328,7 +328,7 @@ export function reviewDraft(browser: Browser, bin: string): Promise<Record<strin
     await changes.locator('ins', { hasText: 'new first line' }).waitFor();
     steps.before = await changes.locator('.change-row').first().locator('div').first().innerText();
     steps.after = await changes.locator('.change-row').first().locator('div').nth(1).innerText();
-    await button(changes, 'Show both pages').click();
+    await button(changes, 'Show both side by side').click();
     await changes.locator('iframe').nth(1).waitFor();
     const names = await reviewer.locator('dialog[open]').getByRole('button').allInnerTexts();
     steps.notAllowed = names.filter((name) => /publish|schedule|seo/i.test(name));

@@ -3,7 +3,6 @@ const count = (n: number, one: string, many: string) => `${n.toLocaleString()} $
 
 export const publish = {
   button: 'Publish',
-  buttonLive: 'Publish changes',
   schedule: 'Schedule',
   later: 'On a day you choose…',
   checking: 'Checking…',

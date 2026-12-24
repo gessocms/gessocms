@@ -15,17 +15,17 @@ export function readBlog(browser: Browser, bin: string) {
     const home = pages.find((page) => !page.slug)!;
     await editor.goto(`${base}/editor/?page=${home.id}`);
     await editor.getByRole('button', { name: 'Publish', exact: true }).click();
-    const review = editor.getByRole('dialog', { name: 'Pre-publish checklist' });
+    const review = editor.getByRole('dialog', { name: 'Put this page online' });
     const [preview] = await Promise.all([
       editor.context().waitForEvent('page'),
-      review.getByRole('link', { name: 'Preview the finished page' }).click(),
+      review.getByRole('link', { name: 'See the finished page' }).click(),
     ]);
     const previewed = await preview.getByRole('heading', { level: 3 }).allInnerTexts();
     await preview.close();
     // The sample posts that it lists go out with it, and nobody is left to guess that.
-    const samples = await review.getByRole('group', { name: 'Publish these too' }).getByText('Posts, sample text').count();
-    await review.getByRole('button', { name: 'Publish all 10' }).click();
-    await editor.locator('.live-card', { hasText: 'is live' }).waitFor();
+    const samples = await review.getByRole('group', { name: 'Also publish' }).getByText('Posts, sample text').count();
+    await review.getByRole('button', { name: 'Publish', exact: true }).click();
+    await editor.locator('.live-card', { hasText: 'Published.' }).waitFor();
     for (const page of pages) if (page.slug) await call(editor, 'POST', `/api/editor/pages/${page.id}/publish`);
 
     await visitor.goto(base);

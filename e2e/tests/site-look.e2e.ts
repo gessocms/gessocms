@@ -22,7 +22,8 @@ test('pages with a look of their own can follow the theme', { timeout: 120_000 }
   for (const look of before) expect(look).toEqual(['Georgia', 'rgb(72, 40, 17)', 'rgb(255, 248, 238)']);
   for (const look of after) expect(look.slice(1)).toEqual(['rgb(232, 240, 242)', 'rgb(16, 34, 43)']);
   for (const [font] of after) expect(font).not.toBe('Georgia');
-  expect(versions).toContain('Before following the site theme');
+  // The look from before was online, so it is in the history without another copy.
+  expect(versions).toEqual(['published', 'published']);
 });
 
 test('the site menu works on a phone without JavaScript', { timeout: 120_000 }, async ({ app }) => {

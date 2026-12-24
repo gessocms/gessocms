@@ -23,7 +23,7 @@ test('open dashboard, editor, and every primary workspace tool', async ({ app, s
   await expect(browser.locator('.collections h1:text-is("Collections")')).toBeVisible();
 
   await screen.getByRole('button', 'Calendar').tap();
-  await expect(browser.locator('h1:text-is("Publishing calendar")')).toBeVisible();
+  await expect(browser.locator('h1:text-is("Calendar")')).toBeVisible();
 
   await screen.getByRole('button', 'Media').tap();
   await expect(screen.getByRole('dialog', 'Media library')).toBeVisible();
@@ -62,6 +62,6 @@ test('open dashboard, editor, and every primary workspace tool', async ({ app, s
 
   await createPage(screen, 'Review page', uniqueSlug('review-nav'));
   await screen.getByRole('button', 'Publish').tap();
-  await expect(screen.getByRole('dialog', 'Pre-publish checklist')).toBeVisible();
-  await screen.getByRole('button', 'Cancel').tap();
+  await expect(screen.getByRole('dialog', 'Put this page online')).toBeVisible();
+  await screen.getByRole('button', 'Not yet').tap();
 });

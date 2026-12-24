@@ -36,13 +36,13 @@ test('a contributor submits a page that an owner approves and publishes', async 
     await writer.getByLabel('Page title').fill(title);
     await writer.getByLabel('Page slug').fill(slug);
     await writer.getByRole('button', { name: 'Create', exact: true }).click();
-    await writer.getByRole('button', { name: 'Check and send', exact: true }).click();
+    await writer.getByRole('button', { name: 'Send for review', exact: true }).click();
     const review = writer.locator('.editorial-review');
     await review.locator('textarea').fill('New winter hours.');
     await review.getByRole('button', { name: 'Send for review', exact: true }).click();
-    await review.getByText('Awaiting review').waitFor();
+    await review.getByText('Waiting for review').waitFor();
     expect(await writer.getByRole('button', { name: /^Publish/ }).count()).toBe(0);
-    expect(await writer.getByRole('button', { name: 'Approve draft', exact: true }).count()).toBe(0);
+    expect(await writer.getByRole('button', { name: 'Approve', exact: true }).count()).toBe(0);
 
     // The invitation link is on screen once, so leaving it uncopied asks first.
     const answer = await web.onDialog('accept');
@@ -50,10 +50,10 @@ test('a contributor submits a page that an owner approves and publishes', async 
     await answer();
     await owner.getByRole('button', { name: /^Publish/ }).first().click();
     await owner.locator('.editorial-review blockquote:text-is("New winter hours.")').waitFor();
-    await owner.getByRole('button', { name: 'Approve draft', exact: true }).click();
-    await owner.getByText('Submitted by Cora Writer · Reviewed by').waitFor();
-    await owner.locator('.page-review footer .g-button--primary').click();
-    await owner.locator('.edit-status[data-live="yes"]').waitFor();
+    await owner.getByRole('button', { name: 'Approve', exact: true }).click();
+    await owner.getByText('Sent by Cora Writer · Looked at by').waitFor();
+    await owner.locator('.publish-panel .panel-foot .g-button--primary').click();
+    await owner.locator('.edit-status').getByText('Live', { exact: true }).waitFor();
 
     await owner.goto(`${new URL(owner.url()).origin}/editor/`);
     await owner.getByRole('button', { name: 'Site settings', exact: true }).click();

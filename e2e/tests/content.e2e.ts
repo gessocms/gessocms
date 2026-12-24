@@ -41,7 +41,7 @@ test('the page of a post is designed from the list and published', { timeout: 12
   expect(await designFromList(browser(), BIN)).toEqual({
     // The header leads to a home page that is a draft: visitors get a list of the pages there.
     asked: [],
-    said: ['“Post page” is published', 'Every item that uses this template shows it now.'],
+    said: ['Published.', 'The pages that use this design show it now.'],
     size: '61px',
   });
 });
@@ -52,9 +52,9 @@ test('pictures are put in order, an old date is kept, and what is fine goes out 
     byKey: ['two', 'one', 'three'],
     held: 'Move one.png, 2 of 3',
     byMouse: ['three', 'two', 'one'],
-    refused: 'The publication date cannot be in the future. Schedule the item to publish it later.',
+    ahead: 1,
     date: '2019-05-04',
-    listed: ['Oak chair', 'Ash stool'],
+    listed: ['Oak chair', 'Ash bench'],
   });
 });
 

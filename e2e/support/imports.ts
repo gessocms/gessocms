@@ -137,10 +137,10 @@ export function moveSheet(browser: Browser, bin: string) {
     const step = editor.getByRole('listitem').filter({ hasText: 'Publish the page /blog/' });
     await step.getByRole('button', { name: 'Publish it' }).click();
     const ask = editor.getByRole('dialog', { name: 'Publish the page /blog/?' });
-    const too = ask.getByRole('group', { name: 'Publish these too' }).locator('label');
+    const too = ask.getByRole('group', { name: 'Also publish' }).locator('label');
     await too.first().waitFor();
     const together = await too.allInnerTexts();
-    await ask.getByRole('button', { name: /^Publish all/ }).click();
+    await ask.getByRole('button', { name: 'Publish', exact: true }).click();
     await step.waitFor({ state: 'detached' });
     const after = await status('/blog/');
     const shown = await visitor.getByText('Oak stool').count();

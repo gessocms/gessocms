@@ -9,7 +9,7 @@ use serde_json::Map;
 use std::sync::LazyLock;
 
 /// Domains reserved for examples, and one account that an earlier starter
-/// embedded. `leftovers.ts` in the editor looks for the same.
+/// embedded.
 static SAMPLE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     let hosts = r"(?:[\w.+-]+@|https?://(?:[\w-]+\.)*)(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.example)\b";
     Regex::new(&format!(r"(?i){hosts}|https://calendly\.com/studio-maya\b")).ok()

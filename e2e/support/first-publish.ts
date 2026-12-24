@@ -22,12 +22,12 @@ export function publishFirst(browser: Browser, bin: string) {
     const first = await write('Our first own post');
     await open(first.id);
     await publish.click();
-    const ask = editor.getByRole('dialog', { name: 'Publish this post?' });
-    const too = ask.getByRole('group', { name: 'Publish these too' }).locator('label');
+    const ask = editor.getByRole('dialog', { name: 'Put this post online' });
+    const too = ask.getByRole('group', { name: 'Also publish' }).locator('label');
     await too.first().waitFor();
     const offered = await too.allInnerTexts();
-    await ask.getByRole('button', { name: 'Publish all 3', exact: true }).click();
-    await editor.locator('.notice').getByText('is published').waitFor();
+    await ask.getByRole('button', { name: 'Publish', exact: true }).click();
+    await editor.locator('.live-card').getByText('Published.').waitFor();
     await visitor.goto(base);
     const home = await visitor.getByRole('link', { name: 'Our first own post' }).count();
     const sample = await visitor.getByText('The list on the fridge').count();
@@ -40,7 +40,7 @@ export function publishFirst(browser: Browser, bin: string) {
     await open(next.id);
     await editor.getByRole('button', { name: 'More ways to publish' }).focus();
     await editor.keyboard.press('Enter');
-    await editor.getByRole('button', { name: 'Schedule…', exact: true }).focus();
+    await editor.getByRole('button', { name: 'On a day you choose…', exact: true }).focus();
     await editor.keyboard.press('Enter');
     const plan = editor.getByRole('dialog').filter({ has: editor.locator('input[type="datetime-local"]') });
     await plan.locator('input[type="datetime-local"]').fill('2099-03-20T09:00');
@@ -66,8 +66,10 @@ export function publishFirst(browser: Browser, bin: string) {
     const moved = editor.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(first.id));
     await editor.locator('#field-address').fill('another-title');
     await moved;
+    // Nobody sees it now, so the panel says where it will be.
     await publish.click();
-    await editor.locator('.notice').getByText('is published').waitFor();
+    await editor.getByRole('dialog', { name: 'Put this post online' }).getByRole('button', { name: 'Publish', exact: true }).click();
+    await editor.locator('.live-card').getByText('Published.').waitFor();
     await visitor.goto(base + was);
     return { offered, home, sample, list, listed, planned, fits, off, kept, leads: new URL(visitor.url()).pathname };
   });

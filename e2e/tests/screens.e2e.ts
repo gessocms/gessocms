@@ -65,7 +65,7 @@ test('a page is renamed and becomes the home page from the page library', { time
     homeAgain: { Home: '', Projects: 'projects', Studio: 'studio' },
     visitor: 404,
   });
-  expect(offline).toContain('The page “Projects” is offline');
+  expect(offline).toContain('“Projects” is off the site');
 });
 
 test('a reviewer sees what a draft changes on the live page', { timeout: 120_000 }, async ({ app }) => {
@@ -73,7 +73,7 @@ test('a reviewer sees what a draft changes on the live page', { timeout: 120_000
   const { inbox, before, after, ...steps } = await reviewDraft(browser(), BIN);
   expect(steps).toEqual({ keyCut: false, notAllowed: [] });
   expect(inbox).toContain('Cora Writer');
-  expect(before).toContain('Live now');
+  expect(before).toContain('Visitors see now');
   expect(before).not.toContain('A new first line');
   expect(after).toContain('A new first line');
 });
