@@ -89,7 +89,7 @@ Browsers say which requests another website caused (`Sec-Fetch-Site`, or `Origin
 | Locks for wrong passwords, open sign-ins, places for checking a password, jobs, exports | See [Lockout](@/auth.md#lockout) | No. They need a request with a CSRF token, or a session |
 | 1024 connections | Everybody | Each visitor adds as many as the browser opens for one host |
 
-Older browsers send neither header with a picture or a frame. They are not turned away. A browser that opened the editor before is recognised by its `gesso_csrf` cookie, which browsers do not send with what another website loads (`SameSite=Lax`). One that never did shares a limit of its own with programs that say nothing, so a hostile page can delay its first visit, but nobody else's. In these browsers links cannot be told from typed addresses.
+Older browsers send neither header with a picture or a frame. They are not turned away. A browser that opened the editor before is recognised by the cookies of Gesso, which browsers do not send with what another website loads (`SameSite=Lax`). One that never did shares a limit of its own with programs that say nothing, so a hostile page can delay its first visit, but nobody else's. In these browsers links cannot be told from typed addresses.
 
 Another host of your own domain, such as `www.example.com` beside `cms.example.com`, counts as another website too. Limits do not stop somebody who sends requests from the same address with a program of their own; put a proxy in front for that.
 

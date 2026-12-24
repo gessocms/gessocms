@@ -147,7 +147,7 @@ const OPENED: Head = &[
 ];
 const HERE: Head = &[("sec-fetch-site", "same-origin")];
 
-fn headers(all: Head) -> HeaderMap {
+fn headers(all: &[(&'static str, &'static str)]) -> HeaderMap {
     let mut map = HeaderMap::new();
     map.insert(header::HOST, "localhost:4848".parse().unwrap());
     for (name, value) in all {
@@ -309,6 +309,8 @@ fn an_old_browser_is_known_by_the_cookie_only_our_pages_send() {
         Source::Unsaid
     );
     assert_eq!(source(&headers(&[("origin", OWN)]), OWN), Source::Here);
+    let session = [("cookie", "a=b; __Host-gesso_browser=x")];
+    assert_eq!(source(&headers(&session), OWN), Source::Here);
     // What a browser does say counts more.
     let mut foreign = headers(FOREIGN[0].1);
     foreign.insert(header::COOKIE, BEEN_HERE.parse().unwrap());

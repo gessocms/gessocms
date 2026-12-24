@@ -92,8 +92,7 @@ pub(super) fn source(headers: &HeaderMap, own_origin: &str) -> Source {
         });
         return if own { Source::Here } else { Source::Elsewhere };
     }
-    let been_here = cookie_named(headers, CSRF_COOKIE).and_then(token_bytes);
-    if been_here.is_some() {
+    if has_our_cookie(headers) {
         Source::Here
     } else {
         Source::Unsaid
@@ -165,6 +164,19 @@ fn private(path: &str) -> bool {
         path.strip_prefix(base)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     })
+}
+
+/// All of them are `SameSite=Lax`.
+fn has_our_cookie(headers: &HeaderMap) -> bool {
+    cookie_named(headers, CSRF_COOKIE)
+        .and_then(token_bytes)
+        .is_some()
+        || headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|all| all.split(';'))
+            .any(|one| one.trim_start().starts_with("__Host-gesso_"))
 }
 
 fn one_below(path: &str, base: &str) -> bool {
