@@ -163,7 +163,8 @@ function Colours({ theme, setTheme, errors, webfont, reset, ...shared }: Shared 
     <label class="look-font">
       <span>{t('look.Look.font')}</span>
       <Select value={theme.font} onChange={(e) => setTheme({ font: e.currentTarget.value })}>
-        {fonts.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+        {/* On a Mac the old one is Courier. */}
+        {fonts.filter((f) => f.id !== 'mono' || theme.font === f.id).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
       </Select>
       {webfont && <small>{t('look.Look.your_web_font_replaces_this')}</small>}
     </label>

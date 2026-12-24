@@ -930,7 +930,7 @@
                       {
                         "id": "contact-map",
                         "kind": "embed",
-                        "style": { "aspect-ratio": "4 / 3", "border-radius": "var(--site-radius-m)", "margin": "var(--site-space-s) 0 0" }
+                        "style": { "aspect-ratio": "4 / 3", "border-radius": "var(--site-radius-m)", "margin": "var(--site-space-s) 0 0", "background-color": "var(--site-surface)" }
                       }
                     ]
                   },

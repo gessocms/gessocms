@@ -643,6 +643,19 @@ fn collect_anchors(node: &Value, out: &mut Vec<String>) {
 }
 
 #[tokio::test]
+async fn the_first_text_of_a_blank_page_is_easy_to_read() {
+    let env = env().await;
+    let body = json!({ "title": "Story", "slug": "story", "layout": "blank" });
+    let made = send(&env.app, post(Some(&env.owner), true, body)).await;
+    assert_eq!(made.status, StatusCode::CREATED, "{:?}", made.body);
+    let section = &made.body["root"]["children"][0];
+    let style = &section["children"][1]["style"];
+    for key in ["margin", "font-size", "line-height", "max-width"] {
+        assert!(style[key].is_string(), "{key}: {section}");
+    }
+}
+
+#[tokio::test]
 async fn articles_take_the_look_of_the_site_when_it_has_one() {
     let env = env().await;
     let create = |slug| {

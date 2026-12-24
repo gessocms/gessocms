@@ -221,7 +221,7 @@
               {
                 "id": "post-list",
                 "kind": "collection-list",
-                "binding": { "collection": "posts", "list": { "per_page": 10, "hide_empty": true } },
+                "binding": { "collection": "posts", "list": { "per_page": 10, "empty": "The first entry is on its way." } },
                 "style": { "width": "100%", "max-width": "40em", "margin": "0 auto" },
                 "children": [
                   {

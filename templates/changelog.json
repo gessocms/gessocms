@@ -242,7 +242,7 @@
               {
                 "id": "release-list",
                 "kind": "collection-list",
-                "binding": { "collection": "releases", "list": { "per_page": 10, "hide_empty": true } },
+                "binding": { "collection": "releases", "list": { "per_page": 10, "empty": "The first release is on its way." } },
                 "children": [
                   {
                     "id": "release",

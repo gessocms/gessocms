@@ -491,7 +491,7 @@
               {
                 "id": "projects",
                 "kind": "collection-list",
-                "binding": { "collection": "projects", "list": { "hide_empty": true } },
+                "binding": { "collection": "projects", "list": { "empty": "The first project is on its way." } },
                 "style": { "border-bottom": "1px solid var(--site-line)" },
                 "children": [
                   {

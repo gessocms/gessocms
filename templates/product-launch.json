@@ -536,7 +536,6 @@
                   "grid-template-columns": "1fr 1fr",
                   "gap": "24px",
                   "tablet:grid-template-columns": "1fr 1fr",
-                  "max-width": "820px",
                   "margin-top": "44px",
                   "mobile:grid-template-columns": "1fr",
                   "mobile:margin-top": "32px"

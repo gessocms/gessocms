@@ -67,9 +67,7 @@
                     "flex-direction": "column",
                     "align-items": "flex-start",
                     "gap": "24px",
-                    "width": "100%",
-                    "max-width": "64em",
-                    "margin": "0 auto"
+                    "width": "100%"
                   },
                   "children": [
                     {
@@ -141,9 +139,7 @@
                     "flex-direction": "column",
                     "align-items": "flex-start",
                     "gap": "24px",
-                    "width": "100%",
-                    "max-width": "64em",
-                    "margin": "0 auto"
+                    "width": "100%"
                   },
                   "children": [
                     {
@@ -320,9 +316,7 @@
                     "flex-direction": "column",
                     "align-items": "flex-start",
                     "gap": "24px",
-                    "width": "100%",
-                    "max-width": "64em",
-                    "margin": "0 auto"
+                    "width": "100%"
                   },
                   "children": [
                     {
@@ -383,9 +377,7 @@
                     "flex-direction": "column",
                     "align-items": "flex-start",
                     "gap": "24px",
-                    "width": "100%",
-                    "max-width": "64em",
-                    "margin": "0 auto"
+                    "width": "100%"
                   },
                   "children": [
                     {
@@ -684,9 +676,7 @@
                     "flex-direction": "column",
                     "align-items": "flex-start",
                     "gap": "24px",
-                    "width": "100%",
-                    "max-width": "64em",
-                    "margin": "0 auto"
+                    "width": "100%"
                   },
                   "children": [
                     {
@@ -872,9 +862,7 @@
                   "flex-direction": "column",
                   "align-items": "flex-start",
                   "gap": "24px",
-                  "width": "100%",
-                  "max-width": "64em",
-                  "margin": "0 auto"
+                  "width": "100%"
                 },
                 "children": [
                   {
@@ -924,9 +912,7 @@
                   "flex-direction": "column",
                   "align-items": "flex-start",
                   "gap": "24px",
-                  "width": "100%",
-                  "max-width": "64em",
-                  "margin": "0 auto"
+                  "width": "100%"
                 },
                 "children": [
                   {
@@ -1063,9 +1049,7 @@
                   "flex-direction": "column",
                   "align-items": "flex-start",
                   "gap": "24px",
-                  "width": "100%",
-                  "max-width": "64em",
-                  "margin": "0 auto"
+                  "width": "100%"
                 },
                 "children": [
                   {
@@ -1164,9 +1148,7 @@
                   "flex-direction": "column",
                   "align-items": "flex-start",
                   "gap": "24px",
-                  "width": "100%",
-                  "max-width": "64em",
-                  "margin": "0 auto"
+                  "width": "100%"
                 },
                 "children": [
                   {
@@ -1216,9 +1198,7 @@
                   "flex-direction": "column",
                   "align-items": "flex-start",
                   "gap": "24px",
-                  "width": "100%",
-                  "max-width": "64em",
-                  "margin": "0 auto"
+                  "width": "100%"
                 },
                 "children": [
                   {
@@ -1347,9 +1327,7 @@
                   "flex-direction": "column",
                   "align-items": "flex-start",
                   "gap": "24px",
-                  "width": "100%",
-                  "max-width": "64em",
-                  "margin": "0 auto"
+                  "width": "100%"
                 },
                 "children": [
                   {
@@ -1399,9 +1377,7 @@
                   "flex-direction": "column",
                   "align-items": "flex-start",
                   "gap": "24px",
-                  "width": "100%",
-                  "max-width": "64em",
-                  "margin": "0 auto"
+                  "width": "100%"
                 },
                 "children": [
                   {
@@ -1485,9 +1461,7 @@
                   "flex-direction": "column",
                   "align-items": "flex-start",
                   "gap": "24px",
-                  "width": "100%",
-                  "max-width": "64em",
-                  "margin": "0 auto"
+                  "width": "100%"
                 },
                 "children": [
                   {

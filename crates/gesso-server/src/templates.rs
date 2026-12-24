@@ -1208,6 +1208,24 @@ mod tests {
         }
     }
 
+    /// A list without entries takes its section along, or says that more is coming.
+    #[test]
+    fn no_page_of_a_starter_is_only_a_title_while_nothing_is_published() {
+        fn silent(node: &TemplateNode) -> bool {
+            let list = node.binding.as_ref().and_then(|b| b.list.as_ref());
+            let quiet = |l: &gesso_core::content::ListConfig| l.hide_empty && l.empty.is_none();
+            list.is_some_and(quiet) || node.children.iter().any(silent)
+        }
+        for t in list().unwrap() {
+            for page in &t.pages {
+                let all = &page.tree.children;
+                let left = all.iter().filter(|part| !silent(part)).count();
+                let whole = left == all.len();
+                assert!(whole || left > 1, "{}: /{}", t.id, page.slug);
+            }
+        }
+    }
+
     #[test]
     fn sample_dates_are_counted_back_from_today() {
         let day = 86_400_000;

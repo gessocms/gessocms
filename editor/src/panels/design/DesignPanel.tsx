@@ -51,7 +51,7 @@ const FONTS = [
   { value: 'inherit', label: t('panels.design.DesignPanel.inherit') },
   { value: 'system-ui, sans-serif', label: t('panels.design.DesignPanel.system') },
   { value: 'Georgia, serif', label: t('panels.design.DesignPanel.serif') },
-  { value: 'ui-monospace, monospace', label: t('panels.design.DesignPanel.mono') },
+  { value: 'ui-monospace, Menlo, Consolas, monospace', label: t('panels.design.DesignPanel.mono') },
 ];
 const WEIGHTS = [
   { value: '400', label: '400' },
