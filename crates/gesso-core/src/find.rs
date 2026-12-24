@@ -1,10 +1,11 @@
 //! Finding words and numbers in what visitors read.
 //!
-//! There is no index: whoever searches reads the stored drafts one by one.
-//! [`Query::may_be_in`] looks at a stored document as it is and is made to be
-//! fast. It can name a document that has nothing. It misses only what stands
-//! inside a tag that somebody wrote out in a text without formatting.
-//! [`Query::place`] then says for each of its texts whether and where.
+//! There is no index: whoever searches reads the stored drafts one by one. A
+//! [`Room`] holds the words of one of them, taken out of the JSON as it is
+//! stored, and [`Query::look`] says how good a match can be. Both are made to
+//! be fast. They can name a document that has nothing, and miss only what
+//! stands inside a tag that somebody wrote out in a text without formatting.
+//! [`Query::best`] then finds the place to show.
 
 use crate::content::address;
 use memchr::memmem::Finder;
@@ -25,12 +26,12 @@ const MAX_GAP: usize = 3;
 const AROUND: usize = 48;
 
 pub struct Query {
-    /// Every one has to be in the text. For a number the text as it was typed.
+    /// Every one has to be in the document.
     words: Vec<Finder<'static>>,
-    phrase: String,
+    /// The words cut at the signs of HTML, which documents spell differently.
+    pieces: Vec<Finder<'static>>,
+    phrase: Finder<'static>,
     digits: Option<Vec<u8>>,
-    /// The query has a sign of HTML in it, which is taken out of documents.
-    has_sign: bool,
 }
 
 /// How good a match is. The best come first.
@@ -84,13 +85,15 @@ impl Query {
             && phrase
                 .bytes()
                 .all(|b| b.is_ascii() && !b.is_ascii_alphabetic());
+        let finder = |word: &str| Finder::new(word.as_bytes()).into_owned();
         Some(Self {
-            words: (phrase.split(' '))
-                .map(|word| Finder::new(word.as_bytes()).into_owned())
+            words: phrase.split(' ').map(finder).collect(),
+            pieces: (phrase.split([' ', '<', '>', '&', ';', '"', '\\']))
+                .filter(|piece| !piece.is_empty())
+                .map(finder)
                 .collect(),
-            has_sign: phrase.contains(['<', '>', '&', ';', '"', '\\']),
             digits: is_number.then_some(digits),
-            phrase,
+            phrase: finder(&phrase),
         })
     }
 
@@ -100,78 +103,122 @@ impl Query {
         Some(&digits[digits.len() - LOCAL_DIGITS..])
     }
 
-    /// Whether a document can hold this. `json` is the document as it is stored
-    /// and `room` is reused from one to the next.
+    /// How good a match in this document can be. `None` when there is none.
     #[must_use]
-    pub fn may_be_in(&self, json: &str, room: &mut Room) -> bool {
-        if self.has_sign {
-            return true;
+    pub fn look(&self, room: &Room) -> Option<Rank> {
+        let (text, aside) = (&room.text[..], &room.aside[..]);
+        if let Some(all) = &self.digits {
+            let has = |text: &[u8]| find_digits(text, all).is_some();
+            return if has(text) || has(aside) {
+                Some(room.rank(has))
+            } else {
+                let last = self.last_digits()?;
+                let has = |text: &[u8]| find_digits(text, last).is_some();
+                (has(text) || has(aside)).then_some(Rank::LastDigits)
+            };
         }
-        fold_json(json, room);
-        [&room.text, &room.aside]
+        let has =
+            |text: &[u8], words: &[Finder]| words.iter().all(|word| word.find(text).is_some());
+        let anywhere = self
+            .pieces
             .iter()
-            .any(|text| match &self.digits {
-                // The fewer digits are in every longer number too.
-                Some(all) => find_digits(text, self.last_digits().unwrap_or(all)).is_some(),
-                None => false,
-            })
-            || (self.digits.is_none()
-                && self.words.iter().all(|word| {
-                    word.find(&room.text).is_some() || word.find(&room.aside).is_some()
-                }))
+            .all(|word| word.find(text).is_some() || word.find(aside).is_some());
+        if !anywhere {
+            return None;
+        }
+        if has(&text[room.title.clone()], &self.pieces) {
+            return Some(Rank::Title);
+        }
+        let phrase = |text: &[u8]| self.phrase.find(text).is_some();
+        Some(match phrase(text) || phrase(aside) {
+            true => room.rank(phrase),
+            false => Rank::Apart,
+        })
+    }
+
+    /// The best place among the texts of one document, and which of them has it.
+    #[must_use]
+    pub fn best<'a>(&self, texts: impl IntoIterator<Item = Text<'a>>) -> Option<(usize, Place)> {
+        let mut best: Option<(usize, Place)> = None;
+        // When no text has all the words, the one with most of them is shown.
+        let mut seen = vec![false; self.words.len()];
+        let mut most: Option<(usize, usize, Place)> = None;
+        for (nr, of) in texts.into_iter().enumerate() {
+            let mut read = match of.rich {
+                true => read_html(of.text),
+                false => Read::plain(of.text),
+            };
+            let aside = std::mem::take(&mut read.aside);
+            let aside = (aside.iter()).map(|text| (Read::plain(text), of.rank.max(Rank::Text)));
+            for (read, rank) in std::iter::once((read, of.rank)).chain(aside) {
+                let folded = Folded::of(&read.text);
+                if let Some(place) = self.place(&read, &folded, rank) {
+                    if best.as_ref().is_none_or(|(_, best)| place.rank < best.rank) {
+                        best = Some((nr, place));
+                    }
+                } else if best.is_none() && self.digits.is_none() {
+                    let found: Vec<_> = self
+                        .words
+                        .iter()
+                        .map(|word| Some((word.find(&folded.bytes)?, word.needle().len())))
+                        .collect();
+                    for (seen, found) in seen.iter_mut().zip(&found) {
+                        *seen |= found.is_some();
+                    }
+                    let count = found.iter().flatten().count();
+                    let more = most.as_ref().is_none_or(|(_, most, _)| count > *most);
+                    if let Some((at, len)) = found.into_iter().flatten().next().filter(|_| more) {
+                        let at = folded.original(&read.text, at..at + len);
+                        most = Some((nr, count, Place::around(&read.text, at, Rank::Apart)));
+                    }
+                }
+            }
+        }
+        best.or_else(|| {
+            let (nr, _, place) = most?;
+            seen.iter().all(|seen| *seen).then_some((nr, place))
+        })
     }
 
     /// Where this is in one text.
-    #[must_use]
-    pub fn place(&self, of: Text<'_>) -> Option<Place> {
-        let read = match of.rich {
-            true => read_html(of.text),
-            false => Read::plain(of.text),
+    fn place(&self, read: &Read, folded: &Folded, rank: Rank) -> Option<Place> {
+        let text = &folded.bytes;
+        let in_heading = |at: &Range<usize>| {
+            let at = folded.from[at.start] as usize;
+            read.headings.iter().any(|heading| heading.contains(&at))
         };
-        let here = self.within(&read, of.rank);
-        let aside = read.aside.iter().filter_map(|text| {
-            let mut place = self.within(&Read::plain(text), of.rank)?;
-            place.rank = place.rank.max(Rank::Text);
-            Some(place)
-        });
-        here.into_iter().chain(aside).min_by_key(|place| place.rank)
-    }
-
-    fn within(&self, read: &Read, rank: Rank) -> Option<Place> {
-        let folded = Folded::of(&read.text);
-        let (at, found) = match &self.digits {
-            Some(all) => find_digits(&folded.bytes, all)
-                .map(|at| (at, rank))
-                .or_else(|| {
-                    let at = find_digits(&folded.bytes, self.last_digits()?)?;
-                    Some((at, Rank::LastDigits))
-                })?,
-            None => self.words_in(&folded.bytes, rank)?,
+        let (at, rank) = match &self.digits {
+            Some(all) => find_digits(text, all).map(|at| (at, rank)).or_else(|| {
+                let at = find_digits(text, self.last_digits()?)?;
+                Some((at, Rank::LastDigits))
+            })?,
+            None => {
+                let len = self.phrase.needle().len();
+                let mut places = (self.phrase.find_iter(text)).map(|at| at..at + len);
+                match places.next() {
+                    Some(first) => {
+                        let heading = Some(first.clone()).filter(in_heading);
+                        let heading = heading.or_else(|| places.find(in_heading));
+                        (heading.unwrap_or(first), rank)
+                    }
+                    None => {
+                        let mut found = None;
+                        for word in &self.words {
+                            let at = word.find(text)?;
+                            found.get_or_insert(at..at + word.needle().len());
+                        }
+                        let is_name = rank < Rank::Text;
+                        (found?, if is_name { rank } else { Rank::Apart })
+                    }
+                }
+            }
+        };
+        let rank = match rank {
+            Rank::Text if in_heading(&at) => Rank::Heading,
+            rank => rank,
         };
         let at = folded.original(&read.text, at);
-        let in_heading = read
-            .headings
-            .iter()
-            .any(|heading| heading.contains(&at.start));
-        let found = match found {
-            Rank::Text if in_heading => Rank::Heading,
-            found => found,
-        };
-        Some(Place::around(&read.text, at, found))
-    }
-
-    fn words_in(&self, text: &[u8], rank: Rank) -> Option<(Range<usize>, Rank)> {
-        let phrase = self.phrase.as_bytes();
-        if let Some(at) = memchr::memmem::find(text, phrase) {
-            return Some((at..at + phrase.len(), rank));
-        }
-        let mut first = None;
-        for word in &self.words {
-            let at = word.find(text)?;
-            first.get_or_insert(at..at + word.needle().len());
-        }
-        let apart = if rank < Rank::Text { rank } else { Rank::Apart };
-        first.map(|at| (at, apart))
+        Some(Place::around(&read.text, at, rank))
     }
 }
 
@@ -354,13 +401,46 @@ fn fold(c: char, last: Option<char>, out: &mut Vec<u8>) -> Option<char> {
     None
 }
 
-/// Space for one document after the other.
+/// The words of one document, as they are compared. It is used for one after
+/// the other.
 #[derive(Default)]
 pub struct Room {
     text: Vec<u8>,
     /// What visitors get although it is not between the tags: descriptions of
     /// pictures and the numbers behind links.
     aside: Vec<u8>,
+    title: Range<usize>,
+    headings: Vec<Range<usize>>,
+}
+
+impl Room {
+    pub fn clear(&mut self) {
+        self.text.clear();
+        self.aside.clear();
+        self.headings.clear();
+        self.title = 0..0;
+    }
+
+    /// A name that is not a part of the stored JSON.
+    pub fn title(&mut self, title: &str) {
+        let start = self.text.len();
+        let mut last = None;
+        for c in title.chars() {
+            last = fold(c, last, &mut self.text);
+        }
+        self.title = start..self.text.len();
+        self.text.push(b'"');
+    }
+
+    fn rank(&self, has: impl Fn(&[u8]) -> bool) -> Rank {
+        if has(&self.text[self.title.clone()]) {
+            Rank::Title
+        } else if self.headings.iter().any(|at| has(&self.text[at.clone()])) {
+            Rank::Heading
+        } else {
+            Rank::Text
+        }
+    }
 }
 
 /// What a byte of a stored document asks for: 0 for a closer look, and what it
@@ -375,67 +455,103 @@ const PLAIN: [u8; 256] = {
     table[b'<' as usize] = 0;
     table[b'&' as usize] = 0;
     table[b'\\' as usize] = 0;
+    table[b'"' as usize] = 0;
     table
 };
 
-/// The text of a stored document: every string of it, without tags.
-fn fold_json(json: &str, room: &mut Room) {
-    let bytes = json.as_bytes();
-    let Room { text, aside } = room;
-    text.clear();
-    aside.clear();
-    let (mut at, mut last) = (0, None);
-    while at < bytes.len() {
-        let rest = &bytes[at..];
-        let run = rest.iter().take_while(|b| PLAIN[**b as usize] != 0).count();
-        if run > 0 {
-            text.extend(rest[..run].iter().map(|b| PLAIN[*b as usize]));
-            at += run;
-            last = None;
-            continue;
-        }
-        match rest[0] {
-            b'<' => match tag(&json[at..], true) {
-                Some(tag) => {
-                    if tag.is_block {
-                        text.push(b' ');
-                    }
-                    let mut keep = |raw: &str| {
-                        let mut last = None;
-                        for c in unescaped(raw) {
-                            last = fold(c, last, aside);
-                        }
-                        aside.push(b'"');
-                    };
-                    tag.asides(&mut keep);
-                    // Without formatting these are words like all others.
-                    if !tag.is_known {
-                        keep(tag.whole);
-                    }
-                    at += tag.whole.len();
-                }
-                None => {
-                    text.push(b'<');
+impl Room {
+    /// Every string of a document in JSON, without tags. The value of
+    /// `title_key` is its title.
+    pub fn json(&mut self, json: &str, title_key: Option<&str>) {
+        let bytes = json.as_bytes();
+        let Self {
+            text,
+            aside,
+            title,
+            headings,
+        } = self;
+        let (mut at, mut last) = (0, None);
+        // Where the string starts that is being read, here and there.
+        let mut string: Option<(usize, usize)> = None;
+        let mut heading = None;
+        let mut is_title = false;
+        while at < bytes.len() {
+            let rest = &bytes[at..];
+            let run = rest.iter().take_while(|b| PLAIN[**b as usize] != 0).count();
+            if run > 0 {
+                text.extend(rest[..run].iter().map(|b| PLAIN[*b as usize]));
+                at += run;
+                last = None;
+                continue;
+            }
+            match rest[0] {
+                b'"' => {
                     at += 1;
+                    last = None;
+                    heading = None;
+                    match string.take() {
+                        None => string = Some((at, text.len())),
+                        // The name of a field is not a word.
+                        Some((from, start)) if bytes.get(at) == Some(&b':') => {
+                            text.truncate(start);
+                            is_title = title_key == Some(&json[from..at - 1]);
+                        }
+                        Some((_, start)) => {
+                            if std::mem::take(&mut is_title) {
+                                *title = start..text.len();
+                            }
+                            text.push(b'"');
+                        }
+                    }
                 }
-            },
-            b'&' => {
-                let (c, len) = entity(&json[at..]).unwrap_or(('&', 1));
-                last = fold(c, last, text);
-                if len > 1 {
-                    aside.extend_from_slice(&rest[1..len]);
+                b'<' => match tag(&json[at..], true) {
+                    Some(tag) => {
+                        if tag.is_block {
+                            text.push(b' ');
+                        }
+                        if tag.is_heading() {
+                            match heading.take() {
+                                Some(start) => headings.push(start..text.len()),
+                                None => heading = Some(text.len()),
+                            }
+                        }
+                        let mut keep = |raw: &str| {
+                            let mut last = None;
+                            for c in unescaped(raw) {
+                                last = fold(c, last, aside);
+                            }
+                            aside.push(b'"');
+                        };
+                        tag.asides(&mut keep);
+                        // Without formatting these are words like all others.
+                        if !tag.is_known {
+                            keep(tag.whole);
+                        }
+                        at += tag.whole.len();
+                    }
+                    None => {
+                        text.push(b'<');
+                        at += 1;
+                    }
+                },
+                b'&' => {
+                    let (c, len) = entity(&json[at..]).unwrap_or(('&', 1));
+                    last = fold(c, last, text);
+                    if len > 1 {
+                        aside.extend_from_slice(&rest[1..len]);
+                    }
+                    at += len;
                 }
-                at += len;
-            }
-            b'\\' => {
-                let (c, len) = escape(&json[at..]);
-                last = fold(c, last, text);
-                at += len;
-            }
-            _ => {
-                let c = json[at..].chars().next().unwrap_or(' ');
-                last = fold(c, last, text);
-                at += c.len_utf8();
+                b'\\' => {
+                    let (c, len) = escape(&json[at..]);
+                    last = fold(c, last, text);
+                    at += len;
+                }
+                _ => {
+                    let c = json[at..].chars().next().unwrap_or(' ');
+                    last = fold(c, last, text);
+                    at += c.len_utf8();
+                }
             }
         }
     }
@@ -578,6 +694,10 @@ fn tag(html: &str, is_json: bool) -> Option<Tag<'_>> {
 }
 
 impl Tag<'_> {
+    fn is_heading(&self) -> bool {
+        matches!(self.name.as_bytes(), [b'h' | b'H', b'1'..=b'6'])
+    }
+
     /// Hand over the values that visitors get. In a stored document they still
     /// have the backslashes of JSON.
     fn asides(&self, mut found: impl FnMut(&str)) {
@@ -648,8 +768,7 @@ fn read_html(html: &str) -> Read {
                     if tag.is_block {
                         read.push(' ');
                     }
-                    let name = tag.name.as_bytes();
-                    if matches!(name, [b'h' | b'H', b'1'..=b'6']) {
+                    if tag.is_heading() {
                         match (heading.take(), tag.whole.starts_with("</")) {
                             (Some(start), true) => read.headings.push(start..read.text.len()),
                             _ => heading = Some(read.text.len()),
@@ -683,11 +802,19 @@ mod tests {
             rich: true,
             rank: Rank::Text,
         };
-        let place = query.place(text);
-        let stored = json!({"id": "x", "body": html, "z": [1]}).to_string();
-        let may = query.may_be_in(&stored, &mut Room::default());
-        assert!(may || place.is_none(), "missed in {stored}");
+        let place = query.best([text]).map(|(_, place)| place);
+        let look = query.look(&room(&json!({"id": "x", "body": html, "z": [1]})));
+        if let Some(place) = &place {
+            let look = look.unwrap_or_else(|| panic!("missed in {html}"));
+            assert!(look <= place.rank, "{look:?} for {place:?}");
+        }
         place
+    }
+
+    fn room(doc: &serde_json::Value) -> Room {
+        let mut room = Room::default();
+        room.json(&doc.to_string(), Some("name"));
+        room
     }
 
     #[track_caller]
@@ -804,6 +931,53 @@ mod tests {
     }
 
     #[test]
+    fn a_title_comes_before_a_heading_and_a_heading_before_the_text() {
+        let doc = json!({
+            "name": "Bread & butter",
+            "body": "<p>Bread, baked at home.</p><h2>Our bread</h2><p>Every Sunday</p>",
+            "sunday": 1,
+        });
+        let texts = [("name", false, Rank::Title), ("body", true, Rank::Text)];
+        let find = |query: &str| {
+            let query = Query::read(query).unwrap();
+            let texts = texts.map(|(key, rich, rank)| Text {
+                text: doc[key].as_str().unwrap(),
+                rich,
+                rank,
+            });
+            let best = query.best(texts);
+            let ranks = (
+                query.look(&room(&doc)),
+                best.as_ref().map(|(_, at)| at.rank),
+            );
+            (best.map(|(nr, at)| (nr, at.found)), ranks)
+        };
+        let same = |rank| (Some(rank), Some(rank));
+        for (query, nr, found, rank) in [
+            ("bread", 0, "Bread", Rank::Title),
+            ("butter bread", 0, "butter", Rank::Title),
+            ("our bread", 1, "Our bread", Rank::Heading),
+            ("bread, baked", 1, "Bread, baked", Rank::Text),
+            ("home sunday", 1, "home", Rank::Apart),
+            // Half of it is in the title, and half in the text.
+            ("butter sunday", 0, "butter", Rank::Apart),
+        ] {
+            assert_eq!(
+                find(query),
+                (Some((nr, found.into())), same(rank)),
+                "{query}"
+            );
+        }
+        assert_eq!(find("body"), (None, (None, None)), "a field is no word");
+        assert_eq!(find("butter monday"), (None, (None, None)));
+        let mut room = room(&json!({"a": "Bread"}));
+        room.title("Our bread");
+        assert_eq!(Query::read("bread").unwrap().look(&room), Some(Rank::Title));
+        room.clear();
+        assert_eq!(Query::read("bread").unwrap().look(&room), None);
+    }
+
+    #[test]
     fn descriptions_of_pictures_are_read_too() {
         let html = "<figure><img src=\"/media/a.png\" alt=\"Our &quot;old&quot; shop\"></figure>";
         finds("old\" shop", html, "old\" shop");
@@ -869,7 +1043,6 @@ mod tests {
                 .wrapping_add(1442695040888963407);
             (seed >> 33) as usize % sides
         };
-        let mut room = Room::default();
         let mut hits = 0;
         for _ in 0..60_000 {
             let mut text = |max: usize| -> String {
@@ -880,8 +1053,7 @@ mod tests {
             let Some(query) = Query::read(&typed) else {
                 continue;
             };
-            let stored = json!({ "t": text }).to_string();
-            let may = query.may_be_in(&stored, &mut room);
+            let look = query.look(&room(&json!({ "t": text })));
             let has_tag = ["<a", "<b", "<p", "</a", "</b", "</p"]
                 .iter()
                 .any(|tag| text.contains(tag));
@@ -891,9 +1063,9 @@ mod tests {
                 }
                 let rank = Rank::Text;
                 let text = text.as_str();
-                let place = query.place(Text { text, rich, rank });
+                let place = query.best([Text { text, rich, rank }]);
                 assert!(
-                    may || place.is_none(),
+                    look.is_some() || place.is_none(),
                     "{typed:?} in {text:?}, rich: {rich}"
                 );
                 hits += usize::from(place.is_some());
