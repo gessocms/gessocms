@@ -48,8 +48,7 @@ function picture(page: Page, name: string, hue: number): Promise<string> {
 /** From an empty site to a published post, with the keyboard alone once the collection is there. */
 export function firstPost(browser: Browser, bin: string) {
   return withSite(browser, bin, 'north-studio', async ({ base, editor, visitor }) => {
-    await editor.goto(`${base}/editor/`);
-    await button(editor, 'Collections').click();
+    await editor.goto(`${base}/editor/?tab=Collections`);
     await button(editor, 'New collection').click();
     await editor.getByRole('button', { name: /^Posts/ }).click();
     await editor.getByText('Also add Authors and Tags').waitFor();
@@ -105,7 +104,7 @@ export function firstPost(browser: Browser, bin: string) {
     const again = await titleOf(editor).inputValue();
     // The site is live, but feeds and search engines cannot use it yet.
     await editor.goto(`${base}/editor/`);
-    await editor.locator('.site-overview').getByRole('button', { name: 'Add it' }).click();
+    await editor.getByRole('link', { name: 'Add the web address' }).click();
     await editor.getByLabel('Public address').waitFor();
     return {
       made,

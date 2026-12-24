@@ -91,7 +91,7 @@ dialog.media-picker.asset-library[open] { display: block; }
 }
 .asset-library .media-grid button {
   gap: 2px;
-  padding: 6px 6px 10px;
+  padding: 6px 6px 30px;
   border-radius: var(--radius-control);
   background: var(--surface);
 }
@@ -116,7 +116,8 @@ dialog.media-picker.asset-library[open] { display: block; }
 .asset-audio { display: block; width: 100%; }
 .asset-pdf { display: block; width: 100%; height: 320px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--wash); }
 .asset-library .media-grid span:not(.file-icon) { margin-top: 6px; color: var(--ink); font-weight: var(--medium); }
-.asset-library .media-grid small { color: var(--muted); font-size: var(--text-caption); }
+.asset-library .media-grid li { position: relative; }
+.asset-library .media-grid small { position: absolute; inset: auto 6px 10px; color: var(--muted); font-size: var(--text-caption); pointer-events: none; }
 .asset-library .asset-more { display: block; margin: 16px auto 0; }
 .asset-library .asset-empty { margin: 10px 0 0; padding: 28px 8px; text-align: center; color: var(--muted); }
 

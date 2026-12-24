@@ -493,12 +493,12 @@
       "means": "Show what was read and what was decided before."
     },
     {
-      "label": "Show password",
-      "means": "Read the password while typing it."
-    },
-    {
       "label": "Show the picture",
       "means": "Load the sharing picture from its address."
+    },
+    {
+      "label": "Show what you typed",
+      "means": "Read the password while typing it."
     },
     {
       "label": "Sign in",

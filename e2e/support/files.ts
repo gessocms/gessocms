@@ -11,10 +11,9 @@ export function useFiles(browser: Browser, bin: string): Promise<{
   return withSite(browser, bin, 'north-studio', async (site) => {
     const { base, editor, visitor, pages } = site;
     await editor.setViewportSize({ width: 1440, height: 900 });
-    await editor.goto(`${base}/editor/?tab=Pages`);
+    await editor.goto(`${base}/editor/?tab=Media`);
     const film = await webm(editor);
-    await editor.getByRole('button', { name: 'Media', exact: true }).click();
-    const library = editor.getByRole('dialog', { name: 'Media library' });
+    const library = editor.locator('.asset-library');
     const button = (name: string) => library.getByRole('button', { name, exact: true });
     await library.getByLabel('Files to upload').setInputFiles([
       payload('Menu.pdf', 'application/pdf', pdf('Menu')),
@@ -49,7 +48,6 @@ export function useFiles(browser: Browser, bin: string): Promise<{
       while (!sound.duration) await new Promise((done) => setTimeout(done, 50));
       return sound.duration;
     });
-    await button('Close media library').click();
 
     const home = pages.find((page) => !page.slug)!;
     await editor.goto(`${base}/editor/?page=${home.id}#design`);

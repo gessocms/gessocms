@@ -455,8 +455,9 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
                 >
                   <Thumb item={item} />
                   <span>{item.name}</span>
-                  <small>{factsOf(item)}</small>
                 </button>
+                {/* Beside the button, whose name is the name of the file. */}
+                <small>{factsOf(item)}</small>
               </li>
             ))}
           </ul>

@@ -1,6 +1,7 @@
 import { surfaceOf, test } from '@e2e-dev/web';
 import { ensureOwner } from '../support/owner.ts';
 import { engine } from '../support/engine.ts';
+import { openScreen } from '../support/workspace.ts';
 
 test('discuss a block with another editor and follow a notification back to its thread', async ({
   app,
@@ -25,8 +26,7 @@ test('discuss a block with another editor and follow a notification back to its 
     await click('Create');
     await owner.getByRole('button', { name: 'Comments', exact: true }).waitFor();
     const pageURL = owner.url();
-    await click('Dashboard');
-    await click('Team');
+    await openScreen('Team', owner);
     await owner.getByLabel('Invite role').selectOption('editor');
     await click('Create invite link');
     await editor.goto(await owner.getByLabel('Invitation link').inputValue());
@@ -36,7 +36,7 @@ test('discuss a block with another editor and follow a notification back to its 
     await editor.getByLabel('Confirm password').fill('e2e-editor-pass1');
     await teammate('Create account');
     await editor.getByRole('button', { name: 'I’ve saved my key' }).click();
-    await editor.getByRole('button', { name: 'Media', exact: true }).waitFor();
+    await editor.locator('.site-nav').waitFor();
     // The invitation link is on screen once, so leaving it uncopied asks first.
     const answer = await web.onDialog('accept');
     await owner.goto(pageURL);
@@ -51,24 +51,21 @@ test('discuss a block with another editor and follow a notification back to its 
     await click('Close comments');
     await click('Dashboard');
 
-    await editor.reload();
-    await teammate('Inbox');
-    await teammate('Approvals');
-    await editor.getByRole('button', { name: 'Approvals', pressed: true }).waitFor();
+    // Whoever took no part yet finds the comments on the page.
+    await editor.goto(pageURL);
     await teammate('Comments');
-    await editor.locator('.inbox').getByRole('link', { name: 'Launch brief' }).click();
     await editor.locator('.comment-message').getByText('Check this headline before launch.').waitFor();
     await editor.locator('.comments-context button.comment-target').click();
     await editor.locator('.comment-compose textarea').fill('Checked the headline.');
     await teammate('Post reply');
     await editor.locator('.comment-message').getByText('Checked the headline.').waitFor();
 
-    await owner.locator('.notification-bell').click();
-    const notices = owner.locator('.notifications');
+    await owner.reload();
+    await owner.locator('.home').getByText(/Discussion Editor replied/).waitFor();
+    await owner.locator('.bell').click();
+    const notices = owner.locator('.bell-panel');
     await notices.getByText(/Discussion Editor replied/).waitFor();
-    await notices.getByRole('button', { name: 'Mark all as read' }).click();
-    await owner.locator('.notification-bell[aria-label="Notifications"]').waitFor({ state: 'attached' });
-    await notices.getByRole('link', { name: 'Launch brief' }).click();
+    await notices.getByRole('link', { name: 'Launch brief' }).first().click();
     await owner.locator('.comment-message').getByText('Checked the headline.').waitFor();
     await click('Resolve');
     await click('Reopen');

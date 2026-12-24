@@ -12,6 +12,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { ensureOwner } from '../support/owner.ts';
+import { openScreen } from '../support/workspace.ts';
 
 /** A valid, wide-enough RGB PNG so the server generates resized variants. */
 function pngFile(width: number, height: number, name = 'red-door.png'): string {
@@ -49,9 +50,9 @@ function pngFile(width: number, height: number, name = 'red-door.png'): string {
 test('filter unused images and replace a saved draft image from the media library', async ({ app, screen, browser }) => {
   await ensureOwner(app, screen, 'Media Tester');
 
-  // Signed in: open the picker (loads assets/media.js on demand).
-  await screen.getByRole('button', 'Media').tap();
-  const picker = screen.getByRole('dialog', 'Media library');
+  // The library of the site (loads assets/media.js on demand).
+  await openScreen('Media');
+  const picker = browser.locator('.asset-library');
   await expect(picker).toBeVisible();
 
   await browser.locator('input[type="file"]').setInputFiles(pngFile(1200, 600));
@@ -76,9 +77,9 @@ test('filter unused images and replace a saved draft image from the media librar
   await screen.getByRole('button', 'Clear filters').tap();
   await thumb.click();
   await expect(browser.locator('.asset-details')).toContainText('1200 × 600');
-  await screen.getByRole('button', 'Close media library').tap();
+  await screen.getByRole('link', 'Pages').tap();
 
-  await browser.locator('button[aria-label="New page"]').click();
+  await screen.getByRole('button', 'New page').tap();
   await screen.getByLabel('Page title').fill('Gallery');
   await screen.getByLabel('Page slug').fill('gallery-qa');
   await screen.getByRole('button', 'Create').tap();
@@ -88,7 +89,7 @@ test('filter unused images and replace a saved draft image from the media librar
   const image = browser.frameLocator('iframe[title="Page canvas"]').getByRole('img', 'A red door');
   await expect(image).toBeVisible();
   await screen.getByRole('button', 'Dashboard').tap();
-  await screen.getByRole('button', 'Pages').tap();
+  await screen.getByRole('link', 'Pages').tap();
   await browser.locator('.page-card:has-text("gallery-qa") a').click();
   await expect(image).toBeVisible();
   await screen.getByRole('button', 'Menu').tap();

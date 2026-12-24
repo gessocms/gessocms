@@ -2,12 +2,12 @@
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { createPage, ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
+import { createPage, ensureWorkspace, openScreen, uniqueSlug } from '../support/workspace.ts';
 
 test('edit the owner profile and list the current session', async ({ app, screen, browser }) => {
   await ensureWorkspace(app, screen, 'Account Tester');
-  await browser.locator('.nav-bottom button[aria-label="Account"]').click();
-  await expect(screen.getByRole('dialog', 'Account settings')).toBeVisible();
+  await openScreen('Account');
+  await expect(browser.locator('h1:text-is("Account settings")')).toBeVisible();
   await screen.getByRole('button', 'Edit profile').tap();
   await screen.getByLabel('Display name').fill('Account Tester');
   await screen.getByRole('button', 'Save changes').tap();
@@ -31,7 +31,7 @@ test('a viewer cannot publish, invite, or create forms', async ({ app, screen })
     const viewer = await context.newPage();
     const click = (name: string) => owner.getByRole('button', { name, exact: true }).click();
     if (await owner.locator('.shell').isVisible().catch(() => false)) await click('Dashboard');
-    await click('Team');
+    await openScreen('Team', owner);
     await owner.getByLabel('Invite role').selectOption('viewer');
     await click('Create invite link');
     await viewer.goto(await owner.getByLabel('Invitation link').inputValue());
@@ -41,11 +41,11 @@ test('a viewer cannot publish, invite, or create forms', async ({ app, screen })
     await viewer.getByLabel('Confirm password').fill('e2e-viewer-pass1');
     await viewer.getByRole('button', { name: 'Create account' }).click();
     await viewer.getByRole('button', { name: 'I’ve saved my key' }).click();
-    await viewer.getByRole('button', { name: 'Media', exact: true }).waitFor();
-    expect(await viewer.getByRole('button', { name: 'Team', exact: true }).count()).toBe(0);
-    await viewer.getByRole('button', { name: 'Forms', exact: true }).click();
+    await viewer.locator('.site-nav').getByRole('link', { name: 'Pages', exact: true }).waitFor();
+    expect(await viewer.locator('.site-nav').getByRole('link', { name: /^(Media|Messages|Settings|Design)/ }).count()).toBe(0);
+    await openScreen('Forms', viewer);
     expect(await viewer.getByRole('button', { name: 'New form', exact: true }).count()).toBe(0);
-    await viewer.getByRole('button', { name: 'Pages', exact: true }).click();
+    await viewer.locator('.site-nav').getByRole('link', { name: 'Pages', exact: true }).click();
     await viewer.getByLabel('Search pages').fill('Viewer boundary');
     const card = viewer.locator('.page-card:has-text("Viewer boundary") a').first();
     await card.waitFor();

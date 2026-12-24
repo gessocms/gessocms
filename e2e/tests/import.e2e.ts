@@ -54,7 +54,7 @@ test('import a fixture export and open the imported page in the editor', async (
   expect(result.json.pages?.[0]?.title).toBe('Home');
 
   await app.open('/editor/');
-  await screen.getByRole('button', 'Pages').tap();
+  await screen.getByRole('link', 'Pages').tap();
   await browser.locator(`a[href="?page=${result.json.pages[0].id}"]`).click();
   await screen.getByRole('button', 'Build').tap();
   await expect(screen.getByRole('treeitem', 'heading · Imported welcome')).toBeVisible();
@@ -128,7 +128,7 @@ test('an imported image loads on the editor canvas', async ({ app, screen, brows
   expect(result.status).toBe(200);
 
   await app.open('/editor/');
-  await screen.getByRole('button', 'Pages').tap();
+  await screen.getByRole('link', 'Pages').tap();
   await browser.locator(`a[href="?page=${result.json.pages[0].id}"]`).click();
   await screen.getByRole('button', 'Build').tap();
   await screen.getByRole('tab', 'Pages').tap();

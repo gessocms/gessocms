@@ -3,6 +3,7 @@ import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
 import { ensureOwner } from '../support/owner.ts';
+import { openScreen } from '../support/workspace.ts';
 
 type Live = ReturnType<NonNullable<ReturnType<typeof surfaceOf>>['page']>;
 
@@ -202,7 +203,7 @@ test('an unsent edit waits for the person who made it', async ({ app, screen, br
   await newPage(owner, 'Whose', 'whose-qa');
   const url = owner.url();
   await owner.getByRole('button', { name: 'Dashboard', exact: true }).click();
-  await owner.getByRole('button', { name: 'Team', exact: true }).click();
+  await openScreen('Team', owner);
   await owner.getByLabel('Invite role').selectOption('editor');
   await owner.getByRole('button', { name: 'Create invite link', exact: true }).click();
   const second = owner.context().browser();
@@ -217,7 +218,7 @@ test('an unsent edit waits for the person who made it', async ({ app, screen, br
     await page.getByLabel('Confirm password').fill('e2e-second-pass1');
     await page.getByRole('button', { name: 'Create account' }).click();
     await page.getByRole('button', { name: 'I’ve saved my key' }).click();
-    await page.getByRole('button', { name: 'Media', exact: true }).waitFor();
+    await page.locator('.site-nav').waitFor();
     await page.goto(url);
     await heading(page, 'Whose');
 

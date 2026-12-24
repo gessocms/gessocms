@@ -19,15 +19,15 @@ test('workspace navigation stays usable at 1280px and 375px without horizontal o
   await ui.setViewportSize({ width: 1280, height: 800 });
   await expect(browser.locator('.dashboard')).toBeVisible();
   expect(await overflows()).toBe(false);
-  await expect(screen.getByRole('navigation', 'Workspace')).toBeVisible();
-  await screen.getByRole('button', 'Pages').tap();
+  await expect(screen.getByRole('navigation', 'Go to')).toBeVisible();
+  await screen.getByRole('link', 'Pages').tap();
 
   await ui.setViewportSize({ width: 375, height: 812 });
-  await expect(screen.getByRole('button', 'Workspace')).toBeVisible();
+  await expect(screen.getByRole('button', 'Go to')).toBeVisible();
   expect(await overflows()).toBe(false);
-  await screen.getByRole('button', 'Workspace').tap();
-  await expect(screen.getByRole('navigation', 'Workspace')).toBeVisible();
-  await screen.getByRole('button', 'Forms').tap();
-  await expect(browser.locator('h1:text-is("Forms")')).toBeVisible();
+  await screen.getByRole('button', 'Go to').tap();
+  await expect(screen.getByRole('navigation', 'Go to')).toBeVisible();
+  await screen.getByRole('link', 'Media').tap();
+  await expect(browser.locator('h1:text-is("Media")')).toBeVisible();
   expect(await overflows()).toBe(false);
 });

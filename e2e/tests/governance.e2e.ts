@@ -4,7 +4,7 @@
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
+import { ensureWorkspace, openScreen, uniqueSlug } from '../support/workspace.ts';
 
 test('a contributor submits a page that an owner approves and publishes', async ({ app, screen, browser: web }) => {
   await ensureWorkspace(app, screen, 'Site Owner');
@@ -18,7 +18,7 @@ test('a contributor submits a page that an owner approves and publishes', async 
   const slug = uniqueSlug('opening-hours');
   try {
     const writer = await context.newPage();
-    await owner.getByRole('button', { name: 'Team', exact: true }).click();
+    await openScreen('Team', owner);
     await owner.getByLabel('Invite role').selectOption('contributor');
     await owner.getByRole('button', { name: 'Create invite link', exact: true }).click();
     await writer.goto(await owner.getByLabel('Invitation link').inputValue());
@@ -28,8 +28,8 @@ test('a contributor submits a page that an owner approves and publishes', async 
     await writer.getByLabel('Confirm password').fill('e2e-writer-pass1');
     await writer.getByRole('button', { name: 'Create account' }).click();
     await writer.getByRole('button', { name: 'I’ve saved my key' }).click();
-    await writer.getByRole('button', { name: 'Media', exact: true }).waitFor();
-    expect(await writer.getByRole('button', { name: 'Team', exact: true }).count()).toBe(0);
+    await writer.locator('.site-nav').getByRole('link', { name: 'Media', exact: true }).waitFor();
+    expect(await writer.locator('.site-nav').getByRole('link', { name: 'Settings', exact: true }).count()).toBe(0);
 
     await writer.getByRole('button', { name: 'New page', exact: true }).click();
     await writer.locator('.layout-options .article').click();
@@ -55,9 +55,7 @@ test('a contributor submits a page that an owner approves and publishes', async 
     await owner.locator('.publish-panel .panel-foot .g-button--primary').click();
     await owner.locator('.edit-status').getByText('Live', { exact: true }).waitFor();
 
-    await owner.goto(`${new URL(owner.url()).origin}/editor/`);
-    await owner.getByRole('button', { name: 'Site settings', exact: true }).click();
-    await owner.getByRole('button', { name: 'Audit log', exact: true }).click();
+    await openScreen('Audit log', owner);
     await owner.getByLabel('Category').selectOption('reviews');
     const rows = owner.locator('table tbody tr').filter({ hasText: title });
     await rows.filter({ has: owner.locator('[title="page.publish"]') }).waitFor({ state: 'detached' });
