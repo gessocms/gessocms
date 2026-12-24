@@ -122,13 +122,19 @@ pub async fn revoke(pool: &SqlitePool, token_hash: &[u8]) -> Result<(), DbError>
 }
 
 /// Returns how many there were.
-pub async fn revoke_all_for_user(pool: &SqlitePool, user_id: &str) -> Result<u64, DbError> {
-    Ok(
-        sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
-            .execute(&mut *crate::turn(pool).await?)
-            .await?
-            .rows_affected(),
-    )
+pub async fn revoke_all_for_user(
+    pool: &SqlitePool,
+    user_id: &str,
+    apps: crate::connections::Apps<'_>,
+) -> Result<u64, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let ended = sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    apps.apply_in(&mut tx, user_id).await?;
+    tx.commit().await?;
+    Ok(ended)
 }
 
 /// Sessions that still work, for operational metrics.

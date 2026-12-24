@@ -26,7 +26,7 @@ export const NEW_BROWSER = {
   ask: (label: string, at: string) => `Your account was used in a new browser: ${label}, ${at}. Was this you?`,
   mine: 'Yes, it was me',
   notMine: 'No, sign it out',
-  ended: 'It is signed out. Choose a new password now: whoever it was may know the old one.',
+  ended: 'It is signed out, and AI apps and keys of your account are disconnected. Choose a new password now: whoever it was may know the old one.',
   close: 'Close',
   failed: 'That didn’t work. Try again.',
 };

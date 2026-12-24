@@ -66,16 +66,20 @@ Some apps and scripts cannot sign in through a browser. Make a key under **AI ap
 
 **AI apps** lists your connections with where the app signed in and was described, when it was connected, its level and the day of the last call. **Disconnect** works at once. People who may manage the team see and end the connections of everybody.
 
-Apps and keys have access of their own, so they do not stop by themselves when your other sessions end. Changing or turning off your password, turning on two-step sign-in, removing a passkey, and signing out one session or all others under **Devices** therefore offer to disconnect them too. The box is ticked until you clear it. Leave it ticked if you think that somebody else used your account.
+Apps and keys have access of their own, so they do not stop by themselves when your other sessions end. Changing or turning off your password, turning on two-step sign-in, removing a passkey, and signing out sessions under **Devices** therefore offer to disconnect them too. The box is ticked until you clear it. Leave it ticked if you think that somebody else used your account.
 
 When an owner [requires two-step sign-in](@/auth.md#two-step-sign-in) for a role, connections that were made without it stop, and the list says so. They work again if the person clears the box while turning it on, or if the owner drops the rule. An app that noticed in the meantime may ask to be connected again.
 
 A connection also ends when:
 
-- its person leaves the team, or resets their password with a recovery link or key;
+- its person leaves the team, or uses a recovery key or a reset link;
+- its person says that a new browser on the account was not theirs, or an owner signs them out everywhere;
+- its person is in no group of the [identity provider](@/auth.md#roles-by-group) any more;
 - the app was not used for 90 days (keys have their own end instead);
 - a refresh token is used a second time, which can mean that somebody copied it;
 - a backup is restored.
+
+All that ends, and when, is in one [table](@/auth.md#what-ends).
 
 If a person gets a smaller role, their apps can do less from the next call on. You get a notification, and a mail when [mail is set up](@/governance.md#email), when an app is connected to your account or a key is made.
 

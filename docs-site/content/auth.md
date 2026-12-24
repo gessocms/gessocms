@@ -87,13 +87,30 @@ A session ends 7 days after the sign-in, and earlier when nobody used it for 3 d
 
 **Account → Devices** lists sessions with their last use, how you signed in, and a coarse browser/OS label from the User-Agent at sign-in. Labels are hints, never proof of identity. **Sign out session** revokes one device. **Sign out other sessions** (and `POST /api/auth/logout/others`) keeps the current cookie. Changing or disabling a password, recovering with a key, or removing a passkey also revokes other sessions. [AI apps and keys](@/ai-apps.md#disconnect) are not sessions: the same screens offer to disconnect them, and recovering with a key always does.
 
-**Sign out everywhere** ends all of them, this one included. An owner can do it for a member under **Team → Reset sign-in**. It does not change how that person signs in.
+**Sign out everywhere** ends all of them, this one included. An owner can do it for a member under **Team → Reset sign-in**, which also disconnects that person's AI apps and keys. It does not change how they sign in.
 
 `POST /api/auth/logout` revokes the current session and clears the cookie.
 
 ### A new browser
 
-When your account is used in a browser it was not used in before, your other sessions ask whether it was you, and you get an email if [email](@/governance.md#email) is set up. **No, sign it out** ends every session of that browser. Then choose a new password. Browsers are told apart by a random cookie, `__Host-gesso_browser`, that is stored as a hash and signs nobody in. Clearing cookies makes a browser new.
+When your account is used in a browser it was not used in before, your other sessions ask whether it was you, and you get an email if [email](@/governance.md#email) is set up. **No, sign it out** ends every session of that browser and disconnects your AI apps and keys, because whoever it was could have made one. Then choose a new password. Browsers are told apart by a random cookie, `__Host-gesso_browser`, that is stored as a hash and signs nobody in. Clearing cookies makes a browser new.
+
+### What ends
+
+| What happens | Sessions | AI apps and keys | Preview links they made | Invitations they made |
+| --- | --- | --- | --- | --- |
+| Removed under **Team** | end | end | end | end, and so do all others that are open |
+| Gets a role that may do less | stay, with the new role | stay, with the new role | work while the role may share what they show | end when they were an owner |
+| In no group of the [identity provider](#roles-by-group) any more | end | end | end, because the account becomes a viewer | end when they were an owner |
+| Signs out | this one ends | stay | stay | stay |
+| Signs out one session, the others, or everywhere | those end | they choose | stay | stay |
+| Says that a new browser was not them | those of that browser end | end | stay | stay |
+| Signed out by an owner | end | end | stay | stay |
+| New password, two-step sign-in, a passkey removed | the others end | they choose | stay | stay |
+| Recovery key or reset link | end | end | stay | stay |
+| An identity provider is [required](#require-it) | those without it end | stay | stay | stay |
+
+Where people choose, disconnecting is what is selected. [Preview links](@/editor.md#share-a-draft) show drafts and let nobody in. The team sees and withdraws them in the editor.
 
 ## Sign in with an identity provider
 
@@ -150,6 +167,7 @@ With **Require**, passwords and passkeys stop working for everybody except the o
 
 - Somebody you remove at the provider cannot sign in again, but is not signed out at that moment. Sessions that began with the provider end after 12 hours, and then it is asked again. Choose another time under **Ask the provider again after**, or end the sessions under **Team**. SCIM and sign-out by the provider are not supported.
 - Where you require two-step sign-in, the provider has to say that there was a second step (`amr`), or you say in the settings that it asks everybody for one.
+- AI apps and keys have access of their own, and the provider is not asked about them. When somebody leaves, remove them here too, or use **Team → Reset sign-in → Sign out everywhere**.
 - Two-step sign-in, passkeys and recovery keys of Gesso are not asked for after a sign-in with the provider.
 
 ## Roles

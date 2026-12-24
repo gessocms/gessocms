@@ -145,12 +145,12 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role", "permissions" }` |
 | `POST` | `/api/auth/logout` | session | — | `{ "ok": true }`, cookie cleared |
 | `POST` | `/api/auth/logout/others` | session | `{ "endConnections"? }` or nothing | `{ "ok": true }` |
-| `POST` | `/api/auth/logout/everywhere` | session | — | `{ "ok": true }`, cookie cleared |
+| `POST` | `/api/auth/logout/everywhere` | session | `{ "endConnections"? }` or nothing | `{ "ok": true }`, cookie cleared |
 | `GET` | `/api/auth/browsers` | session | — | `{ "browsers": [{ "id", "label", "at" }] }` that signed in for the first time and nobody answered for |
-| `POST` | `/api/auth/browsers` | session | `{ "id", "mine" }` | `{ "ok": true }`. `"mine": false` ends the sessions of that browser. |
+| `POST` | `/api/auth/browsers` | session | `{ "id", "mine" }` | `{ "ok": true }`. `"mine": false` ends the sessions of that browser, and disconnects AI apps and keys. |
 | `GET` | `/api/auth/sessions/policy` | owner | — | `{ "idleMinutes", "longestMinutes" }` |
 | `PUT` | `/api/auth/sessions/policy` | owner | `{ "idleMinutes", "longestMinutes" }` | The same. Ends sessions that are older or unused for longer, never your own. |
-| `POST` | `/api/auth/users/{id}/logout` | owner | — | `{ "ended" }`, how many sessions |
+| `POST` | `/api/auth/users/{id}/logout` | owner | — | `{ "ended" }`, how many sessions. Disconnects AI apps and keys too. |
 | `POST` | `/api/auth/sso/begin` | public | `{ "invite"? }` or `{ "reset"? }` | `{ "url" }` of the provider, and a cookie for the way back. 404 without a provider. |
 | `GET` | `/api/auth/sso/callback` | public | — | Where the provider sends the browser. 303 to `/editor/`, with `?sso=<reason>` when it did not work. |
 | `GET` | `/api/auth/sso/mine` | session | — | `{ "provider", "required", "connected", "email", "password", "passkeys", "canDisconnect" }` |

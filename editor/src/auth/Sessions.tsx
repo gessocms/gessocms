@@ -33,8 +33,8 @@ export function Sessions({ user, refresh, back }: Props) {
     }
   };
   /** The question and the answer say what happens to the apps and keys, too. */
-  const endSessions = (question: string, action: () => Promise<unknown>, message: string) =>
-    void run(question + ending.question(user, end), action, message + ending.done(user, end));
+  const endSessions = (question: string, action: () => Promise<unknown>, message?: string) =>
+    void run(question + ending.question(user, end), action, message && message + ending.done(user, end));
   return <section class="access-panel">
     <h3>{DEVICES.title}</h3>
     <p>{DEVICES.intro}</p>
@@ -54,7 +54,7 @@ export function Sessions({ user, refresh, back }: Props) {
     {(user.devices.length > 1 || total(user) > 0) && <button disabled={busy} onClick={() =>
       endSessions(DEVICES.confirmOthers, () => logoutOthers(end), DEVICES.othersEnded)}>{DEVICES.others}</button>}
     <button class="secondary" disabled={busy} onClick={() =>
-      void run(DEVICES.confirmEverywhere, () => call('/logout/everywhere', {}))}>{DEVICES.everywhere}</button>
+      endSessions(DEVICES.confirmEverywhere, () => call('/logout/everywhere', { endConnections: end }))}>{DEVICES.everywhere}</button>
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
     <button class="secondary" disabled={busy} onClick={back}>{DEVICES.back}</button>

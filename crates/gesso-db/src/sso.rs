@@ -865,6 +865,7 @@ async fn out_of_every_group(
             .bind(user)
             .execute(&mut *e.tx)
             .await?;
+        crate::connections::end_all_in(&mut e.tx, user).await?;
         e.tx.commit().await?;
     }
     Ok(())
@@ -1095,6 +1096,7 @@ impl Entry<'_> {
             ] {
                 sqlx::query(sql).bind(&user).execute(&mut *self.tx).await?;
             }
+            crate::connections::end_all_in(&mut self.tx, &user).await?;
             if has_app {
                 sqlx::query("DELETE FROM two_factor WHERE user_id = ?")
                     .bind(&user)

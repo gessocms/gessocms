@@ -912,6 +912,8 @@ pub enum Apps<'a> {
     Stay,
     /// With the address of the person, for the log.
     End(Option<&'a str>),
+    /// An owner ends them: who, and their address.
+    EndBy(&'a str, Option<&'a str>),
 }
 
 impl Apps<'_> {
@@ -922,7 +924,8 @@ impl Apps<'_> {
     ) -> Result<(), DbError> {
         match self {
             Apps::Stay => Ok(()),
-            Apps::End(ip) => end_own_in(conn, user_id, ip).await,
+            Apps::End(ip) => end_logged_in(conn, user_id, user_id, ip).await,
+            Apps::EndBy(owner, ip) => end_logged_in(conn, user_id, owner, ip).await,
         }
     }
 }
@@ -943,9 +946,10 @@ pub(crate) async fn confirm_in(conn: &mut SqliteConnection, user_id: &str) -> Re
 }
 
 /// End everything a person connected, with a line about each in the log.
-async fn end_own_in(
+async fn end_logged_in(
     conn: &mut SqliteConnection,
     user_id: &str,
+    actor: &str,
     ip: Option<&str>,
 ) -> Result<(), DbError> {
     let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM ai_connections WHERE user_id = ?")
@@ -953,7 +957,7 @@ async fn end_own_in(
         .fetch_all(&mut *conn)
         .await?;
     for id in &ids {
-        end_in(conn, id, "connection.end", Some(user_id), ip).await?;
+        end_in(conn, id, "connection.end", Some(actor), ip).await?;
     }
     end_all_in(conn, user_id).await
 }

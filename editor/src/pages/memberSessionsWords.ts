@@ -2,12 +2,12 @@
 
 export const MEMBER = {
   signOut: 'Sign out everywhere',
-  hint: (name: string) => `Lost a laptop, or left the team? End every session of ${name} without changing how they sign in.`,
+  hint: (name: string) => `Lost a laptop, or left the team? End every session of ${name} and disconnect their AI apps and keys. How they sign in does not change.`,
   ended: (n: number) => (n ? `${n} ${n === 1 ? 'session' : 'sessions'} ended.` : 'There was no session to end.'),
   rules: 'Sessions and identity provider',
-  reset: (name: string) => `Make a one-time link that lets ${name} choose a new password. Nothing changes until it is used. Then every device of this account is signed out.`,
+  reset: (name: string) => `Make a one-time link that lets ${name} choose a new password. Nothing changes until it is used. Then every device of this account is signed out, and its AI apps and keys are disconnected.`,
   /** A password alone opens nothing while the provider is required. */
-  resetWith: (name: string, it: string) => `Make a one-time link that lets ${name} connect ${it} to this account. Owners who may use a password can choose a new one instead. Nothing changes until it is used. Then the old password stops working and every device is signed out.`,
+  resetWith: (name: string, it: string) => `Make a one-time link that lets ${name} connect ${it} to this account. Owners who may use a password can choose a new one instead. Nothing changes until it is used. Then the old password stops working, every device is signed out, and AI apps and keys are disconnected.`,
   remove: (name: string) => `Permanently remove ${name} and their sign-in credentials?`,
   keptOut: 'They stay out, also with an identity provider, until an owner invites them or lets them in again under Sessions and identity provider.',
   /** There is nothing to compare somebody at a provider with. */

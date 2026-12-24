@@ -10,13 +10,18 @@ fn current(headers: &HeaderMap) -> Res<[u8; 32]> {
         .ok_or_else(|| ApiError::unauthorized().into())
 }
 
-/// End every session of the person who asks, this one included.
+/// End every session of the person who asks, this one included, and their AI
+/// apps and keys if they say so.
 pub(super) async fn logout_everywhere(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    body: axum::body::Bytes,
 ) -> Res<Response> {
-    sessions::revoke_all_for_user(&state.pool, &user.user_id).await?;
+    let body = Others::read(&body)?;
+    let from = ip.to_string();
+    let apps = apps(body.end_connections, &from);
+    sessions::revoke_all_for_user(&state.pool, &user.user_id, apps).await?;
     audit_event(&state, "logout_everywhere", Some(&user.user_id), ip, None).await;
     let mut res = Json(json!({ "ok": true })).into_response();
     if let Ok(gone) = HeaderValue::from_str(&session::clear_cookie()) {
@@ -25,7 +30,8 @@ pub(super) async fn logout_everywhere(
     Ok(res)
 }
 
-/// An owner ends every session of somebody else.
+/// An owner ends every session of somebody else, and their AI apps and keys:
+/// a lost laptop has those as well.
 pub(super) async fn end_for_member(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
@@ -35,13 +41,15 @@ pub(super) async fn end_for_member(
     let user = users::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let ended = sessions::revoke_all_for_user(&state.pool, &user.id).await?;
+    let ip = ip.to_string();
+    let apps = Apps::EndBy(&me.user_id, Some(&ip));
+    let ended = sessions::revoke_all_for_user(&state.pool, &user.id, apps).await?;
     audit::record(
         &mut *gesso_db::turn(&state.pool).await?,
         "session_ended_by_owner",
         Some(&me.user_id),
         Some(&user.id),
-        Some(&ip.to_string()),
+        Some(&ip),
         None,
     )
     .await?;
@@ -152,7 +160,16 @@ pub(super) async fn answer(
     Wire(body): Wire<Answer>,
 ) -> Res<Json<Value>> {
     let session = current(&headers)?;
-    if !browsers::answer(&state.pool, &user.user_id, &session, &body.id, body.mine).await? {
+    let from = ip.to_string();
+    let answered = browsers::answer(
+        &state.pool,
+        &user.user_id,
+        &session,
+        &body.id,
+        body.mine,
+        Apps::End(Some(&from)),
+    );
+    if !answered.await? {
         return Err(ApiError::not_found().into());
     }
     let detail = if body.mine {
