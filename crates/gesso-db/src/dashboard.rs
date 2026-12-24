@@ -42,7 +42,7 @@ pub async fn pages(
                       WHEN 'live' THEN public WHEN 'published' THEN public
                       WHEN 'changed' THEN changed WHEN 'scheduled' THEN pending = 'planned'
                       ELSE 1 END
-        ORDER BY updated DESC, id DESC LIMIT 13 OFFSET ?3"
+        ORDER BY updated DESC, slug, id DESC LIMIT 13 OFFSET ?3"
     ))
     .bind(search)
     .bind(filter)
@@ -407,6 +407,37 @@ mod tests {
         let tables: Vec<i64> = tables.map(|step| step.2).collect();
         assert_eq!(tables.len(), 2);
         assert!(!of("Column").any(|step| tables.contains(&step.2)));
+    }
+
+    /// The pages of a starter are made in one go, and their ids have no order.
+    #[tokio::test]
+    async fn pages_made_together_always_stand_in_the_same_order() {
+        let pool = test_pool().await;
+        let site = Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "acme.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        };
+        let site = sites::create(&pool, site).await.unwrap();
+        for (id, slug) in [("1", ""), ("3", "contact"), ("2", "about")] {
+            let page = Page {
+                id: format!("01J{id:0>23}"),
+                site_id: site.id.clone(),
+                slug: slug.into(),
+                title: "Page".into(),
+                tree: pages::sample_tree(),
+                seo: Map::new(),
+                updated_at: 0,
+            };
+            pages::create(&pool, page).await.unwrap();
+        }
+        let sql = "UPDATE pages SET updated_at = 5";
+        sqlx::query(sql).execute(&pool).await.unwrap();
+        let cards = super::pages(&pool, "", "", 0).await.unwrap();
+        let order: Vec<&str> = cards.iter().map(|card| card.slug.as_str()).collect();
+        assert_eq!(order, ["", "about", "contact"]);
     }
 
     #[tokio::test]
