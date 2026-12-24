@@ -61,6 +61,7 @@ const COUNTS: Record<string, (count: number) => string> = {
   link: (count) => t('layers.counts.link', { count }),
   logo: (count) => t('layers.counts.logo', { count }),
   occasion: (count) => t('layers.counts.occasion', { count }),
+  offer: (count) => t('layers.counts.offer', { count }),
   person: (count) => t('layers.counts.person', { count }),
   picture: (count) => t('layers.counts.picture', { count }),
   plan: (count) => t('layers.counts.plan', { count }),

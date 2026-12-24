@@ -93,6 +93,10 @@
     "one": "{count} occasion",
     "other": "{count} occasions"
   },
+  "counts.offer": {
+    "one": "{count} offer",
+    "other": "{count} offers"
+  },
   "counts.person": {
     "one": "{count} person",
     "other": "{count} people"

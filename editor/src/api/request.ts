@@ -22,14 +22,17 @@ export interface RequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** It is sent to the end even when somebody leaves the screen. */
+  keepalive?: boolean;
 }
 
 /** Call the editor API. Failures carry the message that the server sent. */
 export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, headers, signal } = options;
+  const { method = 'GET', body, headers, signal, keepalive } = options;
   const res = await fetch('/api/editor' + path, {
     method,
     signal,
+    keepalive,
     headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
