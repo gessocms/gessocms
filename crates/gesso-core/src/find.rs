@@ -461,6 +461,38 @@ const PLAIN: [u8; 256] = {
     table
 };
 
+/// Take over the letters at the start that need no closer look. Returns how
+/// many there are. It goes in steps that a processor does at once.
+fn plain_run(rest: &[u8], text: &mut Vec<u8>) -> usize {
+    const STEP: usize = 32;
+    let start = text.len();
+    let (steps, tail) = rest.as_chunks::<STEP>();
+    for step in steps {
+        let folded = step.map(|b| b.to_ascii_lowercase());
+        // Without a branch, so that all of them are looked at together.
+        let closer = step.map(|b| {
+            u8::from(b >= 0x80)
+                | u8::from(b == 0)
+                | u8::from(b == b'<')
+                | u8::from(b == b'&')
+                | u8::from(b == b'\\')
+                | u8::from(b == b'"')
+        });
+        text.extend_from_slice(&folded);
+        for (nr, word) in closer.chunks_exact(8).enumerate() {
+            let word = word.try_into().map_or(0, u64::from_le_bytes);
+            if word != 0 {
+                let kept = nr * 8 + word.trailing_zeros() as usize / 8;
+                text.truncate(text.len() - STEP + kept);
+                return text.len() - start;
+            }
+        }
+    }
+    let more = tail.iter().map(|b| PLAIN[*b as usize]);
+    text.extend(more.take_while(|b| *b != 0));
+    text.len() - start
+}
+
 impl Room {
     /// Every string of a document in JSON, without tags. The value of
     /// `title_key` is its title.
@@ -479,9 +511,8 @@ impl Room {
         let mut is_title = false;
         while at < bytes.len() {
             let rest = &bytes[at..];
-            let run = rest.iter().take_while(|b| PLAIN[**b as usize] != 0).count();
+            let run = plain_run(rest, text);
             if run > 0 {
-                text.extend(rest[..run].iter().map(|b| PLAIN[*b as usize]));
                 at += run;
                 last = None;
                 continue;
@@ -635,10 +666,16 @@ fn tag(html: &str, is_json: bool) -> Option<Tag<'_>> {
     if !inner.starts_with(|c: char| c.is_ascii_alphabetic()) {
         return None;
     }
+    // Most have no values.
+    let name_ends = html.len() - inner.len() + len;
+    let is_short = html.as_bytes().get(name_ends) == Some(&b'>');
     // A sign in a value does not end the tag.
     let mut quote = None;
     let mut bytes = html.bytes().enumerate();
     let end = loop {
+        if is_short {
+            break name_ends;
+        }
         let (at, mut b) = bytes.next()?;
         if is_json && b == b'"' {
             return None;
@@ -654,44 +691,34 @@ fn tag(html: &str, is_json: bool) -> Option<Tag<'_>> {
         }
     };
     let name = &inner[..len];
-    let is = |names: &[&str]| names.iter().any(|known| known.eq_ignore_ascii_case(name));
-    let is_inline = is(&[
-        "a", "strong", "em", "b", "i", "u", "s", "mark", "sub", "sup", "code", "span", "small",
-    ]);
-    let is_known = is_inline
-        || is(&[
-            "p",
-            "li",
-            "ul",
-            "ol",
-            "h1",
-            "h2",
-            "h3",
-            "h4",
-            "h5",
-            "h6",
-            "br",
-            "img",
-            "figure",
-            "figcaption",
-            "blockquote",
-            "table",
-            "thead",
-            "tbody",
-            "tr",
-            "td",
-            "th",
-            "hr",
-            "pre",
-            "div",
-            "video",
-            "audio",
-        ]);
+    let known = known(name);
     Some(Tag {
         whole: &html[..=end],
         name,
-        is_known,
-        is_block: !is_inline,
+        is_known: known.is_some(),
+        is_block: known != Some(Known::Inline),
+    })
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Known {
+    Inline,
+    Block,
+}
+
+/// Tags that rich text is made of.
+fn known(name: &str) -> Option<Known> {
+    let mut lower = [0; 10];
+    let lower = lower.get_mut(..name.len())?;
+    lower.copy_from_slice(name.as_bytes());
+    lower.make_ascii_lowercase();
+    Some(match &*lower {
+        b"a" | b"strong" | b"em" | b"b" | b"i" | b"u" | b"s" | b"mark" | b"sub" | b"sup"
+        | b"code" | b"span" | b"small" => Known::Inline,
+        b"p" | b"li" | b"ul" | b"ol" | b"h1" | b"h2" | b"h3" | b"h4" | b"h5" | b"h6" | b"br"
+        | b"img" | b"figure" | b"figcaption" | b"blockquote" | b"table" | b"thead" | b"tbody"
+        | b"tr" | b"td" | b"th" | b"hr" | b"pre" | b"div" | b"video" | b"audio" => Known::Block,
+        _ => return None,
     })
 }
 
@@ -706,7 +733,11 @@ impl Tag<'_> {
         if !self.whole.contains('=') {
             return;
         }
-        for name in ["alt=", "aria-label=", "href="] {
+        let names: &[&str] = match self.name {
+            "a" | "A" => &["href="],
+            _ => &["alt=", "aria-label=", "href="],
+        };
+        for name in names {
             let Some(at) = memchr::memmem::find(self.whole.as_bytes(), name.as_bytes()) else {
                 continue;
             };
@@ -717,7 +748,7 @@ impl Tag<'_> {
             };
             let value = value[1..].split(quote).next().unwrap_or_default();
             let value = value.strip_suffix('\\').unwrap_or(value);
-            if name != "href=" || is_contact(value) {
+            if *name != "href=" || is_contact(value) {
                 found(value);
             }
         }
