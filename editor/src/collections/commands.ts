@@ -8,7 +8,7 @@ import { t } from '../words';
 export interface Command {
   id: string;
   /** What it is, for its heading in the list. */
-  kind: 'do' | 'items' | 'pages' | 'collections' | 'screens';
+  kind: 'do' | 'items' | 'found' | 'collections' | 'screens';
   name: string;
   /** More to tell it from others with the same name. */
   note?: string;
@@ -19,10 +19,30 @@ export interface Command {
   page?: string;
   /** Opens the dialog for a new page. */
   newPage?: boolean;
+  /** Of an item: the collection it is in. */
+  collection?: string;
+  /** Opens in a tab of its own. */
+  file?: string;
+  /** What was found, between the words around it. */
+  around?: [string, string, string];
+  /** Goes on with the search instead of leaving it. */
+  more?: string;
 }
 
 /** The screens of the dashboard that need more than a look. */
 const NEEDS: Record<string, Permission> = { Inbox: 'comment', Team: 'manageTeam', 'AI settings': 'edit' };
+
+/** Other words for a screen, from what people come to do there. */
+const WORDS: Record<string, string> = {
+  Activity: t('collections.commands.undo_history'),
+  Calendar: t('collections.commands.schedule_plan'),
+  Collections: t('collections.commands.trash_of_collections'),
+  Components: t('collections.commands.phone_opening_hours'),
+  Inbox: t('collections.commands.comments_reviews'),
+  Navigation: t('collections.commands.menu_header_footer'),
+  Pages: t('collections.commands.trash_deleted_restore'),
+  Team: t('collections.commands.people_users_roles'),
+};
 
 export function commands(collections: Collection[], may: (permission: Permission) => boolean): Command[] {
   const out: Command[] = [];
@@ -41,7 +61,7 @@ export function commands(collections: Collection[], may: (permission: Permission
     }
   }
   for (const [tab, name] of Object.entries(SITE_TABS)) {
-    if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, url: tabUrl(tab) });
+    if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, words: WORDS[tab], url: tabUrl(tab) });
   }
   if (may('manageSettings')) {
     for (const [tab, name] of Object.entries(SETTINGS_TABS)) out.push({ id: tab, kind: 'screens', name, words: t('collections.commands.settings', { name }), url: tabUrl(tab) });

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/request';
 import { can } from '../state/role';
 import { forgetUnsaved, mayLeave } from '../ui/unsaved';
 import { go } from '../ui/route';
@@ -7,39 +7,40 @@ import { findItems } from './api';
 import { useCollections } from './collectionList';
 import { commands, matching, type Command } from './commands';
 import { Icon, SEARCH } from './Icon';
-import { besideIt, stateLine } from '../publish/standing';
 import { itemUrl, sinceText } from './model';
+import { ENOUGH, findTexts, hitCommand } from './texts';
 import './palette.css';
 import { t } from '../words';
 
-const PAUSE_MS = 140;
+/** The server reads every text for an answer, so it is asked once somebody stops typing. */
+const PAUSE_MS = 200;
 interface Found {
   q: string;
   list: Command[];
   error: string;
-}
-interface PageRow {
-  id: string;
-  name: string;
-  slug: string;
+  /** Nothing yet, and not everything was read. */
+  unread?: boolean;
 }
 
-async function search(site: string, q: string, signal: AbortSignal): Promise<Command[]> {
-  const [items, pages] = await Promise.all([
-    findItems(site, q, q ? 12 : 8, signal),
-    q ? request<{ pages: PageRow[] }>(`/dashboard/pages?${new URLSearchParams({ q })}`, { signal }).then((r) => r.pages.slice(0, 8)) : [],
-  ]);
-  return [
-    ...items.map((item): Command => ({
+/** The last edited items without a text, and with one every place that has it. */
+async function search(site: string, q: string, after: string, signal: AbortSignal): Promise<Omit<Found, 'q' | 'error'>> {
+  if (!q) {
+    const items = await findItems(site, '', 8, signal);
+    return { list: items.map((item): Command => ({
       id: 'item:' + item.id, kind: 'items', name: item.title,
-      note: q ? [stateLine(item.standing), ...besideIt(item.standing)].join(' · ') : t('collections.Palette.edited', { updatedAt: sinceText(item.updatedAt) }), words: item.collectionId, url: itemUrl(item.id),
-    })),
-    ...pages.map((page): Command => ({ id: 'page:' + page.id, kind: 'pages', name: page.name, note: '/' + page.slug, page: page.id })),
-  ];
+      note: t('collections.Palette.edited', { updatedAt: sinceText(item.updatedAt) }), collection: item.collectionId, url: itemUrl(item.id),
+    })) };
+  }
+  if (q.length < ENOUGH) return { list: [] };
+  const { hits, next, searched: { read, all } } = await findTexts(site, q, after, signal);
+  const list = hits.map(hitCommand);
+  const unread = read < all;
+  if (next) list.push({ id: 'more:' + next, kind: 'found', more: next, name: unread ? t('collections.Palette.go_on', { read: read.toLocaleString(), all: all.toLocaleString() }) : t('collections.Palette.show_more') });
+  return { list, unread };
 }
 
 /** Everything at the tips of the fingers: make something, find something, go somewhere. */
-const KINDS: Record<Command['kind'], string> = { do: t('collections.Palette.make_something_new'), items: t('collections.Palette.items'), pages: t('collections.Palette.pages'), collections: t('collections.Palette.collections'), screens: t('collections.Palette.screens') };
+const KINDS: Record<Command['kind'], string> = { do: t('collections.Palette.make_something_new'), items: t('collections.Palette.last_edited'), found: t('collections.Palette.in_your_site'), collections: t('collections.Palette.collections'), screens: t('collections.Palette.screens') };
 
 export function Palette({ siteId, close, newPage }: { siteId: string; close: () => void; newPage: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -58,17 +59,21 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
       if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
     };
   }, []);
+  const asking = useRef<AbortController>(null);
+  function ask(after = '') {
+    asking.current?.abort();
+    const abort = asking.current = new AbortController();
+    const before = after ? found!.list.filter((command) => !command.more) : [];
+    search(siteId, q, after, abort.signal).then(
+      (more) => abort.signal.aborted || find({ q, error: '', ...more, list: [...before, ...more.list] }),
+      (cause) => abort.signal.aborted || find({ q, list: before, error: messageOf(cause) }),
+    );
+  }
   useEffect(() => {
-    const abort = new AbortController();
-    const timer = setTimeout(() => {
-      search(siteId, q, abort.signal).then(
-        (list) => find({ q, list, error: '' }),
-        (cause) => abort.signal.aborted || find({ q, list: [], error: messageOf(cause) }),
-      );
-    }, q ? PAUSE_MS : 0);
+    const timer = setTimeout(() => ask(), q ? PAUSE_MS : 0);
     return () => {
       clearTimeout(timer);
-      abort.abort();
+      asking.current?.abort();
     };
   }, [q, siteId]);
   const first = matching(own, q);
@@ -77,6 +82,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
   const list = [...first.filter((c) => c.kind === 'do'), ...(found?.list ?? []), ...first.filter((c) => c.kind !== 'do')];
   const at = Math.min(active, list.length - 1);
   const waiting = !found || found.q !== q;
+  const count = list.filter((command) => !command.more).length;
   useEffect(() => {
     document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: 'nearest' });
   }, [at]);
@@ -87,7 +93,9 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
       newPage();
       return;
     }
-    const url = command.url ?? '?page=' + encodeURIComponent(command.page!);
+    if (command.more) return waiting ? undefined : ask(command.more);
+    if (command.file) return void window.open(command.file, '_blank', 'noopener');
+    const url = command.url!;
     if (tab) return void window.open(url, '_blank', 'noopener');
     if (command.page) {
       if (!mayLeave()) return;
@@ -125,7 +133,7 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
             } else if (event.key === 'Enter' && !event.isComposing && list[at]) {
               event.preventDefault();
               // An answer to an earlier text must not be taken for this one.
-              if (waiting && ['items', 'pages'].includes(list[at].kind)) return;
+              if (waiting && ['items', 'found'].includes(list[at].kind)) return;
               run(list[at], event.metaKey || event.ctrlKey);
             }
           }}
@@ -136,17 +144,23 @@ export function Palette({ siteId, close, newPage }: { siteId: string; close: () 
         {list.map((command, i) => (
           <li
             key={command.id} id={`${id}-${i}`} role="option" aria-selected={i === at} class={list[i - 1]?.kind === command.kind ? undefined : 'is-first'}
-            data-kind={command.kind === 'items' && !found?.q ? t('collections.Palette.last_edited') : KINDS[command.kind]}
+            data-kind={KINDS[command.kind]}
             onPointerMove={() => i !== at && move(i)}
             onClick={(event) => run(command, event.metaKey || event.ctrlKey)}
           >
             <span>{command.name}</span>
-            <small>{[command.kind === 'items' && names.get(command.words!), command.note].filter(Boolean).join(' · ')}</small>
+            <small>{[names.get(command.collection!), command.note].filter(Boolean).join(' · ')}</small>
+            {command.around && <p>{command.around[0]}<mark>{command.around[1]}</mark>{command.around[2]}</p>}
           </li>
         ))}
       </ul>
       <p role="status">
-        {found?.error && !waiting ? t('collections.Palette.couldnt_search_your_content', { error: found.error }) : !list.length ? (waiting ? t('collections.Palette.searching') : t('collections.Palette.nothing_found_for', { q })) : <span class="sr-only">{list.length === 1 ? t('collections.Palette.1_result') : t('collections.Palette.results_2', { count: list.length })}</span>}
+        {found?.error && !waiting ? t('collections.Palette.couldnt_search_your_content', { error: found.error })
+        : count ? <span class="sr-only">{count === 1 ? t('collections.Palette.1_result') : t('collections.Palette.results_2', { count })}</span>
+        : waiting ? t('collections.Palette.searching')
+        : q.length < ENOUGH ? t('collections.Palette.type_more')
+        : found.unread ? t('collections.Palette.not_yet', { q })
+        : t('collections.Palette.nothing_found_for', { q })}
       </p>
     </dialog>
   );

@@ -120,6 +120,15 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     history.replaceState(history.state, '', url);
     void look();
   }, [page?.id, dashboard, writer]);
+  // The search leads to the block that has the words.
+  useEffect(() => {
+    const url = new URL(location.href);
+    const block = url.searchParams.get('block');
+    if (dashboard || !page || !block || url.searchParams.get('page') !== page.id) return;
+    url.searchParams.delete('block');
+    history.replaceState(history.state, '', url);
+    if (findNode(page.root, block)) h.store.select(block);
+  }, [page?.id, dashboard]);
   // A day that is planned is told on the clock of the site.
   const [, zoned] = useState(false);
   useEffect(() => {

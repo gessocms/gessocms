@@ -98,8 +98,8 @@ declare -A ON_DEMAND=(
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-45056}"
-  # Search and commands over every screen. Loads when it is first opened.
-  ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-13312}"
+  # Search in every text and commands over every screen. Loads when it is first opened.
+  ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-14336}"
   # Lists collections beside pages, with drafts of both and where everything stands.
   ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-10752}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.

@@ -11,8 +11,10 @@
 .palette li[aria-selected=true] { background: var(--wash); }
 .palette li.is-first { position: relative; margin-top: 30px; }
 .palette li.is-first::before { content: attr(data-kind); position: absolute; bottom: calc(100% + 4px); left: 12px; color: var(--muted); font-size: var(--text-caption); }
+.palette li p { grid-column: 1 / -1; padding: 2px 0 0; overflow-wrap: anywhere; }
+.palette li mark { color: var(--ink); background: none; font-weight: 600; }
 .palette p { margin: 0; font-size: var(--text-ui); color: var(--muted); }
-.palette p:not(:has(.sr-only)):not(:empty) { padding: var(--space-4); }
+.palette > p:not(:has(.sr-only)):not(:empty) { padding: var(--space-4); }
 @media (max-width: 700px) {
   .palette { margin-top: 12px; max-height: calc(100dvh - 24px); }
   .palette li { min-height: 44px; align-items: center; }

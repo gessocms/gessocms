@@ -561,7 +561,7 @@ async fn media(
     below: i64,
 ) -> Result<Option<i64>, DbError> {
     let mut rows = sqlx::query(
-        "SELECT rowid, id, original_name, alt, created_at FROM media WHERE rowid < ?
+        "SELECT rowid, id, original_name, alt, created_at, ext FROM media WHERE rowid < ?
          ORDER BY rowid DESC",
     )
     .bind(below)
@@ -577,6 +577,7 @@ async fn media(
         let texts = [plain(None, name, Rank::Title), plain(None, alt, Rank::Text)];
         if let Some(mut hit) = search.find(&row, &texts) {
             name.clone_into(&mut hit.title);
+            hit.path = Some(format!("/media/{id}.{}", stored.try_get::<&str, _>(5)?));
             search.keep(hit);
         }
         if !search.count(name.len() + alt.len()) {
