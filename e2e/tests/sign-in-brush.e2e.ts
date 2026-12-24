@@ -1,4 +1,4 @@
-// Setup, a wrong password, sign-in, two-step enrolment and reduced motion, with the brush beside the form.
+// Setup, a wrong password, sign-in, two-step enrolment, reduced motion and a slow script, with the brush beside the form.
 // Needs the editor embedded in the server, like the canvas test.
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
@@ -14,7 +14,7 @@ test('the brush hears that something happened, and never what was typed', { time
   await app.open('/healthz');
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
-  const { setup, status, refused, entered, enrol, calm, reset, errors } = await brushJourney(browser, BIN);
+  const { setup, status, refused, entered, enrol, calm, late, turned, reset, errors } = await brushJourney(browser, BIN);
 
   // Setup: no site, so no shape. One pulse for each letter of the name and the email, none for the password.
   expect(setup[0]).toEqual(['start', { intro: true, secret: false }]);
@@ -37,6 +37,9 @@ test('the brush hears that something happened, and never what was typed', { time
 
   expect(entered.heard.filter(([event]) => event === 'done')).toEqual([['done', 'a function', 'a function']]);
   expect(entered.heard.filter(([event]) => event === 'start').length).toBe(1);
+  // The last animation says itself that it is over. Nobody had to stop it.
+  const last = entered.heard.map(([event]) => event).filter((event) => ['done', 'ended', 'stop'].includes(event));
+  expect(last).toEqual(['done', 'ended', 'stop']);
   expect(entered.ms).toBeLessThan(600);
   // A double click on the button must not open what is still hidden below it.
   expect(entered.hit.length).toBeGreaterThan(0);
@@ -47,7 +50,7 @@ test('the brush hears that something happened, and never what was typed', { time
 
   const told = JSON.stringify([setup, refused.heard, entered.heard, enrol]);
   for (const text of TYPED) expect(told).not.toContain(text);
-  const allowed = ['start', 'typed', 'secret', 'refused', 'shape', 'done', 'stop'];
+  const allowed = ['start', 'typed', 'secret', 'refused', 'shape', 'done', 'ended', 'stop'];
   expect([...setup, ...entered.heard].filter(([event]) => !allowed.includes(event))).toEqual([]);
 
   // Reduced motion: the picture, no module, and nothing after the sign-in.
@@ -55,6 +58,9 @@ test('the brush hears that something happened, and never what was typed', { time
   expect(calm.lines).toBe(3);
   expect(calm.requests.filter((path) => path.endsWith('/brush.js'))).toEqual([]);
   expect(calm.pictureAfter).toBe(0);
+  // A slow script, and reduced motion that is switched on and off again. The brush never comes in twice.
+  expect(late).toEqual({ code: SHAPE, intro: false, secret: false });
+  expect(turned).toEqual({ canvas: 0, again: ['start', { code: SHAPE, intro: false, secret: false }] });
   // A reset link leads to its own account, also when somebody else is signed in on this browser.
   expect(reset).toEqual({ email: true, workspace: 0, leaving: 0, told: 0, user: null });
   expect(errors).toEqual([]);
