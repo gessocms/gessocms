@@ -34,7 +34,7 @@ test('submit a hosted form and see the response in the workspace', async ({ app,
   await app.open('/editor/');
   const ui = workspacePage();
   if (await ui.locator('.shell').isVisible().catch(() => false)) {
-    await screen.getByRole('button', 'Home').tap();
+    await screen.getByRole('button', 'Back to Home').tap();
   }
   await browser.locator('.site-nav a:has-text("Messages")').click();
   // The newest message stands first, marked as new, and opens where it stands.

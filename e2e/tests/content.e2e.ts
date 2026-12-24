@@ -41,7 +41,7 @@ test('the page of a post is designed from the list and published', { timeout: 12
   expect(await designFromList(browser(), BIN)).toEqual({
     // The header leads to a home page that is a draft: visitors get a list of the pages there.
     asked: [],
-    said: ['Published.', 'The pages that use this design show it now.'],
+    said: ['Published.', 'The pages that use this layout show it now.'],
     size: '61px',
   });
 });

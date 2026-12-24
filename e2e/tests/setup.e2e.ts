@@ -16,11 +16,11 @@ test('create the owner, a starter site, and search the dashboard', async ({ app,
     await screen.getByRole('button', 'Create site').tap();
     await expect(browser.locator('h2:text-is("Put your site online")')).toBeVisible();
   } else if (await ui.locator('.shell').isVisible().catch(() => false)) {
-    await screen.getByRole('button', 'Home').tap();
+    await screen.getByRole('button', 'Back to Home').tap();
   }
   await expect(browser.locator('.dashboard')).toBeVisible();
   await createPage(screen, 'Home', uniqueSlug('setup-home'));
-  await screen.getByRole('button', 'Home').tap();
+  await screen.getByRole('button', 'Back to Home').tap();
   await screen.getByRole('link', 'Pages').tap();
   await expect(screen.getByLabel('Search pages')).toBeVisible();
   await screen.getByLabel('Search pages').fill('Home');

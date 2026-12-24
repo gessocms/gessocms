@@ -200,7 +200,7 @@ test('an unsent edit waits for the person who made it', async ({ app, screen, br
   const owner = livePage();
   await newPage(owner, 'Whose', 'whose-qa');
   const url = owner.url();
-  await owner.getByRole('button', { name: 'Home', exact: true }).click();
+  await owner.getByRole('button', { name: 'Back to Home', exact: true }).click();
   await openScreen('Team', owner);
   await owner.getByLabel('Invite role').selectOption('editor');
   await owner.getByRole('button', { name: 'Create invite link', exact: true }).click();

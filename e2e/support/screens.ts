@@ -424,7 +424,7 @@ export function giveUpApproval(browser: Browser, bin: string): Promise<Record<st
     await editor.goto(`${base}/editor/?tab=Forms`);
     await editor.locator('.site-forms-row').getByRole('button', { name: /^More/ }).click();
     await editor.locator('.site-forms-row').getByRole('button', { name: 'Settings', exact: true }).click();
-    const limit = editor.getByLabel('Maximum submissions');
+    const limit = editor.getByLabel('Most messages');
     await limit.fill('20');
     steps.settings = await giveUp(button(editor, 'Save settings'), limit);
     questions(editor).answers.push(true);

@@ -49,7 +49,7 @@ test('discuss a block with another editor and follow a notification back to its 
     await click('Post comment');
     await owner.locator('.comment-message').getByText('Check this headline before launch.').waitFor();
     await click('Close comments');
-    await click('Home');
+    await click('Back to Home');
 
     // Whoever took no part yet finds the comments on the page.
     await editor.goto(pageURL);

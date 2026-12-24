@@ -33,7 +33,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(screen.getByRole('button', 'Approve')).toBeHidden();
   await expect(browser.locator('.panel-when')).toBeHidden();
   await screen.getByRole('button', 'Close').tap();
-  await screen.getByRole('button', 'Home').tap();
+  await screen.getByRole('button', 'Back to Home').tap();
   await openScreen('Calendar');
   await browser.locator('.publishing-calendar h1:text-is("Calendar")').waitFor();
   await screen.getByRole('button', 'Next month').tap();
@@ -74,7 +74,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await text.fill('Updated heading');
   await text.press('Tab');
   await browser.locator('.edit-status:has-text("Changes not published")').waitFor();
-  await screen.getByRole('button', 'Home').tap();
+  await screen.getByRole('button', 'Back to Home').tap();
   await browser.locator('.home-columns li:has-text("About") .state:has-text("Changes not published")').first().waitFor();
   await screen.getByRole('link', 'Pages').tap();
   await screen.getByLabel('Search pages').fill(slug);

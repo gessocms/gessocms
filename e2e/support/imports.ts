@@ -127,14 +127,14 @@ export function moveSheet(browser: Browser, bin: string) {
 
     await choose(editor, base, 'stools.csv', 'text/csv', csv);
     await editor.getByLabel('Name', { exact: true }).fill('Furniture');
-    await editor.getByLabel('Name of one entry').fill('Piece');
+    await editor.getByLabel('Name of one item').fill('Piece');
     await editor.getByRole('heading', { name: 'Furniture' }).waitFor();
     await editor.getByText('Fields', { exact: true }).click();
     const date = await editor.getByLabel('Where Date goes').inputValue();
     await editor.getByLabel('Type of Price').selectOption('number');
     await editor.getByRole('row', { name: /Price Number/ }).waitFor();
-    await editor.getByLabel(/entries of Furniture were public/).check();
-    await editor.getByText('2 entries and pages go online').waitFor();
+    await editor.getByLabel(/items of Furniture were public/).check();
+    await editor.getByText('2 items and pages go online').waitFor();
     await isPlanned();
     const planned = await editor.locator('.import-notes').getByText('Item line 4').count();
     await run(editor);
@@ -145,8 +145,8 @@ export function moveSheet(browser: Browser, bin: string) {
     // The list of the posts is a draft of the starter: the report says so, and publishes it with the front page.
     await choose(editor, base, 'stools.csv', 'text/csv', csv);
     await editor.getByLabel('Where Stools go').selectOption({ label: 'Add to Posts' });
-    await editor.getByLabel(/entries of Stools were public/).check();
-    await editor.getByText('2 entries and pages go online').waitFor();
+    await editor.getByLabel(/items of Stools were public/).check();
+    await editor.getByText('2 items and pages go online').waitFor();
     await isPlanned();
     await run(editor);
     const before = await status('/blog/');

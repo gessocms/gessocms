@@ -23,7 +23,7 @@ export function readBlog(browser: Browser, bin: string) {
     const previewed = await preview.getByRole('heading', { level: 3 }).allInnerTexts();
     await preview.close();
     // What the example wrote stays offline until somebody chooses it.
-    const samples = review.getByRole('group', { name: 'Also publish' }).getByRole('checkbox', { name: /sample text/ });
+    const samples = review.getByRole('group', { name: 'Also publish' }).getByRole('checkbox', { name: /still from the example/i });
     const offered = await samples.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).checked));
     for (const one of await samples.all()) await one.check();
     await review.getByRole('button', { name: 'Publish', exact: true }).click();
