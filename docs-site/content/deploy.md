@@ -310,12 +310,22 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 gesso --demo --data-dir ./demo --origin https://demo.example.com --rp-id demo.example.com
 ```
 
-- **It starts over every hour**, counted from the first visitor. All guests share one site and see what others do.
+- **It starts over every hour**, counted from the first visitor, or five minutes after it is full. All guests share one site and see what others do. If no new site can be made, for example on a full disk, the old one is removed all the same. `/demo` then says so, and Gesso tries again when somebody comes, at most once a minute.
 - **Your own site is not touched.** The demo works in a folder of its own, `{data_dir}/demo`, and removes it. `--database-url` and `--public-dir` are refused.
 - **Nothing leaves the computer.** No mail, webhooks, deploys, AI or imports from other sites. Gesso opens no connection to another computer at all.
 - **Guests are editors.** They can publish inside the demo. They cannot change settings, people or the custom code of a site.
-- **Limits.** Images up to 5 MiB, other files up to 2 MiB, 128 MiB of uploads and other requests per hour, 300 guests per hour and 30 from one address. Set `--trusted-proxy` behind a proxy, or all visitors count as one address.
+- **Set `--trusted-proxy` behind a proxy.** Without it all visitors count as one address and share its limits.
+- **Do not cache it in a CDN.** Pages and files of visitors are for people who came through `/demo`, and must be gone after the hour. Gesso marks them as `private`; a rule that caches everything would ignore that.
+- **Pages load nothing from other sites**, except embedded videos, maps and calendars. A picture from another address can be put on a page, but browsers do not load it. Web fonts from other sites are refused.
 - **It is idle while nobody is there.** Timers and background work start with the first guest.
 - Search engines are told not to list it.
+- **Keep 1.5 GB of disk free** for it.
+
+| Limit | One guest | One address | One IPv6 /48 | All |
+| --- | --- | --- | --- | --- |
+| Guests at the same time | | 30 | 60 | 300 |
+| Sent, and written into the database, in one hour | 24 MiB | 48 MiB | 64 MiB | 128 MiB |
+
+With IPv6, a /56 counts as one address. A guest who did nothing for five minutes makes room when somebody else needs the place. Images can have 5 MiB, other files 2 MiB, the files of one import 16 MiB, the database 96 MiB, the published site 128 MiB. Once the folder of the site has 512 MiB, nothing more is stored.
 
 Production hardening: [Security](@/security.md). Next: [First site](@/first-site.md) after the process is reachable at `--origin`.

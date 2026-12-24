@@ -22,4 +22,4 @@ Security fixes land on `main` and in a new patch release of the newest minor ver
 - Passwords are hashed with Argon2id. Two-step sign-in and passkeys are built in, and owners can require them.
 - Saved passwords, API keys and signing secrets are encrypted. The key is not in backups.
 - A site can require a second person to approve every change to the live site.
-- Everything a release is built from has a fixed version. Its files come with SHA-256 checksums, a signature, attestations of where they were built, and a list of what is inside. [How to check them](docs/RELEASING.md#check-a-download-by-hand). There is no release yet.
+- Actions, base images and packages from npm and crates.io have fixed versions. Not fixed are the musl C compiler and library, which come from the packages of Debian and Ubuntu, the build systems of GitHub (`ubuntu-24.04`, `macos-15`, `windows-2025`) with the compilers in them, and BuildKit, which builds the image. The files of a release come with SHA-256 checksums, a signature, attestations of where they were built, and a list of what is inside. [How to check them](docs/RELEASING.md#check-a-download-by-hand). There is no release yet.

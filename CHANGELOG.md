@@ -29,7 +29,8 @@ There is no release yet. This is what the first one will contain.
 - Email and password accounts, two-step sign-in, passkeys, roles, an audit log.
 - `gesso backup` and `gesso restore`.
 - `gesso --demo`: a site anybody can try, which starts over every hour and
-  contacts no other computer.
+  contacts no other computer. Each guest and each address has a share of the
+  room, and nothing of it stays in the caches of others.
 - Deploy files for Railway, Render, Fly, Coolify and CasaOS. None has been
   tried yet: see [deploy/README.md](deploy/README.md).
 
@@ -37,6 +38,7 @@ There is no release yet. This is what the first one will contain.
 
 - Releases will be signed, with a list of everything that is inside the
   program. `install.sh` checks the checksum, and the signature when cosign is
-  installed.
+  installed. It does not replace a newer Gesso with an older one.
+- Only commits of `main` are released, and published files never change.
 
 [Unreleased]: https://github.com/gessocms/gessocms/commits/main

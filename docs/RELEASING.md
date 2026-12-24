@@ -32,7 +32,7 @@ API, webhook payloads, and the data folder.
 | File | What it is |
 | --- | --- |
 | `gesso-<target>` | The program, for Linux and macOS on x86_64 and aarch64, and Windows on x86_64 |
-| `SHA256SUMS` | Checksums of the programs and of `gesso.cdx.json` |
+| `SHA256SUMS` | Checksums of the programs, `gesso.cdx.json` and `gesso.rb` |
 | `SHA256SUMS.sigstore.json` | Signature of the checksums, made by the release workflow |
 | `gesso.cdx.json` | Everything that is inside the program (CycloneDX 1.6) |
 | `gesso.rb` | The Homebrew formula for this version |
@@ -68,7 +68,9 @@ Homebrew are not affected, because the warning is for files from a browser.
 `.github/scripts/build-release.sh <target>` is what the workflow runs. It keeps the time and
 the folder of the build out of the program. With the same commit, the
 Rust version in `rust-toolchain.toml`, the same `editor/dist` and the same
-system and C compiler, the result should have the same checksum.
+system and C compiler, the result should have the same checksum. The system and
+the C compiler have no fixed version: [SECURITY.md](../SECURITY.md) names what
+has none.
 
 What was tried is under "Reproducible builds" at the end. A comparison between two
 computers, and one with a file from the workflow, has not been made.
@@ -85,17 +87,34 @@ Tags, releases and images are published by the maintainer only.
    without such a section.
 3. `bash .github/scripts/check-release.sh`
 4. After the merge, tag that commit: `git tag -s v0.1.0 && git push origin v0.1.0`.
-5. When the workflow is done, run `install.sh` with `GESSO_REQUIRE_SIGNATURE=1`
+   A commit that is not on `main` is refused.
+5. When the files are built, look at them in the summary of the run, then
+   approve the environment `release`. Two jobs wait for it: one signs and
+   publishes the files, the other one the image.
+6. When the workflow is done, run `install.sh` with `GESSO_REQUIRE_SIGNATURE=1`
    on a computer that has cosign, and pull the image.
-6. Copy `gesso.rb` into `Formula/` of the tap (below).
+7. Copy `gesso.rb` into `Formula/` of the tap (below), after a check with
+   `sha256sum --check --ignore-missing SHA256SUMS` and with cosign as above.
 
-If one target fails, the release is published without it. "Re-run failed jobs"
-builds it and adds it later; the checksums are signed again.
+If one target fails, the release is published without it, and without the
+formula. "Re-run failed jobs" builds it and adds it later; the checksums are
+signed again.
+
+**What is published never changes.** The workflow stops before it signs when a
+file or an image would replace another one. So a tag that was moved needs a new
+version. If a run ended in the middle of an upload, it can also stop and ask
+you to look: delete a release that nobody has used yet, and run the job again.
+`latest` does not go back when the run of an older version is repeated.
 
 ### Once, before the first release
 
-- Protect tags that match `v*`, so that only the maintainer can make them. The
-  workflow signs whatever is tagged.
+- Protect tags that match `v*` (Settings, Rules), so that only the maintainer
+  can make, move or delete them. This is what everything else rests on: a run
+  uses the workflow file of the tagged commit, so whoever can tag any commit can
+  also leave out its checks.
+- Make the environment `release` (Settings, Environments) with the maintainer as
+  required reviewer, and allow only tags that match `v*`. **Without this GitHub
+  makes an environment that approves everything by itself.**
 - After the first image, make the package public in the settings of GHCR.
 - Create the repository `gessocms/homebrew-tap` with a folder `Formula`. People
   then install with `brew install gessocms/tap/gesso`. The workflow does

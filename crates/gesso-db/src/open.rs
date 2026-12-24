@@ -345,7 +345,11 @@ mod tests {
             .await
             .unwrap();
         limit(&pool, 1024 * 1024).await.unwrap();
-        let first = pool.acquire().await.unwrap();
+        let known = pool.size();
+        let mut held = Vec::new();
+        for _ in 0..known {
+            held.push(pool.acquire().await.unwrap());
+        }
         // Another connection, opened after the limit was set.
         let fill = "INSERT INTO t VALUES (zeroblob(100000))";
         let mut stored = 0;
@@ -357,7 +361,8 @@ mod tests {
             assert!(stored < 11, "no limit");
         };
         assert!(full.is_full(), "{full}");
-        drop(first);
+        assert!(pool.size() > known, "a new connection");
+        drop(held);
         let used = used(&pool).await.unwrap();
         assert!((900_000..=1024 * 1024).contains(&used), "{used}");
         let one_more = sqlx::query(fill).execute(&pool).await.unwrap_err();

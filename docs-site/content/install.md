@@ -15,6 +15,8 @@ curl -fsSL https://raw.githubusercontent.com/gessocms/gessocms/main/install.sh |
 
 `install.sh` detects Linux or macOS (`x86_64` or `aarch64`), downloads that asset, and checks its SHA-256 against `SHA256SUMS` from the same tag. It installs to `~/.local/bin/gesso` unless you set `GESSO_INSTALL_DIR`. Pin a tag with `GESSO_VERSION=v1.0.0`. The new binary must run on your computer before it replaces the old one.
 
+A newer Gesso that is there already stays: an older one does not open a site that a newer one has changed. To install the older one anyway, name it with `GESSO_VERSION`, and see [going back](@/operations.md).
+
 With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) on your computer, the installer also checks that the checksums were signed by the release workflow of this repository. `GESSO_REQUIRE_SIGNATURE=1` makes it stop when it cannot check that. To read the script before you run it, download it first.
 
 Windows: download `gesso-x86_64-pc-windows-msvc.exe` from the [releases](https://github.com/gessocms/gessocms/releases) page and check it against `SHA256SUMS`.
@@ -23,7 +25,7 @@ Until the first tag, build from source below.
 
 ### Homebrew
 
-Each release contains a formula, `gesso.rb`, with the checksums of its files. There is no tap to install it from yet <span class="planned">planned</span>.
+Each release contains a formula, `gesso.rb`, with the checksums of its files. It is listed in `SHA256SUMS` itself. There is no tap to install it from yet <span class="planned">planned</span>.
 
 ### Check a download
 
