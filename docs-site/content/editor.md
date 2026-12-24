@@ -107,6 +107,7 @@ A part has the same states, [history](#history) and way back as a page: **Put th
 
 **Add a section**, in **Edit** and in **Build**, shows fifteen of them in the colors and type of your site: openings, services, prices, opening hours, team, questions, words from customers, a contact form, pictures, latest posts, logos, a call to action and an address with a map. Type a word to find one, for example `faq` or `parking`.
 
+- After you add a section or a text, its first words are selected: start typing and yours take their place.
 - The words in a section say what belongs there. Until you replace them, the check before publishing [names them](@/publish.md).
 - **Latest posts** needs a list of posts. **Contact with form** takes the first of your forms that is open.
 - Pictures, the map and a form that you have not chosen yet are only visible in the editor.
