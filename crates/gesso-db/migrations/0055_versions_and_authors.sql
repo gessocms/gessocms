@@ -29,7 +29,7 @@ CREATE TABLE text_authors (
     text      INTEGER NOT NULL,          -- hash of what it says, 0 for nothing
     who_json  TEXT NOT NULL CHECK (json_valid(who_json)),
     revision  INTEGER NOT NULL,          -- the draft that said it last
-    seen      INTEGER NOT NULL DEFAULT 0, -- written before the last publish
+    seen      INTEGER NOT NULL DEFAULT 0, -- visitors saw it, and it did not come back
     PRIMARY KEY (target_id, node, field, text)
 ) WITHOUT ROWID;
 CREATE INDEX text_authors_text ON text_authors (text) WHERE seen = 0;

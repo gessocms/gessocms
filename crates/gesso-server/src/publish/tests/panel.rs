@@ -287,6 +287,59 @@ async fn a_short_text_keeps_its_author_in_every_copy() {
     assert_eq!(names(&copy).await, ["ben"]);
 }
 
+/// The same for what has left the site, and for what was cut before the page
+/// it stood on went online.
+#[tokio::test]
+async fn a_short_text_that_nobody_can_read_any_more_has_its_author_again() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let page = format!("/pages/{}", desk.page);
+    let text = |says: &str| json!({ "id": new_id(), "kind": "text", "props": { "text": says }, "children": [] });
+    // Whose text Ana hears of when she pastes it on a new page.
+    let pasted = async |slug: &str, says: &str| {
+        let other = desk.app.page(slug).await;
+        let add = json!([{ "op": "insert", "parent": other, "index": 0, "node": text(says) }]);
+        let path = format!("/sites/s/pages/{other}/changes");
+        let body = json!({ "keep": true, "patch": add });
+        desk.ana.post(&path, body).await.expect(201);
+        let checks = desk.ana.get(&format!("/pages/{other}/checks")).await;
+        let waiting = checks.expect(200).json()["waiting"].clone();
+        let all = waiting.as_array().unwrap().iter();
+        all.map(|who| who["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let add =
+        |node: &Value| json!([{ "op": "insert", "parent": desk.page, "index": 0, "node": node }]);
+    let shut = text("Shut");
+    desk.change(&ben, add(&shut)).await;
+    desk.ana.publish(&page).await.expect(200);
+    assert_eq!(pasted("a", "Shut").await, [""; 0]);
+    let off = format!("{page}/unpublish");
+    desk.ana.post(&off, Value::Null).await.expect(200);
+    assert_eq!(pasted("b", "Shut").await, ["ben"]);
+
+    // It was public, went, and comes back with an undo.
+    desk.ana.publish(&page).await.expect(200);
+    let out = json!([{ "op": "remove", "id": shut["id"] }]);
+    desk.change(&desk.ana, out).await;
+    let history = format!("/sites/s{page}/changes");
+    let all = desk.ana.get(&history).await.json();
+    let undo = format!(
+        "{history}/{}/undo",
+        all["changes"][0]["id"].as_str().unwrap()
+    );
+    desk.ana.publish(&page).await.expect(200);
+    desk.ana.post(&undo, json!({})).await.expect(200);
+    assert_eq!(pasted("c", "Shut").await, ["ben"]);
+
+    let late = text("Late");
+    desk.change(&ben, add(&late)).await;
+    let out = json!([{ "op": "remove", "id": late["id"] }]);
+    desk.change(&desk.ana, out).await;
+    desk.ana.publish(&page).await.expect(200);
+    assert_eq!(pasted("d", "Late").await, ["ben"]);
+}
+
 /// A post that starts with what somebody else wrote in another one.
 #[tokio::test]
 async fn a_new_post_names_whose_long_text_it_repeats() {

@@ -423,6 +423,7 @@ pub(crate) async fn note_in(
     }
     let mut live: Option<Places> = None;
     let mut taken = None;
+    let mut back = Vec::new();
     for (place, says) in differences(&old, &new) {
         let (node, field) = (place.0.as_str(), place.1.as_str());
         let text = mark(says);
@@ -484,11 +485,59 @@ pub(crate) async fn note_in(
             }
         }
         put_in(conn, target, (node, field), text, &hands, revision).await?;
+        if field == BLOCK && says.is_some() && !old.contains_key(place) {
+            back.push(node);
+        }
+    }
+    if !back.is_empty() {
+        // A block that comes back brings its words along.
+        let live = live_places_in(conn, target, &mut live).await?;
+        let words = back.into_iter().flat_map(|node| of_node(&new, node));
+        unseen_in(conn, target, words, live).await?;
     }
     if revision % 100 == 0 {
         forget_in(conn, target, &new, revision).await?;
     }
     Ok(())
+}
+
+/// What one block says, place by place.
+fn of_node<'a>(all: &'a Places, node: &'a str) -> impl Iterator<Item = (&'a Place, &'a String)> {
+    all.range((node.to_owned(), String::new())..)
+        .take_while(move |(place, _)| place.0 == node)
+}
+
+/// Visitors do not see these texts any more, as far as `live` does not have
+/// them: whose they are matters again, also for a copy.
+async fn unseen_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    texts: impl Iterator<Item = (&Place, &String)>,
+    live: &Places,
+) -> Result<(), DbError> {
+    for (place, says) in texts.filter(|(place, says)| live.get(*place) != Some(says)) {
+        sqlx::query(
+            "UPDATE text_authors SET seen = 0
+             WHERE target_id = ? AND node = ? AND field = ? AND text = ?",
+        )
+        .bind(&target.id)
+        .bind(&place.0)
+        .bind(&place.1)
+        .bind(mark(Some(says)))
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Nothing of this is on the site any more.
+pub(crate) async fn unpublished_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<(), DbError> {
+    let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+    let draft = Text::of(&doc).places();
+    unseen_in(conn, target, draft.iter(), &Places::new()).await
 }
 
 /// What visitors see, read once and only when it is asked for.
@@ -568,9 +617,7 @@ async fn copied_in(
         Some(words) => written_in(conn, mark(Some(words))).await?,
         None => Vec::new(),
     };
-    let from = (node.to_owned(), String::new());
-    let fields = new.range(from..).take_while(|(place, _)| place.0 == node);
-    for ((_, field), says) in fields {
+    for ((_, field), says) in of_node(new, node) {
         let words = field == WORDS || is_words(field);
         if field == BLOCK || !(words || says.len() > SHORT) {
             continue;
@@ -677,10 +724,7 @@ pub async fn made_from_in(
         // Whoever changed anything of a block has a hand in the whole of it.
         let mut block = own.to_vec();
         let place = |field: &str| (old.clone(), field.to_owned());
-        for ((_, field), says_now) in draft
-            .range((new.clone(), String::new())..)
-            .take_while(|(place, _)| place.0 == *new)
-        {
+        for ((_, field), says_now) in of_node(&draft, new) {
             let at = place(field);
             let hands = match says.get(&at) {
                 Some(there) if there == says_now || field == BLOCK => theirs.get(&at).cloned(),
@@ -979,9 +1023,27 @@ fn together(hands: Vec<Hand>) -> Vec<Who> {
 }
 
 /// Visitors see the draft. What it says is still known, should it come back.
+/// The words of a block that was taken out before stay unseen, because somebody
+/// may have cut them to put them elsewhere.
 pub(crate) async fn settle_in(conn: &mut SqliteConnection, target: &Target) -> Result<(), DbError> {
+    let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+    let draft = Text::of(&doc).places();
+    let words = draft.iter().filter(|(place, _)| place.1 == WORDS);
+    let words: Vec<_> = words
+        .map(|(place, says)| (&place.0, mark(Some(says))))
+        .collect();
+    sqlx::query(
+        "UPDATE text_authors SET seen = 1
+         WHERE target_id = ?1 AND seen = 0 AND field = '$words' AND EXISTS
+             (SELECT 1 FROM json_each(?2) AS now WHERE now.value ->> 0 = node AND now.value ->> 1 = text)",
+    )
+    .bind(&target.id)
+    .bind(serde_json::to_string(&words)?)
+    .execute(&mut *conn)
+    .await?;
     for sql in [
-        "UPDATE text_authors SET seen = 1 WHERE target_id = ? AND seen = 0 AND field <> '$made'",
+        "UPDATE text_authors SET seen = 1
+         WHERE target_id = ? AND seen = 0 AND field NOT IN ('$made', '$words')",
         "DELETE FROM text_authors WHERE target_id = ? AND field = '$rest'",
     ] {
         sqlx::query(sql)
@@ -1010,22 +1072,7 @@ pub(crate) async fn reopen_in(
         return Ok(());
     };
     let (live, draft) = (Text::of(&live).places(), Text::of(&doc).places());
-    for (place, says) in draft
-        .iter()
-        .filter(|(place, says)| live.get(*place) != Some(says))
-    {
-        sqlx::query(
-            "UPDATE text_authors SET seen = 0
-             WHERE target_id = ? AND node = ? AND field = ? AND text = ?",
-        )
-        .bind(&target.id)
-        .bind(&place.0)
-        .bind(&place.1)
-        .bind(mark(Some(says)))
-        .execute(&mut *conn)
-        .await?;
-    }
-    Ok(())
+    unseen_in(conn, target, draft.iter(), &live).await
 }
 
 /// A person kept what an agent wrote into the draft as `change`: from now on

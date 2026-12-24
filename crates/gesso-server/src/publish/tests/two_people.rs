@@ -1,10 +1,12 @@
-//! Two people write, plan, publish and go back in the same pages, posts and
-//! shared parts, in any order. After each step:
+//! Two people write, paste, plan, publish, ask and go back in the same pages,
+//! posts and shared parts, in any order. After each step:
 //!
 //! - what went online is exactly what the person was shown, or what was planned;
 //! - whoever puts it online was told whose text it is, when it is not their own;
 //! - a plan holds what its planner was shown, whatever happens to the draft, and
 //!   only ends when somebody who knew of it ended it;
+//! - everybody whose text a plan puts online was named to its planner before;
+//! - whoever approves a request is told whose waiting text goes online with it;
 //! - every list says of a draft what is true of it.
 
 use super::actions::Dice;
@@ -64,6 +66,23 @@ struct Plan {
     by: String,
     at: String,
     says: Says,
+    authors: BTreeSet<String>,
+}
+
+/// What a planner knew.
+struct Told {
+    plan: Plan,
+    who: usize,
+    named: BTreeSet<String>,
+    live: Option<Says>,
+}
+
+/// A change of a post that waits for an approval.
+struct Asked {
+    who: usize,
+    at: usize,
+    id: String,
+    digest: Value,
 }
 
 impl State {
@@ -85,9 +104,15 @@ impl State {
 struct Room {
     app: App,
     people: [Person; 2],
+    /// Decides about requests.
+    owner: Person,
     names: [&'static str; 2],
     things: Vec<Thing>,
     posts: String,
+    told: Vec<Told>,
+    asked: Vec<Asked>,
+    /// A block that somebody cut: what it says, and who typed that.
+    cut: Option<(String, BTreeSet<usize>)>,
     dice: Dice,
     made: usize,
     log: Vec<String>,
@@ -103,6 +128,17 @@ fn says(tree: &Value, out: &mut Says) {
     out.insert(id, own.to_string());
     for child in tree["children"].as_array().into_iter().flatten() {
         says(child, out);
+    }
+}
+
+/// Id and text of the text blocks, in the order of the page.
+fn texts(tree: &Value, out: &mut Vec<(String, String)>) {
+    if tree["kind"] == "text" {
+        let text = tree["text"].as_str().unwrap_or_default();
+        out.push((tree["id"].as_str().unwrap().to_owned(), text.to_owned()));
+    }
+    for child in tree["children"].as_array().into_iter().flatten() {
+        texts(child, out);
     }
 }
 
@@ -143,6 +179,10 @@ impl Room {
         let mut room = Self {
             app,
             people,
+            owner,
+            told: vec![],
+            asked: vec![],
+            cut: None,
             names: ["ana", "ben"],
             things: vec![],
             posts: posts.json()["id"].as_str().unwrap().to_owned(),
@@ -216,6 +256,7 @@ impl Room {
 
     async fn add(&mut self, kind: Kind, id: String, places: Vec<String>, who: usize) {
         let now = self.read(kind, &id).await;
+        self.log.push(format!("thing {} is new", self.things.len()));
         let path = match kind {
             Kind::Post => format!("/items/{id}"),
             _ => format!("/pages/{id}"),
@@ -282,15 +323,21 @@ impl Room {
                 &parse(&row.8.unwrap()),
             )
         });
-        let plan: Option<(String, String, String)> = sqlx::query_as(
-            "SELECT u.name, s.publish_at, s.snapshot_json FROM schedules s
+        let plan: Option<(String, String, String, String)> = sqlx::query_as(
+            "SELECT u.name, s.publish_at, s.snapshot_json, s.authors_json FROM schedules s
              JOIN users u ON u.id = s.actor WHERE s.target_id = ? AND s.status = 'pending'",
         )
         .bind(id)
         .fetch_optional(&self.app.pool)
         .await
         .unwrap();
-        let plan = plan.map(|(by, at, snapshot)| {
+        let name = |author: &Value| {
+            let id = author["user_id"].as_str().unwrap();
+            let all = self.people.iter().zip(self.names);
+            let mut all = all.filter(|(person, _)| id == person.id);
+            all.next().map(|(_, name)| name.to_owned())
+        };
+        let plan = plan.map(|(by, at, snapshot, authors)| {
             let held = parse(&snapshot);
             let body = match kind {
                 Kind::Post => &held["data"],
@@ -302,6 +349,9 @@ impl Room {
                 by,
                 at,
                 says: doc(slug, title, body, &held["seo"]),
+                authors: (parse(&authors).as_array().unwrap().iter())
+                    .filter_map(name)
+                    .collect(),
             }
         });
         State {
@@ -310,6 +360,68 @@ impl Room {
             draft: doc(&row.1, &row.2, &parse(&row.3), &parse(&row.4)),
             live,
             plan,
+        }
+    }
+
+    /// The draft of a page or a part as it is stored.
+    async fn tree(&self, id: &str) -> Value {
+        let tree: String = sqlx::query_scalar("SELECT tree_json FROM pages WHERE id = ?")
+            .bind(id)
+            .fetch_one(&self.app.pool)
+            .await
+            .unwrap();
+        parse(&tree)
+    }
+
+    /// Everybody who typed this text anywhere.
+    fn writers(&self, text: &str) -> BTreeSet<usize> {
+        let typed = self.things.iter().flat_map(|thing| &thing.typed);
+        let same = typed.filter(|((_, says), _)| {
+            serde_json::from_str::<Value>(says).is_ok_and(|says| says[0] == text)
+        });
+        same.flat_map(|(_, by)| by.iter().copied()).collect()
+    }
+
+    /// Whose text it is for whoever takes it from this place. What visitors
+    /// read already may be used by everybody.
+    fn writers_of(&self, now: &State, place: &str, text: &str) -> BTreeSet<usize> {
+        match now.waits().any(|(at, _)| at == place) {
+            true => self.writers(text),
+            false => BTreeSet::from([0, 1]),
+        }
+    }
+
+    /// Copy a block of a draft: what it says, and who typed that.
+    async fn copy(&mut self, from: usize, now: &State) -> Option<(String, BTreeSet<usize>)> {
+        let mut all = Vec::new();
+        texts(&self.tree(&self.things[from].id).await, &mut all);
+        if all.is_empty() {
+            return None;
+        }
+        let (place, text) = all.swap_remove(self.dice.roll(all.len()));
+        let by = self.writers_of(now, &place, &text);
+        self.log
+            .push(format!("“{text}” is copied from thing {from}"));
+        Some((text, by))
+    }
+
+    /// What went online by itself was planned, and its planner knew whose text
+    /// it is.
+    fn was_told(&self, at: usize, plan: &Plan) {
+        let told = self.told.iter().find(|told| told.plan == *plan);
+        let told = told.unwrap_or_else(|| self.fail(&format!("nobody planned {plan:?}")));
+        let went = State {
+            revision: 0,
+            since: None,
+            draft: plan.says.clone(),
+            live: told.live.clone(),
+            plan: None,
+        };
+        self.names_them(told.who, at, &went, &told.named);
+        let me = self.names[told.who];
+        let mut authors = plan.authors.iter();
+        if let Some(by) = authors.find(|by| *by != me && !told.named.contains(*by)) {
+            self.fail(&format!("{me} planned text of {by} without knowing"));
         }
     }
 
@@ -322,7 +434,10 @@ impl Room {
     }
 
     fn fail(&self, why: &str) -> ! {
-        let from = self.log.len().saturating_sub(60);
+        let from = match std::env::var("GESSO_LOG") {
+            Ok(_) => 0,
+            Err(_) => self.log.len().saturating_sub(60),
+        };
         panic!("{why}\nafter\n  {}", self.log[from..].join("\n  "))
     }
 
@@ -399,7 +514,7 @@ impl Room {
         let who = self.dice.roll(2);
         let at = self.dice.roll(self.things.len());
         let before = self.states().await;
-        let what = self.dice.roll(42);
+        let what = self.dice.roll(54);
         let (path, id, kind) = {
             let thing = &self.things[at];
             (thing.path.clone(), thing.id.clone(), thing.kind)
@@ -413,15 +528,21 @@ impl Room {
         // Which plans may be gone after this, and what visitors have to see.
         let (mut ends, mut online): (Vec<usize>, Vec<(usize, Says)>) = (vec![], vec![]);
         let mut types = false;
+        let mut pasted = None;
         let mut copy = None;
+        let mut section = None;
+        let mut approved = None;
         let (what, reply) = match what {
             0..=10 => {
                 types = true;
-                let place = self.things[at].places[self.dice.roll(2)].clone();
+                let places = &self.things[at].places;
+                let place = places[self.dice.roll(places.len())].clone();
                 let known = ["a", "b", "c"];
-                let text = match self.dice.roll(6) {
+                let text = match self.dice.roll(7) {
                     n @ 0..=2 => known[n].to_owned(),
-                    _ => format!("words {}", self.made),
+                    3 | 4 => format!("{}", self.made),
+                    5 => format!("words {}", self.made),
+                    _ => format!("a whole sentence that is number {} of them", self.made),
                 };
                 let done = match kind {
                     Kind::Post => me.patch(&path, json!({ "set": { place: text } })).await,
@@ -431,6 +552,7 @@ impl Room {
                         self.change(who, &id, set).await
                     }
                 };
+                self.log.push(format!("something says {}", self.made));
                 ("writes", done)
             }
             11 | 12 => {
@@ -509,6 +631,13 @@ impl Room {
                     if !right {
                         self.fail(&format!("another plan: {plan:?}"));
                     }
+                    self.told.push(Told {
+                        plan: plan.clone(),
+                        who,
+                        named: look.named,
+                        live: before[at].live.clone(),
+                    });
+                    self.was_told(at, &plan);
                 }
                 ("plans", done)
             }
@@ -530,7 +659,11 @@ impl Room {
                 // Another thing may have the address by now. Then the plan fails.
                 let after = self.states().await;
                 online.retain(|(n, says)| {
-                    after[*n].live.as_ref() == Some(says) || {
+                    let went = after[*n].live.as_ref() == Some(says);
+                    if went {
+                        self.was_told(*n, before[*n].plan.as_ref().unwrap());
+                    }
+                    went || {
                         if after[*n].live != before[*n].live {
                             self.fail(&format!("thing {n} went online as nobody planned it"));
                         }
@@ -587,8 +720,111 @@ impl Room {
                     .await;
                 ("takes it off the site", done)
             }
+            42..=45 => {
+                let from = self.dice.roll(5);
+                if kind == Kind::Post || self.things[at].places.len() > 5 {
+                    return false;
+                }
+                let cut = self.cut.take_if(|_| self.dice.coin());
+                let copied = match cut {
+                    Some(cut) => Some(cut),
+                    None => self.copy(from, &before[from]).await,
+                };
+                let Some((text, by)) = copied else {
+                    return false;
+                };
+                let (id, new) = (id.clone(), new_id());
+                let root = self.tree(&id).await["id"].clone();
+                let node = block(&new, "text", &json!({ "text": text }));
+                let add = json!([{ "op": "insert", "parent": root, "index": 0, "node": node }]);
+                let done = self.change(who, &id, add).await;
+                if done.status.is_success() {
+                    self.things[at].places.push(new);
+                }
+                pasted = Some(by);
+                self.log.push(format!("“{text}” is pasted"));
+                ("pastes a block", done)
+            }
+            46 => {
+                let Some(place) = self.things[at].places.get(2).cloned() else {
+                    return false;
+                };
+                let mut all = Vec::new();
+                texts(&self.tree(&id).await, &mut all);
+                all.retain(|(at, _)| *at == place);
+                let out = json!([{ "op": "remove", "id": place }]);
+                let done = self.change(who, &id, out).await;
+                if let Some((place, text)) = all.pop() {
+                    let by = self.writers_of(&before[at], &place, &text);
+                    self.cut = Some((text, by));
+                }
+                ("takes a block out", done)
+            }
+            47 => {
+                let parts = self.things.iter().filter(|t| t.kind == Kind::Part);
+                if kind != Kind::Page || parts.count() > 5 {
+                    return false;
+                }
+                let mut from = Vec::new();
+                texts(&self.tree(&id).await, &mut from);
+                if from.is_empty() {
+                    return false;
+                }
+                let blocks = from
+                    .iter()
+                    .map(|(id, text)| block(id, "text", &json!({ "text": text })));
+                let mut blocks: Vec<Value> = blocks.collect();
+                // One block as it is on the page, or some in a new section.
+                let node = if self.dice.coin() {
+                    from.truncate(1);
+                    blocks.swap_remove(0)
+                } else {
+                    json!({ "id": new_id(), "kind": "section", "props": {}, "children": blocks })
+                };
+                let new = json!({ "name": format!("Part {}", self.made), "node": node });
+                let done = me.post("/sites/s/parts", new).await;
+                section = done.json()["id"].as_str().map(|id| (id.to_owned(), from));
+                ("makes a part of its blocks", done)
+            }
+            48..=50 => {
+                if kind != Kind::Post {
+                    return false;
+                }
+                let text = format!("asked {}", self.made);
+                let change = json!({ "data": { "title": text } });
+                let body = json!({ "kind": "item.update", "targetId": id, "change": change });
+                let done = me.post("/sites/s/reviews", body).await;
+                if done.status.is_success() {
+                    let made = done.json();
+                    let typed = ("title".to_owned(), json!(text).to_string());
+                    let typed = self.things[at].typed.entry(typed).or_default();
+                    typed.insert(who);
+                    self.asked.push(Asked {
+                        who,
+                        at,
+                        id: made["id"].as_str().unwrap().to_owned(),
+                        digest: made["digest"].clone(),
+                    });
+                }
+                ("asks for a change", done)
+            }
+            51 | 52 => {
+                let Some(asked) = self.asked.pop() else {
+                    return false;
+                };
+                let path = format!("/reviews/{}", asked.id);
+                let seen = self.owner.get(&path).await.expect(200).json();
+                let waiting = seen["waiting"].as_array().unwrap().iter();
+                let named = waiting.map(|who| who["name"].as_str().unwrap().to_owned());
+                let named: BTreeSet<String> = named.collect();
+                let body = json!({ "action": "approve", "digest": asked.digest });
+                let done = self.owner.post(&path, body).await;
+                ends.push(asked.at);
+                approved = Some((asked, named));
+                ("has a request approved", done)
+            }
             _ => {
-                if kind != Kind::Post || self.things.len() > 11 {
+                if kind != Kind::Post || self.things.len() > 14 {
                     return false;
                 }
                 let done = me.post(&format!("{path}/duplicate"), json!({})).await;
@@ -609,12 +845,16 @@ impl Room {
         }
         let done = reply.status.is_success();
         let after = self.states().await;
+        let by = match pasted {
+            Some(by) => by,
+            None => BTreeSet::from_iter(types.then_some(who)),
+        };
         for (n, (old, new)) in before.iter().zip(&after).enumerate() {
-            if types && n == at {
+            if n == at && !by.is_empty() {
                 for (place, text) in &new.draft {
                     if old.draft.get(place) != Some(text) {
                         let typed = (place.clone(), text.clone());
-                        self.things[n].typed.entry(typed).or_default().insert(who);
+                        self.things[n].typed.entry(typed).or_default().extend(&by);
                     }
                 }
             }
@@ -633,6 +873,19 @@ impl Room {
                     ));
                 }
             }
+        }
+        if let Some((asked, named)) = approved.filter(|_| done) {
+            let went = State {
+                live: before[asked.at].live.clone(),
+                ..after[asked.at].clone()
+            };
+            if after[asked.at].live.as_ref() != Some(&went.draft) {
+                self.fail("a request was approved, and visitors see something else");
+            }
+            self.names_them(asked.who, asked.at, &went, &named);
+        }
+        if let Some((part, from)) = section.filter(|_| done) {
+            self.made_of(at, &before[at], part, &from, who).await;
         }
         if let Some(copy) = copy.filter(|_| done) {
             self.copied(at, &before[at], copy, who).await;
@@ -669,6 +922,32 @@ impl Room {
             if let Some(writers) = writers.filter(|_| waits.contains(place)) {
                 by.clone_from(writers);
             }
+        }
+    }
+
+    /// The same for a part made of blocks. They have ids of their own there.
+    async fn made_of(
+        &mut self,
+        of: usize,
+        source: &State,
+        part: String,
+        from: &[(String, String)],
+        who: usize,
+    ) {
+        let mut own = Vec::new();
+        texts(&self.tree(&part).await, &mut own);
+        assert_eq!(own.len(), from.len());
+        let places: Vec<String> = own.into_iter().map(|(id, _)| id).collect();
+        self.add(Kind::Part, part, places.clone(), who).await;
+        let known = self.things[of].typed.clone();
+        let made = self.things.last_mut().unwrap();
+        for ((old, _), new) in from.iter().zip(places) {
+            let Some((_, says)) = source.waits().find(|(place, _)| *place == old) else {
+                continue;
+            };
+            let writers = known[&(old.clone(), says.clone())].clone();
+            made.typed.retain(|(place, _), _| *place != new);
+            made.typed.insert((new, says.clone()), writers);
         }
     }
 
