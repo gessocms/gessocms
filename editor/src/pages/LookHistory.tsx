@@ -32,7 +32,7 @@ function Sample({ look }: { look: Data }) {
       <ul aria-label={t('versions.history.look.parts.links')}>
         {links.map(({ label, href, depth }) => <li key={label + href} class={depth ? 'is-under' : undefined}>{label}</li>)}
       </ul>
-      <p aria-hidden="true"><b>{t('pages.LookHistory.aa')}</b> <span style={{ background: theme?.accent ?? theme?.ink }} /></p>
+      <p class="look-type" aria-hidden="true"><b>{t('pages.LookHistory.aa')}</b> <span style={{ background: theme?.accent ?? theme?.ink }} /></p>
       {footer?.show && footer.text && <small>{footer.text}</small>}
     </div>
   );

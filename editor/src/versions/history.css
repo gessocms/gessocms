@@ -8,9 +8,9 @@
 .history-body [role=option] strong { display: block; font-size: var(--text-ui); font-weight: var(--medium); overflow-wrap: anywhere; }
 .history-body [role=option] small { color: var(--muted); font-size: var(--text-caption); }
 .history-body [role=option][aria-selected=true] small { color: inherit; opacity: .8; }
-.history-hint { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-caption); }
+.history-body .history-hint.history-hint { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-caption); }
 .history-body .view-toggle { display: inline-flex; margin-bottom: var(--space-3); }
-.history-shown > p { margin: 0 0 var(--space-3); }
+.history-body .history-shown.history-shown > p { margin: 0 0 var(--space-3); color: inherit; font-size: var(--text-ui); }
 .history-shown iframe { display: block; width: 100%; height: 56vh; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--page); }
 .history-body .confirm-actions { flex-wrap: wrap; margin-top: var(--space-4); }
 .history-body .confirm-actions > span { align-self: center; margin-right: auto; }

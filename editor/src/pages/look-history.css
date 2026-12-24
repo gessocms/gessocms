@@ -4,6 +4,6 @@
 .look-sample { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-control); overflow-wrap: anywhere; }
 .look-sample ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
 .look-sample .is-under::before { content: "↳ "; }
-.look-sample p { display: flex; align-items: center; gap: 10px; margin: 16px 0 0; font-size: 22px; }
+.look-samples .look-sample p.look-type { display: flex; align-items: center; gap: 10px; margin: 16px 0 0; color: inherit; font-size: 22px; }
 .look-sample p span { width: 40px; height: 20px; border-radius: 6px; }
 .look-sample small { display: block; margin-top: 12px; }

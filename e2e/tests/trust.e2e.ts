@@ -36,5 +36,5 @@ test('a date to come plans a post in the time zone of the site', { timeout: 120_
 
 test('an editor without the design still writes, publishes and changes the menu', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  expect(await withoutDesign(browser(), BIN)).toEqual({ screens: [1, 1, 0, 0], build: 0, menu: true });
+  expect(await withoutDesign(browser(), BIN)).toEqual({ screens: [[1, 1, 1, 1], [1, 1, 0, 0]], build: 0, menu: true });
 });

@@ -111,10 +111,13 @@ export function withoutDesign(browser: Browser, bin: string) {
     const ed = await join(browser, site, 'editor', 'Edda Editor');
     try {
       await button(ed, 'I’ve saved my key').click();
-      const nav = ed.locator('.site-nav');
-      await nav.waitFor();
-      const shown = async (names: string[]) => Promise.all(names.map((name) => button(nav, name).count()));
-      const screens = await shown(['Pages', 'Navigation', 'Themes', 'Components']);
+      const entries = async (page: Page) => {
+        const nav = page.locator('.site-nav');
+        await nav.waitFor();
+        return Promise.all(['Pages', 'Navigation', 'Themes', 'Shared parts'].map((name) => button(nav, name).count()));
+      };
+      await owner.goto(`${base}/editor/`);
+      const screens = [await entries(owner), await entries(ed)];
 
       await ed.goto(`${base}/editor/?tab=Navigation`);
       const label = ed.getByLabel('Link label').first();

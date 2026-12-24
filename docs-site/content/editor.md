@@ -51,7 +51,7 @@ A shared part is a section that is stored once and stands on several pages.
 - **Say something else on one page.** Select the part on that page. **Design** lists its words, links and pictures. What you type there is used on this page only, and stays when the part changes. **Use what the part says** takes it back.
 - **Go separate ways.** **Use as a normal section** puts a copy on the page that no longer follows the part.
 
-**Where it is used** lists the pages. A part that a page still shows cannot be deleted. A new part, and what stands around every page, is for people who [may change the design](@/governance.md#may-change-the-design). Everybody who can edit pages can change the words in a part.
+**Where it is used** lists the pages. A part that a page still shows cannot be deleted. The list of shared parts, new ones, and what stands around every page are for people who [may change the design](@/governance.md#may-change-the-design).
 
 A part has the same states, [history](#history) and way back as a page: **Put the old version back online** and **Back to what is live** work on every page that shows it, at once. The publish panel says how many pages that is. A shared part cannot hold another one.
 
