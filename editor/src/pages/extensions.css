@@ -1,7 +1,7 @@
 .extension-view article { display: grid; align-content: start; justify-items: start; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .extension-view article + article { margin-top: var(--space-3); }
 .extension-view .ext-grid article + article { margin: 0; }
-.extension-view h3 { margin: 0; font-size: var(--text-lead); }
+.extension-view h2 { margin: 0; font-size: var(--text-lead); }
 .dashboard main .extension-view p { margin: 0; font-size: var(--text-body); }
 .extension-view article > code { font-family: inherit; }
 .extension-view code { overflow-wrap: anywhere; font-size: var(--text-caption); }

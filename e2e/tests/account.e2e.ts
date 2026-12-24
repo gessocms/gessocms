@@ -7,7 +7,7 @@ import { createPage, ensureWorkspace, openScreen, uniqueSlug } from '../support/
 test('edit the owner profile and list the current session', async ({ app, screen, browser }) => {
   await ensureWorkspace(app, screen, 'Account Tester');
   await openScreen('Account');
-  await expect(browser.locator('h1:text-is("Account settings")')).toBeVisible();
+  await expect(browser.locator('h1:text-is("Account")')).toBeVisible();
   await screen.getByRole('button', 'Edit profile').tap();
   await screen.getByLabel('Display name').fill('Account Tester');
   await screen.getByRole('button', 'Save changes').tap();

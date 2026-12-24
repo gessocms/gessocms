@@ -104,7 +104,7 @@ export function moveSheet(browser: Browser, bin: string) {
     await editor.locator('main input[type=file]').setInputFiles({ name: 'photo.bin', mimeType: 'application/octet-stream', buffer: Buffer.from('nothing to read') });
     await editor.getByRole('button', { name: 'Upload and look inside' }).click();
     await editor.getByText('Stopped').waitFor();
-    await editor.getByRole('link', { name: 'All imports' }).click();
+    await editor.locator('a.screen-back').click();
     await editor.getByRole('button', { name: 'Delete photo.bin' }).click();
     await editor.getByRole('dialog').getByRole('button', { name: 'Throw away' }).click();
     await editor.getByRole('link', { name: 'photo.bin' }).waitFor({ state: 'detached' });

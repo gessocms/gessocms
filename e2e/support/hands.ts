@@ -377,7 +377,7 @@ export function goWhereItIsWritten(browser: Browser, bin: string, shots = '') {
     const menu = canvas.locator('#lock-open');
     steps.menu = await menu.innerText();
     await menu.click();
-    await editor.waitForURL('**/editor/?tab=Navigation');
+    await editor.waitForURL('**/editor/?tab=Navigation&at=header');
 
     // A shared part says how far an edit goes.
     const here = `/api/editor/sites/${await siteId(editor)}`;

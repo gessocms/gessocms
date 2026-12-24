@@ -319,7 +319,7 @@ export function Extensions({
         <div class="ext-grid">
           {shown.map((item) => (
             <article key={item.id}>
-              <h3>{item.name}</h3>
+              <h2>{item.name}</h2>
               <Badge item={item} />
               <p>{item.summary}</p>
               <Pills item={item} />
@@ -346,7 +346,7 @@ export function Extensions({
           <div class="ext-grid">
             {shown.map((item) => (
               <article key={item.id}>
-                <h3>{item.name}</h3>
+                <h2>{item.name}</h2>
                 <Badge item={item} />
                 <p>{item.summary}</p>
                 <Pills item={item} />
@@ -393,7 +393,7 @@ export function Extensions({
           <p>{t('pages.Extensions.connect_apps_to_published_content')}</p>
           {catalog.integrations.map((row) => (
             <article key={row.id}>
-              <h3>{row.name}</h3>
+              <h2>{row.name}</h2>
               <p>{row.summary}</p>
               <code>{location.origin + row.path}</code>
             </article>
@@ -411,7 +411,7 @@ export function Extensions({
           ))}
           {probe && <pre aria-live="polite">{probe}</pre>}
           <article>
-            <h3>{t('pages.Extensions.permission_scopes')}</h3>
+            <h2>{t('pages.Extensions.permission_scopes')}</h2>
             <ul class="ext-scopes">
               <li>
                 <code>render:html</code> {t('pages.Extensions.insert_markup_into_published_pages')}

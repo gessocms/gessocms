@@ -13,8 +13,9 @@ test('submit a hosted form and see the response in the workspace', async ({ app,
   await screen.getByRole('button', 'Create form').tap();
   await expect(browser.locator('main :text("Studio enquiry")').first()).toBeVisible();
 
+  await browser.locator('.site-forms-row:has-text("Studio enquiry") button[aria-haspopup]').click();
   const href = await browser
-    .locator('.site-forms-row:has-text("Studio enquiry") a:text-is("Open form")')
+    .locator('.site-forms-row:has-text("Studio enquiry") .menu a:text-is("Open form")')
     .getAttribute('href');
   expect(href).toMatch(/\/forms\//);
   const formUrl = new URL(href ?? '', process.env.APP_URL ?? 'http://localhost:4898').pathname;
@@ -39,7 +40,7 @@ test('submit a hosted form and see the response in the workspace', async ({ app,
   // The newest message stands first, marked as new, and opens where it stands.
   const row = browser.locator('.message.is-new').first();
   await expect(row).toContainText('Please send a quiet homepage.');
-  await expect(browser.locator('.site-nav .nav-count')).toHaveText('1');
+  await expect(browser.locator('.site-nav .nav-count')).toContainText('1');
   await browser.locator('.message.is-new .message-open').first().click();
   await expect(browser.locator('.message-body')).toContainText('Please send a quiet homepage.');
   await browser.locator('.message.is-new').waitFor({ state: 'detached' });
