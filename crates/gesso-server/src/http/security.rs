@@ -1,14 +1,13 @@
 //! Security headers and CSRF for unsafe methods.
 
 use super::error::ApiError;
-use super::AppState;
-use axum::extract::{Request, State};
+use axum::extract::Request;
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
-use axum::http::{Method, StatusCode};
+use axum::http::{Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
-const CSRF_COOKIE: &str = "gesso_csrf";
+pub(super) const CSRF_COOKIE: &str = "gesso_csrf";
 const CSRF_HEADER: HeaderName = HeaderName::from_static("x-csrf-token");
 const TOKEN_LEN: usize = 64;
 
@@ -86,19 +85,13 @@ pub async fn headers(req: Request, next: Next) -> Response {
     res
 }
 
-/// The editor and its API answer only to the configured name and to this
-/// computer's own names. Without this, a website whose DNS points at a local
-/// Gesso (DNS rebinding) is "same origin" with it in a visitor's browser.
-pub async fn known_host(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    let path = req.uri().path();
-    let page = path == "/editor" || path.starts_with("/editor/");
-    if !of_the_editor(path) || host_allowed(&req, &state.origin) {
-        return next.run(req).await;
-    }
+/// The answer to a request for the editor under another name than the one it
+/// is set up for.
+pub(super) fn misdirected(origin: &str, page: bool) -> Response {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         tracing::warn!(
-            origin = %state.origin,
+            %origin,
             "refused an editor request for another host name; if this is your address, set GESSO_ORIGIN to it"
         );
     });
@@ -110,45 +103,19 @@ pub async fn known_host(State(state): State<AppState>, req: Request, next: Next)
     }
 }
 
-/// The editor, its API and sign-in.
-fn of_the_editor(path: &str) -> bool {
-    ["/editor", "/api/editor", "/api/auth"].iter().any(|base| {
-        path.strip_prefix(base)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    })
-}
-
-/// Something another website loads or sends in the browser of its visitor,
-/// such as a picture or a frame. Following a link here is not: the visitor
-/// sees where that goes, and it is how people return from an identity
-/// provider. The canvas is a site of its own, and loads scripts and styles.
-/// Browsers say where a request comes from, and no page can change that.
-pub(super) fn from_another_site(req: &Request) -> bool {
-    let path = req.uri().path();
-    if !of_the_editor(path) || path.starts_with("/editor/assets/") {
-        return false;
-    }
-    let says = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok());
-    let elsewhere = matches!(says("sec-fetch-site"), Some("cross-site" | "same-site"));
-    let link = req.method().is_safe()
-        && says("sec-fetch-mode") == Some("navigate")
-        && says("sec-fetch-dest") == Some("document");
-    elsewhere && !link
-}
-
 /// HTTP/2 puts the name in the URI and HTTP/1 in `Host`. A request with
 /// neither does not come from a browser.
-fn host_allowed(req: &Request, origin: &str) -> bool {
+pub(super) fn host_allowed(uri: &Uri, headers: &HeaderMap, origin: &str) -> bool {
     let own = origin_host(origin);
     let allowed = |host: &str| {
         let host = host.strip_suffix('.').unwrap_or(host);
         is_loopback_host(host) || own.is_some_and(|own| own.eq_ignore_ascii_case(host))
     };
-    let header = match req.headers().get(header::HOST) {
+    let header = match headers.get(header::HOST) {
         None => true,
         Some(value) => value.to_str().is_ok_and(|v| allowed(without_port(v))),
     };
-    header && req.uri().host().is_none_or(allowed)
+    header && uri.host().is_none_or(allowed)
 }
 
 /// Host name of `scheme://host[:port]`.
@@ -243,7 +210,7 @@ fn origin_allowed(headers: &HeaderMap) -> bool {
     origin_host_matches(origin, host)
 }
 
-fn origin_host_matches(origin: &str, host: &str) -> bool {
+pub(super) fn origin_host_matches(origin: &str, host: &str) -> bool {
     let rest = if origin.len() >= 8 && origin.as_bytes()[..8].eq_ignore_ascii_case(b"https://") {
         &origin[8..]
     } else if origin.len() >= 7 && origin.as_bytes()[..7].eq_ignore_ascii_case(b"http://") {
@@ -268,7 +235,7 @@ fn csrf_ok(headers: &HeaderMap) -> bool {
     ct_eq(cookie, header)
 }
 
-fn cookie_named<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(super) fn cookie_named<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     for value in headers.get_all(header::COOKIE) {
         let Ok(s) = value.to_str() else {
             continue;
@@ -286,7 +253,7 @@ fn cookie_named<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     None
 }
 
-fn token_bytes(s: &str) -> Option<&[u8]> {
+pub(super) fn token_bytes(s: &str) -> Option<&[u8]> {
     let b = s.as_bytes();
     if b.len() != TOKEN_LEN {
         return None;

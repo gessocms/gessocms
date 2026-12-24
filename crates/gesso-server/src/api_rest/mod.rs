@@ -32,7 +32,7 @@ pub use query::{
 
 use crate::config::Config;
 use crate::http::rate_limit::client_ip;
-use crate::http::{ApiError, ErrorBody, RateLimiter};
+use crate::http::{ApiError, ErrorBody, RateLimiter, Source};
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use axum::http::{Method, StatusCode, Uri};
@@ -180,7 +180,8 @@ async fn guard(State(state): State<PublicState>, req: Request, next: Next) -> Re
         .map(|c| c.0.ip().to_canonical())
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     let ip = client_ip(peer, req.headers(), state.trusted_proxy.as_ref());
-    if !state.limiter.allow(ip) {
+    let source = req.extensions().get().copied();
+    if !state.limiter.allow(ip, source.unwrap_or(Source::Unsaid)) {
         return with_public_headers(ApiError::rate_limited().into_response());
     }
     let graphql = req.uri().path() == "/graphql";

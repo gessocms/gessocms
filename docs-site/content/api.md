@@ -24,7 +24,7 @@ The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_se
 
 **Approval.** If the site requires approval, a change to live content without it is **409** `approval_required`. See [Approval policy](#approval-policy).
 
-**Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Published pages, media and hosted forms: `--site-rate-limit-*` (4000 / 1000), answered with an HTML page. Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` and `GET /metrics` are unlimited. 429 includes `Retry-After`.
+**Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Published pages, media and hosted forms: `--site-rate-limit-*` (4000 / 1000), answered with an HTML page. Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` and `GET /metrics` are unlimited. 429 includes `Retry-After`. What another website loads, a link from there, your own pages, and requests that do not say where they come from each have a share of their own. Another website that asks for anything under `/api/`, apart from the public API, gets **403** and is not counted. See [Other websites](@/security.md#other-websites).
 
 **Busy.** 503 `busy` with `Retry-After` means that others kept the server busy for ten seconds. Nothing was changed, so send the same request again.
 

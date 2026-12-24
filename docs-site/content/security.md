@@ -69,6 +69,30 @@ The editor, the static publish output, and the public content API are real today
 
 We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions. First-party extensions are compiled into the binary.
 
+### Other websites
+
+Any website can make the browser of its visitor send requests to your Gesso: pictures, scripts, frames, forms, pop-ups. Those come from the same address as the person's own work, so they could use up the limits that person needs to sign in or to save.
+
+Browsers say which requests another website caused (`Sec-Fetch-Site`, or `Origin`), and a page cannot change that. Gesso uses it in two ways:
+
+- **The editor, sign-in and every other address under `/api/` turn them away** before anything is counted or read. So does every address that nobody serves. Links still work to the editor and back from an identity provider.
+- **What they may have is counted apart**: published pages, media, hosted forms, the public API, and the files of the editor. Links have a share of their own too. When a website keeps opening links to your editor, people who follow a link see a page with **try again**, and that works at once.
+
+| Limit | Shared by | Can another website use it up? |
+| --- | --- | --- |
+| Editor and sign-in, per IP | People at one address | No. Only the share for links |
+| Files of the editor, published pages, media, hosted forms, per IP | People at one address | Only the share for what other websites load. The canvas of the editor and pages that show your media elsewhere use it as well. It allows 1000 requests per second |
+| Answers to hosted forms, per IP | People at one address | Not for forms on your own site. A form somebody sends from a page on another host counts as a link |
+| Page views, per IP | People at one address | No |
+| Public API, per IP | People at one address | Only the share for other websites. Every website that uses the API in a browser has that share |
+| Public API, two requests at once | Everybody | Each visitor can add no more than the limit per IP |
+| Locks for wrong passwords, open sign-ins, places for checking a password, jobs, exports | See [Lockout](@/auth.md#lockout) | No. They need a request with a CSRF token, or a session |
+| 1024 connections | Everybody | Each visitor adds as many as the browser opens for one host |
+
+Older browsers send neither header with a picture or a frame. They are not turned away. A browser that opened the editor before is recognised by its `gesso_csrf` cookie, which browsers do not send with what another website loads (`SameSite=Lax`). One that never did shares a limit of its own with programs that say nothing, so a hostile page can delay its first visit, but nobody else's. In these browsers links cannot be told from typed addresses.
+
+Another host of your own domain, such as `www.example.com` beside `cms.example.com`, counts as another website too. Limits do not stop somebody who sends requests from the same address with a program of their own; put a proxy in front for that.
+
 ### What we are not defending against yet
 
 - A local user who can read the whole data directory or the Docker volume. It holds both the database and, unless you set `GESSO_SECRET`, the key.
