@@ -4,7 +4,7 @@ import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
 import { CLIENT, startProvider } from '../support/provider.ts';
-import { createPage, ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
+import { createPage, ensureWorkspace, openScreen, uniqueSlug } from '../support/workspace.ts';
 
 const PASSWORD = 'e2e-owner-password';
 
@@ -19,7 +19,7 @@ test('a teammate comes in with the identity provider and an owner signs them out
   const context = await browser.newContext();
   const click = (name: string) => owner.getByRole('button', { name, exact: true }).click();
   const rules = async () => {
-    await click('Team');
+    await openScreen('Team', owner);
     await click('Sessions and identity provider');
   };
   try {
@@ -56,9 +56,9 @@ test('a teammate comes in with the identity provider and an owner signs them out
     await member.getByText('Test ID didn’t sign you in').waitFor();
     provider.person = { sub: 'wren', email: 'wren@gesso.test', name: 'Wren', groups: ['writers'] };
     await enter.click();
-    await member.getByRole('button', { name: 'Media', exact: true }).waitFor();
+    await member.getByRole('link', { name: 'Media', exact: true }).waitFor();
 
-    await click('Team');
+    await openScreen('Team', owner);
     await owner.getByLabel('Role for Wren').locator('option:checked', { hasText: 'Editor, by group' }).waitFor({ state: 'attached' });
     await click('Reset sign-in for Wren');
     await click('Sign out everywhere');
@@ -78,7 +78,7 @@ test('a teammate comes in with the identity provider and an owner signs them out
     await click('Let Wren in again');
     await owner.getByText('Wren is no longer kept out.').waitFor();
     await enter.click();
-    await member.getByRole('button', { name: 'Media', exact: true }).waitFor();
+    await member.getByRole('link', { name: 'Media', exact: true }).waitFor();
   } finally {
     await context.close();
     // The other tests sign in without it.

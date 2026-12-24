@@ -19,6 +19,7 @@ test('a preview link shows one draft to a guest until it is withdrawn', { timeou
     text: 1,
     elsewhere: 404,
     author: 'Cleo (guest)',
+    open: 'Open comments (1)',
     ended: 'This link does not work any more',
     listed: true,
     comments: 0,

@@ -16,7 +16,7 @@ export function sharePreview(browser: Browser, bin: string) {
     await button(editor, 'More for this post').focus();
     await editor.keyboard.press('Enter');
     // The menu moves the focus to its first entry once it is open.
-    await editor.locator('button:focus', { hasText: 'What changed' }).waitFor();
+    await editor.locator('button:focus', { hasText: 'History' }).waitFor();
     await button(editor, 'Share a preview').focus();
     await editor.keyboard.press('Enter');
     const dialog = editor.getByRole('dialog', { name: 'Share a preview' });
@@ -53,6 +53,13 @@ export function sharePreview(browser: Browser, bin: string) {
       await editor.getByRole('button', { name: /^Comments/ }).click();
       const author = await editor.locator('.comment-preview strong').innerText();
 
+      // It waits on Home until somebody marks it as read.
+      await editor.goto(`${base}/editor/`);
+      const news = editor.getByRole('listitem').filter({ hasText: 'Cleo (guest) wrote a comment' });
+      await button(news, 'Mark as read: Almost out').click();
+      await news.waitFor({ state: 'detached' });
+      const open = await editor.getByRole('button', { name: /^Open comments/ }).innerText();
+
       // The owner finds the link among all of the site, and ends it with what came through it.
       await editor.goto(`${base}/editor/?tab=Preview%20links`);
       const row = editor.getByRole('listitem').filter({ hasText: 'For Cleo at Nord' });
@@ -65,7 +72,7 @@ export function sharePreview(browser: Browser, bin: string) {
       await guest.reload();
       const ended = await guest.getByRole('heading', { level: 1 }).innerText();
       return {
-        asked, shown, text, elsewhere: elsewhere.status(), author, ended,
+        asked, shown, text, elsewhere: elsewhere.status(), author, open, ended,
         listed: draftLink === `?item=${post.id}`, comments: threads.length,
       };
     } finally {

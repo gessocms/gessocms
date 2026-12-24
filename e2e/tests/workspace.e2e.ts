@@ -6,7 +6,8 @@ import { createPage, ensureWorkspace, openScreen, uniqueSlug } from '../support/
 test('open Home, the editor, and every part of the workspace', async ({ app, screen, browser }) => {
   await ensureWorkspace(app, screen, 'Workspace Tester');
 
-  await screen.getByRole('link', 'Home').tap();
+  // A page can have the same name in the lists of Home.
+  await browser.locator('.site-nav a:has-text("Home")').click();
   await expect(browser.locator('.home h1')).toBeVisible();
 
   await createPage(screen, 'Studio note', uniqueSlug('studio-note'));
@@ -54,7 +55,7 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await screen.getByRole('button', 'Traffic & vitals').tap();
   await expect(browser.locator(':text("Page views"), :text("Collection is off")').first()).toBeVisible();
 
-  await screen.getByRole('link', 'Home').tap();
+  await browser.locator('.site-nav a:has-text("Home")').click();
   await createPage(screen, 'Review page', uniqueSlug('review-nav'));
   await screen.getByRole('button', 'Publish').tap();
   await expect(screen.getByRole('dialog', 'Put this page online')).toBeVisible();

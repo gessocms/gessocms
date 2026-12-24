@@ -126,7 +126,7 @@ export function connectAnApp(browser: Browser, bin: string) {
       const keyListed = await editor.getByRole('button', { name: /^Disconnect A script, You, / }).count();
 
       // A new password can take away what was connected, and offers it by itself.
-      await editor.getByRole('button', { name: 'Account' }).first().click();
+      await editor.goto(`${base}/editor/?tab=Account`);
       await editor.getByRole('button', { name: /Password and recovery/ }).click();
       const offered = await editor.getByRole('checkbox', { name: 'Also disconnect my 1 AI app or key' }).isChecked();
       await editor.getByLabel('Current password').fill('e2e-owner-password');
@@ -144,7 +144,7 @@ export function connectAnApp(browser: Browser, bin: string) {
       await other.getByLabel('Email').fill('owner@gesso.test');
       await other.getByLabel('Password', { exact: true }).fill('e2e-owner-password-2');
       await other.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await other.getByRole('button', { name: 'Account' }).first().waitFor();
+      await other.locator('.site-nav a').first().waitFor();
       await elsewhere.close();
       await editor.goto(`${base}/editor/?tab=AI%20apps`);
       await editor.getByRole('button', { name: 'Make a key' }).click();
@@ -152,7 +152,7 @@ export function connectAnApp(browser: Browser, bin: string) {
       await editor.getByRole('button', { name: 'Make key' }).click();
       const second = await editor.getByRole('textbox', { name: 'Header with the key' }).inputValue();
       await editor.getByRole('button', { name: 'I’ve saved it' }).click();
-      await editor.getByRole('button', { name: 'Account' }).first().click();
+      await editor.goto(`${base}/editor/?tab=Account`);
       await editor.getByRole('button', { name: /^Devices/ }).click();
       await editor.getByRole('checkbox', { name: 'When I sign out a session, also disconnect my 1 AI app or key' }).waitFor();
       let question = '';

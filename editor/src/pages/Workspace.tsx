@@ -190,7 +190,7 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
 
 
 /** Screens whose panel has no title of its own. */
-const UNTITLED = ['AI settings', 'Site settings', 'Mail', 'Webhooks', 'Audit log', 'Backups'];
+const UNTITLED = ['AI settings', 'Site settings', 'Mail', 'Webhooks', 'Preview links', 'Audit log', 'Backups'];
 
 export function Workspace(props: Props) {
   const { tab, select, more } = props;

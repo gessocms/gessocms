@@ -551,7 +551,7 @@
   "commands.menu_header_footer": "design navigation links header footer",
   "commands.new": "New {one}",
   "commands.new_page": "New page",
-  "commands.people_users_roles": "settings team people users roles invite members",
+  "commands.people_users_roles": "settings team people users roles invite members identity provider sso sessions",
   "commands.phone_opening_hours": "design components phone number opening hours address contact footer header",
   "commands.schedule_plan": "schedule planned publish later date",
   "commands.schema_structure": "schema structure",
