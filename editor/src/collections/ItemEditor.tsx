@@ -23,7 +23,7 @@ import { AddressField, followsTitle, useAddress } from './AddressField';
 import { checkAddress, duplicateItem, getCollection, itemBackToLive, placeOf, publishItem, restoreItem, sendForReview, undoItemChange, type Place } from './api';
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
 import { FieldControl, TextArea, type FormContext } from './FieldControl';
-import { CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
+import { AWAY, CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
 import { newItemId } from './ids';
 import { lastQuery, listUrl } from './lastList';
 import {
@@ -382,8 +382,19 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const schedules = !item.gone && publisher && ready && !clean;
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
   const look = () => show({ what: 'publish' });
+  const visible = doc.live && doc.path ? (site?.url?.replace(/\/$/, '') ?? '') + doc.path : undefined;
+  // The button that published is gone, and with it the place of the keyboard.
+  const seen = useRef<HTMLAnchorElement>(null);
+  const waited = useRef('');
+  useEffect(() => {
+    if (!clean) waited.current = item.id;
+    else if (waited.current === item.id && !panel && document.activeElement === document.body) {
+      waited.current = '';
+      seen.current?.focus({ preventScroll: true });
+    }
+  }, [clean, item.id, !panel]);
   const main = item.gone ? null
-    : publisher && ready ? { label: busy ? t('publish.checking') : clean ? t('publish.done') : due ? t('publish.schedule') : t('publish.button'), run: () => void publish(), off: clean }
+    : publisher && ready ? clean ? null : { label: busy ? t('publish.checking') : due ? t('publish.schedule') : t('publish.button'), run: () => void publish(), off: false }
     : deciding ? { label: t('pages.review.look'), run: look, off: false }
     : sends ? { label: t('pages.review.send'), run: () => void send(), off: busy }
     : approval && approval.status !== 'unenrolled' && !clean ? { label: STATE[approval.status], run: look, off: false }
@@ -492,7 +503,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.fresh && (
             <Menu variant="ghost" aria-label={t('collections.ItemEditor.more_for_this', { one })} label={<Icon path={MORE} size={18} />}>
               {(can('comment') || talks.length > 0) && <button type="button" class="narrow-only" onClick={() => show({ what: 'comments' })}>{t('collections.ItemEditor.comments')}{talks.length > 0 && <small>{talks.length}</small>}</button>}
-              {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">{t('collections.ItemEditor.view_it_on_the_site')}</a>}
+              {visible && <a href={visible} target="_blank" rel="noopener">{t('collections.ItemEditor.view_it_on_the_site')}</a>}
               {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{t('publish.others.own')}</button>}
               {doc.live && !clean && !readOnly && <button type="button" onClick={() => void backToLive()}>{t('versions.history.back')}</button>}
               {older && publisher && <button type="button" onClick={() => void putOld()}>{t('publish.said.back')}</button>}
@@ -507,6 +518,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           <span class="publish-split">
             {/* Not disabled while it works, or the focus would have no way back from the dialog. */}
             {main && <Button variant="primary" disabled={main.off} aria-disabled={busy || undefined} onClick={main.run}>{main.label}</Button>}
+            {/* Nothing waits any more: where Publish was is the way to what visitors see. */}
+            {clean && !main && visible && <a class="g-button" ref={seen} href={visible} target="_blank" rel="noopener" title={t('collections.ItemEditor.view_it_on_the_site')}><Icon path={AWAY} />{t('pages.entry.view')}</a>}
             {schedules && (
               <Menu variant="primary" aria-label={t('collections.ItemEditor.more_ways_to_publish')} title={t('collections.ItemEditor.more_ways_to_publish')} label={<Icon path={EXPAND} />}>
                 <button type="button" onClick={() => void publish('day')}><Icon path={CALENDAR} /> {t('publish.later')}</button>

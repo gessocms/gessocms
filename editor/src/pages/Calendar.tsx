@@ -37,6 +37,7 @@ export function Calendar({ siteId }: { siteId: string }) {
   const [selected, select] = useState(today);
   const [result, setResult] = useState<{ key: string; data?: CalendarData }>();
   const [retry, setRetry] = useState(0);
+  const again = () => { setResult(undefined); setRetry((value) => value + 1); };
   const date = new Date(selected);
   const [year, month] = [date.getUTCFullYear(), date.getUTCMonth()];
   const first = Date.UTC(year, month, 1);
@@ -97,7 +98,7 @@ export function Calendar({ siteId }: { siteId: string }) {
         <section class="publishing-day">
           <h2>{dayLabel.format(selected)}</h2>
           {!current ? <Skeleton label={t('pages.calendar.loading')} lines={2} /> : !current.data ?
-            <LoadError retry={() => { setResult(undefined); setRetry(value => value + 1); }}>{t('pages.calendar.failed')}</LoadError> :
+            <LoadError retry={again}>{t('pages.calendar.failed')}</LoadError> :
             entries.length ? <ul>{entries.map(item => <li key={item.id + item.at}>
               <a href={href(item)}>{item.title}</a>{item.kind === 'part' && <small> {t('publish.things.part')}</small>}
               <span><time dateTime={new Date(item.at).toISOString()}>{timeLabel.format(Date.parse(toLocal(new Date(item.at).toISOString(), zone) + 'Z'))}</time>
@@ -110,7 +111,8 @@ export function Calendar({ siteId }: { siteId: string }) {
       </div>
       <section class="publishing-review">
         <h2>{t('pages.calendar.waiting')}</h2>
-        {!current ? <Skeleton label={t('pages.calendar.loading')} lines={2} /> : !current.data ? <p>{t('pages.calendar.noQueue')}</p> :
+        {!current ? <Skeleton label={t('pages.calendar.loading')} lines={2} /> : !current.data ?
+          <LoadError retry={again}>{t('pages.calendar.noQueue')}</LoadError> :
           current.data.approvals.length ? <ul>{current.data.approvals.map(entry =>
             <li key={entry.id}><a href={href(entry) + '&review=1'}>{entry.title}</a> <small>{entry.kind === 'part' && t('publish.things.part') + ', '}{stateLine(entry.standing)}</small></li>
           )}</ul> : <p>{t('pages.calendar.noneWaiting')}</p>}

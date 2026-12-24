@@ -28,7 +28,6 @@
   "date.now": "The moment you publish",
   "date.planned": "It is planned for then.",
   "date.title": "Publication date",
-  "done": "Published",
   "effect.also": {
     "one": "{count} more draft goes online with it.",
     "other": "{count} more drafts go online with it."

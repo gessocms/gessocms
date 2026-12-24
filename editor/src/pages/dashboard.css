@@ -130,7 +130,7 @@
 .name-form { display: grid; width: 100%; gap: 12px; justify-items: start; padding: 18px 0; }
 .name-form label, .name-form input { width: 100%; display: block; }
 .name-form input { margin-top: 8px; }
-.dashboard .publishing-calendar p { font-size: var(--text-body); color: var(--muted); margin: 0; }
+.dashboard .publishing-calendar p:not(.load-problem) { font-size: var(--text-body); color: var(--muted); margin: 0; }
 .publishing-calendar-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, .38fr); gap: 20px; align-items: start; }
 .publishing-month, .publishing-review { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
 .publishing-month-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px; }

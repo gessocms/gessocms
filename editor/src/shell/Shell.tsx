@@ -7,6 +7,7 @@ import '../panels/design/design.css';
 import { can } from '../state/role';
 import { store, useDoc } from '../state';
 import { handleDocZ } from '../state/keys';
+import { Failed } from './Failed';
 import { TopBar } from './TopBar';
 import { t } from '../words';
 
@@ -21,18 +22,18 @@ function Inspector() {
   return View ? <View /> : <p>{failed ? t('shell.Shell.couldnt_load_the_inspector') : t('shell.Shell.opening_inspector')}</p>;
 }
 
-export function Shell({ error }: { error: string | null }) {
+export function Shell({ error, retry }: { error: string | null; retry: () => void }) {
   const build = useBuildMode();
   const pageName = useDoc((s) => s.page?.name ?? '');
   return (
     <div class={build ? 'shell' : 'shell writing'}>
       <TopBar pageName={pageName} />
       <aside class="layers" aria-label={build && can('design') ? t('shell.Shell.layers') : t('shell.Shell.page_content')}>
-        <LayersPanel />
+        {!error && <LayersPanel />}
       </aside>
       <main class="canvas" aria-label={t('shell.Shell.canvas')}>
         {error ? (
-          <p class="load-error" role="alert">{error}</p>
+          <Failed retry={retry}>{error}</Failed>
         ) : (
           <CanvasSlot />
         )}

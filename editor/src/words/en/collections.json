@@ -257,6 +257,7 @@
   "ItemList.fields": "Fields",
   "ItemList.item": "Item",
   "ItemList.leave_the_order_by_hand": "Leave the order by hand",
+  "ItemList.list_did_not_load": "Your posts did not load. Nothing is lost.",
   "ItemList.loading": "Loading {collection}…",
   "ItemList.looking": "Looking…",
   "ItemList.more_for": "More for {name}",

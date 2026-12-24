@@ -15,6 +15,7 @@ html:has(.item-screen) { scroll-padding: 112px 0 24px; }
 .item-actions { display: flex; flex: none; align-items: center; gap: 2px; }
 .item-actions .g-button--ghost { padding-inline: 9px; }
 .publish-split { display: flex; margin-left: var(--space-2); }
+.publish-split > a { min-width: 110px; }
 .publish-split .g-button:not(:last-of-type) { border-radius: var(--radius-control) 0 0 var(--radius-control); }
 .publish-split .g-button + .g-button { margin-left: 1px; padding-inline: 8px; border-radius: 0 var(--radius-control) var(--radius-control) 0; }
 .collections .item-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); margin-bottom: var(--space-3); padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); background: var(--bg); font-size: var(--text-ui); }

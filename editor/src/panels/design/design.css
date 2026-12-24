@@ -51,11 +51,11 @@
   padding: 4px 6px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink);
   font: inherit;
 }
-.d select { padding-right: 2px; }
+.d.d select { padding-right: 18px; background-position: calc(100% - 11px) calc(50% + 1px), calc(100% - 6px) calc(50% + 1px); background-size: 6px 6px; }
 .d-len { display: flex; gap: 2px; min-width: 0; }
 .d-len input { flex: 1; }
 .d-len select { flex: 0 0 52px; width: 52px; padding-left: 2px; }

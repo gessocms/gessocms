@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf, RequestError } from '../api/request';
 import { Button } from './controls';
 import { t } from '../words';
 
@@ -8,6 +8,8 @@ import { t } from '../words';
 export interface Loaded<T> {
   value?: T;
   error: string;
+  /** It is not there any more. Asking again does not help. */
+  gone: boolean;
   /** Ask again. What is there stays until the answer comes. */
   reload: () => void;
   set: (value: T) => void;
@@ -15,14 +17,14 @@ export interface Loaded<T> {
 
 /** Read something from the server when a screen opens, and again when `deps` change. */
 export function useLoaded<T>(read: (signal: AbortSignal) => Promise<T>, deps: unknown[]): Loaded<T> {
-  const [state, setState] = useState<{ key: string; value?: T; error: string }>({ key: '', error: '' });
+  const [state, setState] = useState<{ key: string; value?: T; error: string; gone?: boolean }>({ key: '', error: '' });
   const [attempt, retry] = useState(0);
   const key = JSON.stringify(deps);
   useEffect(() => {
     const request = new AbortController();
     read(request.signal).then(
       (value) => request.signal.aborted || setState({ key, value, error: '' }),
-      (cause) => request.signal.aborted || setState((old) => ({ key, value: old.key === key ? old.value : undefined, error: messageOf(cause) })),
+      (cause) => request.signal.aborted || setState((old) => ({ key, value: old.key === key ? old.value : undefined, error: messageOf(cause), gone: cause instanceof RequestError && cause.status === 404 })),
     );
     return () => request.abort();
   }, [key, attempt]);
@@ -30,6 +32,7 @@ export function useLoaded<T>(read: (signal: AbortSignal) => Promise<T>, deps: un
   return {
     value: current ? state.value : undefined,
     error: current ? state.error : '',
+    gone: current && !!state.gone,
     reload: () => retry((n) => n + 1),
     set: (value) => setState({ key, value, error: '' }),
   };

@@ -418,6 +418,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
           onInput={(e) => changeFilters({ query: e.currentTarget.value })}
         />
         <select
+          class="g-select"
           aria-label={shown === 'image' ? t('media.MediaPicker.image_format') : t('media.MediaPicker.file_format')}
           value={type}
           onChange={(e) => changeFilters({ type: e.currentTarget.value })}

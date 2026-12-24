@@ -66,6 +66,15 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     const url = './live.js';
     void (import.meta.env.DEV ? import('./Live') : import(/* @vite-ignore */ url)).then(setLive, () => {});
   }, [writer]);
+  /** Where visitors see it. The button in the bar and the one in the menu both lead there. */
+  const [address, setAddress] = useState<string | null>();
+  const visible = !dashboard && !placeless && standing.public ? page?.id : undefined;
+  useEffect(() => {
+    let gone = false;
+    setAddress(undefined);
+    if (visible) void live?.livePage(visible).then((page) => gone || setAddress(page.url ?? page.path), () => {});
+    return () => void (gone = true);
+  }, [visible, live, standing.pending]);
   const [panel, show] = useState<{ id: string; View: typeof import('../publish/PagePanel').PagePanel; known?: Checks; start?: 'day' | 'changes' }>();
   const [google, setGoogle] = useState<{ id: string; View: typeof import('./Google').Google }>();
   const [comments, setComments] = useState<{ id: string; thread?: string; View: typeof import('./Comments').Comments }>();
@@ -351,7 +360,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       {google && page?.id === google.id && (
         <google.View id={page.id} writer={writer} saved={() => void h.pullPage?.()} close={() => setGoogle(undefined)} />
       )}
-      {!dashboard && page && !placeless && <ViewPage id={page.id} live={standing.public ? live : undefined} pending={standing.pending} class="view-page" />}
+      {!dashboard && page && !placeless && <ViewPage id={page.id} address={address} class="view-page" />}
       {page && open && (publisher || writer || approver) && (
         <button
           type="button"
@@ -395,7 +404,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             {!focus && <button type="button" class="focus-menu" onClick={() => { setSection('Canvas'); setFocus(true); }}>{t('pages.entry.hide_panels')}</button>}
             {page && other && <button type="button" class="mode-menu" onClick={() => { setSection('Canvas'); switchMode(other); }}>{MODES[other].name}</button>}
             <hr />
-            {page && !placeless && <ViewPage id={page.id} live={standing.public ? live : undefined} pending={standing.pending} class="view-menu" />}
+            {page && !placeless && <ViewPage id={page.id} address={address} class="view-menu" />}
             {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}
             {page && !placeless && <button type="button" onClick={() => void openGoogle()}>{t('publish.google')}</button>}
             <VersionsButton onRestored={(undoable) => page && tellReplaced(h, pageSubject(page), {
@@ -442,14 +451,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
 }
 
 /** The page in a new window: as visitors see it, or how it will look before anybody can. */
-function ViewPage({ id, live, pending, class: look }: { id: string; live?: typeof import('./Live'); pending: string; class: string }) {
-  const [address, setAddress] = useState<string | null>();
-  useEffect(() => {
-    let gone = false;
-    setAddress(undefined);
-    void live?.livePage(id).then((page) => gone || setAddress(page.url ?? page.path), () => {});
-    return () => void (gone = true);
-  }, [id, live, pending]);
+function ViewPage({ id, address, class: look }: { id: string; address?: string | null; class: string }) {
   const show = async () => {
     // What was typed a moment ago is on it.
     if (!address) await host().flushPersist().catch(() => {});
