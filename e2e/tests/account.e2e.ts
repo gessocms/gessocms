@@ -51,9 +51,9 @@ test('a viewer cannot publish, invite, or create forms', async ({ app, screen })
     await card.waitFor();
     await card.click();
     await viewer.locator('.shell').waitFor();
-    const publish = viewer.getByRole('button', { name: /^Publish/ });
-    await publish.waitFor({ state: 'visible' });
-    expect(await publish.isDisabled()).toBe(true);
+    await viewer.locator('.edit-status').getByText('Draft', { exact: true }).waitFor();
+    // Nothing is offered that the server would refuse.
+    expect(await viewer.getByRole('button', { name: /^(Publish|Send for review|Build|Add a section)/ }).count()).toBe(0);
   } finally {
     await context.close();
   }

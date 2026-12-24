@@ -104,7 +104,7 @@ export function firstPost(browser: Browser, bin: string) {
     // The site is live, but feeds and search engines cannot use it yet.
     await editor.goto(`${base}/editor/`);
     await editor.getByRole('link', { name: 'Add the web address' }).click();
-    await editor.getByLabel('Public address').waitFor();
+    await editor.getByLabel('Web address of the site').waitFor();
     return {
       made,
       slug: written.slug,
