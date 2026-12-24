@@ -1546,19 +1546,30 @@
     "one": "The example is back, except in one place that was edited since.",
     "other": "The example is back, except in {count} places that were edited since."
   },
+  "waiting.all_read": "Mark all as read",
   "waiting.answer": "Answer",
   "waiting.changed": "changed this",
   "waiting.changes": "asked for changes",
   "waiting.comment": "wrote a comment",
+  "waiting.comments": "Open comments ({count})",
+  "waiting.comments_failed": "The open comments did not load.",
   "waiting.decided": "Decided",
   "waiting.earlier": "Earlier",
   "waiting.earlier_failed": "What came earlier did not load.",
   "waiting.failed": "What waits for you did not load.",
+  "waiting.guests": "{count} new comments by guests, the last by ",
   "waiting.loading": "Loading…",
   "waiting.look": "Review",
   "waiting.mention": "mentioned you",
+  "waiting.more": {
+    "one": "One more follows as you read these.",
+    "other": "{count} more follow as you read these."
+  },
+  "waiting.more_comments": "Show more comments",
+  "waiting.no_comments": "No comment is open.",
   "waiting.no_earlier": "Nothing came earlier.",
   "waiting.none": "Nothing is waiting for you.",
+  "waiting.not_read": "Couldn’t mark this as read. Try again.",
   "waiting.note": "“{note}”",
   "waiting.open": "Open",
   "waiting.read": "Mark as read",
@@ -1621,16 +1632,5 @@
   "webhooksApi.test_ping": "Test ping",
   "webhooksApi.that_didnt_work_try_again": "That didn’t work. Try again.",
   "webhooksApi.unexpected_response_from_the_server": "Unexpected response from the server.",
-  "webhooksApi.will_retry": "Will retry",
-  "waiting.all_read": "Mark all as read",
-  "waiting.comments": "Open comments ({count})",
-  "waiting.comments_failed": "The open comments did not load.",
-  "waiting.guests": "{count} new comments by guests, the last by ",
-  "waiting.more": {
-    "one": "One more follows as you read these.",
-    "other": "{count} more follow as you read these."
-  },
-  "waiting.more_comments": "Show more comments",
-  "waiting.no_comments": "No comment is open.",
-  "waiting.not_read": "Couldn’t mark this as read. Try again."
+  "webhooksApi.will_retry": "Will retry"
 }
