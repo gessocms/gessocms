@@ -11,7 +11,7 @@ people do. Processor time and memory belong to the server process alone, so othe
 work on the machine disturbs them less than it would a clock. Only the standard
 library, macOS or Linux, and nothing but 127.0.0.1.
 """
-import argparse, ctypes, http.client, json, os, platform, random, shutil, signal, statistics
+import argparse, ctypes, http.client, json, os, platform, random, shutil, signal, socket, statistics
 import struct, subprocess, sys, tempfile, threading, time, zlib
 
 MB = 1024 * 1024
@@ -99,6 +99,17 @@ class Watch:
 
 
 # --- Server and client ------------------------------------------------------
+
+def free_port(wanted):
+    """One nobody listens on, or whatever is there would be measured instead."""
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(('127.0.0.1', wanted))
+        except OSError as error:
+            sys.exit(f'port {wanted}: {error.strerror}')
+        return probe.getsockname()[1]
+
 
 class Server:
     def __init__(self, binary, data, port):
@@ -268,14 +279,16 @@ def photo(width, height, seed=1):
 class Run:
     """One binary with one site of `size` posts."""
 
-    def __init__(self, binary, size, port, idle, folder):
-        self.size, self.idle, self.results = size, idle, {}
+    def __init__(self, binary, size, port, idle, folder, browser=None):
+        self.size, self.idle, self.browser, self.results = size, idle, browser, {}
         self.server = Server(binary, os.path.join(folder, 'data'), port)
         self.owner = Client(port)
 
-    def watch(self, name, work, count=1, per=''):
-        """Do it once to warm up when it is repeated, then measure all of it."""
+    def watch(self, name, work, count=1, from_start=False):
+        """Costs of one of `count`. `from_start` adds what the process did before."""
         with Watch(self.server.pid) as w:
+            if from_start:
+                w.first = Usage(0, 0, 0)
             for i in range(count):
                 work(i)
         found = {'cpu_ms': w.cpu * 1000 / count, 'peak_mb': w.peak / MB, 'after_mb': w.memory / MB}
@@ -412,11 +425,31 @@ class Run:
         self.watch('4 pictures at once', four)
 
     def full(self):
-        """The whole site from nothing."""
-        self.server.stop()
-        shutil.rmtree(os.path.join(self.server.data, 'public'))
-        self.server.start()
-        self.watch('publish everything', lambda _: (self.owner.call('POST', f'{API}/publish/rebuild'), self.settle()))
+        """A start with everything there and nothing to do, then one that makes the
+        whole site from nothing."""
+        def built(_):
+            while not os.path.exists(os.path.join(self.server.data, 'public', 'index.html')):
+                time.sleep(0.02)
+            time.sleep(0.5)
+            self.settle()
+        for name in ('start, until all is checked', 'publish everything'):
+            self.server.stop()
+            if name == 'publish everything':
+                shutil.rmtree(os.path.join(self.server.data, 'public'))
+            self.server.start()
+            self.watch(name, built, from_start=True)
+
+    def editor(self):
+        """The other side, in a real browser. Only when one is named."""
+        if not self.browser:
+            return
+        job = {'base': f'http://localhost:{self.owner.port}', 'cookies': self.owner.cookies,
+               'page': self.home, 'other': self.page, 'item': self.post, 'idle': self.idle}
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'footprint-editor.mjs')
+        done = subprocess.run(['node', script, self.browser, json.dumps(job)], capture_output=True, text=True)
+        if done.returncode:
+            sys.exit(f'the editor in the browser: {done.stderr.strip()}')
+        self.results.update(json.loads(done.stdout))
 
     def after(self):
         """A working day in short, then a rest: what does it keep?"""
@@ -426,7 +459,8 @@ class Run:
             self.owner.call('POST', f'{API}/items/{self.post}/publish')
         self.pictures_again()
         self.settle()
-        for wait in (5, 60):
+        # The allocator of macOS gives back what is free only after a while.
+        for wait in (5, 120):
             time.sleep(wait)
             self.results[f'{wait} s after work'] = {'memory_mb': usage(self.server.pid).memory / MB}
 
@@ -435,7 +469,7 @@ class Run:
             self.owner.upload(f'{API}/media', f'late-{seed}.jpg', photo(3000, 2000, seed))
 
 
-STEPS = ['seed', 'start', 'quiet', 'open', 'visit', 'edit', 'pictures', 'full', 'after']
+STEPS = ['seed', 'start', 'quiet', 'open', 'visit', 'edit', 'editor', 'pictures', 'full', 'after']
 
 
 # --- Report ---------------------------------------------------------------------
@@ -479,8 +513,9 @@ def main():
     args.add_argument('--sizes', default='3,1000', help='posts of each site')
     args.add_argument('--steps', default=','.join(STEPS), help='always begins with seed')
     args.add_argument('--idle', type=int, default=10, help='seconds of rest')
+    args.add_argument('--browser', help='a Chromium, to measure the editor in it too')
     args.add_argument('--rounds', type=int, default=1)
-    args.add_argument('--port', type=int, default=4983)
+    args.add_argument('--port', type=int, default=0, help='any free one')
     args.add_argument('--budgets', help='JSON with a ceiling for each number')
     args.add_argument('--out', help='write the numbers as JSON')
     args.add_argument('--keep', action='store_true', help='leave the data folders')
@@ -496,7 +531,7 @@ def main():
             for name in list(names)[::1 if turn % 2 == 0 else -1]:
                 folder = tempfile.mkdtemp(prefix='gesso-footprint-')
                 try:
-                    run = Run(names[name], size, args.port, args.idle, folder)
+                    run = Run(names[name], size, free_port(args.port), args.idle, folder, args.browser)
                     for step, numbers in run.run(args.steps.split(',')).items():
                         for what, value in numbers.items():
                             found[name].setdefault((f'{size}: {step}', what), []).append(value)

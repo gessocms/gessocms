@@ -85,6 +85,26 @@ zeroize = { version = "1", features = ["alloc"] }
 blake3 = { version = "1.5", default-features = false }
 
 [profile.release]
-lto = "thin"
+# One tenth smaller than "thin" and as fast. Only the build takes longer.
+lto = "fat"
 codegen-units = 1
 strip = true
+
+# Measured often, and built once for each suite.
+[profile.bench]
+lto = "thin"
+
+# Tests hash passwords as strongly as the server does, and work on real pictures.
+# Built without optimization, that took a third of their time.
+[profile.dev.package]
+argon2.opt-level = 3
+blake2.opt-level = 3
+image.opt-level = 3
+image-webp.opt-level = 3
+webp-lossy.opt-level = 3
+zune-jpeg.opt-level = 3
+png.opt-level = 3
+fdeflate.opt-level = 3
+miniz_oxide.opt-level = 3
+zlib-rs.opt-level = 3
+brotli.opt-level = 3
