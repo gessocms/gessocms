@@ -7,11 +7,13 @@
 //! - `routes`: what the editor asks: the consent page, the list, keys, limits.
 //! - `reach`: whether the address of the site answers from outside.
 //! - `notice`: telling a person that an app was connected.
+//! - `bridge`: `gesso mcp`, for desktop apps that start a program.
 //! - `words`: every sentence people and apps read.
 //!
 //! Nothing here runs on its own. Without a connected app the only cost is the
 //! routes.
 
+mod bridge;
 mod clients;
 mod get_site;
 mod mcp;
@@ -29,6 +31,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use tools::Tool;
 
+pub use bridge::{run_cli, McpArgs};
 pub(crate) use routes::router;
 
 /// What the routes share between requests.

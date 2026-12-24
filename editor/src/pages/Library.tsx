@@ -169,6 +169,7 @@ const icons: Record<string, string> = {
   Collections: 'M3 7l9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5',
   Activity: 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v6l4 2',
   Marketplace: 'M3 3h7v7H3z M14 14h7v7h-7z M3 14h7v7H3z M14 6h7 M17.5 2.5v7',
+  'AI apps': 'M9 7V2 M15 7V2 M6 7h12v4a6 6 0 0 1-12 0z M12 17v5',
   'AI settings': 'M10 4Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 4Z M18 2v7 M15 5.5h6',
   'Site settings': 'M2 7h4m6 0h10M2 17h10m6 0h4 M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   Team: 'M3 21v-2a6 5 0 0 1 12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 4a4 4 0 0 1 0 7 M17 14q5 1 4 7',
@@ -233,7 +234,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
     Content: ['Pages', ...(site.id ? ['Collections', 'Calendar'] : []), 'Media', ...(site.id ? ['Forms'] : []),
       ...(site.id && writer && can('manageSchema') ? ['Import'] : [])],
     ...(site.id ? { Appearance: ['Themes', 'Components', 'Navigation'] } : {}),
-    Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations'] : []), ...(writer ? ['AI settings'] : [])],
+    Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations', 'AI apps'] : []), ...(writer ? ['AI settings'] : [])],
     Workspace: [...(team ? ['Team'] : []), 'Activity'],
   };
   const [Overview, setOverview] = useState<typeof import('./Overview').Overview | null>(null);

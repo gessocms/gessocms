@@ -70,7 +70,7 @@ async fn site(state: &AppState) -> Res<(String, String)> {
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let id = gesso_db::sites::first_id_in(&mut conn)
         .await?
-        .ok_or_else(ApiError::not_found)?;
+        .ok_or_else(|| cannot(words::consent::NO_SITE))?;
     let site = gesso_db::sites::get_in(&mut conn, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -154,6 +154,7 @@ async fn request(
         "returnTo": asked.back.host,
         "local": asked.back.local,
         "site": site,
+        "person": user.0.name,
         "levels": offered(&state, &user),
     })))
 }
@@ -162,11 +163,15 @@ async fn request(
 fn not_shown(not: NotShown) -> Res<Json<Value>> {
     match not {
         NotShown::Back(to) => Ok(Json(json!({ "redirect": to.as_str() }))),
-        NotShown::Here(message) => Err(Fail::Body(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Box::new(json!({ "error": "not_connectable", "message": message })),
-        )),
+        NotShown::Here(message) => Err(cannot(&message)),
     }
+}
+
+fn cannot(message: &str) -> Fail {
+    Fail::Body(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Box::new(json!({ "error": "not_connectable", "message": message })),
+    )
 }
 
 #[derive(Deserialize)]

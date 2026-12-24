@@ -170,7 +170,7 @@ fn read(id: &str, host: &str, body: &[u8]) -> Result<Client, String> {
 /// text.
 pub(super) fn plain_name(raw: &str) -> String {
     let hidden = |c: char| {
-        c.is_control()
+        (c.is_control() && !c.is_whitespace())
             || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{061c}')
     };
     let clean: String = raw.chars().filter(|c| !hidden(*c)).collect();

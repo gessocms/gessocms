@@ -86,7 +86,7 @@ fn with_tools(app: App) -> App {
 }
 
 /// Someone with this role, and a key of this level that is theirs.
-async fn key(app: &App, role: &str, level: Level) -> String {
+pub(super) async fn key(app: &App, role: &str, level: Level) -> String {
     let who = app.person(&format!("{role} {}", new_id()), role).await;
     key_of(app, &who.id, level).await
 }

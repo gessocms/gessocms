@@ -524,6 +524,18 @@ A `change_keep` entry without `detail` stands for all draft saves of one sitting
 
 Keep or undo via the change-log routes above.
 
+### AI apps
+
+What the screen **AI apps** uses. The interface for the apps themselves is `/mcp`; see [AI apps](@/ai-apps.md).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/connect` | `{ "address", "levels": [{ "level", "allowed", "tools" }], "connections": [{ "id", "kind", "name", "host", "level", "may", "mine", "person", "createdAt", "lastUsedAt", "endsAt" }], "limits" }`. `level` is `look`, `suggest` or `publish`. People who may manage the team get everybody's connections. `limits` is `null` without the right to change settings. |
+| `POST` | `/connect/check` | Asks the public address once whether it answers. `{ "reach": "ok" \| "computer" \| "network" \| "notHttps" \| "dns" \| "tls" \| "silent" \| "other" }` |
+| `POST` | `/connect/keys` | `{ "name", "level", "days": 30 \| 90 \| 365 \| null }` → **201** `{ "id", "key" }`. The key is shown once. |
+| `PUT` | `/connect/limits` | `{ "perMinute", "perDay", "kilobytes" }`. Needs the right to change settings. |
+| `DELETE` | `/connect/{id}` | **204**. Your own, or any with the right to manage the team. |
+
 ### Extensions
 
 Nine first-party exporters. Any role may `GET`; only owners install, enable, disable, and configure.

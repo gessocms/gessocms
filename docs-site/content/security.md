@@ -120,6 +120,8 @@ Use this before anyone except you can reach the editor.
 
 **Rich text is cleaned by one list.** `crates/gesso-render/src/richtext.json` names every element and attribute rich text may have. The server applies it when an item is saved, again when a page is rendered, and again before the public API returns a value, so content stored by an older version is covered too. The writing editor reads the same file. Scripts, event handlers, styles, frames, `javascript:` and `data:` links, and pictures from other sites do not pass. An embed is stored as an address, and only known providers become a frame.
 
+**Connected AI apps.** An app gets its own token after a signed-in person agreed on a page of the editor, which no other site can show in a frame. Codes work once, for five minutes, and only with the PKCE secret of the app that asked. Tokens are stored as hashes and are good for `/mcp` only; cookies are ignored there. Every call checks the rights the person has at that moment. Refresh tokens change with each use, and an old one that comes back ends the connection. The document an app describes itself with is fetched with the same address checks as other outgoing requests, and only once somebody signed in has opened the page. Each connection has limits per minute and per day. Owners see every connection and can end it. See [AI apps](@/ai-apps.md).
+
 **Audit log.** Sign-ins, roles, settings, content, publishing, reviews, exports, webhooks and deploys, with the person and the client address. Owners read, filter and export it under **Settings → Audit log**. Useful after an incident; not a preventative control.
 
 ### Secrets at rest

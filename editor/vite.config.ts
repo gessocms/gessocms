@@ -81,6 +81,8 @@ const ENTRIES = {
   ringPanel: 'src/auth/RingPanel.tsx',
   ring: 'src/auth/ring.ts',
   site: 'src/pages/Site.tsx',
+  connect: 'src/connect/Connect.tsx',
+  consent: 'src/connect/Consent.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;
 

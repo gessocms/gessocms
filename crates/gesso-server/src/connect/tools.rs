@@ -139,9 +139,10 @@ impl Caller {
     /// Why this caller may not use a tool.
     pub(super) fn refuses(&self, tool: &Tool) -> Option<Refusal> {
         use words::refused as say;
+        // The level may be low because the person's own rights are.
+        let person = tool.level.needs().is_none_or(|need| self.can(need));
         if tool.level > self.level {
-            // The level may be low because the person's own rights are.
-            if tool.level.needs().is_none_or(|need| self.can(need)) {
+            if person {
                 return Some(
                     Refusal::new(Code::NeedsPerson, say::level(tool.name, self.level))
                         .next(say::level_next(tool.level)),
@@ -150,10 +151,9 @@ impl Caller {
         } else if tool.needs.iter().all(|need| self.can(*need)) {
             return None;
         }
-        let design = tool
-            .needs
-            .iter()
-            .any(|need| *need == Permission::ManageAppearance && !self.can(*need));
+        let design = person
+            && tool.needs.contains(&Permission::ManageAppearance)
+            && !self.can(Permission::ManageAppearance);
         Some(if design {
             Refusal::new(Code::NeedsDesign, say::DESIGN)
                 .allowed(say::DESIGN_ALLOWED)

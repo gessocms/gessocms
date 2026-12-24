@@ -59,6 +59,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Backup(args)) => backup::run_cli(&config, args).await,
         Some(config::Command::Restore(args)) => backup::restore::run_cli(&config, args).await,
         Some(config::Command::ResetOwner(args)) => auth::reset_owner(&config, args).await,
+        Some(config::Command::Mcp(args)) => connect::run_cli(args).await,
         None => serve(config).await,
     }
 }

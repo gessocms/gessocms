@@ -29,6 +29,7 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
 - **Media.** Searchable library, sniffed uploads, re-encoded rasters with small WebP versions in every size, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
 - **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
+- **Connect an AI app.** Claude, ChatGPT and other MCP apps can read about your site over `/mcp`, with a sign-in in the browser or a key. They cannot change anything yet.
 - **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Save the key in the AI tab; it is encrypted on your server.
 - **One binary.** Run `gesso`, open a browser. SQLite by default. Postgres comes later.
 

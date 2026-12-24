@@ -485,11 +485,15 @@ async fn the_overview_says_what_is_there() {
         .execute(&app.pool)
         .await
         .unwrap();
-    sqlx::query("UPDATE pages SET published_at = updated_at + 1 WHERE id = ?")
-        .bind(&home)
-        .execute(&app.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE pages SET published_at = updated_at + 1, published_slug = slug,
+           published_title = title, published_tree_json = tree_json,
+           published_seo_json = seo_json WHERE id = ?",
+    )
+    .bind(&home)
+    .execute(&app.pool)
+    .await
+    .unwrap();
     sqlx::query("UPDATE pages SET deleted_at = 1 WHERE slug = 'gone'")
         .execute(&app.pool)
         .await

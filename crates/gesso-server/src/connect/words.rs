@@ -95,6 +95,17 @@ pub(super) mod refused {
     }
 }
 
+/// `gesso mcp`.
+pub(super) mod bridge {
+    pub(crate) const NOT_LOCAL: &str = "--url has to be an http address on this computer, such as http://127.0.0.1:4848/mcp. For a site elsewhere, give its address to the app itself";
+    pub(crate) const NO_KEY: &str =
+        "GESSO_MCP_KEY is empty. Make a key in the editor under AI apps";
+    pub(crate) const KEY_ENDED: &str =
+        "The key is not valid. Make a new one in the editor under AI apps.";
+    pub(crate) const SILENT: &str = "Gesso does not answer. Is it running on this computer?";
+    pub(crate) const ODD: &str = "Something other than Gesso answered at this address.";
+}
+
 /// Added when an answer was cut at the size limit.
 pub(super) const CUT: &str = "\n[Cut here: the answer was too long. Ask for a smaller part.]";
 
@@ -160,6 +171,8 @@ pub(super) mod consent {
     pub(crate) fn wrong_return(host: &str) -> String {
         format!("The app wants to go back to {host}, but its description does not list that address. Do not connect it. If you trust the app, tell its makers.")
     }
+    pub(crate) const NO_SITE: &str =
+        "There is no site here yet. Create one in the editor, then start again in the app.";
     pub(crate) const NOT_YOURS: &str = "Your role on this site does not allow this level.";
 }
 

@@ -15,6 +15,8 @@
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
 # choose the item it is shown with;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
+# assets/connect.js, loaded by AI apps: how to connect one, and the list;
+# assets/consent.js, loaded when an app asks a person to connect it;
 # assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
 # assets/devices.js, loaded for profile, passkey and device settings;
@@ -160,6 +162,10 @@ declare -A ON_DEMAND=(
   # The first screen also leads to an import, for people who move a site.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14848}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5632}"
+  # Mostly text: seven answers of the address check and three apps. The page that
+  # asks for consent shares a chunk with it, for the words and the levels.
+  ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-10752}"
+  ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-6912}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Color fields offer the colors of the site theme and work them out for the swatch.

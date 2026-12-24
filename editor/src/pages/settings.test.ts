@@ -109,6 +109,8 @@ it('labels and links notifications', () => {
   expect(noticeLabel({ kind: 'mention', actorName: null })).toBe('A team member mentioned you');
   expect(noticeLink({ ...notice, kind: 'comment' })).toContain('page=p%201');
   expect(noticeLink({ ...notice, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');
+  expect(noticeLink({ ...notice, kind: 'app_connected' })).toBe('?tab=AI%20apps');
+  expect(noticeLabel({ kind: 'app_connected', actorName: null })).toBe('New app connected to your account');
   expect(noticeLink({ ...notice, kind: 'request_approved', reviewId: 'r/1' })).toBe('?request=r%2F1');
 });
 

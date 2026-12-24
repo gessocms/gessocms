@@ -22,6 +22,7 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 - **Media.** Searchable library, lossless PNG recompression, usage tracking, and draft image replacement. Uploads are sniffed and re-encoded; SVGs are sanitized.
 - **Forms and analytics.** Hosted forms on the running server. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Bring your own AI key.** Prompts go to the provider you configure. It is encrypted on your server.
+- **Connect an AI app.** Claude, ChatGPT and other MCP apps can ask about your site, with the rights of the person who connected them. See [AI apps](@/ai-apps.md).
 - **One binary.** Download, run `gesso`, open a browser. SQLite is the default. Postgres comes later.
 
 Later: WASM plugins in a sandbox, Postgres, and multi-site.

@@ -240,6 +240,9 @@ pub enum Command {
     /// Print a one-time link that lets an owner choose a new password. Works
     /// while Gesso is running.
     ResetOwner(crate::auth::ResetOwnerArgs),
+    /// Connect a desktop AI app on this computer to the running Gesso, over
+    /// standard input and output.
+    Mcp(crate::connect::McpArgs),
 }
 
 /// One IP or CIDR that may set `X-Forwarded-For`.
