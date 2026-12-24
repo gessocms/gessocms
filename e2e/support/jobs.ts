@@ -85,7 +85,11 @@ function keyboard(page: Page): Hands {
         for (let step = 0; step < 12 && !(await target.isChecked()); step++) await key('ArrowDown');
       } else {
         // One key leads from the page to the button that puts it online.
-        if ((await target.getAttribute('aria-keyshortcuts')) && !(await focused(target))) await key('ControlOrMeta+Enter');
+        if ((await target.getAttribute('aria-keyshortcuts')) && !(await focused(target))) {
+          await key('ControlOrMeta+Enter');
+          // The focus comes out of the canvas a few milliseconds later. If it does not, the long way there counts.
+          for (let wait = 0; wait < 20 && !(await focused(target)); wait++) await page.waitForTimeout(25);
+        }
         await reach(target);
         await key(kind ? 'Space' : 'Enter');
       }
