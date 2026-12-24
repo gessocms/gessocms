@@ -348,14 +348,22 @@ fn is_plain(group: Group, value: &str) -> bool {
         )
 }
 
-/// The custom properties of a theme that a text of CSS refers to.
+/// The custom properties of a theme that a text of CSS refers to. Browsers take
+/// `VAR(` for `var(`, but every name as it is written.
 pub fn variables(css: &str) -> impl Iterator<Item = &str> {
-    css.split("var(").skip(1).filter_map(|rest| {
+    let is_var = |at: usize| {
+        let word = css.get(at.wrapping_sub(3)..at);
+        word.is_some_and(|word| word.eq_ignore_ascii_case("var"))
+    };
+    let opens = css.match_indices('(').filter(move |(at, _)| is_var(*at));
+    opens.filter_map(|(at, _)| {
+        let rest = css[at + 1..].trim_start();
         let end = rest
             .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
             .unwrap_or(rest.len());
         let name = &rest[..end];
-        name.starts_with("--site-").then_some(name)
+        let start = name.get(..7).unwrap_or_default();
+        start.eq_ignore_ascii_case("--site-").then_some(name)
     })
 }
 
@@ -408,6 +416,18 @@ mod tests {
         assert_eq!(
             own.unknown_name("1px solid var(--site-c-mud)"),
             Some("--site-c-mud")
+        );
+        for gone in [
+            "VAR(--site-c-mud)",
+            "var( --site-c-mud )",
+            "calc(1px + Var(--site-c-mud, 2px))",
+        ] {
+            assert_eq!(own.unknown_name(gone), Some("--site-c-mud"), "{gone}");
+        }
+        assert_eq!(
+            own.unknown_name("var(--SITE-c-sand)"),
+            Some("--SITE-c-sand"),
+            "a browser tells them apart"
         );
         assert_eq!(
             own.dropped(&Design::default()),

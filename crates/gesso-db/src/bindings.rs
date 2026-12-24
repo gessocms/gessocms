@@ -6,8 +6,10 @@ use crate::targets::Doc;
 use crate::{collections, pages, DbError};
 use gesso_core::changes::{Node, Op};
 use gesso_core::content::{Binding, Schema, Shape, Target};
+use gesso_core::design::{self, Design};
 use serde_json::Value;
 use sqlx::SqliteConnection;
+use std::collections::BTreeSet;
 
 /// Every collection of a site with its fields.
 pub async fn schema_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Schema, DbError> {
@@ -82,6 +84,62 @@ pub async fn check_patch_in(
         }
     }
     Ok(())
+}
+
+/// Refuse a patch that uses a name the design of the site does not have: the
+/// style would do nothing, and nobody would see why. `doc` is the draft before
+/// it. What stands there already may be moved and copied.
+pub async fn check_names_in(
+    conn: &mut SqliteConnection,
+    doc: &Doc,
+    patch: &[Op],
+) -> Result<(), DbError> {
+    let mut new = Vec::new();
+    for op in patch {
+        match op {
+            Op::SetStyle { value, .. } => new.extend(value.as_str()),
+            Op::Insert { node, .. } => styles(node, &mut new),
+            _ => {}
+        }
+    }
+    let new: BTreeSet<&str> = new.into_iter().flat_map(design::variables).collect();
+    if new.is_empty() {
+        return Ok(());
+    }
+    let own: Option<String> = sqlx::query_scalar(
+        "SELECT json_extract(document, '$.design') FROM site_appearance WHERE site_id = ?",
+    )
+    .bind(doc.site_id())
+    .fetch_optional(conn)
+    .await?
+    .flatten();
+    let own: Design = match own {
+        Some(own) => serde_json::from_str(&own)?,
+        None => Design::default(),
+    };
+    let mut unknown = new.into_iter().filter(|name| !own.names_variable(name));
+    let Some(first) = unknown.next() else {
+        return Ok(());
+    };
+    let root = doc.node();
+    let mut there = Vec::new();
+    styles(&root, &mut there);
+    let there: BTreeSet<&str> = there.into_iter().flat_map(design::variables).collect();
+    let mut gone = std::iter::once(first).chain(unknown);
+    match gone.find(|name| !there.contains(name)) {
+        Some(name) => Err(DbError::Refused {
+            field: "style",
+            message: format!("There is no \"{name}\" in the design of this site."),
+        }),
+        None => Ok(()),
+    }
+}
+
+fn styles<'a>(node: &'a Node, out: &mut Vec<&'a str>) {
+    out.extend(node.style.values().filter_map(Value::as_str));
+    for child in &node.children {
+        styles(child, out);
+    }
 }
 
 fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {

@@ -225,6 +225,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_page_uses_only_names_that_the_site_has() {
+        let app = App::new().await;
+        let owner = app.person("olga", "owner").await;
+        let sand = |id: &str| json!({ "id": id, "name": "Sand", "value": "#eeddcc" });
+        let own = json!({ "colors": [sand("sand")] });
+        let body = json!({ "revision": 0, "own": own });
+        owner.put(PATH, body).await.expect(200);
+        let page = app.page("offer").await;
+        let changes = format!("/sites/{SITE}/pages/{page}/changes");
+        let button = |id: &str, color: &str| {
+            json!({ "op": "insert", "parent": page, "index": 0, "node":
+                { "id": id, "kind": "button", "props": { "text": "Go", "href": "/x" },
+                  "style": { "color": color }, "children": [] } })
+        };
+        let id = "01HSTVD10BTTN0AAAAAAAAAAAA";
+        let send = |patch: Value, keep: bool| {
+            let body = json!({ "keep": keep, "patch": [patch] });
+            let (owner, changes) = (&owner, &changes);
+            async move { owner.post(changes, body).await }
+        };
+        let good = button(id, "var(--site-c-sand)");
+        send(good, true).await.expect(201);
+        let set = |prop: &str, value: &str| json!({ "op": "set_style", "id": id, "prop": prop, "value": value });
+        for (prop, value) in [
+            ("color", "var(--site-c-gone)"),
+            ("color", "VAR(--site-c-gone)"),
+            ("hover:color", "var(--site-c-gone)"),
+            ("mobile:focus:color", "Var( --site-c-gone )"),
+            ("border", "1px solid var(--site-c-gone)"),
+        ] {
+            for keep in [true, false] {
+                let refused = send(set(prop, value), keep).await.expect(422).json();
+                let why = "There is no \"--site-c-gone\" in the design of this site.";
+                assert_eq!(refused["message"], why, "{prop}: {value}");
+            }
+        }
+        let other = "01HSTVD10BTTN0AAAAAAAAAAAB";
+        send(button(other, "var(--site-c-gone)"), true)
+            .await
+            .expect(422);
+
+        // What is on the page already can be moved and copied.
+        sqlx::query("UPDATE site_appearance SET document = replace(document, 'sand', 'mud')")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        send(button(other, "var(--site-c-sand)"), true)
+            .await
+            .expect(201);
+        send(set("color", "var(--site-c-mud)"), true)
+            .await
+            .expect(201);
+    }
+
+    #[tokio::test]
     async fn names_and_styles_change_in_one_place() {
         let app = App::new().await;
         let owner = app.person("olga", "owner").await;

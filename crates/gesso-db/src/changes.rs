@@ -488,6 +488,7 @@ pub(crate) async fn record_in(
         .ok_or(DbError::NotFound)?;
     cap(conn, new.site_id, new.target).await?;
     let before = (!new.keep).then(|| doc.node());
+    crate::bindings::check_names_in(conn, &doc, &new.patch).await?;
     let inverse = doc.apply(&new.patch)?;
     doc.check_in(conn).await?;
     crate::bindings::check_patch_in(conn, &doc, &new.patch).await?;
