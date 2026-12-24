@@ -149,8 +149,9 @@ it('says what a picture shows right where it is missing, and looks again', async
 it('keeps what asks for nothing in one closed line', async () => {
   const found = [finding('alt', 'warn', { known: true }), finding('description', 'note')];
   await show(checks(found));
-  const passed = host.querySelector<HTMLDetailsElement>('.panel-passed')!;
-  expect([passed.open, passed.querySelector('summary')!.textContent]).toEqual([false, 'Everything is fine · 1 older problem on this page · 1 thing to know']);
+  const older = host.querySelector<HTMLDetailsElement>('.panel-older')!;
+  expect([older.open, older.querySelector('summary')!.textContent]).toEqual([false, '1 older problem on this page · 1 thing to know']);
+  expect(host.querySelector('.panel-foot .panel-passed')!.textContent!.trim()).toBe('Everything is fine');
   expect(sorted({ findings: found }).look).toEqual([]);
 });
 

@@ -52,6 +52,8 @@
   --shade-2: light-dark(#0000001f, #0009);
   --shade-3: light-dark(#0003, #000c);
   --scrim: light-dark(#18181b66, #000a);
+  /* Over a page that is being decided about. */
+  --veil: light-dark(#0000000f, #0003);
   /* The published page, which has colours of its own, and what imitates another site. */
   --page: #fff;
   --page-ink: #18181b;

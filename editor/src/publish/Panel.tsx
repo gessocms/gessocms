@@ -181,11 +181,11 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
   return (
     <Dialog class="publish-panel" title={title} onDismiss={leave}>
-      <p class="panel-effect">{open ? effect(subject, checks, when) + (chosen.size && offers.length ? ' ' + t('publish.effect.also', { count: chosen.size }) : '') : t('publish.effect.same')}
+      <div class="panel-effect"><p>{open ? effect(subject, checks, when) + (chosen.size && offers.length ? ' ' + t('publish.effect.also', { count: chosen.size }) : '') : t('publish.effect.same')}
         {open && !publisher && ` ${t('publish.effect.notYou')}`}</p>
       {checks.path && (
-        <p class="panel-see"><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">{t('publish.panel.see')}</a></p>
-      )}
+        <p><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">{t('publish.panel.see')}</a></p>
+      )}</div>
       <AlsoOnline others={checks.waiting} seen={seen} see={() => see(!seen)} own={standing.public && open} />
       {seen && <section class="panel-changes">{changes({ revision: approval.revision, close, busy: !!busy })}</section>}
       {!ready && planned && open && (
@@ -211,9 +211,13 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         </When>
       )}
       {ready && review}
-      <Passed parts={parts} mend={mend} leave={leave} />
+      <Older parts={parts} mend={mend} leave={leave} />
       {errors.rest()}
       <div class="panel-foot">
+        <p class="panel-passed" title={t('publish.problems.listed')}>
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" /></svg>
+          {parts.stop.length || parts.look.length ? t('publish.problems.fine') : t('publish.problems.allFine')}
+        </p>
         <Button disabled={!!busy} onClick={leave}>{ready && open ? t('publish.panel.notYet') : t('publish.panel.close')}</Button>
         {ready && open && (time.day && !subject.due
           ? <Button variant="primary" disabled={!!busy || stopped || !time.local} onClick={() => void schedule()}>{busy === 'go' ? t('publish.scheduling') : t('publish.schedule')}</Button>
@@ -319,23 +323,21 @@ function Describe({ src, save, mended }: { src: string; save: (text: string) => 
   );
 }
 
-/** One closed line about everything that asks for nothing. */
-function Passed({ parts, mend, leave }: { parts: ReturnType<typeof sorted>; mend: Mending; leave: () => void }) {
-  const { older, notes, stop, look } = parts;
+/** One closed line about what is known already. */
+function Older({ parts, mend, leave }: { parts: ReturnType<typeof sorted>; mend: Mending; leave: () => void }) {
+  const { older, notes } = parts;
+  const rows = [...older, ...notes];
+  if (!rows.length) return null;
   const line = [
-    stop.length || look.length ? t('publish.problems.fine') : t('publish.problems.allFine'),
     older.length && t('publish.problems.older', { count: older.length }),
     notes.length && t('publish.problems.notes', { count: notes.length }),
   ].filter(Boolean).join(' · ');
   return (
-    <details class="panel-passed">
+    <details class="panel-older">
       <summary>{line}</summary>
-      {[...older, ...notes].length > 0 && (
-        <ul>{[...older, ...notes].map((f) => (
-          <li key={f.code + f.message}><span>{f.message}</span> <Mend finding={f} mend={mend} leave={leave} /></li>
-        ))}</ul>
-      )}
-      <p>{t('publish.problems.listed')}</p>
+      <ul>{rows.map((f) => (
+        <li key={f.code + f.message}><span>{f.message}</span> <Mend finding={f} mend={mend} leave={leave} /></li>
+      ))}</ul>
     </details>
   );
 }
