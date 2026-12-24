@@ -251,9 +251,10 @@
           "style": {
             "display": "grid",
             "grid-template-columns": "repeat(3, minmax(0, 1fr))",
-            "tablet:grid-template-columns": "repeat(2, minmax(0, 1fr))",
             "mobile:grid-template-columns": "minmax(0, 1fr)",
-            "gap": "var(--site-space-m)"
+            "gap": "var(--site-space-m)",
+            "tablet:gap": "var(--site-space-s)",
+            "mobile:gap": "var(--site-space-m)"
           },
           "each": "prices",
           "children": [
@@ -264,6 +265,8 @@
                 "flex-direction": "column",
                 "gap": "var(--site-space-xs)",
                 "padding": "var(--site-space-l)",
+                "tablet:padding": "var(--site-space-m)",
+                "mobile:padding": "var(--site-space-l)",
                 "border": "1px solid var(--site-line)",
                 "border-radius": "var(--site-radius-l)"
               },
@@ -397,10 +400,9 @@
           "style": {
             "display": "grid",
             "grid-template-columns": "repeat(4, minmax(0, 1fr))",
-            "tablet:grid-template-columns": "repeat(3, minmax(0, 1fr))",
             "mobile:grid-template-columns": "repeat(2, minmax(0, 1fr))",
             "gap": "var(--site-space-l)",
-            "mobile:gap": "var(--site-space-m)"
+            "tablet:gap": "var(--site-space-m)"
           },
           "each": "people",
           "children": [
@@ -775,7 +777,7 @@
             "justify-content": "center",
             "align-items": "center",
             "gap": "var(--site-space-l) var(--site-space-xxl)",
-            "mobile:gap": "var(--site-space-l) var(--site-space-xl)"
+            "mobile:gap": "var(--site-space-l)"
           },
           "each": "logos",
           "children": [
@@ -839,9 +841,7 @@
       "title": { "name": "Title", "default": "Where to find us" },
       "address": { "name": "Address", "default": "Street and number, town" },
       "way": { "name": "How to get there", "default": "Name the nearest stop and where to leave a car." },
-      "map": { "name": "Address of the map on Google Maps", "default": "" },
-      "button": { "name": "Button", "default": "Show the way" },
-      "link": { "name": "Where the button leads", "default": "" }
+      "map": { "name": "Address of the map on Google Maps", "default": "" }
     },
     "samples": [{ "text": "Street and number, town", "what": "address" }, { "text": "Name the nearest stop and where to leave a car.", "what": "text" }],
     "tree": {
@@ -863,8 +863,7 @@
           "children": [
             { "kind": "heading", "props": { "level": 2, "look": "heading" }, "style": { "margin": "0" }, "says": { "text": "title" } },
             { "kind": "text", "props": { "look": "lead" }, "style": { "margin": "0", "color": "var(--site-ink)" }, "says": { "text": "address" } },
-            { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)" }, "says": { "text": "way" } },
-            { "kind": "button", "props": { "look": "second" }, "says": { "label": "button", "href": "link" } }
+            { "kind": "text", "props": { "look": "body" }, "style": { "margin": "0", "color": "var(--site-muted)" }, "says": { "text": "way" } }
           ]
         },
         { "kind": "embed", "style": { "aspect-ratio": "3 / 2", "border-radius": "var(--site-radius-l)" }, "says": { "href": "map" } }

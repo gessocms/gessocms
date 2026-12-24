@@ -17,6 +17,14 @@
       "means": "Put a block on the page."
     },
     {
+      "label": "Add a section",
+      "means": "Opens the ready-made sections"
+    },
+    {
+      "label": "Address with map",
+      "means": "A ready-made section: where the place is"
+    },
+    {
       "label": "AI",
       "means": "Ask for suggestions."
     },
@@ -81,6 +89,10 @@
       "means": "What goes live when."
     },
     {
+      "label": "Call to action",
+      "means": "A ready-made section: one sentence and one button"
+    },
+    {
       "label": "Cancel",
       "means": "Close this and change nothing."
     },
@@ -111,6 +123,10 @@
     {
       "label": "Comments",
       "means": "What people on the team said about it."
+    },
+    {
+      "label": "Contact with form",
+      "means": "A ready-made section: how to reach the owner, and a form"
     },
     {
       "label": "Continue",
@@ -229,6 +245,10 @@
       "means": "Somebody kept it and gave it a name."
     },
     {
+      "label": "Latest posts",
+      "means": "A ready-made section: the newest posts"
+    },
+    {
       "label": "Layers",
       "means": "The blocks of a page as a tree."
     },
@@ -251,6 +271,10 @@
     {
       "label": "Logo",
       "means": "The name or the picture of the site, which leads to the home page."
+    },
+    {
+      "label": "Logos",
+      "means": "A ready-made section: marks of customers and partners"
     },
     {
       "label": "Make a shared part",
@@ -329,6 +353,14 @@
       "means": "The section at the top of a page: what you do, and what to do next."
     },
     {
+      "label": "Opening hours",
+      "means": "A ready-made section: days and times"
+    },
+    {
+      "label": "Opening with picture",
+      "means": "A ready-made section: title next to a picture"
+    },
+    {
       "label": "Page content",
       "means": "The words and pictures of a page as a list."
     },
@@ -347,6 +379,10 @@
     {
       "label": "Preview",
       "means": "See it as visitors will, before it is live."
+    },
+    {
+      "label": "Prices",
+      "means": "A ready-made section: what things cost"
     },
     {
       "label": "Publish",
@@ -389,8 +425,8 @@
       "means": "The old version is on its way back online."
     },
     {
-      "label": "Ready-made sections",
-      "means": "Whole sections to put on a page, with their look."
+      "label": "Questions",
+      "means": "A ready-made section: questions with answers"
     },
     {
       "label": "Redo",
@@ -493,6 +529,10 @@
       "means": "A paragraph, or several."
     },
     {
+      "label": "Text and picture",
+      "means": "A ready-made section: picture next to paragraphs"
+    },
+    {
       "label": "This is part of the design",
       "means": "Why this cannot be changed here: only people who may change the design can."
     },
@@ -571,6 +611,10 @@
     {
       "label": "Where it is used",
       "means": "The pages that show it."
+    },
+    {
+      "label": "Words from customers",
+      "means": "A ready-made section: quotes"
     },
     {
       "label": "Yes, do that",

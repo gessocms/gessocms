@@ -1,0 +1,31 @@
+import type { ComponentType } from 'preact';
+import { useState } from 'preact/hooks';
+import type { Node, NodeId } from '../state/types';
+import { t } from '../words';
+
+interface Props {
+  root: Node;
+  selection: NodeId | null;
+  site: string;
+  /** The first block of it that has words. */
+  onAdded: (id: NodeId) => void;
+  class?: string;
+}
+
+/** Opens the ready-made sections, which come with their own file. */
+export function AddSection({ class: look, ...props }: Props) {
+  const [Chooser, open] = useState<ComponentType<Props & { close: () => void }> | null>(null);
+  const [failed, fail] = useState(false);
+  const load = () => {
+    fail(false);
+    const url = './sections.js';
+    (import.meta.env.DEV ? import('./Chooser') : import(/* @vite-ignore */ url)).then((m) => open(() => m.Chooser), () => fail(true));
+  };
+  return (
+    <>
+      <button type="button" class={look} aria-haspopup="dialog" onClick={load}>{t('sections.AddSection.add_a_section')}</button>
+      {failed && <p role="alert">{t('sections.AddSection.couldnt_load_the_sections_try')}</p>}
+      {Chooser && <Chooser {...props} close={() => open(null)} />}
+    </>
+  );
+}

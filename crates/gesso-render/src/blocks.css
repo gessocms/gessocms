@@ -9,7 +9,7 @@
 :where(.gesso-line){width:100%;margin:0;border:0;border-top:1px solid var(--site-line)}
 /* gesso-fold */
 :where(.gesso-fold){width:100%;border-bottom:1px solid var(--site-line)}
-:where(.gesso-fold>summary){display:flex;justify-content:space-between;align-items:center;gap:1em;padding:1em 0;font-weight:600;cursor:pointer;list-style:none}
+:where(.gesso-fold>summary){display:flex;justify-content:space-between;align-items:center;gap:1em;padding:1em 0;font-weight:600;line-height:1.4;cursor:pointer;list-style:none}
 :where(.gesso-fold>summary)::-webkit-details-marker{display:none}
 :where(.gesso-fold>summary)::after{content:"";flex:none;width:.5em;height:.5em;margin:0 .25em .25em;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}
 :where(.gesso-fold[open]>summary)::after{margin:.25em .25em 0;transform:rotate(225deg)}

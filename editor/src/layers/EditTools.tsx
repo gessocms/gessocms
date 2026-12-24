@@ -5,7 +5,7 @@ import type { GessoHost } from '../state';
 import { choiceOf, CHOICES } from '../blocks/menu';
 import { partNode } from '../parts/ops';
 import { loadParts, type SharedPart } from '../parts/parts';
-import { sectionOp, SECTIONS } from '../sections/catalogue';
+import { AddSection } from '../sections/AddSection';
 import { insertOp, makeBlock, removeOp } from './blocks';
 import { MakePart } from './MakePart';
 import { t } from '../words';
@@ -61,20 +61,16 @@ export function EditTools() {
             setKind('');
             const { page: now, selection: at } = h.store.getState();
             const root = now?.root ?? page.root;
-            const ready = v.startsWith('section:') ? sectionOp(root, at, v.slice(8)) : null;
             const choice = choiceOf(v);
             const node = v.startsWith('part:') ? partNode(v.slice(5)) : choice ? makeBlock(choice.kind, undefined, choice.start) : null;
-            const op = ready ?? (node && insertOp(root, at, node));
+            const op = node && insertOp(root, at, node);
             if (!op) return;
             h.store.apply([op]);
-            h.store.select(node?.id ?? op.node.id);
+            h.store.select(node.id);
           }}
         >
           <option value="">{t('layers.EditTools.block')}</option>
           {CHOICES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          <optgroup label={t('layers.EditTools.ready_made_sections')}>
-            {SECTIONS.map(({ id, name }) => <option key={id} value={'section:' + id}>{name}</option>)}
-          </optgroup>
           {page.kind !== 'part' && parts.length > 0 && (
             <optgroup label={t('layers.EditTools.shared_parts')}>
               {parts.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}
@@ -82,6 +78,7 @@ export function EditTools() {
           )}
         </select>
       </label>
+      {writer && site && <AddSection class="text-btn" root={page.root} selection={selection} site={site} onAdded={() => {}} />}
       <button type="button" class="text-btn" aria-label={t('layers.EditTools.remove_block')} disabled={!canRemove} onClick={() => {
         const id = h.store.getState().selection;
         const root = h.store.getState().page?.root;
