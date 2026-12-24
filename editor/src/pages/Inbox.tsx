@@ -306,8 +306,7 @@ export function NotificationCenter() {
     setSaving(true);
     setError('');
     try {
-      const path = id ? id + '/read' : 'read-all';
-      const res = await fetch(`/api/editor/notifications/${path}?at=${seen.at}&guests=${seen.guests}`, {
+      const res = await fetch(`/api/editor/notifications/${id ? id + '/read' : 'read-all'}?at=${seen.at}&guests=${seen.guests}`, {
         method: 'POST',
         headers: headers(document.cookie),
       });
@@ -378,7 +377,7 @@ export function NotificationCenter() {
         )}
         {!error && !data && <p role="status">Loading notifications…</p>}
         {data && !data.notifications.length && <p>No notifications yet.</p>}
-        {more > 0 && <p>{more} more unread follow as you read these. <a href="?tab=Inbox">Open comments</a></p>}
+        {more > 0 && <p>{more} more unread follow as you read these. <a href="?tab=Inbox">Open the inbox</a></p>}
         {!!data?.notifications.length && (
           <ul class="inbox-list">
             {data.notifications.map((notice) => (
