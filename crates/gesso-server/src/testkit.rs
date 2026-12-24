@@ -182,13 +182,7 @@ impl App {
 
     /// What visitors get is what building the whole site again would give.
     pub async fn same_as_a_full_build(&self) {
-        let astray = "SELECT count(*) FROM (SELECT * FROM live_items
-                      EXCEPT SELECT * FROM live_items_now)";
-        let astray: i64 = sqlx::query_scalar(astray)
-            .fetch_one(&self.pool)
-            .await
-            .unwrap();
-        assert_eq!(astray, 0, "a list would show what an item no longer says");
+        nothing_astray(&self.pool).await;
         let out = tempfile::tempdir().unwrap();
         let to = out.path().join("site");
         let request = crate::publish::PublishRequest {
@@ -288,6 +282,20 @@ impl App {
             .map(|row| row.0)
             .collect()
     }
+}
+
+/// The short values of all items are those of the items.
+pub async fn nothing_astray(pool: &sqlx::SqlitePool) {
+    let astray: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM (SELECT * FROM live_items EXCEPT SELECT * FROM live_items_now))
+              + (SELECT count(*) FROM (SELECT * FROM live_items_now EXCEPT SELECT * FROM live_items))
+              + (SELECT count(*) FROM (SELECT * FROM draft_items EXCEPT SELECT * FROM draft_items_now))
+              + (SELECT count(*) FROM (SELECT * FROM draft_items_now EXCEPT SELECT * FROM draft_items))",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(astray, 0, "a list would show what an item no longer says");
 }
 
 /// Wait for all of these, which run at the same time.

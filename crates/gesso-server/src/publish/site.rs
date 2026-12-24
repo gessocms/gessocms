@@ -10,7 +10,7 @@ use crate::forms::page::{Frame, FILE as FORM_PAGE};
 use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
-use gesso_db::glance::{self, Version};
+use gesso_db::glance::{self, Stretch, Version};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
 use gesso_render::{
@@ -149,7 +149,7 @@ pub(super) struct Site {
     appearance: crate::appearance::Appearance,
     globals: (Vec<Value>, Vec<Value>),
     pub media: MediaFiles,
-    redirects: redirects::Map,
+    pub redirects: redirects::Map,
     pub schema: Vec<Shape>,
     loaded: Vec<Loaded>,
     pub texts: Texts,
@@ -290,9 +290,15 @@ impl Site {
                 let nothing = match &mut stock {
                     Some(stock) => {
                         // Drafts can stand in for all of it, which are not many.
-                        let version = stock.version;
-                        let nothing =
-                            ask.stand_ins && glance::count(&mut conn, id, version, &[]).await? == 0;
+                        let any = Stretch {
+                            oldest: false,
+                            after: None,
+                            most: 1,
+                        };
+                        let nothing = ask.stand_ins
+                            && glance::dates(&mut conn, id, stock.version, any)
+                                .await?
+                                .is_empty();
                         let whole = nothing.then(|| shape.collection.slug.clone());
                         stock.known.whole.extend(whole);
                         nothing
@@ -329,13 +335,14 @@ impl Site {
         drop(conn);
         let mut new_paths = Vec::new();
         for (collection, item) in std::mem::take(&mut ask.drafts) {
+            let own = schema.iter().find(|s| s.collection.id == collection);
+            new_paths.extend(own.and_then(|s| s.collection.path_of(&item.slug)));
             let of = |(at, _): &&mut (usize, _)| schema[*at].collection.id == collection;
             let Some((at, items)) = listed.iter_mut().find(of) else {
                 continue;
             };
             let shape = &schema[*at];
             read.media_ids.extend(media_of(shape, &item, &[]));
-            new_paths.extend(shape.collection.path_of(&item.slug));
             if let Some(stock) = &mut stock {
                 stock.asked.insert(item.id.clone());
                 stock.own.push((collection, item.clone()));

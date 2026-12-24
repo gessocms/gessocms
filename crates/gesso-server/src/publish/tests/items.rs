@@ -545,6 +545,32 @@ async fn a_renamed_item_leaves_its_address_behind() {
         .contains("/blog/post-1 /blog/better/ 301"));
 }
 
+/// Every order with every filter, and another part of the list each time.
+fn every_kind_of_list(person: &str) -> Value {
+    let fields = ["$title", "$published_at", "$position", "author.$title"];
+    let mut sorts = vec![json!([])];
+    for field in fields {
+        sorts.extend(["asc", "desc"].map(|dir| json!([{ "field": field, "dir": dir }])));
+    }
+    let filters = [
+        json!([]),
+        json!([{ "field": "author", "op": "eq", "value": person }]),
+        json!([{ "field": "author.$title", "op": "ne", "value": "bob" }]),
+        json!([{ "field": "$title", "op": "contains", "value": "1" }]),
+        json!([{ "field": "cover", "op": "not_empty" }]),
+    ];
+    let mut lists = Vec::new();
+    for sort in &sorts {
+        for filter in &filters {
+            let n = lists.len();
+            let part =
+                json!({ "limit": n % 4 + 1, "offset": n % 3, "sort": sort, "filter": filter });
+            lists.push(list(&format!("l{n}"), "articles", part));
+        }
+    }
+    page_of(&lists)
+}
+
 /// Any order of any edits gives what a build from nothing would.
 #[tokio::test]
 async fn random_edits_give_the_bytes_of_a_full_build() {
@@ -552,6 +578,19 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
     let template = blog.template(&blog.posts, post_template()).await;
     blog.template(&blog.people, with_posts("people", "author"))
         .await;
+    let news = sqlx::query_scalar("SELECT id FROM pages WHERE slug = 'news'");
+    let news: String = news.fetch_one(&blog.env.pool).await.unwrap();
+    let ann = blog.id(&blog.people, "ann").await;
+    blog.design(&news, every_kind_of_list(&ann)).await;
+    let paths = (0..9).map(|n| format!("/blog/post-{n}"));
+    let paths = paths.chain(["/blog", "/about", "/old", "/people/bob"].map(str::to_owned));
+    let links: Vec<Value> = paths.map(|to| json!({ "label": to, "href": to })).collect();
+    sqlx::query("INSERT INTO site_appearance (site_id, revision, document) VALUES (?, 1, ?)")
+        .bind(&blog.env.f.site_id)
+        .bind(json!({ "revision": 1, "links": links }).to_string())
+        .execute(&blog.env.pool)
+        .await
+        .unwrap();
     blog.env.check("first").await;
     // The same edits every time, or a failure could not be looked into.
     let mut seed = 20_261_222_u64;
@@ -610,25 +649,9 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
                 "an author's name"
             }
             5 => {
-                let mut config = |spread: &str| {
-                    let fields = ["$title", "$published_at", "$position", "author.$title"];
-                    let dir = ["asc", "desc"][dice(2) as usize];
-                    let sort = match dice(5) as usize {
-                        4 => json!([]),
-                        at => json!([{ "field": fields[at], "dir": dir }]),
-                    };
-                    let filter = [
-                        json!([]),
-                        json!([{ "field": "author", "op": "eq", "value": person }]),
-                        json!([{ "field": "author.$title", "op": "ne", "value": "bob" }]),
-                        json!([{ "field": "$title", "op": "contains", "value": "1" }]),
-                        json!([{ "field": "cover", "op": "not_empty" }]),
-                    ][dice(5) as usize]
-                        .clone();
-                    json!({ spread: dice(4) + 1, "offset": dice(3), "sort": sort, "filter": filter })
-                };
-                let (all, some) = (config("per_page"), config("limit"));
-                let tree = page_of(&[list("all", "articles", all), list("some", "articles", some)]);
+                let config = json!({ "per_page": dice(4) + 1, "offset": dice(3),
+                    "sort": [{ "field": "$title", "dir": if dice(2) == 0 { "asc" } else { "desc" } }] });
+                let tree = page_of(&[list("all", "articles", config)]);
                 blog.design(&blog.index, tree).await;
                 "the list"
             }
@@ -699,7 +722,15 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
         let step = format!("step {step}: {what}");
         blog.env.check(&step).await;
         // Nobody who looks at one of its pages has to read the whole site.
-        assert!(super::alone::check(&blog.env, &step).await > 20);
+        let any: String = sqlx::query_scalar("SELECT max(id) FROM items WHERE collection_id = ?")
+            .bind(&blog.posts.id)
+            .fetch_one(&blog.env.pool)
+            .await
+            .unwrap();
+        let next = if step.contains("delete") { &any } else { &id };
+        let posts = collections::get(&blog.env.pool, &blog.posts.id).await;
+        let posts = posts.unwrap().unwrap();
+        assert!(super::alone::check(&blog.env, &posts, next, &step).await > 30);
     }
 }
 

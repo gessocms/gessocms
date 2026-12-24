@@ -434,14 +434,16 @@ pub async fn there(
 
     // Few pages list an old address, and an index knows which.
     let aliases: Vec<(String, bool, String)> = sqlx::query_as(
-        "SELECT p.id, 0, a.value FROM pages p, json_each(p.seo_json, '$.gesso_redirects') a
+        "SELECT p.id, 0, a.value FROM pages p INDEXED BY pages_old_addresses_idx
+         CROSS JOIN json_each(p.seo_json, '$.gesso_redirects') a
          WHERE p.site_id = ?1 AND p.page_kind = 'page' AND p.deleted_at IS NULL
            AND (instr(p.seo_json, '\"gesso_redirects\"') > 0
                 OR instr(p.published_seo_json, '\"gesso_redirects\"') > 0)
            AND a.type = 'text'
          UNION ALL
          SELECT p.id, 1, a.value
-         FROM pages p, json_each(p.published_seo_json, '$.gesso_redirects') a
+         FROM pages p INDEXED BY pages_old_addresses_idx
+         CROSS JOIN json_each(p.published_seo_json, '$.gesso_redirects') a
          WHERE p.site_id = ?1 AND p.page_kind = 'page' AND p.deleted_at IS NULL
            AND p.published_at IS NOT NULL
            AND (instr(p.seo_json, '\"gesso_redirects\"') > 0

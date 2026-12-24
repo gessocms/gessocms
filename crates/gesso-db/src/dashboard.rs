@@ -88,6 +88,13 @@ macro_rules! summary {
     };
 }
 
+/// Both lists come from an index, so no item is read for this.
+const ITEMS: &str = summary!(
+    "items i INDEXED BY items_standing_idx",
+    "i",
+    changed_items!()
+);
+
 /// Every page and every item outside the trash.
 pub async fn summary(pool: &SqlitePool) -> Result<(Counts, Counts), DbError> {
     let pages = summary!(
@@ -95,14 +102,8 @@ pub async fn summary(pool: &SqlitePool) -> Result<(Counts, Counts), DbError> {
         "p",
         changed_pages!()
     );
-    // Both lists come from an index, so no item is read for this.
-    let items = summary!(
-        "items i INDEXED BY items_standing_idx",
-        "i",
-        changed_items!()
-    );
     let pages = sqlx::query_as(pages).fetch_one(pool).await?;
-    Ok((pages, sqlx::query_as(items).fetch_one(pool).await?))
+    Ok((pages, sqlx::query_as(ITEMS).fetch_one(pool).await?))
 }
 
 #[derive(sqlx::FromRow)]
@@ -364,6 +365,45 @@ mod tests {
     use crate::{audit, pages, sites, test_pool};
     use gesso_core::content::{new_id, Page, Site};
     use serde_json::Map;
+
+    /// After an import every item was saved and published at the same moment, so
+    /// the times say nothing and the texts would have to be compared.
+    #[tokio::test]
+    async fn counting_changes_reads_no_text_and_misses_none() {
+        let posts = crate::items::tests::posts(Vec::new()).await;
+        let (pool, posts) = (&posts.pool, &posts.collection.id);
+        let every = "WITH live(live) AS (VALUES (0), (1)), gone(gone) AS (VALUES (NULL), (9)),
+                 times(at) AS (VALUES (1), (5), (9)), same(same) AS (VALUES (0), (1))
+             INSERT INTO items (id, collection_id, slug, data_json, created_at, updated_at, deleted_at,
+                 published_at, first_published_at, published_slug, published_data_json, published_seo_json)
+             SELECT 'i' || row_number() OVER (), ?, 's' || row_number() OVER (), '{\"a\":1}', 1, at, gone,
+                 iif(live, 5, NULL), iif(live, 5, NULL), iif(live, 's' || row_number() OVER (), NULL),
+                 iif(live, iif(same, '{\"a\":1}', '{\"a\":2}'), NULL), iif(live, '{}', NULL)
+             FROM live, gone, times, same";
+        sqlx::query(every).bind(posts).execute(pool).await.unwrap();
+        let read = concat!(
+            "SELECT count(*) FROM items i NOT INDEXED WHERE i.deleted_at IS NULL AND ",
+            crate::standing::item_changed!()
+        );
+        let read: i64 = sqlx::query_scalar(read).fetch_one(pool).await.unwrap();
+        // Saved at the moment of publishing, and later.
+        assert_eq!(read, 2);
+        let (_, all) = summary(pool).await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let one = crate::listing::counts_in(&mut conn, posts).await.unwrap();
+        assert_eq!((all.changed, one.changed), (read, read));
+        assert_eq!((all.live, all.published, all.draft), (6, 4, 6));
+
+        let plan = sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {ITEMS}"));
+        let plan: Vec<(i64, i64, i64, String)> =
+            sqlx::query_as(plan).fetch_all(pool).await.unwrap();
+        let of_items = plan.iter().filter(|step| step.3.contains(" i "));
+        let of_items: Vec<&str> = of_items.map(|step| step.3.as_str()).collect();
+        assert_eq!(of_items.len(), 2, "{plan:?}");
+        assert!(
+            of_items[0].contains("USING COVERING INDEX") && of_items[1].contains("items_changed")
+        );
+    }
 
     #[tokio::test]
     async fn a_sitting_of_edits_is_one_entry_and_pages_do_not_repeat() {

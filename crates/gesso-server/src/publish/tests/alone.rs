@@ -6,23 +6,23 @@ use crate::publish::build::page_file;
 use crate::publish::draft::{as_row, linked_paths};
 use crate::publish::nearby::Nearby;
 use crate::publish::site::{Ask, Row, Shown, Site, Uses, What, Which};
-use gesso_db::published::{self, PublishedRow};
+use crate::render::bound;
+use gesso_core::content::Collection;
+use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::{drafts, parts};
 use gesso_render::page_path;
 use sqlx::SqlitePool;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// Of the live site, and of the site with every draft on it.
+/// The live site, or the site with every draft on it.
 struct Around<'a> {
     env: &'a Env,
-    rows: Vec<Row>,
+    rows: Vec<Arc<Row>>,
     templates: Vec<(String, Row)>,
     drafts: bool,
-}
-
-fn read(rows: Vec<PublishedRow>) -> Vec<Row> {
-    rows.into_iter().map(|row| Row::new(row).unwrap()).collect()
+    /// An item that goes live, with the id of its collection.
+    next: Option<(String, PublishedItem)>,
 }
 
 /// Every draft of a page, with the drafts of the shared parts on it.
@@ -63,12 +63,23 @@ impl<'a> Around<'a> {
         let templates = templates.into_iter();
         Self {
             env,
-            rows: read(rows),
+            rows: (rows.into_iter())
+                .map(|row| Arc::new(Row::new(row).unwrap()))
+                .collect(),
             templates: templates
                 .map(|(id, row)| (id, Row::new(row).unwrap()))
                 .collect(),
             drafts,
+            next: None,
         }
+    }
+
+    /// With the draft of one item in the place of what is live.
+    async fn with(mut self, collection: &Collection, item: &str) -> Self {
+        let mut conn = self.env.pool.acquire().await.unwrap();
+        let found = bound::sample(&mut conn, collection, Some(item)).await;
+        self.next = Some((collection.id.clone(), found.unwrap().unwrap().0));
+        self
     }
 
     async fn load(&self, only: Option<&[&Uses]>, near: Option<Nearby>) -> Site {
@@ -81,14 +92,19 @@ impl<'a> Around<'a> {
             pretty: false,
             media_dir: Some(&self.env.media_dir),
             only,
-            drafts: Vec::new(),
+            drafts: self.next.iter().cloned().collect(),
             stand_ins: false,
             all_drafts: self.drafts,
             out: Some(&live),
             near,
         };
-        let rows = if ask.near.is_some() { &[] } else { &*self.rows };
-        Site::load(pool, found, rows, &self.templates, ask)
+        let rows: Vec<Row> = match ask.near {
+            Some(_) => Vec::new(),
+            None => (self.rows.iter())
+                .map(|row| Row::new(row.row.clone()).unwrap())
+                .collect(),
+        };
+        Site::load(pool, found, &rows, &self.templates, ask)
             .await
             .unwrap()
     }
@@ -117,7 +133,7 @@ impl<'a> Around<'a> {
         let mut pages = Vec::new();
         for row in &self.rows {
             let uses = vec![row.uses.clone()];
-            let which = Which::Page(Arc::new(row.clone()));
+            let which = Which::Page(row.clone());
             pages.push((What::Page(row), which, row.row.slug.clone(), uses));
         }
         for (shape, collection) in whole.schema.iter().flat_map(|shape| {
@@ -151,8 +167,13 @@ impl<'a> Around<'a> {
                 let html = whole.html(&filled.page).unwrap();
                 let (site, alone) = self.alone(which.clone(), &uses, path, number).await;
                 let at = page_path(path, number);
-                assert_eq!(alone, html, "{step}: /{at}, drafts: {}", self.drafts);
-                if !self.drafts {
+                let next = self.next.is_some();
+                assert_eq!(
+                    alone, html,
+                    "{step}: /{at}, drafts: {}, next: {next}",
+                    self.drafts
+                );
+                if !self.drafts && self.next.is_none() {
                     let file = self.env.live().join(page_file(&at));
                     let built = std::fs::read_to_string(&file).unwrap();
                     assert!(built == html, "{step}: /{at} is not what was built");
@@ -182,18 +203,24 @@ impl<'a> Around<'a> {
         for path in &paths {
             let forwards = gesso_core::content::address::Source::parse(path)
                 .is_ok_and(|source| whole.redirects.contains_key(&source));
-            assert_eq!(near.forwards(path), forwards, "{step}: {path}");
+            let why = format!("{step}, drafts: {}: {path}", self.drafts);
+            assert_eq!(near.forwards(path), forwards, "{why}");
         }
-        assert_eq!(site.menu_drafts, whole.menu_drafts, "{step}");
+        let next = self.next.as_ref().map(|(_, item)| &item.slug);
+        let of = format!("{step}, drafts: {}, next: {next:?}", self.drafts);
+        assert_eq!(site.menu_drafts, whole.menu_drafts, "{of} {near:#?}");
     }
 }
 
-/// Every page of the site that `env` has just built, with what is live and with
-/// all of the drafts.
-pub(super) async fn check(env: &Env, step: &str) -> usize {
+/// Every page of the site that `env` has just built: with what is live, with
+/// one draft that goes live, and with all of the drafts.
+pub(super) async fn check(env: &Env, collection: &Collection, item: &str, step: &str) -> usize {
+    let live = Around::new(env, false).await;
+    let next = Around::new(env, false).await.with(collection, item).await;
+    let drafts = Around::new(env, true).await;
     let mut same = 0;
-    for drafts in [false, true] {
-        same += Around::new(env, drafts).await.compare(step).await;
+    for around in [live, next, drafts] {
+        same += around.compare(step).await;
     }
     same
 }

@@ -57,6 +57,7 @@ impl Env {
     /// Publish incrementally, then build the same site from nothing and
     /// compare every byte. Returns how many pages were rendered.
     pub(super) async fn check(&mut self, what: &str) -> PublishReport {
+        crate::testkit::nothing_astray(&self.pool).await;
         let report = self.publish(&self.live(), true).await;
         self.full_builds += 1;
         let fresh = self.tmp.path().join(format!("full-{}", self.full_builds));
