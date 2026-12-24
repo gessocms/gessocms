@@ -111,3 +111,9 @@ it('does not publish with a draft that the server would refuse', () => {
   act(() => host.querySelector('input')!.click());
   expect(button('Publish all 2').disabled).toBe(true);
 });
+
+it('does not cut the list of other drafts: the dialog around it scrolls', async () => {
+  const { default: css } = await import('./alsoDrafts.css?raw');
+  expect(css).toContain('.named-drafts');
+  expect(css).not.toMatch(/max-height|overflow:\s*(auto|scroll)/);
+});

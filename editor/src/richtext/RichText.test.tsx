@@ -200,7 +200,10 @@ it('completes the address of a link', () => {
   expect(completeLink('')).toBeNull();
   expect(completeLink('docs/setup')).toBe('/docs/setup');
   expect(completeLink('../about/')).toBe('/about/');
-  for (const words of ['hello', 'price-list.pdf', 'about.html', 'v1', '?page=2']) expect(completeLink(words), words).toBeNull();
+  expect(completeLink('пример.рф')).toBe('https://пример.рф');
+  expect(completeLink('shop.xn--p1ai:8080/a')).toBe('https://shop.xn--p1ai:8080/a');
+  expect(completeLink('v1.2/notes')).toBe('/v1.2/notes');
+  for (const words of ['hello', 'price-list.pdf', 'about.html', 'v1', '?page=2', '1.5', 'v1.2', '2.0.1', '1.2.3-beta1', 'e.g']) expect(completeLink(words), words).toBeNull();
 });
 
 it('looks for a page when words are typed instead of an address', async () => {

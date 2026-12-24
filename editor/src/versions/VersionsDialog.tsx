@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { messageOf } from '../api/request';
 import type { GessoHost } from '../state';
 import { can } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
@@ -22,8 +23,6 @@ function host(): GessoHost {
   return h;
 }
 
-const message = (e: unknown) =>
-  e instanceof TypeError ? 'Couldn’t reach the server. Check your connection.' : e instanceof Error ? e.message : 'Something went wrong.';
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** After every waiting edit, and only if one of those did not fail. */
@@ -61,7 +60,7 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
     let active = true;
     void listVersions(siteId, pageId).then(
       (rows) => { if (active) setItems(rows); },
-      (err: unknown) => { if (active) setError(message(err)); },
+      (err: unknown) => { if (active) setError(messageOf(err)); },
     );
     return () => { active = false; };
   }, [siteId, pageId, attempt]);
@@ -81,7 +80,7 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
       setName('');
       field.current?.focus();
     } catch (err) {
-      setError(message(err));
+      setError(messageOf(err));
     } finally {
       setBusy(false);
     }
@@ -95,7 +94,7 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
       await restoreInto(host(), siteId, pageId, id);
       onClose();
     } catch (err) {
-      setError(message(err));
+      setError(messageOf(err));
       void host().pullPage?.().catch(() => {});
     } finally {
       setBusy(false);
@@ -111,7 +110,7 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
       setItems((old) => old?.filter((x) => x.id !== id));
       list.current?.focus();
     } catch (err) {
-      setError(message(err));
+      setError(messageOf(err));
     } finally {
       setBusy(false);
     }

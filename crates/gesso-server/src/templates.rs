@@ -1280,7 +1280,6 @@ mod tests {
     async fn contact_data_of_a_starter_does_not_go_online_by_itself() {
         for (starter, collection, slug) in [
             ("blog", "posts", "about"),
-            ("changelog", "releases", "docs"),
             ("north-studio", "projects", "studio"),
         ] {
             let app = crate::testkit::App::new().await;
@@ -1316,6 +1315,24 @@ mod tests {
                 assert_eq!(page["ready"], false, "{starter}");
             }
         }
+    }
+
+    /// The front page links to the guide right under its heading.
+    #[tokio::test]
+    async fn the_guide_of_a_changelog_goes_online_with_its_front_page() {
+        let app = crate::testkit::App::new().await;
+        sqlx::query("DELETE FROM sites")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let owner = app.person("olga", "owner").await;
+        let body = serde_json::json!({ "title": "Casa Lume", "starter": "changelog" });
+        let home = owner.post("/pages", body).await.expect(201).json();
+        let path = format!("/pages/{}/checks", home["id"].as_str().unwrap());
+        let checks = owner.get(&path).await.expect(200).json();
+        let drafts = checks["drafts"].as_array().unwrap();
+        let guide = drafts.iter().find(|d| d["path"] == "/docs/").unwrap();
+        assert_eq!(guide["ready"], true, "{guide}");
     }
 
     /// Every binding of a starter works, and its samples are a whole site.

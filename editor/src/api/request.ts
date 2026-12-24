@@ -44,5 +44,6 @@ function fallback(status: number): string {
   return 'The request failed. Please try again.';
 }
 
+/** What went wrong, for a person. `fetch` throws a TypeError when nothing answers. */
 export const messageOf = (cause: unknown) =>
-  cause instanceof Error && cause.message ? cause.message : 'The request failed. Please try again.';
+  cause instanceof TypeError ? 'Couldn’t reach the server. Check your connection.' : cause instanceof Error && cause.message ? cause.message : 'The request failed. Please try again.';
