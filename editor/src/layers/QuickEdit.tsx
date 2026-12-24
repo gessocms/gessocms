@@ -53,17 +53,23 @@ function find(node: Node, is: (node: Node) => boolean): Node | undefined {
 /** How many entries, in the words of the sections that come with Gesso. Somebody may have chosen another word. */
 const COUNTS: Record<string, (count: number) => string> = {
   button: (count) => t('layers.counts.button', { count }),
+  class: (count) => t('layers.counts.class', { count }),
   day: (count) => t('layers.counts.day', { count }),
+  detail: (count) => t('layers.counts.detail', { count }),
+  feature: (count) => t('layers.counts.feature', { count }),
   line: (count) => t('layers.counts.line', { count }),
   link: (count) => t('layers.counts.link', { count }),
   logo: (count) => t('layers.counts.logo', { count }),
   occasion: (count) => t('layers.counts.occasion', { count }),
   person: (count) => t('layers.counts.person', { count }),
   picture: (count) => t('layers.counts.picture', { count }),
+  plan: (count) => t('layers.counts.plan', { count }),
   price: (count) => t('layers.counts.price', { count }),
+  project: (count) => t('layers.counts.project', { count }),
   question: (count) => t('layers.counts.question', { count }),
   quote: (count) => t('layers.counts.quote', { count }),
   service: (count) => t('layers.counts.service', { count }),
+  step: (count) => t('layers.counts.step', { count }),
 };
 export const counted = (word: string, count: number): string => COUNTS[word]?.(count) ?? `${count} × ${word}`;
 

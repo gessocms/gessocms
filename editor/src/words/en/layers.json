@@ -61,9 +61,21 @@
     "one": "{count} button",
     "other": "{count} buttons"
   },
+  "counts.class": {
+    "one": "{count} class",
+    "other": "{count} classes"
+  },
   "counts.day": {
     "one": "{count} day",
     "other": "{count} days"
+  },
+  "counts.detail": {
+    "one": "{count} detail",
+    "other": "{count} details"
+  },
+  "counts.feature": {
+    "one": "{count} feature",
+    "other": "{count} features"
   },
   "counts.line": {
     "one": "{count} line",
@@ -89,9 +101,17 @@
     "one": "{count} picture",
     "other": "{count} pictures"
   },
+  "counts.plan": {
+    "one": "{count} plan",
+    "other": "{count} plans"
+  },
   "counts.price": {
     "one": "{count} price",
     "other": "{count} prices"
+  },
+  "counts.project": {
+    "one": "{count} project",
+    "other": "{count} projects"
   },
   "counts.question": {
     "one": "{count} question",
@@ -104,6 +124,10 @@
   "counts.service": {
     "one": "{count} service",
     "other": "{count} services"
+  },
+  "counts.step": {
+    "one": "{count} step",
+    "other": "{count} steps"
   },
   "move.dragging_drop_on_a_layer": "Dragging. Drop on a layer to reorder.",
   "move.drop_after": "Drop after ",

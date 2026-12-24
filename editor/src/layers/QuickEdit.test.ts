@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import type { Node } from '../state';
 import { counted, entries, partsOfPage, told } from './QuickEdit';
@@ -41,4 +42,12 @@ it('names a section without words by what is in it', () => {
 
 it('counts the entries of a section in plain words, also in words somebody chose', () => {
   expect([counted('price', 3), counted('price', 1), counted('person', 2), counted('Preis', 3)]).toEqual(['3 prices', '1 price', '2 people', '3 × Preis']);
+});
+
+it('has a plural for every word that Gesso itself uses', () => {
+  const root = `${process.cwd()}/../`;
+  const files = [...readdirSync(root + 'templates').filter((name) => name.endsWith('.json')).map((name) => `templates/${name}`), 'crates/gesso-core/src/sections.json'];
+  const words = files.flatMap((file) => [...readFileSync(root + file, 'utf8').matchAll(/"repeats": *"([^"]+)"/g)].map(([, word]) => word!));
+  expect(words.length).toBeGreaterThan(20);
+  expect([...new Set(words)].filter((word) => counted(word, 2).includes('×'))).toEqual([]);
 });
