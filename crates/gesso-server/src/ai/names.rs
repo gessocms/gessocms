@@ -1,11 +1,20 @@
 //! Looking up the addresses of names, for everything that calls another server.
 //!
 //! The resolver of the system blocks a thread for as long as the name servers
-//! take, and nothing can stop it. So a lookup keeps its place until it has
-//! really ended, also when nobody waits for the answer any more. Published
-//! files, passwords and pictures need the same pool of threads.
+//! take, and nothing can stop it. The rule for these threads:
+//!
+//! - A lookup has a place until it has really ended, also when nobody waits
+//!   for the answer any more. A host is looked up once at a time, so it never
+//!   has more than one place, and everybody who wants it gets that answer.
+//! - Every feature has places of its own: for its own work as many as it does
+//!   at once, and apart from them a few for hosts that people try by hand. One
+//!   person has one place at most, whatever they do.
+//! - Hosts that are written in the code need no place. There are only a few.
+//! - Whoever finds no place gets [`EgressError::Busy`]. Nobody asked the host,
+//!   so that is never told as its failure, never remembered and never counted
+//!   as an attempt.
 
-use super::egress::EgressError;
+use super::egress::{self, EgressError};
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, ToSocketAddrs};
@@ -13,37 +22,110 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
 
-/// Longest wait for an answer, with the wait for a place.
-const WAIT: Duration = Duration::from_secs(5);
-/// Lookups of one feature at the same time. Each has its own places, so none
-/// can take those of another.
-const PLACES: usize = 4;
-/// How many of them one person can have.
-const EACH: usize = 2;
+/// Longest wait for a place. Shorter than any limit around a lookup, which
+/// could not tell this wait from a host that is slow.
+const FOR_PLACE: Duration = Duration::from_secs(1);
+/// Longest wait for an answer.
+const FOR_ANSWER: Duration = Duration::from_secs(5);
+/// Places of all features together. Published files, passwords and pictures
+/// use the same threads, of which there are 512.
+const MOST: usize = 64;
+
+/// [`EgressError::Busy`] for people.
+pub(crate) const BUSY: &str =
+    "This site is still looking up other addresses. Try again in a moment.";
 
 /// What a name is looked up for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Feature {
-    /// Whatever has no places of its own, for hosts that nobody picks freely.
-    Other,
     Ai,
     Apps,
+    /// `gesso mcp`, which talks to one site.
+    Bridge,
     Deploys,
+    Fonts,
+    /// Notices of forms, each through a mail server of its own.
+    FormMail,
     Imports,
     Mail,
+    /// The own address of this site.
+    Reach,
+    /// Signing in with a provider. Take [`ResolverFor::feature`] when somebody
+    /// signs in, because the host is a saved one, and [`ResolverFor::person`]
+    /// when an owner sets a provider up.
+    ///
+    /// [`ResolverFor::feature`]: super::egress::ResolverFor::feature
+    /// [`ResolverFor::person`]: super::egress::ResolverFor::person
+    SignIn,
+    Turnstile,
     Webhooks,
 }
 
-const FEATURES: usize = Feature::Webhooks as usize + 1;
+const FEATURES: [Feature; Feature::Webhooks as usize + 1] = {
+    use Feature::*;
+    [
+        Ai, Apps, Bridge, Deploys, Fonts, FormMail, Imports, Mail, Reach, SignIn, Turnstile,
+        Webhooks,
+    ]
+};
+
+impl Feature {
+    /// Places for its own work, and for people. None where nobody asks so.
+    const fn places(self) -> [usize; 2] {
+        match self {
+            Self::Ai | Self::Apps => [0, 12],
+            // One for each kind of target.
+            Self::Deploys => [4, 0],
+            // Mail goes out one by one, but a server that hangs must not hold
+            // up the mail of other sites.
+            Self::FormMail => [4, 0],
+            Self::Mail => [4, 1],
+            // The files of one import, and the feed of the next.
+            Self::Imports => [crate::import::migrate::DOWNLOADS + 1, 0],
+            // A provider can have its endpoints on different hosts.
+            Self::SignIn => [4, 1],
+            Self::Webhooks => [crate::webhooks::deliver::MAX_PARALLEL, 1],
+            Self::Bridge | Self::Fonts | Self::Reach | Self::Turnstile => [1, 0],
+        }
+    }
+}
+
+const _: () = {
+    let (mut at, mut all) = (0, 0);
+    while at < FEATURES.len() {
+        assert!(FEATURES[at] as usize == at, "in the order of the features");
+        let [own, people] = FEATURES[at].places();
+        all += own + people;
+        at += 1;
+    }
+    assert!(all <= MOST);
+};
+
+/// Whether `host` is written in the code.
+fn is_known(host: &str) -> bool {
+    let fonts = gesso_render::WEBFONT_HOSTS.iter();
+    let mut fonts = fonts.flat_map(|one| [Some(one.host), one.files]).flatten();
+    [
+        egress::HOSTS,
+        crate::deploy::http::PROVIDERS,
+        crate::forms::mail::RESEND_HOSTS,
+        crate::forms::turnstile::HOSTS,
+    ]
+    .iter()
+    .any(|hosts| hosts.contains(&host))
+        || fonts.any(|font| font == host)
+}
 
 type Answer = Result<Vec<IpAddr>, EgressError>;
 type Ask = dyn Fn(&str) -> io::Result<Vec<IpAddr>> + Send + Sync;
 type Running = Mutex<HashMap<String, watch::Receiver<Option<Answer>>>>;
+/// Free again when it is dropped. Empty for hosts that need none.
+type Place = Vec<OwnedSemaphorePermit>;
 
 static NAMES: LazyLock<Names> = LazyLock::new(|| Names::new(system));
 
-/// The addresses of `host`. `person` is empty when the feature acts on its own.
-pub(super) async fn lookup(feature: Feature, person: &str, host: &str) -> Answer {
+/// The addresses of `host`, which `person` chose, if anybody did.
+pub(super) async fn lookup(feature: Feature, person: Option<&str>, host: &str) -> Answer {
     NAMES.lookup(feature, person, host).await
 }
 
@@ -58,18 +140,10 @@ fn system(host: &str) -> io::Result<Vec<IpAddr>> {
 
 struct Names {
     ask: Arc<Ask>,
-    places: [Arc<Semaphore>; FEATURES],
-    /// Only people who have a lookup running or waiting.
-    people: Mutex<HashMap<(Feature, String), Weak<Semaphore>>>,
-    /// Hosts that are looked up right now. Whoever wants the same one waits
-    /// for the same answer.
+    places: [[Arc<Semaphore>; 2]; FEATURES.len()],
+    /// The one place of everybody who has a lookup running or waiting.
+    people: Mutex<HashMap<String, Weak<Semaphore>>>,
     running: Arc<Running>,
-}
-
-struct Place {
-    // `None` only if a semaphore was closed, which nobody does.
-    _all: Option<OwnedSemaphorePermit>,
-    _own: Option<OwnedSemaphorePermit>,
 }
 
 /// Owned by the thread that asks.
@@ -93,50 +167,58 @@ impl Names {
     fn new(ask: impl Fn(&str) -> io::Result<Vec<IpAddr>> + Send + Sync + 'static) -> Self {
         Self {
             ask: Arc::new(ask),
-            places: std::array::from_fn(|_| Arc::new(Semaphore::new(PLACES))),
+            places: FEATURES.map(|one| one.places().map(|many| Arc::new(Semaphore::new(many)))),
             people: Mutex::default(),
             running: Arc::default(),
         }
     }
 
-    async fn lookup(&self, feature: Feature, person: &str, host: &str) -> Answer {
+    async fn lookup(&self, feature: Feature, person: Option<&str>, host: &str) -> Answer {
         if let Ok(ip) = host.parse::<IpAddr>() {
             return Ok(vec![ip.to_canonical()]);
         }
-        let answer = async {
-            let known = open(&self.running).get(host).cloned();
-            let mut answer = match known {
-                Some(answer) => answer,
-                None => self.start(host, self.place(feature, person).await),
-            };
-            let answer = answer.wait_for(Option::is_some).await;
-            answer.map_or(None, |answer| answer.clone())
+        let mut answer = match self.running(host) {
+            Some(answer) => answer,
+            None if is_known(host) => self.start(host, Place::new()),
+            None => {
+                let place = self.place(feature, person);
+                match tokio::time::timeout(FOR_PLACE, place).await {
+                    Ok(place) => self.start(host, place),
+                    // Unless somebody else asks for the same host by now.
+                    Err(_) => self.running(host).ok_or(EgressError::Busy)?,
+                }
+            }
         };
-        tokio::time::timeout(WAIT, answer)
+        let answer = answer.wait_for(Option::is_some);
+        let answer = tokio::time::timeout(FOR_ANSWER, answer)
             .await
-            .map_err(|_| EgressError::Timeout)?
-            .unwrap_or(Err(EgressError::Dns))
+            .map_err(|_| EgressError::Timeout)?;
+        let answer = answer.map_or(None, |answer| answer.clone());
+        answer.unwrap_or(Err(EgressError::Dns))
     }
 
-    async fn place(&self, feature: Feature, person: &str) -> Place {
-        // Their own turn first, so that one person fills no line either.
-        let own = match person.is_empty() {
-            true => None,
-            false => self.of(feature, person).acquire_owned().await.ok(),
-        };
-        let all = Arc::clone(&self.places[feature as usize]);
-        Place {
-            _all: all.acquire_owned().await.ok(),
-            _own: own,
+    fn running(&self, host: &str) -> Option<watch::Receiver<Option<Answer>>> {
+        open(&self.running).get(host).cloned()
+    }
+
+    async fn place(&self, feature: Feature, person: Option<&str>) -> Place {
+        let all = &self.places[feature as usize][usize::from(person.is_some())];
+        // Their own first, so that one person fills no line either.
+        let own = person.map(|person| self.of(person));
+        let mut place = Place::new();
+        for turn in own.into_iter().chain([Arc::clone(all)]) {
+            // Fails only if a semaphore was closed, which nobody does.
+            place.extend(turn.acquire_owned().await);
         }
+        place
     }
 
-    fn of(&self, feature: Feature, person: &str) -> Arc<Semaphore> {
+    fn of(&self, person: &str) -> Arc<Semaphore> {
         let mut people = open(&self.people);
         people.retain(|_, own| own.strong_count() > 0);
-        let own = people.entry((feature, person.to_owned())).or_default();
+        let own = people.entry(person.to_owned()).or_default();
         own.upgrade().unwrap_or_else(|| {
-            let new = Arc::new(Semaphore::new(EACH));
+            let new = Arc::new(Semaphore::new(1));
             *own = Arc::downgrade(&new);
             new
         })
@@ -186,11 +268,21 @@ pub(crate) mod waits {
     use super::*;
 
     const HOLD: Duration = Duration::from_millis(1500);
+    /// Longer than anybody waits for an answer.
+    const LONG: Duration = Duration::from_secs(6);
     static HELD: Mutex<Vec<(String, usize, usize)>> = Mutex::new(Vec::new());
 
-    /// Names below `<group>.waits.test` keep a thread for a while.
+    /// Names below `<group>.waits.test` keep a thread for a while, those that
+    /// begin with "long" for longer. "here" is this computer, found at once.
+    /// No test asks for a real provider.
     pub(super) fn answer(host: &str) -> Option<io::Result<Vec<IpAddr>>> {
+        if is_known(host) {
+            return Some(Err(io::ErrorKind::NotFound.into()));
+        }
         let group = host.strip_suffix(".waits.test")?.rsplit('.').next()?;
+        if host.starts_with("here") {
+            return Some(Ok(vec![IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)]));
+        }
         let count = |more: bool| {
             let mut held = open(&HELD);
             let at = held.iter().position(|one| one.0 == group);
@@ -203,9 +295,18 @@ pub(crate) mod waits {
             *most = (*most).max(*now);
         };
         count(true);
-        std::thread::sleep(HOLD);
+        std::thread::sleep(if host.starts_with("long") { LONG } else { HOLD });
         count(false);
         Some(Err(io::ErrorKind::TimedOut.into()))
+    }
+
+    /// Takes places for a while: gives up on `many` names of this group.
+    pub(crate) async fn fill(feature: Feature, person: Option<&str>, group: &str, many: usize) {
+        for n in 0..many {
+            let host = format!("long{n}.{group}.waits.test");
+            let asked = lookup(feature, person, &host);
+            let _ = tokio::time::timeout(Duration::from_millis(20), asked).await;
+        }
     }
 
     /// The most threads that names of this group had at the same time.
@@ -267,60 +368,123 @@ mod tests {
     }
 
     /// Asks for many names, and gives up on each a moment later.
-    async fn give_up_on(names: &Names, feature: Feature, person: &str, many: usize) {
+    async fn give_up_on(names: &Names, feature: Feature, person: Option<&str>, many: usize) {
         for n in 0..many {
-            let host = format!("{n}.{person}.{feature:?}.test");
+            let host = format!("{n}.{person:?}.{feature:?}.test");
             let asked = names.lookup(feature, person, &host);
             let gone = tokio::time::timeout(Duration::from_millis(5), asked).await;
             assert!(gone.is_err());
         }
     }
 
-    async fn is_quick(names: &Names, feature: Feature, person: &str) -> bool {
-        let host = format!("quick.{person}.{feature:?}.test");
-        let asked = names.lookup(feature, person, &host);
-        let answer = tokio::time::timeout(Duration::from_secs(1), asked).await;
-        answer == Ok(Ok(vec![FOUND]))
+    async fn quick(names: &Names, feature: Feature, person: Option<&str>) -> Answer {
+        let host = format!("quick.{person:?}.{feature:?}.test");
+        names.lookup(feature, person, &host).await
+    }
+
+    fn found() -> Answer {
+        Ok(vec![FOUND])
     }
 
     #[tokio::test]
-    async fn a_lookup_nobody_waits_for_keeps_its_place() {
+    async fn one_person_has_one_place_and_a_few_do_not_fill_a_feature() {
+        use Feature::{Ai, Apps, Webhooks};
         let (stuck, names) = Stuck::names();
-        give_up_on(&names, Feature::Apps, "vi", 30).await;
-        assert_eq!(stuck.most.load(SeqCst), EACH);
-        assert!(is_quick(&names, Feature::Apps, "ed").await);
-        assert!(!is_quick(&names, Feature::Apps, "vi").await);
-        assert!(is_quick(&names, Feature::Ai, "vi").await);
-
-        // Several people together fill one feature, and no other.
-        for person in ["a", "b", "c", "d"] {
-            give_up_on(&names, Feature::Apps, person, 5).await;
+        for person in ["a", "b", "c", "d", "e"] {
+            for feature in [Apps, Ai, Webhooks] {
+                give_up_on(&names, feature, Some(person), 10).await;
+            }
         }
-        assert_eq!(stuck.most.load(SeqCst), PLACES);
-        assert!(!is_quick(&names, Feature::Apps, "ed").await);
-        assert!(is_quick(&names, Feature::Webhooks, "").await);
+        assert_eq!(stuck.most.load(SeqCst), 5);
+        // Nobody waits behind them, and they hear why they have to wait.
+        assert_eq!(quick(&names, Apps, Some("ed")).await, found());
+        assert_eq!(quick(&names, Ai, Some("ed")).await, found());
+        let asked = stuck.asked.load(SeqCst);
+        let refused = quick(&names, Apps, Some("a")).await;
+        assert_eq!(refused, Err(EgressError::Busy));
+        assert_eq!(stuck.asked.load(SeqCst), asked);
 
         stuck.let_go();
-        assert!(is_quick(&names, Feature::Apps, "ed").await);
-        assert!(is_quick(&names, Feature::Apps, "vi").await);
+        assert_eq!(quick(&names, Apps, Some("a")).await, found());
+    }
+
+    #[tokio::test]
+    async fn features_do_not_take_places_of_each_other_or_of_people() {
+        use Feature::{Mail, SignIn, Webhooks};
+        let (stuck, names) = Stuck::names();
+        let own = Webhooks.places()[0];
+        give_up_on(&names, Webhooks, None, own + 5).await;
+        assert_eq!(stuck.most.load(SeqCst), own);
+        let refused = quick(&names, Webhooks, None).await;
+        assert_eq!(refused, Err(EgressError::Busy));
+        // A test by hand still gets through, and so does everything else.
+        assert_eq!(quick(&names, Webhooks, Some("o")).await, found());
+        assert_eq!(quick(&names, Mail, None).await, found());
+        // An owner who tries a provider does not keep anybody from signing in.
+        give_up_on(&names, SignIn, Some("o"), 3).await;
+        assert_eq!(quick(&names, SignIn, None).await, found());
+        stuck.let_go();
+    }
+
+    #[tokio::test]
+    async fn known_hosts_do_not_wait_for_a_place() {
+        use Feature::{Ai, Mail};
+        let (stuck, names) = Stuck::names();
+        for n in 0..Ai.places()[1] {
+            give_up_on(&names, Ai, Some(&n.to_string()), 1).await;
+        }
+        give_up_on(&names, Mail, None, Mail.places()[0]).await;
+        let refused = quick(&names, Ai, Some("ed")).await;
+        assert_eq!(refused, Err(EgressError::Busy));
+        let asked = stuck.asked.load(SeqCst);
+        // Also when that same person already has a place.
+        give_up_on(&names, Ai, Some("ed"), 1).await;
+        for (feature, person, host) in [
+            (Ai, Some("ed"), "api.openai.com"),
+            (Mail, None, "api.resend.com"),
+        ] {
+            let sent = names.lookup(feature, person, host);
+            let hangs = tokio::time::timeout(Duration::from_millis(20), sent).await;
+            assert!(hangs.is_err());
+        }
+        assert_eq!(stuck.asked.load(SeqCst), asked + 2);
+        stuck.let_go();
+        for host in [
+            "api.anthropic.com",
+            "api.netlify.com",
+            "challenges.cloudflare.com",
+            "fonts.gstatic.com",
+        ] {
+            assert!(is_known(host), "{host}");
+        }
+        assert!(!is_known("api.openai.com.evil.test"));
     }
 
     #[tokio::test]
     async fn all_features_together_have_a_fixed_number_of_threads() {
-        use Feature::*;
         let (stuck, names) = Stuck::names();
-        let all = [Other, Ai, Apps, Deploys, Imports, Mail, Webhooks];
-        assert_eq!(all.len(), FEATURES);
-        for feature in all {
-            give_up_on(&names, feature, "", 10).await;
+        let mut all = 0;
+        for feature in FEATURES {
+            let [own, people] = feature.places();
+            give_up_on(&names, feature, None, own + 2).await;
+            for n in 0..people + 2 {
+                let person = format!("{feature:?} {n}");
+                give_up_on(&names, feature, Some(&person), 1).await;
+            }
+            all += own + people;
         }
-        assert_eq!(stuck.most.load(SeqCst), FEATURES * PLACES);
+        assert_eq!(stuck.most.load(SeqCst), all);
+        assert!(all <= MOST);
         stuck.let_go();
-        for feature in all {
-            assert!(is_quick(&names, feature, "").await, "{feature:?}");
+        for feature in FEATURES {
+            let person = (feature.places()[0] == 0).then_some("ed");
+            assert_eq!(quick(&names, feature, person).await, found());
         }
         // Nothing is kept about anybody afterwards.
+        tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(open(&names.running).is_empty());
+        drop(names.of("somebody"));
+        assert_eq!(open(&names.people).len(), 1);
     }
 
     #[tokio::test]
@@ -328,33 +492,33 @@ mod tests {
         let (stuck, names) = Stuck::names();
         let same = |feature| {
             let names = Arc::clone(&names);
-            tokio::spawn(async move { names.lookup(feature, "", "same.test").await })
+            tokio::spawn(async move { names.lookup(feature, None, "same.test").await })
         };
-        let mut asked: Vec<_> = (0..40).map(|_| same(Feature::Other)).collect();
+        // More than there are places, and one place is enough for them.
+        let mut asked: Vec<_> = (0..40).map(|_| same(Feature::Reach)).collect();
         asked.push(same(Feature::Mail));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(stuck.asked.load(SeqCst), 1);
         stuck.let_go();
         for one in asked {
-            assert_eq!(one.await.unwrap(), Ok(vec![FOUND]));
+            assert_eq!(one.await.unwrap(), found());
         }
         // A new question gets a new answer.
-        assert!(same(Feature::Other).await.unwrap().is_ok());
+        assert!(same(Feature::Reach).await.unwrap().is_ok());
         assert_eq!(stuck.asked.load(SeqCst), 2);
     }
 
     #[tokio::test]
     async fn addresses_need_no_lookup_and_no_answer_is_an_error() {
+        let ask = async |names: &Names, host| names.lookup(Feature::Reach, None, host).await;
         let names = Names::new(|_| Ok(Vec::new()));
-        let mapped = names.lookup(Feature::Other, "", "::ffff:127.0.0.1").await;
+        let mapped = ask(&names, "::ffff:127.0.0.1").await;
         assert_eq!(mapped, Ok(vec!["127.0.0.1".parse().unwrap()]));
-        let empty = names.lookup(Feature::Other, "", "empty.test").await;
-        assert_eq!(empty, Err(EgressError::Dns));
+        assert_eq!(ask(&names, "empty.test").await, Err(EgressError::Dns));
         let names = Names::new(|_| panic!("a broken resolver"));
-        let broken = names.lookup(Feature::Other, "", "broken.test").await;
-        assert_eq!(broken, Err(EgressError::Dns));
+        assert_eq!(ask(&names, "broken.test").await, Err(EgressError::Dns));
         assert!(open(&names.running).is_empty());
-        let here = lookup(Feature::Other, "", "localhost").await.unwrap();
+        let here = lookup(Feature::Reach, None, "localhost").await.unwrap();
         assert!(here.iter().all(IpAddr::is_loopback));
     }
 }

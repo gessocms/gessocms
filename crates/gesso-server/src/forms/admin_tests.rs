@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::testkit::{App, Person};
+use std::time::Duration;
 
 const PASSWORD: &str = "S3cr3t-SMTP-Passw0rd";
 
@@ -324,4 +325,27 @@ async fn a_refused_setting_or_field_is_named() {
         let refused = owner.post("/sites/s/forms", form).await.expect(422);
         assert_eq!(refused.json()["field"], field);
     }
+}
+
+#[tokio::test]
+async fn a_notice_waits_for_a_lookup_and_is_not_lost() {
+    use crate::ai::names::waits;
+    let app = App::new().await;
+    let settings = Settings {
+        notify_email: "owner@studio.test".into(),
+        smtp_host: "mail.notice.waits.test".into(),
+        ..Settings::default()
+    };
+    waits::fill(Feature::FormMail, None, "notices", 4).await;
+    notify(&app.state, "f", &settings, "Hi".into(), "Text".into());
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(waits::most("notice"), 0);
+    // The others let go after six seconds.
+    for _ in 0..100 {
+        if waits::most("notice") == 1 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the mail server was never looked up");
 }

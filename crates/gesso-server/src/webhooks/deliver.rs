@@ -25,7 +25,9 @@ const LEASE_MS: i64 = 120_000;
 /// Wait before each retry: nine attempts over about fifteen hours.
 const RETRY_AFTER_SECS: [i64; 8] = [10, 60, 300, 900, 3600, 7200, 14_400, 28_800];
 /// Webhooks served at the same time.
-const MAX_PARALLEL: usize = 8;
+pub(crate) const MAX_PARALLEL: usize = 8;
+/// When a receiver is tried whose name could not be looked up yet.
+const NOT_ASKED_MS: i64 = 5_000;
 /// How soon a stored delivery or a due retry is noticed without a wake.
 const POLL: Duration = Duration::from_secs(1);
 
@@ -40,6 +42,8 @@ pub enum DeliverError {
     Tls,
     Timeout,
     TooLarge,
+    /// The receiver was not asked.
+    NotAsked,
 }
 
 impl std::fmt::Display for DeliverError {
@@ -53,6 +57,7 @@ impl std::fmt::Display for DeliverError {
             Self::Tls => "webhook TLS handshake failed",
             Self::Timeout => "webhook request timed out",
             Self::TooLarge => "webhook reply is too large",
+            Self::NotAsked => crate::ai::names::BUSY,
         })
     }
 }
@@ -70,7 +75,10 @@ impl DeliverError {
 
 impl From<SsrfError> for DeliverError {
     fn from(err: SsrfError) -> Self {
-        Self::Ssrf(err)
+        match err {
+            SsrfError::Busy => Self::NotAsked,
+            err => Self::Ssrf(err),
+        }
     }
 }
 
@@ -123,7 +131,8 @@ async fn run(sender: Arc<Sender>, wake: Weak<Notify>) {
                     let hook = delivery.webhook_id.clone();
                     let sender = sender.clone();
                     let task = sends.spawn(async move {
-                        if let Err(error) = sender.attempt(&delivery, false).await {
+                        let names = ResolverFor::feature(Feature::Webhooks);
+                        if let Err(error) = sender.attempt(&names, &delivery, false).await {
                             tracing::warn!(
                                 %error,
                                 webhook_id = %delivery.webhook_id,
@@ -156,7 +165,11 @@ async fn run(sender: Arc<Sender>, wake: Weak<Notify>) {
 }
 
 /// Send one signed ping even if the webhook is paused. One attempt, no retry.
-pub async fn deliver_test(state: &AppState, hook: &Webhook) -> Result<Delivery, DeliverError> {
+pub async fn deliver_test(
+    state: &AppState,
+    person: &str,
+    hook: &Webhook,
+) -> Result<Delivery, DeliverError> {
     let id = gesso_core::content::new_id();
     let payload = Event::Test.payload(&id, Event::Test.name());
     // Due only after a lease, so the worker leaves this one alone.
@@ -176,7 +189,8 @@ pub async fn deliver_test(state: &AppState, hook: &Webhook) -> Result<Delivery, 
     .await?;
     drop(turn);
     if let Some(delivery) = webhooks::claim_one(&state.pool, &id, due, LEASE_MS).await? {
-        Sender::new(state).attempt(&delivery, true).await?;
+        let names = ResolverFor::person(Feature::Webhooks, person);
+        Sender::new(state).attempt(&names, &delivery, true).await?;
     }
     webhooks::delivery(&state.pool, &hook.id, &id)
         .await?
@@ -192,13 +206,23 @@ fn next_attempt(attempts: i64, now: i64) -> Option<i64> {
 impl Sender {
     /// Make one attempt and store how it ended. An error means the request was
     /// refused before it left this server.
-    async fn attempt(&self, delivery: &Delivery, last: bool) -> Result<(), DeliverError> {
+    async fn attempt(
+        &self,
+        names: &ResolverFor,
+        delivery: &Delivery,
+        last: bool,
+    ) -> Result<(), DeliverError> {
         let Some(hook) = webhooks::get(&self.pool, &delivery.webhook_id).await? else {
             return Ok(());
         };
-        let sent = tokio::time::timeout(SEND_TIMEOUT, self.send(&hook, delivery))
+        let sent = tokio::time::timeout(SEND_TIMEOUT, self.send(names, &hook, delivery))
             .await
             .unwrap_or(Err(DeliverError::Timeout));
+        if matches!(sent, Err(DeliverError::NotAsked)) {
+            let again = (!last).then(|| gesso_db::now_ms() + NOT_ASKED_MS);
+            webhooks::not_tried(&self.pool, &delivery.id, again).await?;
+            return if last { sent.map(|_| ()) } else { Ok(()) };
+        }
         let retry = || {
             next_attempt(delivery.attempts, gesso_db::now_ms())
                 .filter(|_| !last)
@@ -225,13 +249,17 @@ impl Sender {
         }
     }
 
-    async fn send(&self, hook: &Webhook, delivery: &Delivery) -> Result<u16, DeliverError> {
+    async fn send(
+        &self,
+        names: &ResolverFor,
+        hook: &Webhook,
+        delivery: &Delivery,
+    ) -> Result<u16, DeliverError> {
         let body = delivery.payload.as_deref().ok_or(DeliverError::Io)?;
         let secret = self.open_secret(hook)?;
         let url = ssrf::parse_url(&self.address(hook)?, self.allow_loopback)?;
         let request = Signed::new(&secret, delivery, body, gesso_db::now_ms() / 1000);
-        let resolver = &ResolverFor::feature(Feature::Webhooks);
-        post_once_with(&url, &request, self.allow_loopback, resolver, &LiveDial).await
+        post_once_with(&url, &request, self.allow_loopback, names, &LiveDial).await
     }
 
     fn server_key(&self) -> Result<&str, DeliverError> {

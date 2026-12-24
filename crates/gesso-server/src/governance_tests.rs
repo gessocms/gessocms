@@ -1134,6 +1134,25 @@ async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
     let seen = owner.get("/sites/s/mail").await.expect(200).json();
     assert_eq!(seen["waiting"], 0);
     assert_eq!(seen["failures"][0]["recipient"], "a@studio.test");
+
+    // While its server cannot even be looked up, nothing was tried.
+    use crate::ai::{egress::Feature, names::waits};
+    waits::fill(Feature::Mail, None, "post", 4).await;
+    let mut conn = app.pool.acquire().await.unwrap();
+    crate::mail::queue_in(&mut conn, SITE, "b@studio.test", "Hi", "Text")
+        .await
+        .unwrap();
+    drop(conn);
+    let now = gesso_db::now_ms();
+    crate::mail::send_due(&app.state, now).await.unwrap();
+    let left: (String, i64, Option<String>, i64) = sqlx::query_as(
+        "SELECT status, attempts, error, next_attempt_at FROM mail_outbox
+         WHERE recipient = 'b@studio.test'",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, ("pending".into(), 0, None, now + 5_000));
 }
 
 #[tokio::test]

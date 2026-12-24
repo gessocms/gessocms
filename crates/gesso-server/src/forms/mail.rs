@@ -2,7 +2,8 @@
 
 use super::fields::Field;
 use super::settings::{Secrets, Settings};
-use crate::ai::egress::{self, is_blocked_ip, Feature, LiveDial, Policy, Resolve, ResolverFor};
+use crate::ai::egress::{self, is_blocked_ip, EgressError, LiveDial, Policy, Resolve, ResolverFor};
+use crate::ai::names;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -11,7 +12,7 @@ use tokio_rustls::TlsConnector;
 use zeroize::Zeroizing;
 
 const RESEND_URL: &str = "https://api.resend.com/emails";
-const RESEND_HOSTS: &[&str] = &["api.resend.com"];
+pub(crate) const RESEND_HOSTS: &[&str] = &["api.resend.com"];
 const SMTP_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug)]
@@ -22,6 +23,8 @@ pub enum MailError {
     Blocked,
     Network,
     Smtp(&'static str),
+    /// The mail server was not asked.
+    Busy,
 }
 
 impl std::fmt::Display for MailError {
@@ -32,7 +35,17 @@ impl std::fmt::Display for MailError {
             Self::Blocked => "mail host is not allowed",
             Self::Network => "mail request failed",
             Self::Smtp(msg) => msg,
+            Self::Busy => names::BUSY,
         })
+    }
+}
+
+impl From<EgressError> for MailError {
+    fn from(err: EgressError) -> Self {
+        match err {
+            EgressError::Busy => Self::Busy,
+            _ => Self::Network,
+        }
     }
 }
 
@@ -90,12 +103,21 @@ impl Mailer {
         }))
     }
 
-    pub async fn send(&self, to: &str, subject: &str, text: &str) -> Result<(), MailError> {
+    /// `names` finds the mail server for whoever sends.
+    pub async fn send(
+        &self,
+        names: &ResolverFor,
+        to: &str,
+        subject: &str,
+        text: &str,
+    ) -> Result<(), MailError> {
         if !super::fields::valid_email(to) || to.contains(['<', '>']) {
             return Err(MailError::Config);
         }
         match &self.transport {
-            Transport::Resend { key } => send_resend(key, &self.from, to, subject, text).await,
+            Transport::Resend { key } => {
+                send_resend(names, key, &self.from, to, subject, text).await
+            }
             Transport::Smtp {
                 host,
                 port,
@@ -108,7 +130,7 @@ impl Mailer {
                     to,
                     message: &rfc822(&self.from, to, subject, text),
                 };
-                send_smtp(host, *port, login, &mail).await
+                send_smtp(names, host, *port, login, &mail).await
             }
         }
     }
@@ -133,6 +155,7 @@ pub fn build_body(title: &str, fields: &[Field], answers: &[String]) -> (String,
 }
 
 async fn send_resend(
+    names: &ResolverFor,
     key: &str,
     from: &str,
     to: &str,
@@ -156,15 +179,15 @@ async fn send_resend(
         &[("Authorization", auth.as_str())],
         &body,
         &Policy::Allowlist(RESEND_HOSTS),
-        &ResolverFor::feature(Feature::Mail),
+        names,
         &LiveDial,
     )
-    .await
-    .map_err(|_| MailError::Network)?;
+    .await?;
     Ok(())
 }
 
 async fn send_smtp(
+    names: &ResolverFor,
     host: &str,
     port: u16,
     login: (&str, &str),
@@ -173,9 +196,9 @@ async fn send_smtp(
     if host.is_empty() || host.contains(['/', ' ', '\r', '\n']) || port == 0 {
         return Err(MailError::Config);
     }
-    let looked = ResolverFor::feature(Feature::Mail).lookup(host, port).await;
-    let addr = looked
-        .map_err(|_| MailError::Network)?
+    let addr = names
+        .lookup(host, port)
+        .await?
         .into_iter()
         .find(|ip| !is_blocked_ip(*ip))
         .ok_or(MailError::Blocked)?;
@@ -185,10 +208,7 @@ async fn send_smtp(
     )
     .await
     .map_err(|_| MailError::Network)?
-    .map_err(|e| {
-        egress::broken(e);
-        MailError::Network
-    })?;
+    .map_err(egress::broken)?;
     let _ = stream.set_nodelay(true);
     if port == 465 {
         let tls = wrap_tls(host, stream).await?;

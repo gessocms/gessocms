@@ -5,7 +5,7 @@ use super::client::{
     accept, content_type, hash_files, lanes, problem, thousands, Client, DeployError, Progress,
     Queue, Request,
 };
-use super::http::HostPolicy;
+use super::http::{HostPolicy, CLOUDFLARE};
 use crate::ai::egress::{Dial, HttpReply, Resolve};
 use crate::publish::archive::{SiteFile, Snapshot};
 use crate::webhooks::crypto::hex;
@@ -17,7 +17,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use tokio::sync::Mutex;
 
-const HOSTS: HostPolicy = HostPolicy::Pin(&["api.cloudflare.com"]);
+const HOSTS: HostPolicy = HostPolicy::Pin(&[CLOUDFLARE]);
 const API: &str = "https://api.cloudflare.com/client/v4";
 const DENIED: &str = "Check the token, the account and the project name.";
 /// Files per site, unless the project's upload token allows more.

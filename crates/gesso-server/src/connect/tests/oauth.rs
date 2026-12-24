@@ -734,7 +734,38 @@ async fn replaced_requests_do_not_pile_up_lookups() {
     assert_eq!(status, 200);
     assert!(waited < Duration::from_secs(1), "{waited:?}");
     // The names of a person who gave up still have the threads they took.
-    assert!((1..=2).contains(&waits::most("connect")));
+    assert_eq!(waits::most("connect"), 1);
+}
+
+#[tokio::test]
+async fn an_app_nobody_asked_is_not_blamed_and_stays_open_to_others() {
+    use std::time::{Duration, Instant};
+    let app = site().await;
+    let docs = documents(|_| {}).await;
+    let port = docs.id.split([':', '/']).nth(4).unwrap();
+    let good = format!("https://here.blame.waits.test:{port}/app.json");
+    let vi = app.person("Vi", "viewer").await;
+    let ed = app.person("Ed", "editor").await;
+    let ask = async |person: &Person, id: &str| {
+        let body = json!({ "query": request(id, &[]) });
+        let reply = person.post("/connect/request", body).await.expect(422);
+        token(&reply.json(), "message")
+    };
+    let hang = |n| format!("https://long{n}.blame.waits.test/app.json");
+    let mine = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        ask(&vi, &good).await
+    };
+    let (first, second) = (hang(1), hang(2));
+    let (_, _, told) = tokio::join!(ask(&vi, &first), ask(&vi, &second), mine);
+    assert!(told.contains("still looking up"), "{told}");
+    assert_eq!(docs.asked.load(Ordering::SeqCst), 0);
+    // It speaks another language than https, but now it was asked.
+    let began = Instant::now();
+    let told = ask(&ed, &good).await;
+    assert!(told.contains("did not answer"), "{told}");
+    assert_eq!(docs.asked.load(Ordering::SeqCst), 1);
+    assert!(began.elapsed() < Duration::from_secs(1));
 }
 
 #[tokio::test]

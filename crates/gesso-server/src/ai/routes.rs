@@ -606,6 +606,7 @@ fn provider_fail(err: provider::ProviderError) -> Fail {
         | provider::ProviderError::Blocked => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Timeout => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Dns => ApiError::unprocessable(err.message()).into(),
+        provider::ProviderError::Busy => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Failed => ApiError::bad_gateway().into(),
     }
 }

@@ -37,6 +37,8 @@ use url::Url;
 const CONNECT: Duration = Duration::from_secs(10);
 const MAX_HOPS: usize = 5;
 const MAX_WORKERS: usize = 16;
+/// Unless somebody asks for another number.
+pub(crate) const DOWNLOADS: usize = 4;
 const MAX_WAIT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
@@ -91,7 +93,7 @@ impl Default for FetchOptions {
         Self {
             hosts: BTreeSet::new(),
             allow_loopback: false,
-            concurrency: 4,
+            concurrency: DOWNLOADS,
             max_file: MaxFile {
                 image: 25 * MB,
                 document: 50 * MB,
@@ -153,6 +155,8 @@ pub enum FetchError {
     Archive,
     /// This machine could not write the file.
     Disk(String),
+    /// The host was not asked.
+    Busy,
 }
 
 impl std::fmt::Display for FetchError {
@@ -176,6 +180,7 @@ impl std::fmt::Display for FetchError {
             Self::Type => f.write_str("The media library does not take this kind of file."),
             Self::Archive => f.write_str("The file is missing or damaged in the archive."),
             Self::Disk(e) => write!(f, "The file could not be saved: {e}."),
+            Self::Busy => f.write_str(crate::ai::names::BUSY),
         }
     }
 }
@@ -197,6 +202,7 @@ impl From<SsrfError> for FetchError {
             SsrfError::Blocked | SsrfError::Host => Self::Private,
             SsrfError::Dns => Self::Dns,
             SsrfError::Timeout => Self::Timeout,
+            SsrfError::Busy => Self::Busy,
             SsrfError::Scheme | SsrfError::Userinfo => Self::Address,
         }
     }
@@ -504,6 +510,10 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
             };
             // Whatever is left on it belongs to the failed answer.
             *connection = None;
+            // Not an attempt, and no silence of the host. The lookup has waited.
+            if error == FetchError::Busy {
+                continue;
+            }
             let is_silent = matches!(
                 error,
                 FetchError::Connection | FetchError::Timeout | FetchError::Dns

@@ -5,8 +5,9 @@ pub(crate) mod mail;
 pub(crate) mod page;
 mod protect;
 pub(crate) mod settings;
-mod turnstile;
+pub(crate) mod turnstile;
 
+use crate::ai::egress::{Feature, ResolverFor};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -1064,8 +1065,15 @@ fn notify(state: &AppState, form: &str, settings: &Settings, subject: String, te
     let mailer = mail::Mailer::open(settings, &Secrets::form(state.secret.as_ref(), form));
     let to = settings.notify_email.trim().to_owned();
     tokio::spawn(async move {
+        let names = ResolverFor::feature(Feature::FormMail);
         let sent = match mailer {
-            Ok(Some(mailer)) => mailer.send(&to, &subject, &text).await,
+            Ok(Some(mailer)) => loop {
+                match mailer.send(&names, &to, &subject, &text).await {
+                    // This mail has one attempt, and that was none yet.
+                    Err(mail::MailError::Busy) => {}
+                    sent => break sent,
+                }
+            },
             Ok(None) => return,
             Err(err) => Err(err),
         };

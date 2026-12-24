@@ -1,9 +1,9 @@
 //! Cloudflare Turnstile siteverify.
 
-use crate::ai::egress::{self, LiveDial, Policy, SystemResolver};
+use crate::ai::egress::{self, Feature, LiveDial, Policy, ResolverFor};
 
 const VERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-const HOSTS: &[&str] = &["challenges.cloudflare.com"];
+pub(crate) const HOSTS: &[&str] = &["challenges.cloudflare.com"];
 
 pub async fn verify(secret: &str, token: &str, remote_ip: Option<&str>) -> Result<bool, String> {
     if secret.is_empty() || token.is_empty() {
@@ -29,7 +29,7 @@ pub async fn verify(secret: &str, token: &str, remote_ip: Option<&str>) -> Resul
         &[],
         &body,
         &Policy::Allowlist(HOSTS),
-        &SystemResolver,
+        &ResolverFor::feature(Feature::Turnstile),
         &LiveDial,
     )
     .await

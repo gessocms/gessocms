@@ -36,6 +36,7 @@ impl std::fmt::Display for DeployError {
             Self::Http(HttpError::Timeout) => {
                 f.write_str("The provider took too long to answer. Try again later.")
             }
+            Self::Http(HttpError::Busy) => f.write_str(crate::ai::names::BUSY),
             Self::Http(HttpError::Egress(EgressError::TooLarge)) => {
                 f.write_str("The provider sent an answer that is too large.")
             }
@@ -177,7 +178,13 @@ impl<R: Resolve, D: Dial> Client<R, D> {
     ) -> Result<HttpReply, DeployError> {
         let mut pause = self.pause;
         for attempt in 1.. {
-            let result = self.send_once(policy, request).await;
+            let result = loop {
+                match self.send_once(policy, request).await {
+                    // Not asked, so not an attempt. The lookup has waited.
+                    Err(HttpError::Busy) => {}
+                    result => break result,
+                }
+            };
             let asked = match &result {
                 Ok(reply) if matches!(reply.status, 429 | 500 | 502 | 503 | 504) => {
                     retry_after(reply)

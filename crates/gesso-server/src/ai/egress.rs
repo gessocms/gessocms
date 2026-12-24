@@ -30,7 +30,7 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(15);
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_REDIRECTS: u8 = 1;
 
-const HOSTS: &[&str] = &[
+pub(super) const HOSTS: &[&str] = &[
     "api.openai.com",
     "api.anthropic.com",
     "generativelanguage.googleapis.com",
@@ -53,6 +53,9 @@ pub enum EgressError {
     Status(u16),
     Io,
     Tls,
+    /// The host was not asked, because no name could be looked up. See
+    /// [`super::names`].
+    Busy,
 }
 
 impl std::fmt::Display for EgressError {
@@ -70,6 +73,7 @@ impl std::fmt::Display for EgressError {
             Self::Status(_) => "provider request failed",
             Self::Io => "provider request failed",
             Self::Tls => "provider TLS handshake failed",
+            Self::Busy => names::BUSY,
         })
     }
 }
@@ -192,39 +196,34 @@ pub trait Dial {
     ) -> impl Future<Output = Result<HttpReply, EgressError>> + Send;
 }
 
-/// The resolver of this computer, in the places everything else shares. Take
-/// [`ResolverFor`] where people choose the host. See [`super::names`].
-pub struct SystemResolver;
-
-impl Resolve for SystemResolver {
-    async fn lookup(&self, host: &str, _port: u16) -> Result<Vec<IpAddr>, EgressError> {
-        names::lookup(Feature::Other, "", host).await
-    }
-}
-
-/// The same resolver, in the places of one feature.
+/// The resolver of this computer, in the places of one feature. See
+/// [`super::names`].
 pub struct ResolverFor {
     feature: Feature,
-    person: String,
+    person: Option<String>,
 }
 
 impl ResolverFor {
+    /// For what a feature does by itself, with hosts that are saved.
     pub fn feature(feature: Feature) -> Self {
-        Self::person(feature, "")
+        Self {
+            feature,
+            person: None,
+        }
     }
 
-    /// For a host that this person chose. They cannot take every place.
+    /// For a host that this person chose, and waits for.
     pub fn person(feature: Feature, person: &str) -> Self {
         Self {
             feature,
-            person: person.to_owned(),
+            person: Some(person.to_owned()),
         }
     }
 }
 
 impl Resolve for ResolverFor {
     async fn lookup(&self, host: &str, _port: u16) -> Result<Vec<IpAddr>, EgressError> {
-        names::lookup(self.feature, &self.person, host).await
+        names::lookup(self.feature, self.person.as_deref(), host).await
     }
 }
 
@@ -804,6 +803,22 @@ impl Resolve for MapResolver {
     }
 }
 
+/// Finds no place this many times, then answers.
+#[cfg(test)]
+pub struct BusyFirst(pub std::sync::atomic::AtomicUsize, pub MapResolver);
+
+#[cfg(test)]
+impl Resolve for BusyFirst {
+    async fn lookup(&self, host: &str, port: u16) -> Result<Vec<IpAddr>, EgressError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let left = self.0.try_update(SeqCst, SeqCst, |n| n.checked_sub(1));
+        match left {
+            Ok(_) => Err(EgressError::Busy),
+            Err(_) => self.1.lookup(host, port).await,
+        }
+    }
+}
+
 #[cfg(test)]
 pub struct ScriptDial {
     pub replies: std::sync::Mutex<Vec<Vec<u8>>>,
@@ -1214,7 +1229,7 @@ mod tests {
             &[],
             b"{}",
             &Policy::Loopback(base),
-            &SystemResolver,
+            &ResolverFor::feature(Feature::Ai),
             &LiveDial,
         )
         .await

@@ -4,7 +4,7 @@
 //! or presses the button. It leaves this computer only when the address does.
 
 use super::oauth;
-use crate::ai::egress::{is_blocked_ip, EgressError, LiveDial, Resolve, SystemResolver};
+use crate::ai::egress::{is_blocked_ip, EgressError, Feature, LiveDial, Resolve, ResolverFor};
 use crate::deploy::http::{send_with, HostPolicy, HttpError};
 use crate::http::{is_loopback_host, origin_host, AppState};
 use crate::webhooks::ssrf::SsrfError;
@@ -65,7 +65,8 @@ pub(super) async fn check(state: &AppState) -> Reach {
         url.host_str().unwrap_or_default().to_owned(),
         url.port_or_known_default().unwrap_or(443),
     );
-    match SystemResolver.lookup(&host, port).await {
+    let resolver = ResolverFor::feature(Feature::Reach);
+    match resolver.lookup(&host, port).await {
         Err(EgressError::Timeout) => return Reach::Silent,
         Err(_) => return Reach::Dns,
         Ok(ips) if ips.iter().any(|ip| is_blocked_ip(*ip)) => return Reach::Network,
@@ -79,7 +80,7 @@ pub(super) async fn check(state: &AppState) -> Reach {
         b"",
         HostPolicy::Open,
         false,
-        &SystemResolver,
+        &resolver,
         &LiveDial,
     );
     judge(state, tokio::time::timeout(TIMEOUT, reply).await.ok())

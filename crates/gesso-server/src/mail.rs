@@ -1,6 +1,7 @@
 //! The site's own mail: its server settings, a stored outbox with retries, and
 //! what each person wants to receive.
 
+use crate::ai::egress::{Feature, ResolverFor};
 use crate::auth::AuthUser;
 use crate::forms::mail::{MailError, Mailer};
 use crate::forms::settings::{Secrets, Settings, SettingsPatch};
@@ -23,6 +24,8 @@ const LEASE_MS: i64 = 180_000;
 const SEND_TIMEOUT: Duration = Duration::from_secs(90);
 /// Wait before each retry, about nine hours in all.
 const RETRY_AFTER_SECS: [i64; 5] = [60, 300, 1800, 7200, 21_600];
+/// When a mail is tried whose server could not be looked up yet.
+const NOT_ASKED_MS: i64 = 5_000;
 /// Mail that could not be sent is listed for this long.
 const KEEP_FAILED_MS: i64 = 30 * 86_400_000;
 /// Most mails that may wait for one site.
@@ -233,6 +236,7 @@ async fn test(
         Duration::from_secs(25),
         deliver(
             &state,
+            &ResolverFor::person(Feature::Mail, &user.0.user_id),
             &site,
             &settings,
             &address,
@@ -250,6 +254,7 @@ async fn test(
 
 async fn deliver(
     state: &AppState,
+    names: &ResolverFor,
     site: &str,
     settings: &Settings,
     to: &str,
@@ -257,7 +262,7 @@ async fn deliver(
     text: &str,
 ) -> Result<(), MailError> {
     match Mailer::open(settings, &Secrets::site(state.secret.as_ref(), site))? {
-        Some(mailer) => mailer.send(to, subject, text).await,
+        Some(mailer) => mailer.send(names, to, subject, text).await,
         None => Err(MailError::Config),
     }
 }
@@ -336,6 +341,7 @@ pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> 
         .bind(now - KEEP_FAILED_MS)
         .execute(&mut *gesso_db::turn(&state.pool).await?)
         .await?;
+    let names = ResolverFor::feature(Feature::Mail);
     while let Some(mail) = claim(&state.pool, now).await? {
         let mut conn = state.pool.acquire().await?;
         let settings = load(&mut conn, &mail.site_id).await?;
@@ -345,6 +351,7 @@ pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> 
                 SEND_TIMEOUT,
                 deliver(
                     state,
+                    &names,
                     &mail.site_id,
                     &settings,
                     &mail.recipient,
@@ -363,6 +370,16 @@ pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> 
                 .await?;
             continue;
         };
+        if matches!(err, MailError::Busy) {
+            sqlx::query(
+                "UPDATE mail_outbox SET attempts = attempts - 1, next_attempt_at = ? WHERE id = ?",
+            )
+            .bind(now + NOT_ASKED_MS)
+            .bind(mail.id)
+            .execute(&mut *gesso_db::turn(&state.pool).await?)
+            .await?;
+            continue;
+        }
         tracing::warn!(error = %err, site_id = %mail.site_id, "notification mail failed");
         let retry = match err {
             MailError::Network | MailError::Smtp(_) => usize::try_from(mail.attempts - 1)

@@ -7,7 +7,7 @@
 
 pub(crate) mod address;
 pub(crate) mod crypto;
-mod deliver;
+pub(crate) mod deliver;
 mod routes;
 pub(crate) mod ssrf;
 

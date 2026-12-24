@@ -5,7 +5,7 @@
 //! keeps nothing: rights and limits are those of the key.
 
 use super::words::bridge as say;
-use crate::ai::egress::SystemResolver;
+use crate::ai::egress::{Feature, ResolverFor};
 use crate::config::Secret;
 use crate::deploy::http::{send_with, DeployDial, HostPolicy};
 use crate::http::is_loopback_host;
@@ -92,6 +92,7 @@ async fn pass(url: &str, key: &str, line: &str) -> Option<String> {
             headers.push(("Mcp-Name", &encoded));
         }
     }
+    let resolver = ResolverFor::feature(Feature::Bridge);
     let send = || {
         send_with(
             url,
@@ -100,7 +101,7 @@ async fn pass(url: &str, key: &str, line: &str) -> Option<String> {
             line.as_bytes(),
             HostPolicy::Open,
             true,
-            &SystemResolver,
+            &resolver,
             &DeployDial,
         )
     };

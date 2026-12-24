@@ -303,6 +303,7 @@ pub enum ProviderError {
     Blocked,
     Timeout,
     Dns,
+    Busy,
 }
 
 impl std::fmt::Display for ProviderError {
@@ -325,6 +326,7 @@ impl ProviderError {
             Self::Blocked => "The endpoint address is not allowed.",
             Self::Timeout => "The provider request timed out.",
             Self::Dns => "The provider DNS lookup failed.",
+            Self::Busy => super::names::BUSY,
         }
     }
 
@@ -344,6 +346,7 @@ impl ProviderError {
             EgressError::Host | EgressError::Port | EgressError::Userinfo => Self::Host,
             EgressError::Timeout => Self::Timeout,
             EgressError::Dns => Self::Dns,
+            EgressError::Busy => Self::Busy,
             other => {
                 tracing::warn!(error = %other, "ai provider request failed");
                 Self::Failed

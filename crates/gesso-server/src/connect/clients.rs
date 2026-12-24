@@ -7,6 +7,7 @@
 
 use super::words::consent as say;
 use crate::ai::egress::{EgressError, Feature, LiveDial, ResolverFor};
+use crate::ai::names::BUSY;
 use crate::deploy::http::{send_with, HostPolicy, HttpError};
 use crate::http::{is_loopback_host, AppState};
 use serde::Deserialize;
@@ -166,6 +167,8 @@ impl Clients {
             Ok(Ok(_) | Err(HttpError::Egress(EgressError::TooLarge))) => {
                 Err(say::no_document(host))
             }
+            // Nobody asked the host, so there is nothing to remember.
+            Ok(Err(HttpError::Busy)) => return Err(BUSY.to_owned()),
             _ => Err(say::unreachable(host)),
         };
         let now = Instant::now();

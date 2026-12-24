@@ -1,6 +1,6 @@
 use super::super::fetch::fetch_with;
 use super::*;
-use crate::ai::egress::MapResolver;
+use crate::ai::egress::{BusyFirst, MapResolver};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -407,6 +407,23 @@ async fn only_failures_that_may_pass_are_tried_again() {
         (3, 3, 3)
     );
     assert_eq!(asked("/no.png"), 1);
+}
+
+#[tokio::test]
+async fn waiting_for_a_lookup_is_not_an_attempt() {
+    let old = Old::start(|_, _| reply("200 OK", "", &png(700))).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = Download {
+        key: "a".into(),
+        url: old.url("old.example", "/a.png"),
+    };
+    let once = FetchOptions {
+        retries: 0,
+        ..options()
+    };
+    let names = BusyFirst(5.into(), resolver());
+    let fetched = fetch_with(vec![file], dir.path(), once, Arc::new(|_| {}), names);
+    assert!(fetched.await.unwrap()[0].result.is_ok());
 }
 
 /// A host that is down costs the wait of one file, and not of each.
