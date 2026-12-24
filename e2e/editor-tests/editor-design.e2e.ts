@@ -2,6 +2,7 @@
 //   npx e2e run --config e2e.editor.config.ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { showOn } from '../support/device.ts';
 
 test('select a heading, change font size and padding, canvas updates', async ({ app, screen, browser }) => {
   await app.open('/#design');
@@ -38,18 +39,18 @@ test('a phone style changes phones only, says so, and can be reset', async ({ ap
   await size.fill('48');
   await expect.poll(style).toMatch(/font-size:\s*48px/);
 
-  await screen.getByRole('button', 'Phone (390px)').tap();
+  await showOn(screen, 'Phone (390px)');
   await expect(size).toHaveValue('48');
   await size.fill('28');
   await expect.poll(style).toMatch(/font-size:\s*28px/);
   await expect(browser.locator('.d-at')).toContainText('phones, 480 px and narrower');
 
-  await screen.getByRole('button', 'Desktop (1280px)').tap();
+  await showOn(screen, 'Desktop (1280px)');
   await expect.poll(style).toMatch(/font-size:\s*48px/);
   await expect(size).toHaveValue('48');
   await expect(browser.locator('.d-cell small').first()).toHaveText('Set separately for phone');
 
-  await screen.getByRole('button', 'Phone (390px)').tap();
+  await showOn(screen, 'Phone (390px)');
   await screen.getByRole('button', 'Reset Font size').tap();
   await expect(size).toHaveValue('48');
   await expect.poll(style).toMatch(/font-size:\s*48px/);
