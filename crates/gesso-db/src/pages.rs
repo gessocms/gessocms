@@ -620,6 +620,7 @@ pub async fn trash_in(
         .await?;
     crate::published::keep_address_in(conn, &Target::page(id)).await?;
     crate::webhooks::call_off_all_in(conn, &Target::page(id)).await?;
+    crate::pending::unpublished_in(conn, &Target::page(id)).await?;
     let now = now_ms();
     let row = sqlx::query_as!(
         PageRow,

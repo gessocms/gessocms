@@ -637,6 +637,7 @@ pub async fn trash_in(
     id: &str,
 ) -> Result<Option<crate::schedules::Cancelled>, DbError> {
     published::keep_address_in(conn, &Target::item(id)).await?;
+    crate::pending::unpublished_in(conn, &Target::item(id)).await?;
     let done = sqlx::query(
         "UPDATE items SET deleted_at = ?, published_slug = NULL, published_data_json = NULL,
              published_seo_json = NULL, published_at = NULL

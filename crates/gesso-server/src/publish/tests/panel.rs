@@ -318,6 +318,14 @@ async fn a_short_text_that_nobody_can_read_any_more_has_its_author_again() {
     desk.ana.post(&off, Value::Null).await.expect(200);
     assert_eq!(pasted("b", "Shut").await, ["ben"]);
 
+    // The same after it was in the trash.
+    desk.change(&ben, add(&text("Gone"))).await;
+    desk.ana.publish(&page).await.expect(200);
+    desk.ana.delete(&page).await.expect(204);
+    let restore = format!("{page}/restore");
+    desk.ana.post(&restore, json!({})).await.expect(200);
+    assert_eq!(pasted("e", "Gone").await, ["ben"]);
+
     // It was public, went, and comes back with an undo.
     desk.ana.publish(&page).await.expect(200);
     let out = json!([{ "op": "remove", "id": shut["id"] }]);
@@ -349,13 +357,25 @@ async fn a_new_post_names_whose_long_text_it_repeats() {
     let posts = desk.ana.post("/sites/s/collections", posts).await;
     let posts = posts.expect(201).json()["id"].as_str().unwrap().to_owned();
     let path = format!("/collections/{posts}/items");
-    let words = "Everything is baked here, every morning from four";
-    let new = |title: &str| json!({ "data": { "title": title, "excerpt": words } });
-    ben.post(&path, new("First")).await.expect(201);
-    let mine = desk.ana.post(&path, new("Second")).await.expect(201).json();
-    let checks = format!("/items/{}/checks", mine["id"].as_str().unwrap());
-    let checks = desk.ana.get(&checks).await.expect(200).json();
-    assert_eq!(checks["waiting"][0]["name"], "ben", "{checks}");
+    let new = |title: &str, words: &str| json!({ "data": { "title": title, "excerpt": words } });
+    let whose = async |title: &str, words: &str| {
+        let mine = desk.ana.post(&path, new(title, words)).await;
+        let mine = mine.expect(201).json();
+        let checks = format!("/items/{}/checks", mine["id"].as_str().unwrap());
+        let checks = desk.ana.get(&checks).await.expect(200).json();
+        checks["waiting"][0]["name"].clone()
+    };
+    let baked = "Everything is baked here, every morning from four";
+    ben.post(&path, new("First", baked)).await.expect(201);
+    assert_eq!(whose("Second", baked).await, "ben");
+
+    // What visitors could read is anybody's, until it is in the trash.
+    let closed = "We are closed on Monday, and on every second Sunday";
+    let made = ben.post(&path, new("Third", closed)).await.expect(201);
+    let third = format!("/items/{}", made.json()["id"].as_str().unwrap());
+    ben.publish(&third).await.expect(200);
+    ben.delete(&third).await.expect(204);
+    assert_eq!(whose("Fourth", closed).await, "ben");
 }
 
 #[tokio::test]
