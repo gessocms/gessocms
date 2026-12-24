@@ -486,7 +486,9 @@ async fn feeds_follow_the_collection_and_private_items_stay_out() {
     let mut slugs = Vec::new();
     loop {
         let page = published::list_items(&blog.env.pool, &blog.posts.id, &query).await;
-        let (page, more) = page.unwrap();
+        let published::ItemPage {
+            items: page, more, ..
+        } = page.unwrap();
         slugs.extend(page.iter().map(|item| item.slug.clone()));
         query.after = page.last().map(|last| published::ItemCursor {
             value: sort.key.of(last),
