@@ -46,7 +46,7 @@ Choose **New page**, give it a title and path, then pick **Blank**, **Article**,
 
 **Home** says what waits for you, such as a page to review or an answer to a comment, lists your own drafts, and shows what goes live next. Start a page or a post there. Use the search field at the top or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
 
-The menu holds what your role can use. Each kind of post has an entry of its own, and **More content** leads to the others. **Messages** appears once the site has a form. On a phone, **Go to** opens the menu.
+The menu holds what your role can use. Each kind of post has an entry of its own, and **More content** leads to the others. **Messages** appears once the site has a form. On a phone, posts and pages are in a bar at the bottom, and **Go to** opens the menu.
 
 | In the menu | What is there |
 | --- | --- |

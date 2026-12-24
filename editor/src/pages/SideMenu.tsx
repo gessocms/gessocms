@@ -17,7 +17,7 @@ const ICONS: Record<string, string> = {
   'Site settings': 'M3 8h8m6 0h4 M3 16h3m6 0h9 M17 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0 M12 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0',
 };
 
-/** The menu beside every screen. On a phone it opens above the one button at the bottom. */
+/** The menu beside every screen. On a phone it opens above the bar at the bottom. */
 export function SideMenu({ entries, open, site, name, unread }: { entries: Entry[]; open: string; site: string; name: string; unread: number }) {
   const [expanded, expand] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -56,11 +56,16 @@ export function SideMenu({ entries, open, site, name, unread }: { entries: Entry
   );
   const one = ({ id, label, url, icon }: Entry) => link(id, label, url, <Icon path={ICONS[icon]} />, id === 'Forms' ? unread : 0);
   const foot = entries.filter(({ id }) => id === 'settings');
+  // On a phone, what people write is one tap away.
+  const near = [entries.find(({ icon }) => icon === 'post'), entries.find(({ id }) => id === 'Pages')].filter((entry) => !!entry);
   return (
     <div class="side" ref={box}>
-      <button ref={button} type="button" class="go-to" aria-expanded={expanded} aria-controls="site-nav" onClick={() => expand(!expanded)}>
-        <Icon path={expanded ? 'M6 6l12 12 M18 6L6 18' : ICONS.Navigation} size={18} /> {t('pages.menu.go_to')}
-      </button>
+      <div class="foot-bar">
+        {near.map(one)}
+        <button ref={button} type="button" aria-expanded={expanded} aria-controls="site-nav" onClick={() => expand(!expanded)}>
+          <Icon path={expanded ? 'M6 6l12 12 M18 6L6 18' : ICONS.Navigation} size={18} /> {t('pages.menu.go_to')}
+        </button>
+      </div>
       <nav id="site-nav" class="site-nav" ref={nav} aria-label={t('pages.menu.go_to')} data-open={expanded || undefined}>
         <p class="site-id" title={site}>{site}</p>
         {entries.filter((entry) => !foot.includes(entry)).map(one)}
