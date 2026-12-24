@@ -420,6 +420,12 @@ pub async fn set_role(
     sqlx::query!("UPDATE users SET role = ? WHERE id = ?", role_s, id)
         .execute(&mut *tx)
         .await?;
+    // Given by hand from now on. A group they are in still decides at the next
+    // sign-in with the provider.
+    sqlx::query("UPDATE sso_identities SET by_group = 0 WHERE user_id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     sso::keep_a_way_in(&mut tx, ways).await?;
     let detail = audit::changes(&[("role", role_str(current), role_s)]);
     audit::record(
@@ -436,6 +442,8 @@ pub async fn set_role(
 }
 
 /// Remove a user (passkeys and sessions cascade). Refuses the last owner.
+/// Open invitations end, whoever made them: a link says nothing about who has
+/// it, and the person who goes could be one of them.
 pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
     let current = sqlx::query!(r#"SELECT role AS "role!" FROM users WHERE id = ?"#, id)
@@ -447,9 +455,21 @@ pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), Db
     }
     let ways = sso::ways_in(&mut tx).await?;
     revoke_pending_invites(&mut tx, id).await?;
+    let now = crate::now_ms();
+    let ended = sqlx::query("DELETE FROM invites WHERE used_at IS NULL AND expires_at > ?")
+        .bind(now)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    let detail = match ended {
+        0 => None,
+        1 => Some("one open invitation ended".to_owned()),
+        n => Some(format!("{n} open invitations ended")),
+    };
     // Before the delete, so the row keeps the name.
-    audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, None).await?;
-    sso::keep_out(&mut tx, id, crate::now_ms()).await?;
+    let detail = detail.as_deref();
+    audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, detail).await?;
+    sso::keep_out(&mut tx, id, now).await?;
     sqlx::query!("DELETE FROM users WHERE id = ?", id)
         .execute(&mut *tx)
         .await?;

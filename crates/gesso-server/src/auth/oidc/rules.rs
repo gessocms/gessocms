@@ -227,12 +227,17 @@ impl Rules {
             ByGroup::Role(_) => None,
             ByGroup::Nothing | ByGroup::Unused => self.newcomer_role.filter(|_| ours),
         };
-        // Not known to be theirs, and that alone keeps them out.
-        let unconfirmed = email.is_none()
+        // Not known to be theirs, and that alone makes the difference.
+        let would_be_ours = email.is_none()
             && issuer != GOOGLE
             && text(claims, "hd").is_none()
-            && (self.domains.is_empty() || shown.as_deref().is_none_or(|e| self.has_domain(e)))
-            && (self.match_email || (!self.domains.is_empty() && newcomer(true).is_some()));
+            && (self.domains.is_empty() || shown.as_deref().is_none_or(|e| self.has_domain(e)));
+        let unconfirmed = would_be_ours && !self.domains.is_empty() && newcomer(true).is_some();
+        let mut addresses: Vec<String> = ["email", "preferred_username", "upn"]
+            .into_iter()
+            .filter_map(|claim| crate::auth::handlers::clean_email(text(claims, claim)?))
+            .collect();
+        addresses.dedup();
         let name = ["name", "preferred_username"]
             .into_iter()
             .filter_map(|claim| text(claims, claim))
@@ -245,9 +250,11 @@ impl Rules {
         Answer {
             subject: text(claims, "sub").unwrap_or_default().to_owned(),
             match_email: self.match_email && ours,
+            would_match: self.match_email && would_be_ours,
             second_step: self.second_step || said.is_some_and(|all| all.iter().any(strong)),
             email,
             shown,
+            addresses,
             name,
             by_group,
             newcomer: newcomer(ours),
@@ -262,13 +269,16 @@ pub(in crate::auth) struct Answer {
     pub subject: String,
     pub email: Option<String>,
     pub shown: Option<String>,
+    /// Some providers put it in the name for signing in, or in both.
+    pub addresses: Vec<String>,
     pub name: String,
     pub by_group: ByGroup,
     pub newcomer: Option<Role>,
-    /// The provider did not say whether it checked the address, and that
-    /// would decide.
+    /// The provider did not say whether it checked the address, and its
+    /// domain would let them in.
     pub unconfirmed: bool,
     pub match_email: bool,
+    pub would_match: bool,
     pub second_step: bool,
 }
 
@@ -440,7 +450,10 @@ mod tests {
         let other = json!({ "sub": "1", "email": "a@other.test" });
         assert_eq!(read(&open, other.clone()), (None, false));
         assert_eq!(read(&json!({}), other.clone()), (None, false));
-        assert_eq!(read(&json!({ "matchEmail": true }), other), (None, true));
+        // Connecting by address keeps nobody out by itself: whether there is
+        // an account with the address is decided where the accounts are.
+        let matching = rules(json!({ "matchEmail": true })).read(HERE, &claims(other));
+        assert!(matching.would_match && matching.email.is_none() && !matching.unconfirmed);
         let grouped = json!({ "create": true, "domains": ["team.test"],
             "groups": [{ "group": "g", "role": "editor" }] });
         let mut who = json!({ "sub": "1", "email": "a@team.test", "groups": [] });

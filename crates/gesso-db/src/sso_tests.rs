@@ -71,7 +71,7 @@ async fn write(pool: &SqlitePool, state: &State) {
     let mut tx = crate::begin_immediate(pool).await.unwrap();
     sqlx::raw_sql(
         "DELETE FROM users; DELETE FROM sso; DELETE FROM audit_log; DELETE FROM password_resets;
-         DELETE FROM sso_removed;",
+         DELETE FROM removed_people;",
     )
     .execute(&mut *tx)
     .await
@@ -176,10 +176,12 @@ async fn come_in(pool: &SqlitePool, who: &str, purpose: Purpose, by_group: ByGro
         subject: who,
         email: None,
         shown: None,
+        addresses: &[],
         name: who,
         by_group,
         newcomer: None,
         match_email: false,
+        would_match: false,
         unconfirmed: false,
         second_step: true,
     };

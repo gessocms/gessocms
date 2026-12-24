@@ -269,22 +269,77 @@ pub async fn exempt(pool: &SqlitePool, user: &str) -> Result<bool, DbError> {
         == 1)
 }
 
-/// Keep a person who is being removed from coming back by themselves.
+/// Keep a person who is being removed from coming back with a provider: by
+/// every ID they ever had here, and by their email addresses. What belongs to
+/// somebody else's account as well says nothing about this person.
 pub(crate) async fn keep_out(
     conn: &mut SqliteConnection,
     user: &str,
     now: i64,
 ) -> Result<(), DbError> {
+    let id = gesso_core::content::new_id();
     sqlx::query(
-        "INSERT INTO sso_removed (issuer, subject, name, email, removed_at)
-         SELECT i.issuer, i.subject, COALESCE(u.display_name, u.name),
-             COALESCE(i.email, u.email), ?2
-         FROM sso_identities i JOIN users u ON u.id = i.user_id WHERE u.id = ?1
-         ON CONFLICT (issuer, subject) DO UPDATE SET removed_at = ?2, name = excluded.name,
-             email = excluded.email",
+        "INSERT INTO removed_people (id, name, email, removed_at)
+         SELECT ?2, COALESCE(display_name, name), COALESCE(email, (SELECT i.email
+             FROM sso_identities i WHERE i.user_id = ?1 AND i.email IS NOT NULL LIMIT 1)), ?3
+         FROM users WHERE id = ?1",
     )
     .bind(user)
+    .bind(&id)
     .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    for sql in [
+        "UPDATE sso_traces SET removed_id = ?2, user_id = NULL WHERE user_id = ?1",
+        "INSERT OR IGNORE INTO sso_traces (removed_id, issuer, value)
+         SELECT ?2, issuer, subject FROM sso_identities WHERE user_id = ?1
+         UNION SELECT ?2, '', email FROM sso_identities WHERE user_id = ?1 AND email IS NOT NULL
+         UNION SELECT ?2, '', email FROM users WHERE id = ?1 AND email IS NOT NULL",
+        "DELETE FROM sso_traces WHERE removed_id = ?2 AND (
+             EXISTS (SELECT 1 FROM sso_identities i WHERE i.user_id <> ?1
+                 AND ((i.issuer = sso_traces.issuer AND i.subject = value)
+                     OR (sso_traces.issuer = '' AND i.email = value)))
+             OR (issuer = '' AND EXISTS (SELECT 1 FROM users u WHERE u.id <> ?1 AND u.email = value)))",
+        // Removed before, under another account: from now on one entry.
+        "UPDATE OR IGNORE sso_traces SET removed_id = ?2 WHERE removed_id IN (
+             SELECT old.removed_id FROM sso_traces old JOIN sso_traces new
+                 ON new.issuer = old.issuer AND new.value = old.value
+             WHERE new.removed_id = ?2 AND old.removed_id <> ?2)",
+        "DELETE FROM removed_people WHERE id <> ?2 AND EXISTS (
+             SELECT 1 FROM sso_traces old JOIN sso_traces new
+                 ON new.issuer = old.issuer AND new.value = old.value
+             WHERE new.removed_id = ?2 AND old.removed_id = removed_people.id)",
+        // Nothing to recognise them by, so nothing to keep.
+        "DELETE FROM removed_people WHERE id = ?2
+         AND NOT EXISTS (SELECT 1 FROM sso_traces WHERE removed_id = ?2)",
+    ] {
+        sqlx::query(sql)
+            .bind(user)
+            .bind(&id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Remember whom a member was at a provider before that is forgotten or
+/// replaced, in case an owner removes them later. `but` is who they are now.
+async fn leave_traces(
+    conn: &mut SqliteConnection,
+    user: &str,
+    but: Option<&Person<'_>>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT OR IGNORE INTO sso_traces (user_id, issuer, value)
+         WITH known AS (SELECT * FROM sso_identities
+             WHERE user_id = ?1 AND (?2 IS NULL OR issuer = ?2))
+         SELECT user_id, issuer, subject FROM known WHERE subject IS NOT ?3
+         UNION SELECT user_id, '', email FROM known WHERE email IS NOT NULL AND email IS NOT ?4",
+    )
+    .bind(user)
+    .bind(but.map(|p| p.issuer))
+    .bind(but.map(|p| p.subject))
+    .bind(but.and_then(|p| p.shown))
     .execute(conn)
     .await?;
     Ok(())
@@ -298,24 +353,21 @@ pub struct Removed {
     pub removed_at: i64,
 }
 
-/// Whom the provider that is set up would let in, had an owner not removed
-/// them. The last 100.
+/// Whom an owner removed and has not let in again.
 pub async fn removed(pool: &SqlitePool) -> Result<Vec<Removed>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT r.id, r.name, r.email, r.removed_at
-         FROM sso_removed r JOIN sso s ON s.issuer = r.issuer
-         ORDER BY r.removed_at DESC, r.id LIMIT 100",
+        "SELECT id, name, email, removed_at FROM removed_people ORDER BY removed_at DESC, id",
     )
     .fetch_all(pool)
     .await?)
 }
 
-/// Somebody who was removed may get an account again. `false` when nobody
-/// with this id is kept out.
+/// Somebody who was removed may get an account again, and nothing about them
+/// is kept any more. `false` when nobody with this id is kept out.
 pub async fn let_in_again(pool: &SqlitePool, id: &str, by: By<'_>) -> Result<bool, DbError> {
     let mut tx = begin_immediate(pool).await?;
     let name: Option<String> =
-        sqlx::query_scalar("DELETE FROM sso_removed WHERE id = ? RETURNING name")
+        sqlx::query_scalar("DELETE FROM removed_people WHERE id = ? RETURNING name")
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
@@ -459,10 +511,11 @@ pub async fn stop_requiring(pool: &SqlitePool, by: By<'_>) -> Result<(), DbError
     Ok(())
 }
 
-/// Forget who somebody is at the provider. Only when they can come back
-/// another way.
+/// End the connection of an account to the provider. Only when they can come
+/// back another way.
 pub async fn disconnect(pool: &SqlitePool, by: By<'_>) -> Result<bool, DbError> {
     let mut tx = begin_immediate(pool).await?;
+    leave_traces(&mut tx, by.user, None).await?;
     let gone = sqlx::query(
         "DELETE FROM sso_identities WHERE user_id = ?1
          AND (EXISTS (SELECT 1 FROM passwords WHERE user_id = ?1)
@@ -635,13 +688,18 @@ pub struct Person<'a> {
     pub email: Option<&'a str>,
     /// The address as the provider shows it, checked or not.
     pub shown: Option<&'a str>,
+    /// Every address the provider names, to recognise somebody who was
+    /// removed.
+    pub addresses: &'a [String],
     pub name: &'a str,
     pub by_group: ByGroup,
     /// What somebody gets who has no account and no invitation.
     pub newcomer: Option<Role>,
     /// Connect an account with the same address the first time.
     pub match_email: bool,
-    /// Nobody knows whether the address is theirs, and it would decide.
+    /// The same, had the provider said that it checked the address.
+    pub would_match: bool,
+    /// Nobody knows whether the address is theirs, and its domain decides.
     pub unconfirmed: bool,
     /// The provider asked for a second step.
     pub second_step: bool,
@@ -749,6 +807,7 @@ pub async fn enter(
         .bind(session.device)
         .execute(&mut *e.tx)
         .await?;
+        leave_traces(&mut e.tx, &user, Some(p)).await?;
         sqlx::query(
             "UPDATE sso_identities SET used_at = ?, email = ? WHERE user_id = ? AND issuer = ?",
         )
@@ -842,6 +901,12 @@ impl Entry<'_> {
         .bind(self.person.subject)
         .fetch_optional(&mut *self.tx)
         .await?;
+        // For somebody who has an account the owners decide about that account.
+        // An invitation is an owner's word that they may come back.
+        let back = known.is_none() && !matches!(purpose, Purpose::Invite(_));
+        if back && !self.removed_as().await?.is_empty() {
+            return Ok(Err(Refusal::Removed));
+        }
         match (purpose, known) {
             (Purpose::Link { user, session }, known) => {
                 let live: Option<i64> = sqlx::query_scalar(
@@ -861,7 +926,7 @@ impl Entry<'_> {
             // An invitation stays unused when there is an account already.
             (_, Some(user)) => Ok(Ok(user)),
             (Purpose::Invite(hash), None) => {
-                if self.same_address().await?.is_some() {
+                if self.same_address(self.person.email).await?.is_some() {
                     return Ok(Err(Refusal::KnownAddress));
                 }
                 let role: Option<String> = sqlx::query_scalar(
@@ -873,7 +938,15 @@ impl Entry<'_> {
                 .fetch_optional(&mut *self.tx)
                 .await?;
                 match role.as_deref().and_then(Role::parse) {
-                    Some(role) => self.create(role, "invite_redeemed").await.map(Ok),
+                    Some(role) => {
+                        for id in self.removed_as().await? {
+                            sqlx::query("DELETE FROM removed_people WHERE id = ?")
+                                .bind(id)
+                                .execute(&mut *self.tx)
+                                .await?;
+                        }
+                        self.create(role, "invite_redeemed").await.map(Ok)
+                    }
                     None => Ok(Err(Refusal::Invite)),
                 }
             }
@@ -882,38 +955,65 @@ impl Entry<'_> {
     }
 
     async fn newcomer(&mut self) -> Result<Result<String, Refusal>, DbError> {
-        if let Some((user, role, free)) = self.same_address().await? {
+        let person = self.person;
+        let mut refused = person.unconfirmed.then_some(Refusal::Unconfirmed);
+        if let Some((user, role, free)) = self.same_address(person.email).await? {
             // An owner connects from the inside, or with a reset link.
-            if self.person.match_email && free && role != role_str(Role::Owner) {
+            if person.match_email && free && role != role_str(Role::Owner) {
                 return self.connect(&user, None).await;
             }
             return Ok(Err(Refusal::KnownAddress));
+        } else if let Some((_, role, free)) = self.same_address(person.shown).await? {
+            // Not for certain the same person. They get no second account
+            // beside that one, and hear why.
+            if person.would_match && free && role != role_str(Role::Owner) {
+                refused = Some(Refusal::Unconfirmed);
+            } else if person.newcomer.is_some() {
+                refused = Some(Refusal::KnownAddress);
+            }
         }
-        let removed: Option<i64> =
-            sqlx::query_scalar("SELECT 1 FROM sso_removed WHERE issuer = ? AND subject = ?")
-                .bind(self.person.issuer)
-                .bind(self.person.subject)
-                .fetch_optional(&mut *self.tx)
-                .await?;
-        match (self.person.newcomer, self.person.by_group) {
-            _ if removed.is_some() => Ok(Err(Refusal::Removed)),
-            _ if self.person.unconfirmed => Ok(Err(Refusal::Unconfirmed)),
+        if let Some(refusal) = refused {
+            return Ok(Err(refusal));
+        }
+        match (person.newcomer, person.by_group) {
             (Some(role), _) => self.create(role, "user_joined").await.map(Ok),
             (None, ByGroup::Nothing) => Ok(Err(Refusal::NoGroup)),
             (None, _) => Ok(Err(Refusal::NoAccount)),
         }
     }
 
+    /// Who this is among the people an owner removed.
+    async fn removed_as(&mut self) -> Result<Vec<String>, DbError> {
+        let known = [(self.person.issuer, self.person.subject)];
+        let addresses = self.person.addresses.iter().map(|a| ("", a.as_str()));
+        let mut found = vec![];
+        for (issuer, value) in known.into_iter().chain(addresses) {
+            let ids: Vec<String> = sqlx::query_scalar(
+                "SELECT removed_id FROM sso_traces
+                 WHERE issuer = ? AND value = ? AND removed_id IS NOT NULL",
+            )
+            .bind(issuer)
+            .bind(value)
+            .fetch_all(&mut *self.tx)
+            .await?;
+            found.extend(ids);
+        }
+        Ok(found)
+    }
+
     /// The account with this address, its role, and whether nobody is
     /// connected to it yet.
-    async fn same_address(&mut self) -> Result<Option<(String, String, bool)>, DbError> {
+    async fn same_address(
+        &mut self,
+        address: Option<&str>,
+    ) -> Result<Option<(String, String, bool)>, DbError> {
         Ok(sqlx::query_as(
             "SELECT u.id, u.role, NOT EXISTS (SELECT 1 FROM sso_identities i
                  WHERE i.user_id = u.id AND i.issuer = ?)
              FROM users u WHERE u.email = ?",
         )
         .bind(self.person.issuer)
-        .bind(self.person.email)
+        .bind(address)
         .fetch_optional(&mut *self.tx)
         .await?)
     }
@@ -927,6 +1027,7 @@ impl Entry<'_> {
         if known.is_some_and(|known| known != user) {
             return Ok(Err(Refusal::Taken));
         }
+        leave_traces(&mut self.tx, user, Some(self.person)).await?;
         sqlx::query(
             "INSERT INTO sso_identities (issuer, subject, user_id, email, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5)
@@ -940,12 +1041,17 @@ impl Entry<'_> {
         .bind(self.now)
         .execute(&mut *self.tx)
         .await?;
-        // An owner let them in, or there would be nothing to connect.
-        sqlx::query("DELETE FROM sso_removed WHERE issuer = ? AND subject = ?")
-            .bind(self.person.issuer)
-            .bind(self.person.subject)
-            .execute(&mut *self.tx)
-            .await?;
+        // The account says it again.
+        sqlx::query(
+            "DELETE FROM sso_traces WHERE user_id = ?
+             AND ((issuer = ? AND value = ?) OR (issuer = '' AND value = ?))",
+        )
+        .bind(user)
+        .bind(self.person.issuer)
+        .bind(self.person.subject)
+        .bind(self.person.shown)
+        .execute(&mut *self.tx)
+        .await?;
         Ok(Ok(user.to_owned()))
     }
 
@@ -1049,10 +1155,10 @@ impl Entry<'_> {
         let kept = self.is_exempt(user).await?;
         let to = match self.person.by_group {
             _ if kept => return Ok(Ok(())),
-            ByGroup::Unused => return Ok(Ok(())),
             // Invited, or given a role by hand: the groups never decided.
-            ByGroup::Nothing if !from => return Ok(Ok(())),
-            ByGroup::Nothing => return Ok(Err(Refusal::NoGroup)),
+            ByGroup::Unused | ByGroup::Nothing if !from => return Ok(Ok(())),
+            // Also when the last group was taken off the list.
+            ByGroup::Unused | ByGroup::Nothing => return Ok(Err(Refusal::NoGroup)),
             ByGroup::Role(role) => role,
         };
         if !self.give_role(user, to).await? {

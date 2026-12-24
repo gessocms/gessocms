@@ -521,10 +521,12 @@ async fn come_back(
             subject: &who.subject,
             email: who.email.as_deref(),
             shown: who.shown.as_deref(),
+            addresses: &who.addresses,
             name: &who.name,
             by_group: who.by_group,
             newcomer: who.newcomer,
             match_email: who.match_email,
+            would_match: who.would_match,
             unconfirmed: who.unconfirmed,
             second_step: who.second_step,
         },
@@ -626,6 +628,7 @@ async fn settings_json(state: &AppState) -> Res<Value> {
         .iter()
         .map(|r| json!({ "id": r.id, "name": r.name, "email": r.email, "at": r.removed_at }))
         .collect();
+    let connected = db::connected(&state.pool).await?;
     let provider = match db::get(&state.pool).await? {
         None => Value::Null,
         Some(p) => json!({
@@ -636,7 +639,8 @@ async fn settings_json(state: &AppState) -> Res<Value> {
             "rules": serde_json::from_str::<Value>(&p.rules).map_err(internal)?,
             "proven": p.proven_at.is_some(),
             "required": p.required,
-            "connected": db::connected(&state.pool).await?.len(),
+            "connected": connected.len(),
+            "byGroup": connected.iter().filter(|(_, by_group)| *by_group).count(),
         }),
     };
     Ok(json!({

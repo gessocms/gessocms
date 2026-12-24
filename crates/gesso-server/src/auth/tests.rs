@@ -21,6 +21,7 @@ async fn ok() -> &'static str {
 mod browser;
 mod crowd;
 mod idp;
+mod removed;
 mod sessions;
 mod shared_browser;
 mod sso;

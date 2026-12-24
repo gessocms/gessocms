@@ -34,17 +34,28 @@ CREATE TABLE sso_identities (
     UNIQUE (user_id, issuer)
 );
 
--- People an owner removed. They do not get a new account until an owner lets
--- them in again.
-CREATE TABLE sso_removed (
-    id          TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    issuer      TEXT NOT NULL,
-    subject     TEXT NOT NULL,
+-- People an owner removed. The provider gives them no new account until an
+-- owner lets them in again, which deletes all there is about them here.
+CREATE TABLE removed_people (
+    id          TEXT PRIMARY KEY,
     name        TEXT NOT NULL,
     email       TEXT,
-    removed_at  INTEGER NOT NULL,
-    UNIQUE (issuer, subject)
+    removed_at  INTEGER NOT NULL
 );
+
+-- What a person is recognised by: an ID at a provider, or an email address,
+-- which has no `issuer`. For a member only what the account does not say any
+-- more, such as a provider they disconnected.
+CREATE TABLE sso_traces (
+    user_id     TEXT REFERENCES users(id) ON DELETE CASCADE,
+    removed_id  TEXT REFERENCES removed_people(id) ON DELETE CASCADE,
+    issuer      TEXT NOT NULL DEFAULT '',
+    value       TEXT NOT NULL,
+    CHECK ((user_id IS NULL) <> (removed_id IS NULL)),
+    UNIQUE (user_id, issuer, value),
+    UNIQUE (removed_id, issuer, value)
+);
+CREATE INDEX sso_traces_value ON sso_traces(issuer, value);
 
 -- Owners who can always sign in with their password or passkey.
 CREATE TABLE sso_exempt (
