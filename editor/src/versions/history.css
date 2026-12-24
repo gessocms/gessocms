@@ -25,5 +25,6 @@
   .history-body [role=listbox] { max-height: 26vh; border-bottom: 1px solid var(--line); border-radius: 0; }
   .history-shown iframe { height: 46vh; }
   /* What to do with a version stays in reach while the page scrolls. */
-  .history-body .confirm-actions { position: sticky; bottom: calc(-1 * var(--space-4)); padding: var(--space-3) 0; background: var(--surface); }
+  .history-dialog > .g-dialog__body { overflow: visible; }
+  .history-body .confirm-actions { position: sticky; bottom: 0; padding: var(--space-3) 0; background: var(--surface); }
 }
