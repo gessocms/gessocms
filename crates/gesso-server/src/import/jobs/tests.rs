@@ -1,5 +1,7 @@
 //! Whole imports, from the upload to the page a visitor gets.
 
+mod rights;
+
 use super::*;
 use crate::testkit::{App, Person};
 use gesso_db::imports::{Outcome, Step};
@@ -500,7 +502,12 @@ async fn work_that_people_did_is_not_taken_back() {
         .unwrap();
     owner.post(&undo, Value::Null).await.expect(200);
     work(&app).await;
-    assert_eq!(count(&app, "SELECT count(*) FROM items").await, 0);
+    // Somebody wrote in it, so it is theirs to delete for good.
+    let left: Vec<String> = sqlx::query_scalar("SELECT id FROM items")
+        .fetch_all(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [post]);
 }
 
 #[tokio::test]
@@ -586,7 +593,12 @@ async fn a_cancelled_import_can_go_on_or_be_taken_back() {
     assert!(count(&app, "SELECT count(*) FROM items").await >= items);
     assert_eq!(
         app.events("import.%").await,
-        ["import.start", "import.cancel", "import.finish"]
+        [
+            "import.start",
+            "import.cancel",
+            "import.resume",
+            "import.finish"
+        ]
     );
     owner
         .post(&format!("/imports/{id}/cancel"), Value::Null)
@@ -987,6 +999,8 @@ async fn what_was_scheduled_keeps_its_day() {
     owner.post(&undo, Value::Null).await.expect(200);
     work(&app).await;
     assert_eq!(count(&app, "SELECT count(*) FROM schedules").await, 0);
+    assert_eq!(count(&app, live).await, 0);
+    app.same_as_a_full_build().await;
     let id = upload(&app, &owner, "oak.xml", &old.export()).await;
     choose(&owner, &id, |c| c["schedule"] = json!(false)).await;
     go(&app, &owner, &id).await;
@@ -2470,10 +2484,10 @@ async fn the_site_follows_an_import_that_ends_too_soon() {
     in_step(builds, 0..1).await;
 }
 
-/// Drafts of an import that somebody published by hand are on the site, so
-/// taking them back changes it.
+/// Drafts of an import that somebody published by hand are not taken back
+/// before somebody has taken them off the site.
 #[tokio::test]
-async fn taking_back_what_was_published_by_hand_rebuilds_the_site() {
+async fn what_was_published_by_hand_is_taken_off_the_site_first() {
     let app = app().await;
     let owner = app.person("ada", "owner").await;
     let mut id = String::new();
@@ -2491,6 +2505,10 @@ async fn taking_back_what_was_published_by_hand_rebuilds_the_site() {
     owner.post(&publish, Value::Null).await.expect(200);
     assert_eq!(count(&app, LIVE).await, 1);
     let undo = format!("/imports/{id}/undo");
+    owner.post(&undo, Value::Null).await.expect(409);
+    // Off the site again, it is as the import made it.
+    let down = format!("/items/{post}/unpublish");
+    owner.post(&down, Value::Null).await.expect(200);
     owner.post(&undo, Value::Null).await.expect(200);
     work(&app).await;
     assert_eq!(show(&owner, &id).await["state"], "undone");

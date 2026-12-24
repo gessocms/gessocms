@@ -92,6 +92,13 @@ async fn find(state: &AppState, user: &AuthUser, id: &str) -> Res<Job> {
         .ok_or_else(ApiError::not_found)?)
 }
 
+/// The job as it is in the transaction that changes it.
+async fn found_in(conn: &mut SqliteConnection, id: &str) -> Res<Job> {
+    Ok(imports::get_in(conn, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?)
+}
+
 async fn known_site(state: &AppState, id: &str) -> Res<()> {
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     gesso_db::sites::get_in(&mut conn, id)
@@ -697,25 +704,37 @@ impl WireBody for Resume {
 async fn resume(
     Shared(state): Shared<AppState>,
     Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(id): Path<String>,
     Wire(body): Wire<Resume>,
 ) -> Res<Json<Value>> {
-    let job = find(&state, &user, &id).await?;
-    let to = match (job.is_undo, job.started_at) {
-        (true, _) => State::Undoing,
-        (_, Some(_)) => State::Running,
-        _ => State::Reading,
-    };
+    may_import(&user)?;
     let mut tx = user.begin(&state.pool).await?;
+    let job = found_in(&mut tx, &id).await?;
+    let (to, event) = match (job.is_undo, job.started_at) {
+        (true, _) => (State::Undoing, "import.undo"),
+        (_, Some(_)) => (State::Running, "import.resume"),
+        _ => (State::Reading, "import.resume"),
+    };
     if to != State::Reading {
         alone(&mut tx, &job).await?;
+    }
+    if to == State::Undoing {
+        may_take_back(&mut tx, &user, &bypass, &job).await?;
     }
     move_on(&mut tx, &job, &[State::Cancelled, State::Failed], to).await?;
     if body.skip_missing {
         imports::set_skip_missing(&mut tx, &id, true).await?;
     }
     // The rest is made with the rights of whoever goes on with it.
-    imports::set_user(&mut tx, &id, &user.0.user_id).await?;
+    let who = user.0.user_id.as_str();
+    imports::set_user(&mut tx, &id, who).await?;
+    if to != State::Reading {
+        let ip = ip.to_string();
+        let by = (Some(who), Some(ip.as_str()));
+        audit::record(&mut *tx, event, by.0, Some(&id), by.1, Some(&job.source)).await?;
+    }
     tx.commit().await.map_err(DbError::from)?;
     answer(&state, &id).await
 }
@@ -802,22 +821,18 @@ async fn again(
     answer(state, &job.id).await
 }
 
-async fn take_back(
-    Shared(state): Shared<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    bypass: Bypass,
-    Path(id): Path<String>,
-) -> Res<Json<Value>> {
-    let job = find(&state, &user, &id).await?;
+/// What taking an import back needs, whoever begins with it or goes on: the
+/// right to delete, nothing that people have worked with, and approval when
+/// visitors see something of it now, whoever put that online.
+async fn may_take_back(
+    conn: &mut SqliteConnection,
+    user: &AuthUser,
+    bypass: &Bypass,
+    job: &Job,
+) -> Res<()> {
     user.require(Permission::Delete)?;
-    if job.started_at.is_none() || job.is_undo {
-        return Err(ApiError::conflict("There is nothing to take back.").into());
-    }
-    let entries = imports::entries(&state.pool, &id).await?;
-    let mut tx = user.begin(&state.pool).await?;
-    alone(&mut tx, &job).await?;
-    let found = undo::blockers(&mut tx, &job, &entries).await?;
+    let entries = imports::entries_in(conn, &job.id).await?;
+    let found = undo::blockers(conn, job, &entries).await?;
     if !found.is_empty() {
         const SHOWN: usize = 50;
         return Err(Fail::Body(
@@ -830,14 +845,35 @@ async fn take_back(
             })),
         ));
     }
-    if entries.iter().any(|e| e.live == Live::Yes) {
-        let at = &job.site_id;
-        bypass.live(&mut tx, &user, at, &id, "import.undo").await?;
+    if imports::is_public_in(conn, &job.id).await? {
+        let (site, id) = (&job.site_id, &job.id);
+        bypass.live(conn, user, site, id, "import.undo").await?;
     }
+    Ok(())
+}
+
+async fn take_back(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    may_import(&user)?;
+    let mut tx = user.begin(&state.pool).await?;
+    let job = found_in(&mut tx, &id).await?;
+    user.require(Permission::Delete)?;
+    if job.started_at.is_none() || job.is_undo {
+        return Err(ApiError::conflict("There is nothing to take back.").into());
+    }
+    alone(&mut tx, &job).await?;
+    may_take_back(&mut tx, &user, &bypass, &job).await?;
     let from = [State::Done, State::Cancelled, State::Failed];
     if !imports::go(&mut tx, &id, &from, State::Undoing, None).await? {
         return Err(ApiError::conflict("This import has changed. Load it again.").into());
     }
+    // It is their work from here on, and made with their rights.
+    imports::set_user(&mut tx, &id, &user.0.user_id).await?;
     let ip = ip.to_string();
     let who = Some(user.0.user_id.as_str());
     audit::record(
@@ -850,8 +886,7 @@ async fn take_back(
     )
     .await?;
     tx.commit().await.map_err(DbError::from)?;
-    let job = find(&state, &user, &id).await?;
-    Ok(Json(view(&state, &job).await?))
+    answer(&state, &id).await
 }
 
 #[derive(Deserialize)]

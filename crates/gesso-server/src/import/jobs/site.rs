@@ -2,11 +2,11 @@
 
 use super::run::host_of;
 use crate::import::migrate::{
-    FieldKind, ImportBundle, KnownEntry, SiteCollection, SiteField, SiteSnapshot,
+    FieldKind, ImportBundle, KnownEntry, Replaces, SiteCollection, SiteField, SiteSnapshot,
 };
 use gesso_core::content::{Collection, FieldType};
 use gesso_db::imports::{self, Member};
-use gesso_db::{collections, DbError};
+use gesso_db::{collections, pages, DbError};
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -73,7 +73,14 @@ pub(super) async fn load(
         let of = entries.entry(one.collection).or_default();
         of.insert(one.source, entry);
     }
+    let look = crate::appearance::load_in(conn, site).await?;
+    let has_no_frame = look.has_no_frame();
+    let front = pages::front_in(conn, site).await?;
     let snapshot = SiteSnapshot {
+        replaces: Some(Replaces {
+            menu: look.links,
+            front: front.map(|(id, _)| id),
+        }),
         at: gesso_db::now_ms(),
         zone: gesso_db::sites::zone_in(conn, site).await?,
         yielding: taken.yielding.into_iter().collect(),
@@ -96,7 +103,7 @@ pub(super) async fn load(
         snapshot,
         collections,
         items,
-        has_no_frame: crate::appearance::load_in(conn, site).await?.has_no_frame(),
+        has_no_frame,
         known,
     })
 }

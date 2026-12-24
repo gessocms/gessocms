@@ -413,6 +413,7 @@ async fn keep_change(
     let ip = ip.to_string();
     let saved = changes::keep(
         &state.pool,
+        Asked::By(&user),
         Key {
             site_id: &site_id,
             target: &target,
@@ -446,6 +447,7 @@ async fn undo_change(
     let ip = ip.to_string();
     let saved = changes::undo(
         &state.pool,
+        Asked::By(&user),
         Key {
             site_id: &site_id,
             target: &target,

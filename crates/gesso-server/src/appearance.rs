@@ -37,7 +37,7 @@ mod history;
 mod menu;
 mod overrides;
 
-pub(crate) use menu::{add_to_menu_in, in_menu, waits_in};
+pub(crate) use menu::{add_to_menu_in, in_menu, is_menu, waits_in, MENU};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -75,7 +75,7 @@ pub(crate) struct Appearance {
     /// The blocks of those parts, as visitors get them.
     #[serde(skip)]
     placed: (Vec<Value>, Vec<Value>),
-    links: Vec<MenuEntry>,
+    pub(crate) links: Vec<MenuEntry>,
     theme: Option<Theme>,
     /// Names and styles the site changed or added. What a client sends back
     /// here is ignored: it says in `own` when it means to change them.

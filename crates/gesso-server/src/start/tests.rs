@@ -336,6 +336,37 @@ async fn what_stands_on_every_page_counts_for_every_page() {
     drop(app);
 }
 
+/// The words around the pages are on the site at once, for whoever puts them
+/// there or takes them back.
+#[tokio::test]
+async fn words_on_every_page_need_the_approval_that_the_site_asks_for() {
+    let (_app, owner) = portfolio().await;
+    let mut look = owner.get("/sites/s/appearance").await.expect(200).json();
+    look["footer"] = json!({ "show": true, "text": "Write to hello@example.com.", "menu": true });
+    owner.put("/sites/s/appearance", look).await.expect(200);
+    let ask = async |on: bool| {
+        let policy = json!({ "requireApproval": on });
+        owner.put("/sites/s/policy", policy).await.expect(200);
+    };
+    // Nobody sees it before the first page is online.
+    ask(true).await;
+    let path = "/sites/s/start/facts";
+    let start = owner.post(path, own("rosa@flowers.test")).await;
+    let start = start.expect(200).json();
+    ask(false).await;
+    let page = format!("/pages/{}", start["pages"][0]["id"].as_str().unwrap());
+    owner.publish(&page).await.expect(200);
+    ask(true).await;
+    let undo = json!({ "id": start["filled"]["id"] });
+    let refused = owner.post("/sites/s/start/undo", undo.clone()).await;
+    assert_eq!(refused.expect(409).json()["error"], "approval_required");
+    ask(false).await;
+    owner.post("/sites/s/start/undo", undo).await.expect(200);
+    ask(true).await;
+    let refused = owner.post(path, own("rosa@flowers.test")).await;
+    assert_eq!(refused.expect(409).json()["error"], "approval_required");
+}
+
 #[tokio::test]
 async fn only_a_sample_is_replaced_and_only_by_a_fact() {
     let (app, owner) = portfolio().await;

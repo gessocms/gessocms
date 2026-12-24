@@ -497,7 +497,9 @@ impl Desk {
             }
             "item fields" => {
                 let item = self.item().await;
-                let body = json!({"data": {"title": "Two"}});
+                // This replaces what somebody else wrote, so they look first.
+                let checks = person.get(&format!("/items/{item}/checks")).await;
+                let body = json!({"data": {"title": "Two"}, "seen": checks.json()["seen"]});
                 person.patch(&format!("/items/{item}"), body).await
             }
             "items in bulk" => {

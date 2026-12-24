@@ -1,9 +1,6 @@
 import type { Checks } from '../publish/checks';
 import type { With } from '../publish/subject';
 import { request, RequestError } from '../api/request';
-import { csrfFromCookie } from '../api/csrf';
-import { isRecord } from '../state/guards';
-import { t } from '../words';
 
 export type State = 'reading' | 'review' | 'running' | 'cancelled' | 'failed' | 'done' | 'undoing' | 'undone';
 export type Step =
@@ -186,7 +183,7 @@ export interface Entry {
   collection_id: string | null;
 }
 
-export interface Blocker { reason: 'edited' | 'added' | 'value' | 'refers'; kind: string; id: string; title: string; trashed: boolean }
+export interface Blocker { reason: 'edited' | 'published' | 'discussed' | 'added' | 'value' | 'refers'; kind: string; id: string; title: string; trashed: boolean }
 
 export const ofSite = (site: string) => `/sites/${encodeURIComponent(site)}/imports`;
 const of = (id: string) => `/imports/${encodeURIComponent(id)}`;
@@ -209,6 +206,8 @@ export const runJob = (id: string) => request<Job>(of(id) + '/run', { method: 'P
 export const cancelJob = (id: string) => request<Job>(of(id) + '/cancel', { method: 'POST' });
 export const resumeJob = (id: string, skip_missing = false) =>
   request<Job>(of(id) + '/resume', { method: 'POST', body: { skip_missing } });
+/** Go on with taking an import back, which asks for the same as {@link undoJob}. */
+export const resumeUndo = (id: string, headers?: Record<string, string>) => unlessBlocked(request<Job>(of(id) + '/resume', { method: 'POST', headers, body: {} }));
 /** Ask the old site once more for the files that failed. */
 export const fetchAgain = (id: string) => request<Job>(of(id) + '/files', { method: 'POST' });
 /** Put online what was public at the old site, and plan what was planned there. */
@@ -227,19 +226,12 @@ export class UndoBlocked extends Error {
   }
 }
 
-export async function undoJob(id: string, headers?: Record<string, string>): Promise<Job> {
-  const res = await fetch('/api/editor' + of(id) + '/undo', {
-    method: 'POST',
-    headers: { 'x-csrf-token': csrfFromCookie(document.cookie), ...headers },
-  });
-  const answer: unknown = await res.json().catch(() => null);
-  if (res.ok) return answer as Job;
-  const text = (key: string) => (isRecord(answer) && typeof answer[key] === 'string' ? answer[key] : '');
-  if (isRecord(answer) && answer.error === 'undo_blocked') {
-    throw new UndoBlocked(text('message'), Number(answer.total), answer.blockers as Blocker[]);
-  }
-  throw new RequestError(text('message') || t('imports.api.this_did_not_work_please'), res.status, text('error'));
-}
+const unlessBlocked = (answer: Promise<Job>) => answer.catch((cause: unknown) => {
+  if (!(cause instanceof RequestError) || cause.code !== 'undo_blocked') throw cause;
+  throw new UndoBlocked(cause.message, Number(cause.body.total), cause.body.blockers as Blocker[]);
+});
+
+export const undoJob = (id: string, headers?: Record<string, string>) => unlessBlocked(request<Job>(of(id) + '/undo', { method: 'POST', headers }));
 export const deleteJob = (id: string) => request<void>(of(id), { method: 'DELETE' });
 
 export const getReport = (id: string, signal?: AbortSignal) => request<Report>(of(id) + '/report', { signal });

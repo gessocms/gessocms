@@ -7,7 +7,7 @@
 use crate::sessions::Asked;
 use crate::{audit, begin_immediate, passwords, sso, DbError};
 use gesso_core::roles::{Access, Role};
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct User {
@@ -68,14 +68,14 @@ pub async fn count(pool: &SqlitePool) -> Result<i64, DbError> {
     Ok(row.n)
 }
 
-pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<User>, DbError> {
+pub async fn get(db: impl SqliteExecutor<'_>, id: &str) -> Result<Option<User>, DbError> {
     let row = sqlx::query!(
         r#"SELECT id AS "id!", name AS "name!", role AS "role!",
                   may_design AS "design!: bool", created_at AS "created_at!"
            FROM users WHERE id = ?"#,
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await?;
     row.map(|r| {
         Ok(User {

@@ -865,6 +865,62 @@ async fn a_whole_item_does_not_drop_the_words_of_others_unnoticed() {
     ben.patch(&path, title(None)).await.expect(200);
 }
 
+/// A client that read the item a while ago sends all of it back. Where it says
+/// something else than a colleague since, that is not left unsaid.
+#[tokio::test]
+async fn a_whole_item_does_not_replace_the_words_of_others_unnoticed() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let ben = app.person("ben", "editor").await;
+    let (_, item) = posts(&owner).await;
+    let path = format!("/items/{item}");
+    let live = json!({ "status": "published" });
+    owner.patch(&path, live).await.expect(200);
+    let read = owner.get(&path).await.expect(200).json();
+    let mut data = read["data"].clone();
+    data["author"] = json!("Olga");
+
+    let title = &read["data"]["title"];
+    let (whole, moved) = (
+        json!({ "data": data }),
+        json!({ "slug": read["slug"], "data": data }),
+    );
+    for (by_ben, body, back) in [
+        (
+            json!({ "set": { "title": "Ben was here" } }),
+            &whole,
+            json!({ "set": { "title": title } }),
+        ),
+        (
+            json!({ "slug": "ben", "set": {} }),
+            &moved,
+            json!({ "slug": read["slug"], "set": {} }),
+        ),
+    ] {
+        ben.patch(&path, by_ben).await.expect(200);
+        let now = owner.get(&path).await.json();
+        let refused = owner.patch(&path, body.clone()).await;
+        let refused = refused.expect(409).json();
+        assert_eq!(
+            (&refused["error"], &refused["by"]),
+            (&json!("look_first"), &json!(["ben"]))
+        );
+        let after = owner.get(&path).await.json();
+        assert_eq!(
+            (&after["data"], &after["slug"]),
+            (&now["data"], &now["slug"])
+        );
+        ben.patch(&path, back).await.expect(200);
+    }
+    // Whoever was told may, and he may drop his own.
+    let by_ben = json!({ "set": { "title": "Ben was here" } });
+    ben.patch(&path, by_ben).await.expect(200);
+    let mut told = whole;
+    let checks = owner.get(&format!("{path}/checks")).await.json();
+    told["seen"] = checks["seen"].clone();
+    owner.patch(&path, told).await.expect(200);
+}
+
 #[tokio::test]
 async fn a_long_article_can_be_sent_for_review_and_is_cleaned() {
     let app = App::new().await;
@@ -1040,6 +1096,71 @@ async fn names_of_the_look_wait_for_approval_with_its_colours() {
     rita.post(&path, decide).await.expect(200);
     let names = owner.get("/sites/s/design").await.expect(200).json();
     assert_eq!(names["own"], change["own"]);
+}
+
+/// Whoever may publish may change the menu, and nothing else of the look. So
+/// two such people settle a change of the menu between them.
+#[tokio::test]
+async fn a_change_of_the_menu_needs_nobody_who_may_change_the_design() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let wim = app.person("wim", "editor").await;
+    let eddie = app.person("eddie", "editor").await;
+    let rita = app.person("rita", "reviewer").await;
+    let cora = app.person("cora", "contributor").await;
+    sqlx::query("UPDATE users SET may_design = 0")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    require_approval(&owner).await;
+    let menu = json!({ "revision": 0, "links": appearance(0, "Home")["links"] });
+    wim.put("/sites/s/menu", menu).await.expect(409);
+    let look = async || owner.get("/sites/s/appearance").await.json();
+    let desk = async |who: &Person| {
+        let desk = who.get("/sites/s/desk").await.expect(200).json();
+        let waiting = desk["waiting"].as_array().unwrap().iter();
+        waiting.filter(|row| row["kind"] == "request").count()
+    };
+    let ask = async |who: &Person, change: Value| {
+        let ask = json!({ "kind": "appearance.update", "change": change });
+        let made = who.post("/sites/s/reviews", ask).await.expect(201).json();
+        let path = format!("/reviews/{}", made["id"].as_str().unwrap());
+        let decide = json!({ "action": "approve", "digest": made["digest"] });
+        (made, path, decide)
+    };
+    for (who, label) in [(&rita, "Start"), (&eddie, "Home")] {
+        let mut change = look().await;
+        change["links"] = appearance(0, label)["links"].clone();
+        let (made, path, decide) = ask(&wim, change).await;
+        assert_eq!(made["title"], "Change the menu");
+        assert_eq!(desk(who).await, 1);
+        who.post(&path, decide).await.expect(200);
+        assert_eq!(look().await["links"][0]["label"], label);
+    }
+
+    // One of the two has to be allowed to publish.
+    let mut change = look().await;
+    change["links"] = json!([]);
+    let (_, path, decide) = ask(&cora, change).await;
+    assert_eq!(desk(&rita).await, 0);
+    let refused = rita.post(&path, decide.clone()).await.expect(403);
+    assert!(refused.text.contains("An editor must"), "{}", refused.text);
+    eddie.post(&path, decide).await.expect(200);
+
+    // Anything beside the menu is design, also together with it.
+    let mut change = look().await;
+    change["links"] = appearance(0, "Home")["links"].clone();
+    change["footer"] = json!({ "text": "All rights reserved", "menu": true });
+    let (made, path, decide) = ask(&wim, change).await;
+    assert_eq!(made["title"], "Change the site appearance");
+    assert_eq!(desk(&eddie).await, 0);
+    assert_eq!(eddie.get(&path).await.json()["conflict"], "design");
+    let refused = eddie.post(&path, decide.clone()).await.expect(403);
+    let told = "Somebody who may change the design";
+    assert!(refused.text.contains(told), "{}", refused.text);
+    assert_eq!(look().await["links"], json!([]));
+    assert_eq!(desk(&owner).await, 1);
+    owner.post(&path, decide).await.expect(200);
 }
 
 #[tokio::test]

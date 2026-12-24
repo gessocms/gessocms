@@ -1,6 +1,6 @@
 // Moving a site in: an export is chosen, looked at, imported, seen by visitors and taken back.
 import type { Browser, Page } from 'playwright-core';
-import { withSite } from './parity.ts';
+import { call, withSite } from './parity.ts';
 import { zipStore } from './zip.ts';
 
 const post = (id: number, title: string, slug: string, day: number, body: string, status = 'publish', type = 'post') => `<item>
@@ -67,8 +67,24 @@ export function moveIn(browser: Browser, bin: string) {
     await editor.goto(`${base}/editor/?tab=Import`);
     await editor.getByRole('row', { name: /Imported/ }).getByRole('link').click();
 
-    await editor.locator('main').getByRole('button', { name: 'Take this import back' }).click();
-    await editor.getByRole('dialog').getByRole('button', { name: 'Take it back' }).click();
+    // Somebody put the draft of the old site online. That is named before anything goes.
+    const takeBack = async () => {
+      await editor.locator('main').getByRole('button', { name: 'Take this import back' }).click();
+      await editor.getByRole('dialog').getByRole('button', { name: 'Take it back' }).click();
+    };
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const { collections } = await call<{ collections: { id: string; name: string }[] }>(editor, 'GET', `/api/editor/sites/${sites[0].id}/collections`);
+    const posts = collections.find(({ name }) => name === 'Posts')!.id;
+    const { items } = await call<{ items: { id: string; slug: string }[] }>(editor, 'GET', `/api/editor/collections/${posts}/items`);
+    const idea = `/api/editor/items/${items.find(({ slug }) => slug === 'half-an-idea')!.id}`;
+    await call(editor, 'POST', `${idea}/publish`);
+    await takeBack();
+    const stays = editor.getByRole('dialog', { name: 'This import stays for now' });
+    await stays.waitFor();
+    const why = await stays.getByRole('listitem').allInnerTexts();
+    await editor.keyboard.press('Escape');
+    await call(editor, 'POST', `${idea}/unpublish`);
+    await takeBack();
     await editor.getByRole('heading', { name: 'This import was taken back' }).waitFor();
     const after = await seen('/posts/');
 
@@ -82,7 +98,7 @@ export function moveIn(browser: Browser, bin: string) {
     const front = await seen('/');
     await visitor.getByRole('link', { name: 'Who we are' }).click();
     const inside = await visitor.getByRole('heading', { level: 1 }).innerText();
-    return { found, before, list, titles, menu, sitemap, again, about, old, remark, after, front, inside };
+    return { found, before, list, titles, menu, sitemap, again, about, old, remark, why, after, front, inside };
   });
 }
 

@@ -623,7 +623,7 @@ pub async fn list_deliveries(
 }
 
 pub async fn delivery(
-    pool: &SqlitePool,
+    db: impl SqliteExecutor<'_>,
     webhook_id: &str,
     id: &str,
 ) -> Result<Option<Delivery>, DbError> {
@@ -632,7 +632,7 @@ pub async fn delivery(
     )))
     .bind(webhook_id)
     .bind(id)
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await?)
 }
 
@@ -646,7 +646,8 @@ pub async fn redeliver(
     actor: &str,
     ip: Option<&str>,
 ) -> Result<Delivery, DbError> {
-    let original = delivery(pool, webhook_id, id)
+    let mut tx = asked.begin(pool).await?;
+    let original = delivery(&mut *tx, webhook_id, id)
         .await?
         .ok_or(DbError::NotFound)?;
     if original.status == "pending" {
@@ -654,7 +655,6 @@ pub async fn redeliver(
     }
     let payload = original.payload.as_deref().ok_or(DbError::NotFound)?;
     let fresh = new_id();
-    let mut tx = asked.begin(pool).await?;
     enqueue(
         &mut tx,
         NewDelivery {
@@ -810,6 +810,32 @@ mod tests {
             .await
             .unwrap();
         assert!(claim(&pool, &[], 500, 60).await.unwrap().is_none());
+    }
+
+    /// Somebody deletes the response while the redelivery waits for its turn.
+    #[tokio::test]
+    async fn a_response_that_is_gone_is_not_sent_again() {
+        let file = std::env::temp_dir().join(format!("gesso-hook-{}.db", new_id()));
+        let pool = crate::connect(&format!("sqlite:{}?mode=rwc", file.display())).await;
+        let pool = pool.unwrap();
+        hook(&pool, "h").await;
+        queue(&pool, "h", "gone", "form.submitted", "{}").await;
+        let taken = claim_one(&pool, "gone", 100, 60).await.unwrap().unwrap();
+        let done = finish(&pool, &taken, Outcome::Delivered, Some(200), None);
+        done.await.unwrap();
+        let mut tx = begin_immediate(&pool).await.unwrap();
+        let deleted = async {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            let gone =
+                sqlx::query("UPDATE webhook_deliveries SET payload = NULL WHERE id = 'gone'");
+            gone.execute(&mut *tx).await.unwrap();
+            tx.commit().await.unwrap();
+        };
+        let again = redeliver(&pool, Asked::Here, "h", "gone", "u", None);
+        let (sent, ()) = tokio::join!(again, deleted);
+        assert!(matches!(sent, Err(DbError::NotFound)));
+        pool.close().await;
+        let _ = std::fs::remove_file(&file);
     }
 
     #[tokio::test]

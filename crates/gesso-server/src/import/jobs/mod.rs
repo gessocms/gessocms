@@ -200,21 +200,6 @@ async fn begin(state: &AppState, job: &str, is: State) -> Result<gesso_db::Tx, S
     }
 }
 
-/// `tx` as it is, or a new one after others had their turn when it got long.
-/// Whatever was done in it has to be settled.
-async fn pass(
-    state: &AppState,
-    job: &str,
-    is: State,
-    tx: gesso_db::Tx,
-) -> Result<gesso_db::Tx, Stop> {
-    if !tx.is_long() {
-        return Ok(tx);
-    }
-    tx.commit().await?;
-    begin(state, job, is).await
-}
-
 fn folder(state: &AppState, job: &str) -> PathBuf {
     state.config.data_dir.join(FOLDER).join(job)
 }
@@ -490,6 +475,8 @@ struct Rights {
     approval: bool,
     /// Menu, header, footer and colours.
     look: bool,
+    /// Taking an import back.
+    delete: bool,
     pages: Right<'static>,
 }
 
@@ -499,14 +486,16 @@ impl Rights {
             publish: access.can(Permission::Publish),
             approval,
             look: access.can(Permission::ManageAppearance) && !approval,
+            delete: access.can(Permission::Delete),
             pages: Right::of(access),
         }
     }
 }
 
-async fn rights(state: &AppState, job: &Job) -> Result<Rights, Stop> {
+/// What whoever works on this may do now. Asked in the transaction it is for.
+async fn rights(conn: &mut sqlx::SqliteConnection, job: &Job) -> Result<Rights, Stop> {
     let user = match &job.user_id {
-        Some(id) => gesso_db::users::get(&state.pool, id).await?,
+        Some(id) => gesso_db::users::get(&mut *conn, id).await?,
         None => None,
     };
     let access = user
@@ -514,11 +503,10 @@ async fn rights(state: &AppState, job: &Job) -> Result<Rights, Stop> {
         .filter(|a| a.can(Permission::Edit) && a.can(Permission::ManageSchema));
     let Some(access) = access else {
         return Err(Stop::problem(
-            "The person who started this import may no longer change collections and content.",
+            "The person who works on this import may no longer change collections and content.",
         ));
     };
-    let mut conn = state.pool.acquire().await?;
-    let approval = gesso_db::approvals::required(&mut conn, &job.site_id).await?;
+    let approval = gesso_db::approvals::required(conn, &job.site_id).await?;
     Ok(Rights::of(access, approval))
 }
 

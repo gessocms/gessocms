@@ -117,7 +117,15 @@ impl Desk {
             target,
             id,
         };
-        let done = changes::undo(&self.pool, key, Base::default(), Some(ANA), None).await;
+        let done = changes::undo(
+            &self.pool,
+            Asked::Here,
+            key,
+            Base::default(),
+            Some(ANA),
+            None,
+        )
+        .await;
         done.unwrap();
     }
 
@@ -624,6 +632,7 @@ async fn suggestions_kept_in_a_row_have_one_copy() {
         };
         let kept = changes::keep(
             &desk.pool,
+            Asked::Here,
             key,
             Base::default(),
             Some(ANA),
@@ -1053,8 +1062,10 @@ async fn a_restored_version_is_one_change_with_its_name_and_settings() {
         };
         let (base, by) = (Base::default(), Some(ANA));
         match keep {
-            true => changes::keep(&desk.pool, key, base, by, None, Right::Design).await,
-            false => changes::undo(&desk.pool, key, base, by, None).await,
+            true => {
+                changes::keep(&desk.pool, Asked::Here, key, base, by, None, Right::Design).await
+            }
+            false => changes::undo(&desk.pool, Asked::Here, key, base, by, None).await,
         }
     };
     let now = async || {

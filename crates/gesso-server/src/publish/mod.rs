@@ -358,11 +358,8 @@ pub(crate) async fn publish_with(
     if about.site != site {
         return Err(unknown());
     }
-    // Somebody was faster. An id alone means a draft that nobody sees yet, so
-    // edits made since then are not what the user chose.
-    if gesso_db::standing::settled_in(conn, &target).await?
-        || (along.seen().is_none() && published_at(conn, &target).await.is_ok())
-    {
+    // Somebody was faster.
+    if gesso_db::standing::settled_in(conn, &target).await? {
         return Ok(());
     }
     let shown = Shown {

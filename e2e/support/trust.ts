@@ -177,12 +177,37 @@ export function withoutDesign(browser: Browser, bin: string) {
       await looks.getByRole('option').first().waitFor();
       const versions = await looks.getByRole('option').count();
 
+      // Where changes need an approval, a reviewer is enough for the menu.
+      const { sites } = await call<{ sites: { id: string }[] }>(owner, 'GET', '/api/editor/sites');
+      const policy = (requireApproval: boolean) => call(owner, 'PUT', `/api/editor/sites/${sites[0].id}/policy`, { requireApproval });
+      await policy(true);
+      await ed.goto(`${base}/editor/?tab=Navigation`);
+      await label.fill('Letters');
+      await button(ed, 'Publish changes').click();
+      const question = ed.getByRole('dialog', { name: 'Approval required' });
+      await button(question, 'Send for review').click();
+      await button(ed.getByRole('dialog', { name: 'Sent for review' }), 'Done').click();
+      const rita = await join(browser, site, 'reviewer', 'Rita Reviewer');
+      try {
+        await button(rita, 'I’ve saved my key').click();
+        await rita.locator('main').getByText('Change the menu').first().click();
+        const request = rita.getByRole('dialog', { name: 'Change the menu' });
+        await button(request, 'Approve and apply').click();
+        await request.getByText('Approved', { exact: true }).waitFor();
+      } finally {
+        await rita.context().close();
+      }
+      await policy(false);
+      await owner.goto(`${base}/editor/?tab=Navigation`);
+      await owner.getByLabel('Link label').first().waitFor();
+      const approved = await owner.getByLabel('Link label').first().inputValue();
+
       await owner.goto(`${base}/editor/?tab=Team`);
       await owner.locator('.member').getByLabel('May change the design').click();
       await owner.getByText('may change the design from now on').waitFor();
-      await ed.reload();
+      await ed.goto(`${base}/editor/?page=${pages.find((page) => !page.slug)!.id}`);
       await button(ed, 'Build').waitFor();
-      return { screens, build, kept, versions };
+      return { screens, build, kept, versions, approved };
     } finally {
       await ed.context().close();
     }

@@ -386,7 +386,7 @@ An item has a draft (`slug`, `data`, `seo`) and, once published, `live` with wha
 
 `code` is `required`, `type`, `format`, `pattern`, `choice`, `too_small`, `too_large`, `too_short`, `too_long`, `too_few`, `too_many`, `duplicate`, `missing_reference`, `missing_media` or `unknown`. The field of a repeater row is named like `sources[0].link`.
 
-The older form `{ "slug"?, "status"?, "data"? }`, which replaces all of `data`, still works. `"status": "published"` publishes. When `data` leaves out a field in which somebody else wrote something that nobody has published, the answer is **409** `look_first` with their names in `by`; send `seen` from `GET /items/{id}/checks` to go on.
+The older form `{ "slug"?, "status"?, "data"? }`, which replaces all of `data`, still works. `"status": "published"` publishes. When `data` or `slug` leaves out or replaces something that somebody else wrote and nobody has published, the answer is **409** `look_first` with their names in `by`; send `seen` from `GET /items/{id}/checks` to go on.
 
 #### Field types
 
@@ -636,11 +636,11 @@ Pages are approved through `/pages/{id}/approval`. Changes without a draft are p
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/sites/{site}/reviews` | Needs `comment`. Query `status` = `pending` \| `decided`, `before`. `{ "requests", "nextBefore" }` |
-| `POST` | `/sites/{site}/reviews` | Needs `edit`. `{ "kind", "targetId"?, "change"?, "message"? }` → **201**. `change` is the body the direct route takes, with the same limits. For `item.update`, `data` names only the fields that change: the others stay as they are in the draft, and `null` empties one. `changes` in the answer shows the values as they will be saved, with rich text already cleaned, and as `planned` the date of a plan that ends with it. |
-| `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `waiting` (changes by others in the draft that go online with it, as in `checks`), `replaces` (`{ "path", "text", "by" }`: what others wrote in the draft and nobody published, in a field that the request fills with something else), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
+| `POST` | `/sites/{site}/reviews` | Needs `edit`. `{ "kind", "targetId"?, "change"?, "message"? }` → **201**. `change` is the body the direct route takes, with the same limits. For `item.update`, `data` names only the fields that change: the others stay as they are in the draft, and `null` empties one. An `appearance.update` that changes only `links` needs `publish` from one of the two people, and any other one `manageAppearance`. `changes` in the answer shows the values as they will be saved, with rich text already cleaned, and as `planned` the date of a plan that ends with it. |
+| `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `waiting` (changes by others in the draft that go online with it, as in `checks`), `replaces` (`{ "path", "text", "by" }`: what others wrote in the draft and nobody published, in a field that the request fills with something else), `outdated`, `canApprove`, `conflict` (`submitted`, `edited`, or `permission` and `design` when neither of the two may make the change), `canDecline`, `canWithdraw`. |
 | `POST` | `/reviews/{id}` | `{ "action": "approve" \| "decline" \| "withdraw", "digest", "note"? }`. Approving applies the change. `digest` must match what you read, or 409. |
 
-`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`, `form.create` (no `targetId`, and `change` without `settings`), `form.open`, `form.close`, `media.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
+`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`, `form.create` (no `targetId`, and `change` without `settings`), `form.open`, `form.close`, `media.delete`. `conflict` is `submitted` for your own request, and `permission` or `design` when neither the requester nor you may make the change directly.
 
 ### Audit log
 
@@ -718,10 +718,10 @@ An import is a job. It is read, waits in `review` for a decision, runs, and can 
 | `PUT` | `/imports/{id}/choices` | All `choices`, as the plan has them. Returns the new plan. |
 | `POST` | `/imports/{id}/run` | Starts it. |
 | `POST` | `/imports/{id}/cancel` | Stops it. What is made stays. |
-| `POST` | `/imports/{id}/resume` | `{ "skip_missing"? }`. Goes on. `true` leaves out files the old site does not give. |
+| `POST` | `/imports/{id}/resume` | `{ "skip_missing"? }`. Goes on. `true` leaves out files the old site does not give. Going on with an undo needs what `undo` needs, and gives the same answers. |
 | `POST` | `/imports/{id}/files` | For an import that is done: asks once more for the files that failed. **409** when none did, or when the export is gone (30 days). |
 | `POST` | `/imports/{id}/publish` | Also needs `publish`. Puts online what was public at the old site and came in as drafts, with its dates, and schedules what was planned there. A draft with changes by somebody else since stays one; its entry names them. **409** with `requireApproval` on. |
-| `POST` | `/imports/{id}/undo` | Also needs `delete`. Deletes what it made. **409** `undo_blocked` with `total` and `blockers: [{ "reason": "edited"\|"added"\|"value"\|"refers", "kind", "id", "title", "trashed" }]` when people have worked with it. With `requireApproval` on it needs an owner's bypass when something of it is live. |
+| `POST` | `/imports/{id}/undo` | Also needs `delete`, and `publish` when visitors see something of it now. Deletes what it made; what people wrote on and moved to the trash stays there. **409** `undo_blocked` with `total` and `blockers: [{ "reason": "edited"\|"published"\|"discussed"\|"added"\|"value"\|"refers", "kind", "id", "title", "trashed" }]` when people have worked with it. With `requireApproval` on it needs an owner's bypass when something of it is live now, whoever put it online. |
 | `GET` | `/imports/{id}/entries` | Everything it makes, 100 at a time: `step`, `outcome`, `detail=1` for entries with a remark, `after`. |
 | `GET` | `/imports/{id}/report` | What did not come along, once it is done. |
 | `DELETE` | `/imports/{id}` | **204**. Forgets the import. What it made stays. |

@@ -1,7 +1,7 @@
 //! The menu alone: `GET` and `PUT /sites/{site_id}/menu`. Whoever may publish
 //! a page may also put it into the menu; the rest of the look is design.
 
-use super::{commit, load_in, load_site, stale, write_in, MenuEntry, MAX_LINKS};
+use super::{commit, load_in, load_site, stale, write_in, Appearance, MenuEntry, MAX_LINKS};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -14,10 +14,20 @@ use gesso_core::content::address;
 use gesso_core::roles::Permission;
 use gesso_db::DbError;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlx::SqliteConnection;
 
 pub(super) fn router() -> Router<AppState> {
     Router::new().route("/sites/{site_id}/menu", get(read).put(save))
+}
+
+/// What changing the menu needs.
+pub(crate) const MENU: Permission = Permission::Publish;
+
+/// Whether a change of the whole look is one of the menu alone.
+pub(crate) fn is_menu(before: &Value, after: &Value) -> bool {
+    let look = |doc: &Value| serde_json::from_value::<Appearance>(doc.clone());
+    matches!((look(before), look(after)), (Ok(old), Ok(new)) if old.changed(&new) == ["links"])
 }
 
 #[derive(Serialize, Deserialize)]
@@ -60,7 +70,7 @@ async fn save(
     bypass: Bypass,
     Wire(menu): Wire<Menu>,
 ) -> Res<Json<Menu>> {
-    user.require(Permission::Publish)?;
+    user.require(MENU)?;
     let mut doc = load_site(&s, &id).await?;
     if doc.revision != menu.revision {
         return Err(stale());

@@ -12,12 +12,14 @@ use axum::http::request::Parts;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
-use gesso_db::{approvals, audit, DbError};
+use gesso_db::{approvals, audit, imports, DbError};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 use std::net::IpAddr;
 
 pub(crate) const BYPASS_HEADER: &str = "x-gesso-approval-bypass";
+
+const UNDO_ASKS: &str = "This site asks for approval now, so taking the import back was stopped.";
 
 /// An owner's reason for skipping an approval, percent-encoded in
 /// `X-Gesso-Approval-Bypass`. It has no effect where no approval is needed.
@@ -139,6 +141,10 @@ async fn save(
         .ok_or_else(ApiError::not_found)?;
     if approvals::required(&mut tx, &site).await? != policy.require_approval {
         approvals::set_required(&mut tx, &site, policy.require_approval, &user.0.user_id).await?;
+        if policy.require_approval {
+            // It was begun without one. Going on with it asks.
+            imports::stop_undoing_in(&mut tx, &site, UNDO_ASKS).await?;
+        }
         audit::record(
             &mut *tx,
             "site.policy",

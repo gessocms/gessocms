@@ -370,7 +370,16 @@ mod tests {
         };
         let keep = |id: String, right| async move {
             let key = desk.key(&id);
-            changes::keep(&desk.pool, key, Base::default(), None, None, right).await
+            changes::keep(
+                &desk.pool,
+                Asked::Here,
+                key,
+                Base::default(),
+                None,
+                None,
+                right,
+            )
+            .await
         };
         let id = suggest(json!([red(TITLE)])).await.unwrap().id;
         let err = keep(id.clone(), WRITER).await.unwrap_err();
@@ -380,7 +389,14 @@ mod tests {
         );
         keep(id.clone(), Right::Design).await.unwrap();
         // This look was accepted, so whoever may write can go back from it.
-        let undone = changes::undo(&desk.pool, desk.key(&id), Base::default(), None, None);
+        let undone = changes::undo(
+            &desk.pool,
+            Asked::Here,
+            desk.key(&id),
+            Base::default(),
+            None,
+            None,
+        );
         undone.await.unwrap();
         // A ready-made section stays known until somebody keeps it.
         let built = gesso_core::sections::all()["opening"]

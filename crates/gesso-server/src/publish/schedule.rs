@@ -190,7 +190,6 @@ impl Plan<'_> {
         }
         let sooner = schedules::due_in(conn, &target).await?;
         if gesso_db::standing::settled_in(conn, &target).await?
-            || (along.seen().is_none() && super::published_at(conn, &target).await.is_ok())
             || sooner.is_some_and(|due_at| due_at <= self.due_at && !moves)
         {
             return Ok(());

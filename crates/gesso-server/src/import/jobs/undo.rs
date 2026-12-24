@@ -1,10 +1,11 @@
 //! Take back everything an import made, last things first.
 //!
-//! Refused as long as people have worked with it, see [`blockers`]. What is
-//! changed while the undo runs is kept and named in the entries.
+//! Refused as long as people have worked with it, see [`blockers`]. What they
+//! do while the undo runs is kept and named in the entries, and so is what they
+//! worked on and moved to the trash.
 
 use super::run::{announce, close, store_look, FEED, TRASHED};
-use super::{reason, Stop};
+use super::{reason, rights, Stop};
 use crate::appearance::{self, Appearance};
 use crate::content::live::Actor;
 use crate::http::AppState;
@@ -107,12 +108,25 @@ pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
 }
 
 impl Undo<'_> {
+    /// A transaction for the next piece of work, as long as whoever takes the
+    /// import back may do that. A site that begins to ask for approval stops
+    /// the job itself, see `policy`.
     async fn begin(&self) -> Result<Tx, Stop> {
-        super::begin(self.state, &self.job.id, State::Undoing).await
+        let mut tx = super::begin(self.state, &self.job.id, State::Undoing).await?;
+        if !rights(&mut tx, self.job).await?.delete {
+            return Err(Stop::problem(
+                "The person who takes this import back may no longer delete content.",
+            ));
+        }
+        Ok(tx)
     }
 
     async fn pass(&self, tx: Tx) -> Result<Tx, Stop> {
-        super::pass(self.state, &self.job.id, State::Undoing, tx).await
+        if !tx.is_long() {
+            return Ok(tx);
+        }
+        tx.commit().await?;
+        self.begin().await
     }
 
     async fn settle(&self, tx: &mut Tx, mut e: Entry, kept: Option<String>) -> Result<(), Stop> {
@@ -163,16 +177,29 @@ impl Undo<'_> {
                     }
                     step => match imports::present_in(&mut tx, &id).await? {
                         None => {}
-                        Some(now) if !now.trashed && Some(now.revision) != e.revision => {
-                            kept = Some("It was changed since, so it stays.".to_owned());
-                        }
                         Some(now) => {
-                            if now.live {
-                                self.owed.note();
-                            }
-                            match step {
-                                Step::Item => items::delete_in(&mut tx, &id).await?,
-                                _ => pages::delete_in(&mut tx, &id).await?,
+                            let touched = imports::touched_in(&mut tx, &id).await?;
+                            let why = if Some(now.revision) != e.revision {
+                                Some("It was changed since")
+                            } else if touched.discussed {
+                                Some("It has comments or a review")
+                            } else if touched.published {
+                                Some("Somebody published it since")
+                            } else {
+                                None
+                            };
+                            kept = why.map(|why| match now.trashed {
+                                true => format!("{why}, so it stays in the trash."),
+                                false => format!("{why}, so it stays."),
+                            });
+                            if kept.is_none() {
+                                if now.live {
+                                    self.owed.note();
+                                }
+                                match step {
+                                    Step::Item => items::delete_in(&mut tx, &id).await?,
+                                    _ => pages::delete_in(&mut tx, &id).await?,
+                                }
                             }
                         }
                     },

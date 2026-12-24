@@ -77,6 +77,7 @@ describe('review requests', () => {
     expect(requestHint(view)).toContain('Approving makes this change');
     expect(requestHint({ ...view, canApprove: false })).toContain('waits for somebody');
     expect(requestHint({ ...view, canApprove: false, conflict: 'submitted' })).toContain('You sent this request');
+    expect(requestHint({ ...view, canApprove: false, conflict: 'design' })).toContain('may change the design');
     expect(requestHint({ ...view, outdated: true })).toContain('cannot be approved');
     expect(requestHint({ ...view, status: 'declined' })).toBe('');
   });

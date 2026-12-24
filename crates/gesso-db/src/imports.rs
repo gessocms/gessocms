@@ -818,10 +818,15 @@ pub async fn settle_in(
 
 /// Every entry of a job, in order.
 pub async fn entries(pool: &SqlitePool, job: &str) -> Result<Vec<Entry>, DbError> {
+    let mut conn = pool.acquire().await?;
+    entries_in(&mut conn, job).await
+}
+
+pub async fn entries_in(conn: &mut SqliteConnection, job: &str) -> Result<Vec<Entry>, DbError> {
     let rows: Vec<EntryRow> =
         sqlx::query_as("SELECT * FROM import_entries WHERE job_id = ? ORDER BY seq")
             .bind(job)
-            .fetch_all(pool)
+            .fetch_all(conn)
             .await?;
     rows.into_iter().map(to_entry).collect()
 }
@@ -1127,11 +1132,105 @@ pub async fn present_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<
     .await?)
 }
 
+/// Somebody put it online or planned that. An import records neither for each
+/// thing it makes, and a plan that comes due says `scheduled`.
+macro_rules! put_online_by_hand {
+    ($id:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM audit_log a WHERE a.subject = ",
+            $id,
+            " AND (a.event IN ('item.schedule', 'page.schedule', 'item.put_back', 'page.put_back')
+                   OR a.event IN ('item.publish', 'page.publish')
+                      AND coalesce(a.detail, '') <> 'scheduled'))"
+        )
+    };
+}
+
+/// It has comments, was sent for review, or waits for the answer to a request.
+macro_rules! discussed {
+    ($id:literal) => {
+        concat!(
+            "(EXISTS (SELECT 1 FROM comment_threads WHERE target_id = ",
+            $id,
+            ") OR EXISTS (SELECT 1 FROM review_history WHERE target_id = ",
+            $id,
+            ") OR EXISTS (SELECT 1 FROM review_requests WHERE status = 'pending' AND target_id = ",
+            $id,
+            "))"
+        )
+    };
+}
+
+/// What people did with something of an import since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
+pub struct Touched {
+    /// Visitors see it, or will on a day somebody chose, and not only because
+    /// the import said so.
+    pub published: bool,
+    pub discussed: bool,
+}
+
+pub async fn touched_in(conn: &mut SqliteConnection, id: &str) -> Result<Touched, DbError> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT (EXISTS (SELECT 1 FROM items WHERE id = ?1 AND published_at IS NOT NULL
+                         UNION ALL
+                         SELECT 1 FROM pages WHERE id = ?1 AND published_at IS NOT NULL
+                         UNION ALL
+                         SELECT 1 FROM schedules WHERE target_id = ?1 AND status = 'pending')
+                 AND ",
+        put_online_by_hand!("?1"),
+        ") AS published, ",
+        discussed!("?1"),
+        " AS discussed"
+    ))
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Whether visitors see something now that an import made: a page or an item,
+/// also one that somebody published later, an old address that leads to one,
+/// the menu or the start page.
+pub async fn is_public_in(conn: &mut SqliteConnection, job: &str) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM import_entries e WHERE e.job_id = ? AND e.state = 'done'
+                 AND (e.step IN ('look', 'front')
+                      OR e.step IN ('item', 'page', 'template', 'list', 'home', 'redirect')
+                         AND (EXISTS (SELECT 1 FROM items i WHERE i.id = e.target_id
+                                          AND i.published_at IS NOT NULL)
+                              OR EXISTS (SELECT 1 FROM pages p WHERE p.id = e.target_id
+                                             AND p.published_at IS NOT NULL))))",
+    )
+    .bind(job)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// End every undo that runs on a site. Whoever goes on with it has to ask again.
+pub async fn stop_undoing_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    problem: &str,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE import_jobs SET state = 'failed', problem = ?, tries = 0, updated_at = ?
+         WHERE site_id = ? AND state = 'undoing'",
+    )
+    .bind(problem)
+    .bind(now_ms())
+    .bind(site_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Something that keeps an import from being taken back.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, sqlx::FromRow)]
 pub struct Blocker {
-    /// `edited` since the import, `added` to a collection it made, has a
-    /// `value` in a field it made, or `refers` to something it made.
+    /// `edited` since the import, `published` or scheduled by somebody since,
+    /// `discussed` in comments or a review, `added` to a collection it made,
+    /// has a `value` in a field it made, or `refers` to something it made.
     pub reason: String,
     /// `item`, `page` or `item_template`.
     pub kind: String,
@@ -1154,18 +1253,35 @@ pub async fn blockers_in(
                AND step NOT IN ('file', 'link', 'redirect', 'front')),
          named AS MATERIALIZED (
              SELECT i.id, i.collection_id, i.revision, i.data_json, i.published_data_json,
-                    i.deleted_at IS NOT NULL AS trashed,
+                    i.deleted_at IS NOT NULL AS trashed, i.published_at IS NOT NULL AS is_live,
                     i.id IN (SELECT id FROM made WHERE step = 'item') AS ours, ",
         crate::targets::item_title!(),
         " AS title
              FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.site_id = ?2)
-         SELECT 'edited' AS reason, 'item' AS kind, i.id, i.title, 0 AS trashed
-         FROM named i JOIN made m ON m.id = i.id AND m.step = 'item'
-         WHERE i.revision <> m.revision AND NOT i.trashed
-         UNION ALL
-         SELECT 'edited', p.page_kind, p.id, p.title, 0
-         FROM pages p JOIN made m ON m.id = p.id AND m.step IN ('page', 'template', 'list', 'home')
-         WHERE p.revision <> m.revision AND p.deleted_at IS NULL
+         SELECT * FROM (
+             SELECT CASE WHEN i.revision <> m.revision THEN 'edited'
+                         WHEN (i.is_live OR EXISTS (SELECT 1 FROM schedules s
+                                   WHERE s.target_id = i.id AND s.status = 'pending')) AND ",
+        put_online_by_hand!("i.id"),
+        "                THEN 'published'
+                         WHEN ",
+        discussed!("i.id"),
+        "                THEN 'discussed' END AS reason,
+                    'item' AS kind, i.id, i.title, 0 AS trashed
+             FROM named i JOIN made m ON m.id = i.id AND m.step = 'item' WHERE NOT i.trashed
+             UNION ALL
+             SELECT CASE WHEN p.revision <> m.revision THEN 'edited'
+                         WHEN (p.published_at IS NOT NULL OR EXISTS (SELECT 1 FROM schedules s
+                                   WHERE s.target_id = p.id AND s.status = 'pending')) AND ",
+        put_online_by_hand!("p.id"),
+        "                THEN 'published'
+                         WHEN ",
+        discussed!("p.id"),
+        "                THEN 'discussed' END, p.page_kind, p.id, p.title, 0
+             FROM pages p
+             JOIN made m ON m.id = p.id AND m.step IN ('page', 'template', 'list', 'home')
+             WHERE p.deleted_at IS NULL)
+         WHERE reason IS NOT NULL
          UNION ALL
          SELECT 'added', 'item', i.id, i.title, i.trashed FROM named i
          WHERE NOT i.ours

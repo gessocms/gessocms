@@ -724,13 +724,15 @@ impl PatchItem {
         self
     }
 
-    /// Fields that `item` has and the whole-item form leaves out.
-    fn left_out<'a>(&self, item: &'a Item) -> Vec<&'a str> {
-        let Some(data) = &self.data else {
-            return Vec::new();
-        };
-        let all = item.data.keys().map(String::as_str);
-        all.filter(|key| !data.contains_key(*key)).collect()
+    /// What `item` says and the whole-item form leaves out or says differently.
+    fn replaced<'a>(&self, item: &'a Item) -> Vec<&'a str> {
+        let slug = self.slug.as_ref().filter(|slug| **slug != item.slug);
+        let mut out: Vec<&str> = slug.map(|_| "$slug").into_iter().collect();
+        if let Some(data) = &self.data {
+            let gone = |(key, value): &(&String, &Value)| data.get(*key) != Some(*value);
+            out.extend(item.data.iter().filter(gone).map(|(key, _)| key.as_str()));
+        }
+        out
     }
 
     /// Change `item` to what this asks for.
@@ -899,7 +901,7 @@ async fn put_whole(
         about: &about,
         seen: seen.as_deref(),
     };
-    told.drops(&mut tx, &body.left_out(&item)).await?;
+    told.drops(&mut tx, &body.replaced(&item)).await?;
     body.apply(&mut item)?;
     check_date(user, date.as_ref(), item.seo.get(PUBLISHED_AT))?;
     let live = was_live || item.status == ItemStatus::Published;
