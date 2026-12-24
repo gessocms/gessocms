@@ -1,0 +1,26 @@
+.insert-sheet { width: min(420px, 92vw); max-height: 88dvh; padding: 22px; border: 0; border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+.insert-sheet::backdrop { background: var(--scrim); }
+.insert-sheet header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.insert-sheet h2 { margin: 0; font-size: var(--text-section); font-weight: var(--medium); letter-spacing: -.02em; }
+.insert-sheet h3 { margin: 18px 0 4px; font-size: var(--text-ui); font-weight: var(--medium); color: var(--muted); }
+.insert-sheet p { margin: 6px 0 12px; color: var(--muted); font-size: var(--text-ui); overflow-wrap: anywhere; }
+.insert-sheet button { border: 0; background: none; color: inherit; cursor: pointer; }
+.insert-sheet header button { width: 36px; height: 36px; font-size: 24px; border-radius: var(--radius-sm); }
+.insert-sheet .quick-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border-radius: var(--radius-sm); text-align: start; }
+.insert-sheet button:hover { background: var(--wash); }
+.insert-sheet .quick-row strong, .insert-sheet .quick-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insert-sheet .quick-row strong { font-size: var(--text-body); font-weight: var(--medium); }
+.insert-sheet .quick-row small { color: var(--muted); font-size: var(--text-caption); }
+.insert-sheet .quick-row span { flex: 1; min-width: 0; }
+.insert-sheet .quick-row i { display: grid; place-items: center; width: 24px; color: var(--muted); font: 17px var(--mono); }
+
+.describe { display: grid; gap: 10px; padding: 14px; }
+.describe img { justify-self: start; max-width: 100%; max-height: 96px; border-radius: var(--radius-sm); }
+.describe label { display: grid; gap: 6px; font-size: var(--text-ui); font-weight: var(--medium); }
+.describe label.is-check { display: flex; align-items: center; gap: 8px; font-weight: var(--regular); }
+.describe small { color: var(--muted); font-size: var(--text-caption); font-weight: var(--regular); line-height: 1.5; }
+.describe textarea { min-height: 64px; resize: vertical; }
+.describe footer { display: flex; justify-content: flex-end; }
+.sending { position: absolute; z-index: 3; left: 50%; bottom: 20px; translate: -50%; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 10px 16px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font-size: var(--text-ui); box-shadow: 0 6px 24px var(--shade-2); }
+.sending span { min-width: 0; overflow-wrap: anywhere; }
+.sending progress { width: 96px; accent-color: var(--ink); }

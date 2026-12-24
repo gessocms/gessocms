@@ -33,6 +33,8 @@ export interface Hands {
 /** What somebody asks for with a block. `act.tsx` does it. */
 export type Act =
   | { what: 'again' | 'up' | 'down' | 'remove' | 'add' | 'picture' | 'describe' | 'post' | 'part'; id: string }
+  /** The answer to `gesso:where`. */
+  | { what: 'at'; id: string; x: number; y: number; height: number }
   | { what: 'move'; id: string; parent: string; index: number }
   | { what: 'cut'; id: string }
   | { what: 'paste'; id: string | null; html: string }

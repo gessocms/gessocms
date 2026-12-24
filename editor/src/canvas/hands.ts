@@ -1,0 +1,537 @@
+/**
+ * The tools for whole blocks on the canvas: the bar at a selected block, "Add another price" at the
+ * end of what repeats, moving with the pointer, and the keyboard. Loaded into the sandbox of the
+ * canvas as `assets/hands.js`. It lies over the page and never changes how the page looks.
+ */
+import { blockName, blockOf } from '../blocks/registry';
+import { entryOf, mayRemove, mayRepeat, placeOf, repeats, shiftOp, type Place } from '../layers/acts';
+import { extraText } from '../layers/label';
+import type { Node } from '../state/types';
+import tokens from '../tokens.css?inline';
+import { t } from '../words';
+import { kindLabel } from './kinds';
+import sheet from './hands.css?inline';
+import type { Act, Hands, Stage } from './stage';
+
+const ICONS = {
+  grip: 'M6 3.5h.01M10 3.5h.01M6 8h.01M10 8h.01M6 12.5h.01M10 12.5h.01',
+  add: 'M8 3v10M3 8h10',
+  again: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
+  up: 'M8 13V3M4 7l4-4 4 4',
+  down: 'M8 3v10M4 9l4 4 4-4',
+  left: 'M13 8H3M7 4 3 8l4 4',
+  right: 'M3 8h10M9 4l4 4-4 4',
+  remove: 'M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.5 9h6l.5-9',
+  picture: 'M2.5 3.5h11v9h-11zM2.5 10.5l3-3 3 3 2-2 3 3M10.5 6h.01',
+  open: 'M6 3H3v10h10v-3M9 3h4v4M13 3 7 9',
+};
+const NS = 'http://www.w3.org/2000/svg';
+/** Room that "Add another price" needs below a box to stand there all the time. */
+const ROOM = 52;
+/** How close to the edge of the window a dragged block makes the page move on. */
+const EDGE = 48;
+const MARK = 'data-gesso';
+
+function icon(name: keyof typeof ICONS): SVGSVGElement {
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [key, value] of Object.entries({ width: '16', height: '16', viewBox: '0 0 16 16', 'aria-hidden': 'true' })) svg.setAttribute(key, value);
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', ICONS[name]);
+  if (name === 'grip') path.setAttribute('stroke-width', '2.4');
+  svg.append(path);
+  return svg;
+}
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, name = '', attrs: Record<string, string> = {}): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (name) el.className = name;
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  return el;
+}
+
+/** Every block from top to bottom. Those of a shared part belong to the part. */
+export function inOrder(root: Node): Node[] {
+  return root.children.flatMap((node) => [node, ...(node.kind === 'part' ? [] : inOrder(node))]);
+}
+
+/** The boxes that say what their entries are called. `outer` ones are in no other. */
+export function repeating(root: Node, outer = true): { box: Node; outer: boolean }[] {
+  return root.children.flatMap((box) => {
+    if (box.kind === 'part') return [];
+    const own = !!repeats(box) && box.children.length > 0;
+    return [...(own ? [{ box, outer }] : []), ...repeating(box, outer && !own)];
+  });
+}
+
+export interface Drop {
+  parent: string;
+  index: number;
+  line: { x: number; y: number; width: number; height: number };
+}
+
+type Rect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
+
+/** Between which of the blocks in a box the pointer is, and where the line shows it. */
+export function gapAt(boxes: Rect[], x: number, y: number): { index: number; line: Drop['line'] } | null {
+  let best = -1;
+  let far = Infinity;
+  boxes.forEach((r, i) => {
+    const distance = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    if (distance < far) [best, far] = [i, distance];
+  });
+  if (best < 0) return null;
+  const r = boxes[best];
+  // Side by side with the one before or after it.
+  const beside = [boxes[best - 1], boxes[best + 1]].some((o) => o && o.top < r.bottom && o.bottom > r.top);
+  const after = beside ? x > (r.left + r.right) / 2 : y > (r.top + r.bottom) / 2;
+  const next = boxes[after ? best + 1 : best - 1];
+  // In the middle of the space to its neighbour in the same row or column.
+  const middle = (own: number, other: number | undefined) => (other === undefined || Math.abs(other - own) > 120 ? own + (after ? 4 : -4) : (own + other) / 2);
+  if (beside) {
+    const near = next && next.top < r.bottom && next.bottom > r.top ? next : undefined;
+    const at = middle(after ? r.right : r.left, near && (after ? near.left : near.right));
+    return { index: best + Number(after), line: { x: at - 1.5, y: r.top, width: 3, height: r.bottom - r.top } };
+  }
+  const at = middle(after ? r.bottom : r.top, next && (after ? next.top : next.bottom));
+  return { index: best + Number(after), line: { x: r.left, y: at - 1.5, width: r.right - r.left, height: 3 } };
+}
+
+/** Whether a block may stand in a box. A list in a list is not published. */
+function fits(box: Node, around: Node[], node: Node): boolean {
+  if (box.kind !== 'page' && !blockOf(box.kind)?.box) return false;
+  return node.kind !== 'collection-list' || ![...around, box].some((each) => each.kind === 'collection-list');
+}
+
+/** The words of a block and of all in it, for somewhere that knows no blocks. */
+export function plainWords(node: Node): string {
+  const own = /^(heading|text|button|link)$/.test(node.kind) ? extraWords(node) : '';
+  return [own, ...node.children.map(plainWords)].filter(Boolean).join('\n');
+}
+function extraWords(node: Node): string {
+  const { text, label } = node.props as { text?: string; label?: string };
+  const holder = document.createElement('template');
+  holder.innerHTML = text ?? '';
+  return label || (holder.content.textContent ?? '');
+}
+
+export function hands(stage: Stage): Hands {
+  const host = make('div');
+  host.id = 'hands';
+  const root = host.attachShadow({ mode: 'open' });
+  const style = new CSSStyleSheet();
+  // The fonts of the editor are not loaded in here.
+  style.replaceSync(tokens.replace(/:root\s*\{/, ':host{').replace(/--sans:[^;]*;/, '--sans:system-ui,sans-serif;') + sheet);
+  root.adoptedStyleSheets = [style];
+
+  const keys = make('div', 'keys', { tabindex: '0', role: 'application', 'aria-label': t('canvas.hands.blocks_of_the_page') });
+  const said = make('div', 'said', { role: 'status' });
+  const bar = make('div', 'bar', { role: 'toolbar' });
+  const into = make('div', 'into');
+  const line = make('div', 'place');
+  bar.hidden = into.hidden = line.hidden = true;
+  const more = make('div');
+  root.append(keys, bar, more, into, line, said);
+  stage.ui.prepend(host);
+
+  let order: Node[] = [];
+  let boxes: { box: Node; outer: boolean; button: HTMLButtonElement }[] = [];
+  let drawn = '';
+  let asked: { tree: Node | null; id: string; design: boolean; wide: number } | undefined;
+  let drag: { place: Place; x: number; y: number; on: boolean; drop: Drop | null; frame: number; dx: number; dy: number } | null = null;
+  let over: string | null = null;
+  /** While somebody types, the bar does not cover the line above. */
+  let typing = false;
+
+  const zoom = () => parseFloat(stage.ui.style.getPropertyValue('--z')) || 1;
+  const send = (act: Act) => stage.send(act);
+  const say = (text: string) => {
+    said.textContent = text;
+  };
+
+  function button(name: string, label: string, sign: keyof typeof ICONS, act: () => void, words = ''): HTMLButtonElement {
+    const b = make('button', name, { type: 'button', 'aria-label': label, title: label });
+    b.append(icon(sign), words);
+    b.addEventListener('click', act);
+    return b;
+  }
+
+  /** What can be done with the selected block, drawn again only when that changes. */
+  function fill(at: Place, design: boolean): void {
+    const { tree } = stage.now();
+    const { id, kind } = at.node;
+    const wide = innerWidth;
+    // Asked with every step of the scrollbar.
+    if (asked?.tree === tree && asked?.id === id && asked.design === design && asked.wide === wide) return;
+    asked = { tree, id, design, wide };
+    const up = shiftOp(tree!, id, 'up');
+    const down = shiftOp(tree!, id, 'down');
+    const again = mayRepeat(at);
+    const away = mayRemove(at, design);
+    const here = stage.find(id)?.getBoundingClientRect();
+    const beside = [-1, 1].some((step) => {
+      const other = at.parent.children[at.index + step];
+      const r = other && stage.find(other.id)?.getBoundingClientRect();
+      return !!r && !!here && r.top < here.bottom && r.bottom > here.top && (r.left >= here.right || r.right <= here.left);
+    });
+    const word = repeats(at.parent) || kindLabel(kind);
+    const key = JSON.stringify([id, kind, !!up, !!down, again, away, beside, word, kind === 'image' && !!at.node.props.src]);
+    if (key === drawn) return;
+    drawn = key;
+    const focused = root.activeElement?.className;
+    bar.setAttribute('aria-label', t('canvas.hands.tools_for', { kind: blockName(kind) }));
+    const grip = button('grip', t('canvas.hands.move_by_dragging'), 'grip', () => {});
+    grip.tabIndex = -1;
+    grip.addEventListener('pointerdown', (e) => begin(e, grip));
+    bar.replaceChildren(
+      ...(up || down || design ? [grip] : []),
+      ...(kind === 'image'
+        ? [button('picture', t('canvas.hands.change_picture'), 'picture', () => send({ what: 'picture', id }), at.node.props.src ? t('canvas.hands.change') : t('canvas.hands.choose'))]
+        : []),
+      ...(up ? [button('up', beside ? t('canvas.hands.move_left') : t('canvas.hands.move_up'), beside ? 'left' : 'up', () => send({ what: 'up', id }))] : []),
+      ...(down ? [button('down', beside ? t('canvas.hands.move_right') : t('canvas.hands.move_down'), beside ? 'right' : 'down', () => send({ what: 'down', id }))] : []),
+      button('add', t('canvas.hands.add_something_below'), 'add', () => send({ what: 'add', id })),
+      ...(again ? [button('again', t('canvas.hands.add_another', { word }), 'again', () => send({ what: 'again', id }))] : []),
+      ...(away ? [button('remove', t('canvas.hands.remove'), 'remove', () => send({ what: 'remove', id }))] : []),
+    );
+    if (focused) (bar.querySelector<HTMLElement>('.' + focused) ?? bar.querySelector<HTMLElement>('button:not([tabindex])'))?.focus();
+  }
+
+  function putBar(): void {
+    const { tree, id, writing, editable, design } = stage.now();
+    typing &&= writing === 'line';
+    const at = tree && editable && writing !== 'text' && !typing && !drag?.on && id ? placeOf(tree, id) : undefined;
+    const el = at && stage.find(at.node.id);
+    bar.hidden = !el;
+    if (!at || !el) return;
+    fill(at, design);
+    const z = zoom();
+    const r = stage.box(el);
+    const [width, height] = [bar.offsetWidth * z, bar.offsetHeight * z];
+    const label = (document.getElementById('sel-bar')?.getBoundingClientRect().width ?? 0) + 8 * z;
+    const wide = document.documentElement.clientWidth;
+    // On one line with the name of the block, or above it when that leaves too little room.
+    let x = Math.max(r.right - width, r.left + label);
+    let y = r.top - height - 4 * z;
+    if (x + width > wide - 4 * z) x = Math.max(wide - width - 4 * z, 4 * z);
+    if (x < r.left + label) y -= 18 * z;
+    if (y < 4 * z) y = r.bottom + height + 8 * z < innerHeight ? r.bottom + 4 * z : Math.min(Math.max(r.top + 4 * z, 4 * z), innerHeight - height - 4 * z);
+    bar.style.transform = `translate(${x}px,${y}px) scale(${z})`;
+    bar.style.visibility = r.bottom < 0 || r.top > innerHeight ? 'hidden' : '';
+  }
+
+  /** At the end of each box of entries: always where there is room for it, otherwise while somebody is in the box. */
+  function putMore(): void {
+    const { id } = stage.now();
+    const z = zoom();
+    for (const { box, outer, button: b } of boxes) {
+      const el = stage.find(box.id);
+      const r = el && !drag?.on ? el.getBoundingClientRect() : null;
+      if (!el || !r || !r.width || r.bottom < -ROOM * z || r.top > innerHeight) {
+        b.hidden = true;
+        continue;
+      }
+      const next = el.nextElementSibling?.getBoundingClientRect().top ?? el.parentElement!.getBoundingClientRect().bottom;
+      const room = next - r.bottom;
+      const large = outer && room >= ROOM * z;
+      const inside = (at: string | null) => !!at && (at === box.id || !!placeOf(box, at));
+      b.hidden = !large && !inside(over) && !inside(id);
+      if (b.hidden) continue;
+      b.classList.toggle('small', !large);
+      b.style.width = large ? r.width / z + 'px' : '';
+      const x = large ? r.left : r.left + (r.width - b.offsetWidth * z) / 2;
+      const y = large ? r.bottom + Math.min(12 * z, (room - 40 * z) / 2) : r.bottom - (outer ? 15 : 8) * z;
+      b.style.transform = `translate(${x}px,${y}px) scale(${z})`;
+    }
+  }
+
+  // --- moving with the pointer ----------------------------------------------
+
+  function begin(e: PointerEvent, grip: HTMLElement): void {
+    const { tree, id } = stage.now();
+    const place = tree && placeOf(tree, id);
+    if (e.button || !place) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    drag = { place, x: e.clientX, y: e.clientY, on: false, drop: null, frame: 0, dx: e.clientX, dy: e.clientY };
+    grip.addEventListener('pointermove', along);
+    grip.addEventListener('pointerup', () => finish(true), { once: true });
+    grip.addEventListener('pointercancel', () => finish(false), { once: true });
+  }
+
+  function along(e: PointerEvent): void {
+    if (!drag) return;
+    [drag.dx, drag.dy] = [e.clientX, e.clientY];
+    if (!drag.on) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5 * zoom()) return;
+      drag.on = true;
+      say(t('canvas.hands.moving', { kind: kindLabel(drag.place.node.kind) }));
+      paint();
+    }
+    drag.frame ||= requestAnimationFrame(step);
+  }
+
+  function step(): void {
+    if (!drag?.on) return;
+    drag.frame = 0;
+    const edge = EDGE * zoom();
+    const by = drag.dy < edge ? drag.dy - edge : drag.dy > innerHeight - edge ? drag.dy - innerHeight + edge : 0;
+    const was = scrollY;
+    if (by) scrollBy(0, by / 4);
+    drag.drop = target(drag.place, drag.dx, drag.dy);
+    show(drag.drop);
+    if (scrollY !== was) drag.frame = requestAnimationFrame(step);
+  }
+
+  /** Where it would go. Without the permission to change the design it stays in its box. */
+  function target(place: Place, x: number, y: number): Drop | null {
+    const { tree, design } = stage.now();
+    if (!tree) return null;
+    let box = place.parent;
+    if (design && place.node.kind !== 'section') {
+      const hit = stage.at(document.elementFromPoint(x, y));
+      const found = hit && hit !== place.node.id && !placeOf(place.node, hit) ? placeOf(tree, hit) : undefined;
+      if (found) {
+        const chain = [...found.around, found.node];
+        const el = stage.find(found.node.id);
+        const r = el?.getBoundingClientRect();
+        const rim = 10 * zoom();
+        // Close to the edge of a box means beside the box.
+        if (r && fits(found.node, found.around, place.node) && (y < r.top + rim || y > r.bottom - rim) && !!found.parent.children.length) chain.pop();
+        while (chain.length > 1 && !fits(chain.at(-1)!, chain.slice(0, -1), place.node)) chain.pop();
+        box = chain.at(-1)!;
+      }
+    }
+    const shown = box.children.map((child) => ({ child, el: stage.find(child.id) })).filter((each) => each.el);
+    if (!shown.length || (shown.length === 1 && shown[0].child === place.node)) {
+      const r = box !== place.parent && stage.find(box.id)?.getBoundingClientRect();
+      return r ? { parent: box.id, index: 0, line: { x: r.left + 8, y: (r.top + r.bottom) / 2 - 1.5, width: r.width - 16, height: 3 } } : null;
+    }
+    const gap = gapAt(shown.map(({ el }) => stage.box(el!)), x, y);
+    if (!gap) return null;
+    const before = shown[gap.index]?.child;
+    const to = before ? box.children.indexOf(before) : box.children.indexOf(shown.at(-1)!.child) + 1;
+    const same = box === place.parent;
+    const index = same && to > place.index ? to - 1 : to;
+    return same && index === place.index ? null : { parent: box.id, index, line: gap.line };
+  }
+
+  function show(drop: Drop | null): void {
+    line.hidden = into.hidden = !drop;
+    if (!drop) return;
+    const { x, y, width, height } = drop.line;
+    Object.assign(line.style, { transform: `translate(${x}px,${y}px)`, width: width + 'px', height: height + 'px' });
+    const el = stage.find(drop.parent);
+    into.hidden = !el;
+    const r = el?.getBoundingClientRect();
+    if (r) Object.assign(into.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  }
+
+  function finish(done: boolean): void {
+    const last = drag;
+    if (!last) return;
+    cancelAnimationFrame(last.frame);
+    bar.querySelector('.grip')?.removeEventListener('pointermove', along as EventListener);
+    const drop = last.on && done ? target(last.place, last.dx, last.dy) : null;
+    drag = null;
+    show(null);
+    if (drop) send({ what: 'move', id: last.place.node.id, parent: drop.parent, index: drop.index });
+    if (last.on) say(drop ? t('canvas.hands.moved') : t('canvas.hands.stays_where_it_was'));
+    paint();
+  }
+
+  // --- the keyboard ---------------------------------------------------------
+
+  function tell(node: Node): void {
+    const { tree } = stage.now();
+    const at = tree && placeOf(tree, node.id);
+    if (!at) return;
+    const words = extraText(node);
+    const name = blockName(node.kind) + (words ? `, “${words}”` : '');
+    say(t('canvas.hands.which_of', { name, place: at.index + 1, count: at.parent.children.length }));
+  }
+
+  function go(node: Node | undefined): void {
+    if (!node) return;
+    stage.pick(node.id);
+    tell(node);
+  }
+
+  function open(node: Node): void {
+    if (node.kind === 'image') send({ what: 'picture', id: node.id });
+    else if (/^(heading|text|button|link)$/.test(node.kind) && !node.binding) stage.write(node.id);
+    else if (node.kind === 'part') send({ what: 'part', id: node.id });
+    else go(node.children[0]);
+  }
+
+  const own = (e: Event) => {
+    const at = e.composedPath()[0];
+    return at === keys || !host.contains(e.target as globalThis.Node | null);
+  };
+
+  addEventListener('keydown', (e) => {
+    if (drag && e.key === 'Escape') {
+      e.preventDefault();
+      return finish(false);
+    }
+    const { tree, id, writing, editable, design } = stage.now();
+    if (e.defaultPrevented || e.isComposing || !tree || writing || !editable) return;
+    if (!own(e)) {
+      // From the bar back to the block.
+      if (e.key === 'Escape') e.preventDefault(), keys.focus();
+      const buttons = [...bar.querySelectorAll<HTMLElement>('button:not(.grip)')];
+      const at = buttons.indexOf(root.activeElement as HTMLElement);
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (step && at >= 0) e.preventDefault(), buttons[(at + step + buttons.length) % buttons.length].focus();
+      return;
+    }
+    const at = placeOf(tree, id);
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    const done = (act: () => void) => (e.preventDefault(), act());
+    if (mod && !e.altKey && !e.shiftKey && key === 'd') {
+      const entry = at && (mayRepeat(at) ? at : entryOf(tree, at.node.id));
+      return done(() => (entry ? send({ what: 'again', id: entry.node.id }) : say(t('canvas.hands.nothing_like_it'))));
+    }
+    if (mod || !at) {
+      if (!mod && !at && (key === 'arrowdown' || key === 'enter') && root.activeElement === keys) done(() => go(order[0]));
+      return;
+    }
+    const { node } = at;
+    if (e.altKey && (key === 'arrowup' || key === 'arrowdown')) {
+      const dir = key === 'arrowup' ? 'up' : 'down';
+      return done(() => (shiftOp(tree, node.id, dir) ? send({ what: dir, id: node.id }) : say(t('canvas.hands.it_is_at_the_end'))));
+    }
+    if (e.altKey || e.shiftKey) return;
+    const now = order.indexOf(node);
+    if (key === 'arrowdown') done(() => go(order[now + 1]));
+    else if (key === 'arrowup') done(() => go(order[now - 1]));
+    else if (key === 'enter') done(() => open(node));
+    else if (key === 'escape') done(() => at.around.length > 1 && go(at.parent));
+    else if (key === 'delete' || key === 'backspace') {
+      done(() => (mayRemove(at, design) ? send({ what: 'remove', id: node.id }) : say(t('canvas.hands.this_belongs_to_the_design'))));
+    } else if (key === 'tab' && root.activeElement === keys && !bar.hidden) {
+      done(() => bar.querySelector<HTMLElement>('button:not(.grip)')?.focus());
+    }
+  });
+  keys.addEventListener('focus', () => {
+    const { tree, id } = stage.now();
+    const at = tree && placeOf(tree, id);
+    if (at) tell(at.node);
+    else go(order[0]);
+  });
+  // The text that is being written keeps the cursor when a button next to it is pressed.
+  root.addEventListener('pointerdown', (e) => {
+    if ((e.target as Element).closest('button')) e.preventDefault();
+  });
+
+  // --- the clipboard, and files ---------------------------------------------
+
+  /** No text is selected or being written, so it is about the block. */
+  const block = () => {
+    const { tree, id, writing, editable } = stage.now();
+    const free = editable && !writing && (getSelection()?.isCollapsed ?? true);
+    return { free, id, node: free && tree ? placeOf(tree, id)?.node : undefined };
+  };
+  /** As the page stores it. The canvas shows the blocks of a shared part in its place. */
+  const stored = ({ id, kind, props, style, binding, children }: Node): object => ({
+    id, kind, props, style, ...(binding && { binding }), children: kind === 'part' ? [] : children.map(stored),
+  });
+  function copy(e: ClipboardEvent): void {
+    const { node } = block();
+    if (!node || !e.clipboardData) return;
+    e.preventDefault();
+    const words = plainWords(node);
+    const holder = make('div', '', { [MARK]: JSON.stringify(stored(node)) });
+    holder.textContent = words;
+    e.clipboardData.setData('text/html', holder.outerHTML);
+    e.clipboardData.setData('text/plain', words);
+    if (e.type === 'cut') send({ what: 'cut', id: node.id });
+    else say(t('canvas.hands.copied'));
+  }
+  addEventListener('copy', copy);
+  addEventListener('cut', copy);
+  addEventListener('paste', (e) => {
+    const { free, id } = block();
+    if (!free || e.defaultPrevented) return;
+    const files = [...(e.clipboardData?.files ?? [])];
+    const html = e.clipboardData?.getData('text/html') ?? '';
+    if (html.includes(MARK)) e.preventDefault(), send({ what: 'paste', id, html });
+    else if (files.length) e.preventDefault(), send({ what: 'files', id, files });
+  });
+
+  const brings = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files') && !!stage.now().editable && !(stage.now().writing === 'text' && stage.at(e.target) === stage.now().id);
+  addEventListener('dragover', (e) => {
+    if (e.defaultPrevented || !brings(e)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'copy';
+    const id = stage.at(e.target);
+    const el = id && stage.find(id);
+    if (!el) return show(null);
+    const r = stage.box(el);
+    const { tree } = stage.now();
+    const onto = placeOf(tree!, id)?.node.kind === 'image';
+    line.hidden = onto;
+    into.hidden = !onto;
+    Object.assign(into.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    Object.assign(line.style, { transform: `translate(${r.left}px,${r.bottom + 2}px)`, width: r.width + 'px', height: '3px' });
+  });
+  addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget) show(null);
+  });
+  addEventListener('drop', (e) => {
+    show(null);
+    if (e.defaultPrevented || !brings(e)) return;
+    e.preventDefault();
+    send({ what: 'files', id: stage.at(e.target), files: [...e.dataTransfer!.files] });
+  });
+
+  addEventListener('message', ({ source, data }: MessageEvent) => {
+    if (source !== parent || data?.type !== 'gesso:where' || typeof data.id !== 'string') return;
+    const el = stage.find(data.id);
+    const r = el && stage.box(el);
+    if (r) send({ what: 'at', id: data.id, x: r.left, y: r.top, height: r.height });
+  });
+
+  stage.page.addEventListener('input', () => {
+    if (typing || stage.now().writing !== 'line') return;
+    typing = true;
+    putBar();
+  });
+  stage.page.addEventListener('mousemove', (e) => {
+    if (typing) typing = false, putBar();
+    const at = stage.at(e.target);
+    if (at === over) return;
+    over = at;
+    putMore();
+  });
+
+  function paint(): void {
+    putBar();
+    putMore();
+  }
+
+  return {
+    changed() {
+      const { tree, editable } = stage.now();
+      order = tree && editable ? inOrder(tree) : [];
+      const found = tree && editable ? repeating(tree) : [];
+      if (JSON.stringify(found.map(({ box, outer }) => [box.id, repeats(box), outer])) !== JSON.stringify(boxes.map(({ box, outer }) => [box.id, repeats(box), outer]))) {
+        boxes = found.map(({ box, outer }) => {
+          const label = t('canvas.hands.add_another', { word: repeats(box) });
+          const b = make('button', 'another', { type: 'button' });
+          b.append(icon('add'), label);
+          b.addEventListener('click', () => {
+            const last = boxes.find((each) => each.button === b)?.box.children.at(-1);
+            if (last) send({ what: 'again', id: last.id });
+          });
+          return { box, outer, button: b };
+        });
+        more.replaceChildren(...boxes.map((each) => each.button));
+      } else boxes.forEach((each, i) => (each.box = found[i].box));
+      keys.tabIndex = editable ? 0 : -1;
+    },
+    paint,
+  };
+}
+
+(globalThis as { gessoHands?: typeof hands }).gessoHands = hands;

@@ -35,6 +35,8 @@ const CHROME = [
   '[data-empty]{display:block;min-height:48px;outline:1px dashed #918f86;outline-offset:-1px}',
   '[data-empty]::before,[data-note]::before{content:attr(data-empty) attr(data-note);display:block;box-sizing:border-box;width:100%;padding:15px;font:400 13px/18px system-ui,sans-serif;letter-spacing:0;text-align:center;color:#5d5b54;background:#f4f3ee}',
   '[data-note]>*{opacity:.5}',
+  // Words to come, which visitors do not see. In the type of the page, so nothing moves when they are written.
+  '[data-ghost]:empty::before,[data-ghost][contenteditable]:has(>br:only-child)::before{content:attr(data-ghost);opacity:.6}',
   // The other items of a list, which follow the one that is being edited.
   '[data-twin]{outline:1px dashed #d6361499;outline-offset:2px}',
   '.gesso-rich :is(input,video,audio){pointer-events:none}',

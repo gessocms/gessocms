@@ -3,8 +3,7 @@ import type { Node, NodeId, Op } from '../state/types';
 
 const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-/** Browsers keep headings and paragraphs apart, and a section has its padding. These would touch. */
-const TIGHT: readonly string[] = ['button', 'link', 'image', 'embed', 'container', 'collection-list'];
+const ROOM = 'var(--site-space-m)';
 
 /** 26-character Crockford id, same alphabet as server ULIDs. */
 export function newNodeId(): string {
@@ -44,22 +43,22 @@ export function insertOp(root: Node, selection: NodeId | null, node: Node, after
   return parent ? { ...op, node: spaced(parent, op.index, op.node) } : op;
 }
 
-/** Leave room between a new block and its neighbours where their parent leaves none. */
+/** Leave the room of the theme between a new block and its neighbours where their parent leaves none. */
 function spaced(parent: Node, index: number, node: Node): Node {
   const around = parent.style ?? {};
   const own = Object.keys(node.style ?? {}).some((key) => key.includes('margin'));
-  if (own || !TIGHT.includes(node.kind) || 'gap' in around || 'gap' in parent.props) return node;
-  const before = index > 0;
-  const after = index < parent.children.length;
-  if (!before && !after) return node;
+  const words = node.kind === 'heading' || node.kind === 'text';
+  if (own || node.kind === 'section' || node.kind === 'part') return node;
+  const styled = (style: object) => ({ ...node, style: { ...node.style, ...style } }) as Node;
+  // Words come with a margin of the browser, which a box with room of its own does not need.
+  if ('gap' in around || 'gap' in parent.props) return words ? styled({ margin: '0' }) : node;
+  const [before, after] = [index > 0, index < parent.children.length].map((is) => (is ? ROOM : '0'));
+  if (!words && before === after && before === '0') return node;
   const inline = node.kind === 'button' || node.kind === 'link';
   const row = around.display === 'flex' && !String(around['flex-direction'] ?? 'row').startsWith('column');
-  const margin = row
-    ? `0 ${after ? '16px' : '0'} 0 ${before ? '16px' : '0'}`
-    : `${before ? '16px' : '0'} ${inline ? '12px' : '0'} ${after ? '16px' : '0'} 0`;
+  const margin = row ? `0 ${after} 0 ${before}` : `${before} ${inline ? '12px' : '0'} ${after} 0`;
   // An inline link takes no space above or below.
-  const box = node.kind === 'link' && !row ? { display: 'inline-block' } : {};
-  return { ...node, style: { ...node.style, ...box, margin } };
+  return styled({ ...(node.kind === 'link' && !row && { display: 'inline-block' }), margin: /[^0 ]/.test(margin) ? margin : '0' });
 }
 
 function placeOp(root: Node, selection: NodeId | null, node: Node, after: boolean): Insert | null {

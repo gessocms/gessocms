@@ -809,9 +809,9 @@ export function bootCanvas(
 
   function loadWriter() {
     return (writers ??= bring('write').then((came) => {
+      if (came) return loaded.gessoWrite ?? null;
       // The panel beside the canvas has a field for the same text.
-      if (!came) writers = null;
-      return loaded.gessoWrite ?? null;
+      return (writers = null);
     }));
   }
 

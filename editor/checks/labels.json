@@ -1,6 +1,10 @@
 {
   "meanings": [
     {
+      "label": ", planned",
+      "means": "A day in the calendar with how much goes live on it."
+    },
+    {
       "label": "Account",
       "means": "What belongs to the person who is signed in."
     },
@@ -77,6 +81,10 @@
       "means": "Close this and change nothing."
     },
     {
+      "label": "Change the picture",
+      "means": "Put another picture in the place of this one."
+    },
+    {
       "label": "Changes not published",
       "means": "Live, with a draft that is newer."
     },
@@ -87,6 +95,10 @@
     {
       "label": "Checking",
       "means": "The page is looked at before it goes live."
+    },
+    {
+      "label": "Choose a picture",
+      "means": "Take a picture from the library or from this device."
     },
     {
       "label": "Choose another day",
@@ -297,10 +309,6 @@
       "means": "One picture with its description."
     },
     {
-      "label": ", planned",
-      "means": "A day in the calendar with how much goes live on it."
-    },
-    {
       "label": "Preview",
       "means": "See it as visitors will, before it is live."
     },
@@ -475,6 +483,10 @@
     {
       "label": "Use as a normal section",
       "means": "This place gets blocks of its own and no longer follows the shared part."
+    },
+    {
+      "label": "Use from this device, or drop it here",
+      "means": "A file from this device goes up and stands on the page at once."
     },
     {
       "label": "Use the suggestion",
@@ -957,7 +969,6 @@
     "More options",
     "More pages",
     "More table tools",
-    "Move",
     "Move left",
     "Move right",
     "Move row down",
@@ -1162,7 +1173,6 @@
     "Untitled",
     "Unused only",
     "Update now",
-    "Upload",
     "Upload again",
     "Upload and look inside",
     "Upload captions",
@@ -1214,7 +1224,6 @@
     "Your imports",
     "all",
     "choice",
-    "files",
     "for",
     "gesso",
     "import your content",

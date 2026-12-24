@@ -51,6 +51,30 @@ pub fn like(a: &Node, b: &Node) -> bool {
     }
 }
 
+/// Whether a block is one that the menu adds: plain, as `blocks.json` starts
+/// it, with nothing of its own but the words and the room around it.
+#[must_use]
+pub fn bare(node: &Node) -> bool {
+    let Some(block) = blocks::block(&node.kind).filter(|block| block.plain) else {
+        return false;
+    };
+    let room = |value: &Value| {
+        let room = |part: &str| {
+            matches!(part, "0" | "12px")
+                || (part.starts_with("var(--site-space-") && part.ends_with(')'))
+        };
+        value.as_str().is_some_and(|v| v.split(' ').all(room))
+    };
+    let start = |key: &String, value: &Value| block.start.style.get(key) == Some(value);
+    node.binding.is_none()
+        && node.children.is_empty()
+        && design(node).all(|(name, value)| {
+            // Text that can be formatted is still plain.
+            name == "rich" || block.start.props.get(name) == Some(value)
+        })
+        && (node.style.iter()).all(|(key, v)| if key == "margin" { room(v) } else { start(key, v) })
+}
+
 /// The properties that writing does not change.
 fn design(node: &Node) -> impl Iterator<Item = (&String, &Value)> {
     let block = blocks::block(&node.kind);
@@ -82,6 +106,12 @@ mod tests {
     struct Cases {
         copies: Vec<Copy>,
         likes: Vec<Like>,
+        bare: Vec<Bare>,
+    }
+    #[derive(Deserialize)]
+    struct Bare {
+        node: Node,
+        bare: bool,
     }
     #[derive(Deserialize)]
     struct Copy {
@@ -129,6 +159,13 @@ mod tests {
         for case in cases().likes {
             assert_eq!(like(&case.a, &case.b), case.like, "{}", case.why);
             assert_eq!(like(&case.b, &case.a), case.like, "{}", case.why);
+        }
+    }
+
+    #[test]
+    fn what_the_menu_adds_is_bare() {
+        for case in cases().bare {
+            assert_eq!(bare(&case.node), case.bare, "{:?}", case.node);
         }
     }
 }

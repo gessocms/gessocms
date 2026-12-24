@@ -63,6 +63,8 @@ const ENTRIES = {
   listFields: 'src/panels/design/ListFields.tsx',
   edit: 'src/layers/EditTools.tsx',
   move: 'src/layers/move.ts',
+  act: 'src/layers/act.tsx',
+  hands: 'src/canvas/hands.ts',
   inspector: 'src/shell/BuildInspector.tsx',
   quick: 'src/layers/QuickEdit.tsx',
   canvas: 'src/canvas/Canvas.tsx',

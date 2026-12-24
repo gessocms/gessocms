@@ -140,6 +140,12 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const build = useBuildMode();
   const [focus, setFocus] = useState(false);
   const [section, setSection] = useState('Canvas');
+  // Whatever puts the cursor on the page also shows the page.
+  useEffect(() => {
+    const canvas = () => setSection('Canvas');
+    addEventListener('gesso:canvas', canvas);
+    return () => removeEventListener('gesso:canvas', canvas);
+  }, []);
   const [tools, setTools] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const toMenu = () => menu.current?.querySelector('button')?.focus();

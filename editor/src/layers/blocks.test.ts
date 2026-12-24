@@ -40,7 +40,7 @@ describe('insertOp / removeOp', () => {
       op: 'insert',
       parent: 'hero',
       index: 1,
-      node,
+      node: { ...node, style: { margin: 'var(--site-space-m) 0 var(--site-space-m) 0' } },
     });
     s.apply([op!]);
     expect(findNode(s.getState().page!.root, node.id)?.kind).toBe('heading');
@@ -93,13 +93,15 @@ describe('insertOp / removeOp', () => {
       const root = { id: 'root', kind: 'page' as const, props: {}, children: [box] };
       return insertOp(root, at, makeBlock(kind))?.node.style?.margin;
     };
-    expect(margin({}, 'button', 'last')).toBe('16px 12px 0 0');
-    expect(margin({}, 'image', text.id)).toBe('16px 0 16px 0');
-    expect(margin({ display: 'flex' }, 'image', 'last')).toBe('0 0 0 16px');
-    expect(margin({ display: 'flex', 'flex-direction': 'column' }, 'image', 'last')).toBe('16px 0 0 0');
+    expect(margin({}, 'button', 'last')).toBe('var(--site-space-m) 12px 0 0');
+    expect(margin({}, 'image', text.id)).toBe('var(--site-space-m) 0 var(--site-space-m) 0');
+    expect(margin({ display: 'flex' }, 'image', 'last')).toBe('0 0 0 var(--site-space-m)');
+    expect(margin({ display: 'flex', 'flex-direction': 'column' }, 'image', 'last')).toBe('var(--site-space-m) 0 0 0');
     expect(margin({ display: 'flex', gap: '8px' }, 'button', 'last')).toBeUndefined();
-    // These bring their own.
-    expect(margin({}, 'text', 'last')).toBeUndefined();
+    // Text as far from its neighbours as everything else, and not by the rules of the browser.
+    expect(margin({}, 'text', 'last')).toBe('var(--site-space-m) 0 0 0');
+    expect(margin({ gap: '8px' }, 'text', 'last')).toBe('0');
+    // It brings its own.
     expect(margin({}, 'section', 'last')).toBeUndefined();
   });
 

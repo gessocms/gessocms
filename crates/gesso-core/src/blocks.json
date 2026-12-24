@@ -55,7 +55,7 @@
         "padding": "12px 20px",
         "background-color": "var(--site-accent)",
         "color": "var(--site-on-accent)",
-        "border-radius": "8px",
+        "border-radius": "var(--site-radius-m)",
         "text-decoration": "none"
       }
     }
@@ -109,7 +109,7 @@
       "anchor": { "type": "anchor", "name": "Name for links to this place" },
       "repeats": { "type": "word", "name": "What its entries are called" }
     },
-    "start": { "style": { "padding": "64px 24px", "mobile:padding": "40px 20px" } }
+    "start": { "style": { "padding": "var(--site-space-xxl) var(--site-gutter)", "mobile:padding": "var(--site-space-xl) var(--site-gutter)" } }
   },
   "container": {
     "name": "Box",
@@ -122,7 +122,7 @@
       "anchor": { "type": "anchor", "name": "Name for links to this place" },
       "repeats": { "type": "word", "name": "What its entries are called" }
     },
-    "start": { "style": { "display": "flex", "flex-direction": "column", "gap": "16px" } }
+    "start": { "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" } }
   },
   "collection-list": {
     "name": "List of posts",
@@ -130,7 +130,7 @@
     "search": "collection list items blog news",
     "box": true,
     "props": {},
-    "start": { "style": { "display": "flex", "flex-direction": "column", "gap": "32px" } }
+    "start": { "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" } }
   },
   "part": {
     "name": "Shared part",

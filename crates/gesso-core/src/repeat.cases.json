@@ -91,5 +91,13 @@
         { "id": "b2", "kind": "button", "props": { "label": "Choose" }, "children": [] }
       ] }
     }
+  ],
+  "bare": [
+    { "bare": true, "node": { "id": "a", "kind": "text", "props": { "text": "Hello", "rich": true, "optional": true }, "style": { "margin": "var(--site-space-m) 0 0 0" }, "children": [] } },
+    { "bare": true, "node": { "id": "a", "kind": "heading", "props": { "text": "Hello", "level": 2 }, "style": { "margin": "0" }, "children": [] } },
+    { "bare": false, "node": { "id": "a", "kind": "heading", "props": { "text": "Hello", "level": 1 }, "children": [] } },
+    { "bare": false, "node": { "id": "a", "kind": "text", "props": { "text": "Hello" }, "style": { "color": "red" }, "children": [] } },
+    { "bare": false, "node": { "id": "a", "kind": "text", "props": { "text": "Hello" }, "style": { "margin": "-40px" }, "children": [] } },
+    { "bare": false, "node": { "id": "a", "kind": "embed", "props": {}, "children": [] } }
   ]
 }
