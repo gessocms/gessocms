@@ -13,6 +13,8 @@ A role is a set of named permissions. The server checks the permission on every 
 | --- | --- | --- | --- | --- | --- |
 | Edit drafts, upload media | yes | yes | yes | | |
 | Comment | yes | yes | yes | yes | |
+| Share a draft with a [preview link](@/editor.md#share-a-draft) | yes | yes | yes | | |
+| Share the whole draft site | yes | yes | | | |
 | Publish, schedule, unpublish pages and items | yes | yes | | | |
 | Decide a review | yes | yes | | yes | |
 | Manage collections and fields, import | yes | yes | | | |

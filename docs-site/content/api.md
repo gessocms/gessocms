@@ -16,7 +16,7 @@ Every path below exists in `crates/gesso-server`. The public REST API also descr
 **CSRF.** Unsafe methods need `Origin` matching `Host` (when `Origin` is sent) and header `x-csrf-token` equal to cookie `gesso_csrf` (64 hex chars), except:
 
 - `POST /graphql` — CSRF exempt (no cookies read).
-- `POST /forms/{id}` and `POST /metrics/{site}` — origin check only (anonymous).
+- `POST /forms/{id}`, `POST /metrics/{site}` and everything under `/_preview/` — origin check only (anonymous).
 
 The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_session`.
 
@@ -455,6 +455,20 @@ A field is the key of a field, `key.other` for a field of the item a reference p
 
 The visual diff in the editor uses GET preview plus the live draft; there is no separate diff endpoint.
 
+### Preview links
+
+A link shows drafts to somebody without an account. The address is in the answer that makes it and nowhere else: Gesso keeps a hash.
+
+| Method | Path | Body / notes |
+| --- | --- | --- |
+| `GET`/`POST` | `/pages/{id}/preview-links`, `/items/{id}/preview-links` | Needs `edit`. A link to this one draft. GET `{ "links": [Link], "hasPage", "maySite" }`, those of the whole site included. POST `{ "days", "password"?, "comments"? }` → **201** Link with `url`. `days`: 1 to 90. `password`: 8 to 200 characters. **409** when the draft has no address, such as the design of items. |
+| `GET`/`POST` | `/sites/{site}/preview-links` | A link to the whole draft site. GET needs `edit` and lists every link; one to a draft has `about: { "type", "id", "title" }`. POST needs `publish`; the body is the same. |
+| `DELETE` | `/preview-links/{id}` | Withdraw it. Your own, or any with `publish`. **204** |
+
+Link: `id`, `whole`, `password` and `comments` (booleans), `by`, `createdAt`, `expiresAt` (milliseconds), `works`, `mayWithdraw`. `works` turns false when the link runs out, or when its maker loses the permission to make it. A site has up to 200 links that work; ended ones go after 30 days.
+
+What guests open is under `/_preview/{secret}/`. It is HTML for people, not an API, and can change.
+
 ### Comments, inbox, notifications
 
 | Method | Path | Body / notes |
@@ -464,14 +478,14 @@ The visual diff in the editor uses GET preview plus the live draft; there is no 
 | `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
 | `GET` | `/sites/{site}/inbox` | Needs `comment`. `{ "comments", "reviews", "requests" }`. A review has `by` and `at`: who sent it or asked for changes, and when. |
 | `GET` | `/people` | Needs `comment`. `{ "people": [{ "id", "name" }] }`, for mentions. `@Name` in a comment notifies that person. |
-| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "createdAt", "readAt" }] }` max 100 |
+| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "guest", "createdAt", "readAt" }] }` max 100. With `guest`, `actorName` is what somebody with a preview link entered. |
 | `POST` | `/notifications/{id}/read` | **204** (viewers allowed) |
 | `POST` | `/notifications/read-all` | **204** |
 | `GET`/`PUT` | `/notifications/preferences` | Any signed-in user. PUT `{ "mentions", "comments", "reviews", "schedules", "forms" }` (booleans). Response `{ "preferences", "email", "mailEnabled", "canReceiveForms" }` |
 | `GET`/`PUT` | `/sites/{site}/mail` | **Owner.** PUT any of `{ "enabled", "from", "smtpHost", "smtpPort", "smtpUsername", "smtpPassword", "resendApiKey", "clearSmtpPassword", "clearResendApiKey" }`. GET never returns secrets: `{ "enabled", "from", "resendConfigured", "smtpHost", "smtpPort", "smtpUsername", "smtpConfigured", "waiting", "failures" }` |
 | `POST` | `/sites/{site}/mail/test` | **Owner.** Sends one mail to you. `{ "sent", "to", "error"? }` |
 
-Thread JSON uses camelCase: `id`, `pageId` or `itemId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`.
+Thread JSON uses camelCase: `id`, `pageId` or `itemId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`. `shared` is true while guests of a preview link can read the thread. A message has `id`, `authorName`, `guest`, `body` and `createdAt`; with `guest`, nobody checked the name.
 
 ### Approval policy
 
@@ -610,9 +624,9 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, h
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create. POST `{ "url", "events", "secret"?, "enabled"? }` → **201** with `secret`, shown once. Up to 50. |
+| `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create. POST `{ "url", "events", "format"?, "secret"?, "enabled"? }` → **201** with `secret`, shown once. `format` is `gesso` (default), `slack` or `discord`. Up to 50. |
 | `GET` | `/api/editor/webhooks/events` | **owner** | `{ "events": [name, …] }` |
-| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. `url` is returned shortened, as `https://host/…1a2b`; sending that text back keeps the address. |
+| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "format"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. `url` is returned shortened, as `https://host/…1a2b`; sending that text back keeps the address. |
 | `POST` | `/api/editor/webhooks/{id}/test` | **owner** | Sends `webhook.test` now and returns the delivery. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries` | **owner** | `{ "deliveries": [{ "id", "event", "status", "responseCode", "error", "attempts", "createdAt", "completedAt", "nextAttemptAt", "canRedeliver", "redeliveryOf" }] }`. `status`: `pending`, `success`, `failed`. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries/{delivery}` | **owner** | The same with `payload`. |

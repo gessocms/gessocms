@@ -1,6 +1,6 @@
 +++
 title = "Integrations"
-description = "Nine first-party extensions, signed webhooks, zip import, the public content API tester, and AI."
+description = "Nine first-party extensions, signed webhooks, messages to Slack and Discord, zip import, the public content API tester, and AI."
 +++
 
 Gesso talks to the outside world in five places: a static export, a public content API, optional AI providers you bring a key for, hosted forms, and webhooks. There is no WASM plugin host yet. Native `.so` plugins will not be added.
@@ -34,6 +34,21 @@ WASM plugins via wasmtime remain <span class="planned">planned</span>. There is 
 ## Webhooks
 
 Owners add endpoints under **Settings → Webhooks** and choose the events each one receives.
+
+### Messages to Slack and Discord
+
+1. In Slack, add an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) to a channel. In Discord, open **Edit Channel → Integrations → Webhooks**. Copy the address.
+2. Choose **New webhook** in Gesso and paste the address. **What it sends** changes to **A message for Slack** or **A message for Discord**. For another service that takes one of these formats, such as Mattermost, choose it yourself.
+3. Choose the events, then **Test delivery**. The channel shows “Gesso can write here.”
+
+Each event becomes one or two lines, for example:
+
+> “Spring opening hours” is live.
+> https://example.com/spring-opening-hours/
+
+The address follows when the site has one. A form response lists the answers with their labels, a comment and a review their text. A message is cut at 1900 characters. Text from people cannot mention anybody in the channel. The channel keeps what it was sent, so think twice before you send form responses there: deleting a response in Gesso does not delete the message.
+
+These requests have the same headers, retries and log as the ones below. The rest of this section is about the format for programs.
 
 | Group | Events |
 | --- | --- |

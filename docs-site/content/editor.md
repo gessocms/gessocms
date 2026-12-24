@@ -67,6 +67,17 @@ Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Revie
 
 The checklist also lists what the draft changes on the live page: each block that was added, removed, moved or edited, with its text, link, image and styles before and after, and the page settings such as the title, address and description. **Show both pages** puts the live page beside the draft. Everyone who opens the checklist or a review sees this list.
 
+### Share a draft
+
+**Share a preview**, in the **Menu** of a page and the **More** menu of an item, makes a link that shows the draft to somebody without an account.
+
+- **Only this page** shows one draft as it is at that moment, with its pictures. Lists on it show what is live, never other drafts. **The whole site, with every draft** lets guests follow the links. It is there for people who can publish.
+- The link works for 1 to 90 days. Search engines are told not to list it.
+- A **password** is optional. Send it by another way than the link.
+- With **Guests can comment**, guests write under a name of their choice. Their comments appear under **Comments** and in the inbox as “Cleo (guest)”. Everyone with the link reads that thread, your replies included. Other comments stay with the team.
+
+Copy the link when it appears: Gesso does not show it again. **Links to this draft** lists what is out there. **Withdraw** ends a link at once, and links also end when the person who made them loses the permission to. A picture that a guest has opened keeps an address of its own, which works for whoever saved it.
+
 ### Comments and inbox
 
 Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone, and press Enter or Tab to take the highlighted suggestion. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
