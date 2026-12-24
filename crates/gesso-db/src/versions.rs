@@ -380,7 +380,10 @@ async fn name_authors_in(
 
 /// Who is named for the text of a version where nobody noted it: the authors
 /// it was stored with, or whoever saved it, before there were any.
-async fn authors_of(conn: &mut SqliteConnection, version: &Version) -> Result<Vec<Who>, DbError> {
+pub async fn authors_of(
+    conn: &mut SqliteConnection,
+    version: &Version,
+) -> Result<Vec<Who>, DbError> {
     let stored: Option<String> =
         sqlx::query_scalar("SELECT authors_json FROM versions WHERE id = ?")
             .bind(&version.id)

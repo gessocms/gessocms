@@ -5,7 +5,7 @@ use crate::revisions::Author;
 use crate::{items, pages, DbError, Right};
 use gesso_core::changes::{
     apply_inverse_mut, apply_inverse_to_editor_page, apply_mut, apply_to_editor_page,
-    editor_page_tree, ChangeError, Node, Op, Patch,
+    editor_page_tree, same_page, ChangeError, Node, Op, Patch,
 };
 use gesso_core::content::value::MAX_TEXT;
 use gesso_core::content::{Item, Page, Problem, Target, TargetKind, ValidationError};
@@ -291,6 +291,21 @@ impl Doc {
                 json!({ "slug": item.slug, "data": item.data, "seo": item.seo })
             }
         }
+    }
+
+    /// Whether a stored snapshot says the same, in whatever spelling.
+    pub(crate) fn says(&self, snapshot: &Value) -> bool {
+        let Self::Page(page) = self else {
+            return self.snapshot() == *snapshot;
+        };
+        let tree = snapshot.get("tree").map(serde::Deserialize::deserialize);
+        let (Some(Ok(tree)), Some(Value::Object(seo))) = (tree, snapshot.get("seo")) else {
+            return false;
+        };
+        let is = |key: &str, own: &str| snapshot.get(key).and_then(Value::as_str) == Some(own);
+        is("title", &page.title)
+            && is("slug", &page.slug)
+            && same_page(&page.id, (&tree, seo), (&page.tree, &page.seo))
     }
 
     /// Take over the content of a saved version. The address stays as it is.

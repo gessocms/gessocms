@@ -258,14 +258,10 @@ pub(crate) async fn line_up_in(
         return Ok(());
     };
     let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
-    if plan.snapshot == Some(doc.snapshot()) {
-        sqlx::query("UPDATE schedules SET revision = ? WHERE target_id = ?")
-            .bind(revisions::current_in(conn, target).await?)
-            .bind(&target.id)
-            .execute(conn)
-            .await?;
+    match plan.snapshot.is_some_and(|planned| doc.says(&planned)) {
+        true => respell_in(conn, target, &doc).await,
+        false => Ok(()),
     }
-    Ok(())
 }
 
 /// Somebody decided about the draft as it is now. That holds for a plan of the

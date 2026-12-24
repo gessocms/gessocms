@@ -900,6 +900,35 @@ async fn nothing_goes_back_online_after_a_page_was_taken_down() {
     }
 }
 
+/// The page of an early release is written in the spelling of today with the
+/// first edit, and an undo does not bring the old one back.
+#[tokio::test]
+async fn a_plan_is_about_the_draft_again_when_an_edit_is_undone() {
+    let desk = Desk::new().await;
+    let page = desk.page("hours").await;
+    let target = Target::page(&page.id);
+    let mut conn = desk.pool.acquire().await.unwrap();
+    let at = "2099-01-01T00:00:00.000Z";
+    schedules::set_in(&mut conn, &target, ANA, at, i64::MAX)
+        .await
+        .unwrap();
+    drop(conn);
+    let text = &page.tree.children[1].id;
+    let saved = desk
+        .save(&target, BO, vec![set(text, "text", "Coffee €14")])
+        .await;
+    assert!(desk.standing(&target).await.older_plan);
+    desk.undo(&target, &saved.change.unwrap().id).await;
+    let now = desk.standing(&target).await;
+    assert_eq!((now.pending, now.older_plan), (Pending::Planned, false));
+    // It puts exactly this online, and nothing waits afterwards.
+    schedules::run_due(&desk.pool, i64::MAX, || ())
+        .await
+        .unwrap();
+    let now = desk.standing(&target).await;
+    assert_eq!((now.public, now.pending), (true, Pending::None));
+}
+
 /// Publishing early ends a plan. Taking that back brings it back.
 #[tokio::test]
 async fn a_plan_comes_back_with_the_old_version() {
