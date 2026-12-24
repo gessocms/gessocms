@@ -270,7 +270,8 @@ struct Prepared {
     roles: BTreeMap<usize, Role>,
     /// By row.
     slugs: Vec<String>,
-    titles: Vec<String>,
+    /// `None`: the file has none for this row.
+    titles: Vec<Option<String>>,
 }
 
 impl Prepared {
@@ -318,10 +319,7 @@ impl Prepared {
                 .find(|s| !s.is_empty())
                 .unwrap_or_else(|| format!("item-{}", i + 1));
             slugs.push(taken.unique(&base));
-            titles.push(match name {
-                Some(name) if !name.is_empty() => name,
-                _ => label(own.as_deref().unwrap_or(&base)),
-            });
+            titles.push(name.filter(|name| !name.is_empty()));
         }
         Self {
             table,
@@ -465,6 +463,8 @@ impl Prepared {
         let mut items = Vec::with_capacity(table.rows.len());
         let mut is_silent = table.status == Status::Draft;
         for ((row, slug), title) in table.rows.into_iter().zip(own_slugs).zip(titles) {
+            let is_untitled = title.is_none();
+            let title = title.unwrap_or_else(|| label(&slug));
             let origin = Origin {
                 collection: key.clone(),
                 id: row.id.clone(),
@@ -482,6 +482,7 @@ impl Prepared {
                 id: row.id.clone(),
                 slug,
                 title,
+                is_untitled,
                 ..BundleItem::default()
             };
             let cell = |role: Role| {
@@ -514,6 +515,14 @@ impl Prepared {
             };
             is_silent &= said.is_none();
             item.status = said.unwrap_or(table.status);
+            if is_untitled {
+                item.status = Status::Draft;
+                assets.note(
+                    NoteKind::Visibility,
+                    "untitled",
+                    "The file has no title for it. It comes in as a draft with a name made for it, so nobody sees that name before you.",
+                );
+            }
             let body = match cell(Role::Body) {
                 Some(v) => words(v).map(|t| as_html(&t)),
                 None => row.body,

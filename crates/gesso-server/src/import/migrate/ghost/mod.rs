@@ -537,6 +537,7 @@ fn articles(
             id: post.id,
             slug,
             title: post.title,
+            is_untitled: false,
             status,
             dates,
             author,

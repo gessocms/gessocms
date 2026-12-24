@@ -708,7 +708,7 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
         lost.clear();
     }
     let mut notes = bundle.notes.clone();
-    notes.extend(silent(&collections));
+    notes.extend(silent(&collections, choices));
     let (links, used) = texts(bundle, &pages, &collections, &moved);
     let media = media(bundle, &used);
     ImportPlan {
@@ -738,8 +738,9 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
 }
 
 /// Collections nobody knows more about than that they come in as drafts.
-fn silent(collections: &[CollectionPlan]) -> Option<Note> {
-    let all = collections.iter().filter(|c| c.is_silent);
+fn silent(collections: &[CollectionPlan], choices: &Choices) -> Option<Note> {
+    let is_open = |c: &&CollectionPlan| c.is_silent && !choices.public.contains(&c.source);
+    let all = collections.iter().filter(is_open);
     let items = all.flat_map(|c| &c.items);
     let drafts = items.filter(|i| i.action.writes() && i.status == Status::Draft);
     let count = drafts.count();
@@ -754,7 +755,7 @@ fn silent(collections: &[CollectionPlan]) -> Option<Note> {
 
 /// Whether an item was public, as the file or a person says.
 fn status_of(c: &BundleCollection, item: &BundleItem, choices: &Choices) -> Status {
-    match c.is_silent && choices.public.contains(&c.key) {
+    match c.is_silent && !item.is_untitled && choices.public.contains(&c.key) {
         true => Status::Published,
         false => item.status,
     }

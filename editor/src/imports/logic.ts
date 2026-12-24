@@ -230,7 +230,7 @@ const NOTES: Record<Note['kind'], string> = {
   reference: 'Reference',
   file: 'In the export',
 };
-const VISIBILITY: Record<string, string> = { password: 'Behind a password', private: 'Private', scheduled: 'Scheduled' };
+const VISIBILITY: Record<string, string> = { password: 'Behind a password', private: 'Private', scheduled: 'Scheduled', untitled: 'Without a title' };
 
 /** The heading of a remark about the export. */
 export function nameOf({ kind, name }: Pick<Note, 'kind' | 'name'>): string {

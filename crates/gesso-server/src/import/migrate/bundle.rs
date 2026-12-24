@@ -268,6 +268,10 @@ pub struct BundleItem {
     pub id: String,
     pub slug: String,
     pub title: String,
+    /// The file gives no title, so this one is made up. It stays a draft until
+    /// somebody has looked at it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_untitled: bool,
     pub status: Status,
     pub dates: Dates,
     /// [`Author::slug`].

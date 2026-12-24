@@ -701,6 +701,7 @@ impl Convert<'_> {
                 id: post.id.to_string(),
                 slug,
                 title: common.title,
+                is_untitled: false,
                 status: common.status,
                 dates: common.dates,
                 author: common.author,

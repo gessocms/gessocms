@@ -3,7 +3,7 @@ import { messageOf } from '../api/request';
 import { Button } from '../ui/controls';
 import { follow } from '../ui/route';
 import { getEntries, getReport, type Entry, type Job, type Report, type Step } from './api';
-import { count, linkTo, ONE, results, STEPS } from './logic';
+import { count, linkTo, listOf, ONE, results, STEPS } from './logic';
 import { NextSteps } from './NextSteps';
 import { Differences, Fold } from './parts';
 
@@ -108,6 +108,7 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
   const failed = job.progress.reduce((n, p) => n + p.failed, 0);
   const online = job.progress.reduce((n, p) => n + p.published, 0);
   const silent = report?.drafts_because ? undefined : report?.notes.find((note) => note.kind === 'visibility' && note.name === 'draft');
+  const untitled = report?.notes.find((note) => note.kind === 'visibility' && note.name === 'untitled');
   if (job.state === 'undone') {
     return <>
       <section class="settings-card"><h2>This import was taken back</h2><p>What it had made is gone. The export itself is not on the server any more, so upload it again to import it another time.</p></section>
@@ -122,6 +123,7 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
         : online > 0 && !silent && <p>{!job.next || job.next.hidden.length + job.next.drafts === 0 ? 'What was public before is online here now.'
           : 'Visitors do not find everything yet that was public before. The next steps say why.'}</p>}
       {silent && <p>{count(silent.count, 'entry', 'entries')} came in as drafts, because the file does not say what was public. Days of publication stay when you publish them.</p>}
+      {untitled && <p>{count(untitled.count, 'entry has', 'entries have')} no title in the file and came in as {untitled.count === 1 ? 'a draft' : 'drafts'}: {listOf([...untitled.items.slice(0, 5).map((one) => one.title), ...(untitled.count > 5 ? [`${(untitled.count - 5).toLocaleString()} more`] : [])])}.</p>}
       {report && report.unused_files > 0 && <p>{count(report.unused_files, 'file')} of the old library stayed there, because nothing you imported shows {report.unused_files === 1 ? 'it' : 'them'}.</p>}
     </section>}
     {done && report && <NextSteps job={job} report={report} siteId={siteId} changed={changed} />}
