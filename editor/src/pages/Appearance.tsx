@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { request, RequestError } from '../api/request';
 import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
@@ -120,6 +120,11 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [Look, openLook] = useState<typeof import('./LookHistory').LookHistory | null>(null);
   const errors = useFieldErrors();
   useUnsaved(dirty);
+  // The button that was pressed has nothing to do any more. The keyboard goes on from what came of it.
+  const said = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (notice && !busy && document.activeElement === document.body) said.current?.focus({ preventScroll: true });
+  }, [notice, busy]);
   const owner = can('manageSettings');
   const designer = can('manageAppearance');
   // Whoever publishes pages may lead visitors to them.
@@ -363,7 +368,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
           )}
           <div class="ap-save">
             {errors.rest()}
-            <span role="status">{dirty ? t('pages.look.open') : notice || (offline || tab === 'Components' ? '' : t('pages.look.live'))}</span>
+            <span role="status" tabIndex={-1} ref={said}>{dirty ? t('pages.look.open') : notice || (offline || tab === 'Components' ? '' : t('pages.look.live'))}</span>
             {designer && <Button disabled={busy || dirty} title={dirty ? t('pages.look.historyFirst') : undefined} onClick={() => void loadHistory()}>{t('pages.look.history')}</Button>}
             {may && <Button variant="primary" disabled={!dirty || busy} onClick={save}>
               {busy ? t('pages.look.publishing') : t('pages.look.publish')}

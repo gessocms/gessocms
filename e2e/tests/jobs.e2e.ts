@@ -25,6 +25,9 @@ const JOBS: [string, Job, number, unknown][] = [
   ['a price list gets one more price that looks like the others', 'price', 2, { prices: 4, alike: true }],
 ];
 
+/** With the keyboard alone the way there counts too: this many keys at most, from the start screen to the published page. */
+const KEYS: Partial<Record<Job, number>> = { typo: 60, typoThere: 40, page: 50 };
+
 for (const [name, job, most, result] of JOBS) {
   test(name, { timeout: 180_000 }, async ({ app }) => {
     await app.open('/healthz');
@@ -36,6 +39,7 @@ for (const [name, job, most, result] of JOBS) {
         if (result instanceof RegExp) expect(done.result as string).toMatch(result);
         else expect(done.result).toEqual(result);
         expect(done.actions).toBeLessThan(most + 1);
+        expect(done.keys).toBeLessThan((KEYS[job] ?? 200) + 1);
       }
     }
   });

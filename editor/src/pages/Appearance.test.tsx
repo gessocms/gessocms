@@ -36,6 +36,8 @@ it('does not claim that visitors see a site that is not online', async () => {
   expect(status()).toBe('');
   await publish();
   await vi.waitFor(() => expect(status()).toBe('Ready. Visitors see it once your site is online.'));
+  // The button is off now, and the keyboard would start at the top of the screen.
+  expect(document.activeElement).toBe(host.querySelector('.ap-save [role=status]'));
 });
 
 it('says that visitors see it once the site is online', async () => {
