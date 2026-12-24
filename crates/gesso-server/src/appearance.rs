@@ -771,6 +771,32 @@ pub async fn has_font_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, 
     Ok(style.is_some_and(|style| style.contains_key("font-family")))
 }
 
+impl Appearance {
+    /// The words of the menu, the header and the footer, for a search.
+    pub(crate) fn texts(&self) -> Vec<gesso_db::search::Entry> {
+        let entry = |id: String, text: &str, href: &str| gesso_db::search::Entry {
+            id,
+            text: text.to_owned(),
+            href: href.to_owned(),
+        };
+        let menu = self.links.iter().enumerate();
+        let mut texts: Vec<_> = menu
+            .map(|(nr, link)| entry(format!("link-{nr}"), &link.label, &link.href))
+            .collect();
+        let button = self
+            .header
+            .as_ref()
+            .and_then(|header| header.button.as_ref());
+        texts.extend(button.map(|button| entry("button".into(), &button.label, &button.href)));
+        let footer = self
+            .footer
+            .as_ref()
+            .filter(|footer| !footer.text.is_empty());
+        texts.extend(footer.map(|footer| entry("footer".into(), &footer.text, "")));
+        texts
+    }
+}
+
 pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, DbError> {
     let mut conn = pool.acquire().await?;
     load_in(&mut conn, id).await

@@ -34,7 +34,9 @@ pub mod pending;
 pub mod published;
 pub mod redirects;
 pub mod revisions;
+pub mod rights;
 pub mod schedules;
+pub mod search;
 pub mod sessions;
 pub mod sites;
 pub mod standing;
@@ -51,6 +53,7 @@ mod way_back_tests;
 pub mod webhooks;
 
 pub use open::Database;
+pub use rights::Right;
 use sqlx::SqlitePool;
 use std::time::{SystemTime, UNIX_EPOCH};
 pub use turn::{take as turn, Tx};
@@ -107,6 +110,15 @@ pub enum DbError {
     SchemaInUse,
     #[error("the title field has to stay a required text")]
     ProtectedField,
+    /// The person may write, and this changes the design.
+    #[error("{}", .0.message())]
+    NeedsDesign(Box<gesso_core::guard::NeedsDesign>),
+}
+
+impl From<gesso_core::guard::NeedsDesign> for DbError {
+    fn from(why: gesso_core::guard::NeedsDesign) -> Self {
+        Self::NeedsDesign(Box::new(why))
+    }
 }
 
 impl From<sqlx::Error> for DbError {

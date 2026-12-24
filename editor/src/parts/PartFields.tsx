@@ -1,6 +1,7 @@
 import { useId, useState } from 'preact/hooks';
 import { blockName } from '../blocks/registry';
 import { hrefError, wordsOf } from '../panels/design/content';
+import { can } from '../state/role';
 import { host } from '../panels/design/host';
 import { loadMediaPicker } from '../media/load';
 import { RichTextField } from '../richtext/Lazy';
@@ -38,14 +39,14 @@ export function PartFields({ node, canEdit }: { node: PartNode; canEdit: boolean
       ))}
       <div class="part-actions">
         <a class="g-button g-button--secondary" href={`?page=${encodeURIComponent(part.id)}#design`}>{t('parts.PartFields.edit_the_shared_part')}</a>
-        <button type="button" class="g-button g-button--secondary" disabled={!canEdit || !root || !part.blocks?.length}
+        {can('design') && <button type="button" class="g-button g-button--secondary" disabled={!canEdit || !root || !part.blocks?.length}
           onClick={() => {
             const { patch, id } = toSections(root!, node, part);
             store.apply(patch);
             store.select(id);
           }}>
           {t('parts.PartFields.use_as_a_normal_section')}
-        </button>
+        </button>}
       </div>
     </details>
   );

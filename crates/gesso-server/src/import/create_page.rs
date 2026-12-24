@@ -15,6 +15,7 @@ use axum::{Extension, Json};
 use gesso_core::content::{address, new_id, validate_id, Page, Site, Target, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
+use gesso_db::rights::{Because, Right};
 use gesso_db::{approvals, audit};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -109,8 +110,13 @@ fn writer(user: Option<Extension<AuthUser>>) -> Res<AuthUser> {
 
 /// Store one page and record who made it. A starter makes several, and each is
 /// a page created.
-async fn create(tx: &mut SqliteConnection, page: Page, by: Actor<'_>) -> Res<Page> {
-    let page = crate::templates::create_page_in(tx, page).await?;
+async fn create(
+    tx: &mut SqliteConnection,
+    page: Page,
+    by: Actor<'_>,
+    right: Right<'_>,
+) -> Res<Page> {
+    let page = crate::templates::create_page_in(tx, page, right).await?;
     approvals::note_editor(tx, &Target::page(&page.id), by.user).await?;
     audit::record(
         &mut *tx,
@@ -134,7 +140,7 @@ fn settings_with(zone: Option<Zone>) -> Map<String, Value> {
 
 async fn insert(
     state: &AppState,
-    actor: Actor<'_>,
+    (actor, user): (Actor<'_>, &AuthUser),
     title: String,
     slug: Option<String>,
     site_id: Option<String>,
@@ -205,13 +211,13 @@ async fn insert(
         style.insert("font-family".into(), "system-ui, sans-serif".into());
     }
     if starter.is_some() {
-        crate::templates::insert_collections(&mut tx, &instance).await?;
+        crate::templates::insert_collections(&mut tx, &instance, user.design()).await?;
         let mut home = None;
         for (i, mut page) in instance.pages.into_iter().enumerate() {
             if i == home_i {
                 page.title = title.clone();
             }
-            let created = create(&mut tx, page, actor).await?;
+            let created = create(&mut tx, page, actor, user.design()).await?;
             if i == home_i {
                 home = Some(created);
             }
@@ -266,7 +272,7 @@ async fn insert(
     page.site_id = site_id;
     page.title = title;
     page.updated_at = 0;
-    let page = create(&mut tx, page, actor).await?;
+    let page = create(&mut tx, page, actor, Right::Allowed(Because::ServerMade)).await?;
     let made = Target::page(&page.id);
     gesso_db::pending::made_by_in(&mut tx, &made, Some(actor.user)).await?;
     // An entry of the menu that led nowhere waits for this draft from now on.
@@ -302,7 +308,7 @@ pub async fn create_page(
     let ip = ip.to_string();
     let page = insert(
         &state,
-        Actor::of(&user, &ip),
+        (Actor::of(&user, &ip), &user),
         title,
         slug,
         site_id,

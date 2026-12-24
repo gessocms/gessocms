@@ -171,7 +171,8 @@ impl Run<'_> {
 
     async fn replace_page(&self, tx: &mut Tx, page: &Page, live: bool) -> Result<(), DbError> {
         let mut part = tx.begin().await?;
-        pages::complete_in(&mut part, page, &Author::user(&self.user)).await?;
+        let (by, right) = (Author::user(&self.user), self.rights.pages);
+        pages::complete_in(&mut part, page, &by, right).await?;
         if live {
             published::publish_page_in(&mut part, &page.id, Approval::Required).await?;
         }

@@ -181,6 +181,13 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       setSite({ name: s.name, url: s.effectiveUrl ?? s.publicUrl });
     }, () => {});
   }, [siteId]);
+  // The search leads to the field that has the words.
+  useEffect(() => {
+    const field = new URLSearchParams(location.search).get('field');
+    if (!field) return;
+    stay(itemUrl(item.id));
+    requestAnimationFrame(() => reveal(field));
+  }, [item.id]);
   // Its address had to say which collection it goes into. Now the item says so itself.
   useEffect(() => {
     if (!item.fresh && new URLSearchParams(location.search).has('new')) stay(itemUrl(item.id));
@@ -231,7 +238,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     const box = all.find((el) => el.dataset.field === path) ?? all.find((el) => el.dataset.field === path.split(/[[.]/)[0]);
     for (let fold = box?.closest('details'); fold; fold = fold.parentElement?.closest('details')) fold.open = true;
     box?.scrollIntoView({ block: 'center' });
-    box?.querySelector<HTMLElement>('input, textarea, select, [contenteditable=true], button')?.focus({ preventScroll: true });
+    box?.querySelector<HTMLElement>('input, textarea, select, [contenteditable=true], .rt-opening, button')?.focus({ preventScroll: true });
   }
 
   const due = typeof content.seo.published_at === 'string' && Date.parse(content.seo.published_at) > Date.now() + CLOCKS

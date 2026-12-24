@@ -6,6 +6,7 @@ use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use gesso_core::content::{Node, Target};
+use gesso_db::rights::{Because, Right};
 use gesso_db::versions::{self, BEFORE_BULK};
 use gesso_db::{audit, items, media, pages, revisions::Author, usage, DbError};
 use serde::{Deserialize, Serialize};
@@ -115,7 +116,8 @@ pub(super) async fn replace(
         if count > 0 {
             let target = Target::page(&page_id);
             versions::safety_in(&mut tx, &page.site_id, &target, by, BEFORE_BULK).await?;
-            pages::update_by(&mut tx, &page, &Author::user(&user.user_id)).await?;
+            let right = Right::Allowed(Because::NoLook);
+            pages::update_by(&mut tx, &page, &Author::user(&user.user_id), right).await?;
             page_ids.push(page_id);
             references_updated += count;
         }

@@ -1,9 +1,10 @@
 //! Change log of pages and items: patches with inverses, `source` and `status`.
 
 use crate::revisions::{self, Author, Base, Clash};
+use crate::rights::{Because, Given, Right};
 use crate::targets::Doc;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, versions, DbError};
-use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Patch, MAX_OPS};
+use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Op, Patch, MAX_OPS};
 use gesso_core::content::{new_id, Target, ValidationError};
 use gesso_core::suggest::{self, Around, Suggestion};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -127,9 +128,14 @@ pub struct NewChange<'a> {
     pub target: &'a Target,
     pub source: ChangeSource,
     pub patch: Patch,
+    /// Ready-made sections in `patch` that the server built.
+    pub built: &'a [Node],
     pub created_by: Option<&'a str>,
     pub ip: Option<&'a str>,
     pub keep: bool,
+    /// What `created_by` may do with the design. A suggestion can hold
+    /// anything: it counts what the person may do who keeps it.
+    pub right: Right<'a>,
 }
 
 /// True when another `proposed` row would be rejected. Callers that pay for
@@ -181,8 +187,9 @@ async fn keep_new_in(
         user: new.created_by,
         ..*by
     };
+    let (built, right) = (new.built, new.right);
     let change = record_in(conn, new).await?;
-    let change = transition_in(conn, change, ChangeStatus::Kept, &by).await?;
+    let change = transition_in(conn, change, ChangeStatus::Kept, &by, (right, built)).await?;
     audit::record_edit(conn, by.user, &change.target.id, ip).await?;
     Ok(change)
 }
@@ -194,8 +201,9 @@ async fn decide_in(
     to: ChangeStatus,
     by: &Author<'_>,
     ip: Option<&str>,
+    right: (Right<'_>, &[Node]),
 ) -> Result<Change, DbError> {
-    let change = transition_in(conn, change, to, by).await?;
+    let change = transition_in(conn, change, to, by, right).await?;
     let event = if to == ChangeStatus::Kept {
         "change_keep"
     } else {
@@ -301,15 +309,17 @@ pub struct Key<'a> {
 }
 
 /// Apply a stored suggestion. It is compared with the draft as it is now, not
-/// with what the tab in `base` has loaded.
+/// with what the tab in `base` has loaded. `right` is that of the person who
+/// keeps it, whoever suggested it.
 pub async fn keep(
     pool: &SqlitePool,
     key: Key<'_>,
     base: Base<'_>,
     actor: Option<&str>,
     ip: Option<&str>,
+    right: Right<'_>,
 ) -> Result<Saved, SaveError> {
-    settle(pool, key, ChangeStatus::Kept, base, actor, ip).await
+    settle(pool, key, ChangeStatus::Kept, base, (actor, ip), right).await
 }
 
 /// Take a proposal or a kept change back. A kept one only while no later change
@@ -321,7 +331,8 @@ pub async fn undo(
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<Saved, SaveError> {
-    settle(pool, key, ChangeStatus::Undone, base, actor, ip).await
+    let right = Right::Allowed(Because::WasHere);
+    settle(pool, key, ChangeStatus::Undone, base, (actor, ip), right).await
 }
 
 /// Put what visitors see into the draft, as one kept change that can be undone.
@@ -355,6 +366,7 @@ pub async fn back_to_live(
             ..Clash::default()
         }));
     }
+    let right = Right::Allowed(Because::WasHere);
     let mut change = None;
     if !crate::standing::settled_in(&mut tx, target).await? {
         versions::safety_in(&mut tx, site_id, target, actor, versions::BEFORE_LIVE).await?;
@@ -376,9 +388,11 @@ pub async fn back_to_live(
                     target,
                     source: ChangeSource::User,
                     patch,
+                    built: &[],
                     created_by: actor,
                     ip,
                     keep: true,
+                    right,
                 };
                 let made = insert_change(&mut tx, new, inverse).await?;
                 let seq = next_kept_seq(&mut tx, site_id, target).await?;
@@ -394,11 +408,11 @@ pub async fn back_to_live(
                     change: Some(&made.id),
                     ..by
                 };
-                live.update_in(&mut tx, &by).await?;
+                live.update_in(&mut tx, &by, right).await?;
                 change = get_in(&mut tx, site_id, target, &made.id).await?;
             }
             _ => {
-                live.update_in(&mut tx, &by).await?;
+                live.update_in(&mut tx, &by, right).await?;
                 supersede_kept(&mut tx, site_id, target).await?;
             }
         }
@@ -424,8 +438,8 @@ async fn settle(
     }: Key<'_>,
     to: ChangeStatus,
     base: Base<'_>,
-    actor: Option<&str>,
-    ip: Option<&str>,
+    (actor, ip): (Option<&str>, Option<&str>),
+    right: Right<'_>,
 ) -> Result<Saved, SaveError> {
     let mut tx = begin_immediate(pool).await?;
     if let Some(done) = repeated_in(&mut tx, site_id, target, &base).await? {
@@ -434,6 +448,7 @@ async fn settle(
     let mut change = get_in(&mut tx, site_id, target, id)
         .await?
         .ok_or(DbError::NotFound)?;
+    let built = built_in(&mut tx, &change).await?;
     if to == ChangeStatus::Kept && change.status == ChangeStatus::Proposed {
         change.patch = fit_in(&mut tx, &change, &base).await?;
     }
@@ -444,7 +459,7 @@ async fn settle(
         batch: base.batch,
         ..Author::default()
     };
-    let change = decide_in(&mut tx, change, to, &by, ip).await?;
+    let change = decide_in(&mut tx, change, to, &by, ip, (right, &built)).await?;
     let revision = revisions::current_in(&mut tx, target).await?;
     tx.commit().await?;
     Ok(Saved {
@@ -489,30 +504,57 @@ pub(crate) async fn record_in(
     cap(conn, new.site_id, new.target).await?;
     let before = (!new.keep).then(|| doc.node());
     crate::bindings::check_names_in(conn, &doc, &new.patch).await?;
+    let built = new.built;
     let inverse = doc.apply(&new.patch)?;
     doc.check_in(conn).await?;
     crate::bindings::check_patch_in(conn, &doc, &new.patch).await?;
     let change = insert_change(conn, new, inverse).await?;
     if let Some(before) = before {
-        remember_in(conn, &change, &before).await?;
+        remember_in(conn, &change, &before, built).await?;
     }
     Ok(change)
 }
 
-/// Store what a suggestion was made on. [`fit_in`] compares it with the draft.
+/// The sections in a suggestion that the server built, as it built them.
+async fn built_in(conn: &mut SqliteConnection, change: &Change) -> Result<Vec<Node>, DbError> {
+    let ids: Option<String> = sqlx::query_scalar("SELECT built_json FROM changes WHERE id = ?")
+        .bind(&change.id)
+        .fetch_one(conn)
+        .await?;
+    let Some(ids) = ids else {
+        return Ok(Vec::new());
+    };
+    let ids: Vec<String> = serde_json::from_str(&ids)?;
+    let sections = change.patch.iter().filter_map(|op| match op {
+        Op::Insert { node, .. } if ids.contains(&node.id) => Some(node.clone()),
+        _ => None,
+    });
+    Ok(sections.collect())
+}
+
+/// Store what a suggestion was made on, and what of it the server made.
+/// [`fit_in`] compares the first with the draft, [`built_in`] reads the second.
 async fn remember_in(
     conn: &mut SqliteConnection,
     change: &Change,
     before: &Node,
+    built: &[Node],
 ) -> Result<(), DbError> {
     let around = suggest::around(before, &change.patch)
         .map_err(|err| ValidationError::InvalidPatch(err.reason()))?;
-    sqlx::query("UPDATE changes SET base_revision = ?, around_json = ? WHERE id = ?")
-        .bind(revisions::current_in(conn, &change.target).await?)
-        .bind(serde_json::to_string(&around)?)
-        .bind(&change.id)
-        .execute(conn)
-        .await?;
+    let ids: Vec<&str> = built.iter().map(|node| node.id.as_str()).collect();
+    let ids = (!ids.is_empty())
+        .then(|| serde_json::to_string(&ids))
+        .transpose()?;
+    sqlx::query(
+        "UPDATE changes SET base_revision = ?, around_json = ?, built_json = ? WHERE id = ?",
+    )
+    .bind(revisions::current_in(conn, &change.target).await?)
+    .bind(serde_json::to_string(&around)?)
+    .bind(ids)
+    .bind(&change.id)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -788,7 +830,8 @@ pub async fn transition(
         user: actor,
         ..Author::default()
     };
-    let out = decide_in(&mut tx, change, to, &by, ip).await?;
+    let right = (Right::Allowed(Because::Setup), &[][..]);
+    let out = decide_in(&mut tx, change, to, &by, ip, right).await?;
     tx.commit().await?;
     Ok(out)
 }
@@ -855,6 +898,7 @@ async fn transition_in(
     change: Change,
     to: ChangeStatus,
     by: &Author<'_>,
+    (right, built): (Right<'_>, &[Node]),
 ) -> Result<Change, DbError> {
     let (site_id, target, id) = (&*change.site_id, &change.target, &*change.id);
     if !change.status.can_transition(to) {
@@ -904,7 +948,11 @@ async fn transition_in(
             back: (to == ChangeStatus::Undone).then_some(&[]),
             ..*by
         };
-        doc.update_in(conn, &by).await?;
+        let given = Given {
+            built,
+            patch: &change.patch,
+        };
+        doc.update_in(conn, &by, right.given(given)).await?;
         // Keeping someone's proposal makes both of them its authors.
         if let (ChangeStatus::Kept, Some(author)) = (to, &change.created_by) {
             crate::approvals::note_editor(conn, target, author).await?;
@@ -1020,6 +1068,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: true,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1052,6 +1102,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: false,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1146,6 +1198,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: true,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1172,6 +1226,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: false,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1209,6 +1265,8 @@ mod tests {
                     created_by: None,
                     ip: None,
                     keep: true,
+                    built: &[],
+                    right: Right::Design,
                 },
             )
             .await
@@ -1243,6 +1301,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: true,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1267,6 +1327,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: false,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1303,6 +1365,8 @@ mod tests {
                     created_by: None,
                     ip: None,
                     keep: false,
+                    built: &[],
+                    right: Right::Design,
                 },
             )
             .await
@@ -1357,6 +1421,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: false,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1379,6 +1445,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: false,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1420,6 +1488,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: false,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1467,6 +1537,8 @@ mod tests {
                 created_by: None,
                 ip: Some("10.0.0.1"),
                 keep: false,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1615,6 +1687,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: true,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1701,6 +1775,8 @@ mod tests {
                 created_by: None,
                 ip: None,
                 keep: false,
+                built: &[],
+                right: Right::Design,
             },
         )
         .await
@@ -1870,6 +1946,8 @@ mod tests {
             created_by: None,
             ip: None,
             keep: true,
+            built: &[],
+            right: Right::Design,
         }
     }
 
@@ -2046,7 +2124,7 @@ mod tests {
             target: &Target::page(&page.id),
             id: &id,
         };
-        let keep = |base| super::keep(&pool, key, base, None, None);
+        let keep = |base| super::keep(&pool, key, base, None, None, Right::Design);
         for loaded in [1, 2] {
             let refused = keep(base(loaded, "b")).await;
             assert!(matches!(refused, Err(SaveError::Clash(_))));
@@ -2088,7 +2166,15 @@ mod tests {
             id,
         };
         let now = pages::draft(pool, &page.id).await.unwrap().unwrap();
-        super::keep(pool, key, base(now.revision, "reviewer"), None, None).await
+        super::keep(
+            pool,
+            key,
+            base(now.revision, "reviewer"),
+            None,
+            None,
+            Right::Design,
+        )
+        .await
     }
 
     #[tokio::test]

@@ -12,6 +12,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use gesso_core::roles::{Permission, Role};
 use gesso_db::sessions::SessionUser;
+use gesso_db::Right;
 
 /// The signed-in user, stored as a request extension by the guards.
 #[derive(Debug, Clone)]
@@ -20,6 +21,11 @@ pub struct AuthUser(pub SessionUser);
 impl AuthUser {
     pub fn can(&self, permission: Permission) -> bool {
         self.0.access().can(permission)
+    }
+
+    /// How this person may write pages.
+    pub fn design(&self) -> Right<'static> {
+        Right::of(self.0.access())
     }
 
     /// 403 unless this person holds `permission`.

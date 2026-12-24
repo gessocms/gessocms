@@ -5,7 +5,7 @@
 use crate::published::{PublishedPage, PublishedRow};
 use crate::standing::{page_changed, standing_columns, standing_joins, Standing};
 use crate::usage::{self, Usage};
-use crate::{pages, DbError};
+use crate::{pages, DbError, Right};
 use gesso_core::changes::merge_extras_into_tree;
 use gesso_core::content::{new_id, part_slug, Node, Page};
 use gesso_core::parts::{self, Parts};
@@ -62,6 +62,7 @@ pub async fn create_in(
     title: &str,
     tree: Node,
     seo: Map<String, Value>,
+    right: Right<'_>,
 ) -> Result<Page, DbError> {
     let have: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pages WHERE site_id = ? AND page_kind = 'part' AND deleted_at IS NULL",
@@ -84,7 +85,7 @@ pub async fn create_in(
         seo,
         updated_at: 0,
     };
-    let page = pages::create_in(conn, page).await?;
+    let page = pages::create_in(conn, page, right).await?;
     sqlx::query("UPDATE pages SET page_kind = 'part' WHERE id = ?")
         .bind(&page.id)
         .execute(conn)

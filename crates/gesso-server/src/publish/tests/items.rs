@@ -222,9 +222,14 @@ impl Blog {
             seo: Map::new(),
             updated_at: 0,
         };
-        let page = pages::create_template_in(&mut tx, &of.id, page.with_new_ids())
-            .await
-            .unwrap();
+        let page = pages::create_template_in(
+            &mut tx,
+            &of.id,
+            page.with_new_ids(),
+            gesso_db::Right::Design,
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         published::publish_page(&self.env.pool, &page.id)
             .await

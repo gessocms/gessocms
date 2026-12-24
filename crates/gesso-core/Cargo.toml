@@ -14,3 +14,5 @@ serde_json.workspace = true
 thiserror.workspace = true
 getrandom.workspace = true
 jiff-tzdb.workspace = true
+memchr.workspace = true
+unicode-normalization.workspace = true

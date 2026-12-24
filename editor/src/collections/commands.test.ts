@@ -32,3 +32,11 @@ it('finds names by the start of their words, without accents', () => {
   expect(score('posts', 'Posts')).toBeGreaterThan(score('posts', 'Posts of the week'));
   expect(matching(commands(all, everything), 'rss').map((c) => c.name)).toEqual(['Settings of Posts', 'Settings of Team']);
 });
+
+it('knows the words that people have for a screen', () => {
+  const first = (search: string) => matching(commands(all, everything), search).map((c) => c.name);
+  for (const [search, screen] of [
+    ['menu', 'Navigation'], ['trash', 'Pages'], ['schedule', 'Calendar'], ['people', 'Team'],
+    ['phone', 'Shared parts'], ['opening hours', 'Shared parts'], ['undo', 'Activity'],
+  ]) expect(first(search!), search).toContain(screen);
+});

@@ -19,6 +19,8 @@ pub mod content;
 mod dashboard;
 pub mod datadir;
 pub mod deploy;
+#[cfg(test)]
+mod design_tests;
 pub mod editor_assets;
 pub mod extensions;
 mod forms;

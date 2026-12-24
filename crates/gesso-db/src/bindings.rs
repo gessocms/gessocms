@@ -2,6 +2,7 @@
 //! there are, and keeping them right when a field gets a new key.
 
 use crate::revisions::Author;
+use crate::rights::{Because, Right};
 use crate::targets::Doc;
 use crate::{collections, pages, DbError};
 use gesso_core::changes::{Node, Op};
@@ -246,7 +247,9 @@ pub(crate) async fn rename_field_in(
             let mut tree = serde_json::to_value(&page.tree)?;
             if rewrite(&mut tree, &change) {
                 page.tree = serde_json::from_value(tree)?;
-                pages::update_by(conn, &page, by).await?;
+                // The same field under its new name.
+                let right = Right::Allowed(Because::NoLook);
+                pages::update_by(conn, &page, by, right).await?;
                 crate::approvals::keep_in(conn, &target, review).await?;
             }
         }
@@ -349,6 +352,8 @@ mod tests {
             created_by: None,
             ip: None,
             keep: true,
+            built: &[],
+            right: Right::Design,
         };
         match record(&posts.pool, new).await {
             Ok(_) => Ok(()),

@@ -1,6 +1,7 @@
 //! A site made by an earlier release opens with everything it had.
 
 use gesso_core::content::{Item, Target};
+use gesso_db::Right;
 use gesso_db::{
     approvals, bindings, changes, collections, items, pages, published, redirects, schedules,
     versions,
@@ -152,7 +153,9 @@ async fn schedules_that_were_over_stay_over() {
         ..Default::default()
     };
     let mut conn = pool.acquire().await.unwrap();
-    pages::update_by(&mut conn, &page, &by).await.unwrap();
+    pages::update_by(&mut conn, &page, &by, Right::Design)
+        .await
+        .unwrap();
     drop(conn);
     let plan = schedules::status(&pool, &Target::page(PLAN)).await.unwrap();
     assert_eq!(plan.unwrap().1, "stale");

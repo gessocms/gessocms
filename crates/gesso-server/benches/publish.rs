@@ -147,7 +147,8 @@ impl Blog {
         let mut live = Vec::new();
         for (collection, children) in templates {
             let page = page(&site.id, "", "Template", children);
-            let page = pages::create_template_in(&mut tx, collection, page).await;
+            let page =
+                pages::create_template_in(&mut tx, collection, page, gesso_db::Right::Design).await;
             live.push(page.expect("template").id);
         }
         for (slug, title, children) in [
@@ -159,7 +160,12 @@ impl Blog {
             ),
         ] {
             let page = page(&site.id, slug, title, children);
-            live.push(pages::create_in(&mut tx, page).await.expect("page").id);
+            live.push(
+                pages::create_in(&mut tx, page, gesso_db::Right::Design)
+                    .await
+                    .expect("page")
+                    .id,
+            );
         }
         tx.commit().await.expect("commit");
         for id in live {

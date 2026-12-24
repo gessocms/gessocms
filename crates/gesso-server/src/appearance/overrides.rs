@@ -431,7 +431,7 @@ async fn follow_theme(
         }
         let target = Target::page(page_id);
         versions::safety_in(&mut tx, &id, &target, Some(actor), VERSION_NAME).await?;
-        pages::update_by(&mut tx, &page, &Author::user(actor)).await?;
+        pages::update_by(&mut tx, &page, &Author::user(actor), user.design()).await?;
         changed += 1;
     }
     if changed > 0 {

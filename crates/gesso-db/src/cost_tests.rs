@@ -4,6 +4,7 @@
 use crate::items::tests::{field, posts, Posts};
 use crate::pages::sample_tree;
 use crate::revisions::Author;
+use crate::Right;
 use crate::{
     addresses, collections, imports, items, pages, published, redirects, schedules, DbError,
 };
@@ -143,7 +144,7 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
         ("rename a page", |conn, site| {
             Box::pin(async move {
                 let (slug, by) = (Some("moved"), Author::default());
-                pages::rename_in(conn, &site.page.id, None, slug, &by)
+                pages::rename_in(conn, &site.page.id, None, slug, &by, Right::Design)
                     .await
                     .map(drop)
             })

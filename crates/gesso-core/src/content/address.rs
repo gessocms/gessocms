@@ -270,11 +270,16 @@ pub fn field_key(name: &str) -> String {
     }
 }
 
+/// A Latin letter without its accent, for comparing.
+pub(crate) fn plain(c: char) -> Option<&'static str> {
+    latin(c).filter(|_| matches!(c, '\u{c0}'..='\u{24f}' | '\u{1e00}'..='\u{1eff}'))
+}
+
 /// Text for putting names in order: capitals and accents make no difference.
 pub fn sort_text(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for c in name.trim().chars() {
-        match latin(c).filter(|_| matches!(c, '\u{c0}'..='\u{24f}' | '\u{1e00}'..='\u{1eff}')) {
+        match plain(c) {
             Some(plain) => out.extend(plain.chars().map(|c| c.to_ascii_lowercase())),
             None if ('\u{300}'..='\u{36f}').contains(&c) => {}
             None => out.extend(c.to_lowercase()),

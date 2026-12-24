@@ -32,6 +32,7 @@ use gesso_core::roles::Permission;
 use gesso_core::zone::Zone;
 use gesso_db::imports::{self, Job, State};
 use gesso_db::DbError;
+use gesso_db::Right;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -259,6 +260,13 @@ async fn work(state: &AppState, wake: &Notify, states: &[State]) {
     }
 }
 
+/// Do all the work that waits, as the loops of the server would.
+#[cfg(test)]
+pub(crate) async fn finish_all(state: &AppState) {
+    let states = [State::Reading, State::Running, State::Undoing];
+    while step(state, &states).await.unwrap() {}
+}
+
 /// Work on the job that waits longest in one of these states until it ends or
 /// stops. One that ended with the server last time has to wait first. False when there is none.
 async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
@@ -461,6 +469,7 @@ struct Rights {
     approval: bool,
     /// Menu, header, footer and colours.
     look: bool,
+    pages: Right<'static>,
 }
 
 impl Rights {
@@ -469,6 +478,7 @@ impl Rights {
             publish: access.can(Permission::Publish),
             approval,
             look: access.can(Permission::ManageAppearance) && !approval,
+            pages: Right::of(access),
         }
     }
 }

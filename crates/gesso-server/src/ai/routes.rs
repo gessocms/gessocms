@@ -18,6 +18,7 @@ use gesso_core::changes::{ChangeSource, Patch};
 use gesso_core::content::{validate_id, Page, Schema, Target};
 use gesso_db::ai::{self, Credential, NewCredential, NewPrompt};
 use gesso_db::changes::NewChange;
+use gesso_db::Right;
 use gesso_db::{pages, DbError};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
@@ -558,9 +559,11 @@ async fn create_prompt(
             target: &target,
             source: ChangeSource::Ai,
             patch,
+            built: &[],
             created_by: Some(&user.user_id),
             ip: Some(&ip),
             keep: false,
+            right: Right::of(user.access()),
         },
         NewPrompt {
             user_id: &user.user_id,

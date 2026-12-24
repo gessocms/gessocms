@@ -12,6 +12,7 @@ use axum::{
 use gesso_core::content::address::{url_path, Source};
 use gesso_core::content::{validate_id, Page, Site, Target};
 use gesso_db::approvals::revision;
+use gesso_db::rights::{Because, Right};
 use gesso_db::{addresses, pages, published, revisions::Author, sites, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -225,7 +226,13 @@ async fn save(
     page.seo.insert("noindex".into(), json!(m.noindex));
     page.seo.insert("gesso_redirects".into(), json!(redirects));
     let actor = user.0.user_id.as_str();
-    let saved = pages::update_by(&mut tx, &page, &Author::user(actor)).await?;
+    let saved = pages::update_by(
+        &mut tx,
+        &page,
+        &Author::user(actor),
+        Right::Allowed(Because::NoLook),
+    )
+    .await?;
     gesso_db::audit::record(
         &mut *tx,
         "page.seo",

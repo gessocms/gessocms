@@ -1117,12 +1117,13 @@ impl<'a> Run<'a> {
         if page.tree.kind == "page" {
             page.tree.id.clone_from(&page.id);
         }
+        let right = self.rights.pages;
         let mut moved = None;
         for _ in 0..3 {
             let mut part = tx.begin().await?;
             let made = match collection {
-                Some(id) => pages::create_template_in(&mut part, id, page.clone()).await,
-                None => crate::templates::create_page_in(&mut part, page.clone()).await,
+                Some(id) => pages::create_template_in(&mut part, id, page.clone(), right).await,
+                None => crate::templates::create_page_in(&mut part, page.clone(), right).await,
             };
             match made {
                 Ok(page) => {

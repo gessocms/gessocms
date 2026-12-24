@@ -9,7 +9,7 @@
     "props": {
       "text": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
       "level": { "type": "level", "name": "Level", "agent": true, "required": true, "default": 1 },
-      "rich": { "type": "flag" },
+      "rich": { "type": "flag", "name": "Formatting", "content": true },
       "format": { "type": "format", "name": "Written as" },
       "look": { "type": "look", "name": "Text style" }
     },
@@ -24,7 +24,7 @@
     "looks": "text",
     "props": {
       "text": { "type": "text", "name": "Words", "content": true, "agent": true, "required": true, "default": "" },
-      "rich": { "type": "flag" },
+      "rich": { "type": "flag", "name": "Formatting", "content": true },
       "format": { "type": "format", "name": "Written as" },
       "look": { "type": "look", "name": "Text style" }
     },

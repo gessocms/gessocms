@@ -4,6 +4,7 @@
 //! session guard: 401 when signed out, 403 when a viewer writes.
 
 mod editor_routes;
+mod find;
 mod first_pages;
 mod items;
 mod kits;
@@ -30,6 +31,7 @@ pub fn router() -> axum::Router<crate::http::AppState> {
         .merge(schema::router())
         .merge(parts::router())
         .merge(presence::router())
+        .merge(find::router())
         .merge(workspace::router())
 }
 

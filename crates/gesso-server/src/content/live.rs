@@ -13,6 +13,7 @@ use gesso_core::content::{Collection, Item, ItemStatus, OnSite, Shape, Target};
 use gesso_db::changes::{self, NewChange, SaveError, Saved};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
+use gesso_db::rights::{Because, Right};
 use gesso_db::versions::Went;
 use gesso_db::{approvals, audit, collections, items, targets, usage, DbError};
 use serde_json::{json, Value};
@@ -182,9 +183,11 @@ async fn store(
         target: &Target::item(&before.id),
         source: ChangeSource::User,
         patch,
+        built: &[],
         created_by: Some(actor.user),
         ip: actor.ip,
         keep: true,
+        right: Right::Allowed(Because::NoLook),
     };
     let saved = changes::save_in(conn, new, base).await?;
     let after = items::get_in(conn, &before.id)

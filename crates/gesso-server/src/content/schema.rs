@@ -300,7 +300,8 @@ async fn create_collection(
     if with_pages {
         let (actor, id) = (Actor::of(&user, &ip), &collection.id);
         let publish = user.can(Permission::Publish);
-        first_pages::create_in(&mut tx, &state, actor, id, &related, publish).await?;
+        let of = (id.as_str(), &related[..]);
+        first_pages::create_in(&mut tx, &state, actor, of, publish, user.design()).await?;
     }
     let body = body_of(&mut tx, &collection.id).await?;
     let owed = owe_if(&state, with_pages || visible);
@@ -1007,7 +1008,7 @@ async fn create_template(
         seo,
         updated_at: 0,
     };
-    let page = pages::create_template_in(&mut tx, &id, page).await?;
+    let page = pages::create_template_in(&mut tx, &id, page, user.design()).await?;
     let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
     let event = "template.create";
     audit::record(&mut *tx, event, who, Some(&page.id), Some(&ip), Some(&id)).await?;

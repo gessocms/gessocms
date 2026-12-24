@@ -23,6 +23,7 @@ use gesso_db::sessions::SessionUser;
 use gesso_db::standing::{self, Standing};
 use gesso_db::targets::Doc;
 use gesso_db::versions::{self, NewNamed};
+use gesso_db::Right;
 use gesso_db::{items, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -353,6 +354,7 @@ async fn record_change(
     Wire(body): Wire<RecordChange>,
 ) -> Res<Response> {
     check_user(body.user.as_deref(), &user)?;
+    let right = Right::of(user.access());
     require_draft(&state.pool, &site_id, &target).await?;
     let source = match body.source.as_deref() {
         Some(s) => {
@@ -366,9 +368,11 @@ async fn record_change(
         target: &target,
         source,
         patch: body.patch.patch,
+        built: &body.patch.known,
         created_by: Some(&user.user_id),
         ip: Some(&ip),
         keep: body.keep,
+        right,
     };
     if !body.keep || source != ChangeSource::User {
         let change = changes::record(&state.pool, new).await?;
@@ -414,6 +418,7 @@ async fn keep_change(
         seen.base(),
         Some(&user.user_id),
         Some(&ip),
+        Right::of(user.access()),
     )
     .await;
     let saved = match saved {

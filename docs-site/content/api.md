@@ -7,7 +7,7 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 ## Conventions
 
-**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`, `in_use`.
+**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`, `in_use`, `needs_design`.
 
 **IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The address of a page is one to six of them, like `docs/setup`, max 200 bytes. The home page slug is `""`; public REST uses `index` for that page.
 
@@ -306,7 +306,7 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 | `POST` | `/collections/{id}/items/drafts` | `{ "ids", "known"? }` → `{ "drafts" }`: what these items need to be found and complete, as in `checks`, without the drafts whose ids are in `known`. Send the chosen ones as `with` of a bulk `publish`. |
 | `PUT` | `/collections/{id}/items/order` | `{ "ids", "after"? }`. The order by hand. **204** |
 | `POST` | `/collections/{id}/items/bulk` | `{ "action", "ids", "set"?, "unset"?, "add"?, "remove"?, "detach"?, "with"? }`, up to 200 ids. `set` gives a field a value and `unset` empties it. `add` and `remove` change a field that holds several values, `{ "tags": ["…"] }`, and leave its other values alone. `with` goes with `publish`: up to 100 other drafts, whose results come back under `with`. `action`: `set`, `publish`, `unpublish`, `trash`, `restore`, `delete`. `{ "done", "failed", "results": [{ "id", "ok", "error"? }] }` |
-| `GET` | `/sites/{site}/find` | Items of every collection by title, `?q=`, `limit`. Each has `path`, the address on the site, or `null`. Without `q` the last edited ones. |
+| `GET` | `/sites/{site}/find` | Items of every collection by title, `?q=`, `limit`. Each has `path`, the address on the site, or `null`. Without `q` the last edited ones. With `in` it [searches every text](#search-in-all-texts) instead. |
 | `GET` | `/sites/{site}/items` | To choose a reference: `{ "items": [{ "id", "collectionId", "title", "slug", "state" }], "next" }`. Query `collection`, `q`, `after`, `limit`, or `ids`. |
 | `GET`/`PATCH` | `/items/{id}` | See below. |
 | `DELETE` | `/items/{id}` | To the trash, and off the site. Needs `delete`. **204**. **409** `referenced` with `referrers` when other items point at it; `?detach=true` empties those fields. |
@@ -320,6 +320,30 @@ Max 100 collections per site, 64 fields per collection. `seo.published_at` is th
 An item body can be up to 1 MiB, and one text or rich text value up to 512 KiB.
 
 `settings`: `sort` (the default order), `feed`, `feed_full`, `public_api` (`false` keeps the collection out of REST and GraphQL), `seo` (`title`, `description`, `image`: the field used when an item sets none).
+
+#### Search in all texts
+
+`GET /sites/{site}/find?in=all&q=555+0100` finds words and numbers in the drafts: what a visitor reads, without the formatting.
+
+- `in`: `all`, or any of `pages`, `layouts`, `sections` (shared parts), `items`, `media` (names and descriptions) and `menu` (with the header and the footer), separated by commas.
+- `status`: `live`, `changed`, `scheduled` or `draft`. Files and the menu have none and are left out then.
+- `limit`: 20, at most 50. `after`: the `next` of the answer before.
+
+Capital letters and accents make no difference, and a part of a word is enough. With several words, all of them have to be in the same page or item. A query of at least five digits compares only digits, so `5550100` finds `(555) 0100` and a link to `tel:+15550100`. When it has more than nine digits, places with the same last seven are listed as well, at the end. From 2 letters, up to 200 bytes; otherwise **422**.
+
+```json
+{
+  "hits": [{
+    "kind": "item", "id": "01J…", "title": "Contact", "collectionId": "01J…", "at": "body",
+    "before": "Call (", "found": "555) 0100", "after": " before noon.", "inTitle": false,
+    "path": "/blog/contact/", "standing": { "public": true, "pending": "none", "goesLiveAt": null, "review": null }
+  }],
+  "searched": { "read": 14000, "all": 25000 },
+  "next": "…"
+}
+```
+
+`kind` is `page`, `layout`, `section`, `item`, `media` or `menu`. `at` is the block of a page or the field of an item: `/editor/?page={id}&block={at}` and `/editor/?item={id}&field={at}` open there. Titles come first, then headings, then the rest, and of two that are as good the last edited. One answer reads a limited amount of text. While `searched.read` is smaller than `searched.all`, the rest was not looked at yet; go on with `next`, which is `null` at the end. Forms, comments and old versions are not searched.
 
 #### Editing an item
 
@@ -459,6 +483,18 @@ A `patch` is a list of ops, applied together or not at all:
 | `set_binding` | `id`, `binding`: `{ "collection", "field"?, "props"?, "list"? }`, or `null` to disconnect |
 
 A node in `insert` may carry its `binding`. A refused patch answers **422** with `"field": "patch"` or `"binding"` and the reason in `message`.
+
+A patch of a page that [changes the design](@/governance.md#may-change-the-design), sent or kept by somebody without the permission `design`, answers **403** and writes nothing:
+
+```json
+{
+  "error": "needs_design",
+  "message": "Only people who may change the design can change how this looks: Heading “Opening hours”.",
+  "block": { "id": "01J…", "kind": "heading", "name": "Heading “Opening hours”" }
+}
+```
+
+What counts is the page before and after, not which ops lead there. A suggestion (without `keep`) is always stored. Whoever keeps it needs the permission.
 
 #### Shared parts
 
