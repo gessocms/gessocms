@@ -60,6 +60,8 @@ const RETRY_AFTER: Duration = match cfg!(test) {
 const KEEP: Duration = Duration::from_secs(10 * 60);
 /// An upload that nobody started is thrown away after this long.
 const STALE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+/// A folder without a job may be an upload that is on its way, right after a start.
+const ARRIVING: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) struct Imports {
     /// Something went into `cache`.
@@ -364,6 +366,9 @@ async fn tidy(state: &AppState) -> Result<(), DbError> {
             imports::delete_in(&mut tx, id).await?;
         }
         tx.commit().await?;
+        for id in &stale {
+            remove_folder(state, id).await;
+        }
     }
     let known = imports::ids(&state.pool).await?;
     let Ok(mut entries) = tokio::fs::read_dir(state.config.data_dir.join(FOLDER)).await else {
@@ -372,7 +377,10 @@ async fn tidy(state: &AppState) -> Result<(), DbError> {
     while let Ok(Some(entry)) = entries.next_entry().await {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if !known.iter().any(|id| *id == name) {
+        let made = entry.metadata().await.and_then(|folder| folder.modified());
+        let age = made.map(|made| made.elapsed().unwrap_or_default());
+        let arriving = age.is_ok_and(|age| age < ARRIVING);
+        if !arriving && !known.iter().any(|id| *id == name) {
             remove_folder(state, &name).await;
         }
     }

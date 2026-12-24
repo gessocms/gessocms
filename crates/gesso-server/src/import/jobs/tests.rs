@@ -2071,7 +2071,14 @@ async fn folders_nobody_needs_are_cleared_at_the_start() {
     }
     let orphan = folder(&app.state, "orphan");
     std::fs::create_dir_all(&orphan).unwrap();
+    let before = std::time::SystemTime::now() - 2 * super::ARRIVING;
+    let made = std::fs::File::open(&orphan).unwrap();
+    made.set_modified(before).unwrap();
+    // The server is up already while it tidies, and takes files.
+    let arriving = folder(&app.state, "arriving");
+    std::fs::create_dir_all(&arriving).unwrap();
     tidy(&app.restart()).await.unwrap();
+    assert!(arriving.exists());
     assert!(!folder(&app.state, &done[1].0).exists());
     assert!(imports::get(&app.pool, &done[1].0).await.unwrap().is_some());
     assert!(folder(&app.state, &kept).join(SOURCE).exists());
