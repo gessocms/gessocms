@@ -310,6 +310,7 @@
 .notifications::backdrop { background: rgb(0 0 0 / .16); }
 .notifications header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
 .notifications h2 { margin: 0; font-size: 19px; }
+.notifications p a { color: inherit; }
 .dashboard .notifications button {
   background: var(--paper);
   color: var(--ink);
