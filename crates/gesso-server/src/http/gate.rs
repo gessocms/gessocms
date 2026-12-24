@@ -6,7 +6,8 @@
 //! the same address, needs to work:
 //!
 //! 1. What the editor budget would pay for is refused when another website
-//!    caused it. That includes every address nobody serves or knows yet.
+//!    caused it, or when it comes under a name this editor is not set up for.
+//!    That includes every address nobody serves or knows yet.
 //! 2. Budgets are kept apart by [`Source`]. So what other websites may load,
 //!    such as a picture or a form, is never paid by the visitor's own share.
 //!
@@ -121,16 +122,7 @@ pub(super) fn decide(
     if crate::api_rest::is_public_path(path) {
         return Verdict::Count(Budget::Public);
     }
-    // Without this, a website whose DNS points at a local Gesso (DNS
-    // rebinding) is "same origin" with it in a visitor's browser.
     let reads = matches!(*method, Method::GET | Method::HEAD);
-    if (private(path) || connect::is_path(path)) && !host_allowed(uri, headers, own_origin) {
-        return if reads && connect::could_be_page(path) {
-            Verdict::SiteOnly
-        } else {
-            Verdict::Misdirected
-        };
-    }
     let foreign = matches!(source, Source::Link | Source::Elsewhere);
     if path == "/metrics" && reads && !foreign {
         return Verdict::Free;
@@ -147,6 +139,17 @@ pub(super) fn decide(
     } else {
         Budget::Editor
     };
+    // Without this, a website whose DNS points at a local Gesso (DNS
+    // rebinding) is "same origin" with it in a visitor's browser. The site has
+    // names of its own, and what it needs under those is in other budgets.
+    let ours = budget == Budget::Editor || private(path) || connect::is_path(path);
+    if ours && !host_allowed(uri, headers, own_origin) {
+        return if reads && connect::could_be_page(path) {
+            Verdict::SiteOnly
+        } else {
+            Verdict::Misdirected
+        };
+    }
     let refused = match budget {
         Budget::Editor => match source {
             Source::Elsewhere => true,

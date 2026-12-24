@@ -557,6 +557,44 @@ async fn another_name_for_this_computer_spends_nothing() {
         let res = app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::MISDIRECTED_REQUEST, "{path}");
     }
+    // Neither does what no page of the site answers.
+    const REBOUND: [Head; 2] = [
+        &[
+            ("host", "evil.test"),
+            ("origin", "http://evil.test"),
+            ("sec-fetch-site", "same-origin"),
+        ],
+        // A browser that does not say where a request comes from.
+        &[("host", "evil.test"), ("origin", "http://evil.test")],
+    ];
+    for head in REBOUND {
+        for (method, path) in [
+            (Method::POST, "/"),
+            (Method::POST, "/about"),
+            (Method::POST, "/metrics/a/b"),
+            (Method::POST, "/_preview/x/_open"),
+            (Method::DELETE, "/x"),
+            (Method::PUT, "/media/0.png"),
+            (Method::OPTIONS, "/"),
+        ] {
+            let res = send(&app, &method, path, head).await;
+            let status = res.status();
+            assert_eq!(status, StatusCode::MISDIRECTED_REQUEST, "{method} {path}");
+        }
+    }
+    assert!(state.limiter.sources().is_empty());
+
+    // The site has a name of its own, and its visitors use that.
+    for (method, path) in [
+        (Method::GET, "/"),
+        (Method::GET, "/media/0.png"),
+        (Method::POST, "/forms/x"),
+        (Method::POST, "/metrics/x"),
+    ] {
+        let status = send(&app, &method, path, REBOUND[0]).await.status();
+        assert_ne!(status, StatusCode::MISDIRECTED_REQUEST, "{method} {path}");
+        assert_ne!(status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
     assert!(state.limiter.sources().is_empty());
 }
 
