@@ -1049,9 +1049,13 @@ async fn a_passkey_proves_who_connects_an_account() {
 async fn required_two_step_sign_in_has_to_be_confirmed() {
     let mut s = scene(json!({})).await;
     s.connect_owner().await;
-    gesso_db::two_factor::set_required_roles(&s.env.state.pool, &[gesso_core::roles::Role::Owner])
-        .await
-        .unwrap();
+    gesso_db::two_factor::set_required_roles(
+        &s.env.state.pool,
+        gesso_db::sessions::Asked::Here,
+        &[gesso_core::roles::Role::Owner],
+    )
+    .await
+    .unwrap();
     assert_eq!(
         s.sign_in(person("boss", MAIL)).await.1,
         "/editor/?sso=second-step"

@@ -1,6 +1,7 @@
 //! Owner-configured static deploy adapters. Ciphertext is opaque.
 
-use crate::{begin_immediate, now_ms, DbError};
+use crate::sessions::Asked;
+use crate::{now_ms, DbError};
 use sqlx::SqlitePool;
 use std::collections::{HashMap, HashSet};
 
@@ -103,13 +104,13 @@ pub async fn get(pool: &SqlitePool, kind: &str) -> Result<Option<Target>, DbErro
     }))
 }
 
-pub async fn upsert(pool: &SqlitePool, row: Upsert<'_>) -> Result<(), DbError> {
+pub async fn upsert(pool: &SqlitePool, asked: Asked<'_>, row: Upsert<'_>) -> Result<(), DbError> {
     if !kind_ok(row.kind) {
         return Err(DbError::Validation(
             gesso_core::content::ValidationError::InvalidId(row.kind.to_owned()),
         ));
     }
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let auto = i64::from(row.auto_deploy);
     sqlx::query!(
@@ -276,6 +277,7 @@ mod tests {
         let pool = test_pool().await;
         upsert(
             &pool,
+            Asked::Here,
             Upsert {
                 kind: "netlify",
                 config: r#"{"siteId":"abc"}"#,
@@ -309,7 +311,7 @@ mod tests {
             actor: None,
             ip: None,
         };
-        upsert(&pool, config).await.unwrap();
+        upsert(&pool, Asked::Here, config).await.unwrap();
         let behind = || async { get(&pool, "webhook").await.unwrap().unwrap().outdated };
         mark_outdated(&pool).await.unwrap();
         assert!(!behind().await, "it never had a copy");
@@ -354,6 +356,7 @@ mod tests {
         let pool = test_pool().await;
         let err = upsert(
             &pool,
+            Asked::Here,
             Upsert {
                 kind: "ftp",
                 config: "{}",

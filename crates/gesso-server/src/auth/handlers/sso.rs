@@ -14,6 +14,7 @@ use crate::config::Secret;
 use crate::secretbox::{hmac_sha256, open_parts, seal_parts, Purpose as Sealed};
 use axum::extract::RawQuery;
 use axum::http::HeaderMap;
+use gesso_db::sessions::Asked;
 use gesso_db::sso::{self as db, Purpose, Refusal, Requirement, Saved};
 use std::time::Duration;
 use zeroize::Zeroizing;
@@ -610,6 +611,7 @@ pub(super) async fn disconnect(
 ) -> Res<Json<Value>> {
     let by = db::By {
         user: &user.user_id,
+        asked: Asked::By(&user),
         ip: &ip.to_string(),
         now: now(),
     };
@@ -776,6 +778,7 @@ pub(super) async fn save(
     };
     let by = db::By {
         user: &me.user_id,
+        asked: Asked::By(&me),
         ip: &ip.to_string(),
         now: now(),
     };
@@ -799,6 +802,7 @@ pub(super) async fn remove(
 ) -> Res<Json<Value>> {
     let by = db::By {
         user: &me.user_id,
+        asked: Asked::By(&me),
         ip: &ip.to_string(),
         now: now(),
     };
@@ -817,6 +821,7 @@ pub(super) async fn let_in_again(
 ) -> Res<Json<Value>> {
     let by = db::By {
         user: &me.user_id,
+        asked: Asked::By(&me),
         ip: &ip.to_string(),
         now: now(),
     };
@@ -854,6 +859,7 @@ pub(super) async fn require(
 ) -> Res<Json<Value>> {
     let by = db::By {
         user: &me.user_id,
+        asked: Asked::By(&me),
         ip: &ip.to_string(),
         now: now(),
     };

@@ -1,6 +1,7 @@
 //! Per-user settings. Session identifiers are unrelated to bearer tokens.
 use crate::connections::Apps;
-use crate::{begin_immediate, now_ms, DbError};
+use crate::sessions::Asked;
+use crate::{now_ms, DbError};
 use sqlx::SqlitePool;
 
 pub struct Key {
@@ -129,14 +130,16 @@ pub struct NewKey<'a> {
 
 pub async fn add(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     current: &[u8],
     proof: &str,
     key: NewKey<'_>,
 ) -> Result<bool, DbError> {
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let count = i64::from(key.count);
-    Ok(sqlx::query!(
+    let done = sqlx::query!(
         "INSERT INTO passkeys (credential_id,user_id,public_key,sign_count,created_at,label)
         SELECT ?,user_id,?,?,?,? FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?
         AND EXISTS (SELECT 1 FROM passkeys WHERE user_id=? AND credential_id=?)
@@ -153,23 +156,27 @@ pub async fn add(
         proof,
         user
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?
     .rows_affected()
-        == 1)
+        == 1;
+    tx.commit().await?;
+    Ok(done)
 }
 
 /// First passkey on a password account. The HTTP layer must have already
 /// verified the current password or a fresh assertion.
 pub async fn add_first(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     current: &[u8],
     key: NewKey<'_>,
 ) -> Result<bool, DbError> {
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let count = i64::from(key.count);
-    Ok(sqlx::query!(
+    let done = sqlx::query!(
         "INSERT INTO passkeys (credential_id,user_id,public_key,sign_count,created_at,label)
         SELECT ?,user_id,?,?,?,? FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?
         AND EXISTS (SELECT 1 FROM passwords WHERE user_id=?)
@@ -185,10 +192,12 @@ pub async fn add_first(
         user,
         user
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?
     .rows_affected()
-        == 1)
+        == 1;
+    tx.commit().await?;
+    Ok(done)
 }
 
 pub async fn passkey_count(pool: &SqlitePool, user: &str) -> Result<i64, DbError> {
@@ -212,6 +221,7 @@ pub async fn email(pool: &SqlitePool, user: &str) -> Result<Option<String>, DbEr
 /// Removal requires a different, still registered passkey and a live session.
 pub async fn remove(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     current: &[u8],
     proof: &str,
@@ -221,7 +231,7 @@ pub async fn remove(
     if id == proof {
         return Ok(false);
     }
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let deleted = sqlx::query!(
         "DELETE FROM passkeys WHERE user_id=? AND credential_id=?
@@ -255,12 +265,13 @@ pub async fn remove(
 /// Last remaining passkey may be dropped when password sign-in is enabled.
 pub async fn remove_last_with_password(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     current: &[u8],
     id: &str,
     apps: Apps<'_>,
 ) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let n = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "n!: i64" FROM passkeys WHERE user_id=?"#,

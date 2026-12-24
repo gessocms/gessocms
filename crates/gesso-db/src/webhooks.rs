@@ -5,6 +5,7 @@
 //! log entry. Claiming a row takes a lease, so a crash in the middle of a send
 //! only delays it.
 
+use crate::sessions::Asked;
 use crate::{audit, begin_immediate, now_ms, DbError};
 use gesso_core::content::new_id;
 use serde::{Deserialize, Serialize};
@@ -209,8 +210,12 @@ pub async fn count(pool: &SqlitePool) -> Result<i64, DbError> {
     Ok(n)
 }
 
-pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+pub async fn insert(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    new: NewWebhook<'_>,
+) -> Result<Webhook, DbError> {
+    let mut tx = asked.begin(pool).await?;
     let n = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM webhooks"#)
         .fetch_one(&mut *tx)
         .await?;
@@ -265,10 +270,11 @@ pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, D
 
 pub async fn update(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     id: &str,
     patch: PatchWebhook<'_>,
 ) -> Result<Webhook, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let row = sqlx::query_as!(
         WebhookRow,
         r#"
@@ -649,6 +655,7 @@ mod tests {
         let (nonce, ct) = blobs();
         insert(
             pool,
+            Asked::Here,
             NewWebhook {
                 id,
                 url: "https://hooks.example/\u{2026}",

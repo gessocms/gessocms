@@ -12,6 +12,7 @@ use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
+use gesso_db::sessions::Asked;
 use gesso_db::{audit, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -161,7 +162,7 @@ async fn save(
     Wire(change): Wire<Change>,
 ) -> Res<Json<Value>> {
     user.require(Permission::ManageSettings)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = Asked::By(&user.0).begin(&state.pool).await?;
     require_site(&mut tx, &site).await?;
     let (was_enabled, current) = load(&mut tx, &site).await?.unwrap_or_default();
     let next = current.merge(

@@ -8,6 +8,8 @@ use axum::Router;
 use gesso_core::content::new_id;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::task::Poll;
 use std::time::Duration;
 use tower::ServiceExt;
 
@@ -233,6 +235,29 @@ impl App {
             .map(|row| row.0)
             .collect()
     }
+}
+
+/// Wait for all of these, which run at the same time.
+pub async fn at_once<F: Future>(calls: impl IntoIterator<Item = F>) -> Vec<F::Output> {
+    let mut calls: Vec<_> = calls
+        .into_iter()
+        .map(|call| (Box::pin(call), None))
+        .collect();
+    std::future::poll_fn(|cx| {
+        for (call, done) in &mut calls {
+            if done.is_none() {
+                if let Poll::Ready(found) = call.as_mut().poll(cx) {
+                    *done = Some(found);
+                }
+            }
+        }
+        match calls.iter().all(|(_, done)| done.is_some()) {
+            true => Poll::Ready(()),
+            false => Poll::Pending,
+        }
+    })
+    .await;
+    calls.into_iter().filter_map(|(_, done)| done).collect()
 }
 
 async fn reply(router: &Router, request: Request<Body>) -> Reply {

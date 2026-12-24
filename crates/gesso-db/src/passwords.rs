@@ -1,4 +1,5 @@
 //! Optional password credentials. Never pass plaintext secrets into these functions.
+use crate::sessions::Asked;
 use crate::DbError;
 use sqlx::SqlitePool;
 
@@ -92,12 +93,13 @@ pub async fn issue(
 /// stops working: whoever holds one must not be able to undo this.
 pub async fn configure(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     id: &str,
     current: &[u8],
     credentials: Option<(&str, &[u8])>,
     apps: crate::connections::Apps<'_>,
 ) -> Result<bool, DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let now = crate::now_ms();
     if sqlx::query_scalar!(
         "SELECT 1 FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?",
@@ -152,12 +154,14 @@ pub async fn configure(
 /// one for the same account.
 pub async fn create_reset(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     token: &[u8],
     remove_two_factor: bool,
     now: i64,
     expires: i64,
 ) -> Result<(), DbError> {
+    let mut tx = asked.begin(pool).await?;
     sqlx::query!(
         "INSERT INTO password_resets
              (token_hash, user_id, remove_two_factor, created_at, expires_at)
@@ -171,8 +175,9 @@ pub async fn create_reset(
         now,
         expires
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -301,10 +306,10 @@ mod tests {
         sessions::create(&pool, &[9; 32], "u1", 0, 1000)
             .await
             .unwrap();
-        create_reset(&pool, "u1", &[1; 32], false, 10, 100)
+        create_reset(&pool, Asked::Here, "u1", &[1; 32], false, 10, 100)
             .await
             .unwrap();
-        create_reset(&pool, "u1", &[2; 32], false, 10, 100)
+        create_reset(&pool, Asked::Here, "u1", &[2; 32], false, 10, 100)
             .await
             .unwrap();
         let try_key = |key: u8, now: i64| {
@@ -328,7 +333,7 @@ mod tests {
             .unwrap()
             .is_none());
         // The new recovery key works, and an unused reset dies with it.
-        create_reset(&pool, "u1", &[3; 32], false, 10, 1000)
+        create_reset(&pool, Asked::Here, "u1", &[3; 32], false, 10, 1000)
             .await
             .unwrap();
         assert!(!try_key(7, 200).await.unwrap().by_reset);
@@ -338,14 +343,24 @@ mod tests {
     #[tokio::test]
     async fn two_step_sign_in_survives_a_reset_unless_asked() {
         let pool = passkey_owner().await;
-        two_factor::begin(&pool, "u1", &[1; 12], &[0; 40], 1)
+        two_factor::begin(&pool, Asked::Here, "u1", &[1; 12], &[0; 40], 1)
             .await
             .unwrap();
-        two_factor::enable(&pool, "u1", &[1; 12], &[0; 32], 1, &[], Apps::Stay, 1)
-            .await
-            .unwrap();
+        two_factor::enable(
+            &pool,
+            Asked::Here,
+            "u1",
+            &[1; 12],
+            &[0; 32],
+            1,
+            &[],
+            Apps::Stay,
+            1,
+        )
+        .await
+        .unwrap();
         for (key, remove) in [(1u8, false), (2, true)] {
-            create_reset(&pool, "u1", &[key; 32], remove, 0, 100)
+            create_reset(&pool, Asked::Here, "u1", &[key; 32], remove, 0, 100)
                 .await
                 .unwrap();
             let done = recover(&pool, &[key; 32], "hash", &[key + 100; 32], 1)

@@ -3,6 +3,7 @@ use super::*;
 use crate::auth::places::Place;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use gesso_db::passwords;
+use gesso_db::sessions::Asked;
 use std::sync::OnceLock;
 use zeroize::Zeroizing;
 
@@ -351,6 +352,7 @@ pub(super) async fn configure(
     let credentials = hash.as_deref().map(|h| (h, digest.as_slice()));
     if !passwords::configure(
         &state.pool,
+        Asked::By(&user),
         &verified.id,
         &session::hash_token(current),
         credentials,
@@ -472,6 +474,7 @@ pub(super) async fn issue_reset(
     let expires = now() + RESET_TTL_MS;
     passwords::create_reset(
         &state.pool,
+        Asked::By(&me),
         &user.id,
         &session::hash_token(&token),
         body.remove_two_factor,

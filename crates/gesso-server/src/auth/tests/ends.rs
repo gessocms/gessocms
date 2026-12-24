@@ -105,7 +105,12 @@ impl World {
             token_hash: &[1; 32],
             expires_at: None,
         };
-        assert!(add_key(pool, &key, None, now()).await.unwrap().is_some());
+        assert!(
+            add_key(pool, gesso_db::sessions::Asked::Here, &key, None, now())
+                .await
+                .unwrap()
+                .is_some()
+        );
         sqlx::query(
             "INSERT INTO ai_codes (code_hash, site_id, user_id, name, client_id, host,
                  redirect_uri, challenge, level, strong, replaces, expires_at)
@@ -120,7 +125,7 @@ impl World {
             kind: TargetKind::Page,
             id: "p".into(),
         };
-        let mut conn = pool.acquire().await.unwrap();
+        let mut tx = gesso_db::begin_immediate(pool).await.unwrap();
         for (secret, target) in [([1; 32], None), ([2; 32], Some(&page))] {
             let new = NewLink {
                 token_hash: &secret,
@@ -133,9 +138,11 @@ impl World {
                 expires_at: now() + 60_000,
                 ip: None,
             };
-            links::create_in(&mut conn, new).await.unwrap();
+            links::create_in(&mut tx, gesso_db::sessions::Asked::Here, new)
+                .await
+                .unwrap();
         }
-        drop(conn);
+        tx.commit().await.unwrap();
         for browser in [&mut self.mia, &mut self.s.owner] {
             let made = browser
                 .post("/api/auth/invites", json!({ "role": "editor" }))

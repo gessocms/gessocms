@@ -25,6 +25,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
 use gesso_db::deploy::{self, Upsert};
+use gesso_db::sessions::Asked;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::hash_map::Entry;
@@ -496,6 +497,7 @@ async fn put(
     };
     deploy::upsert(
         &state.pool,
+        Asked::By(&user.0),
         Upsert {
             kind: &kind,
             config: &config,

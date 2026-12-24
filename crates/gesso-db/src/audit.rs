@@ -495,9 +495,14 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
-        crate::users::remove(&pool, "u", crate::users::Audit::default())
-            .await
-            .unwrap();
+        crate::users::remove(
+            &pool,
+            crate::sessions::Asked::Here,
+            "u",
+            crate::users::Audit::default(),
+        )
+        .await
+        .unwrap();
         let rows = recent(&pool, 1).await.unwrap();
         assert_eq!(rows[0].event, "user_removed");
         assert_eq!(rows[0].label.as_deref(), Some("Dana"));

@@ -4,6 +4,7 @@
 //! its maker may share at the moment somebody opens it, so whoever loses that
 //! right takes their links along.
 
+use crate::sessions::Asked;
 use crate::{audit, now_ms, DbError};
 use gesso_core::content::{new_id, Target, TargetKind};
 use gesso_core::roles::{Permission, Role};
@@ -161,20 +162,25 @@ pub struct NewLink<'a> {
 }
 
 /// Store a link. [`DbError::Conflict`] when the site has [`MAX_LINKS`] already.
-pub async fn create_in(conn: &mut SqliteConnection, new: NewLink<'_>) -> Result<Link, DbError> {
+pub async fn create_in(
+    conn: &mut crate::Tx,
+    asked: Asked<'_>,
+    new: NewLink<'_>,
+) -> Result<Link, DbError> {
+    asked.still_in(conn).await?;
     let now = now_ms();
     // Nothing runs to tidy up. It happens when there is one more.
     sqlx::query("DELETE FROM preview_links WHERE site_id = ? AND expires_at <= ?")
         .bind(new.site_id)
         .bind(now - KEEP_MS)
-        .execute(&mut *conn)
+        .execute(&mut **conn)
         .await?;
     let working: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM preview_links WHERE site_id = ? AND expires_at > ?",
     )
     .bind(new.site_id)
     .bind(now)
-    .fetch_one(&mut *conn)
+    .fetch_one(&mut **conn)
     .await?;
     if working >= MAX_LINKS {
         return Err(DbError::Conflict);
@@ -196,12 +202,12 @@ pub async fn create_in(conn: &mut SqliteConnection, new: NewLink<'_>) -> Result<
     .bind(new.created_by)
     .bind(now)
     .bind(new.expires_at)
-    .execute(&mut *conn)
+    .execute(&mut **conn)
     .await?;
     let subject = new.target.map_or(new.site_id, |t| &t.id);
     let (actor, ip) = (Some(new.created_by), new.ip);
     audit::record(
-        &mut *conn,
+        &mut **conn,
         "preview_link.create",
         actor,
         Some(subject),

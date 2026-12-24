@@ -415,13 +415,13 @@ async fn a_change_of_role_counts_from_the_next_call_on() {
     assert_eq!(tool_names(&app, &key).await.len(), 4);
     // The role now asks for a second step, and this person agreed without one.
     let roles = [gesso_core::roles::Role::Editor];
-    gesso_db::two_factor::set_required_roles(&app.pool, &roles)
+    gesso_db::two_factor::set_required_roles(&app.pool, gesso_db::sessions::Asked::Here, &roles)
         .await
         .unwrap();
     app.send(modern(&key, "tools/list", json!({})))
         .await
         .expect(401);
-    gesso_db::two_factor::set_required_roles(&app.pool, &[])
+    gesso_db::two_factor::set_required_roles(&app.pool, gesso_db::sessions::Asked::Here, &[])
         .await
         .unwrap();
     app.send(modern(&key, "tools/list", json!({})))

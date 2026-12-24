@@ -14,6 +14,7 @@ use super::sso::{self, By, ByGroup, Person, Purpose, Session, Settings};
 use crate::account::{self, NewKey};
 use crate::connections::Apps;
 use crate::passwords::{self, NewSession};
+use crate::sessions::Asked;
 use crate::users::{self, Audit};
 use crate::DbError;
 use gesso_core::roles::Role;
@@ -28,6 +29,7 @@ const ISSUER: &str = "https://id.test";
 fn by(user: &str) -> By<'_> {
     By {
         user,
+        asked: Asked::Here,
         ip: "::1",
         now: NOW,
     }
@@ -236,15 +238,24 @@ async fn take(pool: &SqlitePool, step: Step) {
                 .unwrap();
         }
         Step::StopRequiring => sso::stop_requiring(pool, by("x")).await.unwrap(),
-        Step::Role(who, role) => refused(users::set_role(pool, who, role, audit).await),
-        Step::RemoveUser(who) => refused(users::remove(pool, who, audit).await),
+        Step::Role(who, role) => {
+            refused(users::set_role(pool, Asked::Here, who, role, audit).await)
+        }
+        Step::RemoveUser(who) => refused(users::remove(pool, Asked::Here, who, audit).await),
         Step::SetPassword(who) => {
-            passwords::configure(pool, who, &hash(who), Some((who, &hash(who))), Apps::Stay)
-                .await
-                .unwrap();
+            passwords::configure(
+                pool,
+                Asked::Here,
+                who,
+                &hash(who),
+                Some((who, &hash(who))),
+                Apps::Stay,
+            )
+            .await
+            .unwrap();
         }
         Step::DropPassword(who) => {
-            passwords::configure(pool, who, &hash(who), None, Apps::Stay)
+            passwords::configure(pool, Asked::Here, who, &hash(who), None, Apps::Stay)
                 .await
                 .unwrap();
         }
@@ -255,12 +266,12 @@ async fn take(pool: &SqlitePool, step: Step) {
                 public_key: &[1],
                 count: 0,
             };
-            account::add_first(pool, who, &hash(who), key)
+            account::add_first(pool, Asked::Here, who, &hash(who), key)
                 .await
                 .unwrap();
         }
         Step::DropPasskey(who) => {
-            account::remove_last_with_password(pool, who, &hash(who), who, Apps::Stay)
+            account::remove_last_with_password(pool, Asked::Here, who, &hash(who), who, Apps::Stay)
                 .await
                 .unwrap();
         }
@@ -282,7 +293,7 @@ async fn take(pool: &SqlitePool, step: Step) {
                 return;
             }
             let key = hash("reset");
-            passwords::create_reset(pool, who, &key, false, NOW, LATER)
+            passwords::create_reset(pool, Asked::Here, who, &key, false, NOW, LATER)
                 .await
                 .unwrap();
             come_in(pool, who, Purpose::Reset(key), groups).await;
@@ -297,7 +308,7 @@ async fn take(pool: &SqlitePool, step: Step) {
                 sso::exempt(pool, who).await.unwrap();
             }
             let key = hash("reset");
-            passwords::create_reset(pool, who, &key, false, NOW, LATER)
+            passwords::create_reset(pool, Asked::Here, who, &key, false, NOW, LATER)
                 .await
                 .unwrap();
             if !sso::is_no_use(pool, &key, NOW).await.unwrap() {

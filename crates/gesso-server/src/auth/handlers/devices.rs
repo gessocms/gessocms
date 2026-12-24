@@ -2,6 +2,7 @@
 use super::*;
 use axum::http::HeaderMap;
 use gesso_db::account as db;
+use gesso_db::sessions::Asked;
 
 /// Store a coarse hint, never the raw User-Agent. This is not proof of identity.
 pub(super) fn label(headers: &HeaderMap) -> String {
@@ -286,6 +287,7 @@ pub(super) async fn drop_key(
     }
     let removed = db::remove_last_with_password(
         &state.pool,
+        Asked::By(&user),
         &user.user_id,
         &current(&headers)?,
         &body.id,
@@ -316,6 +318,7 @@ pub(super) async fn change(
     if !body.id.is_empty() {
         let removed = db::remove(
             &state.pool,
+            Asked::By(&user),
             &user.user_id,
             &current(&headers)?,
             &proof,
@@ -372,9 +375,17 @@ pub(super) async fn finish(
         if reauth != "password" && reauth != "assertion" {
             return Err(ApiError::unauthorized().into());
         }
-        db::add_first(&state.pool, &user.user_id, &token, key).await?
+        db::add_first(&state.pool, Asked::By(&user), &user.user_id, &token, key).await?
     } else {
-        db::add(&state.pool, &user.user_id, &token, proof, key).await?
+        db::add(
+            &state.pool,
+            Asked::By(&user),
+            &user.user_id,
+            &token,
+            proof,
+            key,
+        )
+        .await?
     };
     if !added {
         return Err(ApiError::conflict("cannot add passkey").into());

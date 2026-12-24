@@ -1,6 +1,7 @@
 //! Sign-in with an identity provider: its settings, who is who there, and the
 //! rule that at least one owner can always get in without it.
 
+use crate::sessions::Asked;
 use crate::two_factor::covers;
 use crate::users::{revoke_pending_invites, role_str};
 use crate::{audit, begin_immediate, DbError, Tx};
@@ -67,6 +68,7 @@ pub struct Settings<'a> {
 #[derive(Clone, Copy)]
 pub struct By<'a> {
     pub user: &'a str,
+    pub asked: Asked<'a>,
     pub ip: &'a str,
     pub now: i64,
 }
@@ -94,7 +96,7 @@ pub enum Saved {
 }
 
 pub async fn save(pool: &SqlitePool, s: &Settings<'_>, by: By<'_>) -> Result<Saved, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = by.asked.begin(pool).await?;
     let old: Option<(String, String, bool)> =
         sqlx::query_as("SELECT issuer, client_id, required FROM sso WHERE id = ?")
             .bind(ROW)
@@ -197,7 +199,7 @@ pub async fn refresh(
 /// Take the provider away. People who can sign in no other way need a reset
 /// link then. `false` while it is required, or when there is none.
 pub async fn remove(pool: &SqlitePool, by: By<'_>) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = by.asked.begin(pool).await?;
     let gone = sqlx::query("DELETE FROM sso WHERE id = ? AND required = 0")
         .bind(ROW)
         .execute(&mut *tx)
@@ -386,7 +388,7 @@ pub async fn removed(pool: &SqlitePool) -> Result<Vec<Removed>, DbError> {
 /// Somebody who was removed may get an account again, and nothing about them
 /// is kept any more. `false` when nobody with this id is kept out.
 pub async fn let_in_again(pool: &SqlitePool, id: &str, by: By<'_>) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = by.asked.begin(pool).await?;
     let name: Option<String> =
         sqlx::query_scalar("DELETE FROM removed_people WHERE id = ? RETURNING name")
             .bind(id)
@@ -495,7 +497,7 @@ pub async fn require(
     current: &[u8],
     by: By<'_>,
 ) -> Result<Requirement, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = by.asked.begin(pool).await?;
     let proven: Option<Option<i64>> = sqlx::query_scalar("SELECT proven_at FROM sso WHERE id = ?")
         .bind(ROW)
         .fetch_optional(&mut *tx)
@@ -547,7 +549,7 @@ pub async fn require(
 
 /// Let everyone use their password or passkey again.
 pub async fn stop_requiring(pool: &SqlitePool, by: By<'_>) -> Result<(), DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = by.asked.begin(pool).await?;
     let was = sqlx::query("UPDATE sso SET required = 0, updated_at = ? WHERE required = 1")
         .bind(by.now)
         .execute(&mut *tx)
@@ -565,7 +567,7 @@ pub async fn stop_requiring(pool: &SqlitePool, by: By<'_>) -> Result<(), DbError
 /// End the connection of an account to the provider. Only when they can come
 /// back another way.
 pub async fn disconnect(pool: &SqlitePool, by: By<'_>) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = by.asked.begin(pool).await?;
     leave_traces(&mut tx, by.user, None).await?;
     let gone = sqlx::query(
         "DELETE FROM sso_identities WHERE user_id = ?1
@@ -963,15 +965,8 @@ impl Entry<'_> {
         }
         match (purpose, known) {
             (Purpose::Link { user, session }, known) => {
-                let live: Option<i64> = sqlx::query_scalar(
-                    "SELECT 1 FROM sessions WHERE user_id = ? AND token_hash = ? AND expires_at > ?",
-                )
-                .bind(user)
-                .bind(session)
-                .bind(self.now)
-                .fetch_optional(&mut *self.tx)
-                .await?;
-                if live.is_none() {
+                let live = crate::sessions::find(&mut *self.tx, session, self.now).await?;
+                if !live.is_some_and(|(is, _)| is.user_id == *user && !is.needs_two_factor) {
                     return Ok(Err(Refusal::SignedOut));
                 }
                 self.connect(user, known).await

@@ -193,6 +193,7 @@ async fn caller(
         site: seen.site_id,
         level: seen.level.within(seen.role),
         user: AuthUser(SessionUser {
+            session: None,
             user_id: seen.user_id,
             name: seen.user_name,
             role: seen.role,

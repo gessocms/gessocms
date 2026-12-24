@@ -42,7 +42,14 @@ impl Site {
                 token_hash: secret.as_bytes(),
                 expires_at: None,
             };
-            let made = add_key(&self.env.state.pool, &new, None, 1).await;
+            let made = add_key(
+                &self.env.state.pool,
+                gesso_db::sessions::Asked::Here,
+                &new,
+                None,
+                1,
+            )
+            .await;
             assert!(made.unwrap().is_some());
         }
     }
@@ -133,7 +140,9 @@ async fn what_stays_when_two_steps_go_on_was_confirmed_with_them() {
     site.add(2).await;
     let pool = &site.env.state.pool;
     let own = || gesso_db::connections::own(pool, &site.owner, 1);
-    let roles = |roles: &'static [Role]| gesso_db::two_factor::set_required_roles(pool, roles);
+    let roles = |roles: &'static [Role]| {
+        gesso_db::two_factor::set_required_roles(pool, gesso_db::sessions::Asked::Here, roles)
+    };
     roles(&[Role::Owner]).await.unwrap();
     let stopped = own().await.unwrap();
     assert_eq!((stopped.working, stopped.stopped), (0, 2));

@@ -4,6 +4,7 @@
 //! last-owner rule) runs inside a `BEGIN IMMEDIATE` transaction, so SQLite's
 //! single writer serializes it.
 
+use crate::sessions::Asked;
 use crate::{audit, begin_immediate, sso, DbError};
 use gesso_core::roles::Role;
 use sqlx::{SqliteConnection, SqlitePool};
@@ -321,8 +322,10 @@ pub async fn create_from_invite_with_password(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn create_invite(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     token_hash: &[u8],
     role: Role,
     created_by: &str,
@@ -330,7 +333,7 @@ pub async fn create_invite(
     expires_at: i64,
     ip: Option<&str>,
 ) -> Result<(), DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let role_s = role_str(role);
     sqlx::query!(
         "INSERT INTO invites (token_hash, role, created_by, created_at, expires_at)
@@ -398,11 +401,12 @@ pub(crate) async fn revoke_pending_invites(
 /// Change a role. Refuses to demote the last owner ([`DbError::LastOwner`]).
 pub async fn set_role(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     id: &str,
     role: Role,
     by: Audit<'_>,
 ) -> Result<(), DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let current = sqlx::query!(r#"SELECT role AS "role!" FROM users WHERE id = ?"#, id)
         .fetch_optional(&mut *tx)
         .await?
@@ -444,8 +448,13 @@ pub async fn set_role(
 /// Remove a user (passkeys and sessions cascade). Refuses the last owner.
 /// Open invitations end, whoever made them: a link says nothing about who has
 /// it, and the person who goes could be one of them.
-pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), DbError> {
-    let mut tx = begin_immediate(pool).await?;
+pub async fn remove(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    id: &str,
+    by: Audit<'_>,
+) -> Result<(), DbError> {
+    let mut tx = asked.begin(pool).await?;
     let current = sqlx::query!(r#"SELECT role AS "role!" FROM users WHERE id = ?"#, id)
         .fetch_optional(&mut *tx)
         .await?
@@ -619,11 +628,11 @@ mod tests {
             .unwrap();
         let by = Audit::default();
         assert!(matches!(
-            set_role(&pool, "u1", Role::Editor, by).await,
+            set_role(&pool, Asked::Here, "u1", Role::Editor, by).await,
             Err(DbError::LastOwner)
         ));
         assert!(matches!(
-            remove(&pool, "u1", by).await,
+            remove(&pool, Asked::Here, "u1", by).await,
             Err(DbError::LastOwner)
         ));
         // A second owner makes the first removable.
@@ -632,10 +641,12 @@ mod tests {
         let mut tx = begin_immediate(&pool).await.unwrap();
         insert_account(&mut tx, &second).await.unwrap();
         tx.commit().await.unwrap();
-        set_role(&pool, "u1", Role::Viewer, by).await.unwrap();
+        set_role(&pool, Asked::Here, "u1", Role::Viewer, by)
+            .await
+            .unwrap();
         assert_eq!(get(&pool, "u1").await.unwrap().unwrap().role, Role::Viewer);
         assert!(matches!(
-            remove(&pool, "u2", by).await,
+            remove(&pool, Asked::Here, "u2", by).await,
             Err(DbError::LastOwner)
         ));
     }
@@ -647,9 +658,18 @@ mod tests {
             .await
             .unwrap();
         let hash = [7u8; 32];
-        create_invite(&pool, &hash, Role::Viewer, "u1", 1000, 5000, None)
-            .await
-            .unwrap();
+        create_invite(
+            &pool,
+            Asked::Here,
+            &hash,
+            Role::Viewer,
+            "u1",
+            1000,
+            5000,
+            None,
+        )
+        .await
+        .unwrap();
         assert!(invite_is_valid(&pool, &hash, 2000).await.unwrap());
         assert!(!invite_is_valid(&pool, &hash, 6000).await.unwrap());
         let mut a = account("u2", "Bob", "c2");
@@ -683,17 +703,39 @@ mod tests {
         tx.commit().await.unwrap();
         let demoted = [8u8; 32];
         let removed = [9u8; 32];
-        create_invite(&pool, &demoted, Role::Owner, "u1", 1000, 5000, None)
-            .await
-            .unwrap();
-        create_invite(&pool, &removed, Role::Owner, "u2", 1000, 5000, None)
-            .await
-            .unwrap();
+        create_invite(
+            &pool,
+            Asked::Here,
+            &demoted,
+            Role::Owner,
+            "u1",
+            1000,
+            5000,
+            None,
+        )
+        .await
+        .unwrap();
+        create_invite(
+            &pool,
+            Asked::Here,
+            &removed,
+            Role::Owner,
+            "u2",
+            1000,
+            5000,
+            None,
+        )
+        .await
+        .unwrap();
         let by = Audit::default();
-        set_role(&pool, "u1", Role::Viewer, by).await.unwrap();
+        set_role(&pool, Asked::Here, "u1", Role::Viewer, by)
+            .await
+            .unwrap();
         // Promote u1 back so u2 is not the last owner, then remove u2.
-        set_role(&pool, "u1", Role::Owner, by).await.unwrap();
-        remove(&pool, "u2", by).await.unwrap();
+        set_role(&pool, Asked::Here, "u1", Role::Owner, by)
+            .await
+            .unwrap();
+        remove(&pool, Asked::Here, "u2", by).await.unwrap();
         for (hash, id) in [(demoted, "u3"), (removed, "u4")] {
             assert!(!invite_is_valid(&pool, &hash, 2000).await.unwrap());
             let mut a = account(id, "Eve", id);

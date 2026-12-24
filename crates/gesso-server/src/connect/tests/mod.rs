@@ -103,9 +103,15 @@ async fn key_of(app: &App, user_id: &str, level: Level) -> String {
         token_hash: &crate::auth::hash_secret(&key),
         expires_at: None,
     };
-    connections::add_key(&app.pool, &new, None, gesso_db::now_ms())
-        .await
-        .unwrap();
+    connections::add_key(
+        &app.pool,
+        gesso_db::sessions::Asked::Here,
+        &new,
+        None,
+        gesso_db::now_ms(),
+    )
+    .await
+    .unwrap();
     key
 }
 

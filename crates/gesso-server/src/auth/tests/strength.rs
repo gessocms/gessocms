@@ -243,3 +243,25 @@ async fn a_weak_session_leads_to_a_way_that_works() {
     assert_eq!(s.require(&[&boss]).await.status, StatusCode::OK);
     assert_eq!(ways(&mut weak).await, [false, false, true]);
 }
+
+/// Somebody can be at the provider for minutes.
+#[tokio::test]
+async fn a_session_that_ended_meanwhile_connects_nobody() {
+    for what in [
+        "DELETE FROM sessions",
+        "UPDATE sessions SET created_at = 0, seen_at = 0",
+        "UPDATE sessions SET expires_at = 1",
+    ] {
+        let mut s = scene(json!({})).await;
+        let begin = json!({ "currentPassword": s.password });
+        let begun = s.owner.post("/api/auth/sso/connect", begin).await;
+        let url = begun.body["url"].as_str().unwrap();
+        let back = s.idp.authorize(url, person("boss", super::sso::MAIL));
+        let pool = s.env.state.pool.clone();
+        sqlx::query(what).execute(&pool).await.unwrap();
+        let answer = s.owner.get(&back).await;
+        assert_eq!(went_to(&answer), "/editor/?sso=again", "{what}");
+        let connected = gesso_db::sso::connected(&pool).await.unwrap();
+        assert!(connected.is_empty(), "{what}");
+    }
+}

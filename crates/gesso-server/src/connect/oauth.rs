@@ -18,6 +18,7 @@ use axum::Json;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use gesso_db::connections::{self, FirstTokens, NewCode, PickedUp, Pickup, GRACE};
+use gesso_db::sessions::Asked;
 use gesso_db::sessions::SessionUser;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -194,7 +195,7 @@ impl Request {
             strong: user.strong,
             replaces,
         };
-        connections::add_code(&state.pool, &new, gesso_db::now_ms()).await?;
+        connections::add_code(&state.pool, Asked::By(user), &new, gesso_db::now_ms()).await?;
         let mut to = self.back.url.clone();
         to.query_pairs_mut().append_pair("code", &code);
         finish(state, &mut to, self.state.as_deref());

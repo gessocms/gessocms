@@ -19,6 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
+use gesso_db::sessions::Asked;
 use serde::Serialize;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
@@ -44,17 +45,18 @@ fn require_owner(user: &AuthUser) -> Res<()> {
     Ok(user.require(Permission::ManageSettings)?)
 }
 
-async fn record(state: &AppState, event: &str, user: &AuthUser, backup: &str) -> Res<()> {
+/// Packing takes a while, and so can the way here. Whoever is no owner any
+/// more by now gets nothing.
+async fn record(
+    state: &AppState,
+    event: &str,
+    user: &AuthUser,
+    backup: &str,
+) -> Result<(), ApiError> {
     let actor = Some(user.0.user_id.as_str());
-    gesso_db::audit::record(
-        &mut *gesso_db::turn(&state.pool).await?,
-        event,
-        actor,
-        None,
-        None,
-        Some(backup),
-    )
-    .await?;
+    let mut tx = Asked::By(&user.0).begin(&state.pool).await?;
+    gesso_db::audit::record(&mut *tx, event, actor, None, None, Some(backup)).await?;
+    tx.commit().await.map_err(gesso_db::DbError::from)?;
     Ok(())
 }
 

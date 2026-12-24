@@ -5,6 +5,7 @@
 //! Nothing here runs on its own. A connection that ended counts as gone when
 //! it is read, and its row is removed when somebody makes a new one.
 
+use crate::sessions::Asked;
 use crate::users::parse_role;
 use crate::{audit, DbError};
 use gesso_core::content::new_id;
@@ -298,8 +299,13 @@ pub struct NewCode<'a> {
     pub replaces: bool,
 }
 
-pub async fn add_code(pool: &SqlitePool, code: &NewCode<'_>, now: i64) -> Result<(), DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
+pub async fn add_code(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    code: &NewCode<'_>,
+    now: i64,
+) -> Result<(), DbError> {
+    let mut tx = asked.begin(pool).await?;
     sqlx::query("DELETE FROM ai_codes WHERE expires_at <= ?")
         .bind(now)
         .execute(&mut *tx)
@@ -703,11 +709,12 @@ pub struct NewKey<'a> {
 /// `None` when the person has [`MAX_PER_PERSON`] connections.
 pub async fn add_key(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     key: &NewKey<'_>,
     ip: Option<&str>,
     now: i64,
 ) -> Result<Option<Made>, DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     if !make_room_in(&mut tx, key.user_id, now).await? {
         return Ok(None);
     }

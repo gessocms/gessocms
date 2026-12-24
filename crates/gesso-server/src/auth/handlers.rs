@@ -28,6 +28,7 @@ use axum::routing::{get, patch, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Role;
 use gesso_db::connections::Apps;
+use gesso_db::sessions::Asked;
 use gesso_db::users::{self, Audit, NewAccount, NewPasswordAccount};
 use gesso_db::{audit, sessions, DbError};
 use serde::Deserialize;
@@ -1020,6 +1021,7 @@ async fn create_invite(
     let ip_s = ip.to_string();
     users::create_invite(
         &state.pool,
+        Asked::By(&me),
         &session::hash_token(&token),
         body.role,
         &me.user_id,
@@ -1141,7 +1143,7 @@ async fn set_role(
         actor: Some(&me.user_id),
         ip: Some(&ip_s),
     };
-    users::set_role(&state.pool, &id, body.role, by).await?;
+    users::set_role(&state.pool, Asked::By(&me), &id, body.role, by).await?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -1158,6 +1160,6 @@ async fn remove_user(
     };
     // What they wrote had their name on it. The answer does not wait.
     let _owed = crate::publish::owe(&state);
-    users::remove(&state.pool, &id, by).await?;
+    users::remove(&state.pool, Asked::By(&me), &id, by).await?;
     Ok(Json(json!({ "ok": true })))
 }

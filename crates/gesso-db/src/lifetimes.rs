@@ -1,6 +1,7 @@
 //! How long a sign-in lasts: at most so long, and at most so long unused.
 
-use crate::{audit, begin_immediate, meta, DbError};
+use crate::sessions::Asked;
+use crate::{audit, meta, DbError};
 use sqlx::SqlitePool;
 
 const MINUTE: i64 = 60_000;
@@ -77,6 +78,7 @@ pub async fn get(pool: &SqlitePool) -> Result<Lifetimes, DbError> {
 /// that asks counts as used now, so whoever sets a short limit stays signed in.
 pub async fn set(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     to: Lifetimes,
     current: &[u8],
     actor: &str,
@@ -84,7 +86,7 @@ pub async fn set(
     now: i64,
 ) -> Result<(), DbError> {
     let from = get(pool).await?;
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     meta::set(&mut *tx, IDLE_KEY, Some(&to.idle.to_string())).await?;
     meta::set(&mut *tx, LONGEST_KEY, Some(&to.longest.to_string())).await?;
     sqlx::query("UPDATE sessions SET seen_at = ? WHERE token_hash = ?")

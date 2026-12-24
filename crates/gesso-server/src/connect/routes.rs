@@ -16,6 +16,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
 use gesso_db::connections::{self, Level, Limits, Listed, NewKey, OfApp};
+use gesso_db::sessions::Asked;
 use gesso_db::{audit, users, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -369,9 +370,15 @@ async fn add_key(
         token_hash: &crate::auth::hash_secret(&key),
         expires_at: body.days.map(|days| now + days * 24 * 60 * 60 * 1000),
     };
-    let made = connections::add_key(&state.pool, &new, Some(&ip.to_string()), now)
-        .await?
-        .ok_or_else(|| Fail::field("name", words::full(connections::MAX_PER_PERSON)))?;
+    let made = connections::add_key(
+        &state.pool,
+        Asked::By(&user.0),
+        &new,
+        Some(&ip.to_string()),
+        now,
+    )
+    .await?
+    .ok_or_else(|| Fail::field("name", words::full(connections::MAX_PER_PERSON)))?;
     notice::connected(&state, &made).await;
     let made = json!({ "id": made.id, "key": key });
     Ok((StatusCode::CREATED, Json(made)))

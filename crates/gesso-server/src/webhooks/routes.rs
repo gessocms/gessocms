@@ -16,6 +16,7 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::validate_id;
 use gesso_core::roles::Permission;
+use gesso_db::sessions::Asked;
 use gesso_db::webhooks::{self, Format, PatchWebhook};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -256,6 +257,7 @@ async fn create(
     let ip = ip.to_string();
     let hook = webhooks::insert(
         &state.pool,
+        Asked::By(&user.0),
         gesso_db::webhooks::NewWebhook {
             id: &id,
             url: &address.shown,
@@ -313,6 +315,7 @@ async fn patch(
     let ip = ip.to_string();
     let hook = webhooks::update(
         &state.pool,
+        Asked::By(&user.0),
         &id,
         PatchWebhook {
             address: address

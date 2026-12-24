@@ -8,9 +8,21 @@ use crate::DbError;
 use gesso_core::roles::Role;
 use sqlx::SqlitePool;
 
+/// The hash that finds a session. Nothing prints it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Token(Vec<u8>);
+
+impl std::fmt::Debug for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Token")
+    }
+}
+
 /// The signed-in user behind a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionUser {
+    /// `None` for an AI app or key, which acts for somebody without one.
+    pub session: Option<Token>,
     pub user_id: String,
     pub name: String,
     pub role: Role,
@@ -20,6 +32,52 @@ pub struct SessionUser {
     /// The role requires that, and this session was started without it. Such
     /// a session may only get one, see [`crate::sso::stronger`].
     pub needs_two_factor: bool,
+}
+
+/// On whose word a write gives somebody a way in, or sends what is here to
+/// another place.
+///
+/// Between the check at the door and the write lies time: a password is
+/// hashed, an address is looked up, others write first. Somebody can be signed
+/// out, removed or given another role meanwhile. So such a write asks again,
+/// in its own transaction. After it, whatever ends access finds what it made.
+#[derive(Debug, Clone, Copy)]
+pub enum Asked<'a> {
+    /// A command of whoever runs the server. There is no session.
+    Here,
+    By(&'a SessionUser),
+}
+
+impl Asked<'_> {
+    /// A transaction that only this session can write in.
+    pub async fn begin(self, pool: &SqlitePool) -> Result<crate::Tx, DbError> {
+        let mut tx = crate::begin_immediate(pool).await?;
+        self.still_in(&mut tx).await?;
+        Ok(tx)
+    }
+
+    /// Refuses unless everything is as it was when the request came in, so
+    /// that what was allowed then is allowed now.
+    pub async fn still_in(self, tx: &mut crate::Tx) -> Result<(), DbError> {
+        let Self::By(then) = self else {
+            return Ok(());
+        };
+        let token = then.session.as_ref().ok_or(DbError::SessionEnded)?;
+        let found = find(&mut **tx, &token.0, crate::now_ms()).await?;
+        let (now, _) = found.ok_or(DbError::SessionEnded)?;
+        if now.needs_two_factor && !then.needs_two_factor {
+            return Err(DbError::SessionWeak);
+        }
+        let of = |user: &SessionUser| {
+            let weak = user.needs_two_factor;
+            (user.user_id.clone(), user.role, user.strong, weak)
+        };
+        if of(&now) == of(then) {
+            Ok(())
+        } else {
+            Err(DbError::SessionChanged)
+        }
+    }
 }
 
 pub async fn create(
@@ -52,7 +110,7 @@ pub async fn lookup(
 /// Hot path: one indexed query joining the user. Expired sessions miss, and
 /// those nobody used for too long. Also says whether it is time to [`touch`].
 pub async fn find(
-    pool: &SqlitePool,
+    db: impl sqlx::SqliteExecutor<'_>,
     token_hash: &[u8],
     now: i64,
 ) -> Result<Option<(SessionUser, bool)>, DbError> {
@@ -67,7 +125,7 @@ pub async fn find(
         token_hash,
         now
     )
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await?;
     Ok(row.and_then(|r| {
         let role = parse_role(&r.role)?;
@@ -76,6 +134,7 @@ pub async fn find(
             return None;
         }
         let user = SessionUser {
+            session: Some(Token(token_hash.to_vec())),
             user_id: r.id,
             name: r.name,
             role,
@@ -334,7 +393,7 @@ mod tests {
             idle: 2 * HOUR,
             longest: 8 * HOUR,
         };
-        crate::lifetimes::set(&pool, short, &me, "u1", None, 10 * HOUR)
+        crate::lifetimes::set(&pool, Asked::Here, short, &me, "u1", None, 10 * HOUR)
             .await
             .unwrap();
         let works = async |h: &[u8], at: i64| lookup(&pool, h, at).await.unwrap().is_some();
@@ -346,9 +405,17 @@ mod tests {
         assert!(works(&me, 18 * HOUR - 1).await);
         assert!(!works(&me, 18 * HOUR).await, "and no longer than others");
         // Longer limits are for later sign-ins.
-        crate::lifetimes::set(&pool, Lifetimes::default(), &old, "u1", None, 11 * HOUR)
-            .await
-            .unwrap();
+        crate::lifetimes::set(
+            &pool,
+            Asked::Here,
+            Lifetimes::default(),
+            &old,
+            "u1",
+            None,
+            11 * HOUR,
+        )
+        .await
+        .unwrap();
         touch(&pool, &young, 16 * HOUR).await.unwrap();
         assert!(!works(&young, 17 * HOUR).await);
     }

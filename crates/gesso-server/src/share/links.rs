@@ -14,6 +14,7 @@ use gesso_core::content::{validate_id, Target, TargetKind};
 use gesso_core::names;
 use gesso_core::roles::Permission;
 use gesso_db::links::{self, Link, NewLink};
+use gesso_db::sessions::Asked;
 use gesso_db::{drafts, now_ms, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -251,6 +252,7 @@ async fn store(
     let (hash, ip) = (hash_secret(&secret), ip.to_string());
     let made = links::create_in(
         &mut tx,
+        Asked::By(&user.0),
         NewLink {
             token_hash: &hash,
             site_id: &site,

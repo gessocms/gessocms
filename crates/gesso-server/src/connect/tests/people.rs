@@ -146,7 +146,9 @@ async fn a_person_hears_that_an_app_was_connected() {
             replaces: false,
         };
         let now = gesso_db::now_ms();
-        connections::add_code(&app.pool, &new, now).await.unwrap();
+        connections::add_code(&app.pool, gesso_db::sessions::Asked::Here, &new, now)
+            .await
+            .unwrap();
         let shown = connections::Pickup {
             code_hash: &code_hash,
             client_id: new.client_id,

@@ -3,6 +3,7 @@ use super::*;
 use axum::http::HeaderMap;
 use gesso_db::browsers;
 use gesso_db::lifetimes::{self, Lifetimes};
+use gesso_db::sessions::Asked;
 
 fn current(headers: &HeaderMap) -> Res<[u8; 32]> {
     session::token_from_headers(headers)
@@ -109,6 +110,7 @@ pub(super) async fn set_limits(
     let limits = body.lifetimes();
     lifetimes::set(
         &state.pool,
+        Asked::By(&me),
         limits,
         &current(&headers)?,
         &me.user_id,

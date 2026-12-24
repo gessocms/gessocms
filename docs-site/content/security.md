@@ -40,6 +40,8 @@ Sign-up and sign-in use email and a password (at least 15 characters). Passwords
 
 Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is stored [encrypted](#secrets-at-rest); codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. A session remembers whether it began with a second step, and the keys and app connections made in it are no stronger. See [Auth & team](@/auth.md#two-step-sign-in).
 
+A request that gives access or sends content elsewhere (a key or app, an invitation, a reset link, a preview link, a passkey, a second step, a role, the identity provider, a webhook, a deploy target, the mail server, a backup) checks the session twice: when it arrives, and again inside the write. Somebody who is signed out, removed or given another role in between gets nothing.
+
 A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
 
 Owners can make a one-time reset link for a member, and `gesso reset-owner` makes one for an owner on the server. The database stores the SHA-256 digest of the link's key. The key is in the part of the address after `#`, which browsers do not send, so it does not appear in proxy logs. Any change of the password ends a link that was not used.

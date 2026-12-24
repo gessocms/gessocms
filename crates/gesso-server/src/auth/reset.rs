@@ -48,6 +48,7 @@ pub async fn run_cli(
     let exempted = gesso_db::sso::exempt(&pool, &user.id).await?;
     gesso_db::passwords::create_reset(
         &pool,
+        gesso_db::sessions::Asked::Here,
         &user.id,
         &session::hash_token(&token),
         args.remove_two_factor,

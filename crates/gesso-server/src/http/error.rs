@@ -136,6 +136,11 @@ impl ApiError {
         }
     }
 
+    /// 409: the role or the sign-in changed while the request was on its way.
+    pub const fn access_changed() -> Self {
+        Self::conflict("Your access changed just now. Reload and try again.")
+    }
+
     pub const fn conflict(message: &'static str) -> Self {
         Self {
             status: StatusCode::CONFLICT,
@@ -257,6 +262,9 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::SchemaInUse => {
                 Self::conflict("The values of this field cannot be converted to that type.")
             }
+            gesso_db::DbError::SessionEnded => Self::unauthorized(),
+            gesso_db::DbError::SessionWeak => Self::two_factor_required(),
+            gesso_db::DbError::SessionChanged => Self::access_changed(),
             gesso_db::DbError::ProtectedField => {
                 Self::conflict("cannot delete or rename the title field")
             }

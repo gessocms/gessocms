@@ -645,7 +645,7 @@ mod tests {
 
         let (nonce, app) =
             seal_parts(OTHER, Purpose::TwoFactor, b"u", b"JBSWY3DPEHPK3PXP").unwrap();
-        gesso_db::two_factor::begin(&pool, "u", &nonce, &app, 0)
+        gesso_db::two_factor::begin(&pool, gesso_db::sessions::Asked::Here, "u", &nonce, &app, 0)
             .await
             .unwrap();
 

@@ -6,6 +6,7 @@ use super::*;
 use crate::auth::totp;
 use crate::config::Secret;
 use crate::secretbox::{open_parts, seal_parts, Purpose};
+use gesso_db::sessions::Asked;
 use gesso_db::{audit, passwords, two_factor as db};
 use std::net::Ipv4Addr;
 use zeroize::Zeroizing;
@@ -158,7 +159,16 @@ pub(super) async fn begin(
     let context = user.user_id.as_bytes();
     let (nonce, sealed) =
         seal_parts(key, Purpose::TwoFactor, context, secret.as_bytes()).map_err(internal)?;
-    if !db::begin(&state.pool, &user.user_id, &nonce, &sealed, now()).await? {
+    if !db::begin(
+        &state.pool,
+        Asked::By(&user),
+        &user.user_id,
+        &nonce,
+        &sealed,
+        now(),
+    )
+    .await?
+    {
         return Err(ApiError::conflict("Two-step sign-in is already on.").into());
     }
     let host = crate::http::origin_host(&state.origin).unwrap_or("Gesso");
@@ -233,6 +243,7 @@ pub(super) async fn enable(
     let (codes, hashes) = new_codes()?;
     if !db::enable(
         &state.pool,
+        Asked::By(&user),
         &user.user_id,
         &pending.nonce,
         &session::hash_token(token),
@@ -284,7 +295,7 @@ pub(super) async fn disable(
     }
     let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
     confirm_both(&state, &user.user_id, &who, body).await?;
-    db::remove(&state.pool, &user.user_id).await?;
+    db::remove(&state.pool, Asked::By(&user), &user.user_id).await?;
     audit_event(&state, "two_factor_off", Some(&user.user_id), ip, None).await;
     Ok(Json(json!({ "ok": true })))
 }
@@ -300,7 +311,7 @@ pub(super) async fn codes(
     let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
     confirm_both(&state, &user.user_id, &who, body).await?;
     let (codes, hashes) = new_codes()?;
-    if !db::replace_codes(&state.pool, &user.user_id, &hashes).await? {
+    if !db::replace_codes(&state.pool, Asked::By(&user), &user.user_id, &hashes).await? {
         return Err(ApiError::conflict("Two-step sign-in is off.").into());
     }
     audit_event(&state, "two_factor_codes", Some(&user.user_id), ip, None).await;
@@ -348,7 +359,7 @@ pub(super) async fn set_policy(
         names.join(", ")
     };
     let before = names(&db::required_roles(&state.pool).await?);
-    db::set_required_roles(&state.pool, &body.roles).await?;
+    db::set_required_roles(&state.pool, Asked::By(&me), &body.roles).await?;
     let roles = db::required_roles(&state.pool).await?;
     let detail = audit::changes(&[("roles", &before, &names(&roles))]);
     audit_event(

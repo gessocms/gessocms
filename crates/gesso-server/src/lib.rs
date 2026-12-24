@@ -8,6 +8,8 @@
 pub mod ai;
 pub mod api_rest;
 mod appearance;
+#[cfg(test)]
+mod asked_tests;
 mod audit;
 pub mod auth;
 pub mod backup;

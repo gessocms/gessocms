@@ -8,6 +8,8 @@ pub mod account;
 pub mod addresses;
 pub mod ai;
 pub mod approvals;
+#[cfg(test)]
+mod asked_tests;
 pub mod audit;
 pub mod bindings;
 pub mod browsers;
@@ -103,6 +105,15 @@ pub enum DbError {
     SchemaInUse,
     #[error("the title field has to stay a required text")]
     ProtectedField,
+    /// See [`sessions::Asked`]. The session ended in the meantime.
+    #[error("the session has ended")]
+    SessionEnded,
+    /// It lasts, but its role needs a second step now.
+    #[error("the session needs a second step")]
+    SessionWeak,
+    /// The person has another role now, or something else about it changed.
+    #[error("the session changed")]
+    SessionChanged,
 }
 
 impl From<sqlx::Error> for DbError {

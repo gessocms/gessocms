@@ -2,13 +2,11 @@
 //! of the connection.
 
 use super::*;
-use crate::testkit::Person;
+use crate::testkit::{at_once, Person};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use std::collections::HashMap;
-use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::task::Poll;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use url::Url;
 
@@ -19,6 +17,8 @@ const BACK: &str = "http://127.0.0.1:53412/callback";
 struct Documents {
     id: String,
     asked: Arc<AtomicUsize>,
+    /// Whoever holds it keeps the answer back.
+    gate: Arc<tokio::sync::Mutex<()>>,
 }
 
 async fn documents(change: impl FnOnce(&mut Value)) -> Documents {
@@ -49,11 +49,14 @@ async fn documents_raw(
     let body = document.to_string();
     let asked = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&asked);
+    let gate = Arc::new(tokio::sync::Mutex::new(()));
+    let wait = Arc::clone(&gate);
     tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
             count.fetch_add(1, Ordering::SeqCst);
             let mut request = [0u8; 2048];
             let _ = stream.read(&mut request).await;
+            drop(wait.lock().await);
             let reply = format!(
                 "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n{headers}Content-Length: {}\r\n\r\n{body}",
                 body.len()
@@ -61,30 +64,7 @@ async fn documents_raw(
             let _ = stream.write_all(reply.as_bytes()).await;
         }
     });
-    Documents { id, asked }
-}
-
-/// Wait for all of these, which run at the same time.
-async fn at_once<F: Future>(calls: impl IntoIterator<Item = F>) -> Vec<F::Output> {
-    let mut calls: Vec<_> = calls
-        .into_iter()
-        .map(|call| (Box::pin(call), None))
-        .collect();
-    std::future::poll_fn(|cx| {
-        for (call, done) in &mut calls {
-            if done.is_none() {
-                if let Poll::Ready(found) = call.as_mut().poll(cx) {
-                    *done = Some(found);
-                }
-            }
-        }
-        match calls.iter().all(|(_, done)| done.is_some()) {
-            true => Poll::Ready(()),
-            false => Poll::Pending,
-        }
-    })
-    .await;
-    calls.into_iter().filter_map(|(_, done)| done).collect()
+    Documents { id, asked, gate }
 }
 
 /// An address that takes a call and never answers it.
@@ -462,7 +442,9 @@ async fn a_connection_stops_until_the_second_step_its_role_needs() {
     };
     assert_eq!(stopped().await, false);
 
-    let rule = |roles: &'static [Role]| gesso_db::two_factor::set_required_roles(&app.pool, roles);
+    let rule = |roles: &'static [Role]| {
+        gesso_db::two_factor::set_required_roles(&app.pool, gesso_db::sessions::Asked::Here, roles)
+    };
     rule(&[Role::Editor]).await.unwrap();
     assert!(!works(&app, &access).await);
     assert!(works(&app, &of_vi).await, "another role");
@@ -474,10 +456,28 @@ async fn a_connection_stops_until_the_second_step_its_role_needs() {
     // It has not ended: it goes on once the person has a second step.
     let (nonce, codes) = ([1u8; 12], [[1u8; 32]]);
     let pool = &app.pool;
-    let begun = gesso_db::two_factor::begin(pool, &ed.id, &nonce, &[0; 40], 1).await;
+    let begun = gesso_db::two_factor::begin(
+        pool,
+        gesso_db::sessions::Asked::Here,
+        &ed.id,
+        &nonce,
+        &[0; 40],
+        1,
+    )
+    .await;
     assert!(begun.unwrap());
     let stay = connections::Apps::Stay;
-    let on = gesso_db::two_factor::enable(pool, &ed.id, &nonce, &[0; 32], 1, &codes, stay, 1);
+    let on = gesso_db::two_factor::enable(
+        pool,
+        gesso_db::sessions::Asked::Here,
+        &ed.id,
+        &nonce,
+        &[0; 32],
+        1,
+        &codes,
+        stay,
+        1,
+    );
     assert!(on.await.unwrap());
     assert!(works(&app, &access).await);
     let list = connections::of_person(pool, &ed.id, gesso_db::now_ms()).await;
@@ -572,6 +572,37 @@ async fn mistakes_of_an_app_wait_for_the_person_and_dangerous_links_go_nowhere()
         .await
         .unwrap()
         .is_none());
+}
+
+/// Reading what an app says about itself can take seconds.
+#[tokio::test]
+async fn whoever_is_signed_out_while_an_app_is_looked_up_connects_nothing() {
+    for (what, status) in [
+        ("DELETE FROM sessions WHERE user_id = ?", 401),
+        ("DELETE FROM users WHERE id = ?", 401),
+        ("UPDATE users SET role = 'viewer' WHERE id = ?", 409),
+    ] {
+        let app = site().await;
+        let docs = documents(|_| {}).await;
+        let ed = app.person("Ed", "editor").await;
+        let body = json!({ "query": request(&docs.id, &[]), "level": "suggest" });
+        let slow = docs.gate.lock().await;
+        let meanwhile = async {
+            while docs.asked.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            let done = sqlx::query(what).bind(&ed.id).execute(&app.pool).await;
+            assert_eq!(done.unwrap().rows_affected(), 1);
+            drop(slow);
+        };
+        let (reply, ()) = tokio::join!(ed.post("/connect/decision", body), meanwhile);
+        assert!(!reply.expect(status).text.contains("code="), "{what}");
+        let codes: i64 = sqlx::query_scalar("SELECT count(*) FROM ai_codes")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        assert_eq!(codes, 0, "{what}");
+    }
 }
 
 #[tokio::test]
