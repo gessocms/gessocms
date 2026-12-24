@@ -79,7 +79,7 @@ Stop Gesso before `gesso restore`; it refuses while a server is using the data d
 
 If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. The public site is rebuilt at the next start.
 
-People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Team** after a restore. Every session, open invite, reset link and preview link in the backup is ended, and everyone signs in again.
+People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Team** after a restore. Every session, open invite, reset link, preview link and [connected AI app or key](@/ai-apps.md) in the backup is ended, and everyone signs in again.
 
 Passkeys, webhooks, publishing targets and saved keys are back as well: look through **Settings** and **Integrations** for those you removed since. What was scheduled between the backup and now does not go live by itself, because somebody may have called it off. Whoever scheduled it is told. Later dates stay, so check the **Calendar** too.
 
