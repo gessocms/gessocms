@@ -2,7 +2,7 @@
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { tryEveryTool, writeWithoutDesign } from '../support/design-rights.ts';
+import { pasteAndAddEverything, tryEveryTool, writeWithoutDesign } from '../support/design-rights.ts';
 import { engine } from '../support/engine.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -31,4 +31,14 @@ test('no tool on the canvas ends in a refusal for somebody who may not design', 
   expect(refused).toEqual([]);
   const wanted = ['Move up', 'Move right', 'Remove', 'Add another price', 'Add another question', 'Add another detail'];
   expect(wanted.filter((name) => !used[name])).toEqual([]);
+});
+
+test('what a writer pastes from another page or adds is never refused afterwards', { timeout: 240_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  const { done, refused } = await pasteAndAddEverything(browser, BIN);
+  expect(refused).toEqual([]);
+  expect(done.pasted).toBeGreaterThan(300);
+  expect([done.blocks, done.sections]).toEqual([9, 14]);
 });

@@ -109,3 +109,89 @@ export function tryEveryTool(browser: Browser, bin: string, starter = 'local-bus
     }
   });
 }
+
+/**
+ * A writer pastes every block of every page behind every kind of block of another page, and adds every block
+ * and every section that is offered. What the server refuses, or what puts nothing on the page, is told.
+ */
+export function pasteAndAddEverything(browser: Browser, bin: string, starter = 'local-business') {
+  return withSite(browser, bin, starter, async (site) => {
+    const { base, editor, pages } = site;
+    const writer = await join(browser, site, 'contributor', 'Cora Writer');
+    const refused: string[] = [];
+    const done = { pasted: 0, declined: 0, blocks: 0, sections: 0 };
+    type Host = { __gesso: { act(act: object): void; flushPersist(): Promise<unknown>; store: { getState(): { page: { root: Block } }; undo(): void; select(id: string): void } } };
+    const root = () => writer.evaluate(() => JSON.stringify((globalThis as unknown as Host).__gesso.store.getState().page.root));
+    const below = (block: Block): Block[] => block.children.flatMap((child) => [child, ...below(child)]);
+    /** Save, say what was refused and go back. */
+    const settle = async (name: string) => {
+      const said = await writer.evaluate(() => (globalThis as unknown as Host).__gesso.flushPersist().then(() => '', (cause: Error) => cause.message));
+      if (said) refused.push(`${name}: ${said}`);
+      await writer.keyboard.press('Escape');
+      await writer.evaluate(() => (globalThis as unknown as Host).__gesso.store.undo());
+      await writer.evaluate(() => (globalThis as unknown as Host).__gesso.flushPersist().catch(() => {}));
+    };
+    try {
+      await button(writer, 'I’ve saved my key').click();
+      const trees = await Promise.all(pages.map(async ({ id, slug }) => ({ id, slug, root: (await call<{ root: Block }>(editor, 'GET', `/api/editor/pages/${id}`)).root })));
+      const target = trees.find(({ slug }) => slug === 'contact') ?? trees.at(-1)!;
+      await writer.goto(`${base}/editor/?page=${target.id}`);
+      await writer.locator('.shell .quick-row').first().waitFor();
+      const canvas = writer.frameLocator('.canvas-frame');
+      // Its tools are loaded with the first use.
+      await writer.waitForFunction(() => Boolean((globalThis as unknown as Host).__gesso.act));
+      const start = await root();
+      const near = [...new Map(below(target.root).map((block) => [block.kind, block.id])).values()];
+      for (const { slug, root: from } of trees) {
+        for (const block of below(from)) {
+          const html = `<p data-gesso="${JSON.stringify(block).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></p>`;
+          for (const id of near) {
+            const was = await root();
+            await writer.evaluate(([html, id]) => (globalThis as unknown as Host).__gesso.act({ what: 'paste', html, id }), [html, id] as const);
+            await writer.waitForTimeout(done.pasted + done.declined ? 0 : 1000);
+            if ((await root()) === was) done.declined++;
+            else done.pasted++, await settle(`${slug}: ${block.kind} pasted at ${id}`);
+          }
+        }
+      }
+      const add = button(writer, '+ Add');
+      const rows = writer.locator('.insert-sheet .quick-row:not([aria-haspopup])');
+      await add.click();
+      await rows.first().waitFor();
+      const names = await rows.locator('strong').allInnerTexts();
+      await writer.keyboard.press('Escape');
+      for (const name of names) {
+        // A picture is chosen from the library first.
+        if (name === 'Picture') continue;
+        const was = await root();
+        await add.click();
+        await rows.filter({ has: writer.locator('strong', { hasText: new RegExp(`^${name}$`) }) }).click();
+        if ((await root()) === was) refused.push(`${name} is not on the page`);
+        done.blocks++;
+        await settle(name);
+      }
+      await writer.locator('.insert-sheet').waitFor({ state: 'detached' });
+      const open = button(writer, 'Add a section');
+      const shown = writer.locator('.section-chooser li button');
+      await open.click();
+      // This site has no posts to show, which the server says a moment later.
+      await writer.locator('.section-chooser li button:disabled', { hasText: 'Latest posts' }).waitFor();
+      const sections = await shown.evaluateAll((all) => all.flatMap((each, at) => ((each as HTMLButtonElement).disabled ? [] : [at])));
+      await writer.keyboard.press('Escape');
+      for (const at of sections) {
+        const was = await root();
+        await open.click();
+        const name = (await shown.nth(at).innerText()).split('\n')[0];
+        await shown.nth(at).click();
+        if ((await root()) === was) refused.push(`${name} is not on the page`);
+        done.sections++;
+        await settle(name);
+      }
+      if ((await root()) !== start) refused.push('the page is not as it was');
+      await canvas.locator('#page').waitFor();
+      return { done, refused };
+    } finally {
+      await writer.context().close();
+    }
+  });
+}
