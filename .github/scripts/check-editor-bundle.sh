@@ -106,8 +106,9 @@ declare -A ON_DEMAND=(
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4608}"
-  # One review request with everything it would change, and the list of decided ones.
-  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6144}"
+  # One review request with everything it would change, whose waiting text goes online
+  # with it, and the list of decided ones.
+  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6400}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-5120}"

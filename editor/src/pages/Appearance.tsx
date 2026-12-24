@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request, RequestError } from '../api/request';
-import { loadParts } from '../parts/parts';
 import { PartsLeft } from '../publish/PartsLeft';
-import { waits } from '../publish/standing';
 import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors, type Problem } from '../ui/fieldErrors';
@@ -13,6 +11,7 @@ import { Goal, PickLink, type Chosen } from './Goal';
 import { SiteHeader } from './SiteHeader';
 import { ThemeLook } from './ThemeLook';
 import type { PickedImage } from '../media/api';
+import type { SharedPart } from '../parts/parts';
 import { t } from '../words';
 
 type Picker = typeof import('../media/MediaPicker').MediaPicker;
@@ -63,7 +62,9 @@ export function withLook(doc: Data): Data {
 export async function partsBehind(site: string, around?: Around): Promise<{ id: string; title: string }[]> {
   const ids = [...around?.header ?? [], ...around?.footer ?? []];
   if (!ids.length) return [];
-  return (await loadParts(site, [])).filter((part) => ids.includes(part.id) && waits(part.standing)).map(({ id, name }) => ({ id, title: name }));
+  const { parts } = await request<{ parts: SharedPart[] }>(`/sites/${encodeURIComponent(site)}/parts`);
+  const behind = ({ public: live, pending }: SharedPart['standing']) => !live || pending !== 'none';
+  return parts.filter(({ id, standing }) => ids.includes(id) && behind(standing)).map(({ id, name }) => ({ id, title: name }));
 }
 
 const LINK_HINT = t('pages.Appearance.start_with_for_a_page');
