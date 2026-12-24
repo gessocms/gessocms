@@ -472,6 +472,9 @@ pub async fn depart(
     Ok(stored)
 }
 
+/// Purpose, user, proof, revision.
+type StoredPurpose = (String, Option<String>, Option<Vec<u8>>, i64);
+
 /// The attempt an answer belongs to, once. Only the browser that left can
 /// come back with it.
 pub async fn come_back(
@@ -480,7 +483,7 @@ pub async fn come_back(
     browser: &[u8],
     now: i64,
 ) -> Result<Option<(Purpose, i64)>, DbError> {
-    let row: Option<(String, Option<String>, Option<Vec<u8>>, i64)> = sqlx::query_as(
+    let row: Option<StoredPurpose> = sqlx::query_as(
         "DELETE FROM sso_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at > ?
          RETURNING purpose, user_id, proof, revision",
     )

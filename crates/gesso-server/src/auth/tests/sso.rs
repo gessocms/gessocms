@@ -17,7 +17,7 @@ struct Scene {
 fn local() -> crate::config::Config {
     let mut config = test_config();
     config.allow_local_sso = true;
-    config.secret = Some(crate::config::Secret::new(&test_secret()));
+    config.secret = Some(crate::config::Secret::new(test_secret()));
     config
 }
 

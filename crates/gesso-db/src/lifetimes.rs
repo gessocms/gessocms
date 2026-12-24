@@ -39,7 +39,7 @@ impl Lifetimes {
     pub(crate) fn with_idle(stored: Option<String>) -> Self {
         let default = Self::default();
         let idle = parse(stored, default.idle);
-        let known = idle >= 15 * MINUTE && idle <= 90 * DAY;
+        let known = (15 * MINUTE..=90 * DAY).contains(&idle);
         Self {
             idle: if known { idle } else { default.idle },
             ..default
