@@ -72,7 +72,13 @@ pub fn bare(node: &Node) -> bool {
             // Text that can be formatted is still plain.
             name == "rich" || block.start.props.get(name) == Some(value)
         })
-        && (node.style.iter()).all(|(key, v)| if key == "margin" { room(v) } else { start(key, v) })
+        && (node.style.iter()).all(|(key, v)| {
+            if key == "margin" {
+                room(v)
+            } else {
+                start(key, v)
+            }
+        })
 }
 
 /// The properties that writing does not change.

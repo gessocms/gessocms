@@ -17,6 +17,8 @@ export interface Stage {
   find(id: string): Element | null;
   at(target: EventTarget | null): string | null;
   box(el: Element): DOMRect;
+  /** The item whose values the selected block shows in a list, and what such an item is called. */
+  from(): { item: string; one: string } | null;
   pick(id: string): void;
   write(id: string): void;
   /** Ask the editor around the canvas to do it. */
@@ -32,7 +34,9 @@ export interface Hands {
 
 /** What somebody asks for with a block. `act.tsx` does it. */
 export type Act =
-  | { what: 'again' | 'up' | 'down' | 'remove' | 'add' | 'picture' | 'describe' | 'post' | 'part'; id: string }
+  | { what: 'again' | 'up' | 'down' | 'remove' | 'add' | 'picture' | 'describe' | 'part'; id: string }
+  /** Open an item, by its own id. */
+  | { what: 'post'; item: string }
   /** The answer to `gesso:where`. */
   | { what: 'at'; id: string; x: number; y: number; height: number }
   | { what: 'move'; id: string; parent: string; index: number }

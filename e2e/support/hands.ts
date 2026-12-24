@@ -337,3 +337,64 @@ export function startPage(browser: Browser, bin: string, shots = '') {
     return steps;
   });
 }
+
+/** Click something that is written elsewhere, and get to where that is. */
+export function goWhereItIsWritten(browser: Browser, bin: string, shots = '') {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor, pages } = site;
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const steps: Record<string, unknown> = {};
+    const withPosts = [];
+    for (const page of pages) {
+      const { root } = await call<{ root: Block }>(editor, 'GET', `/api/editor/pages/${page.id}`);
+      if (all(root).some(({ kind }) => kind === 'collection-list')) withPosts.push(page.id);
+    }
+    await openEditor(editor, base, withPosts[0]);
+    const canvas = canvasOf(editor);
+    const bar = canvas.getByRole('toolbar');
+
+    // A post in a list: its own words are in the post, whichever one it is.
+    const second = canvas.locator('#page [data-item]').nth(1);
+    const item = await second.getAttribute('data-item');
+    await second.locator('h1, h2, h3, p, a').first().click();
+    const open = bar.getByRole('button').first();
+    await open.waitFor();
+    steps.first = await open.innerText();
+    steps.says = await open.getAttribute('title');
+    if (shots) await editor.screenshot({ path: `${shots}/post.png` });
+    await open.click();
+    await editor.locator('.item-title textarea').waitFor();
+    steps.post = new URL(editor.url()).searchParams.get('item') === item;
+
+    // The menu of the site.
+    await openEditor(editor, base, withPosts[0]);
+    await canvas.locator('header').first().click({ position: { x: 5, y: 5 } });
+    const menu = canvas.locator('#lock-open');
+    steps.menu = await menu.innerText();
+    await menu.click();
+    await editor.waitForURL('**/editor/?tab=Navigation');
+
+    // A shared part says how far an edit goes.
+    const here = `/api/editor/sites/${await siteId(editor)}`;
+    const text = { id: '01HSTVD10AAAAAAAAAAAAAAAC1', kind: 'text', props: { text: 'Main street 4' }, style: {}, children: [] };
+    const node = { id: '01HSTVD10AAAAAAAAAAAAAAAC2', kind: 'section', props: {}, style: {}, children: [text] };
+    const { id: part } = await call<{ id: string }>(editor, 'POST', `${here}/parts`, { name: 'Address', node });
+    const uses = [];
+    for (const title of ['Visit', 'Contact us']) {
+      const page = await call<{ id: string; root: Block }>(editor, 'POST', '/api/editor/pages', { title, slug: title.toLowerCase().replace(' ', '-') });
+      const place = { id: `01HSTVD10AAAAAAAAAAAAAAAD${uses.length}`, kind: 'part', props: { part }, style: {}, children: [] };
+      await call(editor, 'POST', `${here}/pages/${page.id}/changes`, { keep: true, patch: [{ op: 'insert', parent: page.root.id, index: 1, node: place }] });
+      uses.push(page.id);
+    }
+    await openEditor(editor, base, uses[0]);
+    await canvas.getByText('Main street 4').click();
+    steps.used = (await editor.locator('.part-fields .d-note').innerText()).includes('Used on 2 pages.');
+    if (shots) await editor.screenshot({ path: `${shots}/part.png` });
+    await bar.getByRole('button', { name: 'Edit the shared part' }).click();
+    const reach = editor.locator('.sample-bar');
+    await reach.getByText('Changes on 2 pages').waitFor();
+    steps.reach = (await reach.innerText()).replace(/\s+/g, ' ');
+    if (shots) await editor.waitForTimeout(500), await editor.screenshot({ path: `${shots}/part-page.png` });
+    return steps;
+  });
+}

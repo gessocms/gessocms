@@ -136,7 +136,7 @@ export function hands(stage: Stage): Hands {
   let order: Node[] = [];
   let boxes: { box: Node; outer: boolean; button: HTMLButtonElement }[] = [];
   let drawn = '';
-  let asked: { tree: Node | null; id: string; design: boolean; wide: number } | undefined;
+  let asked: { tree: Node | null; id: string; design: boolean; wide: number; item?: string } | undefined;
   let drag: { place: Place; x: number; y: number; on: boolean; drop: Drop | null; frame: number; dx: number; dy: number } | null = null;
   let over: string | null = null;
   /** While somebody types, the bar does not cover the line above. */
@@ -162,9 +162,10 @@ export function hands(stage: Stage): Hands {
     const { tree } = stage.now();
     const { id, kind } = at.node;
     const wide = innerWidth;
+    const from = stage.from();
     // Asked with every step of the scrollbar.
-    if (asked?.tree === tree && asked?.id === id && asked.design === design && asked.wide === wide) return;
-    asked = { tree, id, design, wide };
+    if (asked?.tree === tree && asked?.id === id && asked.design === design && asked.wide === wide && asked.item === from?.item) return;
+    asked = { tree, id, design, wide, item: from?.item };
     const up = shiftOp(tree!, id, 'up');
     const down = shiftOp(tree!, id, 'down');
     const again = mayRepeat(at);
@@ -176,7 +177,7 @@ export function hands(stage: Stage): Hands {
       return !!r && !!here && r.top < here.bottom && r.bottom > here.top && (r.left >= here.right || r.right <= here.left);
     });
     const word = repeats(at.parent) || kindLabel(kind);
-    const key = JSON.stringify([id, kind, !!up, !!down, again, away, beside, word, kind === 'image' && !!at.node.props.src]);
+    const key = JSON.stringify([id, kind, !!up, !!down, again, away, beside, word, kind === 'image' && !!at.node.props.src, from]);
     if (key === drawn) return;
     drawn = key;
     const focused = bar.contains(root.activeElement) && root.activeElement!.className;
@@ -185,6 +186,8 @@ export function hands(stage: Stage): Hands {
     grip.tabIndex = -1;
     grip.addEventListener('pointerdown', (e) => begin(e, grip));
     bar.replaceChildren(
+      ...(from ? [button('open', t('canvas.hands.this_comes_from_each', { one: from.one.toLowerCase() }), 'open', () => send({ what: 'post', item: from.item }), t('canvas.hands.open_this', { one: from.one.toLowerCase() }))] : []),
+      ...(kind === 'part' ? [button('open', t('canvas.hands.edit_the_shared_part'), 'open', () => send({ what: 'part', id }), t('canvas.hands.edit_the_shared_part'))] : []),
       ...(up || down || design ? [grip] : []),
       ...(kind === 'image'
         ? [button('picture', t('canvas.hands.change_picture'), 'picture', () => send({ what: 'picture', id }), at.node.props.src ? t('canvas.hands.change') : t('canvas.hands.choose'))]

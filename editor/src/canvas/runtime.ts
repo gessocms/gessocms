@@ -42,7 +42,7 @@ export function bootCanvas(
   let tree: CanvasNode | null = null;
   let site: Site | null = null;
   /** What the bindings show, and why some of them show nothing. */
-  let bound: { nodes: Fields; problems: Fields; pager: Fields | null; drafts?: unknown } = { nodes: {}, problems: {}, pager: null };
+  let bound: { nodes: Fields; problems: Fields; pager: Fields | null; drafts?: unknown; names?: unknown } = { nodes: {}, problems: {}, pager: null };
   /** What the lists of a section came to: one of them is not to be seen while it is empty, or shows something. */
   let hides = false;
   let fills = false;
@@ -127,11 +127,11 @@ export function bootCanvas(
   };
 
   const REGIONS: Record<string, [string, string]> = {
-    header: [t('canvas.runtime.site_header'), t('canvas.runtime.edit_in_shared_parts')],
-    nav: [t('canvas.runtime.site_menu'), t('canvas.runtime.edit_in_navigation')],
-    footer: [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_in_shared_parts')],
-    'site-header': [t('canvas.runtime.site_header'), t('canvas.runtime.edit_in_navigation')],
-    'site-footer': [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_in_navigation')],
+    header: [t('canvas.runtime.site_header'), t('canvas.runtime.edit_the_header')],
+    nav: [t('canvas.runtime.site_menu'), t('canvas.runtime.edit_the_menu')],
+    footer: [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_the_footer')],
+    'site-header': [t('canvas.runtime.site_header'), t('canvas.runtime.edit_the_menu')],
+    'site-footer': [t('canvas.runtime.site_footer'), t('canvas.runtime.edit_the_menu_and_the_footer')],
     extension: [t('canvas.runtime.added_by_a_plugin'), t('canvas.runtime.edit_in_plugins')],
   };
   /** Styles of the theme, the header and the plugins. A published page has them before those of text and lists. */
@@ -335,7 +335,11 @@ export function bootCanvas(
         v.children = rows.flatMap((values, i) =>
           node.children.flatMap((c) => {
             const child = draw(c, { ...place, inList: true, values }, seen);
-            return child ? [{ ...child, key: i + ':' + child.key }] : [];
+            if (!child) return [];
+            const item = !place.region && Array.isArray(list?.items) ? str(list.items[i]) : '';
+            const one = str(rec(bound.names)?.[str(binding?.collection)]);
+            // Which one to open, for whoever wants to change its words.
+            return [{ ...child, key: i + ':' + child.key, attrs: { ...child.attrs, ...(item && { 'data-item': item, 'data-one': one }) } }];
           }),
         );
         if (!rows.length && list && empty.trim()) v.children = [el(node.id + '-empty', 'p', { text: empty })];
@@ -828,6 +832,10 @@ export function bootCanvas(
         find: (id) => (id === selId ? selected() : find(id)),
         at: (target) => nodeAt(target),
         box,
+        from() {
+          const el = selected()?.closest<HTMLElement>('[data-item]');
+          return el ? { item: el.dataset.item!, one: el.dataset.one! } : null;
+        },
         pick(id) {
           picked = null;
           pick(id);
@@ -999,7 +1007,7 @@ export function bootCanvas(
       heard = num(d.heard) ?? 0;
       echo = d.echo === true;
       const values = rec(msg.bound);
-      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager), drafts: values?.drafts };
+      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager), drafts: values?.drafts, names: values?.names };
       setPlug(msg.plug);
       setTree(msg.tree, chosen(d, msg.selection), msg.marks, msg.editable);
     }

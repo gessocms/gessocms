@@ -15,6 +15,8 @@ export interface Shown {
 /** One map for each entry of a list, with the nodes inside it. */
 export interface Rows {
   rows: Values[];
+  /** The item each entry shows. */
+  items: string[];
   total: number;
 }
 export type Values = { [node: string]: Shown | Rows | undefined };
@@ -34,6 +36,8 @@ export interface Bound {
   problems: { [node: string]: string | undefined };
   /** Collections with nothing on the site yet. Their drafts stand in for it. */
   drafts?: string[];
+  /** What one item of a collection is called, by its slug. */
+  names?: { [collection: string]: string | undefined };
   /** The links below the list that is spread over pages, as published. */
   pager?: { node: string; html: string };
 }

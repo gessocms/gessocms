@@ -30,3 +30,4 @@
   .sample-values { flex: 1 1 auto; margin: 0; }
   .sample-values button { flex: 1; min-height: 32px; }
 }
+.sample-pages { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }

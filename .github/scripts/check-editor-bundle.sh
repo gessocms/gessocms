@@ -155,8 +155,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-12800}"
   # Item templates in the library, and the dialog that starts one.
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-9216}"
-  # The item an item template is shown with. Shares the menu styles of bind.js.
-  ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
+  # The item an item template is shown with, and the pages a shared part stands on (0.6 KB). Shares the menu styles of bind.js.
+  ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-8192}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-8192}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.

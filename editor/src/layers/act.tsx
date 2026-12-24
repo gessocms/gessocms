@@ -315,6 +315,7 @@ export function act(asked: Act, by: Port): void {
   if (asked.what === 'paste') return paste(asked.html, asked.id);
   if (asked.what === 'add') return addTo(asked.id);
   if (asked.what === 'at') return;
+  if (asked.what === 'post') return void leave('?item=' + encodeURIComponent(asked.item));
   const at = placeOf(root, asked.id);
   if (!at) return;
   const { node } = at;
@@ -344,7 +345,7 @@ export function act(asked: Act, by: Port): void {
     case 'describe':
       return void describe(node.id);
     case 'part':
-      if (node.kind === 'part') void leave('?page=' + encodeURIComponent(node.props.part) + (can('design') ? '#design' : ''));
+      if (node.kind === 'part') void leave('?page=' + encodeURIComponent(node.props.part) + location.hash);
   }
 }
 

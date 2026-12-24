@@ -80,7 +80,9 @@ function loadBar(): Promise<typeof import('./TemplateBar')> {
 export function Canvas() {
   const { store, useDoc, findNode } = host();
   const device = useDoc((s) => s.device);
-  const template = useDoc((s) => (s.page?.kind === 'item_template' ? s.page.id : ''));
+  /** A page that stands for others: the design of posts, or a shared part. */
+  const template = useDoc((s) => (s.page?.kind === 'item_template' || s.page?.kind === 'part' ? s.page.id : ''));
+  const shared = useDoc((s) => s.page?.kind === 'part');
   const [asked, setAsked] = useState<ComponentChildren>(null);
   const [Deeds, setDeeds] = useState<ComponentType | null>(null);
   const [Bar, setBar] = useState<ComponentType | null>(null);
@@ -115,7 +117,8 @@ export function Canvas() {
   }, [device]);
 
   useEffect(() => {
-    if (template && !Bar) loadBar().then((m) => setBar(() => m.TemplateBar), () => {});
+    setBar(null);
+    if (template) loadBar().then((m) => setBar(() => (shared ? m.PartBar : m.TemplateBar)), () => {});
   }, [template]);
 
   useEffect(() => {

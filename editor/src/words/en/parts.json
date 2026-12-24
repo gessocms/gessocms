@@ -13,5 +13,9 @@
   "PartFields.use_as_a_normal_section": "Use as a normal section",
   "PartFields.use_what_the_part_says": "Use what the part says for {label}",
   "PartFields.use_what_the_part_says_2": "Use what the part says",
-  "PartFields.words": "Words"
+  "PartFields.words": "Words",
+  "PartFields.used_on_pages": {
+    "one": "Used on this page only.",
+    "other": "Used on {count} pages."
+  }
 }

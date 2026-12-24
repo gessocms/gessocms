@@ -92,6 +92,8 @@ struct Shown {
     /// Collections with nothing on the site yet. Their drafts stand in for it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     drafts: Vec<String>,
+    /// What one item of a collection is called, by the slug of the collection.
+    names: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -180,6 +182,9 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
         problems,
         pager,
         drafts: shelf.drafts,
+        names: (schema.iter().map(|shape| &shape.collection))
+            .map(|c| (c.slug.clone(), c.singular().to_owned()))
+            .collect(),
     }))
 }
 

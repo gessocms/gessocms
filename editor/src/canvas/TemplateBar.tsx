@@ -3,6 +3,7 @@ import { request } from '../api/request';
 import { anchorOf, type Anchor } from '../panels/design/anchor';
 import { knownCollections, loadCollections } from '../panels/design/collections';
 import { host } from '../panels/design/host';
+import { loadUses, type PartUse } from '../parts/parts';
 import { Popover } from '../panels/design/Popover';
 import type { Trial } from './bound';
 import './template-bar.css';
@@ -91,6 +92,31 @@ export function TemplateBar() {
         <Chooser siteId={siteId} slug={slug} one={one} anchor={open} current={sample?.id} first={list}
           choose={(id) => { show(id); setOpen(null); }} close={() => setOpen(null)} />
       )}
+    </div>
+  );
+}
+
+/** Above a shared part: what an edit reaches. */
+export function PartBar() {
+  const page = host().useDoc((s) => s.page);
+  const [uses, setUses] = useState<PartUse[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const { siteId = '', id = '' } = page ?? {};
+  useEffect(() => {
+    if (!id) return;
+    const wait = new AbortController();
+    loadUses(siteId, id, wait.signal).then((all) => setUses(all.filter((use) => !use.trashed)), () => wait.signal.aborted || setFailed(true));
+    return () => wait.abort();
+  }, [siteId, id]);
+  const titles = (uses ?? []).map(({ title }) => title);
+  const names = titles.length > 4 ? t('canvas.TemplateBar.and_more', { names: titles.slice(0, 3).join(', '), count: titles.length - 3 }) : titles.join(', ');
+  return (
+    <div class="sample-bar" role="note">
+      <span class="sample-label">{t('canvas.TemplateBar.shared_part')}</span>
+      <strong role="status">
+        {failed ? t('canvas.TemplateBar.could_not_count_its_pages') : !uses ? t('canvas.TemplateBar.loading_2') : uses.length ? t('canvas.TemplateBar.changes_on_pages', { count: uses.length }) : t('canvas.TemplateBar.on_no_page_yet')}
+      </strong>
+      {names && <span class="sample-pages">{names}</span>}
     </div>
   );
 }
