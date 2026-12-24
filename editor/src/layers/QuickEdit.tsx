@@ -4,11 +4,12 @@ import { host } from '../panels/design/host';
 import type { Node } from '../state';
 import type { Parts } from '../parts/parts';
 import { blockName, type BlockKind } from '../blocks/registry';
+import { Sign } from './Sign';
 import { AddSection } from '../sections/AddSection';
 import { mayRemove, placeOf, repeats } from './acts';
 import { extraText, nodeLabel } from './label';
 import { can } from '../state/role';
-import { SIGNS, written } from './written';
+import { written } from './written';
 import { t } from '../words';
 
 /** A block somebody can edit. A list holds those that every one of its items shows. */
@@ -49,6 +50,23 @@ function find(node: Node, is: (node: Node) => boolean): Node | undefined {
   }
 }
 
+/** How many entries, in the words of the sections that come with Gesso. Somebody may have chosen another word. */
+const COUNTS: Record<string, (count: number) => string> = {
+  button: (count) => t('layers.counts.button', { count }),
+  day: (count) => t('layers.counts.day', { count }),
+  line: (count) => t('layers.counts.line', { count }),
+  link: (count) => t('layers.counts.link', { count }),
+  logo: (count) => t('layers.counts.logo', { count }),
+  occasion: (count) => t('layers.counts.occasion', { count }),
+  person: (count) => t('layers.counts.person', { count }),
+  picture: (count) => t('layers.counts.picture', { count }),
+  price: (count) => t('layers.counts.price', { count }),
+  question: (count) => t('layers.counts.question', { count }),
+  quote: (count) => t('layers.counts.quote', { count }),
+  service: (count) => t('layers.counts.service', { count }),
+};
+export const counted = (word: string, count: number): string => COUNTS[word]?.(count) ?? `${count} × ${word}`;
+
 /** The page from top to bottom, by its sections. A section is known by its first heading, or by what is in it. */
 export function partsOfPage(root: Node, parts?: Parts): Part[] {
   return root.children.map((node) => {
@@ -62,10 +80,13 @@ export function partsOfPage(root: Node, parts?: Parts): Part[] {
     const set = box && !['container', 'columns'].includes(box.kind) ? box : undefined;
     const named = set ?? (other ? undefined : nodes[0]);
     const title = heading ? told(heading, '') : named ? blockName(named.kind) : other ? told(other, '') : blockName(node.kind);
-    const about = box ? `${box.children.length} × ${repeats(box)}` : heading && other ? told(other, '') : nodes[0] ? blockName(nodes[0].kind) : t('layers.QuickEdit.only_decoration');
+    const about = box ? counted(repeats(box), box.children.length) : heading && other ? told(other, '') : nodes[0] ? blockName(nodes[0].kind) : t('layers.QuickEdit.only_decoration');
     return { node, title, about: about === title ? blockName(node.kind) : about, list };
   });
 }
+
+/** Written on the page itself. */
+const INLINE = new Set(['heading', 'text']);
 
 type Fields = typeof import('../panels/design/ContentFields').ContentFields;
 type Props = { root: Node; selection: string | null; writer: boolean };
@@ -76,14 +97,14 @@ export function QuickEdit({ root, selection, writer }: Props) {
   const parts = useDoc((s) => s.parts);
   const site = useDoc((s) => s.page?.siteId);
   const [Fields, setFields] = useState<Fields | null>(null);
-  const active = useRef<HTMLDivElement>(null);
+  const active = useRef<HTMLElement>(null);
   const page = useMemo(() => partsOfPage(root, parts), [root, parts]);
   const inUse = page.find(({ node }) => node.id === selection || (!!selection && !!placeOf(node, selection)))?.node.id;
-  /** The section whose blocks are listed: the one in use, or one that was opened here. */
+  /** What somebody unfolded here. A click on the page only marks where it was. */
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
-    if (inUse) setOpen(inUse);
-  }, [inUse, selection]);
+    if (inUse !== open) setOpen(null);
+  }, [inUse]);
   const only = page.length === 1 ? page[0].node.id : null;
 
   useEffect(() => {
@@ -105,6 +126,12 @@ export function QuickEdit({ root, selection, writer }: Props) {
     return () => watch.disconnect();
   }, [selection, open]);
 
+  /** Marks what is selected, and unfolds or folds what is in it. */
+  const unfold = (id: string, shown: boolean) => {
+    setOpen(shown ? null : id);
+    store.select(shown ? null : id);
+  };
+
   const order = (node: Node) => {
     const at = placeOf(root, node.id);
     if (!at || !writer) return null;
@@ -120,19 +147,21 @@ export function QuickEdit({ root, selection, writer }: Props) {
     );
   };
 
+  const fields = (node: Node) => <fieldset disabled={!writer}>
+    {Fields && <Fields node={node} canEdit={writer} />}
+    {order(node)}
+  </fieldset>;
+
   const row = ({ node, inside }: Entry): VNode => {
     const label = blockName(node.kind);
-    const words = node.kind === 'part' ? nodeLabel(node, parts) : told(node, label);
+    const words = told(node, label);
     const chosen = node.id === selection;
-    return <div key={node.id} class="quick-item" ref={chosen ? active : undefined}>
+    return <div key={node.id} class="quick-item" ref={chosen ? (el) => void (active.current = el) : undefined}>
       <button type="button" class="quick-row" aria-expanded={chosen} onClick={() => store.select(chosen ? null : node.id)}>
-        <i aria-hidden="true">{SIGNS[node.kind as BlockKind] ?? '▫'}</i>
-        <span><small>{label}</small><strong>{words}</strong></span>
+        <Sign kind={node.kind as BlockKind} />
+        <span><strong>{words}</strong>{words !== label && <span class="sr-only">, {label}</span>}</span>
       </button>
-      {chosen && <fieldset disabled={!writer}>
-        {Fields && <Fields node={node} canEdit={writer} />}
-        {order(node)}
-      </fieldset>}
+      {chosen && fields(node)}
       {inside.length > 0 && <details class="quick-inside" open={everyNode(inside).some((each) => each.id === selection) || undefined}>
         <summary>{t('layers.QuickEdit.what_each_item_shows', { count: everyNode(inside).length })}</summary>
         {inside.map(row)}
@@ -140,29 +169,31 @@ export function QuickEdit({ root, selection, writer }: Props) {
     </div>;
   };
 
+  const add = (id: string) => writer && (
+    <button type="button" class="quick-add" onClick={() => h.act?.({ what: 'add', id })}><Sign kind="add" />{t('layers.QuickEdit.add_something_here')}</button>
+  );
+
   return <div class="quick">
-    <header>
-      <h2>{t('layers.QuickEdit.page_content')}</h2>
-      {writer && <button type="button" class="quick-add" onClick={() => h.act?.({ what: 'add', id: selection ?? '' })}>{t('layers.QuickEdit.add')}</button>}
-    </header>
-    <p>{writer ? t('layers.QuickEdit.click_text_on_the_page') : t('layers.QuickEdit.choose_an_item_to_view')}</p>
-    {!page.length && <p>{t('layers.QuickEdit.theres_no_editable_content_here')}</p>}
+    <h2>{t('layers.QuickEdit.page_content')}</h2>
+    <p>{!page.length ? t('layers.QuickEdit.theres_no_editable_content_here') : writer ? t('layers.QuickEdit.click_text_on_the_page') : t('layers.QuickEdit.choose_an_item_to_view')}</p>
+    {!page.length && add('')}
     {page.map(({ node, title, about, list }) => {
-      // A shared part and a block that stands alone are rows of their own.
-      if (list.length === 1 && list[0].node === node) return row(list[0]);
-      const shown = open === node.id || only === node.id;
-      return <section key={node.id} class="quick-part" aria-label={title}>
-        <button type="button" class="quick-row" aria-expanded={shown} disabled={only === node.id} onClick={() => {
-          setOpen(shown ? null : node.id);
-          store.select(shown ? null : node.id);
-        }}>
+      // A shared part and a block that stands alone have nothing to unfold but their own fields.
+      const alone = list.length === 1 && list[0].node === node && !list[0].inside.length;
+      const used = inUse === node.id;
+      const shown = open === node.id || (only === node.id && !alone);
+      /** What the page itself has no place for, such as where a button leads. */
+      const asks = used && !shown ? everyNode(list).find((each) => each.id === selection && !INLINE.has(each.kind)) : undefined;
+      return <section key={node.id} class="quick-part" aria-label={title} data-used={used || undefined} ref={used ? (el) => void (active.current = el) : undefined}>
+        <button type="button" class="quick-row" aria-expanded={shown || (alone && !!asks)} disabled={only === node.id && !alone} onClick={() => unfold(node.id, shown || (alone && !!asks))}>
           <span><strong>{title}</strong><small>{about}</small></span>
         </button>
-        {shown && <div class="quick-list">
+        {alone ? (shown || asks) && <div class="quick-item">{fields(node)}</div> : shown ? <div class="quick-list">
           {list.map(row)}
           {!list.length && <p>{t('layers.QuickEdit.nothing_to_write_in_this')}</p>}
+          {add(selection ?? node.id)}
           {node.id === selection && order(node)}
-        </div>}
+        </div> : asks && <div class="quick-list">{row({ node: asks, inside: [] })}</div>}
       </section>;
     })}
     {writer && site && <AddSection class="quick-section" root={root} selection={selection} site={site} onAdded={(id) => h.write?.(id, true)} />}

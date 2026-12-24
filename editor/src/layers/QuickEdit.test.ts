@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import type { Node } from '../state';
-import { entries, partsOfPage, told } from './QuickEdit';
+import { counted, entries, partsOfPage, told } from './QuickEdit';
 
 const block = (id: string, kind: string, children: Node[] = [], binding?: object) =>
   ({ id, kind, props: {}, style: {}, children, ...(binding && { binding }) }) as unknown as Node;
@@ -26,7 +26,7 @@ it('lists a page by its sections, by what each one says first', () => {
   ]);
   expect(partsOfPage(page).map(({ title, about }) => [title, about])).toEqual([
     ['Fresh flowers', 'Since 1998'],
-    ['Prices', '2 × price'],
+    ['Prices', '2 prices'],
     ['Section', 'Only decoration'],
   ]);
 });
@@ -36,5 +36,9 @@ it('names a section without words by what is in it', () => {
   const list = block('list', 'collection-list', [title], { collection: 'posts' });
   const gallery = { ...block('g', 'gallery', [block('x', 'image'), block('y', 'image')]), props: { repeats: 'picture' } } as Node;
   const page = block('page', 'page', [block('a', 'section', [list]), block('b', 'section', [gallery]), block('c', 'section', [block('f', 'form')])]);
-  expect(partsOfPage(page).map(({ title, about }) => [title, about])).toEqual([['Posts', 'List of posts'], ['Gallery', '2 × picture'], ['Form', 'Section']]);
+  expect(partsOfPage(page).map(({ title, about }) => [title, about])).toEqual([['Posts', 'List of posts'], ['Gallery', '2 pictures'], ['Form', 'Section']]);
+});
+
+it('counts the entries of a section in plain words, also in words somebody chose', () => {
+  expect([counted('price', 3), counted('price', 1), counted('person', 2), counted('Preis', 3)]).toEqual(['3 prices', '1 price', '2 people', '3 × Preis']);
 });

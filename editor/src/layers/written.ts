@@ -1,21 +1,4 @@
-import { blockOf, type BlockKind } from '../blocks/registry';
-
-/** The sign of a block in the lists where people choose or find one. */
-export const SIGNS: Partial<Record<BlockKind, string>> = {
-  heading: 'H',
-  text: 'T',
-  button: '▭',
-  link: '↗',
-  image: '▧',
-  embed: '▣',
-  icon: '★',
-  video: '▶',
-  divider: '—',
-  accordion: '⌄',
-  form: '▤',
-  'collection-list': '☰',
-  part: '◫',
-};
+import { blockOf } from '../blocks/registry';
 
 /** What somebody works with who writes. Most boxes are for building the page. */
 export function written(kind: string): boolean {

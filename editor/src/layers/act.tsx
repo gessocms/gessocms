@@ -350,7 +350,11 @@ export function act(asked: Act, by: Port): void {
     case 'describe':
       return void describe(node.id);
     case 'part':
-      if (node.kind === 'part') void leave('?page=' + encodeURIComponent(node.props.part) + location.hash);
+      if (node.kind === 'part') {
+        // The arrow at the top leads back to this page.
+        const from = h.store.getState().page?.id ?? '';
+        void leave(`?page=${encodeURIComponent(node.props.part)}&from=${encodeURIComponent(from)}#edit`);
+      }
   }
 }
 

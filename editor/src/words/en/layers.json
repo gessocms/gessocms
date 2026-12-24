@@ -24,8 +24,8 @@
   "MakePart.name": "Name",
   "MakePart.this_section_can_then_stand": "This section can then stand on several pages. Editing it changes all of them once it is published. Undo takes it back on this page.",
   "MakePart.this_section_is_not_on": "This section is not on the page any more.",
-  "QuickEdit.add": "+ Add",
   "QuickEdit.add_content": "Add content",
+  "QuickEdit.add_something_here": "Add something here",
   "QuickEdit.add_to_the_end_of": "Add to the end of the page",
   "QuickEdit.choose_a_different_place_to": "Choose a different place to insert this block.",
   "QuickEdit.choose_an_item_to_view": "Choose a section to see what is in it.",
@@ -58,6 +58,54 @@
   "act.uploading": "Uploading {name}",
   "act.was_not_uploaded": "{name} was not uploaded. {cause}",
   "act.what_somebody_would_miss": "What somebody would miss who cannot see it",
+  "counts.button": {
+    "one": "{count} button",
+    "other": "{count} buttons"
+  },
+  "counts.day": {
+    "one": "{count} day",
+    "other": "{count} days"
+  },
+  "counts.line": {
+    "one": "{count} line",
+    "other": "{count} lines"
+  },
+  "counts.link": {
+    "one": "{count} link",
+    "other": "{count} links"
+  },
+  "counts.logo": {
+    "one": "{count} logo",
+    "other": "{count} logos"
+  },
+  "counts.occasion": {
+    "one": "{count} occasion",
+    "other": "{count} occasions"
+  },
+  "counts.person": {
+    "one": "{count} person",
+    "other": "{count} people"
+  },
+  "counts.picture": {
+    "one": "{count} picture",
+    "other": "{count} pictures"
+  },
+  "counts.price": {
+    "one": "{count} price",
+    "other": "{count} prices"
+  },
+  "counts.question": {
+    "one": "{count} question",
+    "other": "{count} questions"
+  },
+  "counts.quote": {
+    "one": "{count} quote",
+    "other": "{count} quotes"
+  },
+  "counts.service": {
+    "one": "{count} service",
+    "other": "{count} services"
+  },
   "move.dragging_drop_on_a_layer": "Dragging. Drop on a layer to reorder.",
   "move.drop_after": "Drop after ",
   "move.drop_before": "Drop before ",

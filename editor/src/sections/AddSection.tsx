@@ -2,6 +2,7 @@ import type { ComponentType } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Node, NodeId } from '../state/types';
 import { t } from '../words';
+import { Sign } from '../layers/Sign';
 
 interface Props {
   root: Node;
@@ -27,7 +28,7 @@ export function AddSection({ class: look, ...props }: Props) {
   };
   return (
     <>
-      <button type="button" class={look} aria-haspopup="dialog" onClick={load}>{t('sections.AddSection.add_a_section')}</button>
+      <button type="button" class={look} aria-haspopup="dialog" onClick={load}><Sign kind="add" />{t('sections.AddSection.add_a_section')}</button>
       {failed && <p role="alert">{t('sections.AddSection.couldnt_load_the_sections_try')}</p>}
       {Chooser && <Chooser {...props} close={() => open(null)} />}
     </>
