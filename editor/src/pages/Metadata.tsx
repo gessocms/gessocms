@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
-import { headers } from './api';
+import { headers } from '../api/csrf';
 import './metadata.css';
 import { t } from '../words';
 

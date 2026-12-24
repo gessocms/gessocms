@@ -1,7 +1,7 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { can } from '../state/role';
-import { headers } from './api';
+import { headers } from '../api/csrf';
 import { insertMention, matching, mentionAt } from './mentions';
 import { useUnsaved } from '../ui/unsaved';
 import './comments.css';

@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import type { VNode } from 'preact';
 import { uploadMedia, toPicked, type MediaItem } from '../media/api';
 import { isMediaKind } from '../media/formats';

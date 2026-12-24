@@ -1,6 +1,6 @@
 import type { JSX, Ref } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { describeMedia, uploadMedia, type MediaItem } from '../media/api';
 import { formatName, kindOfFile, lengthOf, sizeOf } from '../media/formats';
 import { loadMediaPicker } from '../media/load';

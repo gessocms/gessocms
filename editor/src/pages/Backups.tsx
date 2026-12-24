@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Table } from '../ui/controls';
 import {

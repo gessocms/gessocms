@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MediaItem } from '../media/api';
 import { RichTextField } from '../richtext/Lazy';

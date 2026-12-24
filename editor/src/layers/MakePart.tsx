@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { host } from '../panels/design/host';
 import { toPart } from '../parts/ops';
 import { createPart } from '../parts/parts';

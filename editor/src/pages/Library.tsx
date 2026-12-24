@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import type { ComponentChildren } from 'preact';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';

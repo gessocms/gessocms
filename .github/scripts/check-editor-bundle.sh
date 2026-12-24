@@ -94,7 +94,8 @@ declare -A ON_DEMAND=(
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
   ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-61952}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-26112}"
+  # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-28672}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-45056}"
@@ -161,7 +162,8 @@ declare -A ON_DEMAND=(
   # The first screen also leads to an import, for people who move a site.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-21504}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10240}"
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9216}"
+  # Asks what old dates without a time are when the time zone changes (0.7 KB).
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9728}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
@@ -224,8 +226,8 @@ declare -A ON_DEMAND=(
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   # The history of the menu, header, footer and colours, with the list that pages have.
   ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-9728}"
-  # Asked once of a site from before it had a time zone.
-  ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-5120}"
+  # Asked once of a site from before it had a time zone. Asks what an old date without a time is (0.7 KB).
+  ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-13824}"
 )
 

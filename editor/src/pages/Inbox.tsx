@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { headers } from './api';
+import { headers } from '../api/csrf';
 import type { RequestSummary } from './requestLogic';
 import { t } from '../words';
 

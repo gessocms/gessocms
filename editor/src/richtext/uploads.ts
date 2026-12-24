@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { Plugin, PluginKey, type EditorState } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { fileKind, mediaId } from './allow';

@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { useBuildMode, switchMode } from './mode';
 import { MediaButton } from '../media/Trigger';
 import { VersionsButton } from '../versions/Trigger';

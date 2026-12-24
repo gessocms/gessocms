@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Dialog, Input, Table } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';

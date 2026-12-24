@@ -1,4 +1,4 @@
-import { csrfFromCookie } from '../api/csrf';
+import { headers } from '../api/csrf';
 import { RequestError } from '../api/request';
 import { isRecord } from '../state/guards';
 import type { Done, With } from '../publish/subject';
@@ -16,10 +16,6 @@ async function failure(res: Response): Promise<Error> {
   if (res.status === 403) return new Error(t('pages.api.you_dont_have_permission_to'));
   if (res.status === 409) return new Error(t('pages.api.a_page_with_this_slug'));
   return new Error(t('pages.api.the_server_answered', { status: res.status }));
-}
-
-export function headers(cookie: string): HeadersInit {
-  return { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(cookie) };
 }
 
 /** Says which plan somebody was told about, so that ending it is no accident. */

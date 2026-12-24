@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { Button, Dialog } from '../ui/controls';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { Menu } from '../ui/Menu';

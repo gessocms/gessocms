@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Dialog, Select } from '../ui/controls';
 import { withApproval } from './approvals';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { can } from '../state/role';
 import { endsPlan } from '../publish/plan';
 import { loadZone, plannedText } from '../publish/siteZone';

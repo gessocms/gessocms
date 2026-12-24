@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { uploadMedia, type MediaItem, type MediaLimits } from './api';
 import { kindOfFile, sizeOf } from './formats';
 import { t } from '../words';

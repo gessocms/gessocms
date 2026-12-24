@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { Button } from '../ui/controls';
 import { follow } from '../ui/route';
 import { getEntries, getReport, type Entry, type Job, type Report, type Step } from './api';
