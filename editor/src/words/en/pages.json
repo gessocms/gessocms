@@ -1437,11 +1437,20 @@
   "waiting.loading": "Loading…",
   "waiting.look": "Review",
   "waiting.mention": "mentioned you",
+  "waiting.messages": {
+    "one": "One new message",
+    "other": "{number} new messages"
+  },
+  "waiting.messages_hint": "Somebody has written to you through your site.",
   "waiting.no_earlier": "Nothing came earlier.",
   "waiting.none": "Nothing is waiting for you.",
   "waiting.note": "“{note}”",
   "waiting.open": "Open",
   "waiting.read": "Mark as read",
+  "waiting.read_them": {
+    "one": "Read it",
+    "other": "Read them"
+  },
   "waiting.reopened": "opened a comment again",
   "waiting.reply": "answered a comment",
   "waiting.request": "asks if this may be done",

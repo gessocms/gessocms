@@ -10,7 +10,7 @@ import { Skeleton } from '../ui/kit';
 import { LoadError, startAgain, useScreen } from '../ui/loaded';
 import { Around, Screen } from '../ui/Screen';
 import { go, useSearch } from '../ui/route';
-import { useDesk } from './desk';
+import { useDesk, waitsIn } from './desk';
 import { LeftEdits } from './LeftEdits';
 import { collectionAt, DESIGN, entries, entryOf, partOf, SETTINGS, sortOut, tabsOf, type Entry } from './menu';
 import { PageList } from './PageList';
@@ -73,7 +73,7 @@ function Bell({ siteId, state }: { siteId: string; state: ReturnType<typeof useD
   const [open, show] = useState(false);
   // A click on the bell closes the open list already, and must not open it again.
   const was = useRef(false);
-  const count = state.desk?.waiting.length ?? 0;
+  const count = waitsIn(state.desk);
   return (
     <>
       <button type="button" class="bell" aria-haspopup="dialog" aria-expanded={open}

@@ -14,7 +14,7 @@ import { LoadError, startAgain, useLoaded, useScreen } from '../ui/loaded';
 import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { editorHref } from './activity';
-import type { DeskState } from './desk';
+import { waitsIn, type DeskState } from './desk';
 import type { Site } from './liveApi';
 import { tabUrl } from './settingsTabs';
 import { WaitingList } from './WaitingList';
@@ -168,7 +168,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
     }, () => {});
     return () => wait.abort();
   }, [siteId]);
-  const waits = desk?.waiting.length ?? 0;
+  const waits = waitsIn(desk);
   const [starting, start] = useState(false);
   const [making, make] = useState(false);
   useEffect(() => {
@@ -187,7 +187,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
       {waits > 0 && (
         <section aria-labelledby="home-waiting">
           <header><h2 id="home-waiting">{t('pages.waiting.title')}</h2></header>
-          <WaitingList rows={desk!.waiting} changed={reload} />
+          <WaitingList rows={desk!.waiting} unread={desk!.messages.unread} changed={reload} />
         </section>
       )}
       {starting && <Online siteId={siteId} url={desk?.url ?? null} changed={reload} />}

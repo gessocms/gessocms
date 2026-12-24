@@ -32,6 +32,9 @@ export interface Desk {
   url: string | null;
 }
 
+/** How many rows the list of what waits has. New messages are one of them. */
+export const waitsIn = (desk?: Desk) => (desk ? desk.waiting.length + (desk.messages.unread ? 1 : 0) : 0);
+
 export interface DeskState {
   desk?: Desk;
   failed: boolean;

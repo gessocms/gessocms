@@ -64,6 +64,7 @@ export function SideMenu({ entries, open, site, name, unread }: { entries: Entry
         <nav aria-label={t('pages.menu.near')}>{near.map(one)}</nav>
         <button ref={button} type="button" aria-expanded={expanded} aria-controls="site-nav" onClick={() => expand(!expanded)}>
           <Icon path={expanded ? 'M6 6l12 12 M18 6L6 18' : ICONS.Navigation} size={18} /> {t('pages.menu.go_to')}
+          {unread > 0 && !expanded && <span class="nav-dot"><span class="sr-only">{t('pages.waiting.messages', { count: unread, number: unread })}</span></span>}
         </button>
       </div>
       <nav id="site-nav" class="site-nav" ref={nav} aria-label={t('pages.menu.go_to')} data-open={expanded || undefined}>

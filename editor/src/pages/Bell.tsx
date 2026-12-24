@@ -4,7 +4,7 @@ import { sinceText } from '../collections/model';
 import { Button, Close } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
-import { placeOf, whatHappened, type DeskState } from './desk';
+import { placeOf, waitsIn, whatHappened, type DeskState } from './desk';
 import { DecidedRequests } from './Requests';
 import { WaitingList } from './WaitingList';
 import { follow, go } from '../ui/route';
@@ -63,7 +63,7 @@ export function BellPanel({ siteId, desk, failed, reload, close }: DeskState & {
       <header><h2 id="bell-title">{t('pages.waiting.title')}</h2><Close label={t('ui.controls.close_dialog')} onClick={() => box.current?.hidePopover()} /></header>
       {failed && <LoadError retry={reload}>{t('pages.waiting.failed')}</LoadError>}
       {!desk ? !failed && <Skeleton label={t('pages.waiting.loading')} />
-        : desk.waiting.length ? <div onClick={(event) => { if ((event.target as Element).closest('a')) close(); }}><WaitingList rows={desk.waiting} changed={reload} /></div>
+        : waitsIn(desk) ? <div onClick={(event) => { if ((event.target as Element).closest('a')) close(); }}><WaitingList rows={desk.waiting} unread={desk.messages.unread} changed={reload} /></div>
         : <p>{t('pages.waiting.none')}</p>}
       {past ? <>
         <h3>{t('pages.waiting.earlier')}</h3>
