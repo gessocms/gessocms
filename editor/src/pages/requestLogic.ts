@@ -26,6 +26,8 @@ export interface RequestView extends RequestSummary {
   moreChanges: number;
   /** Text by others that goes online with it, though whoever asks did not write it. */
   waiting: Others[];
+  /** Text by others that waits in the draft, where the request writes something else. */
+  replaces: { path: string; text: unknown; by: Others[] }[];
   /** The target changed since, so it can no longer be approved. */
   outdated: boolean;
   canApprove: boolean;

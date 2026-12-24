@@ -744,6 +744,49 @@ async fn a_request_goes_live_as_approved_or_not_at_all() {
     cora.post("/sites/s/reviews", clash).await.expect(422);
 }
 
+/// Where a request and a colleague both write, only one text goes online. Whoever
+/// decides reads the other one first, and who wrote it.
+#[tokio::test]
+async fn a_request_shows_the_text_of_a_colleague_that_it_would_replace() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let cora = app.person("cora", "contributor").await;
+    let ben = app.person("ben", "editor").await;
+    let eddie = app.person("eddie", "editor").await;
+    let (_, item) = posts(&owner).await;
+    let path = format!("/items/{item}");
+    let ask = async |who: &Person, change: Value| {
+        let ask = json!({ "kind": "item.update", "targetId": item, "change": change });
+        let made = who.post("/sites/s/reviews", ask).await.expect(201).json();
+        let made = format!("/reviews/{}", made["id"].as_str().unwrap());
+        eddie.get(&made).await.expect(200).json()["replaces"].clone()
+    };
+    let title = |text: &str| json!({ "data": { "title": text } });
+    assert_eq!(ask(&cora, title("Two")).await, json!([]));
+
+    let by_ben = json!({ "set": { "title": "Only on Fridays" }, "slug": "fridays" });
+    ben.patch(&path, by_ben).await.expect(200);
+    let both = json!({ "data": { "title": "Two" }, "slug": "two" });
+    let found = ask(&cora, both).await;
+    let told: Vec<_> = found.as_array().unwrap().iter().collect();
+    let told: Vec<_> = told
+        .iter()
+        .map(|one| (&one["path"], &one["text"], &one["by"][0]["name"]))
+        .collect();
+    let (ben_s, slug, data) = (json!("ben"), json!("slug"), json!("data.title"));
+    let texts = (json!("fridays"), json!("Only on Fridays"));
+    assert_eq!(
+        told,
+        [(&slug, &texts.0, &ben_s), (&data, &texts.1, &ben_s)],
+        "{found}"
+    );
+    // Another field, the same words, and one's own text are nothing to tell.
+    let other = json!({ "data": { "author": "Cora" } });
+    assert_eq!(ask(&cora, other).await, json!([]));
+    assert_eq!(ask(&cora, title("Only on Fridays")).await, json!([]));
+    assert_eq!(ask(&ben, title("Never")).await, json!([]));
+}
+
 /// A request says which fields it changes. What a colleague wrote in the others
 /// stays in the draft, and whoever approves it is shown that it goes along.
 #[tokio::test]

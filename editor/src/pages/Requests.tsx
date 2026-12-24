@@ -82,6 +82,12 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
               </tbody>
             </Table>
           )}
+          {view.replaces.map(({ path, text, by }) => (
+            <div class="request-replaces" key={path}>
+              <p><strong>{t('pages.Requests.replaces')}</strong> {rowName(path)}, {othersText(by)}.</p>
+              <blockquote>{shown(text, path)}</blockquote>
+            </div>
+          ))}
           {view.waiting.length > 0 && <p><strong>{t('publish.others.title')}</strong> {othersText(view.waiting)}.</p>}
           {view.moreChanges > 0 && <p>{t('pages.Requests.and_more_differences', { moreChanges: view.moreChanges })}</p>}
           {view.reviewedAt !== null && (

@@ -493,6 +493,7 @@
   "Requests.now": "Now",
   "Requests.older_decisions": "Older decisions",
   "Requests.optional_the_person_who_asked": "Optional. The person who asked can read it.",
+  "Requests.replaces": "Replaces unpublished text:",
   "Requests.review_request": "Review request",
   "Requests.what": "What",
   "Requests.what_would_change": "What would change",

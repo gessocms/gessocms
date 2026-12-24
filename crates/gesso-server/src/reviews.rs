@@ -999,6 +999,44 @@ async fn others_in(conn: &mut SqliteConnection, stored: &Stored) -> Res<Vec<Othe
     Ok(crate::publish::but_me_in(conn, asks, all).await?)
 }
 
+/// Text by others than whoever asks that waits in the draft, in a field that
+/// the request fills with something else. It would never be published.
+async fn replaced_in(conn: &mut SqliteConnection, stored: &Stored) -> Res<Vec<Value>> {
+    let proposal = &stored.proposal;
+    if proposal.kind != Kind::ItemUpdate {
+        return Ok(Vec::new());
+    }
+    let Some(draft) = items::get_in(conn, &proposal.target).await? else {
+        return Ok(Vec::new());
+    };
+    let live = draft.live.as_ref().map(|_| live::live_snapshot(&draft));
+    let target = Target::item(&proposal.target);
+    let asks = stored.requested_by.as_deref().unwrap_or_default();
+    let mut out = Vec::new();
+    // The name of a field here, and in the log of who wrote what.
+    let node = draft.node();
+    for (field, says) in &node.props {
+        let path = match field.strip_prefix('$') {
+            Some(beside) => beside.to_owned(),
+            None => format!("data.{field}"),
+        };
+        let at = |all: &Value| {
+            all.pointer(&format!("/{}", path.replace('.', "/")))
+                .cloned()
+        };
+        let known = live.as_ref().and_then(&at);
+        if known.as_ref() == Some(says) || at(&proposal.after).as_ref() == Some(says) {
+            continue;
+        }
+        let theirs = gesso_db::pending::authors_of_in(conn, &target, &[field]).await?;
+        let by = crate::publish::but_me_in(conn, asks, theirs).await?;
+        if !by.is_empty() {
+            out.push(json!({ "path": path, "text": says, "by": by }));
+        }
+    }
+    Ok(out)
+}
+
 async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Value> {
     let stored = stored(conn, id).await?;
     let summary: Summary = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SUMMARY} WHERE r.id = ?")))
@@ -1031,6 +1069,10 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Val
     view["outdated"] = json!(outdated);
     view["waiting"] = json!(match pending && !outdated {
         true => others_in(conn, &stored).await?,
+        false => Vec::new(),
+    });
+    view["replaces"] = json!(match pending && !outdated {
+        true => replaced_in(conn, &stored).await?,
         false => Vec::new(),
     });
     view["canApprove"] = json!(decides && conflict.is_none());
