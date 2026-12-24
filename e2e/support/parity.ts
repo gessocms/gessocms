@@ -364,7 +364,9 @@ export async function withSite<T>(browser: Browser, bin: string, name: (typeof S
   const port = await freePort();
   const base = `http://localhost:${port}`;
   const limits = ['--rate-limit-burst', '5000', '--rate-limit-refill', '1000'];
-  const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits, ...more], { stdio: 'ignore' });
+  // Nobody answers there: the server would ask the real font service for WEBFONT.
+  const offline = ['--webfont-test-base-url', 'http://127.0.0.1:9'];
+  const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits, ...offline, ...more], { stdio: 'ignore' });
   const inside = await browser.newContext({ viewport: { width: 2000, height: 1000 } });
   // The published files are compared as any host would serve them. The canvas keeps its own policy.
   const outside = await browser.newContext({ bypassCSP: true });
