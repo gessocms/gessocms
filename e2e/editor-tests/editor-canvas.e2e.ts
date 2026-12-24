@@ -104,8 +104,8 @@ test('device switch changes canvas width', async ({ app, screen, browser }) => {
   await app.open('/#design');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
 
-  await screen.getByRole('button', 'Mobile (375px)').tap();
+  await screen.getByRole('button', 'Phone (390px)').tap();
   await expect
     .poll(() => browser.evaluate(() => getComputedStyle(document.querySelector('.canvas-frame')!).width))
-    .toBe('375px');
+    .toBe('390px');
 });

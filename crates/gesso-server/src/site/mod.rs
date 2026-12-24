@@ -27,7 +27,7 @@ use crate::http::encoding::Coding;
 use crate::http::{ApiError, AppState};
 use crate::publish::redirect;
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, Method};
+use axum::http::{header, HeaderMap, HeaderValue, Method, Uri};
 use axum::response::{IntoResponse, Redirect, Response};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -46,6 +46,9 @@ pub async fn root(State(state): State<AppState>, req: Request) -> Response {
     if has_published_site(&state.public_dir) {
         if let Some(moved) = redirect(&state.rebuild.rules, &state.public_dir, req.uri()) {
             return moved;
+        }
+        if let Some(editor) = in_the_editor(req.uri()) {
+            return editor;
         }
         if let Some(abs) = contained_file(&state.public_dir, Path::new("index.html")) {
             let (method, headers) = (req.method().clone(), req.headers().clone());
@@ -71,6 +74,9 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
         if let Some(moved) = redirect(&state.rebuild.rules, &state.public_dir, req.uri()) {
             return moved;
         }
+        if let Some(editor) = in_the_editor(req.uri()) {
+            return editor;
+        }
     }
     let found = rel
         .filter(|rel| !internal(&state.public_dir, rel))
@@ -80,6 +86,20 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
         return send(&state, abs, method, headers, false).await;
     }
     missing(&state, method, headers).await
+}
+
+/// `?edit` behind any address leads to the sign-in page and from there to that
+/// page or item in the editor. Visitors find no trace of it on the site.
+fn in_the_editor(uri: &Uri) -> Option<Response> {
+    let asks = |part: &str| part == "edit" || part == "edit=";
+    uri.query()?.split('&').find(|part| asks(part))?;
+    // Encoded once more, as the value of a query.
+    let path = uri.path().replace('%', "%25").replace('&', "%26");
+    let path = path.replace('+', "%2B");
+    let mut res = Redirect::to(&format!("/editor/?open={path}")).into_response();
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Some(res)
 }
 
 /// The 404 page of the live site.

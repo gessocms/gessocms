@@ -21,6 +21,14 @@
       "means": "Put a block on the page."
     },
     {
+      "label": "Address of the editor",
+      "means": "Where people sign in to change the site"
+    },
+    {
+      "label": "Afterwards they sign in at",
+      "means": "Before the address of the editor, below an invitation link"
+    },
+    {
       "label": "AI",
       "means": "Ask for suggestions."
     },
@@ -85,6 +93,10 @@
       "means": "Put another picture in the place of this one."
     },
     {
+      "label": "Changes apply to all screens",
+      "means": "Under the page in a narrow width while writing: words and pictures are the same on every screen"
+    },
+    {
       "label": "Changes not published",
       "means": "Live, with a draft that is newer."
     },
@@ -121,8 +133,16 @@
       "means": "It is on the clipboard now."
     },
     {
+      "label": "Copy",
+      "means": "Puts the address beside it on the clipboard"
+    },
+    {
       "label": "Copy link",
       "means": "Put the address on the clipboard."
+    },
+    {
+      "label": "Copy the address of the editor",
+      "means": "Puts the address where people sign in on the clipboard"
     },
     {
       "label": "Decline",
@@ -305,6 +325,10 @@
       "means": "The sections of the page, from top to bottom."
     },
     {
+      "label": "On this site, {code} behind the address of a page or post opens it here. That does not work at a host that only holds the exported files.",
+      "means": "The short way from a public page into the editor, and where it does not exist"
+    },
+    {
       "label": "Open Google and sharing",
       "means": "Go to the place where a finding is solved."
     },
@@ -319,6 +343,10 @@
     {
       "label": "Pages",
       "means": "The list of pages of the site."
+    },
+    {
+      "label": "Phone",
+      "means": "Shows the page as wide as a phone"
     },
     {
       "label": "Picture",
@@ -421,6 +449,10 @@
       "means": "Show what somebody else changed."
     },
     {
+      "label": "Select it and copy it",
+      "means": "The browser did not allow copying; the address can be marked by hand"
+    },
+    {
       "label": "Send for review",
       "means": "Ask somebody else to look at it before it goes live."
     },
@@ -449,6 +481,10 @@
       "means": "Say who you are, to work on this site."
     },
     {
+      "label": "Sign in here to change the site:",
+      "means": "Before the address of the editor in Settings"
+    },
+    {
       "label": "Sign out",
       "means": "Leave this site on this browser."
     },
@@ -475,6 +511,10 @@
     {
       "label": "This is part of the design",
       "means": "Why this cannot be changed here: only people who may change the design can."
+    },
+    {
+      "label": "To change it again:",
+      "means": "Before the address of the editor, after something went online"
     },
     {
       "label": "Trash",
@@ -979,7 +1019,6 @@
     "Mistral Large",
     "Mistral Medium",
     "Mistral Small",
-    "Mobile",
     "Mono",
     "More",
     "More formatting",
@@ -1031,7 +1070,6 @@
     "Permanently delete",
     "Permission scopes",
     "Personal access token",
-    "Phone",
     "Pictures",
     "Pictures and files",
     "Play",

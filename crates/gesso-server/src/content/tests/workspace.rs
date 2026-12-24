@@ -430,3 +430,40 @@ async fn what_was_published_can_be_brought_back() {
     write("After all that").await;
     publish().await;
 }
+
+/// Where `?edit` behind an address of the site ends.
+#[tokio::test]
+async fn an_address_of_the_site_opens_what_stands_there() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Notes", json!([])).await;
+    let route = json!({ "route": "blog" });
+    let path = format!("/collections/{posts}");
+    desk.owner.patch(&path, route).await.expect(200);
+    let post = id(&desk.draft(&posts, json!({ "title": "Bread" })).await);
+    let page = async |slug: &str| {
+        let new =
+            json!({ "title": format!("At {slug}"), "slug": slug, "site_id": crate::testkit::SITE });
+        id(&desk.owner.post("/pages", new).await.expect(201).json())
+    };
+    let (home, about) = (page("").await, page("about").await);
+    let list = page("blog").await;
+    let to = async |path: &str| {
+        let reply = desk.owner.get(&format!("/open?path={path}")).await;
+        let reply = reply.expect(303);
+        reply.headers[axum::http::header::LOCATION]
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    let open = |kind: &str, id: &str| format!("/editor/?{kind}={id}");
+    assert_eq!(to("/").await, open("page", &home));
+    for path in ["/about", "/about/", "/about/index.html"] {
+        assert_eq!(to(path).await, open("page", &about), "{path}");
+    }
+    assert_eq!(to("/blog/bread/").await, open("item", &post));
+    assert_eq!(to("/blog/page/2/").await, open("page", &list));
+    // Nothing there, and nothing that leads out of the editor.
+    for path in ["/nothing/", "//example.com/", "/blog/page/x/", "%0d%0aa"] {
+        assert_eq!(to(path).await, "/editor/?tab=Pages", "{path}");
+    }
+}

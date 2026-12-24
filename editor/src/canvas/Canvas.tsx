@@ -1,6 +1,6 @@
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { building } from '../pages/mode';
+import { building, useBuildMode } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { can, canEdit } from '../state/role';
 import type { GessoHost, Node, Page } from '../state';
@@ -80,6 +80,7 @@ function loadBar(): Promise<typeof import('./TemplateBar')> {
 export function Canvas() {
   const { store, useDoc, findNode } = host();
   const device = useDoc((s) => s.device);
+  const build = useBuildMode();
   /** A page that stands for others: the design of posts, or a shared part. */
   const template = useDoc((s) => (s.page?.kind === 'item_template' || s.page?.kind === 'part' ? s.page.id : ''));
   const shared = useDoc((s) => s.page?.kind === 'part');
@@ -473,6 +474,7 @@ export function Canvas() {
     <>
       {template && Bar && <Bar key={template} />}
       <div class="slot slot-canvas" ref={slotRef}>
+        {device !== 'desktop' && !build && <p class="screens-note">{t('canvas.Canvas.changes_apply_to_all_screens')}</p>}
         <div class="canvas-fit" ref={fitRef}>
           <iframe
             ref={iframeRef}

@@ -161,6 +161,37 @@ pub(crate) async fn look(
         .map(found("redirect")))
 }
 
+/// The page or item that answers at `path`: for visitors, or else as a draft.
+/// A further page of a list, such as `blog/page/2`, is the page of the list.
+pub async fn at(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    path: &str,
+) -> Result<Option<Target>, DbError> {
+    let numbered = path.rsplit_once('/').and_then(|(before, number)| {
+        let list = before.strip_suffix(address::PAGINATION)?;
+        let list = list.strip_suffix('/').or(list.is_empty().then_some(""))?;
+        number.bytes().all(|b| b.is_ascii_digit()).then_some(list)
+    });
+    let path = numbered.unwrap_or(path);
+    if validate_path(path, true).is_err() {
+        return Ok(None);
+    }
+    for at in [Look::Live, Look::Everywhere] {
+        let found = look(conn, site_id, path, None, at).await?;
+        if let Some((kind, id)) = found
+            .filter(|found| !found.trashed)
+            .and_then(|found| Some((found.kind, found.id?)))
+        {
+            return Ok(Some(match kind {
+                "item" => Target::item(&id),
+                _ => Target::page(&id),
+            }));
+        }
+    }
+    Ok(None)
+}
+
 /// The page that lists `path` among its old addresses.
 async fn alias(
     conn: &mut SqliteConnection,

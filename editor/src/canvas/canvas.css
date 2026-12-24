@@ -5,6 +5,13 @@
   overflow: clip;
   padding: 24px;
 }
+/* Not on a phone, where nobody chose this width. */
+.screens-note { position: absolute; inset: 8px 0 auto; margin: 0; color: var(--muted); font-size: var(--text-caption); line-height: 16px; text-align: center; }
+.shell .slot.slot-canvas:has(.screens-note) { position: relative; padding-top: 32px; }
+@media (max-width: 759px) {
+  .screens-note { display: none; }
+  .shell .slot.slot-canvas:has(.screens-note) { padding-top: 12px; }
+}
 /* Not hidden: the frame could scroll it by scrolling a block into view. */
 .canvas-fit { flex: none; overflow: clip; }
 .canvas-frame {

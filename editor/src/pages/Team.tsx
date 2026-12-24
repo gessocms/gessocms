@@ -5,6 +5,7 @@ import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { ResetLink, TwoStepPolicy } from './TeamAccess';
+import { EditorAddress } from './EditorAddress';
 import { t } from '../words';
 
 interface Member { id: string; name: string; role: string; design: boolean; createdAt: number; twoFactor: boolean; passkeys: number }
@@ -99,6 +100,7 @@ export function Team() {
           try { await navigator.clipboard.writeText(link); setCopied(link); setNotice(t('pages.Team.link_copied')); }
           catch { setNotice(t('pages.Team.select_the_link_and_copy')); }
         }}>{t('pages.Team.copy_link')}</Button>
+        <EditorAddress label={t('pages.Team.afterwards_they_sign_in_at')} />
         <Button onClick={() => { if (!mayClose()) return; setLink(''); setNotice(''); }}>{t('pages.Team.done')}</Button>
       </> : <>
         <p>{t('pages.Team.choose_what_they_can_do')}</p>

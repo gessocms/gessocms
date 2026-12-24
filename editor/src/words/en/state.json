@@ -1,6 +1,6 @@
 {
   "device.desktop": "Desktop",
-  "device.mobile": "Mobile",
+  "device.mobile": "Phone",
   "device.tablet": "Tablet",
   "edits.no_page_loaded": "no page loaded"
 }

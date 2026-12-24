@@ -2,7 +2,7 @@
 import type { Browser, FrameLocator, Locator, Page } from 'playwright-core';
 import { call, withSite, type Site } from './parity.ts';
 import { payload } from './samples.ts';
-import { button, join, type Editor } from './screens.ts';
+import { button, join, PASSWORD, type Editor } from './screens.ts';
 
 export type Block = { id: string; kind: string; props: Record<string, unknown>; style?: Record<string, string>; children: Block[] };
 
@@ -395,6 +395,66 @@ export function goWhereItIsWritten(browser: Browser, bin: string, shots = '') {
     await reach.getByText('Changes on 2 pages').waitFor();
     steps.reach = (await reach.innerText()).replace(/\s+/g, ' ');
     if (shots) await editor.waitForTimeout(500), await editor.screenshot({ path: `${shots}/part-page.png` });
+    return steps;
+  });
+}
+
+/** Get from a public page to the same page in the editor, signed out at first. */
+export function editFromOutside(browser: Browser, bin: string, shots = '') {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor, visitor, pages } = site;
+    const steps: Record<string, unknown> = {};
+    const home = pages.find((page) => !page.slug)!;
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    await openEditor(editor, base, home.id);
+    await button(editor, 'Publish').click();
+    const review = editor.getByRole('dialog', { name: 'Put this page online' });
+    await button(review, 'Publish').click();
+    const card = editor.locator('.live-card', { hasText: 'Published.' });
+    await card.waitFor();
+    steps.card = await card.locator('.editor-address code').innerText();
+    if (shots) await card.screenshot({ path: `${shots}/live-card.png` });
+    const post = '/blog/the-list-on-the-fridge/';
+    const html = await (await fetch(base + post)).text();
+    steps.trace = /\/editor|\?edit/.test(html);
+    await visitor.goto(base + post);
+    const title = await visitor.locator('h1').first().innerText();
+
+    const writer = await join(browser, site, 'editor', 'Edda Editor');
+    try {
+      await button(writer, 'I\u2019ve saved my key').click();
+      await writer.locator('.site-nav').waitFor();
+      await writer.context().clearCookies();
+      await writer.goto(`${base}${post}?edit`);
+      const other = button(writer, 'Use email and password');
+      const email = writer.getByLabel('Email');
+      await other.or(email).first().waitFor();
+      if (await other.isVisible()) await other.click();
+      await email.fill('editor@gesso.test');
+      await writer.getByLabel('Password', { exact: true }).fill(PASSWORD);
+      await button(writer, 'Sign in').click();
+      await writer.locator('.item-title textarea').waitFor();
+      steps.post = (await writer.locator('.item-title textarea').inputValue()) === title;
+      // Signed in, it takes one step.
+      await writer.goto(`${base}/?edit`);
+      await canvasOf(writer).locator('#page [data-node-id]').first().waitFor();
+      steps.home = new URL(writer.url()).search === `?page=${home.id}`;
+      await writer.goto(`${base}/nothing-here/?edit`);
+      await writer.waitForURL('**/editor/?tab=Pages');
+      steps.nothing = true;
+    } finally {
+      await writer.context().close();
+    }
+
+    // The way in that works on every host stands in Settings too.
+    await editor.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await editor.goto(`${base}/editor/?tab=Site%20settings`);
+    const settings = editor.locator('.editor-address');
+    await settings.getByRole('button').click();
+    await settings.getByText('Copied').waitFor();
+    steps.copied = steps.card === `${base}/editor/` && (await editor.evaluate(() => navigator.clipboard.readText())) === steps.card;
+    delete steps.card;
+    if (shots) await settings.scrollIntoViewIfNeeded(), await editor.screenshot({ path: `${shots}/address.png` });
     return steps;
   });
 }

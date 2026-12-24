@@ -135,11 +135,11 @@ The device buttons choose which screens a style change applies to. They are in t
 | --- | --- |
 | Desktop | every screen size |
 | Tablet | 768 px and narrower |
-| Mobile | 480 px and narrower |
+| Phone | 480 px and narrower |
 
-Tablet and phone start from the wider sizes. Change a field in **Mobile** and only phones change. A field set for the current device has a **Reset** button that goes back to the wider value, and **Reset all** clears every one on the block. On a wider device, the panel notes which fields are set separately for a smaller one. Only styles can differ per device; text and images are the same everywhere.
+Tablet and phone start from the wider sizes. Change a field in **Phone** and only phones change. A field set for the current device has a **Reset** button that goes back to the wider value, and **Reset all** clears every one on the block. On a wider device, the panel notes which fields are set separately for a smaller one. Only styles can differ per device; text and images are the same everywhere.
 
-For columns that should stack on a phone, set **Direction** to column in **Mobile**, or turn on **Wrap** for all sizes.
+For columns that should stack on a phone, set **Direction** to column in **Phone**, or turn on **Wrap** for all sizes.
 
 ## Pages
 

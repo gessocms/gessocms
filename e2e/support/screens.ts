@@ -15,7 +15,7 @@ export interface Editor {
 }
 
 const WIDTHS = [390, 768, 1440];
-const PASSWORD = 'e2e-other-password';
+export const PASSWORD = 'e2e-other-password';
 
 export const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();

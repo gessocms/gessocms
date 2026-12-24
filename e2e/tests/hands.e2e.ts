@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { goWhereItIsWritten, moveBlocks, oneMore, placePictures, startPage } from '../support/hands.ts';
+import { editFromOutside, goWhereItIsWritten, moveBlocks, oneMore, placePictures, startPage } from '../support/hands.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -75,5 +75,15 @@ test('a click on what is written elsewhere leads there', { timeout: 120_000 }, a
     menu: 'Edit the menu',
     used: true,
     reach: 'Shared part Changes on 2 pages Contact us, Visit',
+  });
+});
+
+test('?edit behind an address leads to that page in the editor, after signing in', { timeout: 120_000 }, async ({ app }) => {
+  expect(await editFromOutside(await browserOf(app), BIN)).toEqual({
+    trace: false,
+    post: true,
+    home: true,
+    nothing: true,
+    copied: true,
   });
 });

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import type { Node } from '../state';
-import { entries, told } from './QuickEdit';
+import { entries, partsOfPage, told } from './QuickEdit';
 
 const block = (id: string, kind: string, children: Node[] = [], binding?: object) =>
   ({ id, kind, props: {}, style: {}, children, ...(binding && { binding }) }) as unknown as Node;
@@ -14,4 +14,19 @@ it('keeps what the items of a list show with the list', () => {
   expect(ids(entries(page))).toEqual(['title', ['list', ['photo', 'date']], 'end']);
   expect(told(date, 'Paragraph')).toBe('Date published');
   expect(told(block('empty', 'text'), 'Paragraph')).toBe('Paragraph');
+});
+
+it('lists a page by its sections, by what each one says first', () => {
+  const words = (id: string, kind: string, text: string) => ({ ...block(id, kind), props: { text } }) as Node;
+  const prices = { ...block('plans', 'container', [block('a', 'container'), block('b', 'container')]), props: { repeats: 'price' } } as Node;
+  const page = block('page', 'page', [
+    block('hero', 'section', [words('small', 'text', 'Since 1998'), words('title', 'heading', 'Fresh <b>flowers</b>')]),
+    block('cost', 'section', [words('what', 'heading', 'Prices'), prices]),
+    block('line', 'section', [block('space', 'container')]),
+  ]);
+  expect(partsOfPage(page).map(({ title, about }) => [title, about])).toEqual([
+    ['Fresh flowers', 'Since 1998'],
+    ['Prices', '2 × price'],
+    ['Section', 'Only decoration'],
+  ]);
 });

@@ -2,6 +2,7 @@ import { pageName } from './pageName';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Dialog, Select } from '../ui/controls';
+import { EditorAddress } from './EditorAddress';
 import { withApproval } from './approvals';
 import { messageOf } from '../api/request';
 import { can } from '../state/role';
@@ -163,6 +164,7 @@ export function Live() {
           <Button disabled={backing} onClick={() => void back()}>{backing ? t('publish.said.backing') : t('publish.said.back')}</Button>
         )}
       </div>
+      {!failed && link && went?.what === 'online' && <EditorAddress label={t('pages.Live.to_change_it_again')} />}
     </div>
     <Button variant="ghost" aria-label={t('pages.Live.dismiss')} onClick={dismiss}>×</Button>
   </div>;

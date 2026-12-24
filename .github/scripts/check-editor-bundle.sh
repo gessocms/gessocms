@@ -163,7 +163,8 @@ declare -A ON_DEMAND=(
   # The first screen also leads to an import, for people who move a site.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-21504}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10240}"
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9216}"
+  # Also shows the address of the editor, with a button that copies it.
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9728}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
