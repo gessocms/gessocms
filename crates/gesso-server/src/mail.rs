@@ -2,6 +2,7 @@
 //! what each person wants to receive.
 
 use crate::ai::egress::{Feature, ResolverFor};
+use crate::alarm::Alarm;
 use crate::auth::AuthUser;
 use crate::forms::mail::{MailError, Mailer};
 use crate::forms::settings::{Secrets, Settings, SettingsPatch};
@@ -20,8 +21,6 @@ use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::time::Duration;
 
-/// How soon a queued mail is noticed.
-const POLL: Duration = Duration::from_secs(5);
 /// Nobody else takes a mail that is being sent for this long.
 const LEASE_MS: i64 = 180_000;
 const SEND_TIMEOUT: Duration = Duration::from_secs(90);
@@ -494,14 +493,29 @@ async fn remove(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
 
 /// Send the outbox until the process stops.
 pub(crate) async fn run(state: AppState) {
-    let mut ticks = tokio::time::interval(POLL);
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let alarm = Alarm::new(&state.pool, &["mail_outbox"]);
     loop {
-        ticks.tick().await;
-        if let Err(error) = send_due(&state, gesso_db::now_ms()).await {
-            tracing::error!(%error, "sending queued mail failed");
+        let sent = send_due(&state, gesso_db::now_ms()).await;
+        match sent.and(next_due(&state.pool).await) {
+            Ok(due) => alarm.wait(due).await,
+            Err(error) => {
+                tracing::error!(%error, "sending queued mail failed");
+                alarm.rest().await;
+            }
         }
     }
+}
+
+/// When the next mail is to be sent, or the oldest failed one forgotten.
+async fn next_due(pool: &SqlitePool) -> Result<Option<i64>, DbError> {
+    let (send, forget): (Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT (SELECT min(next_attempt_at) FROM mail_outbox WHERE status = 'pending'),
+                (SELECT min(created_at) FROM mail_outbox WHERE status = 'failed')",
+    )
+    .fetch_one(pool)
+    .await?;
+    let forget = forget.map(|failed_at| failed_at + KEEP_FAILED_MS + 1);
+    Ok(send.into_iter().chain(forget).min())
 }
 
 pub(crate) async fn send_due(state: &AppState, now: i64) -> Result<(), DbError> {

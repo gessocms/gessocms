@@ -249,11 +249,11 @@ impl Decoded {
 /// CPU-heavy part: runs on the blocking pool behind the semaphore.
 pub(super) fn transform(
     kind: Kind,
-    data: &[u8],
+    data: Vec<u8>,
     limits: &super::Limits,
 ) -> Result<Decoded, MediaError> {
     if kind == Kind::Svg {
-        let s = svg::sanitize(data)?;
+        let s = svg::sanitize(&data)?;
         return Ok(Decoded {
             original: s.bytes,
             width: s.width,
@@ -414,20 +414,18 @@ async fn prepare(
         let cost = if kind == Kind::Svg {
             0
         } else {
-            super::pixel_cost(raster::pixels(kind, &data, &limits)?)
+            super::decode_cost(raster::pixels(kind, &data, &limits)?, data.len() as u64)
         };
         Ok::<_, MediaError>((data, cost, held))
     })
     .await
     .map_err(|_| MediaError::Internal)??;
-    if cost > media.memory_total {
-        return Err(MediaError::TooManyPixels);
-    }
-    let mem = if cost == 0 {
+    let share = media.share(cost).ok_or(MediaError::TooManyPixels)?;
+    let mem = if share == 0 {
         None
     } else {
         let memory = media.memory.clone();
-        Some(memory.acquire_many_owned(cost).await.map_err(internal)?)
+        Some(memory.acquire_many_owned(share).await.map_err(internal)?)
     };
     #[cfg(test)]
     let gate = media.gate.clone();
@@ -435,7 +433,7 @@ async fn prepare(
         let _held = (held, mem); // freed when the job ends, not the request
         #[cfg(test)]
         gate.enter();
-        transform(kind, &data, &limits).map(|image| Stored::of_image(kind, image))
+        transform(kind, data, &limits).map(|image| Stored::of_image(kind, image))
     })
     .await
     .map_err(|_| MediaError::Internal)?

@@ -335,6 +335,41 @@ async fn a_text_that_is_only_a_film_is_content() {
     assert_eq!(refused.expect(409).json()["conversion"]["lost"], 2);
 }
 
+/// Nobody asks every second. The worker sleeps until the first schedule is due,
+/// and one that is due sooner wakes it.
+#[tokio::test]
+async fn a_schedule_goes_live_when_it_is_due_and_not_before() {
+    let desk = Desk::new().await;
+    let (posts, _) = blog(&desk).await;
+    let data = json!({ "title": "Spring", "excerpt": "Short" });
+    let id = id(&desk.draft(&posts, data).await);
+    let worker = tokio::spawn(crate::publish::schedule::run(desk.app.state.clone()));
+    plan(&desk, &id, "2099-03-20T12:00:00Z", &[])
+        .await
+        .expect(200);
+    let status = async || -> String {
+        let sql = "SELECT status FROM schedules WHERE target_id = ?";
+        let status = sqlx::query_scalar(sql).bind(&id);
+        status.fetch_one(&desk.app.pool).await.unwrap()
+    };
+    let nap = |ms| tokio::time::sleep(std::time::Duration::from_millis(ms));
+    nap(300).await;
+    let due = gesso_db::now_ms() + 900;
+    sqlx::query("UPDATE schedules SET due_at = ? WHERE target_id = ?")
+        .bind(due)
+        .bind(&id)
+        .execute(&mut *gesso_db::turn(&desk.app.pool).await.unwrap())
+        .await
+        .unwrap();
+    while status().await == "pending" {
+        assert!(gesso_db::now_ms() < due + 10_000, "it never woke up");
+        nap(20).await;
+    }
+    assert_eq!(status().await, "published");
+    assert!(gesso_db::now_ms() >= due);
+    worker.abort();
+}
+
 /// What is due goes live before anybody is told. When telling fails, the site
 /// shows it all the same, and is not built again each time it is tried.
 #[tokio::test]

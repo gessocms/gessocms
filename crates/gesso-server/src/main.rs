@@ -2,9 +2,10 @@ use gesso_server::config::{Config, LogFormat};
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     let config = Config::from_command_line();
+    // A container asks every few seconds, so this comes before the threads of
+    // the server.
     if config.healthcheck {
         return match gesso_server::http::probe_health(config.addr) {
             Ok(()) => {
@@ -17,6 +18,19 @@ async fn main() -> ExitCode {
             }
         };
     }
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build();
+    match runtime {
+        Ok(runtime) => runtime.block_on(serve(config)),
+        Err(err) => {
+            eprintln!("gesso: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn serve(config: Config) -> ExitCode {
     let format = config.log_format;
     start_logging(&config);
     match gesso_server::run(config).await {

@@ -6,6 +6,7 @@
 #![cfg_attr(test, deny(unsafe_code))]
 
 pub mod ai;
+mod alarm;
 pub mod api_rest;
 mod appearance;
 #[cfg(test)]
@@ -38,6 +39,7 @@ mod policy;
 pub mod publish;
 pub mod render;
 mod reviews;
+mod room;
 mod secretbox;
 mod seo;
 mod share;

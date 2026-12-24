@@ -119,6 +119,6 @@ WORKDIR /data
 VOLUME ["/data"]
 EXPOSE 4848
 USER nonroot:nonroot
-HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD ["/gesso", "--healthcheck"]
 ENTRYPOINT ["/gesso"]

@@ -282,7 +282,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--media-max-av-bytes` | `GESSO_MEDIA_MAX_AV_BYTES` | `209715200` | Largest audio or video file. Raise the body limit of a proxy with it. |
 | `--media-max-pixels` | `GESSO_MEDIA_MAX_PIXELS` | `24000000` | Width × height (GIF frames summed). |
 | `--media-max-uploads` | `GESSO_MEDIA_MAX_UPLOADS` | `4` | Concurrent uploads. Others get 503 + `Retry-After`. |
-| `--media-memory-mib` | `GESSO_MEDIA_MEMORY_MIB` | `512` | Shared decode memory budget. |
+| `--media-memory-mib` | `GESSO_MEDIA_MEMORY_MIB` | `512`, or half of the memory when that is less | Shared decode memory budget. |
 | `--secret` | `GESSO_SECRET` | `{data_dir}/secret.key` | Encrypts saved mail passwords, webhook secrets, deploy credentials, AI keys, the client secret of the identity provider and two-step sign-in secrets. At least 16 characters. Never logged. When unset, a random key is generated on first start. See [Security](@/security.md#secrets-at-rest). |
 | `--setup-token` | `GESSO_SETUP_TOKEN` | unset | Required to create the first owner when set. At least 16 characters. Never logged. When unset, Gesso prints one at startup. A browser on the same computer does not need it if the process binds loopback **and** `--origin` is localhost. |
 | `--ai-test-base-url` | `GESSO_AI_TEST_BASE_URL` | unset | Test-only loopback provider origin. HTTP cannot set it. |

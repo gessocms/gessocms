@@ -1239,6 +1239,7 @@ dependencies = [
  "hyper-util",
  "image",
  "p256",
+ "png",
  "pulldown-cmark",
  "qrcodegen",
  "quick-xml",

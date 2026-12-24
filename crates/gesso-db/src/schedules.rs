@@ -11,7 +11,7 @@ use crate::targets;
 use crate::{approvals, audit, begin_immediate, items, versions, DbError};
 use gesso_core::content::{Target, TargetKind, ValidationError};
 use gesso_core::roles::{Permission, Role};
-use sqlx::{Acquire, SqliteConnection, SqlitePool};
+use sqlx::{Acquire, SqliteConnection, SqliteExecutor, SqlitePool};
 
 /// Most outcomes handled in one pass.
 const BATCH: i64 = 25;
@@ -221,6 +221,12 @@ pub async fn cancel_in(
         .execute(conn)
         .await?;
     Ok(waiting)
+}
+
+/// When the next schedule is due.
+pub async fn next_due(db: impl SqliteExecutor<'_>) -> Result<Option<i64>, DbError> {
+    let sql = "SELECT min(due_at) FROM schedules WHERE status = 'pending'";
+    Ok(sqlx::query_scalar(sql).fetch_one(db).await?)
 }
 
 /// Publish or fail every schedule that is due. `goes_live` is called before

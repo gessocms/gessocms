@@ -156,10 +156,12 @@ pub struct Config {
     pub media_max_uploads: usize,
 
     /// Memory budget, in MiB, shared by all image decodes. Each decode takes a
-    /// share proportional to its pixel count and waits when the budget is
-    /// spent; an image that could never fit is refused with 422.
-    #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB", default_value_t = 512)]
-    pub media_memory_mib: u32,
+    /// share for its pixels and its file and waits when the budget is spent; an
+    /// image that could never fit is refused with 422. When unset, it is 512, or
+    /// half of the memory of the server if that is less, and an image that needs
+    /// more is decoded alone.
+    #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB")]
+    pub media_memory_mib: Option<u32>,
 
     /// Probe `/healthz` on loopback and exit. Used as the image HEALTHCHECK.
     /// Not an env var: that would make the main process exit instead of serve.
@@ -499,7 +501,7 @@ pub(crate) fn test_config() -> Config {
         media_max_av_bytes: 10 * 1024 * 1024,
         media_max_pixels: 24_000_000,
         media_max_uploads: 4,
-        media_memory_mib: 512,
+        media_memory_mib: Some(512),
         public_api: Default::default(),
         site_limits: Default::default(),
         webfont_test_base_url: None,

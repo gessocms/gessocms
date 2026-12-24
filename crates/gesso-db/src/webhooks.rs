@@ -9,7 +9,7 @@ use crate::sessions::Asked;
 use crate::{audit, begin_immediate, now_ms, DbError};
 use gesso_core::content::new_id;
 use serde::{Deserialize, Serialize};
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 /// Hard cap so a compromised editor cannot register an unbounded fan-out.
 pub const MAX_WEBHOOKS: i64 = 50;
@@ -469,6 +469,22 @@ pub async fn claim(
     .await?;
     let Some(id) = next else { return Ok(None) };
     claim_one(pool, &id, now, lease).await
+}
+
+/// When the next delivery is due that [`claim`] would take.
+pub async fn next_due(
+    db: impl SqliteExecutor<'_>,
+    busy: &[String],
+) -> Result<Option<i64>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT d.next_attempt_at FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
+         WHERE d.status = 'pending' AND w.enabled = 1
+           AND d.webhook_id NOT IN (SELECT value FROM json_each(?))
+         ORDER BY d.next_attempt_at LIMIT 1",
+    )
+    .bind(serde_json::to_string(busy)?)
+    .fetch_optional(db)
+    .await?)
 }
 
 /// Take one delivery if it is still pending and due.

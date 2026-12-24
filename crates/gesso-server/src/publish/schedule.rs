@@ -1,4 +1,5 @@
 use super::{approval_for, live_event, require_publisher};
+use crate::alarm::Alarm;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -18,7 +19,6 @@ use gesso_db::{approvals, audit, schedules, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
-use std::time::Duration;
 
 pub(super) fn routes() -> Router<AppState> {
     let schedule = get(read).post(set).delete(cancel);
@@ -260,12 +260,15 @@ async fn cancel(
 }
 
 pub(crate) async fn run(state: AppState) {
-    let mut ticks = tokio::time::interval(Duration::from_secs(1));
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let alarm = Alarm::new(&state.pool, &["schedules"]);
     loop {
-        ticks.tick().await;
-        if let Err(error) = fire_due(&state, gesso_db::now_ms()).await {
-            tracing::error!(%error, "scheduled publishing failed");
+        let fired = fire_due(&state, gesso_db::now_ms()).await;
+        match fired.and(schedules::next_due(&state.pool).await) {
+            Ok(due) => alarm.wait(due).await,
+            Err(error) => {
+                tracing::error!(%error, "scheduled publishing failed");
+                alarm.rest().await;
+            }
         }
     }
 }

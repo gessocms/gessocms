@@ -144,9 +144,9 @@ pub(crate) fn thread_peak_of<T>(f: impl FnOnce() -> T) -> (T, usize) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::decode_cost;
     use super::super::raster::{self, testkit};
     use super::super::sniff::Kind;
-    use super::super::{pixel_cost, BYTES_PER_PIXEL};
     use image::codecs::gif::{GifEncoder, Repeat};
     use image::{DynamicImage, Frame, ImageEncoder};
 
@@ -232,10 +232,10 @@ mod tests {
         let mut cases = cases;
         cases.push(("PNG 16-bit RGBA 6000x4000", Kind::Png, png16));
         cases.push(("WebP RGBA 4000x4000", Kind::Webp, webp_rgba));
-        println!("BYTES_PER_PIXEL = {BYTES_PER_PIXEL}");
         println!("| case | input KB | measured peak MB | permits (MiB) |");
         for (name, kind, data) in cases {
-            let permits = pixel_cost(raster::pixels(kind, &data, &testkit::limits()).unwrap());
+            let pixels = raster::pixels(kind, &data, &testkit::limits()).unwrap();
+            let permits = decode_cost(pixels, data.len() as u64);
             let (p, peak) = super::peak_of(|| raster::process(kind, &data, &testkit::limits()));
             let p = p.unwrap();
             println!(

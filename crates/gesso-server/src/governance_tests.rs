@@ -1314,6 +1314,44 @@ async fn visitors_cannot_fill_the_mail_queue_for_the_team() {
 }
 
 #[tokio::test]
+async fn a_new_mail_wakes_whoever_sends_them() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    sqlx::query("UPDATE users SET email = 'a@studio.test'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let worker = tokio::spawn(crate::mail::run(app.state.clone()));
+    let nap = || tokio::time::sleep(std::time::Duration::from_millis(100));
+    nap().await;
+    let mut conn = gesso_db::turn(&app.pool).await.unwrap();
+    let mail = crate::mail::Mail {
+        site: SITE,
+        to: &owner.id,
+        about: crate::mail::About::Account,
+        subject: "Hi",
+        body: "Text",
+    };
+    crate::mail::queue_in(&mut conn, mail).await.unwrap();
+    drop(conn);
+    // This site has no mail server, so the mail is given up at once.
+    let given_up = async {
+        let sql = "SELECT count(*) FROM mail_outbox WHERE status = 'failed'";
+        while sqlx::query_scalar::<_, i64>(sql)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap()
+            == 0
+        {
+            nap().await;
+        }
+    };
+    let given_up = tokio::time::timeout(std::time::Duration::from_secs(10), given_up);
+    assert!(given_up.await.is_ok(), "nobody looked at the mail");
+    worker.abort();
+}
+
+#[tokio::test]
 async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;

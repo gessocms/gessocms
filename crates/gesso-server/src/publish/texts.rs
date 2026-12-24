@@ -19,7 +19,7 @@ const SHORT: usize = 1024;
 /// Decides where each text of a build goes.
 #[derive(Debug)]
 pub(super) struct Texts {
-    /// Output folder of the build. Without one everything stays in memory.
+    /// Output folder of the site. Without one everything stays in memory.
     root: Option<PathBuf>,
     held: usize,
     written: u64,

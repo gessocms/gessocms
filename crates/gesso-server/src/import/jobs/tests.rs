@@ -596,6 +596,36 @@ async fn a_cancelled_import_can_go_on_or_be_taken_back() {
         .expect(409);
 }
 
+/// The request that added the job can be cut off before it tells anybody.
+#[tokio::test]
+async fn a_job_is_worked_on_as_soon_as_it_is_stored() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let workers = tokio::spawn(super::run(app.state.clone()));
+    // They have looked and found nothing.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let id = gesso_core::content::new_id();
+    let job = imports::NewJob {
+        id: &id,
+        site_id: crate::testkit::SITE,
+        user_id: &owner.id,
+        source: "gone.xml",
+        is_feed: false,
+        site_url: None,
+    };
+    let mut tx = gesso_db::begin_immediate(&app.pool).await.unwrap();
+    imports::create_in(&mut tx, &job).await.unwrap();
+    tx.commit().await.unwrap();
+    let read = async {
+        while imports::get(&app.pool, &id).await.unwrap().unwrap().state == State::Reading {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let read = tokio::time::timeout(Duration::from_secs(20), read).await;
+    workers.abort();
+    assert!(read.is_ok(), "nobody read it");
+}
+
 #[tokio::test]
 async fn an_old_site_that_is_down_is_a_question_and_not_a_loss() {
     let (app, old) = (app().await, Old::start().await);

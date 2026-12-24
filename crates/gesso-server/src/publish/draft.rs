@@ -2,8 +2,8 @@
 //! `/items/{id}/preview` answer with its page, `/checks` with what to look at
 //! before it goes live. Both put the page together exactly like a publish.
 
-use super::site::{Ask, Filled, Row, Site, Uses, What};
-use super::{blocking, parallel, PublishError};
+use super::site::{Ask, Filled, Known, Row, Site, Uses, What};
+use super::{blocking, PublishError};
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState, Turn};
 use crate::render::{self, bound};
@@ -54,6 +54,8 @@ struct Draft {
     doc: Doc,
     facts: Facts,
     site: Site,
+    known: Known,
+    /// The live pages. The last one is the draft, when it is a page.
     rows: Vec<Row>,
     /// The item that is shown: the draft itself, or the sample of a template.
     item: Option<PublishedItem>,
@@ -73,9 +75,9 @@ fn broken(err: PublishError) -> Fail {
     }
 }
 
-fn rows_of(rows: &[PublishedRow]) -> Result<Vec<Row>, PublishError> {
-    let rows = parallel(rows, |row| Row::new(row.clone()));
-    rows.into_iter().collect()
+/// The live pages around a draft.
+fn beside(rows: Vec<PublishedRow>) -> Result<Vec<Row>, PublishError> {
+    rows.into_iter().map(Row::beside).collect()
 }
 
 fn designs_of(rows: Vec<(String, PublishedRow)>) -> Result<Vec<(String, Row)>, PublishError> {
@@ -143,6 +145,8 @@ impl Draft {
                 published::template_rows(pool, &facts.site).await?,
             ),
         };
+        let known = Known::load(pool, &facts.site).await?;
+        let mut draft = None;
         if let Doc::Page(page) = &doc {
             let row = as_row(page)?;
             match &facts.collection {
@@ -152,13 +156,17 @@ impl Draft {
                 }
                 None => {
                     rows.retain(|old| old.id != row.id);
-                    rows.push(row);
+                    draft = Some(row);
                 }
             }
         }
-        let (rows, templates) = blocking(move || Ok((rows_of(&rows)?, designs_of(templates)?)))
-            .await
-            .map_err(broken)?;
+        let (rows, templates) = blocking(move || {
+            let mut rows = beside(rows)?;
+            rows.extend(draft.map(Row::new).transpose()?);
+            Ok((rows, designs_of(templates)?))
+        })
+        .await
+        .map_err(broken)?;
 
         let own = Uses {
             collections: shape
@@ -192,7 +200,8 @@ impl Draft {
             // An item is shown with what visitors get around it.
             stand_ins: around == Around::Editor && matches!(doc, Doc::Page(_)),
             all_drafts,
-            out: all_drafts.then_some(&*state.public_dir),
+            out: Some(&state.public_dir),
+            known: Some(&known),
         };
         let site = Site::load(pool, site, &rows, &templates, ask)
             .await
@@ -201,6 +210,7 @@ impl Draft {
             doc,
             facts,
             site,
+            known,
             rows,
             item,
             shape,
@@ -252,6 +262,7 @@ pub(super) async fn preview(
             return Ok(None);
         }
         let html = draft.site.html(&filled.page)?;
+        draft.site.texts.check()?;
         Ok(Some((html, draft.site.preview_policy(&filled.page))))
     })
     .await
@@ -351,11 +362,11 @@ pub(super) async fn checks(
         findings.extend(deleted_files(&state, &draft.doc).await?);
     }
     let own = draft.path.as_deref();
-    let paths = Paths::load(&state, &draft.facts.site, &draft.rows, own).await?;
+    let paths = Paths::load(&state, &draft.facts.site, &draft.known, &draft.rows, own).await?;
     let drafts = named_drafts(&state, &draft).await?;
     let mut with = Offers::default();
     with.first(&state, &draft, &drafts).await?;
-    let (path, facts, rows, found, hidden) = blocking(move || {
+    let (path, facts, live, found, hidden) = blocking(move || {
         let mut found = Vec::new();
         let mut hidden = Hidden::default();
         template(&draft, &mut found);
@@ -367,11 +378,12 @@ pub(super) async fn checks(
             let html = draft.site.html(&filled.page)?;
             hidden = links(&draft, &paths, &html, &mut found);
         }
+        draft.site.texts.check()?;
         hidden.around.extend(draft.site.menu_drafts.iter().cloned());
         // A sample item says nothing about where a template would be.
         let own = matches!(draft.doc, Doc::Item { .. }) || draft.shape.is_none();
         let path = draft.path.filter(|_| own);
-        Ok((path, draft.facts, draft.rows, found, hidden))
+        Ok((path, draft.facts, (draft.rows, draft.known), found, hidden))
     })
     .await
     .map_err(broken)?;
@@ -381,13 +393,13 @@ pub(super) async fn checks(
         ids: std::slice::from_ref(&facts.target.id),
         collection: (facts.collection.as_deref()).filter(|_| facts.target.kind == TargetKind::Item),
     };
-    along::look(&state, going, Some(rows), &mut with.0).await?;
+    along::look(&state, going, Some(live), &mut with.0).await?;
     findings.extend(found);
     findings.sort_by_key(|f| f.level);
-    let (live, _) = super::address_of(&state, &facts).await?;
+    let (address, _) = super::address_of(&state, &facts).await?;
     Ok(Json(json!({
         "path": path.as_deref().map(address::url_path),
-        "live": live,
+        "live": address,
         "findings": findings,
         "drafts": with.0,
     })))
@@ -612,7 +624,7 @@ impl Offers {
         };
         let mut ids: Vec<(String, bool)> = sqlx::query_as(
             "SELECT id, sample FROM items WHERE collection_id = ? AND deleted_at IS NULL
-             ORDER BY updated_at DESC LIMIT ?",
+             ORDER BY updated_at DESC, slug LIMIT ?",
         )
         .bind(&shape.collection.id)
         .bind(MAX_LISTED + 1)
@@ -1040,10 +1052,16 @@ struct Paths(HashMap<String, bool>);
 
 impl Paths {
     /// `rows` are the live pages, and `own` is the path of what goes live.
-    async fn load(state: &AppState, site: &str, rows: &[Row], own: Option<&str>) -> Res<Self> {
+    async fn load(
+        state: &AppState,
+        site: &str,
+        known: &Known,
+        rows: &[Row],
+        own: Option<&str>,
+    ) -> Res<Self> {
         let mut all: HashMap<String, bool> = HashMap::new();
-        for (path, live) in addresses::item_paths(&state.pool, site).await? {
-            *all.entry(path).or_default() |= live;
+        for (path, live) in &known.items {
+            *all.entry(path.clone()).or_default() |= live;
         }
         let drafts: Vec<String> = sqlx::query_scalar(
             "SELECT slug FROM pages

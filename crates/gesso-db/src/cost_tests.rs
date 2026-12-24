@@ -5,7 +5,8 @@ use crate::items::tests::{field, posts, Posts};
 use crate::pages::sample_tree;
 use crate::revisions::Author;
 use crate::{
-    addresses, collections, imports, items, pages, published, redirects, schedules, DbError,
+    addresses, collections, imports, items, links, listing, pages, published, redirects, schedules,
+    sessions, webhooks, DbError,
 };
 use futures_util::future::BoxFuture;
 use gesso_core::content::{new_id, FieldType, Item, ItemStatus, Page, Target};
@@ -69,6 +70,46 @@ async fn site(n: usize) -> Site {
              SELECT 'page', 'page' || i, 'u', '2099-01-01T00:00:00.000Z', 4070908800000 + i, 1
              FROM n"
         ),
+        "INSERT INTO webhooks (id, url, nonce, ciphertext, enabled, created_at, updated_at)
+         VALUES ('hook', 'https://a.test', zeroblob(12), zeroblob(40), 1, 0, 0)"
+            .into(),
+        format!(
+            "{count} INSERT INTO webhook_deliveries (id, webhook_id, event, payload, status, attempts,
+                 created_at, next_attempt_at)
+             SELECT 'd' || i, 'hook', 'item.published', '{{}}', 'pending', 0, i, 1000 + i FROM n"
+        ),
+        format!(
+            "{count} INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+             SELECT CAST(printf('%032d', i) AS BLOB), 'u', 1, 9 FROM n"
+        ),
+        format!(
+            "{count} INSERT INTO preview_links (id, token_hash, site_id, target_kind, target_id,
+                 comments, created_by, created_at, expires_at)
+             SELECT 'link' || i, CAST(printf('%032d', i) AS BLOB), '{site}', 'item', 'item' || i,
+                 1, 'u', 1, 9 FROM n"
+        ),
+        format!(
+            "{count} INSERT INTO comment_threads (id, target_kind, target_id, link_id)
+             SELECT 'thread' || i, 'item', 'item' || i, 'link' || i FROM n"
+        ),
+        format!(
+            "{count} INSERT INTO comment_messages (id, thread_id, guest_name, body)
+             SELECT 'message' || i, 'thread' || i, 'Gus', 'Hi' FROM n"
+        ),
+        format!(
+            "{count} INSERT INTO guest_news (user_id, target_id, seen)
+             SELECT 'u', 'item' || i, 0 FROM n"
+        ),
+        format!(
+            "{count} INSERT INTO editorial_notifications (id, recipient_id, kind, target_kind,
+                 target_id, thread_id)
+             SELECT 'told' || i, 'u', 'comment', 'item', 'item' || i, 'thread' || i FROM n"
+        ),
+        format!(
+            "{count} INSERT INTO mail_outbox (site_id, member_id, notice_id, recipient, subject,
+                 body, next_attempt_at, created_at)
+             SELECT '{site}', 'u', 'told' || i, 'a@b.test', 'S', '', 1000 + i, 1 FROM n"
+        ),
     ] {
         sqlx::query(AssertSqlSafe(sql))
             .execute(&posts.pool)
@@ -110,7 +151,7 @@ async fn steps(site: &Site, job: Job) -> usize {
 
 #[tokio::test]
 async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
-    let jobs: [(&str, Job); 17] = [
+    let jobs: [(&str, Job); 24] = [
         ("create an item", |conn, site| {
             Box::pin(async move {
                 let item = Item {
@@ -231,6 +272,56 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
         }),
         ("delete an item", |conn, site| {
             Box::pin(async move { items::delete_in(conn, &site.item.id).await })
+        }),
+        ("name items", |conn, site| {
+            Box::pin(async move {
+                let ids = ["item1".to_owned()];
+                let named = listing::choices_in(conn, &site.page.site_id, &ids).await?;
+                assert_eq!(named.len(), 1);
+                Ok(())
+            })
+        }),
+        ("read live items that another one names", |conn, site| {
+            Box::pin(async move {
+                let (id, mut left) = (&site.posts.collection.id, 1 << 20);
+                let read = published::items_by_id(conn, id, &["item1"], &mut left).await?;
+                assert_eq!(read.map(|read| read.len()), Some(1));
+                Ok(())
+            })
+        }),
+        ("when the next schedule is due", |conn, _| {
+            Box::pin(async move {
+                assert!(schedules::next_due(conn).await?.is_some());
+                Ok(())
+            })
+        }),
+        ("find a session", |conn, _| {
+            Box::pin(async move {
+                let hash = format!("{:032}", 7);
+                let found = sessions::find(conn, hash.as_bytes(), 5).await?;
+                assert!(found.is_some());
+                Ok(())
+            })
+        }),
+        ("open a preview link", |conn, _| {
+            Box::pin(async move {
+                let hash = format!("{:032}", 7);
+                assert!(links::open_in(conn, hash.as_bytes()).await?.is_some());
+                Ok(())
+            })
+        }),
+        ("delete an item with all that hangs on it", |conn, _| {
+            Box::pin(async move {
+                let gone = sqlx::query("DELETE FROM items WHERE id = 'item8'");
+                assert_eq!(gone.execute(conn).await?.rows_affected(), 1);
+                Ok(())
+            })
+        }),
+        ("when the next delivery is due", |conn, _| {
+            Box::pin(async move {
+                assert!(webhooks::next_due(conn, &[]).await?.is_some());
+                Ok(())
+            })
         }),
     ];
     let (small, large) = (site(30).await, site(1500).await);

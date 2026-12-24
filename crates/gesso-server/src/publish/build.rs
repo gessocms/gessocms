@@ -140,6 +140,7 @@ pub async fn publish_site(
         stand_ins: false,
         all_drafts: false,
         out: Some(&root),
+        known: None,
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     super::blocking(move || {

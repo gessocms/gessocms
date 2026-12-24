@@ -731,24 +731,29 @@ pub async fn find_in(
     Ok(found)
 }
 
-/// Name these items, whatever state they are in. Ids of other sites and of
-/// nothing are left out.
+/// Name these items in the order of `ids`, whatever state they are in. Ids of
+/// other sites and of nothing are left out.
 pub async fn choices_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     ids: &[String],
 ) -> Result<Vec<Choice>, DbError> {
+    // CROSS JOIN: the ids first. SQLite would go through all items of the site.
+    // Somebody can ask for one twice.
     let mut qb = QueryBuilder::<Sqlite>::new(concat!(
         "SELECT i.id, i.collection_id, i.slug, ",
         item_title!(),
         " AS title, "
     ));
     qb.push(STATE)
-        .push(" AS state FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.site_id = ")
-        .push_bind(site_id)
-        .push(" AND i.id IN (SELECT value FROM json_each(")
+        .push(" AS state FROM (SELECT value AS id, min(key) AS place FROM json_each(")
         .push_bind(serde_json::to_string(ids)?)
-        .push("))");
+        .push(
+            ") GROUP BY value) asked CROSS JOIN items i ON i.id = asked.id
+             CROSS JOIN collections c ON c.id = i.collection_id WHERE c.site_id = ",
+        )
+        .push_bind(site_id)
+        .push(" ORDER BY asked.place");
     Ok(qb.build_query_as().fetch_all(conn).await?)
 }
 
@@ -1030,11 +1035,21 @@ mod tests {
             assert_eq!(slugs(&posts, query).await, wanted, "{state:?}");
         }
         published::publish_item(&posts.pool, &one.id).await.unwrap();
+        let (two, three) = (posts.get("two").await, posts.get("three").await);
         let mut conn = posts.pool.acquire().await.unwrap();
-        let ids = [one.id.clone(), "nothing".into()];
         let site = &posts.collection.site_id;
+        let ids = [one.id.clone(), "nothing".into()];
         let named = choices_in(&mut conn, site, &ids).await.unwrap();
         assert_eq!(named.len(), 1);
         assert_eq!((&*named[0].title, &*named[0].state), ("Apple", "published"));
+
+        // In the order they are asked for, each once.
+        for order in [[&three, &one, &two], [&two, &three, &one]] {
+            let ids = order.map(|item| item.id.clone());
+            let twice = [&ids[..], &ids[..1]].concat();
+            let named = choices_in(&mut conn, site, &twice).await.unwrap();
+            let named: Vec<String> = named.into_iter().map(|named| named.id).collect();
+            assert_eq!(named, ids);
+        }
     }
 }
