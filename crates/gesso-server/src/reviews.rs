@@ -106,7 +106,8 @@ impl Kind {
         Ok(serde_json::from_value(json!(name))?)
     }
 
-    /// What someone needs to make this change without asking.
+    /// What someone needs to make this change without asking. See also
+    /// [`Proposal::permission`].
     fn permission(self) -> Permission {
         match self {
             Self::ItemCreate
@@ -204,7 +205,7 @@ pub(crate) async fn to_decide(
     .bind(site)
     .bind(&user.0.user_id)
     .bind(PAGE)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     let mut out = Vec::new();
     for Asked {
@@ -214,12 +215,18 @@ pub(crate) async fn to_decide(
         may_design,
     } in all
     {
-        let needed = Kind::parse(&asks)?.permission();
+        let kind = Kind::parse(&asks)?;
         let asker = role.as_deref().and_then(Role::parse).map(|role| Access {
             role,
             design: may_design.unwrap_or(false),
         });
-        if user.can(needed) || asker.is_some_and(|asker| asker.can(needed)) {
+        let one_can =
+            |needed| user.can(needed) || asker.is_some_and(|asker: Access| asker.can(needed));
+        // The look is only read when it matters what is in it.
+        if one_can(kind.permission())
+            || kind == Kind::AppearanceUpdate
+                && one_can(stored_in(conn, &request.id).await?.proposal.permission())
+        {
             out.push(request);
         }
     }
@@ -290,6 +297,19 @@ struct Proposal {
     /// What the target must still be when this is carried out.
     base: String,
     after: Value,
+}
+
+impl Proposal {
+    /// Whoever may change the menu directly may do so with a request too, though
+    /// it is sent as a change of the whole look.
+    fn permission(&self) -> Permission {
+        match self.kind {
+            Kind::AppearanceUpdate if appearance::is_menu(&self.before, &self.after) => {
+                appearance::MENU
+            }
+            kind => kind.permission(),
+        }
+    }
 }
 
 /// What a request says beside the content: the plan that ends with it.
@@ -373,7 +393,7 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
             target: item.id,
         });
     }
-    let now = current(conn, input.kind, site, &target)
+    let mut now = current(conn, input.kind, site, &target)
         .await?
         .ok_or_else(ApiError::not_found)?;
     let before = now.shown;
@@ -397,6 +417,9 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
         }
         Kind::AppearanceUpdate => {
             // `create` has checked it; see there.
+            if appearance::is_menu(&before, &input.change) {
+                now.title = "Change the menu".into();
+            }
             input.change
         }
         Kind::ItemUnpublish => {
@@ -884,6 +907,11 @@ struct Stored {
 }
 
 async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
+    validate_id(id).map_err(|_| ApiError::not_found())?;
+    Ok(stored_in(conn, id).await?)
+}
+
+async fn stored_in(conn: &mut SqliteConnection, id: &str) -> Result<Stored, DbError> {
     #[derive(sqlx::FromRow)]
     struct Row {
         site_id: String,
@@ -903,7 +931,6 @@ async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
         before: Value,
         after: Value,
     }
-    validate_id(id).map_err(|_| ApiError::not_found())?;
     let row: Row = sqlx::query_as(
         "SELECT r.site_id, r.kind, r.target_id, r.title, r.payload, r.base, r.digest, r.status,
                 r.requested_by, u.role, u.may_design
@@ -911,10 +938,9 @@ async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
     )
     .bind(id)
     .fetch_optional(conn)
-    .await
-    .map_err(DbError::from)?
-    .ok_or_else(ApiError::not_found)?;
-    let payload: Payload = serde_json::from_str(&row.payload).map_err(DbError::from)?;
+    .await?
+    .ok_or(DbError::NotFound)?;
+    let payload: Payload = serde_json::from_str(&row.payload)?;
     Ok(Stored {
         proposal: Proposal {
             kind: Kind::parse(&row.kind)?,
@@ -948,7 +974,7 @@ impl Stored {
         conn: &mut SqliteConnection,
         user: &AuthUser,
     ) -> Result<Option<&'static str>, DbError> {
-        let needed = self.proposal.kind.permission();
+        let needed = self.proposal.permission();
         let me = user.0.user_id.as_str();
         let item = Target::item(&self.proposal.target);
         Ok(if self.requested_by.as_deref() == Some(me) {
@@ -1187,10 +1213,13 @@ async fn settle_as(
                     .into())
                 }
                 Some(_) => {
-                    return Err(ApiError::forbidden(
-                        "Neither of you may make this change. An editor must approve it.",
-                    )
-                    .into())
+                    let why = match request.proposal.permission() {
+                        Permission::ManageAppearance | Permission::ManageSchema => {
+                            "Neither of you may make this change. Somebody who may change the design must approve it."
+                        }
+                        _ => "Neither of you may make this change. An editor must approve it.",
+                    };
+                    return Err(ApiError::forbidden(why).into());
                 }
                 None => {}
             }

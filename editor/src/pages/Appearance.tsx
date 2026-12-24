@@ -194,9 +194,11 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     if (problem) return errors.fail(fieldProblem(problem.field, problem.message));
     if (!designer) {
       const { revision, links } = draft;
-      return send(async () => ({
-        value: { ...draft, ...await request<Data>(`/sites/${encodeURIComponent(siteId)}/menu`, { method: 'PUT', body: { revision, links } }) },
-      }));
+      return send(() =>
+        withApproval('publish', { siteId, kind: 'appearance.update', change: draft }, async (extra) => (
+          { ...draft, ...await request<Data>(`/sites/${encodeURIComponent(siteId)}/menu`, { method: 'PUT', headers: extra, body: { revision, links } }) }
+        )),
+      );
     }
     return send(() =>
       withApproval('manageAppearance', { siteId, kind: 'appearance.update', change: draft }, (extra) =>

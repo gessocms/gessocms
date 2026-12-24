@@ -54,6 +54,7 @@ Owners turn this on under **Settings → Site → Require approval before publis
 - moving a published page or item to the trash
 - changing a collection or its fields where visitors see it, while it has published items, and deleting either. That is the name, address, template, title field, order and feed of the collection, and the key, type and choices of a field. The names and the order of the fields count too while the pages use the built-in layout, which prints them
 - changing the appearance (theme, navigation, header, footer, shared parts around every page)
+- taking back an import of which visitors see something, whoever published that, and going on with it after a stop. If the setting is turned on while an import is taken back, that stops and has to be asked for again
 - creating a form, and opening or closing one
 - deleting a file that is shown on the live site
 
@@ -88,6 +89,8 @@ The appearance, forms, the home page, unpublishing and deleting take effect at o
 When you try such a change, Gesso offers **Send for review** and stores the change as a request. It waits on the **Home** of everyone who can approve it, and opens with each difference side by side. Approving applies the change in the same step. A request changes only what it names: what a colleague wrote in other fields of the same item stays in the draft, and the request says whose text goes online with it. If the content changed in the meantime, the request turns stale and nothing is overwritten. A request to open a form shows everything visitors would get: the fields, the bot check, the response limit and the allowed origins.
 
 The change is applied with the combined rights of the two people: the person who asked or the person who approves must be allowed to make it directly. A Reviewer can approve an item change that an Editor asked for. When a Contributor asked, an Editor or an Owner has to approve.
+
+For the appearance there is one line to remember: **the menu is content, everything else is design.** A request that changes only the menu needs one person of the two who may publish, so any Editor can approve it, and a Reviewer can when an Editor asked. As soon as a request also touches the colors, fonts, header, footer or shared parts, one of the two has to be somebody who [may change the design](#may-change-the-design).
 
 ### Emergencies
 
