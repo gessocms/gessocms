@@ -281,7 +281,7 @@ mod tests {
     async fn bad_values_are_named_and_weak_contrast_is_only_told() {
         let app = App::new().await;
         let owner = app.person("olga", "owner").await;
-        let writer = app.person("wim", "editor").await;
+        let writer = app.person("wim", "contributor").await;
         let change = |own: Value| json!({"revision": 0, "own": own});
         let dark = json!({"colors": [{"id": "sand", "name": "Sand", "value": "#ffeecc", "dark": "#332211"}]});
         let refused = owner.put(PATH, change(dark)).await.expect(422).json();

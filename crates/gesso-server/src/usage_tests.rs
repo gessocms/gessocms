@@ -52,6 +52,7 @@ async fn no_parts(owner: &Person) {
     for part in list["parts"].as_array().unwrap() {
         let path = format!("/pages/{}", part["id"].as_str().unwrap());
         owner.delete(&path).await.expect(204);
+        owner.delete(&format!("{path}/permanent")).await.expect(204);
     }
 }
 

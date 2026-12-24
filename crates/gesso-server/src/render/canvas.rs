@@ -207,9 +207,23 @@ fn regions(blocks: &[Value], region: &'static str) -> Result<Vec<Region>, ApiErr
         .collect()
 }
 
+/// A stored block has its words in `text`, one of a change in `content`.
+fn words_as_content(block: &mut Value) {
+    let Some(block) = block.as_object_mut() else {
+        return;
+    };
+    if let Some(words) = block.remove("text").filter(Value::is_string) {
+        block.entry("content").or_insert(words);
+    }
+    let children = block.get_mut("children").and_then(Value::as_array_mut);
+    children.into_iter().flatten().for_each(words_as_content);
+}
+
 /// A block with its properties in place, as the editor reads it.
 fn editor_block(block: &Value) -> Result<EditorNode, ApiError> {
-    let node: Node = serde_json::from_value(block.clone()).map_err(|_| ApiError::internal())?;
+    let mut block = block.clone();
+    words_as_content(&mut block);
+    let node: Node = serde_json::from_value(block).map_err(|_| ApiError::internal())?;
     let mut extras = NodeExtras::new();
     collect_props(&node, &mut extras);
     Ok(convert(&to_content_tree(&node), &extras))

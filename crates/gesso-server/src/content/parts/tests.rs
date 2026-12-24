@@ -33,6 +33,17 @@ impl Desk {
         ]
     }
 
+    /// A home page with a title, without which nothing can be saved.
+    async fn home(&self) -> String {
+        let id = self.app.page("").await;
+        sqlx::query("UPDATE pages SET title = 'Home' WHERE id = ?")
+            .bind(&id)
+            .execute(&self.app.pool)
+            .await
+            .unwrap();
+        id
+    }
+
     async fn edit(&self, page: &str, op: Value) -> crate::testkit::Reply {
         let path = format!("/sites/{SITE}/pages/{page}/changes");
         let body = json!({ "keep": true, "patch": [op] });
@@ -72,7 +83,7 @@ fn insert(page: &str, part: &str, own: Value) -> Value {
 async fn one_edit_changes_every_page_and_keeps_what_a_page_says_itself() {
     let desk = Desk::new().await;
     let [part, title, _] = desk.call().await;
-    let (home, about) = (desk.app.page("").await, desk.app.page("about").await);
+    let (home, about) = (desk.home().await, desk.app.page("about").await);
     desk.place(&home, &part, json!({})).await.expect(201);
     let own = json!({ title.as_str(): { "text": "Book a table" } });
     desk.place(&about, &part, own).await.expect(201);
@@ -130,7 +141,7 @@ async fn one_edit_changes_every_page_and_keeps_what_a_page_says_itself() {
 async fn a_part_in_use_stays_and_has_no_address() {
     let desk = Desk::new().await;
     let [part, ..] = desk.call().await;
-    let home = desk.app.page("").await;
+    let home = desk.home().await;
     desk.place(&home, &part, json!({})).await.expect(201);
     desk.publish(&home, &[&part]).await;
 
@@ -169,7 +180,7 @@ async fn a_part_holds_no_part_and_comes_from_the_same_site() {
     let desk = Desk::new().await;
     let [part, title, _] = desk.call().await;
     let [other, ..] = desk.call().await;
-    let home = desk.app.page("").await;
+    let home = desk.home().await;
     let refused = desk.place(&other, &part, json!({})).await.expect(422);
     assert!(refused.text.contains("inside another"), "{}", refused.text);
     let node = json!({ "id": "s", "kind": "section", "children": [
@@ -198,7 +209,7 @@ async fn a_part_holds_no_part_and_comes_from_the_same_site() {
 async fn what_a_later_version_stores_in_a_part_is_kept() {
     let desk = Desk::new().await;
     let [part, title, _] = desk.call().await;
-    let home = desk.app.page("").await;
+    let home = desk.home().await;
     desk.place(&home, &part, json!({})).await.expect(201);
     sqlx::query(
         "UPDATE pages SET seo_json = json_set(seo_json, '$.import.nodes.' || (
@@ -237,7 +248,7 @@ async fn what_a_later_version_stores_in_a_part_is_kept() {
 #[tokio::test]
 async fn old_components_become_parts_without_a_change_for_visitors() {
     let desk = Desk::new().await;
-    let home = desk.app.page("").await;
+    let home = desk.home().await;
     let node = |text: &str| {
         json!({ "id": new_id(), "kind": "section", "style": { "padding": "8px", "gap": "4px" },
         "props": {}, "children": [
@@ -295,7 +306,7 @@ async fn old_components_become_parts_without_a_change_for_visitors() {
 #[tokio::test]
 async fn a_ready_made_section_is_built_by_the_server() {
     let desk = Desk::new().await;
-    let home = desk.app.page("").await;
+    let home = desk.home().await;
     let list = desk.owner.get("/sections").await.expect(200).json();
     assert_eq!(list["opening"]["name"], "Opening");
     let ids: Vec<String> = (0..4).map(|_| new_id()).collect();

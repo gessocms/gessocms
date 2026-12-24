@@ -79,6 +79,7 @@ impl Place {
                 let owner = self.collection.as_ref().map_or("", |c| c.name.as_str());
                 format!("the field \"{title}\" of \"{owner}\"")
             }
+            "part" if self.trashed => format!("the shared part \"{title}\" in the trash"),
             "part" => format!("the shared part \"{title}\""),
             "page" if self.collection.is_some() => format!("the template \"{title}\""),
             "item" if self.trashed => format!("the item \"{title}\" in the trash"),
