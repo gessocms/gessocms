@@ -166,6 +166,11 @@ impl App {
         reply(&self.router, request).await
     }
 
+    /// Any request of somebody who is not signed in.
+    pub async fn send(&self, request: Request<Body>) -> Reply {
+        reply(&self.router, request).await
+    }
+
     /// Add someone named `name` and sign them in.
     pub async fn person(&self, name: &str, role: &str) -> Person {
         let session = crate::auth::test_session(&self.pool, name, role).await;

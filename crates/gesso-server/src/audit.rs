@@ -77,6 +77,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "item.unpublish",
             "item.schedule*",
             "deploy.*",
+            "preview_link.*",
             "approval.bypass",
         ],
     ),

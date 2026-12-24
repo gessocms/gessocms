@@ -67,6 +67,8 @@ const NAMES: Record<string, string> = {
   'page.trash': 'Page moved to trash',
   'page.unpublish': 'Page taken offline',
   'page.update': 'Page renamed or moved',
+  'preview_link.create': 'Preview link made',
+  'preview_link.delete': 'Preview link withdrawn',
   'review.approve': 'Change approved',
   'review.decline': 'Change declined',
   'review.submit': 'Change sent for review',
