@@ -54,6 +54,7 @@ export function SsoPanel({ offer, invite, resetKey, other, refused }: PanelProps
     <button type="button" class={offer.required ? '' : 'secondary'} disabled={busy} onClick={() => void go()}>
       {busy ? SSO.leaving : (invite ? SSO.join : resetKey && !offer.required ? SSO.reset : SSO.signIn)(it)}
     </button>
+    {resetKey && !offer.required && <small>{SSO.resetHint}</small>}
     {other && <button type="button" class="secondary" disabled={busy} onClick={other}>{resetKey ? SSO.otherReset : SSO.other}</button>}
     {!offer.required && <p class="sso-or" aria-hidden="true">{SSO.or}</p>}
   </div>;

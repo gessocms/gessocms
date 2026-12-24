@@ -4,9 +4,10 @@ import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { MEMBER } from './memberSessionsWords';
 import { MoreRules, ResetLink, TwoStepPolicy } from './TeamAccess';
 
-interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number }
+interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number; sso?: boolean; byGroup?: boolean }
 interface Invite { id: string; role: string; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -28,6 +29,7 @@ export function Team() {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [more, setMore] = useState(false);
   const [me, setMe] = useState('');
+  const [provider, setProvider] = useState<string>();
   const [role, setRole] = useState<InviteRole>('viewer');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState('');
@@ -40,6 +42,7 @@ export function Team() {
     const [status, users, batch] = await Promise.all([fetchStatus(), request('users'), request('invites')]);
     if (status.user?.role !== 'owner' || !Array.isArray(users.users) || !Array.isArray(batch.invites)) throw new Error();
     setMe(status.user.id);
+    setProvider(status.sso?.required ? status.sso.label : undefined);
     setMembers(users.users);
     setInvites(batch.invites);
     setMore(batch.more);
@@ -71,7 +74,7 @@ export function Team() {
         }}>{pending.title}</Button>
       </div>
     </Dialog>}
-    {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} close={() => setReset(undefined)} />}
+    {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} provider={provider} close={() => setReset(undefined)} />}
     <aside class="invite-box">
       <h2>Invite a teammate</h2>
       {link ? <>
@@ -108,7 +111,7 @@ export function Team() {
               title: 'Change role',
               message: 'Change ' + m.name + ' to ' + roleLabel(next).toLowerCase() + '? ' + (next === 'owner'
                 ? 'Owners have full administrative access.'
-                : INVITE_ROLES.find(r => r.role === next)?.detail + '.'),
+                : INVITE_ROLES.find(r => r.role === next)?.detail + '.') + (m.byGroup ? ' ' + MEMBER.byGroup : ''),
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', next), 'Role updated.'),
             });
           }}>
@@ -118,7 +121,7 @@ export function Team() {
           <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
               title: 'Remove member',
-              message: 'Permanently remove ' + m.name + ' and their sign-in credentials?',
+              message: MEMBER.remove(m.name) + (m.sso ? ' ' + MEMBER.keptOut : ''),
               destructive: true,
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'DELETE'), 'Member removed.'),
             });

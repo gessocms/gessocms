@@ -20,16 +20,18 @@ export interface Rules {
   domains: string[];
   matchEmail: boolean;
   secondStep: boolean;
+  askAgainHours: number;
 }
 interface Provider {
   label: string; issuer: string; clientId: string; hasSecret: boolean; rules: Rules;
   proven: boolean; required: boolean; connected: number;
 }
 interface Owner { id: string; name: string; local: boolean; exempt: boolean; connected: boolean }
-interface Setup { provider: Provider | null; owners: Owner[]; redirectUri: string }
+interface Removed { id: string; name: string; email: string | null; at: number }
+interface Setup { provider: Provider | null; owners: Owner[]; removed: Removed[]; redirectUri: string }
 
 const isSetup = (v: unknown): v is Setup =>
-  isRecord(v) && Array.isArray(v.owners) && typeof v.redirectUri === 'string' && (v.provider === null || isRecord(v.provider));
+  isRecord(v) && Array.isArray(v.owners) && Array.isArray(v.removed) && typeof v.redirectUri === 'string' && (v.provider === null || isRecord(v.provider));
 
 async function setup(method: 'GET' | 'PUT' | 'DELETE', path = '/sso', body?: object): Promise<Setup> {
   const data: unknown = await send(path, method, SSO.failed, body);
@@ -43,6 +45,7 @@ export const choices = (usual: number[], now: number, most = Infinity) =>
 
 const IDLE = [30, 60, 240, 720, 1440, 4320, 10080, 43200];
 const LONGEST = [720, 1440, 10080, 20160, 43200, 129600];
+const ASK_AGAIN = [1, 4, 12, 24, 72, 168];
 
 function Limits() {
   const [saved, setSaved] = useState<{ idle: number; longest: number }>();
@@ -94,7 +97,16 @@ function Limits() {
 
 const EMPTY: Rules = {
   scopes: '', groupsClaim: 'groups', groups: [], create: false, newcomerRole: 'viewer', domains: [], matchEmail: false, secondStep: false,
+  askAgainHours: 12,
 };
+
+/** With the first group, new people come in by their group only. An owner can choose otherwise after that. */
+export const withGroup = (rules: Rules): Pick<Rules, 'groups' | 'newcomerRole'> =>
+  ({ groups: [...rules.groups, { group: '', role: 'viewer' }], newcomerRole: rules.groups.length ? rules.newcomerRole : null });
+
+/** What happens to somebody who is in no group of the list. */
+export const withoutGroup = ({ create, newcomerRole }: Rules) =>
+  create && newcomerRole ? SETUP.othersComeIn(roleLabel(newcomerRole)) : SETUP.othersStayOut;
 
 function ProviderForm({ state, saved, cancel }: { state: Setup; saved: (s: Setup) => void; cancel: () => void }) {
   const old = state.provider;
@@ -168,10 +180,19 @@ function ProviderForm({ state, saved, cancel }: { state: Setup; saved: (s: Setup
       {check('matchEmail', SETUP.matchEmail, SETUP.matchHint)}
       {text('domains', SETUP.domains, SETUP.domainsHint)}
       {check('secondStep', SETUP.secondStep, SETUP.secondHint)}
+      <label class="rule-field"><span>{SETUP.askAgain}</span>
+        <Select value={String(draft.rules.askAgainHours)} disabled={busy} {...errors.at('askAgainHours', 'hint-again')}
+          onChange={(e) => rule({ askAgainHours: Number(e.currentTarget.value) })}>
+          {choices(ASK_AGAIN, draft.rules.askAgainHours || 12).map((n) => <option key={n} value={n}>{duration(n * 60)}</option>)}
+          <option value="0">{SETUP.askNever}</option>
+        </Select>
+        <small id="hint-again">{SETUP.askAgainHint}</small>
+        {errors.note('askAgainHours')}
+      </label>
     </fieldset>
     <fieldset>
       <legend>{SETUP.groups}</legend>
-      <p>{SETUP.groupsHint}</p>
+      <p>{SETUP.groupsHint}{byGroup && ' ' + withoutGroup(draft.rules)}</p>
       {draft.rules.groups.map((g, n) => <div class="rule-row" key={n}>
         <Input aria-label={SETUP.group} value={g.group} disabled={busy} required {...errors.at('groups')}
           onInput={(e) => group(n, { group: e.currentTarget.value })} />
@@ -182,7 +203,7 @@ function ProviderForm({ state, saved, cancel }: { state: Setup; saved: (s: Setup
           onClick={() => rule({ groups: draft.rules.groups.filter((_, at) => at !== n) })}>×</Button>
       </div>)}
       {errors.note('groups')}
-      <Button disabled={busy} onClick={() => rule({ groups: [...draft.rules.groups, { group: '', role: 'viewer' }] })}>{SETUP.addGroup}</Button>
+      <div class="rule-row"><Button disabled={busy} onClick={() => rule(withGroup(draft.rules))}>{SETUP.addGroup}</Button></div>
       <details>
         <summary>{SETUP.advanced}</summary>
         {([['groupsClaim', SETUP.groupsClaim, SETUP.claimHint], ['scopes', SETUP.scopes, SETUP.scopesHint]] as const).map(([field, label, hint]) =>
@@ -272,6 +293,15 @@ function IdentityProvider({ me }: { me: string }) {
           {!p.required && <Button variant="danger" disabled={busy} onClick={() => setRemoving(true)}>{SETUP.remove}</Button>}
         </div>
         {mine && !mine.connected && <ConnectMine label={p.label} />}
+        {!!state.removed.length && <div class="rule-form">
+          <h3>{SETUP.keptOut}</h3>
+          <p>{SETUP.keptOutHint}</p>
+          {state.removed.map((r) => <div class="member" key={r.id}>
+            <span><strong>{r.name}</strong><small>{r.email && r.email + ' · '}{SETUP.removedOn(new Date(r.at).toLocaleDateString())}</small></span>
+            <Button disabled={busy} aria-label={SETUP.letInName(r.name)}
+              onClick={() => void run(() => setup('DELETE', '/sso/removed/' + encodeURIComponent(r.id)), SETUP.letInDone(r.name))}>{SETUP.letIn}</Button>
+          </div>)}
+        </div>}
         <Requirement key={String(p.required)} provider={p} owners={state.owners} me={me} busy={busy}
           change={(required, exempt) => void run(() => setup('PUT', '/sso/required', { required, exempt }), required ? SETUP.nowRequired : SETUP.nowOptional)} />
       </>}

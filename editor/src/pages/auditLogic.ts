@@ -53,6 +53,7 @@ const NAMES: Record<string, string> = {
   sso_removed: 'Identity provider removed',
   sso_required: 'Identity provider required',
   sso_optional: 'Identity provider no longer required',
+  sso_let_in: 'Removed person let in again',
   user_joined: 'Account made by the identity provider',
   recovery_failed: 'Recovery failed',
   password_recovered: 'Password reset',
@@ -137,6 +138,8 @@ export interface AuditDetail {
 /** The detail as a reader needs it. The export has every row as it was recorded. */
 export function detailText({ event, detail, edits = 1, since }: AuditDetail): string {
   const text = detail?.trim() ?? '';
+  // What strangers try is not somebody at work.
+  if (edits > 1 && since && event.endsWith('_failed')) return `${upper(text)}, ${edits} times since ${time(since)}`;
   if (edits > 1 && since) return `${edits} saves since ${time(since)}`;
   if (!text || ID.test(text)) return '';
   const both = /\bfrom (none|").* to (none|")/s.test(text);

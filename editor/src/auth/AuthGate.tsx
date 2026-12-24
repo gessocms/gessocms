@@ -214,9 +214,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             {error && <p role="alert">{error}</p>}
             <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>Use email and password</button>
           </>
-        ) : RecoverForm ? (<>
-          {sso}
-          <RecoverForm mode="recover" resetKey={resetKey} refused={refused} back={(as) => {
+        ) : RecoverForm ? (
+          <RecoverForm mode="recover" resetKey={resetKey} instead={sso} refused={refused} back={(as) => {
             setRecover(false);
             setResetKey('');
             setError('');
@@ -226,7 +225,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             if (as !== undefined) setStatus((now) => now && { ...now, user: null });
             void refresh();
           }} />
-        </>) : (
+        ) : (
           <p role="status">Loading…</p>
         )}
       </section>

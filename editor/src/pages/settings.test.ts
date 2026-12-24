@@ -64,6 +64,7 @@ describe('audit log', () => {
     const since = new Date(2026, 2, 1, 9, 30).getTime();
     expect(detailText({ event: 'change_keep', detail: null, edits: 12, since })).toMatch(/^12 saves since .*2026/);
     expect(detailText({ event: 'change_keep', detail: null, edits: 1, since: null })).toBe('');
+    expect(detailText({ event: 'login_failed', detail: 'password', edits: 40, since })).toMatch(/^Password, 40 times since .*2026/);
   });
 });
 

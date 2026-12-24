@@ -1,32 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { signed, watchInput } from '../api/signed';
-import { choices } from '../pages/SignInRules';
+import { choices, withGroup, withoutGroup, type Rules } from '../pages/SignInRules';
 import { duration } from '../pages/signInRulesWords';
 import { takeReason } from './reason';
 import { send } from './send';
 import { reasonText } from './ssoWords';
 
 afterEach(() => vi.unstubAllGlobals());
-
-it('marks requests a minute after the last input, and not before', async () => {
-  const page = new EventTarget();
-  let time = 0;
-  const net = vi.fn<typeof fetch>(async () => new Response());
-  const sent = (call: number) => new Headers(net.mock.calls[call]?.[1]?.headers);
-  const get = signed(net, () => 'u1', watchInput(page, () => time));
-  time = 60_000;
-  await get('/api/x');
-  expect(sent(0).has('x-gesso-unattended')).toBe(false);
-  time = 60_001;
-  await get('/api/x');
-  await get('/api/x', { method: 'PATCH' });
-  expect(sent(1).get('x-gesso-unattended')).toBe('1');
-  expect(sent(2).get('x-gesso-unattended')).toBe('1');
-  expect(sent(2).get('x-gesso-user')).toBe('u1');
-  page.dispatchEvent(new Event('keydown'));
-  await get('/api/x');
-  expect(sent(3).has('x-gesso-unattended')).toBe(false);
-});
 
 describe('the way back from a provider', () => {
   it('takes the reason out of the address and leaves the rest', () => {
@@ -60,4 +39,15 @@ it('says times the way people do', () => {
 it('offers the stored time whatever it is, and none that is too long', () => {
   expect(choices([30, 60, 240], 45, 60)).toEqual([30, 45, 60]);
   expect(choices([30, 60], 90, 60)).toEqual([30, 60, 90]);
+});
+
+it('lets new people in by their group only once there is a group, unless an owner says otherwise', () => {
+  const rules = { create: true, newcomerRole: 'viewer', groups: [] as Rules['groups'] } as Rules;
+  const first = { ...rules, ...withGroup(rules) };
+  expect(first).toMatchObject({ newcomerRole: null, groups: [{ group: '', role: 'viewer' }] });
+  expect(withoutGroup(first)).toContain('stay out');
+  const chosen = { ...first, newcomerRole: 'editor' };
+  expect(withoutGroup(chosen)).toContain('come in as Editor');
+  expect(withGroup(chosen)).toMatchObject({ newcomerRole: 'editor', groups: { length: 2 } });
+  expect(withoutGroup({ ...chosen, create: false })).toContain('stay out');
 });

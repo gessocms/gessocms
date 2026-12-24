@@ -101,6 +101,7 @@ export function Password(props: AccessProps) {
         : 'Changes require your passkey and sign out other sessions.'}</p>}
       {!settings && <p>{resetKey ? 'This link works once. It signs out every device that uses this account.'
         : 'Use your saved key to reset your password and sign out all sessions. Your passkey will still work.'}</p>}
+      {!settings && props.instead}
       {(!settings || enabled !== undefined) && <>
         {!settings && !resetKey && <label>Recovery key<input name="key" required type="password" autoComplete="off" {...errors.at('key')} /></label>}
         {errors.note('key')}

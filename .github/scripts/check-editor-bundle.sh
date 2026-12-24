@@ -172,11 +172,11 @@ declare -A ON_DEMAND=(
   # Everywhere an account is signed in. Used to be part of devices.js.
   ["${DIST}/assets/sessions.js"]="${SESSIONS_BUDGET_BYTES:-4096}"
   # The identity provider on the sign-in page and in an account. Loads only where there is one.
-  ["${DIST}/assets/sso.js"]="${SSO_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/sso.js"]="${SSO_BUDGET_BYTES:-7936}"
   # What has to be said once after signing in: a new browser, or why a provider sent somebody back.
   ["${DIST}/assets/arrivals.js"]="${ARRIVALS_BUDGET_BYTES:-5120}"
   # How long sessions last and the settings of the identity provider, for owners.
-  ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-13312}"
+  ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-13824}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
   # Says at the field when an address cannot be embedded, and what each part of a

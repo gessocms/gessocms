@@ -25,7 +25,9 @@ export const resetLink = (origin: string, token: string) => `${origin}/editor/?r
 export const withRole = (roles: string[], role: string, on: boolean) =>
   on ? [...roles.filter((r) => r !== role), role] : roles.filter((r) => r !== role);
 
-export function ResetLink({ id, name, twoFactor, close }: { id: string; name: string; twoFactor: boolean; close: () => void }) {
+export function ResetLink({ id, name, twoFactor, provider, close }: {
+  id: string; name: string; twoFactor: boolean; /** The one that is required. */ provider?: string; close: () => void;
+}) {
   const [both, setBoth] = useState(false);
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
@@ -67,7 +69,7 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
       <p>Give this link to {name} privately. It works once and expires in 24 hours.</p>
       <Input readOnly aria-label="Reset link" value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(true)} />
     </> : <>
-      <p>Make a one-time link that lets {name} choose a new password. Nothing changes until it is used. Then every device of this account is signed out.</p>
+      <p>{provider ? MEMBER.resetWith(name, provider) : MEMBER.reset(name)}</p>
       {twoFactor && <label class="access-choice"><input type="checkbox" checked={both} disabled={busy}
         onChange={e => setBoth(e.currentTarget.checked)} /> Also turn off two-step sign-in, for a lost phone</label>}
       <p class="access-end">{MEMBER.hint(name)} <Button disabled={busy} onClick={() => void end()}>{MEMBER.signOut}</Button></p>
