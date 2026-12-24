@@ -26,7 +26,7 @@ The editor previews approximate search and social cards. External image URLs are
 
 ## Canonicals, sitemaps, redirects
 
-Leave **Original address** blank to use the public address of the site plus the path of the page. The address comes from **Settings → Public address**, else from `GESSO_SITE_URL`, else from the domain of the site. `gesso publish --base-url` overrides all three. Without an address, pages carry no canonical link and there is no `sitemap.xml`.
+Leave **Original address** blank to use the web address of the site plus the path of the page. The address comes from **Settings → Web address of the site**, else from `GESSO_SITE_URL`, else from the domain of the site. `gesso publish --base-url` overrides all three. Without an address, pages carry no canonical link and there is no `sitemap.xml`.
 
 Every publish brings `sitemap.xml` up to date with the **published** pages and items. Those with `noindex` or a canonical that points at another URL are left out, and so are the later pages of a list. A site with very many pages gets an index with several sitemaps. `robots.txt` points at that sitemap.
 

@@ -44,7 +44,7 @@ const MODES = {
   build: { name: t('pages.design.modes.build.name'), hint: t('pages.design.modes.build.hint') },
   ai: { name: t('pages.design.modes.ai.name'), hint: t('pages.design.modes.ai.hint') },
 };
-const LAYOUTS: Record<string, string> = { blank: 'blank', article: 'article', landing: 'landing' };
+const LAYOUTS: Record<string, string> = { blank: t('pages.layouts.blank'), article: t('pages.layouts.article'), landing: t('pages.Workspace.landing_page') };
 
 export function PageActions({ dashboard = false }: { dashboard?: boolean } = {}) {
   const h = host();
@@ -559,7 +559,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
           </label>
           {errors.note('title')}
           <label class="field">
-            {t('pages.entry.page_path')}
+            {t('pages.entry.web_address')}
             <input
               aria-label={t('pages.entry.page_slug')}
               value={shown}
@@ -572,7 +572,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
             />
           </label>
           {errors.note('slug') ?? <small id="new-page-path" class={slugProblem ? 'field-error' : 'content-muted'}>
-            {slugProblem ?? (spelled ? t('pages.entry.made_from_the_title') : shown ? '/' + shown : t('pages.entry.homepage'))}
+            {slugProblem ?? (shown ? '/' + shown : edited ? t('pages.entry.homepage') : t('pages.entry.made_from_the_title'))}
           </small>}
           <fieldset class="layout-options" disabled={busy}>
             <legend>{t('pages.entry.starting_layout')}</legend>

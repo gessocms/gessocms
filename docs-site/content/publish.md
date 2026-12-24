@@ -77,9 +77,9 @@ Gesso looks at the page as visitors would get it. It names missing alt text, lin
 
 **Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A page that still says something a starter made up is on the list but not ticked, and counts what it is: a telephone number, opening hours, prices, texts and pictures. On the page you have open, **Show what they are** leads to each. Change it, or tick the page when it is right as it is. Colors that make a text hard to read are only checked on the page you have open.
 
-## Public address and language
+## Web address and language
 
-Set the **Public address** of the site under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The card after publishing and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
+Set the **Web address of the site** under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The card after publishing and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
 
 **Language** sets the `lang` attribute of every page, and `dir="rtl"` for languages written from right to left.
 

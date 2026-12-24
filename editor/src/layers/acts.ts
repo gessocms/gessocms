@@ -1,8 +1,11 @@
 /** What can be done with a whole block, for the canvas, the panel and the keyboard alike. */
 import type { Node, NodeId, Op } from '../state/types';
 import * as allowed from './allowed';
+import { repeats } from './called';
 import { siblingMoveOp } from './move';
 import { alike, copyOf } from './repeat';
+
+export { calledIn, repeats } from './called';
 
 type Insert = Extract<Op, { op: 'insert' }>;
 
@@ -22,11 +25,6 @@ export function placeOf(root: Node, id: NodeId | null, around: Node[] = []): Pla
     const found = placeOf(node, id, here);
     if (found) return found;
   }
-}
-
-/** What the entries of a box are called, as in "Add another price". */
-export function repeats(node: Node): string {
-  return 'repeats' in node.props ? node.props.repeats ?? '' : '';
 }
 
 const twin = ({ parent, node }: Place) => parent.children.some((other) => other !== node && alike(other, node));

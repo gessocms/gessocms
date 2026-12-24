@@ -53,6 +53,10 @@
       "means": "Everything, without a filter."
     },
     {
+      "label": "All content types",
+      "means": "The way back to the list of all kinds of content."
+    },
+    {
       "label": "All drafts",
       "means": "Every draft of this person instead of the latest ones."
     },
@@ -153,6 +157,10 @@
       "means": "Move something planned to another time."
     },
     {
+      "label": "Choose from this device",
+      "means": "Opens the files of this device, to add some of them to the library."
+    },
+    {
       "label": "Close",
       "means": "Close this window."
     },
@@ -209,6 +217,10 @@
       "means": "Puts the address where people sign in on the clipboard"
     },
     {
+      "label": "Create a content type",
+      "means": "The way from a list on a page to a new kind of content for it."
+    },
+    {
       "label": "Decline",
       "means": "Do not agree to a change. Nothing happens."
     },
@@ -219,6 +231,10 @@
     {
       "label": "Delete forever",
       "means": "Remove it for good."
+    },
+    {
+      "label": "Deploy without a web address?",
+      "means": "Asks before a site goes to a host without its web address."
     },
     {
       "label": "Describe the picture",
@@ -447,6 +463,10 @@
     {
       "label": "Names of this site",
       "means": "What the list of a field holds."
+    },
+    {
+      "label": "New content type",
+      "means": "Starts a new kind of content, such as posts, products or people."
     },
     {
       "label": "New page",
@@ -681,6 +701,10 @@
       "means": "Load the sharing picture from its address."
     },
     {
+      "label": "Show what they are",
+      "means": "List every text and picture that is still from the example, with a link to each."
+    },
+    {
       "label": "Show what you typed",
       "means": "Read the password while typing it."
     },
@@ -773,7 +797,7 @@
       "means": "This place gets blocks of its own and no longer follows the shared part."
     },
     {
-      "label": "Use from this device, or drop it here",
+      "label": "Use from this device",
       "means": "A file from this device goes up and stands on the page at once."
     },
     {
@@ -805,12 +829,24 @@
       "means": "What changed from then until now."
     },
     {
+      "label": "What does your business do?",
+      "means": "Heading of the trades that the starter for a shop has texts and pictures for."
+    },
+    {
       "label": "What each one shows ()",
       "means": "The parts that every post in a list shows."
     },
     {
       "label": "What happened so far",
       "means": "Who sent, approved or sent back a draft, and when."
+    },
+    {
+      "label": "What is your site for?",
+      "means": "Heading of the starters that a new site can begin with."
+    },
+    {
+      "label": "What should it be called?",
+      "means": "The title of the step that names a new kind of content."
     },
     {
       "label": "What to look at on this",
@@ -841,6 +877,10 @@
       "means": "The title above the colours that follow from those three."
     },
     {
+      "label": "Write news or posts",
+      "means": "Makes a place for posts on a site that has none, and opens the first one."
+    },
+    {
       "label": "Yes, do that",
       "means": "Agree to what was just asked about."
     },
@@ -863,24 +903,12 @@
     {
       "label": "YouTube or Vimeo",
       "means": "A film that plays from there."
-    },
-    {
-      "label": "What is your site for?",
-      "means": "Heading of the starters that a new site can begin with."
-    },
-    {
-      "label": "What does your business do?",
-      "means": "Heading of the trades that the starter for a shop has texts and pictures for."
-    },
-    {
-      "label": "Show what they are",
-      "means": "List every text and picture that is still from the example, with a link to each."
     }
   ],
   "retired": [
     {
       "words": "collections?|items?|collection lists?",
-      "say": "Post, or the name of the collection"
+      "say": "Content type, or post"
     },
     {
       "words": "overview|dashboard",
@@ -964,12 +992,9 @@
     }
   ],
   "old": [
-    "All collections",
     "Chosen item",
     "Collection kits",
     "Collections",
-    "Create a collection",
-    "Create collection",
     "Dashboard",
     "Delete this version",
     "Duplicate without items",
@@ -977,8 +1002,6 @@
     "Install kit",
     "Link to a page, an item or a file",
     "Look in the trash and restore it",
-    "Name the collection",
-    "New collection",
     "Only items where",
     "Plugins",
     "Reset theme",
@@ -1061,7 +1084,6 @@
     "Choose file",
     "Choose from library",
     "Choose from this site",
-    "Choose or drop them here",
     "Choose the to show, now",
     "Claude Fable 5.2",
     "Claude Haiku 5.5",
@@ -1138,7 +1160,6 @@
     "Deploy",
     "Deploy now",
     "Deploy to",
-    "Deploy without a public address?",
     "Deploy without it",
     "Deploying",
     "Describe",

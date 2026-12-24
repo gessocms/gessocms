@@ -7,9 +7,13 @@ A collection holds content that has the same shape and shows up in many places: 
 
 Open **Design → Content types**. It lists every collection with the number of its items and how many are live. **New** beside a collection starts an item. A collection whose items have pages also has an entry of its own in the menu, and **More content** leads to the others. Press Ctrl/Cmd+K anywhere and type `new post` to do the same, or [search](@/editor.md#search) for an item or a page.
 
+## Write the first post
+
+A site without posts, such as one that began as a shop, has **Write news or posts** on **Home**. The search finds it too, for words such as `blog` or `news`. It makes the posts, their design and a page at `/blog/` that lists them, and opens an empty post. Visitors see none of it before you publish the first one. The card after that, or after you planned it, offers to put the list in the menu.
+
 ## Make a collection
 
-Choose **New collection** and start from a template or from your own idea:
+The editor calls a collection a content type. Choose **New content type** and start from a template or from your own idea:
 
 | Template | Holds |
 | --- | --- |

@@ -104,15 +104,15 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     }
   }
   const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: menu || undefined });
+  /** A list that goes out too and that nothing leads to: nobody would find it. */
+  const lost = () => (kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id))?.title : undefined);
   const publish = (headers?: Record<string, string>) => run('go', async () => {
     const done = await subject.publish(taken(), headers);
     rememberLeft(found!.checks.drafts, chosen);
     close();
     const at = plannedFor(done);
-    if (at) tell({ what: 'planned', subject, at });
-    // A list that nothing leads to is found by nobody.
-    const list = kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id)) : undefined;
-    if (!at) tell({ what: 'online', subject, done, list: list?.title, menu, unseen: isUnseen(found!.checks, chosen) });
+    if (at) tell({ what: 'planned', subject, at, list: lost() });
+    if (!at) tell({ what: 'online', subject, done, list: lost(), menu, unseen: isUnseen(found!.checks, chosen) });
     changed?.();
   });
   const schedule = () => run('go', async () => {
@@ -126,7 +126,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     rememberLeft(found!.checks.drafts, chosen);
     await subject.refresh();
     close();
-    tell({ what: 'planned', subject, at: planned.publish_at });
+    tell({ what: 'planned', subject, at: planned.publish_at, list: lost() });
     changed?.();
   });
   const callOff = (all: boolean) => run('other', async () => {

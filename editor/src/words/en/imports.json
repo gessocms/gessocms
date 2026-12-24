@@ -93,7 +93,7 @@
   "NextSteps.the_export_is_not_on": "The export is not on the server any more. Upload it again to bring in what is missing, or add the files in Media.",
   "NextSteps.the_old_site_did_not": "The old site did not hand {value} out. Once it does, {value2}, and what you have changed since stays.",
   "NextSteps.the_page": "the page /{path}/",
-  "NextSteps.the_public_address_is_set": "The public address is set",
+  "NextSteps.the_public_address_is_set": "The web address is set",
   "NextSteps.the_start_page": "the start page",
   "NextSteps.them": "them",
   "NextSteps.themselves": "themselves",

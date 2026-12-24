@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useCollections } from '../collections/collectionList';
 import { onOpened } from '../collections/opened';
 import { Icon, SEARCH } from '../collections/Icon';
+import { lacksPosts } from '../collections/model';
 import { can } from '../state/role';
 import { Skeleton } from '../ui/kit';
 import { useScreen } from '../ui/loaded';
@@ -126,7 +127,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
 
   function screen(): ComponentChildren {
     if (tab === 'Overview') {
-      return <Screen load={loadHome} siteId={site.id} name={name} main={sorted.main[0]} collections={collections ?? []} state={state} asked={link.get('request')} newPage={newPage} />;
+      return <Screen load={loadHome} siteId={site.id} name={name} main={sorted.main[0]} lacksPosts={!!collections && lacksPosts(collections)} collections={collections ?? []} state={state} asked={link.get('request')} newPage={newPage} />;
     }
     if (tab === 'Pages') return <PageList siteId={site.id} newPage={newPage} />;
     if (tab === 'Activity') return <Timeline />;

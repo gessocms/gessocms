@@ -119,10 +119,11 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .layout-options label { flex: 1; border: 1px solid var(--line); border-radius: 9px; text-align: center; padding: 5px; position: relative; cursor: pointer; }
 .layout-options label:has(:checked) { outline: 2px solid var(--ink); }
 .layout-options input { position: absolute; right: 4px; top: 4px; accent-color: var(--ink); }
-.layout-options span { text-transform: capitalize; display: block; font-size: var(--text-caption); }
-.layout-options span::before { content: 'Aa'; display: block; text-align: left; font-size: 20px; font-weight: var(--heading); line-height: 58px; padding-left: 10px; background: var(--wash); border-radius: 5px; margin-bottom: 6px; }
-.layout-options .article span::before { background: var(--warn-wash); color: var(--warn); font-family: Georgia,serif; }
-.layout-options .landing span::before { background: var(--cover-3); color: var(--on-ink); }
+.layout-options span { display: block; font-size: var(--text-caption); }
+/* A small drawing of what stands on the page: a title, lines of text, a button above three boxes. */
+.layout-options span::before { --bar: linear-gradient(var(--muted) 0 0); --box: linear-gradient(var(--line-strong, var(--line)) 0 0); content: ''; display: block; height: 58px; margin-bottom: 6px; border-radius: 5px; background: var(--bar) 10px 12px / 42% 5px no-repeat, var(--wash); }
+.layout-options .article span::before { background: var(--bar) 10px 12px / 60% 5px no-repeat, var(--box) 10px 25px / 80% 3px no-repeat, var(--box) 10px 33px / 72% 3px no-repeat, var(--box) 10px 41px / 76% 3px no-repeat, var(--wash); }
+.layout-options .landing span::before { background: var(--bar) 50% 9px / 60% 5px no-repeat, var(--bar) 50% 20px / 22% 7px no-repeat, var(--box) 12% 34px / 24% 16px no-repeat, var(--box) 50% 34px / 24% 16px no-repeat, var(--box) 88% 34px / 24% 16px no-repeat, var(--wash); }
 .page-dialog .page-form .publish { background: var(--ink); color: var(--on-ink); width: 100%; padding: 12px; font-weight: var(--medium); font-size: var(--text-body); }
 
 .action-menu { position: relative; order: 4; }

@@ -374,15 +374,15 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
             onChange={() => take(file.current?.files)}
           />
           <button type="button" class="file-pick" onClick={() => file.current?.click()}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M4 15v5h16v-5" /></svg>
             {pick && !chosen ? t('media.MediaPicker.new_from_this_device', { one }) : t('media.MediaPicker.choose_or_drop_them_here', { several })}
           </button>
-          {limits && (
-            <small>
-              {only
-                ? t('media.MediaPicker.up_to_each', { limits: sizeOf(limits[only]) })
-                : t('media.MediaPicker.images_up_to_documents_up', { image: sizeOf(limits.image), document: sizeOf(limits.document), video: sizeOf(limits.video) })}
-            </small>
-          )}
+          <small>
+            {t('media.MediaPicker.drop')}{' '}
+            {limits && (only
+              ? t('media.MediaPicker.up_to_each', { limits: sizeOf(limits[only]) })
+              : t('media.MediaPicker.images_up_to_documents_up', { image: sizeOf(limits.image), document: sizeOf(limits.document), video: sizeOf(limits.video) }))}
+          </small>
         </div>
       )}
       <UploadList uploads={uploads} />

@@ -112,7 +112,7 @@
   "said.inMenu": "Published and in the menu.",
   "said.isBack": "The old version is online again. Your changes are still in the draft.",
   "said.left": "Notices about the newer version had gone out already. They cannot be called back.",
-  "said.noAddress": "Search engines and feeds need the public address of the site.",
+  "said.noAddress": "Search engines and feeds need the web address of the site.",
   "said.offline": "Visitors no longer find it. The draft stays here.",
   "said.offlineDesign": "The pages that used it have the built-in layout until you publish a design again.",
   "said.part": "The pages that show it have the new version now.",

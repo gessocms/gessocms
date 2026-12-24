@@ -20,7 +20,7 @@ import { can } from '../state/role';
 import { Button } from '../ui/controls';
 import { announce, Notices } from '../ui/notice';
 import { AddSheet } from './AddSheet';
-import { againOp, firstWords, mayRemove, mayRepeat, placeOf, shiftOp } from './acts';
+import { calledIn, againOp, firstWords, mayRemove, mayRepeat, placeOf, shiftOp } from './acts';
 import { insertOp, makeBlock, newNodeId } from './blocks';
 import { extraText } from './label';
 import { alike } from './repeat';
@@ -344,7 +344,7 @@ export function act(asked: Act, by: Port): void {
     case 'cut':
     case 'remove':
       if (!mayRemove(at, can('design'))) return announce(t('layers.act.only_somebody_who_may_change_2'));
-      return remove(node.id, asked.what === 'cut' ? t('layers.act.cut', { kind: blockName(node.kind) }) : t('layers.act.removed', { kind: blockName(node.kind) }));
+      return remove(node.id, asked.what === 'cut' ? t('layers.act.cut', { kind: calledIn(at) }) : t('layers.act.removed', { kind: calledIn(at) }));
     case 'picture':
       return void choosePicture(node.id, true);
     case 'describe':

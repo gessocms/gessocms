@@ -19,7 +19,7 @@ Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but
 ## Create your owner account
 
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
-2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the single-use recovery key Gesso shows once.
+2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the recovery key Gesso shows once: with it you get back in if you forget your password, one time.
 3. Enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The ring beside the form [takes its shape](#the-ring) from this name.
 4. Choose a starter and select **Create site**. For a local business, say what it does: flowers, hair and beauty, food and drink, repairs and trades, or something else. The pages then begin with texts and pictures for that trade. **More starting points** shows all of them: **Local business**, **Blog**, **Portfolio**, **North Studio**, **Blank**, **Product launch**, **Journal** and **Changelog**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Local business brings a form, a place for a map and four drawings for your library. Every text and picture on the pages of a starter is an example until you change it. The next screen lists them, and Gesso names those that are left before you publish. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
 5. **Home** opens with [Put your site online](#put-your-site-online). Publish from there, or open a page and edit it first.
@@ -42,7 +42,7 @@ Gesso is the white primer that painters lay on a canvas in many thin coats befor
 
 ## Work with pages
 
-Choose **New page**, give it a title and path, then pick **Blank**, **Article**, or **Landing**. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
+Choose **New page**, give it a title, then pick **Blank**, **Article**, or **Offer**. Its web address is made from the title unless you write another. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
 
 **Home** says what waits for you, such as a page to review or an answer to a comment, lists your own drafts, and shows what goes live next. Start a page or a post there. Use the search field at the top or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
 

@@ -8,7 +8,7 @@
   "api.unexpected_response_from_the_server": "Unexpected response from the server.",
   "api.you_dont_have_permission_to": "You don't have permission to do that.",
   "bindings.all": "All",
-  "bindings.collection": "Collection",
+  "bindings.collection": "Content type",
   "bindings.date_from": "Date from",
   "bindings.first_to_last": ", first to last",
   "bindings.hidden": "Hidden",

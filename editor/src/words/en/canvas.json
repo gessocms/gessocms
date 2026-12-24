@@ -79,7 +79,7 @@
   "runtime.add_blocks_to_show_for": "Add blocks to show for each item",
   "runtime.added_by_a_plugin": "Added by a plugin",
   "runtime.button": "Button",
-  "runtime.choose_a_collection_for_this": "Choose a collection for this list in the {value} panel",
+  "runtime.choose_a_collection_for_this": "Choose a content type for this list in the {value} panel",
   "runtime.choose_a_form": "Choose a form",
   "runtime.choose_a_video": "Choose a video",
   "runtime.choose_an_icon": "Choose an icon",

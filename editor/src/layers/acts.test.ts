@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Node } from '../state/types';
-import { againOp, entryOf, firstWords, mayRemove, mayRepeat, placeOf, repeats } from './acts';
+import { againOp, calledIn, entryOf, firstWords, mayRemove, mayRepeat, placeOf, repeats } from './acts';
 
 const node = (id: string, kind: string, props: object = {}, children: Node[] = [], style = {}) => ({ id, kind, props, style, children }) as unknown as Node;
 const card = (n: number, amount: string) =>
@@ -36,4 +36,8 @@ it('starts writing at the first words that are not those of a post', () => {
   const bound = { ...node('field', 'text'), binding: { collection: 'posts', props: {} } } as unknown as Node;
   expect(firstWords(node('box', 'container', {}, [bound, node('own', 'text')]))!.id).toBe('own');
   expect(firstWords(node('mark', 'container'))).toBeUndefined();
+});
+
+it('calls an entry what people call it, and everything else by its kind', () => {
+  expect(['card1', 'title'].map((id) => calledIn(at(id)))).toEqual(['Price', 'Heading']);
 });
