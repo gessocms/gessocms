@@ -24,7 +24,7 @@ Production journeys on `main` (setup, workspace navigation, publish + SEO, hoste
 
 `tests/sign-in-ring.e2e.ts` also starts a server of its own, for setup, a wrong password, sign-in, two-step enrolment and reduced motion with a new browser each. It replaces `ring.js` by one that writes down everything it is told, and checks that nothing typed is in there.
 
-`tests/screens.e2e.ts` opens every dashboard and settings screen at 390, 768 and 1440 px and checks contrast, headings, names of controls, overflow and console errors (`support/screen-check.ts`). It takes the screens from `editor/src/pages/settingsTabs.ts`, so a new one is checked without a change here. The other tests in the file cover what happens to typed input, refused values, page names and addresses, reviews and alt text.
+`tests/screens.e2e.ts` opens every dashboard and settings screen at 390, 768 and 1440 px and checks contrast, headings, names of controls, overflow and console errors (`support/screen-check.ts`). It takes the screens from `editor/src/pages/tabs.ts`, so a new one is checked without a change here. The other tests in the file cover what happens to typed input, refused values, page names and addresses, reviews and alt text.
 
 A screen with unsaved input asks before it is left. In a test, answer with `browser.onDialog`, or empty the field first.
 

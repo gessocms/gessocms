@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseSync } from 'vite';
+import { SETTINGS_SCREENS, SITE_SCREENS } from '../src/pages/tabs.ts';
 
 export const ROOT = join(import.meta.dirname, '..');
 export const SRC = join(ROOT, 'src');
@@ -24,10 +25,7 @@ const LOOKUP = /^(querySelector|querySelectorAll|closest|matches|getItem|setItem
  * Names of screens and panels, which the code hands on and compares. What people
  * read for them is in pages/settingsTabs.ts and pages/entry.tsx.
  */
-const NAMES = new Set([
-  'Overview', 'Inbox', 'Analytics', 'Pages', 'Collections', 'Calendar', 'Forms', 'Import', 'Themes', 'Components', 'Navigation', 'Marketplace', 'Plugins', 'Integrations',
-  'Media', 'AI settings', 'Team', 'Activity', 'Account', 'Site settings', 'Mail', 'Webhooks', 'Audit log', 'Backups', 'Layers', 'Canvas', 'Inspector', 'Page content',
-]);
+const NAMES = new Set([...SITE_SCREENS, ...SETTINGS_SCREENS, 'Media', 'Layers', 'Canvas', 'Inspector', 'Page content']);
 
 /** What stands between the tags as it is, or one or another of it. */
 const THROUGH = new Set(['ConditionalExpression', 'LogicalExpression', 'TemplateLiteral', 'BinaryExpression', 'ParenthesizedExpression']);

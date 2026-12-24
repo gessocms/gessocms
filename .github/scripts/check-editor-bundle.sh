@@ -10,7 +10,7 @@
 # assets/pageAddress.js, loaded to rename a page or make it the home page;
 # assets/changes.js, loaded by a page's review to show what its draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
-# assets/library.js and assets/team.js, loaded by the dashboard;
+# assets/library.js, assets/sharedParts.js and assets/team.js, loaded by the dashboard;
 # assets/templates.js, loaded by the page library and the Pages tab for the
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
 # choose the item it is shown with;
@@ -30,6 +30,7 @@
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
 # assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls, with
+# assets/partFields.js for what a page says itself in a shared part,
 # assets/bind.js for the menu that connects a block to a field and
 # assets/listFields.js for the settings of a collection list; assets/edit.js, loaded by
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
@@ -87,7 +88,7 @@ declare -A ON_DEMAND=(
   # the list with its search, filters, columns, views and changes of many items, and the
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
   # (also in itemPanels, review and imports),
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-49664}"
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-49792}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
   ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-56320}"

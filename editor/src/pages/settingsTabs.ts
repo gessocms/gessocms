@@ -1,9 +1,7 @@
 import { t } from '../words';
+import type { SETTINGS_SCREENS, SITE_SCREENS } from './tabs';
 
-/**
- * What people read for each screen. The names before the colon are in addresses,
- * also those of mail that was sent, so they never change.
- */
+/** What people read for each screen. */
 export const SITE_TABS: Record<string, string> = {
   Overview: t('pages.settingsTabs.overview'),
   Inbox: t('pages.settingsTabs.inbox'),
@@ -23,7 +21,7 @@ export const SITE_TABS: Record<string, string> = {
   Team: t('pages.settingsTabs.team'),
   Activity: t('pages.settingsTabs.activity'),
   Account: t('pages.settingsTabs.account'),
-};
+} satisfies Record<(typeof SITE_SCREENS)[number], string>;
 
 /** Tabs of the Settings screen, with their name in full. All but the first are for owners. */
 export const SETTINGS_TABS: Record<string, string> = {
@@ -32,7 +30,7 @@ export const SETTINGS_TABS: Record<string, string> = {
   Webhooks: t('pages.settingsTabs.webhooks'),
   'Audit log': t('pages.settingsTabs.audit_log'),
   Backups: t('pages.settingsTabs.backups'),
-};
+} satisfies Record<(typeof SETTINGS_SCREENS)[number], string>;
 
 export const tabLabel = (tab: string): string => SITE_TABS[tab] ?? SETTINGS_TABS[tab] ?? tab;
 

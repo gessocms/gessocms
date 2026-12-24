@@ -409,7 +409,7 @@ mod tests {
         let Op::Insert { node, .. } = &drafted.patch[0] else {
             panic!("no insert");
         };
-        assert_eq!(drafted.known, [node.clone()]);
+        assert_eq!(drafted.known, std::slice::from_ref(node));
         assert_eq!([&*node.id, &*node.children[0].id], ["a", "b"]);
         assert_eq!(node.children[0].props["text"], "Bread, every morning");
         assert_eq!(node.children[2].props["href"], "/contact");
