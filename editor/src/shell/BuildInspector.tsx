@@ -2,6 +2,7 @@ import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
+import { can } from '../state/role';
 import { Tabs } from './Tabs';
 
 function isPanel(v: unknown): v is ComponentType {
@@ -38,5 +39,7 @@ function ContentSlot() {
 }
 
 export function BuildInspector() {
+  // Whoever may not change the design still gets suggestions here.
+  if (!can('design')) return <AiSlot />;
   return <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiSlot /> }} />;
 }

@@ -21,7 +21,7 @@ export function EditTools() {
   const selection = h.useDoc((s) => s.selection);
   const writer = can('edit');
   const [kind, setKind] = useState('');
-  const build = useBuildMode();
+  const build = useBuildMode() && can('design');
   const [blocks,setBlocks] = useState<{name:string;node:Node}[]>([]);
   const site = page?.siteId;
   useEffect(() => {

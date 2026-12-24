@@ -82,6 +82,7 @@ const ENTRIES = {
   ring: 'src/auth/ring.ts',
   site: 'src/pages/Site.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
+  lookHistory: 'src/pages/LookHistory.tsx',
 } satisfies Record<string, string>;
 
 // On-demand entries are fetched by URL from the already-built assets folder.

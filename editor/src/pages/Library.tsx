@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { designWords } from '../words/design';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PagePreview } from '../canvas/PagePreview';
@@ -232,10 +233,11 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const [preview, setPreview] = useState<Card>();
   const team = can('manageTeam');
   const writer = can('edit');
+  const designer = can('design');
   const groups = {
     Content: ['Pages', ...(site.id ? ['Collections', 'Calendar'] : []), 'Media', ...(site.id ? ['Forms'] : []),
       ...(site.id && writer && can('manageSchema') ? ['Import'] : [])],
-    ...(site.id ? { Appearance: ['Themes', 'Components', 'Navigation'] } : {}),
+    ...(site.id && (designer || can('publish')) ? { Appearance: [...(designer ? ['Themes', 'Components'] : []), 'Navigation'] } : {}),
     Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations'] : []), ...(writer ? ['AI settings'] : [])],
     Workspace: [...(team ? ['Team'] : []), 'Activity'],
   };
@@ -349,6 +351,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
       : <section class="inbox"><h1>Editorial inbox</h1><p class="inbox-intro">Only people who can comment have an inbox. Your role can read pages and their comments.</p></section> :
     tab === 'Calendar' ? Calendar ? <Calendar siteId={site.id} /> :
       <p role="status">{calendarFailed ? 'Couldn’t open the publishing calendar.' : 'Opening calendar…'}</p> :
+    !designer && ['Themes', 'Components', 'Import'].includes(tab) ? <section><h1 class="screen-title">{designWords.locked}</h1><p>{designWords.ask}</p></section> :
     extra ? Workspace ? <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} /> :
       <p>{loadError ? 'Couldn’t load tools. Reload to try again.' : 'Loading…'}</p> :
     tab === 'Activity' ? <History key={page?.id || 'all'} page={page} close={() => setPage(undefined)} /> :

@@ -1,6 +1,7 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { kindLabel } from '../canvas/kinds';
+import { can } from '../state/role';
 import { store, useDoc, type Node, type Op } from '../state';
 import { extraText, nodeLabel } from './label';
 
@@ -14,6 +15,8 @@ type LayerDrag = {
 };
 
 export function LayersPanel() {
+  // Order and nesting are design. Everyone else gets the texts and pictures alone.
+  const designer = can('design');
   const page = useDoc((s) => s.page);
   const selection = useDoc((s) => s.selection);
   const problems = useDoc((s) => s.bound?.problems);
@@ -26,7 +29,7 @@ export function LayersPanel() {
     let live = true;
     const url = './edit.js';
     const moveUrl = './move.js';
-    void (import.meta.env.DEV ? import('./move') : import(/* @vite-ignore */ moveUrl)).then(
+    if (designer) void (import.meta.env.DEV ? import('./move') : import(/* @vite-ignore */ moveUrl)).then(
       (m) => {
         if (!live) return;
         dragRef.current = m.createLayerDrag({
@@ -160,6 +163,7 @@ export function LayersPanel() {
   return (
     <div class="layers-panel">
       {editErr ? <p class="load-error" role="alert">Couldn't load editing tools.</p> : Tools ? <Tools /> : null}
+      {designer && <>
       <p id="layers-hint" class="sr-only">
         Drag to reorder. Alt+Arrow moves among siblings.
       </p>
@@ -227,6 +231,7 @@ export function LayersPanel() {
           );
         })}
       </div>
+      </>}
     </div>
   );
 }

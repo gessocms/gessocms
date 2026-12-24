@@ -9,6 +9,8 @@ export const designWords = {
   mayHint: 'Colours and fonts, layouts, and what kinds of posts there are. Without it, Gesso does not show those screens.',
   given: (name: string) => `${name} may change the design from now on.`,
   taken: (name: string) => `${name} writes and publishes as before, without the design.`,
+  locked: 'This is part of the design',
+  ask: 'You write and publish without it. An owner can switch it on for you under Team.',
   /** Beside the role in a list. */
   short: 'with the design',
 };

@@ -50,11 +50,11 @@ export const history = {
   removeYes: 'Delete',
   look: {
     title: 'History of the look',
-    empty: 'No earlier looks yet. Each time you publish a change, the look before it is kept here.',
+    empty: 'No earlier looks yet. Each time you publish a change, it is kept here.',
     restore: 'Bring this look back',
     restored: 'This look is online again.',
-    parts: { theme: 'Colours and fonts', links: 'Menu', header: 'Header', footer: 'Footer', components: 'Shared parts', favicon: 'Site icon', webfont_url: 'Font', head_html: 'Code in the head of every page' } as Record<string, string>,
+    parts: { theme: 'Colours and fonts', links: 'Menu', header: 'Header', footer: 'Footer', components: 'Shared parts', favicon: 'Site icon', webfont_url: 'Web font' } as Record<string, string>,
     same: 'The same as now',
-    differs: (parts: string) => `Different from now: ${parts}`,
+    differs: (parts: string) => `Different: ${parts}`,
   },
 };

@@ -278,7 +278,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         <nav class="editor-switch" aria-label="Editor panels">
           {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(label => (
             <button type="button" key={label} data-panel={label} aria-pressed={section === label}
-              onClick={() => { setSection(label); setTools(false); }}>{label}</button>
+              onClick={() => { setSection(label); setTools(false); }}>{label === 'Layers' && !designer ? 'Page content' : label === 'Inspector' && !designer ? designWords.modes.ai.name : label}</button>
           ))}
         </nav>
         {page && <span class="edit-status">
