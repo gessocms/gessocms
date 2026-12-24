@@ -92,7 +92,7 @@ test('versions open from the keyboard, say when and by whom, and give focus back
     await button(page, 'Menu').focus();
     await page.keyboard.press('Enter');
     await button(page, name).waitFor();
-    for (let i = 0; i < 12 && (await focused()) !== name; i++) await page.keyboard.press('Tab');
+    for (let i = 0; i < 24 && (await focused()) !== name; i++) await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
   };
 
@@ -136,9 +136,9 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
   await page.setViewportSize({ width: 1280, height: 800 });
   await newPage(page, 'Bar', 'bar-qa');
   await page.locator('.save-state').getByText('Saved', { exact: true }).waitFor();
-  const places = () => page.locator('.topbar .history button, .topbar > .devices button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().x));
+  const places = () => page.locator('.topbar .history button, .editor-mode button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().x));
   const before = await places();
-  expect(before.length).toBe(5);
+  expect(before.length).toBe(4);
 
   // An edit that is not saved, on a page with a published version: the longest texts there are.
   await button(page, 'Publish').click();
@@ -156,9 +156,9 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
 
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    const names = ['Dashboard', 'Undo', 'Edit', 'Build', 'Publish', 'Menu'];
+    const names = ['Dashboard', 'Publish', 'Menu', 'Undo', 'Redo', 'Layers', 'Page', 'Inspector'];
     const boxes = await Promise.all(names.map((n) => button(page, n).boundingBox()));
-    // Two rows: the way out and what goes on with the page, and below them the tools.
+    // The way out and what goes on with the page at the top, and what a thumb needs at the bottom.
     const rows: { y: number; names: string[] }[] = [];
     boxes.forEach((b, i) => {
       const y = b!.y + b!.height / 2;
@@ -166,7 +166,8 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
       if (row) row.names.push(names[i]!);
       else rows.push({ y, names: [names[i]!] });
     });
-    expect(rows.map((row) => row.names)).toEqual([['Dashboard', 'Publish', 'Menu'], ['Undo', 'Edit', 'Build']]);
+    expect(rows.map((row) => row.names)).toEqual([['Dashboard', 'Publish', 'Menu'], ['Undo', 'Redo', 'Layers', 'Page', 'Inspector']]);
+    expect(rows[0]!.y < 60 && rows[1]!.y > 740).toBe(true);
     expect(Math.max(...boxes.map((b) => b!.x + b!.width)) <= width).toBe(true);
   }
 
@@ -183,7 +184,8 @@ test('the editor bar keeps its shape on a phone, and its buttons keep their plac
   await page.getByRole('tab', { name: 'AI', exact: true }).click();
   await page.getByRole('tab', { name: 'Design', exact: true }).click();
   await page.unroute('**/changes');
-  await page.locator('.save-state').getByText('Saved', { exact: true }).waitFor();
+  // A phone has no room for the word. It says only what is wrong.
+  await page.locator('.save-state[data-state=saved]').waitFor({ state: 'attached' });
 });
 
 test('the fields of a block look the same in Edit and Build', async ({ app, screen }) => {

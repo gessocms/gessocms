@@ -11,12 +11,12 @@ test('write an article with the keyboard, add a picture, save it and find it aga
   await openScreen('Collections');
   // A site without a collection shows the ways to start one at once.
   const own = page.getByRole('button', { name: /^Your own/ });
-  const another = page.getByRole('button', { name: 'New collection', exact: true });
+  const another = page.getByRole('button', { name: 'New content type', exact: true });
   await own.or(another).first().waitFor();
   if (!(await own.isVisible())) await another.click();
   await own.click();
   await page.getByLabel('Name', { exact: true }).fill(slug);
-  await page.getByRole('button', { name: 'Create collection', exact: true }).click();
+  await page.locator('dialog, main').getByRole('button', { name: 'Create', exact: true }).click();
   await page.getByRole('button', { name: 'Add a field', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Article text/ }).click();
   await page.getByLabel('Name', { exact: true }).fill('Body');

@@ -502,6 +502,13 @@ export function hands(stage: Stage): Hands {
   root.addEventListener('pointerdown', (e) => {
     if ((e.target as Element).closest('button')) e.preventDefault();
   });
+  // A tool that came up under the pointer is not meant by the second click of a double one.
+  let onPage = false;
+  stage.page.addEventListener('click', () => void (onPage = true), true);
+  root.addEventListener('click', (e) => {
+    if (onPage && (e as MouseEvent).detail > 1) return e.stopPropagation();
+    onPage = false;
+  }, true);
 
   // --- the clipboard, and files ---------------------------------------------
 

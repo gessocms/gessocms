@@ -1162,6 +1162,8 @@ export function bootCanvas(
       if (direct && editable && e.target instanceof HTMLElement) {
         startEdit(e.target, id, { x: e.clientX, y: e.clientY });
         if (!editing) return;
+        // The tools make room at once. The second click of a double one would land on them.
+        paint();
         const range = document.caretRangeFromPoint?.(e.clientX, e.clientY);
         const s = getSelection();
         if (range && s && e.target.contains(range.startContainer)) s.removeAllRanges(), s.addRange(range);
