@@ -12,7 +12,7 @@
 .section-chooser li button:disabled { cursor: default; opacity: .55; }
 .section-chooser li strong { display: block; margin-top: 10px; font-weight: 600; }
 .section-chooser li small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--text-ui); line-height: 1.4; }
-/* As wide as a small laptop, and as much of it as fits. */
-.section-shown { display: block; position: relative; aspect-ratio: 3 / 2; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--wash); container-type: inline-size; }
-.section-shown iframe { position: absolute; inset: 0 auto auto 0; width: 400%; height: 400%; border: 0; transform: scale(.25); transform-origin: 0 0; pointer-events: none; }
+/* As wide as a tablet on its side, so that the words can be read. */
+.section-shown { display: block; position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--wash); }
+.section-shown iframe { position: absolute; inset: 0 auto auto 0; width: 300%; height: 300%; border: 0; transform: scale(.333334); transform-origin: 0 0; pointer-events: none; }
 .section-chooser li button:hover .section-shown, .section-chooser li button:focus-visible .section-shown { border-color: var(--ink); }
