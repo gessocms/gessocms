@@ -22,8 +22,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-/// Stands for a form while the site has none.
-const SAMPLE_FORM: &str = "sample";
+/// Stands for a form while the site has none. No real one has this id.
+const SAMPLE_FORM: &str = "00000000000000000000000000";
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
@@ -143,7 +143,7 @@ async fn preview(
         .await
         .map_err(broken)?;
     let mut site = site.without_shell();
-    let form = crate::forms::sample(&site.render.lang);
+    let form = crate::forms::sample(SAMPLE_FORM, &site.render.lang);
     site.media.forms.insert(SAMPLE_FORM.to_owned(), form);
     let shown = blocking(move || {
         let resolver =
@@ -252,7 +252,7 @@ mod tests {
             assert!(!pictures || html.contains("var(--site-line)"), "{name}");
         }
         let form = person.get("/sites/s/sections/contact/preview").await;
-        assert!(form.text.contains("action=\"/forms/sample\""));
+        assert!(form.text.contains(SAMPLE_FORM));
         let latest = person.get("/sites/s/sections/latest/preview").await;
         assert_eq!(latest.text.matches("The title of a post").count(), 3);
         person

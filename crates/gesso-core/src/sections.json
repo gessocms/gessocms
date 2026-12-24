@@ -713,13 +713,13 @@
               "children": [
                 {
                   "kind": "text",
-                  "props": { "look": "small", "format": "date:long" },
+                  "props": { "text": "", "look": "small", "format": "date:long" },
                   "style": { "margin": "0" },
                   "binding": { "collection": "{posts}", "field": "$published_at" }
                 },
                 {
                   "kind": "heading",
-                  "props": { "level": 3, "look": "subheading" },
+                  "props": { "text": "", "level": 3, "look": "subheading" },
                   "style": { "margin": "0" },
                   "binding": { "collection": "{posts}", "field": "$title", "props": { "href": "$url" } }
                 }

@@ -283,7 +283,7 @@ pub(crate) async fn embedded(
 }
 
 /// The form that a page shows before the site has one of its own.
-pub(crate) fn sample(lang: &str) -> String {
+pub(crate) fn sample(id: &str, lang: &str) -> String {
     let field = |label: &str, kind| Field {
         label: label.to_owned(),
         kind,
@@ -295,7 +295,7 @@ pub(crate) fn sample(lang: &str) -> String {
         field("Email", Kind::Email),
         field("Message", Kind::Textarea),
     ];
-    page::fields_of(Some(("sample", "Contact", &fields)), lang)
+    page::fields_of(Some((id, "Contact", &fields)), lang)
 }
 
 /// Start or stop accepting responses.
