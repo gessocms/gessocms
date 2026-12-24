@@ -25,6 +25,12 @@ const SECTIONS: Record<string, string> = {
   footer: 'Components',
   extension: 'Plugins',
 };
+/** The regions that lead somewhere for this person. */
+const opens = () => [
+  ...(can('design') ? ['header', 'footer'] : []),
+  ...(can('publish') ? ['nav', 'site-header', 'site-footer'] : []),
+  ...(can('manageSettings') ? ['extension'] : []),
+];
 /** Longest the first paint waits for the theme, header and footer, so the page does not jump. */
 const HOLD_MS = 800;
 const REFRESH_MS = 1500;
@@ -297,7 +303,7 @@ export function Canvas() {
         lastGen = generation;
         lastBound = bound;
         lastParts = parts;
-        post({ type: 'gesso:tree', tree: tree && withParts(tree, parts), selection, marks, editable: canEdit(), design: can('design'), bound, plug, heard, echo, picks });
+        post({ type: 'gesso:tree', tree: tree && withParts(tree, parts), selection, marks, editable: canEdit(), design: can('design'), opens: opens(), bound, plug, heard, echo, picks });
         if (page) startWriting(page);
         // Plugin output, such as a table of contents, is built from the saved page.
         if (page && edited && tree && site?.extras) {

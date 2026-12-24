@@ -403,7 +403,12 @@ describe('styles of the site and shared parts', () => {
     expect(open.textContent).toBe('Edit the header');
     click(open);
     expect(said('gesso:open').at(-1)).toMatchObject({ region: 'header', part: 'top' });
+    // The words of a part are for whoever writes. The menu is not.
     click(document.querySelector('[data-region="site-footer"]')!);
+    expect(open.hidden).toBe(true);
+    draw(null, { opens: ['site-footer'] });
+    click(document.querySelector('[data-region="site-footer"]')!);
+    expect(open.hidden).toBe(false);
     click(open);
     expect(said('gesso:open').at(-1)).toMatchObject({ region: 'site-footer', part: '' });
     tell({ type: 'gesso:site', site: { siteId: 's', root: null, before: [], after: [], extras: null } });

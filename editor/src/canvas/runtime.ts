@@ -81,6 +81,8 @@ export function bootCanvas(
   let reached = false;
   /** This person may change the design, so any block may go anywhere. */
   let design = false;
+  /** What stands around the page and this person may change somewhere else. */
+  let opens: unknown[] = [];
   /** To be written in as soon as it is on the page. */
   let next: string | null = null;
   /** Edits sent, and how many of them the page on screen has seen. The same for selections. */
@@ -1047,6 +1049,7 @@ export function bootCanvas(
       preview = msg.preview === true;
       dyed = preview && msg.dyed === true;
       design = d.design === true;
+      opens = Array.isArray(d.opens) ? d.opens : [];
       heard = num(d.heard) ?? 0;
       echo = d.echo === true;
       const values = rec(msg.bound);
@@ -1097,7 +1100,10 @@ export function bootCanvas(
       locked = region ? hit(e.target) : null;
       lock.dataset.region = region ?? '';
       lock.dataset.part = locked?.getAttribute('data-part') ?? '';
-      byId('lock-open')!.textContent = REGIONS[region ?? '']?.[1] ?? '';
+      const open = byId('lock-open')!;
+      open.textContent = REGIONS[region ?? '']?.[1] ?? '';
+      // The words of a shared part are for everybody who writes.
+      open.hidden = !opens.includes(region) && !(editable && lock.dataset.part);
       const id = nodeAt(e.target);
       if (!id) return paint();
       picked = hit(e.target);
