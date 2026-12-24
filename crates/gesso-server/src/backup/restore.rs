@@ -139,8 +139,8 @@ pub async fn run_cli(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn s
         println!("            delete that folder once you are happy with the result");
     }
     println!("  not touched: backups and any other files");
-    println!("  sign-ins  everyone signs in again; open invites, reset links and preview links no");
-    println!("            longer work");
+    println!("  sign-ins  everyone signs in again; open invites, reset links, preview links and");
+    println!("            connected AI apps and keys no longer work");
     println!(
         "  people    members, roles, passwords, passkeys and two-step sign-in are as they were at"
     );
