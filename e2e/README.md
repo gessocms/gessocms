@@ -26,7 +26,9 @@ Production journeys on `main` (setup, workspace navigation, publish + SEO, hoste
 
 `tests/screens.e2e.ts` opens every dashboard and settings screen at 390, 768 and 1440 px and checks contrast, headings, names of controls, overflow and console errors (`support/screen-check.ts`), and runs axe on it (`support/axe.ts`). It takes the screens from `editor/src/pages/tabs.ts`, so a new one is checked without a change here. The other tests in the file cover what happens to typed input, refused values, page names and addresses, reviews and alt text.
 
-`tests/frame.e2e.ts` holds the menu of each role, where old addresses lead, the first run, and the screens of a working day in light and dark. `tests/jobs.e2e.ts` does what people come for, once with a mouse and once with the keyboard alone, and fails when a job takes more actions than it may. An action is one click, one entry or one choice. Lower a number there when a job gets shorter.
+`tests/frame.e2e.ts` holds the menu of each role, where old addresses lead, the first run, and the screens of a working day in light and dark. `tests/jobs.e2e.ts` does what people come for, with a mouse and with the keyboard alone, at 1440 and at 390 px, and fails when a job takes more actions than it may. An action is one click, one entry or one choice. Lower a number there when a job gets shorter.
+
+`tests/design-rights.e2e.ts` is somebody who writes and may not change the design. It uses every tool on the canvas, pastes every block of a starter into another page and adds every block and section on offer: nothing the editor offers may be refused by the server afterwards. A new tool, block or section is tried there by itself.
 
 A screen with unsaved input asks before it is left. In a test, answer with `browser.onDialog`, or empty the field first.
 
