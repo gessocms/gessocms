@@ -822,6 +822,44 @@ async fn a_whole_item_does_not_drop_the_words_of_others_unnoticed() {
     ben.patch(&path, title(None)).await.expect(200);
 }
 
+/// A client that read the item a while ago sends all of it back. Where it says
+/// something else than a colleague since, that is not left unsaid.
+#[tokio::test]
+async fn a_whole_item_does_not_replace_the_words_of_others_unnoticed() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let ben = app.person("ben", "editor").await;
+    let (_, item) = posts(&owner).await;
+    let path = format!("/items/{item}");
+    let live = json!({ "status": "published" });
+    owner.patch(&path, live).await.expect(200);
+    let read = owner.get(&path).await.expect(200).json();
+    let by_ben = json!({ "set": { "title": "Ben was here" }, "slug": "ben" });
+    ben.patch(&path, by_ben).await.expect(200);
+
+    let mut data = read["data"].clone();
+    data["author"] = json!("Olga");
+    let stale = [
+        json!({ "data": data }),
+        json!({ "slug": read["slug"], "data": { "title": "Ben was here", "author": "Olga" } }),
+    ];
+    for body in &stale {
+        let refused = owner.patch(&path, body.clone()).await;
+        let refused = refused.expect(409).json();
+        assert_eq!(
+            (&refused["error"], &refused["by"]),
+            (&json!("look_first"), &json!(["ben"]))
+        );
+    }
+    let now = owner.get(&path).await.json();
+    assert_eq!(now["data"], json!({ "title": "Ben was here" }));
+    // Whoever was told may, and he may drop his own.
+    let mut told = stale[0].clone();
+    let checks = owner.get(&format!("{path}/checks")).await.json();
+    told["seen"] = checks["seen"].clone();
+    owner.patch(&path, told).await.expect(200);
+}
+
 #[tokio::test]
 async fn a_long_article_can_be_sent_for_review_and_is_cleaned() {
     let app = App::new().await;
