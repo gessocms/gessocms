@@ -15,7 +15,7 @@ const look = (more: Partial<Data> = {}): Data => ({ revision: 3, look: 1, links:
 
 it('names the parts of a look that differ', () => {
   expect(partsThatDiffer(look(), look({ revision: 9 }))).toEqual([]);
-  expect(partsThatDiffer(look(), look({ links: [], footer: { show: true, text: 'Hi', menu: false } }))).toEqual(['Menu', 'Footer']);
+  expect(partsThatDiffer(look(), look({ links: [], footer: { show: true, text: 'Hi', menu: false } }))).toEqual(['Footer']);
   const around = { header: [], footer: ['p'] }, design = { space: [{ id: 'wide', name: 'Wide', value: '96px' }] };
   expect(partsThatDiffer(look(), look({ around, design }))).toEqual(['Names and styles', 'Shared parts at the top and bottom']);
 });
@@ -24,7 +24,7 @@ it('goes through earlier looks with the keyboard and brings one back', async () 
   globalThis.__gesso!.permissions = ['manageAppearance'];
   const versions = ['c', 'b', 'a'].map((id, i) => ({ id, name: '', kind: 'published', author: 'Ana', created_at: 1000 - i }));
   const looks: Record<string, Data> = {
-    a: look({ links: [] }), b: look({ footer: { show: true, text: 'Old line', menu: false } }), c: look(),
+    a: look({ links: [] }), b: look({ links: [], footer: { show: true, text: 'Old line', menu: false } }), c: look(),
   };
   const sent: unknown[] = [];
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -44,7 +44,9 @@ it('goes through earlier looks with the keyboard and brings one back', async () 
   await press('ArrowDown');
   expect(host.querySelector('[aria-selected=true]')!.id).toBe(list.getAttribute('aria-activedescendant'));
   await vi.waitFor(() => expect(host.textContent).toContain('Old line'));
-  expect(host.textContent).toContain('Different: Menu, Footer');
+  expect(host.textContent).toContain('Different: Footer');
+  // The menu stays, so it is shown as it is today.
+  expect(host.querySelectorAll('.look-sample li')).toHaveLength(2);
   await press('End');
   await vi.waitFor(() => expect(host.textContent).toContain('This is the first version'));
   await press('Home');

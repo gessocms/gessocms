@@ -857,9 +857,10 @@ impl Appearance {
     /// Names of the parts that differ, for the audit log and webhooks.
     fn changed(&self, next: &Appearance) -> Vec<String> {
         let parts = |doc: &Appearance| json!(doc).as_object().cloned().unwrap_or_default();
-        let (old, mut new) = (parts(self), parts(next));
+        let (mut old, mut new) = (parts(self), parts(next));
         if self.is_blank() {
             // Every site starts out with it, so it says nothing about the change.
+            old.remove("look");
             new.remove("look");
         }
         let mut names: Vec<String> = old
@@ -907,7 +908,7 @@ pub(crate) async fn write_in(
     if let Some(around) = &doc.around {
         doc.placed = around::blocks(conn, id, around).await?;
     }
-    if !changed.is_empty() {
+    if changed.iter().any(|part| history::is_look(part)) {
         history::keep_in(conn, id, &previous, &doc, actor.user).await?;
     }
     gesso_db::audit::record(

@@ -1,5 +1,6 @@
-//! What the menu, header, footer and theme were before, and the way back.
-//! Every save goes online at once, so every save is a published version.
+//! What the header, footer and theme were before, and the way back. Every save
+//! goes online at once, so every save is a published version. The menu is saved
+//! often and on a screen of its own, so it has no part in this.
 
 use super::{load_in, load_site, stale, write_in, Appearance};
 use crate::auth::AuthUser;
@@ -26,6 +27,12 @@ pub(super) fn router() -> Router<AppState> {
             "/sites/{site_id}/appearance/versions/{id}/restore",
             post(restore),
         )
+}
+
+/// Whether this part of the document comes back with an earlier look. A change
+/// of the others alone is no new look.
+pub(super) fn is_look(part: &str) -> bool {
+    !matches!(part, "links" | "head_html" | "analytics")
 }
 
 /// Keep a document that just went online. A site from before this gets the one
@@ -80,8 +87,8 @@ impl WireBody for Seen {
     }
 }
 
-/// Put an earlier look online again. Custom head tags and analytics stay as
-/// they are: only owners decide about those, on screens of their own.
+/// Put an earlier look online again. The menu stays as it is. So do custom head
+/// tags and analytics: only owners decide about those, on screens of their own.
 async fn restore(
     State(s): State<AppState>,
     Path(at): Path<In>,
@@ -99,6 +106,7 @@ async fn restore(
         return Err(stale());
     }
     let mut next = now.back_to(&mut tx, &at.site_id, was).await?;
+    next.links = now.links;
     next.head_html = now.head_html;
     next.analytics = now.analytics;
     if approvals::required(&mut tx, &at.site_id).await? {

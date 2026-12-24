@@ -218,9 +218,9 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | `GET` | `/sites/{id}/parts/{part}/uses` | — | `{ "places": [{ "kind", "id", "title", "name", "draft", "live", "trashed" }] }` |
 | `GET` | `/sections` | — | Ready-made sections by id: `{ "name", "about", "search", "texts", "tree" }` |
 | `POST` | `/sites/{id}/appearance/webfont` | — | fetches the saved web font again; the saved document. Needs `manageAppearance`. |
-| `GET` | `/sites/{id}/appearance/versions` | — | `{ "versions": [{ "id", "kind", "name", "author"?, "created_at" }] }`, newest first: the last 20 looks that were online |
+| `GET` | `/sites/{id}/appearance/versions` | — | `{ "versions": [{ "id", "kind", "name", "author"?, "created_at" }] }`, newest first: the last 20 looks that were online. A change of the menu, the head tags or the analytics services alone is no new look |
 | `GET` | `/sites/{id}/appearance/versions/{version}` | — | that appearance document |
-| `POST` | `/sites/{id}/appearance/versions/{version}/restore` | `{ "revision" }` | Puts that look online. The saved document. Head tags and analytics services stay as they are, and so do names for colors and styles that a page uses today and that look did not have. 409 when `revision` is not the current one. A shared part that was deleted since is left out. Needs `manageAppearance`. |
+| `POST` | `/sites/{id}/appearance/versions/{version}/restore` | `{ "revision" }` | Puts that look online. The saved document. The menu, head tags and analytics services stay as they are, and so do names for colors and styles that a page uses today and that look did not have. 409 when `revision` is not the current one. A shared part that was deleted since is left out. Needs `manageAppearance`. |
 | `GET` | `/sites/{id}/menu` | — | `{ "revision", "links": [{ "label", "href", "depth" }] }` |
 | `PUT` | `/sites/{id}/menu` | the same, up to 40 links | the saved menu. Needs `publish`, so also people who may not change the rest of the appearance can use it. `revision` is that of the appearance and must match, or 409. |
 | `GET` | `/sites/{id}/analytics/providers` | — | `{ "tags": [{ "provider", "id" }], "providers": [{ "id", "label" }] }` |

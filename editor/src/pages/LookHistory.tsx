@@ -8,7 +8,6 @@ import { t } from '../words';
 const NAMES: Partial<Record<keyof Data, string>> = {
   theme: t('versions.history.look.parts.theme'),
   design: t('versions.history.look.parts.design'),
-  links: t('versions.history.look.parts.links'),
   header: t('versions.history.look.parts.header'),
   footer: t('versions.history.look.parts.footer'),
   around: t('versions.history.look.parts.around'),
@@ -23,9 +22,9 @@ const plain = (value: unknown) => JSON.stringify(Array.isArray(value) && !value.
 export const partsThatDiffer = (a: Data, b: Data): string[] =>
   PARTS.filter((part) => plain(a[part]) !== plain(b[part])).map((part) => NAMES[part]!);
 
-/** A small picture of a look: its colours, menu and footer. */
-function Sample({ look }: { look: Data }) {
-  const { theme, links, footer } = look;
+/** A small picture of a look: its colours and footer, around the menu of today, which stays. */
+function Sample({ look, links }: { look: Data; links: Data['links'] }) {
+  const { theme, footer } = look;
   const style = { color: theme?.ink, background: theme?.paper };
   return (
     <div class="look-sample" style={style}>
@@ -38,7 +37,7 @@ function Sample({ look }: { look: Data }) {
   );
 }
 
-/** Earlier menus, headers and colours, and the way to bring one back. */
+/** Earlier headers, footers and colours, and the way to bring one back. The menu has no part in it. */
 export function LookHistory({ siteId, now, restored, close }: {
   siteId: string;
   now: Data;
@@ -57,8 +56,8 @@ export function LookHistory({ siteId, now, restored, close }: {
         return <>
           {before && <p>{parts.length ? t('versions.history.look.differs', { parts: parts.join(', ') }) : t('versions.history.nothing')}</p>}
           <div class="look-samples">
-            {before && parts.length > 0 && <figure><figcaption>{t('versions.history.earlier')}</figcaption><Sample look={before} /></figure>}
-            <figure>{before && parts.length > 0 && <figcaption>{t('versions.history.later')}</figcaption>}<Sample look={after} /></figure>
+            {before && parts.length > 0 && <figure><figcaption>{t('versions.history.earlier')}</figcaption><Sample look={before} links={now.links} /></figure>}
+            <figure>{before && parts.length > 0 && <figcaption>{t('versions.history.later')}</figcaption>}<Sample look={after} links={now.links} /></figure>
           </div>
         </>;
       }}

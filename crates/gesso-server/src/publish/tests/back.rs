@@ -230,7 +230,7 @@ async fn an_address_that_is_taken_is_named() {
 }
 
 #[tokio::test]
-async fn the_menu_and_the_look_have_a_way_back() {
+async fn the_look_has_a_way_back_and_the_menu_stays() {
     let desk = Desk::new().await;
     let path = format!("/sites/{SITE}/menu");
     let menu = desk.owner.get(&path).await.expect(200).json();
@@ -249,22 +249,47 @@ async fn the_menu_and_the_look_have_a_way_back() {
     assert!(desk.site_says("Prices"));
     desk.owner.put(&path, body).await.expect(200);
 
+    // Menus are no looks: they do not push the looks out of the list.
     let versions = format!("/sites/{SITE}/appearance/versions");
-    let list = desk.owner.get(&versions).await.expect(200).json();
-    let list = list["versions"].as_array().unwrap().clone();
-    assert_eq!(list.len(), 2, "{list:?}");
+    let list = || async {
+        let list = desk.owner.get(&versions).await.expect(200).json();
+        list["versions"].as_array().unwrap().clone()
+    };
+    assert_eq!(list().await, [] as [Value; 0]);
+    let look = format!("/sites/{SITE}/appearance");
+    for text in ["First line", "Second line"] {
+        let mut now = desk.owner.get(&look).await.expect(200).json();
+        now["footer"] = json!({ "show": true, "text": text, "menu": false });
+        desk.owner.put(&look, now).await.expect(200);
+    }
+    for _ in 0..25 {
+        let now = desk.owner.get(&path).await.expect(200).json();
+        let next = if now["links"] == links {
+            json!([])
+        } else {
+            links.clone()
+        };
+        let body = json!({ "revision": now["revision"], "links": next });
+        desk.owner.put(&path, body).await.expect(200);
+    }
+    let list = list().await;
+    assert_eq!(list.len(), 3, "{list:?}");
     assert_eq!(list[1]["author"], "olga");
     let first = format!("{versions}/{}", list[1]["id"].as_str().unwrap());
     let shown = desk.owner.get(&first).await.expect(200).json();
-    assert_eq!(shown["links"], links);
+    assert_eq!(shown["footer"]["text"], "First line");
     let restore = format!("{first}/restore");
-    let body = json!({ "revision": 1 });
+    let now = desk.owner.get(&path).await.expect(200).json();
+    assert_eq!(now["links"], links);
+    let seen = now["revision"].as_i64().unwrap();
+    let body = json!({ "revision": seen - 1 });
     desk.owner.post(&restore, body).await.expect(409);
-    let body = json!({ "revision": 2 });
+    let body = json!({ "revision": seen });
     carl.post(&restore, body.clone()).await.expect(403);
     let back = desk.owner.post(&restore, body).await.expect(200).json();
-    assert_eq!(back["links"], links);
-    assert_eq!(back["revision"], 3);
+    assert_eq!(back["footer"]["text"], "First line");
+    assert_eq!(back["links"], links, "the menu is what it was");
+    assert_eq!(back["revision"], seen + 1);
 }
 
 /// A notice that waits for a way back does not leave after the one that says
