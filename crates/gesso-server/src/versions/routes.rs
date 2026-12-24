@@ -157,6 +157,8 @@ struct VersionOut {
     /// Absent when nobody is known. The account may be gone since.
     author: Option<String>,
     created_at: i64,
+    /// It was online before, and somebody put it back.
+    put_back: bool,
 }
 
 #[derive(Serialize)]
@@ -189,6 +191,7 @@ fn version_out(v: Version, target: &Target, author: Option<String>) -> VersionOu
         created_by: v.author_id,
         author,
         created_at: v.created_at,
+        put_back: false,
     }
 }
 
@@ -481,6 +484,7 @@ async fn list_versions(
                 created_by: v.author_id,
                 author: v.author_name,
                 created_at: v.created_at,
+                put_back: v.put_back,
             })
             .collect(),
     }))

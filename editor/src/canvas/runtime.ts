@@ -1026,6 +1026,12 @@ export function bootCanvas(
   /** The selection that a message brings, unless something was picked here after it was sent. */
   const chosen = (d: Fields, id: unknown) => ((num(d.picks) ?? 0) !== picks ? selId : typeof id === 'string' ? id : null);
 
+  /** The topmost place that differs: words that came or went, or a block with a mark. */
+  function firstChange(): Element | null {
+    const all = [...page.querySelectorAll('ins, del'), ...marks.map(find)].filter((el): el is Element => !!el);
+    return all.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] ?? null;
+  }
+
   function setTree(raw: unknown, nextSel: string | null, nextMarks: unknown, nextEdit: unknown): void {
     tree = readNode(raw);
     const moved = select(nextSel);
@@ -1037,6 +1043,8 @@ export function bootCanvas(
     }
     render();
     if (moved) bringIn();
+    // Nobody has to look for what changed.
+    if (dyed) firstChange()?.scrollIntoView({ block: 'center' });
     reach();
   }
 

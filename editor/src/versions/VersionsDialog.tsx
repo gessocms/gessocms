@@ -7,6 +7,7 @@ import { can } from '../state/role';
 import type { Node, Page } from '../state/types';
 import { useLoaded } from '../ui/loaded';
 import { deleteVersion, restoreVersion, saveVersion, versionsUrl } from './api';
+import { gistOf } from './describe';
 import { dyeTree } from './dye';
 import { History, type VersionRow } from './History';
 import { t } from '../words';
@@ -63,6 +64,7 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
         return root;
       })}
       view={(before, after) => <Shown siteId={siteId} pageId={page.id} before={before} after={after} />}
+      gist={gistOf}
       now={page.root}
       live={page.standing?.public}
       hint={t('versions.history.restoreDraft')}

@@ -18,10 +18,14 @@ export interface VersionRow {
   /** Unknown when the account is gone. */
   author: string | null;
   created_at: number;
+  /** It was online before, and somebody put it back. */
+  put_back?: boolean;
 }
 
 const KINDS = { published: t('versions.history.kinds.published'), safety: t('versions.history.kinds.safety'), named: t('versions.history.kinds.named') };
-export const titleOf = ({ name, kind }: VersionRow) => name || KINDS[kind];
+export const titleOf = ({ name, kind, put_back }: VersionRow) => name || (put_back ? t('versions.history.putBack') : KINDS[kind]);
+/** The rows that say what changed before anybody chooses them. Each has to be read for it. */
+const TOLD = 8;
 
 const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
@@ -49,10 +53,11 @@ interface Props<T> {
   hint?: string;
   /** Shows `version`, and what is different in `next` when there is something to compare. */
   view: (before: T | undefined, after: T) => ComponentChildren;
+  /** What was new in one, in a few words. */
+  gist?: (before: T, after: T) => string;
   /** What is there now, to compare a version with. */
   now?: T;
-  /** With `direct`, what comes back is online at once, so the live version has nothing to restore. */
-  restore?: { label: string; direct?: boolean; run: (row: VersionRow) => Promise<void> };
+  restore?: { label: string; run: (row: VersionRow) => Promise<void> };
   /** Keep what is there now under a name. */
   keep?: (name: string) => Promise<void>;
   remove?: (row: VersionRow) => Promise<void>;
@@ -60,7 +65,7 @@ interface Props<T> {
 }
 
 /** Earlier versions in a list for the keyboard, beside the thing itself as it was. */
-export function History<T>({ title = t('versions.history.title'), empty = t('versions.history.empty'), live, hint, rows, read, view, now, restore, keep, remove, close }: Props<T>) {
+export function History<T>({ title = t('versions.history.title'), empty = t('versions.history.empty'), live, hint, rows, read: load, view, gist, now, restore, keep, remove, close }: Props<T>) {
   const id = useId();
   const { value: list, error, reload } = useLoaded(rows, []);
   const [chosen, choose] = useState('');
@@ -76,7 +81,36 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
   const box = useRef<HTMLUListElement>(null);
   const row = list?.find((r) => r.id === chosen);
   const seen = live ? list?.find(({ kind }) => kind === 'published')?.id : undefined;
-  const back = restore?.direct && row?.id === seen ? undefined : restore;
+  // What visitors see now has its own way back, "Back to what is live".
+  const back = row?.id === seen ? undefined : restore;
+
+  /** Versions never change, so each is read once while this is open. */
+  const { current: known } = useRef({ all: new Map<string, Promise<T>>(), open: new AbortController() });
+  useEffect(() => () => known.open.abort(), []);
+  const read = (of: VersionRow): Promise<T> => {
+    const old = known.all.get(of.id);
+    if (old) return old;
+    const now = load(of, known.open.signal);
+    known.all.set(of.id, now);
+    now.catch(() => known.all.delete(of.id));
+    return now;
+  };
+  const [gists, say] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!list || !gist) return;
+    let gone = false;
+    void (async () => {
+      // One after the other: nobody waits for these.
+      for (const [i, of] of list.slice(0, TOLD).entries()) {
+        const older = list[i + 1];
+        if (!older) return;
+        const [after, before] = [await read(of), await read(older)];
+        if (gone) return;
+        say((all) => ({ ...all, [of.id]: gist(before, after) }));
+      }
+    })().catch(() => {});
+    return () => void (gone = true);
+  }, [list]);
 
   useEffect(() => {
     if (!list?.length || list.some((r) => r.id === chosen)) return;
@@ -90,19 +124,23 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
     doom(false);
     fail('');
     if (!row) return;
-    const abort = new AbortController();
+    let gone = false;
     // The one that was there before it, for what was new in it.
     const older = list![list!.indexOf(row) + 1];
     // Arrow keys pass over many of them.
     const timer = setTimeout(() => {
-      Promise.all([read(row, abort.signal), older && read(older, abort.signal)]).then(
-        ([version, before]) => abort.signal.aborted || show({ id: row.id, version, before: before || undefined }),
-        (cause) => abort.signal.aborted || fail(messageOf(cause)),
+      Promise.all([read(row), older && read(older)]).then(
+        ([version, before]) => {
+          if (gone) return;
+          show({ id: row.id, version, before: before || undefined });
+          if (gist && before) say((all) => ({ ...all, [row.id]: gist(before, version) }));
+        },
+        (cause) => gone || fail(messageOf(cause)),
       );
     }, 120);
     return () => {
       clearTimeout(timer);
-      abort.abort();
+      gone = true;
     };
   }, [chosen, list, attempt]);
 
@@ -148,6 +186,7 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
                     {rows.map((r) => (
                       <li key={r.id} id={`${id}-${r.id}`} role="option" aria-selected={r.id === chosen} onClick={() => choose(r.id)}>
                         <strong>{titleOf(r)}</strong>
+                        {gists[r.id] && <span>{gists[r.id]}</span>}
                         <small>{clock.format(r.created_at)}{r.kind !== 'safety' && ` · ${r.author ?? t('versions.history.former')}`}</small>
                         {r.id === seen && <Badge tone="good">{t('versions.history.now')}</Badge>}
                       </li>

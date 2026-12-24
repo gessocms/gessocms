@@ -83,6 +83,8 @@ pub struct VersionSummary {
     /// Filled in when read. `None` when the account is gone.
     #[serde(default)]
     pub author_name: Option<String>,
+    /// It was online before, and somebody put it back.
+    pub put_back: bool,
     pub created_at: i64,
 }
 

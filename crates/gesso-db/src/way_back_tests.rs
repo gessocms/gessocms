@@ -369,6 +369,10 @@ async fn the_old_version_goes_back_online_and_forth() {
     let draft = desk.draft(&target).await;
 
     let done = desk.put_back(&target).await.unwrap();
+    let marked = versions::list(&desk.pool, &desk.site, &target, 200).await;
+    let marked: Vec<_> = marked.unwrap().into_iter().map(|v| v.put_back).collect();
+    assert_eq!(marked.iter().filter(|put_back| **put_back).count(), 1);
+    assert!(marked[0], "the newest one was online before");
     assert_eq!(done.left, version);
     assert_eq!(desk.live(&target).await, first);
     assert_eq!(desk.draft(&target).await, draft, "the draft stays");

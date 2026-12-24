@@ -445,7 +445,7 @@ Prefix: `/sites/{site}/pages/{page}/`, or `/sites/{site}/items/{item}/` for an i
 | `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"?, "user"? }` → **201** |
 | `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }` |
 | `POST` | `changes/{id}/undo` | same |
-| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "kind", "created_by", "author", "created_at" }] }`, newest first. `kind` is `named` (room for 50), `published` (the latest 20) or `safety` (kept before a big change, the latest 10). `author` is a display name, `null` when the account is gone. |
+| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "kind", "created_by", "author", "created_at", "put_back" }] }`, newest first. `put_back`: it was online before, and somebody put it back. `kind` is `named` (room for 50), `published` (the latest 20) or `safety` (kept before a big change, the latest 10). `author` is a display name, `null` when the account is gone. |
 | `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**, needs `delete`. |
 | `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "accept"?, "user"? }` → editor page |
 

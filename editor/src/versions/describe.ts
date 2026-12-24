@@ -193,6 +193,48 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
   return [...blocks.values()];
 }
 
+const FEW = 40;
+const few = (words: string[]) => {
+  const text = words.join(' ');
+  return text.length > FEW ? text.slice(0, FEW).replace(/\s+\S*$/, '') + '…' : text;
+};
+
+/** Both sides from shortly before the place where they part. */
+export function apart(before: string, after: string): [string, string] {
+  const [a, b] = [before, after].map((text) => text.split(/\s+/).filter(Boolean)) as [string[], string[]];
+  let first = 0;
+  while (first < a.length && first < b.length && a[first] === b[first]) first++;
+  const from = [...a.slice(0, first)].join(' ').length > FEW / 2 ? Math.max(0, first - 2) : 0;
+  const side = (words: string[]) => (from ? '…' : '') + few(words.slice(from));
+  return [side(a), side(b)];
+}
+
+const change = ({ what, before, after, image }: Detail) => {
+  if (image || !(before || after)) return t('versions.describe.changed_one', { what });
+  if (!before) return t('versions.describe.new_one', { what: few([after]) });
+  if (!after) return t('versions.describe.gone', { what: few([before]) });
+  const [was, is] = apart(before, after);
+  return t('versions.describe.is_now', { before: was, after: is });
+};
+const andMore = (said: string, more: number) => (more > 0 ? t('versions.describe.and_more', { said, count: more }) : said);
+
+/** The first of some changes and how many more there are, such as `“€4” is now “€48”, and 2 more`. */
+export const gistOfDetails = (all: Detail[]): string => (all[0] ? andMore(change(all[0]), all.length - 1) : '');
+
+/** The same between two trees. A change of the words says more than one of the look. */
+export function gistOf(before: Node, after: Node): string {
+  const all = describeBlocks(before, after);
+  const words = (block: BlockChange) => block.kind === 'edited' && block.details.find(({ what }) => what === PROPS.text || what === PROPS.label);
+  const block = all.find(words) ?? all[0];
+  if (!block) return '';
+  const said = words(block);
+  const what = few([block.title]);
+  return andMore(said ? change(said)
+    : block.kind === 'added' ? t('versions.describe.new_one', { what })
+    : block.kind === 'removed' ? t('versions.describe.gone', { what })
+    : t('versions.describe.changed_one', { what }), all.length - 1);
+}
+
 /** Title, address and search settings that differ. */
 export function describeSettings(live: PageSettings, draft: PageSettings): Detail[] {
   const out: Detail[] = [];

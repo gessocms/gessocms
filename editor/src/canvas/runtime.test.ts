@@ -432,6 +432,17 @@ describe('an earlier version', () => {
     expect(at('t').innerHTML).toBe('<p>One <strong><ins data-dye="">two</ins></strong></p>');
     expect(at('u').querySelector('[data-dye]')).toBeNull();
   });
+  it('goes to the first change by itself', () => {
+    const seen: string[] = [];
+    const real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent!); };
+    title = `Hello ${CAME}new${END}`;
+    draw(null, { editable: false, preview: true, dyed: true });
+    title = 'Hello';
+    draw(null, { editable: false, preview: true });
+    Element.prototype.scrollIntoView = real;
+    expect(seen).toEqual(['new']);
+  });
   it('leaves a page that is edited alone', () => {
     title = `Hello ${CAME}new${END}`;
     draw(null, { dyed: true });

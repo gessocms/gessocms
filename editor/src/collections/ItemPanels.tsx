@@ -12,7 +12,7 @@ import { LoadError, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
-import type { Detail } from '../versions/describe';
+import { gistOfDetails, type Detail } from '../versions/describe';
 import { collectionsChanged, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
 import { History as Versions, type VersionRow } from '../versions/History';
 import type { OpenItem } from './desk';
@@ -155,6 +155,7 @@ function History({ item, close }: PanelProps) {
         return contentOf(doc);
       })}
       view={(before, after) => <Then item={item} before={before} after={after} />}
+      gist={(before, after) => gistOfDetails(describeItem(item.collection.fields, before, after))}
       now={item.content}
       live={item.standing?.public}
       hint={t('versions.history.restoreDraft')}
