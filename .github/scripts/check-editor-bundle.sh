@@ -109,6 +109,7 @@ declare -A ON_DEMAND=(
   # the way to a preview link (0.3 KB),
   ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-62208}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
+  # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
   ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-30208}"
   # and the fields and settings of a collection. The three with a form know every
@@ -133,8 +134,9 @@ declare -A ON_DEMAND=(
   # The list behind the bell, with what came before and what was decided. Its own part is
   # 1 KB, the rest is shared with the first screen and with requests.js.
   ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-15872}"
-  # One review request with everything it would change, and the list of decided ones.
-  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6144}"
+  # One review request with everything it would change, whose waiting text goes online
+  # with it, and the list of decided ones.
+  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6400}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-5120}"
@@ -207,7 +209,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-11520}"
   # Explains a request that cannot be answered, a full list, and what the app has already.
   ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-7808}"
-  # Also shows the address of the editor, with a button that copies it.
+  # Asks what old dates without a time are when the time zone changes (0.7 KB), and shows
+  # the address of the editor, with a button that copies it.
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9728}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
   # of them wait for two-step sign-in (0.6 KB, shared).
@@ -301,8 +304,8 @@ declare -A ON_DEMAND=(
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   # The history of the menu, header, footer and colours, with the list that pages have.
   ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-14336}"
-  # Asked once of a site from before it had a time zone.
-  ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-5120}"
+  # Asked once of a site from before it had a time zone. Asks what an old date without a time is (0.7 KB).
+  ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-16384}"
 )
 

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { messageOf, request, RequestError } from '../api/request';
+import { messageOf } from '../api/message';
+import { request, RequestError } from '../api/request';
 import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { isReady, type ApprovalState } from '../pages/Approval';

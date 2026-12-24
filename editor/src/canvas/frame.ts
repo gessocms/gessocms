@@ -53,6 +53,7 @@ const CHROME = [
   '#sel-bar,#tip,#lock-open{zoom:var(--z,1)}',
   '#sel-bar{display:flex;align-items:flex-end}',
   '#tip,#sel-label{padding:0 6px}',
+  // At the top of the page there is no room above: the label goes inside.
   '#ui .low>*{transform:none}',
   '#sel-label{background:#d63614}',
   '#tip{background:#5742cf}',

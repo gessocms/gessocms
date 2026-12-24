@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { Button, Input } from '../ui/controls';
 import { checkAddress, type Address } from './api';
 import { t } from '../words';

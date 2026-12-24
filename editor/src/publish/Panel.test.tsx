@@ -7,6 +7,7 @@ import { RequestError } from '../api/request';
 import { NEW } from '../state/standing';
 import { begin } from './begin';
 import { goesAtOnce, sorted, type Checks, type Finding, type NamedDraft } from './checks';
+import { Live } from '../pages/Live';
 import { effect, PublishPanel, type PanelProps } from './Panel';
 import type { Done, Subject } from './subject';
 import * as went from './went';
@@ -84,6 +85,31 @@ it('publishes at once, and mentions what visitors saw before', async () => {
   expect(said).toMatchObject({ what: 'online', older: 1, done });
   said.look!();
   expect(look).toHaveBeenCalledWith(answer);
+});
+
+it('names the shared parts that visitors still see as they were, and leads there', async () => {
+  const part = (id: string, title: string): NamedDraft => ({ id, seen: id + '1', title, kind: 'part', public: true, suggested: false, ready: true, findings: [] });
+  const drafts = [part('a', 'Hours'), part('b', 'Address'), pulled];
+  const card = async () => {
+    await act(() => render(<Live />, host));
+    return [...host.querySelectorAll('.live-card p')].find((p) => p.textContent!.startsWith('Visitors do not see'));
+  };
+  document.body.append(host);
+  answer = checks([], drafts, { standing: LIVE, atOnce: true });
+  expect(await begin(subject, vi.fn())).toBeNull();
+  const said = (await card())!;
+  expect(said.textContent).toBe('Visitors do not see the changes in these shared parts yet: Hours, Address');
+  expect([...said.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['?page=a#design', '?page=b#design']);
+  render(null, host);
+
+  // From the panel only what was left out.
+  await show(checks([], drafts, { standing: LIVE }));
+  await click([...host.querySelectorAll('label')].find((l) => l.textContent!.startsWith('Hours'))!.querySelector('input')!);
+  await click(button('Publish'));
+  expect((await card())!.textContent).toBe('Visitors do not see the changes in this shared part yet: Address');
+  answer = checks([], [], { standing: LIVE, atOnce: true });
+  await act(async () => { await begin(subject, vi.fn()); });
+  expect(await card()).toBeUndefined();
 });
 
 it('says in one sentence what will happen', () => {

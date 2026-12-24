@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { Button } from '../ui/controls';
 import { LevelChoice } from './LevelChoice';
 import { shortDay } from '../ui/time';

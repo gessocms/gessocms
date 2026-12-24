@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { withApproval } from '../pages/approvals';
 import type { Planned } from '../publish/checks';

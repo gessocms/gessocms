@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { HERE } from '../collections/zones';
 import { saveSite } from '../pages/liveApi';
 import { Button } from '../ui/controls';

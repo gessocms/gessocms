@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import { isRecord } from '../state/guards';
 import { Button, Dialog, Input } from '../ui/controls';
@@ -93,7 +94,7 @@ async function send(path: string, method: string, body: unknown, problem: string
   } catch (cause) {
     const refused = cause instanceof RequestError && cause.status === 422;
     if (refused && cause.field) throw cause;
-    throw new Error(refused ? t('pages.Deploy.the_server_said', { problem, message: cause.message }) : t('pages.Deploy.try_again', { problem }));
+    throw new Error(refused ? t('pages.Deploy.the_server_said', { problem, message: messageOf(cause) }) : t('pages.Deploy.try_again', { problem }));
   }
 }
 

@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { readable, shortDay } from '../ui/time';

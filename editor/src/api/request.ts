@@ -1,6 +1,7 @@
 import { isRecord } from '../state/guards';
 import { csrfFromCookie } from './csrf';
 import { t } from '../words';
+export { messageOf } from './message';
 
 /** A refused request, with the server's own explanation and code. */
 export class RequestError extends Error {
@@ -41,7 +42,3 @@ export async function request<T = unknown>(path: string, options: RequestOptions
   const text = (key: string) => (isRecord(problem) && typeof problem[key] === 'string' ? problem[key] : '');
   throw new RequestError(text('message') || NO_REASON, res.status, text('error'), text('field'), isRecord(problem) ? problem : {});
 }
-
-/** What went wrong, for a person. `fetch` throws a TypeError when nothing answers. */
-export const messageOf = (cause: unknown) =>
-  cause instanceof TypeError ? t('api.request.couldnt_reach_the_server_check') : cause instanceof Error && cause.message ? cause.message : NO_REASON;

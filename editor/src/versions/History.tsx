@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { LoadError, useLoaded } from '../ui/loaded';

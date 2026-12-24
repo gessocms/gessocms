@@ -38,6 +38,9 @@ macro_rules! standing_columns {
             $changed,
             " THEN 'changes' ELSE 'none' END AS pending,
              s.publish_at AS goes_live_at,
+             s.snapshot_json IS NOT NULL AND s.revision IS NOT ",
+            $t,
+            ".revision AS older_plan,
              CASE WHEN a.status = 'approved' AND s.publish_at IS NULL AND ",
             $t,
             ".published_at IS NOT NULL AND NOT ",
@@ -85,6 +88,10 @@ pub struct Standing {
     pub public: bool,
     pub pending: Pending,
     pub goes_live_at: Option<String>,
+    /// What goes live then is the text that was planned, and the draft says
+    /// something else by now.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub older_plan: bool,
     /// `in_review`, `changes_requested` or `approved`. Never instead of the
     /// others: a page that waits for a review can be live.
     pub review: Option<String>,

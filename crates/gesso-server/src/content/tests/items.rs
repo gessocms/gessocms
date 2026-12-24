@@ -918,7 +918,7 @@ async fn a_review_holds_until_its_version_is_live_and_no_longer() {
 }
 
 #[tokio::test]
-async fn a_schedule_takes_along_only_what_its_planner_writes() {
+async fn a_schedule_holds_what_its_planner_saw() {
     let desk = Desk::new().await;
     let eddie = desk.app.person("eddie", "editor").await;
     let cora = desk.app.person("cora", "contributor").await;
@@ -948,13 +948,21 @@ async fn a_schedule_takes_along_only_what_its_planner_writes() {
         desk.item(&id(&item)).await["live"]["data"]["body"].clone()
     };
 
+    eddie.patch(&path, set("As it was")).await.expect(200);
     schedule().await;
-    eddie.patch(&path, set("A typo less")).await.expect(200);
     assert_eq!(current().await, true);
+    let standing = || async { desk.item(&id(&item)).await["standing"].clone() };
+    assert_eq!(standing().await.get("olderPlan"), None);
+    // Whoever writes, it waits until somebody schedules again.
+    eddie.patch(&path, set("Half a sen")).await.expect(200);
+    assert_eq!(current().await, false);
+    assert_eq!(standing().await["olderPlan"], true);
+    eddie.patch(&path, set("As it was")).await.expect(200);
+    assert_eq!(current().await, true, "it says the same again");
     cora.patch(&path, set("Not seen yet")).await.expect(200);
     eddie.patch(&path, set("Not seen yet.")).await.expect(200);
     assert_eq!(current().await, false);
-    assert_eq!(online().await, "A typo less");
+    assert_eq!(online().await, "As it was");
     assert_eq!(desk.item(&id(&item)).await["data"]["body"], "Not seen yet.");
 
     // Planned again, with what Cora wrote.
@@ -1041,11 +1049,13 @@ async fn an_item_goes_online_on_the_day_it_names() {
     assert_eq!(each(&shown.json()["data"], "slug"), ["live"]);
     assert_eq!(shown.json()["data"][0]["data"]["title"], "Live");
 
-    // A later day moves the plan, and it never goes online before that.
+    // Another day is an edit like any other: the plan keeps what it has, until
+    // somebody schedules again. That is never before the new day.
     let later = json!({ "seo": { "published_at": "2999-06-01T07:00:00Z" } });
     desk.owner.patch(&path, later).await.expect(200);
-    let now = desk.item(&id(&live)).await;
-    assert_eq!(now["standing"]["goesLiveAt"], "2999-06-01T07:00:00.000Z");
+    let now = desk.item(&id(&live)).await["standing"].clone();
+    assert_eq!(now["goesLiveAt"], "2999-05-07T07:00:00.000Z");
+    assert_eq!(now["olderPlan"], true);
     let review = desk.owner.get(&format!("{path}/approval")).await;
     let revision = review.expect(200).json()["revision"].clone();
     let early = json!({ "revision": revision, "publish_at": "2999-05-08T07:00:00Z" });

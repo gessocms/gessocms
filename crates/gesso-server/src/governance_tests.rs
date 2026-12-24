@@ -681,6 +681,44 @@ async fn a_request_goes_live_as_approved_or_not_at_all() {
         ["review.submit", "review.approve"]
     );
 
+    // Words of others that wait in the draft would go online with it. Whoever
+    // decides is told whose they are.
+    let theirs = json!({ "data": { "title": "One and only" } });
+    owner
+        .call_with(Method::PATCH, &format!("/items/{item}"), theirs, &[BYPASS])
+        .await
+        .expect(200);
+    let made = cora
+        .post("/sites/s/reviews", ask(json!({ "slug": "zwei" })))
+        .await
+        .expect(201)
+        .json();
+    assert_eq!(made["waiting"], json!([]), "{made}");
+    let draft = json!({ "set": { "title": "Not yet" } });
+    eddie
+        .patch(&format!("/items/{item}"), draft)
+        .await
+        .expect(200);
+    let made = cora
+        .post("/sites/s/reviews", ask(json!({ "slug": "zwei" })))
+        .await
+        .expect(201)
+        .json();
+    let path = format!("/reviews/{}", made["id"].as_str().unwrap());
+    let seen = rita.get(&path).await.expect(200).json();
+    let one = &seen["waiting"][0];
+    assert_eq!(
+        (&one["name"], &one["edits"]),
+        (&json!("eddie"), &json!(1)),
+        "{seen}"
+    );
+    // What the request says itself is by whoever asks.
+    let all = json!({ "slug": "zwei", "data": { "title": "Mine" } });
+    let made = cora.post("/sites/s/reviews", ask(all)).await.expect(201);
+    assert_eq!(made.json()["waiting"], json!([]));
+    let back = format!("/items/{item}/back-to-live");
+    eddie.post(&back, json!({})).await.expect(200);
+
     // Somebody else changes the item while a request waits.
     let made = eddie
         .post("/sites/s/reviews", ask(json!({ "slug": "eins" })))
@@ -1794,4 +1832,39 @@ async fn the_design_is_a_switch_on_an_editor() {
     let invite = "/api/auth/invites";
     let made = owner.post(invite, json!({ "role": "editor" })).await;
     assert_eq!(made.expect(200).json()["design"], false);
+}
+
+/// A request shows the plan that ends with it, and one that was planned since
+/// has to be asked again.
+#[tokio::test]
+async fn a_request_never_ends_a_plan_unsaid() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let eddie = app.person("eddie", "editor").await;
+    let page = app.page("launch").await;
+    owner.publish(&format!("/pages/{page}")).await.expect(200);
+    let ask = json!({ "kind": "page.trash", "targetId": page });
+    let approve = |made: &Value| json!({ "action": "approve", "digest": made["digest"] });
+    let first = eddie.post("/sites/s/reviews", ask.clone()).await;
+    let first = first.expect(201).json();
+    assert!(!first["changes"].to_string().contains("planned"), "{first}");
+
+    rename(&owner, &page, "Next").await.expect(200);
+    let plan = later(&owner, &page).await;
+    owner
+        .post(&format!("/pages/{page}/schedule"), plan)
+        .await
+        .expect(200);
+    let path = format!("/reviews/{}", first["id"].as_str().unwrap());
+    owner.post(&path, approve(&first)).await.expect(409);
+
+    let again = eddie.post("/sites/s/reviews", ask).await;
+    let again = again.expect(201).json();
+    let row = json!({ "path": "planned", "before": "2099-01-01T12:30:00.000Z", "after": null });
+    assert!(
+        again["changes"].as_array().unwrap().contains(&row),
+        "{again}"
+    );
+    let path = format!("/reviews/{}", again["id"].as_str().unwrap());
+    owner.post(&path, approve(&again)).await.expect(200);
 }

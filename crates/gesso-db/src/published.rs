@@ -173,11 +173,22 @@ pub async fn publish_in(
     approval: Approval,
     by: Option<&str>,
 ) -> Result<String, DbError> {
+    let authors = pending::authors_in(conn, target).await?;
+    publish_by_in(conn, target, approval, by, authors).await
+}
+
+/// [`publish_in`] for a draft whose authors are known.
+async fn publish_by_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    approval: Approval,
+    by: Option<&str>,
+    authors: Vec<Who>,
+) -> Result<String, DbError> {
     let info = targets::info_in(conn, target)
         .await?
         .ok_or(DbError::NotFound)?;
     let before = versions::keep_live_in(conn, &info.site_id, target, Went::default()).await?;
-    let authors = pending::authors_in(conn, target).await?;
     match target.kind {
         TargetKind::Page => drop(publish_page_in(conn, &target.id, approval).await?),
         TargetKind::Item => drop(publish_item_in(conn, &target.id, approval).await?),
@@ -229,7 +240,11 @@ pub async fn publish_plan_in(
         .as_ref()
         .filter(|_| plan.revision != Some(info.revision));
     let Some(snapshot) = older else {
-        return publish_in(conn, target, approval, by).await;
+        // Those that the planner was told of.
+        return match plan.authors.clone() {
+            Some(authors) => publish_by_in(conn, target, approval, by, authors).await,
+            None => publish_in(conn, target, approval, by).await,
+        };
     };
     let agreed = plan.bypass || plan.approved;
     if !agreed && approvals::binds(conn, target, &info.site_id).await? {
@@ -681,6 +696,7 @@ pub async fn unpublish_in(
     if done.rows_affected() == 0 {
         return Err(DbError::NotFound);
     }
+    pending::unpublished_in(conn, target).await?;
     crate::webhooks::call_off_all_in(conn, target).await?;
     schedules::cancel_in(conn, target).await
 }

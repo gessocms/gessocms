@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { Button, Dialog, Select } from '../ui/controls';
 import { AlsoDrafts } from '../publish/AlsoDrafts';
 import { bulk, draftsFor, type Chosen } from './api';

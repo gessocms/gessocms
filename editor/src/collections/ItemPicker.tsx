@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { can } from '../state/role';
 import { createItem, pickItems } from './api';
 import { useCollections } from './collectionList';

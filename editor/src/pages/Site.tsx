@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { HERE, zoneName, zones } from '../collections/zones';
 import { DaysQuestion, unclearIn, type MidnightDates, type Unclear } from '../publish/DaysQuestion';
 import { knowZone } from '../publish/siteZone';

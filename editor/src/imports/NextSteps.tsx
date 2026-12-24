@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { AddressPrompt } from '../pages/Address';
 import { AlsoDrafts } from '../publish/AlsoDrafts';
 import { along, asks, chosenAtFirst, rememberLeft, worstOf, type Checks } from '../publish/checks';

@@ -69,7 +69,7 @@ test('writing survives no network, a closed tab and another writer', { timeout: 
 
 test('a planned post goes online as its planner saw it, and takes the text of others along once seen', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  expect(await keepPlan(browser(), BIN)).toEqual({ mine: ['pending', true], hers: ['pending', false], again: ['pending', true], same: true });
+  expect(await keepPlan(browser(), BIN)).toEqual({ mine: ['pending', false], hers: ['pending', false], again: ['pending', true], same: true });
 });
 
 test('the cursor stays in view in a long text', { timeout: 120_000 }, async ({ app }) => {

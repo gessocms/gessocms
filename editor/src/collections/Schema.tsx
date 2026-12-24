@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';

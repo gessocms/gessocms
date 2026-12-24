@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import type { MediaItem } from '../media/api';
 import { listParams, listRows, type Counts, type ListQuery } from './api';
 import type { Choice, Names, Row } from './model';

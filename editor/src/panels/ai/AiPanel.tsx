@@ -1,4 +1,4 @@
-import { messageOf as whyNot } from '../../api/request';
+import { messageOf as whyNot } from '../../api/message';
 import { useEffect, useState } from 'preact/hooks';
 import { can } from '../../state/role';
 import { csrfFromCookie } from '../../api/csrf';

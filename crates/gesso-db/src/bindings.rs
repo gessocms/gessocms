@@ -5,6 +5,7 @@ use crate::revisions::Author;
 use crate::rights::{Because, Right};
 use crate::targets::Doc;
 use crate::{collections, pages, DbError};
+use gesso_core::blocks::{self, Looks};
 use gesso_core::changes::{Node, Op};
 use gesso_core::content::{Binding, Schema, Shape, Target};
 use gesso_core::design::{self, Design};
@@ -95,22 +96,59 @@ pub async fn check_names_in(
     doc: &Doc,
     patch: &[Op],
 ) -> Result<(), DbError> {
-    let mut new = Vec::new();
+    let mut new = Names::default();
+    let mut looks = Vec::new();
     for op in patch {
         match op {
-            Op::SetStyle { value, .. } => new.extend(value.as_str()),
-            Op::Insert { node, .. } => styles(node, &mut new),
+            Op::SetStyle { value, .. } => new.style(value),
+            Op::Set { id, prop, value } if prop == "look" => looks.push((id, value)),
+            Op::Insert { node, .. } => new.add(node),
             _ => {}
         }
     }
-    let new: BTreeSet<&str> = new.into_iter().flat_map(design::variables).collect();
+    if new.is_empty() && looks.is_empty() {
+        return Ok(());
+    }
+    let root = doc.node();
+    for (id, look) in looks {
+        let added = patch.iter().find_map(|op| match op {
+            Op::Insert { node, .. } => find(node, id),
+            _ => None,
+        });
+        if let Some(node) = find(&root, id).or(added) {
+            new.look(&node.kind, look);
+        }
+    }
+    check_new_names_in(conn, doc.site_id(), new, Some(&root)).await
+}
+
+/// [`check_names_in`] for the blocks that a new draft starts with. Those that
+/// stand in `source` may be copied as they are.
+pub async fn check_copy_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    blocks: &Node,
+    source: Option<&Doc>,
+) -> Result<(), DbError> {
+    let mut new = Names::default();
+    new.add(blocks);
+    let source = source.map(Doc::node);
+    check_new_names_in(conn, site, new, source.as_ref()).await
+}
+
+async fn check_new_names_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    new: Names<'_>,
+    there: Option<&Node>,
+) -> Result<(), DbError> {
     if new.is_empty() {
         return Ok(());
     }
     let own: Option<String> = sqlx::query_scalar(
         "SELECT json_extract(document, '$.design') FROM site_appearance WHERE site_id = ?",
     )
-    .bind(doc.site_id())
+    .bind(site)
     .fetch_optional(conn)
     .await?
     .flatten();
@@ -118,28 +156,57 @@ pub async fn check_names_in(
         Some(own) => serde_json::from_str(&own)?,
         None => Design::default(),
     };
-    let mut unknown = new.into_iter().filter(|name| !own.names_variable(name));
-    let Some(first) = unknown.next() else {
-        return Ok(());
-    };
-    let root = doc.node();
-    let mut there = Vec::new();
-    styles(&root, &mut there);
-    let there: BTreeSet<&str> = there.into_iter().flat_map(design::variables).collect();
-    let mut gone = std::iter::once(first).chain(unknown);
-    match gone.find(|name| !there.contains(name)) {
-        Some(name) => Err(DbError::Refused {
-            field: "style",
+    let mut known = Names::default();
+    if let Some(root) = there {
+        known.add(root);
+    }
+    let mut variables = new.variables.difference(&known.variables);
+    let mut looks = new.looks.difference(&known.looks);
+    let gone = variables
+        .find(|name| !own.names_variable(name))
+        .map(|name| ("style", *name));
+    let gone = gone.or_else(|| {
+        let gone = looks.find(|(family, id)| own.look(*family, id).is_none());
+        gone.map(|(_, id)| ("look", *id))
+    });
+    match gone {
+        Some((field, name)) => Err(DbError::Refused {
+            field,
             message: format!("There is no \"{name}\" in the design of this site."),
         }),
         None => Ok(()),
     }
 }
 
-fn styles<'a>(node: &'a Node, out: &mut Vec<&'a str>) {
-    out.extend(node.style.values().filter_map(Value::as_str));
-    for child in &node.children {
-        styles(child, out);
+/// Names of the design that blocks use.
+#[derive(Default)]
+struct Names<'a> {
+    variables: BTreeSet<&'a str>,
+    /// Text and button styles.
+    looks: BTreeSet<(Looks, &'a str)>,
+}
+
+impl<'a> Names<'a> {
+    fn is_empty(&self) -> bool {
+        self.variables.is_empty() && self.looks.is_empty()
+    }
+
+    fn style(&mut self, value: &'a Value) {
+        let css = value.as_str().unwrap_or_default();
+        self.variables.extend(design::variables(css));
+    }
+
+    fn look(&mut self, kind: &str, id: &'a Value) {
+        let family = blocks::block(kind).and_then(|block| block.looks);
+        self.looks.extend(family.zip(id.as_str()));
+    }
+
+    fn add(&mut self, node: &'a Node) {
+        node.style.values().for_each(|value| self.style(value));
+        if let Some(look) = node.props.get("look") {
+            self.look(&node.kind, look);
+        }
+        node.children.iter().for_each(|child| self.add(child));
     }
 }
 

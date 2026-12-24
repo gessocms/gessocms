@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { Button } from '../ui/controls';
 import { withdrawLink, type PreviewLink } from './api';
 import { WORDS } from './words';

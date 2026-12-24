@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { Button, Input, Select, Table } from '../ui/controls';
 import { choose, getPlan, runJob, type Choices, type Job, type Plan, type PlannedCollection, type Sample } from './api';
 import {

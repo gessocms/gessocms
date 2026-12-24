@@ -82,4 +82,4 @@
   .filter > .g-button--ghost:last-child { grid-column: 3; grid-row: 1; }
   .is-cards .pick input { width: 20px; height: 20px; }
 }
-.grid-row .row-status .state { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.grid-row .row-status .state { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

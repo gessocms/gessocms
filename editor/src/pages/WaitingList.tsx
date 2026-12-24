@@ -6,7 +6,7 @@ import { Button } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
-import { headers } from './api';
+import { headers } from '../api/csrf';
 import { isTask, nextStep, placeOf, whatHappened, type Desk, type Seen } from './desk';
 import { t } from '../words';
 

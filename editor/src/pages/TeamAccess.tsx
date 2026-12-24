@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchStatus } from '../auth/api';
 import { csrfFromCookie, isRecord } from '../auth/webauthn';

@@ -20,7 +20,7 @@
   },
   "button": "Publish",
   "checking": "Checking…",
-  "date.ahead": "Still to come, so it is scheduled for then.",
+  "date.ahead": "Still to come. Once you schedule it, it goes online then.",
   "date.change": "Change",
   "date.changeIt": "Change the publication date",
   "date.help": "Lists, feeds and search engines use this date. A date that is still to come puts it online then.",
@@ -111,6 +111,10 @@
   "said.offline": "Visitors no longer find it. The draft stays here.",
   "said.offlineDesign": "The pages that used it have the built-in layout until you publish a design again.",
   "said.part": "The pages that show it have the new version now.",
+  "said.parts": {
+    "one": "Visitors do not see the changes in this shared part yet:",
+    "other": "Visitors do not see the changes in these shared parts yet:"
+  },
   "said.planOver": "It was planned for {when}. That day has passed, so choose another one.",
   "said.planned": "It goes online {when}.",
   "said.published": "Published.",
@@ -139,6 +143,7 @@
   "states.review.in_review": "Waiting for review",
   "states.trashed": "In the trash",
   "states.unread": "Made by {agent}, not read yet",
+  "states.withoutLater": "without later edits",
   "things.design": "design",
   "things.page": "page",
   "things.part": "shared part",
@@ -170,7 +175,7 @@
   "when.stoppedFor": "It did not go online {when} as planned: {reason}.",
   "when.title": "When",
   "when.together": "Planned for the same moment:",
-  "when.until": "What you change until then goes online too. Changes by others wait.",
+  "when.until": "It goes online as it is now. If something changes until then, schedule it again to take that along.",
   "when.zone": "Day and time, {place}",
   "zones.busy": "Updating your site…",
   "zones.days": {

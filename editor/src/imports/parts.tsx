@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { Button, Dialog } from '../ui/controls';
 import { deleteJob, type Comments, type JobRow, type Lost, type Menu, type Note, type Place } from './api';
 import { count, linkTo, lostBecause, nameOf, stateOf, toneOf } from './logic';

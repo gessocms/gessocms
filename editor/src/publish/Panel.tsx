@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
 import { isAhead, keepTime, tomorrowIn, type Plan } from '../pages/plans';
@@ -15,7 +16,7 @@ import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
 import { waits } from './standing';
 import { plannedFor, type Mending, type Subject, type With } from './subject';
-import { tell } from './went';
+import { partsLeft, tell } from './went';
 import { When, type Time } from './When';
 import './panel.css';
 import { t } from '../words';
@@ -112,7 +113,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     if (at) tell({ what: 'planned', subject, at });
     // A list that nothing leads to is found by nobody.
     const list = kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id)) : undefined;
-    if (!at) tell({ what: 'online', subject, done, list: list?.title });
+    if (!at) tell({ what: 'online', subject, done, list: list?.title, parts: partsLeft(found!.checks.drafts, chosen) });
     changed?.();
   });
   const schedule = () => run('go', async () => {

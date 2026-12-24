@@ -88,7 +88,7 @@ export function planAhead(browser: Browser, bin: string) {
     await editor.locator('[data-field="$seo.published_at"] input').fill('2099-05-07T09:00');
     await button(editor, 'Schedule').click();
     const panel = panelOf(editor);
-    await panel.getByText('What you change until then goes online too.').waitFor();
+    await panel.getByText('It goes online as it is now.').waitFor();
     const zone = await panel.getByText('Tokyo time').count();
     await button(panel, 'Schedule').click();
     await editor.locator('.live-card').getByText('It goes online').waitFor();

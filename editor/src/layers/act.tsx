@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import CONTENT from 'virtual:blocks/content';
 import { blockName, blockOf, type BlockKind } from '../blocks/registry';
 import type { Act } from '../canvas/stage';
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { toPicked, uploadMedia, type PickedImage } from '../media/api';
 import { kindOfFile } from '../media/formats';
 import { loadMediaPicker } from '../media/load';

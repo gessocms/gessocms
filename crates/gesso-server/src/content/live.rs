@@ -15,7 +15,7 @@ use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
 use gesso_db::rights::{Because, Right};
 use gesso_db::versions::Went;
-use gesso_db::{approvals, audit, collections, items, targets, usage, DbError};
+use gesso_db::{approvals, audit, collections, items, pending, targets, usage, DbError};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 
@@ -130,6 +130,10 @@ pub(crate) async fn create_item(
         item.status = ItemStatus::Draft;
     }
     let item = items::create_in(conn, item).await?;
+    if item.status != ItemStatus::Published {
+        let writer = item.created_by.as_deref().unwrap_or(actor.user);
+        pending::made_of_words_in(conn, &Target::item(&item.id), writer).await?;
+    }
     audit::record(
         &mut *conn,
         "item.create",

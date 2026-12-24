@@ -4,7 +4,7 @@ import { isRecord } from '../state/guards';
 import { Button, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
-import { headers } from './api';
+import { headers } from '../api/csrf';
 import { bypassHeader } from './approvals';
 import { STATE } from './reviewStates';
 import { t } from '../words';

@@ -321,6 +321,35 @@ mod tests {
             .await
             .expect(422);
 
+        // The same of a text or button style, and of a new shared part.
+        let look =
+            |id: &str, look: &str| json!({ "op": "set", "id": id, "prop": "look", "value": look });
+        let refused = send(look(id, "gone"), true).await.expect(422).json();
+        let why = "There is no \"gone\" in the design of this site.";
+        assert_eq!(refused["message"], why);
+        send(look(id, "title"), true).await.expect(422);
+        send(look(id, "main"), true).await.expect(201);
+        let mut dressed = button(other, "red");
+        dressed["node"]["props"]["look"] = json!("gone");
+        send(dressed.clone(), true).await.expect(422);
+        let parts = format!("/sites/{SITE}/parts");
+        let part = |node: Value| {
+            json!({ "name": "Offer", "node": {
+            "id": "01HSTVD10SECT0AAAAAAAAAAAA", "kind": "section", "props": {}, "children": [node] } })
+        };
+        owner
+            .post(&parts, part(dressed["node"].take()))
+            .await
+            .expect(422);
+        let pale = || part(button(id, "var(--site-c-gone)")["node"].take());
+        let refused = owner.post(&parts, pale()).await.expect(422).json();
+        assert!(refused["message"]
+            .as_str()
+            .unwrap()
+            .contains("--site-c-gone"));
+        let good = part(button(id, "var(--site-c-sand)")["node"].take());
+        owner.post(&parts, good).await.expect(201);
+
         // What is on the page already can be moved and copied.
         sqlx::query("UPDATE site_appearance SET document = replace(document, 'sand', 'mud')")
             .execute(&app.pool)

@@ -1,4 +1,4 @@
-import { csrfFromCookie } from '../api/csrf';
+import { headers } from '../api/csrf';
 import { RequestError } from '../api/request';
 import { isRecord } from '../state/guards';
 import type { Done, With } from '../publish/subject';
@@ -13,10 +13,6 @@ async function failure(res: Response): Promise<Error> {
     return new RequestError(body.message, res.status, text('error'), text('field'), body);
   }
   return new Error(t('pages.api.the_server_answered', { status: res.status }));
-}
-
-export function headers(cookie: string): HeadersInit {
-  return { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(cookie) };
 }
 
 /** Says which plan somebody was told about, so that ending it is no accident. */

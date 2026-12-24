@@ -1,7 +1,8 @@
 import { tone } from '../publish/standing';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { thumbnail } from '../media/api';
 import { can } from '../state/role';
 import { withApproval } from '../pages/approvals';

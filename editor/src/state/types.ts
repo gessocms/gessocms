@@ -172,6 +172,8 @@ export interface Standing {
   public: boolean;
   pending: 'none' | 'changes' | 'planned';
   goesLiveAt: string | null;
+  /** What goes live then is the text that was planned, and the draft says something else by now. */
+  olderPlan?: true;
   review: 'in_review' | 'changes_requested' | 'approved' | null;
   /** The agent whose draft nobody has read yet. */
   unreadBy: string | null;

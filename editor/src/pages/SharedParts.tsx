@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { createPart, type SharedPart } from '../parts/parts';
 import { listParts, loadUses, usedOn, type PartUse } from '../parts/uses';

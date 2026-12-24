@@ -1,7 +1,7 @@
 // A section that stands on several pages, and a ready-made one.
 import type { Browser, Page } from 'playwright-core';
 import { call, publishAndVisit, withSite } from './parity.ts';
-import { button, type Editor } from './screens.ts';
+import { button, join, type Editor } from './screens.ts';
 import { addSection } from './sections.ts';
 
 type Saved = { id: string; slug: string; root: { id: string; children: Saved['root'][]; kind: string } };
@@ -74,5 +74,50 @@ export function shareSection(browser: Browser, bin: string) {
     await editor.locator('.shared-list details li').first().waitFor();
     const uses = await editor.locator('.shared-list details li').allInnerTexts();
     return { names: parts.map(({ name }) => name), before: has(before), first: has(first), second: has(second), stillPart: kinds.includes('part'), used, uses };
+  });
+}
+
+/** Words that stand on top of every page, corrected from one of them by an editor who may not change the design. */
+export function correctWords(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'north-studio', async (site) => {
+    const { base, editor: owner, pages, visitor } = site;
+    const { sites } = await call<{ sites: { id: string }[] }>(owner, 'GET', '/api/editor/sites');
+    const of = `/api/editor/sites/${sites[0].id}`;
+    const part = await call<Saved>(owner, 'POST', `${of}/parts`, { name: 'Opening hours' });
+    const { root } = await call<Saved>(owner, 'GET', `/api/editor/pages/${part.id}`);
+    const node = { id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', kind: 'text', props: { text: 'Open until six' }, style: {}, children: [] };
+    await call(owner, 'POST', `${of}/pages/${part.id}/changes`, { keep: true, patch: [{ op: 'insert', parent: root.id, index: 0, node }] });
+    await call(owner, 'POST', `/api/editor/pages/${part.id}/publish`);
+    const look = await call<object>(owner, 'GET', `${of}/appearance`);
+    await call(owner, 'PUT', `${of}/appearance`, { ...look, around: { header: [part.id], footer: [] } });
+    const home = pages.find((page) => !page.slug)!;
+    await publishAndVisit(site, home);
+
+    const ed = await join(browser, site, 'editor', 'Edda Editor');
+    try {
+      await button(ed, 'I’ve saved my key').click();
+      await ed.goto(`${base}/editor/?page=${home.id}`);
+      const canvas = ed.frameLocator('iframe').first();
+      await canvas.getByText('Open until six').click();
+      await canvas.getByRole('button', { name: 'Edit the shared part' }).click();
+      await ed.waitForURL(`**/editor/?page=${part.id}#edit`);
+      // The page around it shows the part too, as visitors have it.
+      const words = canvas.getByText('Open until six').nth(1);
+      await words.click();
+      await words.press('End');
+      await ed.keyboard.type(' and on Sundays');
+      await kept(ed);
+      // It is online everywhere at once: only these words changed, and they are Edda's.
+      await button(ed, 'Publish').click();
+      const panel = ed.locator('.publish-panel');
+      const sent = ed.locator('.live-card').getByText('Published.');
+      await panel.or(sent).first().waitFor();
+      if (await panel.count()) await panel.locator('.panel-foot .g-button--primary').click();
+      await sent.waitFor();
+      await visitor.goto(base + '/');
+      return await visitor.getByText('Open until six and on Sundays').count();
+    } finally {
+      await ed.context().close();
+    }
   });
 }

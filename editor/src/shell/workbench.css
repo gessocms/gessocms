@@ -184,6 +184,9 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .shell .editor-switch button[aria-pressed=true], .shell .tab[aria-selected=true] { border-radius: 0; background: transparent; box-shadow: inset 0 -2px var(--ink); }
 .shell .tabs { padding: 0 12px; }
 .shell .layers-add select { background: var(--surface); border-radius: 4px; }
+/* A plan says to its last word what it holds. */
+.shell .edit-status .scheduled { line-height: 1.3; }
+@media(min-width: 1121px) { .shell .edit-status:has(.scheduled) { min-width: 30ch; } }
 /* What visitors see stays in sight, in a line of its own. */
 @media(max-width: 1120px) { .shell .edit-status { flex: 0 1 auto; margin: 0; } }
 

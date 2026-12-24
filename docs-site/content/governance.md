@@ -99,7 +99,7 @@ If you work alone, leave the setting off. You can still ask for a review of a si
 
 **Home** and the bell show comments, replies, mentions, reviews and scheduled releases. Write `@` and a name in a comment to mention a person: the arrow keys go through the suggestions, and Enter or Tab takes one.
 
-The person who scheduled a release hears about it when it is published, when somebody cancels it, when an edit stops it that somebody has to look at first, and when it fails. So it is when a [backup is restored](@/operations.md) and the planned time has passed since. The reason is in the notification, in the publish panel and in the audit log.
+The person who scheduled a release hears about it when it is published, when somebody cancels it, when nobody approved it in time, and when it fails. So it is when a [backup is restored](@/operations.md) and the planned time has passed since. The reason is in the notification, in the publish panel and in the audit log.
 
 ### Email
 

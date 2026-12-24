@@ -11,10 +11,11 @@ const REVIEW = {
 };
 
 /** The one sentence that every screen shows. */
-export function stateLine({ public: live, pending, goesLiveAt }: Standing): string {
+export function stateLine({ public: live, pending, goesLiveAt, olderPlan }: Standing): string {
   const when = goesLiveAt ? plannedText(goesLiveAt) : '';
-  if (!live) return pending === 'planned' ? t('publish.states.planned', { when }) : t('publish.states.draft');
-  if (pending === 'planned') return `${t('publish.states.live')}. ${t('publish.states.changesPlanned', { when })}`;
+  const later = olderPlan ? `, ${t('publish.states.withoutLater')}` : '';
+  if (!live) return pending === 'planned' ? t('publish.states.planned', { when }) + later : t('publish.states.draft');
+  if (pending === 'planned') return `${t('publish.states.live')}. ${t('publish.states.changesPlanned', { when })}${later}`;
   return pending === 'changes' ? `${t('publish.states.live')}. ${t('publish.states.changes')}` : t('publish.states.live');
 }
 

@@ -20,6 +20,7 @@ Pages and items say the same thing in the same words, in the editor, in lists, o
 | **Live** | what is in the draft | |
 | **Live. Changes not published** | an earlier version | your changes |
 | **Live. Changes go online May 7, 2027, 9:00 AM** | an earlier version | your changes, planned |
+| **…, without later edits** | | the plan holds the text as it was when somebody scheduled it, and the draft has changed since |
 
 Gesso compares the draft with what visitors see. Undo your edits, and the page says **Live** again. A review is a second label beside these, never in their place: a page can be live and wait for a review of its changes.
 
@@ -67,7 +68,11 @@ A change goes online at once when all of this is true:
 
 Problems that visitors saw before are not asked about again. The card says "1 older problem on this page" and leads to it.
 
-Otherwise the publish panel opens. From top to bottom it has one sentence about what will happen, changes by others that go online with yours (**Also goes online: 3 changes by Ana**), the problems, each with the button that solves it, the drafts that can go out in the same step, **Show in the menu** for a page that the menu does not lead to, and **When**: now or on a day you choose. The button says **Publish** or **Schedule**.
+Otherwise the publish panel opens. From top to bottom it has one sentence about what will happen, changes by others that go online with yours (**Also goes online: 3 changes by Ana**), a plan that ends with it, the problems, each with the button that solves it, the drafts that can go out in the same step, **Show in the menu** for a page that the menu does not lead to, and **When**: now or on a day you choose. The button says **Publish** or **Schedule**.
+
+Exactly what the panel shows goes online. When somebody changes one of these drafts while you read, Gesso puts nothing online, names the draft and shows it again. That holds for every way to publish, also for [scripts](@/api.md#what-you-were-shown).
+
+A text keeps the names of those who wrote it until it is public, also when undo, an older version or a copy brings it back: a block pasted on another page, a shared part made of a section, a duplicated post.
 
 Drafts that an agent such as Claude made, and that nobody has read, say so in the panel and in the lists. They are never ticked for you.
 
@@ -75,7 +80,7 @@ Visitors only see what is published. When a list on the page would be empty, a l
 
 Gesso looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **See the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
 
-**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A page that still says something a starter made up is on the list but not ticked, and says what it is: `hello@example.com`, a telephone number, opening hours, a price or a promise. Change it, or tick the page when it is right as it is. Colors that make a text hard to read are only checked on the page you have open.
+**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A draft is on the list but not ticked when somebody has to look at it first: it holds changes by others, waits for a review, or still says something a starter made up. It says what that is: `hello@example.com`, a telephone number, opening hours, a price or a promise. Change it, or tick the page when it is right as it is. A shared part of the page, or of the design of a post, with changes that are not online is on the list too. When it does not go out, the card that says “Published” names it with a link. The screens under **Design** do the same for the parts around every page. Colors that make a text hard to read are only checked on the page you have open.
 
 ## Public address and language
 

@@ -1,6 +1,7 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import { can } from '../state/role';
 import type { Standing } from '../state/types';

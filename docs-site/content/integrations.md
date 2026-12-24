@@ -62,7 +62,7 @@ These requests have the same headers, retries and log as the ones below. The res
 
 `content.updated` has the `kind` `part` when a [shared part](@/editor.md#shared-parts) was published or taken offline. Every page that shows the part may look different after that. Reviews, comments and schedules of a shared part come with `type` `part` and without a `slug`.
 
-`content.updated` still covers item changes for a webhook that does not subscribe to the matching `item.*` event. A webhook receives each change once. An item that is edited sends `item.updated` with the draft fields that changed. Visitors see nothing until `item.published`, whose `changed` lists what is different on the live site. A webhook that asks only for `item.deleted` hears about an item when it goes to the trash and again when it is deleted for good.
+`content.updated` still covers item changes for a webhook that does not subscribe to the matching `item.*` event. A webhook receives each change once. An item that is edited sends `item.updated` with the draft fields that changed. A message that something is public waits for 30 seconds, and is called off when it leaves the site before that. Visitors see nothing until `item.published`, whose `changed` lists what is different on the live site. A webhook that asks only for `item.deleted` hears about an item when it goes to the trash and again when it is deleted for good.
 
 ### What is sent
 

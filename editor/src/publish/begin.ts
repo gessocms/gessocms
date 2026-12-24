@@ -1,6 +1,6 @@
 import { checksOf, goesAtOnce, isMoved, sorted, type Checks } from './checks';
 import { plannedFor, type Subject } from './subject';
-import { tell } from './went';
+import { partsLeft, tell } from './went';
 
 /**
  * Publish what needs no question at once. Otherwise say what there is to
@@ -23,6 +23,6 @@ export async function begin(subject: Subject, look: (checks: Checks) => void): P
     return null;
   }
   const { older } = sorted(checks);
-  tell({ what: 'online', subject, done, older: older.length, look: () => look(checks) });
+  tell({ what: 'online', subject, done, older: older.length, parts: partsLeft(checks.drafts), look: () => look(checks) });
   return null;
 }

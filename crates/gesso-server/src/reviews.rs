@@ -18,6 +18,7 @@ use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::media::handlers as media;
 use crate::notify::{self, About, Notice, To};
+use crate::publish::Others;
 use crate::webhooks::Event;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -26,8 +27,9 @@ use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Collection, Item, ItemStatus, Target};
 use gesso_core::roles::{Access, Permission, Role};
 use gesso_db::published::Approval;
+use gesso_db::targets::Doc;
 use gesso_db::usage;
-use gesso_db::{approvals, audit, collections, items, DbError};
+use gesso_db::{approvals, audit, collections, items, schedules, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -290,6 +292,9 @@ struct Proposal {
     after: Value,
 }
 
+/// What a request says beside the content: the plan that ends with it.
+const PLANNED: &str = "planned";
+
 /// A target as visitors have it now.
 struct Now {
     /// Title for a request about it.
@@ -394,6 +399,9 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
         Kind::ItemUnpublish => {
             let mut after = before.clone();
             after["status"] = json!(ItemStatus::Draft.as_str());
+            if let Some(after) = after.as_object_mut() {
+                after.remove(PLANNED);
+            }
             after
         }
         Kind::ItemDelete => {
@@ -418,7 +426,11 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
         }
         _ => Value::Null,
     };
-    if before == after {
+    let mut content = before.clone();
+    if let Some(content) = content.as_object_mut() {
+        content.remove(PLANNED);
+    }
+    if content == after {
         return Err(ApiError::unprocessable("This change does not change anything.").into());
     }
     Ok(Proposal {
@@ -440,8 +452,28 @@ struct Detach {
     detach: bool,
 }
 
-/// The target as it is now. `None` when it is gone.
+/// The target as it is now, with the date it is planned for when carrying this
+/// out ends that plan. `None` when it is gone.
 async fn current(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    site: &str,
+    target: &str,
+) -> Result<Option<Now>, DbError> {
+    let mut now = found(conn, kind, site, target).await?;
+    let about = match kind {
+        Kind::ItemUpdate | Kind::ItemUnpublish | Kind::ItemDelete => Target::item(target),
+        Kind::PageUnpublish | Kind::PageTrash => Target::page(target),
+        _ => return Ok(now),
+    };
+    if let (Some(now), Some(plan)) = (&mut now, schedules::plan_in(conn, &about).await?) {
+        now.base = approvals::digest(&json!([now.base, plan.publish_at]));
+        now.shown[PLANNED] = json!(plan.publish_at);
+    }
+    Ok(now)
+}
+
+async fn found(
     conn: &mut SqliteConnection,
     kind: Kind,
     site: &str,
@@ -937,6 +969,33 @@ impl Stored {
     }
 }
 
+/// Text by others than whoever asks that goes online with an item: what waits
+/// in its draft, and what a new one repeats of theirs.
+async fn others_in(conn: &mut SqliteConnection, stored: &Stored) -> Res<Vec<Others>> {
+    let proposal = &stored.proposal;
+    if !matches!(proposal.kind, Kind::ItemCreate | Kind::ItemUpdate) {
+        return Ok(Vec::new());
+    }
+    let after = restored(&proposal.after, &proposal.target)?;
+    let item = match items::get_in(conn, &proposal.target).await? {
+        Some(now) => Item {
+            slug: after.slug,
+            data: after.data,
+            seo: after.seo,
+            ..now
+        },
+        None => after,
+    };
+    let after = Doc::Item {
+        site_id: proposal.site.clone(),
+        item: Box::new(item),
+    };
+    let target = Target::item(&proposal.target);
+    let all = gesso_db::pending::authors_after_in(conn, &target, &after).await?;
+    let asks = stored.requested_by.as_deref().unwrap_or_default();
+    Ok(crate::publish::but_me_in(conn, asks, all).await?)
+}
+
 async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Value> {
     let stored = stored(conn, id).await?;
     let summary: Summary = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SUMMARY} WHERE r.id = ?")))
@@ -965,7 +1024,12 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Val
     view["digest"] = json!(stored.digest);
     view["changes"] = json!(changes);
     view["moreChanges"] = json!(more);
-    view["outdated"] = json!(pending && stored.outdated(conn).await?);
+    let outdated = pending && stored.outdated(conn).await?;
+    view["outdated"] = json!(outdated);
+    view["waiting"] = json!(match pending && !outdated {
+        true => others_in(conn, &stored).await?,
+        false => Vec::new(),
+    });
     view["canApprove"] = json!(decides && conflict.is_none());
     view["conflict"] = json!(conflict);
     view["canDecline"] = json!(decides && !mine);

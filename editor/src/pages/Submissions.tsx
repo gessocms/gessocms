@@ -1,6 +1,7 @@
 import { readable } from '../ui/time';
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { Button, Dialog, Table } from '../ui/controls';
 import type { SiteForm } from './Forms';
 import { csvUrl, deletionBatches, type Removal } from './formsLogic';

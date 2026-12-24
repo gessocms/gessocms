@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { messageOf, request, RequestError } from './request';
+import { messageOf } from './message';
+import { request, RequestError } from './request';
 
 afterEach(() => vi.unstubAllGlobals());
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { Button, Input, Select, Table } from '../ui/controls';
 import { auditQuery, detailText, eventName, NO_FILTER, subjectName, type AuditFilter } from './auditLogic';
 import { t } from '../words';

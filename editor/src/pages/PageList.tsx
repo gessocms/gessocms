@@ -1,4 +1,4 @@
-import { messageOf } from '../api/request';
+import { messageOf } from '../api/message';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import { FILTERS } from '../publish/filters';

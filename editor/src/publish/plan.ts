@@ -17,11 +17,11 @@ export function plannedMeanwhile(cause: unknown): Planned | undefined {
   return { publishAt: cause.body.plan, by: typeof cause.body.by === 'string' ? cause.body.by : null, you: false, current: true };
 }
 
-/** What goes online on that day: a plan keeps the text it was made for, and only follows whoever made it. */
+/** What goes online on that day: a plan keeps the text it was made for, whoever goes on writing. */
 export function follows({ current, by, you }: Plan, { required, status }: ApprovalState): string {
   return [
     current === false && (you || !by ? t('publish.when.older') : t('publish.when.olderBy', { who: by })),
     status !== 'approved' && (required || status !== 'unenrolled') && t('publish.when.ifApproved'),
-    current !== false && you !== false && t('publish.when.until'),
+    current !== false && t('publish.when.until'),
   ].filter(Boolean).join(' ');
 }

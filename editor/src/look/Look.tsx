@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import fonts from '../../../crates/gesso-render/src/theme-fonts.json';
-import { messageOf, RequestError } from '../api/request';
+import { messageOf } from '../api/message';
+import { RequestError } from '../api/request';
 import type { Data, Theme } from '../pages/Appearance';
 import { PageOverrides, plainTheme } from './PageOverrides';
 import { Button, Input, Select } from '../ui/controls';

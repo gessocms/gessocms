@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf } from '../api/message';
+import { request } from '../api/request';
 import { anchorOf, type Anchor } from '../panels/design/anchor';
 import { knownCollections, loadCollections } from '../panels/design/collections';
 import { host } from '../panels/design/host';
