@@ -178,6 +178,10 @@ async fn a_message_is_new_until_an_owner_has_read_it() {
         [row("three", false), row("two", false), row("one", false)]
     );
     assert_eq!(of(&owner).await, json!({ "forms": 2, "unread": 3 }));
+    let path = format!("/sites/s/messages?form={}", forms[1]);
+    let one = owner.get(&path).await.expect(200).json();
+    assert_eq!(one["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(one["messages"][0]["answers"], json!(["two"]));
     // Only owners may read them, so nobody else hears how many are new.
     assert_eq!(of(&editor).await, json!({ "forms": 2, "unread": 0 }));
     editor.get("/sites/s/messages").await.expect(403);

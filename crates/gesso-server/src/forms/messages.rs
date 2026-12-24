@@ -12,7 +12,7 @@ use gesso_core::roles::Permission;
 use gesso_db::DbError;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sqlx::SqliteConnection;
+use sqlx::{AssertSqlSafe, SqliteConnection};
 
 /// Nobody counts more new messages than this.
 const MOST: i64 = 100;
@@ -23,9 +23,11 @@ const MAX_IDS: usize = 500;
 #[serde(deny_unknown_fields)]
 pub(super) struct Asked {
     before: Option<i64>,
+    /// Only what came in through this form.
+    form: Option<String>,
 }
 
-/// The newest messages of every form, a batch at a time.
+/// The newest messages of every form or of one, a batch at a time.
 pub(super) async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -34,19 +36,25 @@ pub(super) async fn list(
 ) -> Res<Json<Value>> {
     user.require(Permission::ManageSettings)?;
     validate_id(&site).map_err(|_| ApiError::not_found())?;
-    let rows: Vec<(i64, String, i64, String, bool)> = sqlx::query_as(
+    // Read backwards from the newest: over all of them, or over those of the form.
+    let by_form = match asked.form {
+        Some(_) => "forms f CROSS JOIN form_submissions s ON s.form_id = f.id AND f.id = ?5",
+        None => "form_submissions s CROSS JOIN forms f ON f.id = s.form_id",
+    };
+    let rows: Vec<(i64, String, i64, String, bool)> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT s.id, s.form_id, s.created_at, s.answers,
                 s.id <= coalesce((SELECT submission_id FROM messages_seen
                                   WHERE user_id = ?1 AND site_id = ?2), 0)
                 OR EXISTS (SELECT 1 FROM messages_read r
                            WHERE r.submission_id = s.id AND r.user_id = ?1)
-         FROM form_submissions s CROSS JOIN forms f ON f.id = s.form_id
+         FROM {by_form}
          WHERE f.site_id = ?2 AND s.id < ?3 ORDER BY s.id DESC LIMIT ?4",
-    )
+    )))
     .bind(&user.0.user_id)
     .bind(&site)
     .bind(asked.before.unwrap_or(i64::MAX))
     .bind(SUBMISSION_BATCH as i64 + 1)
+    .bind(asked.form)
     .fetch_all(&state.pool)
     .await
     .map_err(DbError::from)?;
