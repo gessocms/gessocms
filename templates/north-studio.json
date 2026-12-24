@@ -13,7 +13,6 @@
     "footer": { "text": "Architecture, interiors and furniture.", "menu": true }
   },
   "samples": [
-    { "text": "hello@example.com", "what": "mail" },
     { "text": "We take on four projects a year.", "what": "claim" },
     { "text": "It is how we keep the same people on a building from the first sketch to the last coat of oil. You will know everyone who works on yours by name.", "what": "claim" },
     { "text": "{site} is a handful of architects and makers with a workshop on the ground floor. We draw by hand first, build models early, and visit the site every week.", "what": "claim" },

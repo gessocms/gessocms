@@ -1436,41 +1436,61 @@ mod tests {
     }
 
     /// Whoever publishes the front page of a new site as the panel offers it
-    /// has no link on any public page that leads nowhere.
+    /// has no link that leads nowhere on any public page, but for those to a
+    /// page that waits because of what the starter made up. With that page
+    /// chosen as well there is none left.
     #[tokio::test]
     async fn the_first_publish_of_every_starter_leaves_no_dead_link() {
         for starter in list().unwrap() {
-            let app = crate::testkit::App::new().await;
-            sqlx::query("DELETE FROM sites")
-                .execute(&app.pool)
-                .await
-                .unwrap();
-            let owner = app.person("olga", "owner").await;
-            let body = serde_json::json!({ "title": "Casa Lume", "starter": starter.id });
-            let home = owner.post("/pages", body).await.expect(201).json();
-            let home = format!("/pages/{}", home["id"].as_str().unwrap());
-            let checks = owner.get(&format!("{home}/checks")).await.expect(200);
-            let checks = checks.json();
-            let body = serde_json::json!({ "seen": checks["seen"], "with": offered(&checks) });
-            owner
-                .post(&format!("{home}/publish"), body)
-                .await
-                .expect(200);
-            let mut ways = vec!["/".to_owned()];
-            let mut at = 0;
-            while let Some(path) = ways.get(at).cloned() {
-                at += 1;
-                let file = format!("{}index.html", path.trim_start_matches('/'));
-                let html = std::fs::read_to_string(app.state.public_dir.join(&file));
-                let html = html.unwrap_or_else(|_| panic!("{}: {path} is a 404", starter.id));
-                for href in html.split("<a ").skip(1) {
-                    let Some(href) = href.split("href=\"").nth(1) else {
+            for all in [false, true] {
+                let app = crate::testkit::App::new().await;
+                sqlx::query("DELETE FROM sites")
+                    .execute(&app.pool)
+                    .await
+                    .unwrap();
+                let owner = app.person("olga", "owner").await;
+                let body = serde_json::json!({ "title": "Casa Lume", "starter": starter.id });
+                let home = owner.post("/pages", body).await.expect(201).json();
+                let home = format!("/pages/{}", home["id"].as_str().unwrap());
+                let checks = owner.get(&format!("{home}/checks")).await.expect(200);
+                let checks = checks.json();
+                let drafts = checks["drafts"].as_array().unwrap();
+                let made_up = |draft: &&Value| {
+                    let found = draft["findings"].as_array().unwrap().iter();
+                    found
+                        .filter_map(|f| f["code"].as_str())
+                        .any(|code| matches!(code, "sample_fact" | "sample_address"))
+                };
+                let held: Vec<&Value> = drafts.iter().filter(made_up).collect();
+                assert!(held.iter().all(|draft| draft["ready"] == false));
+                let mut with = offered(&checks);
+                if all {
+                    with.extend(held.iter().map(|d| d["id"].as_str().unwrap().to_owned()));
+                }
+                let body = serde_json::json!({ "seen": checks["seen"], "with": with });
+                owner
+                    .post(&format!("{home}/publish"), body)
+                    .await
+                    .expect(200);
+                let mut ways = vec!["/".to_owned()];
+                let mut at = 0;
+                while let Some(path) = ways.get(at).cloned() {
+                    at += 1;
+                    let file = format!("{}index.html", path.trim_start_matches('/'));
+                    let Ok(html) = std::fs::read_to_string(app.state.public_dir.join(&file)) else {
+                        let waits = held.iter().any(|draft| draft["path"] == *path);
+                        assert!(!all && waits, "{}: {path} is a 404", starter.id);
                         continue;
                     };
-                    let href = href.split(['"', '#', '?']).next().unwrap_or_default();
-                    let way = format!("/{}/", href.trim_matches('/')).replace("//", "/");
-                    if href.starts_with('/') && !href.contains('.') && !ways.contains(&way) {
-                        ways.push(way);
+                    for href in html.split("<a ").skip(1) {
+                        let Some(href) = href.split("href=\"").nth(1) else {
+                            continue;
+                        };
+                        let href = href.split(['"', '#', '?']).next().unwrap_or_default();
+                        let way = format!("/{}/", href.trim_matches('/')).replace("//", "/");
+                        if href.starts_with('/') && !href.contains('.') && !ways.contains(&way) {
+                            ways.push(way);
+                        }
                     }
                 }
             }
