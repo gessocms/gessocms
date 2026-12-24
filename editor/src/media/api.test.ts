@@ -133,7 +133,7 @@ describe('listMedia', () => {
 
   it('rejects a malformed reply and reports server errors', async () => {
     await expect(listMedia(undefined, fake(200, { items: [{ id: 1 }], next: null }).fn)).rejects.toThrow('Unexpected response');
-    await expect(listMedia(undefined, fake(401, { error: 'unauthorized', message: 'sign in required' }).fn)).rejects.toThrow('sign in required');
+    await expect(listMedia(undefined, fake(401, { error: 'unauthorized', message: 'Sign in again to continue.' }).fn)).rejects.toThrow('Sign in again to continue.');
     await expect(listMedia(undefined, fake(500, 'oops').fn)).rejects.toThrow('500');
   });
 });
@@ -222,7 +222,6 @@ describe('uploadMedia', () => {
     expect(await msg(422, { error: 'validation', message: 'the image is corrupt' })).toBe('the image is corrupt');
     expect(await msg(413, 'not json')).toBe('That file is too large.');
     expect(await msg(415, null)).toMatch(/files of this type/);
-    expect(await msg(403, null)).toMatch(/permission/);
     expect(await msg(502, null)).toBe('The server answered 502.');
     expect(await msg(201, { id: 'x' })).toBe('Unexpected response from the server.');
   });

@@ -49,6 +49,14 @@
       "means": "Ask for suggestions."
     },
     {
+      "label": "AI apps",
+      "means": "The apps and keys that work here for a person."
+    },
+    {
+      "label": "AI settings",
+      "means": "The service and the key that suggestions use."
+    },
+    {
       "label": "All",
       "means": "Everything, without a filter."
     },
@@ -285,6 +293,10 @@
       "means": "How a page looks in search results and when its link is shared."
     },
     {
+      "label": "Header with the key",
+      "means": "What a script sends along, with its key."
+    },
+    {
       "label": "Heading",
       "means": "A title inside a page."
     },
@@ -445,6 +457,10 @@
       "means": "One place further to the top."
     },
     {
+      "label": "Name on the button",
+      "means": "What the sign-in button of the identity provider says."
+    },
+    {
       "label": "Names of this site",
       "means": "What the list of a field holds."
     },
@@ -467,6 +483,10 @@
     {
       "label": "Not yet",
       "means": "Close the panel without publishing."
+    },
+    {
+      "label": "Notice",
+      "means": "News about the own account that stands beside every screen."
     },
     {
       "label": "Old web addresses",
@@ -531,6 +551,10 @@
     {
       "label": "Preview",
       "means": "See it as visitors will, before it is live."
+    },
+    {
+      "label": "Preview links",
+      "means": "Every link that shows drafts to guests."
     },
     {
       "label": "Prices",
@@ -855,6 +879,10 @@
     {
       "label": "Your own details",
       "means": "One's own phone number, address and hours in place of the made-up ones."
+    },
+    {
+      "label": "Your role needs a second step",
+      "means": "The title of the way back in for somebody whose role asks for two-step sign-in now."
     },
     {
       "label": "Your site is online",
@@ -1412,8 +1440,6 @@
     "Show the order by hand",
     "Sign in with a passkey",
     "Sign in with passkey",
-    "Sign out other sessions",
-    "Sign out session",
     "Signing secret",
     "Site",
     "Site settings",

@@ -1,0 +1,979 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GessoCMS content API",
+    "version": "1",
+    "summary": "Read what a site has published.",
+    "description": "Published pages and items only, never a draft. No sign-in, no cookies, and any website may call it. Every path also answers `HEAD` and `OPTIONS`. Collections that are switched off for the API do not appear at all. The same content is at `/graphql`."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "The server this document came from."
+    }
+  ],
+  "security": [],
+  "paths": {
+    "/api/v1/openapi.json": {
+      "get": {
+        "operationId": "getDescription",
+        "summary": "This document",
+        "description": "The OpenAPI description of the API.",
+        "responses": {
+          "200": {
+            "description": "The description.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Description"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/api/v1/pages": {
+      "get": {
+        "operationId": "listPages",
+        "summary": "List the pages",
+        "description": "Every published page in the order of its address, without its content.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One part of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageList"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{path}": {
+      "get": {
+        "operationId": "getPage",
+        "summary": "Read a page",
+        "description": "One published page with its content as a tree of blocks.",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "description": "Address of the page, such as `about` or `docs/setup`. `index` is the home page. A slash inside it can be sent as it is or as `%2F`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "index"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAnswer"
+                }
+              }
+            }
+          },
+          "301": {
+            "$ref": "#/components/responses/Moved"
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/api/v1/collections": {
+      "get": {
+        "operationId": "listCollections",
+        "summary": "List the collections",
+        "description": "The public collections and their fields, with what each field can be asked for.",
+        "responses": {
+          "200": {
+            "description": "The collections.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionList"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/api/v1/collections/{collection}/items": {
+      "get": {
+        "operationId": "listItems",
+        "summary": "List the items of a collection",
+        "description": "Published items. Without `sort` they come in the order of their address.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/collection"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/sort"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          },
+          {
+            "$ref": "#/components/parameters/expand"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One part of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/api/v1/collections/{collection}/items/{item}": {
+      "get": {
+        "operationId": "getItem",
+        "summary": "Read an item",
+        "description": "One published item.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/collection"
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "Address of the item, its `slug`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "hello-world"
+          },
+          {
+            "$ref": "#/components/parameters/expand"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemAnswer"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "collection": {
+        "name": "collection",
+        "in": "path",
+        "required": true,
+        "description": "The `slug` of the collection.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "posts"
+      },
+      "limit": {
+        "name": "limit",
+        "in": "query",
+        "description": "How many to answer with at once.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      },
+      "cursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "`page.nextCursor` of the part before, to go on from there. Send the same `sort` and `filter` with it.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "sort": {
+        "name": "sort",
+        "in": "query",
+        "description": "`slug`, `updatedAt`, `publishedAt`, `position` or the key of a field whose `sort` is true. A `-` in front turns it round. A field with one of those four names is reached as `data.slug`.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "-publishedAt"
+      },
+      "filter": {
+        "name": "filter",
+        "in": "query",
+        "style": "deepObject",
+        "explode": true,
+        "description": "`filter[field]=value` keeps the items that have this value. `filter[field][op]=value` compares in another way: `eq`, `ne`, `contains`, `lt`, `lte`, `gt`, `gte`, `empty` or `not_empty`. Which of them a field knows is in its `filters`. `updatedAt` and `publishedAt` know `lt`, `lte`, `gt` and `gte`. At most 8 filters, all of which have to fit.",
+        "schema": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "title": "Hello"
+        }
+      },
+      "expand": {
+        "name": "expand",
+        "in": "query",
+        "description": "Keys of up to 10 fields, with commas between them. The items and files they point at stand in the place of their ids. `author.photo` also puts the photo into the author.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "author,cover"
+      }
+    },
+    "headers": {
+      "ETag": {
+        "description": "Changes with the answer. Send it back in `If-None-Match`.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Cache-Control": {
+        "description": "How long the answer can be kept.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Location": {
+        "description": "The address the page has now.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Retry-After": {
+        "description": "Seconds to wait before the next try.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "NotModified": {
+        "description": "Nothing has changed since the answer with this `ETag`.",
+        "headers": {
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache-Control"
+          }
+        }
+      },
+      "Moved": {
+        "description": "The page has another address now.",
+        "headers": {
+          "Location": {
+            "$ref": "#/components/headers/Location"
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "A parameter is unknown, twice there or not valid. `message` says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "There is no such published page, collection or item, or no site at this host name.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Too many requests from this address.",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/Retry-After"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "Too many requests at the same time.",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/Retry-After"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Description": {
+        "type": "object",
+        "description": "An OpenAPI 3.1 document.",
+        "required": [
+          "openapi",
+          "info",
+          "paths"
+        ],
+        "properties": {
+          "openapi": {
+            "type": "string"
+          },
+          "info": {
+            "type": "object"
+          },
+          "paths": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": true
+      },
+      "Part": {
+        "type": "object",
+        "description": "Where a part stands in its list.",
+        "required": [
+          "limit",
+          "nextCursor",
+          "total"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "The most entries of this part."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Send it as `cursor` for the next part. `null` at the end."
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many there are in all parts."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PageSummary": {
+        "type": "object",
+        "description": "A page without its content.",
+        "required": [
+          "slug",
+          "url",
+          "title",
+          "publishedAt"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "Address without the outer slashes. Empty for the home page."
+          },
+          "url": {
+            "type": "string",
+            "description": "Whole address, or the path while the site has none."
+          },
+          "title": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "integer",
+            "description": "When this version went live, in milliseconds since 1970."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PageList": {
+        "type": "object",
+        "required": [
+          "data",
+          "page"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageSummary"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/Part"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Page": {
+        "type": "object",
+        "required": [
+          "slug",
+          "url",
+          "title",
+          "publishedAt",
+          "seo",
+          "tree"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "Address without the outer slashes. Empty for the home page."
+          },
+          "url": {
+            "type": "string",
+            "description": "Whole address, or the path while the site has none."
+          },
+          "title": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "integer",
+            "description": "When this version went live, in milliseconds since 1970."
+          },
+          "seo": {
+            "type": "object",
+            "description": "Search and social settings of the page.",
+            "additionalProperties": true
+          },
+          "tree": {
+            "$ref": "#/components/schemas/Block"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PageAnswer": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Page"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Block": {
+        "type": "object",
+        "description": "A block of a page. Besides these keys it has its settings, texts and styles.",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it is, such as `section`, `heading` or `image`."
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            }
+          }
+        },
+        "additionalProperties": true
+      },
+      "CollectionList": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Collection"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Collection": {
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "fields"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Field": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "type",
+          "required",
+          "filters",
+          "sort",
+          "expand"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Name of the field in `data` of an item."
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "longtext",
+              "richtext",
+              "number",
+              "date",
+              "datetime",
+              "bool",
+              "select",
+              "image",
+              "gallery",
+              "file",
+              "url",
+              "email",
+              "color",
+              "ref",
+              "multiref",
+              "repeater",
+              "json"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "filters": {
+            "type": "array",
+            "description": "What `filter[key][op]` can ask for.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "eq",
+                "ne",
+                "contains",
+                "lt",
+                "lte",
+                "gt",
+                "gte",
+                "empty",
+                "not_empty"
+              ]
+            }
+          },
+          "sort": {
+            "type": "boolean",
+            "description": "Whether `sort` takes it."
+          },
+          "expand": {
+            "type": "boolean",
+            "description": "Whether `expand` takes it."
+          },
+          "collection": {
+            "type": "string",
+            "description": "For a reference, the collection it leads to if that is public."
+          },
+          "options": {
+            "type": "array",
+            "description": "The choices of a select field.",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            }
+          },
+          "multiple": {
+            "type": "boolean",
+            "description": "Whether a select field takes several choices."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Option": {
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Item": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "url",
+          "publishedAt",
+          "updatedAt",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for items without a page of their own."
+          },
+          "publishedAt": {
+            "type": "integer",
+            "description": "When it first went live, or the date it was given, in milliseconds since 1970."
+          },
+          "updatedAt": {
+            "type": "integer",
+            "description": "When this version went live, in milliseconds since 1970."
+          },
+          "data": {
+            "type": "object",
+            "description": "Its values by the key of the field. A field without a value is left out. References and files are ids, or an `Item`, an `Image` or a `File` where `expand` named them, and `null` when that is not public.",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ItemList": {
+        "type": "object",
+        "required": [
+          "data",
+          "page"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/Part"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ItemAnswer": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Item"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Image": {
+        "type": "object",
+        "description": "What `expand` puts in the place of a picture.",
+        "required": [
+          "id",
+          "url",
+          "type",
+          "alt",
+          "width",
+          "height",
+          "sizes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Media type, such as `image/jpeg`."
+          },
+          "alt": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "sizes": {
+            "type": "array",
+            "description": "Smaller copies.",
+            "items": {
+              "type": "object",
+              "required": [
+                "url",
+                "width",
+                "height"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "File": {
+        "type": "object",
+        "description": "What `expand` puts in the place of a file.",
+        "required": [
+          "id",
+          "url",
+          "type",
+          "name",
+          "bytes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "A word for programs, such as `not_found`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A sentence for people."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

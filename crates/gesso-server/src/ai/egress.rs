@@ -9,6 +9,8 @@
 //! It is accepted only as a loopback `http(s)` origin, and while it is set the
 //! provider client talks to that origin alone.
 
+use super::names;
+pub use super::names::Feature;
 #[cfg(test)]
 use std::collections::HashMap;
 use std::future::Future;
@@ -28,7 +30,7 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(15);
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_REDIRECTS: u8 = 1;
 
-const HOSTS: &[&str] = &[
+pub(super) const HOSTS: &[&str] = &[
     "api.openai.com",
     "api.anthropic.com",
     "generativelanguage.googleapis.com",
@@ -51,6 +53,9 @@ pub enum EgressError {
     Status(u16),
     Io,
     Tls,
+    /// The host was not asked, because no name could be looked up. See
+    /// [`super::names`].
+    Busy,
 }
 
 impl std::fmt::Display for EgressError {
@@ -68,6 +73,7 @@ impl std::fmt::Display for EgressError {
             Self::Status(_) => "provider request failed",
             Self::Io => "provider request failed",
             Self::Tls => "provider TLS handshake failed",
+            Self::Busy => names::BUSY,
         })
     }
 }
@@ -190,25 +196,34 @@ pub trait Dial {
     ) -> impl Future<Output = Result<HttpReply, EgressError>> + Send;
 }
 
-pub struct SystemResolver;
+/// The resolver of this computer, in the places of one feature. See
+/// [`super::names`].
+pub struct ResolverFor {
+    feature: Feature,
+    person: Option<String>,
+}
 
-impl Resolve for SystemResolver {
-    async fn lookup(&self, host: &str, port: u16) -> Result<Vec<IpAddr>, EgressError> {
-        let looked = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::lookup_host((host, port)))
-            .await
-            .map_err(|_| EgressError::Timeout)?
-            .map_err(|_| EgressError::Dns)?;
-        let mut ips = Vec::new();
-        for addr in looked {
-            let ip = addr.ip().to_canonical();
-            if !ips.contains(&ip) {
-                ips.push(ip);
-            }
+impl ResolverFor {
+    /// For what a feature does by itself, with hosts that are saved.
+    pub fn feature(feature: Feature) -> Self {
+        Self {
+            feature,
+            person: None,
         }
-        if ips.is_empty() {
-            return Err(EgressError::Dns);
+    }
+
+    /// For a host that this person chose, and waits for.
+    pub fn person(feature: Feature, person: &str) -> Self {
+        Self {
+            feature,
+            person: Some(person.to_owned()),
         }
-        Ok(ips)
+    }
+}
+
+impl Resolve for ResolverFor {
+    async fn lookup(&self, host: &str, _port: u16) -> Result<Vec<IpAddr>, EgressError> {
+        names::lookup(self.feature, self.person.as_deref(), host).await
     }
 }
 
@@ -217,10 +232,10 @@ pub struct LiveDial;
 impl Dial for LiveDial {
     async fn exchange(&self, dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
         let addr = SocketAddr::new(dest.ip, dest.port);
-        let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
+        let stream = tokio::time::timeout(CONNECT_TIMEOUT, crate::outbound::connect(addr))
             .await
             .map_err(|_| EgressError::Timeout)?
-            .map_err(|_| EgressError::Io)?;
+            .map_err(broken)?;
         let _ = stream.set_nodelay(true);
         if dest.tls {
             https_exchange(&dest.host, stream, request).await
@@ -228,6 +243,15 @@ impl Dial for LiveDial {
             plain_exchange(stream, request).await
         }
     }
+}
+
+/// A connection that failed. People are not told why, but a failed test shows
+/// what the operating system said.
+pub(crate) fn broken(error: std::io::Error) -> EgressError {
+    #[cfg(test)]
+    eprintln!("a connection failed: {error} ({:?})", error.kind());
+    tracing::debug!(%error, "a connection failed");
+    EgressError::Io
 }
 
 pub struct HttpReply {
@@ -612,11 +636,8 @@ where
     S: AsyncReadExt + AsyncWriteExt + Unpin,
 {
     tokio::time::timeout(WRITE_TIMEOUT, async {
-        stream
-            .write_all(request)
-            .await
-            .map_err(|_| EgressError::Io)?;
-        stream.flush().await.map_err(|_| EgressError::Io)?;
+        stream.write_all(request).await.map_err(broken)?;
+        stream.flush().await.map_err(broken)?;
         Ok::<(), EgressError>(())
     })
     .await
@@ -639,7 +660,7 @@ where
         if buf.len() >= MAX_HEADER + MAX_RESPONSE {
             return Err(EgressError::TooLarge);
         }
-        let n = stream.read(&mut tmp).await.map_err(|_| EgressError::Io)?;
+        let n = stream.read(&mut tmp).await.map_err(broken)?;
         if n == 0 {
             return parse_message(&buf)?.ok_or(EgressError::Io);
         }
@@ -779,6 +800,22 @@ pub struct MapResolver {
 impl Resolve for MapResolver {
     async fn lookup(&self, host: &str, _port: u16) -> Result<Vec<IpAddr>, EgressError> {
         self.map.get(host).cloned().ok_or(EgressError::Dns)
+    }
+}
+
+/// Finds no place this many times, then answers.
+#[cfg(test)]
+pub struct BusyFirst(pub std::sync::atomic::AtomicUsize, pub MapResolver);
+
+#[cfg(test)]
+impl Resolve for BusyFirst {
+    async fn lookup(&self, host: &str, port: u16) -> Result<Vec<IpAddr>, EgressError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let left = self.0.try_update(SeqCst, SeqCst, |n| n.checked_sub(1));
+        match left {
+            Ok(_) => Err(EgressError::Busy),
+            Err(_) => self.1.lookup(host, port).await,
+        }
     }
 }
 
@@ -1192,7 +1229,7 @@ mod tests {
             &[],
             b"{}",
             &Policy::Loopback(base),
-            &SystemResolver,
+            &ResolverFor::feature(Feature::Ai),
             &LiveDial,
         )
         .await

@@ -7,7 +7,8 @@
 
 pub(crate) mod address;
 pub(crate) mod crypto;
-mod deliver;
+pub(crate) mod deliver;
+mod message;
 mod routes;
 pub(crate) mod ssrf;
 
@@ -15,12 +16,12 @@ pub(crate) mod ssrf;
 mod tests;
 
 use crate::http::AppState;
-use gesso_db::webhooks::NewDelivery;
+use gesso_db::webhooks::{Format, NewDelivery};
 use gesso_db::DbError;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 
-pub(crate) use deliver::spawn_worker;
+pub(crate) use deliver::{spawn_worker, Lifeline};
 pub use routes::router;
 
 /// Every event a webhook can subscribe to.
@@ -120,6 +121,7 @@ pub enum Event {
         collection_id: String,
         site_id: String,
         slug: String,
+        title: String,
         status: String,
         /// Names of the changed fields, plus `slug` and `status`.
         changed: Vec<String>,
@@ -228,6 +230,7 @@ impl Event {
                 collection_id,
                 site_id,
                 slug,
+                title,
                 status,
                 changed,
             } => json!({
@@ -237,6 +240,7 @@ impl Event {
                 "collectionId": collection_id,
                 "siteId": site_id,
                 "slug": slug,
+                "title": title,
                 "status": status,
                 "changed": changed,
             }),
@@ -245,7 +249,19 @@ impl Event {
         }
     }
 
-    /// The body of one delivery. A redelivery repeats it, id included, so a
+    /// The body of one delivery in the shape its receiver takes.
+    async fn body(
+        &self,
+        conn: &mut SqliteConnection,
+        format: Format,
+        delivery: &str,
+        name: &str,
+    ) -> Result<String, DbError> {
+        let message = message::body(conn, format, self, name).await?;
+        Ok(message.unwrap_or_else(|| self.payload(delivery, name)))
+    }
+
+    /// The body for programs. A redelivery repeats it, id included, so a
     /// receiver can ignore what it already handled.
     fn payload(&self, delivery: &str, name: &str) -> String {
         json!({
@@ -270,8 +286,9 @@ pub(crate) struct Hold<'a> {
 
 /// Queue `event` for every enabled webhook subscribed to it, in the caller's
 /// transaction: either both the change and its deliveries are stored, or
-/// neither. The worker picks them up within a second of the commit; call
-/// [`wake`] to skip the wait.
+/// neither. The end of the [`gesso_db::turn`] that stores them wakes the worker,
+/// so nobody has to call [`wake`]. It finds rows that were written without a
+/// turn when it looks at the next full minute.
 pub async fn queue_in(conn: &mut SqliteConnection, event: &Event) -> Result<(), DbError> {
     queue_held_in(conn, event, None).await
 }
@@ -283,12 +300,13 @@ pub(crate) async fn queue_held_in(
     event: &Event,
     hold: Option<Hold<'_>>,
 ) -> Result<(), DbError> {
-    for (hook, subscribed) in gesso_db::webhooks::subscriptions(conn).await? {
-        let Some(name) = event.name_for(&subscribed) else {
+    for hook in gesso_db::webhooks::subscriptions(conn).await? {
+        let Some(name) = event.name_for(&hook.events) else {
             continue;
         };
         let id = gesso_core::content::new_id();
-        let payload = event.payload(&id, name);
+        let payload = event.body(conn, hook.format, &id, name).await?;
+        let hook = hook.id;
         if payload.len() > MAX_PAYLOAD {
             tracing::error!(webhook_id = %hook, event = name, "webhook payload is too large");
             continue;
@@ -310,9 +328,10 @@ pub(crate) async fn queue_held_in(
     Ok(())
 }
 
-/// Send what [`queue_in`] stored without waiting for the next poll.
+/// Have the worker look for something to send. It does so by itself when a
+/// delivery is stored.
 pub fn wake(state: &AppState) {
-    state.webhook_wake.notify_one();
+    state.webhook_wake.ring();
 }
 
 /// Queue an event for a change that is already committed. Use [`queue_in`]

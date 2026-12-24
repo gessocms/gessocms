@@ -1,5 +1,6 @@
 //! Owner-configured static deploy adapters. Ciphertext is opaque.
 
+use crate::sessions::Asked;
 use crate::{begin_immediate, now_ms, DbError};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{HashMap, HashSet};
@@ -109,13 +110,13 @@ pub async fn get(pool: &SqlitePool, kind: &str) -> Result<Option<Target>, DbErro
     }))
 }
 
-pub async fn upsert(pool: &SqlitePool, row: Upsert<'_>) -> Result<(), DbError> {
+pub async fn upsert(pool: &SqlitePool, asked: Asked<'_>, row: Upsert<'_>) -> Result<(), DbError> {
     if !kind_ok(row.kind) {
         return Err(DbError::Validation(
             gesso_core::content::ValidationError::InvalidId(row.kind.to_owned()),
         ));
     }
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let auto = i64::from(row.auto_deploy);
     sqlx::query!(
@@ -155,11 +156,47 @@ pub async fn upsert(pool: &SqlitePool, row: Upsert<'_>) -> Result<(), DbError> {
     Ok(())
 }
 
-pub async fn delete(pool: &SqlitePool, kind: &str) -> Result<bool, DbError> {
+/// Forget a host and the credentials for it.
+pub async fn delete(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    kind: &str,
+    actor: Option<&str>,
+) -> Result<bool, DbError> {
+    let mut tx = asked.begin(pool).await?;
     let res = sqlx::query!("DELETE FROM deploy_targets WHERE kind = ?", kind)
-        .execute(&mut *crate::turn(pool).await?)
+        .execute(&mut *tx)
         .await?;
-    Ok(res.rows_affected() == 1)
+    if res.rows_affected() == 0 {
+        return Ok(false);
+    }
+    crate::audit::record(&mut *tx, "deploy.delete", actor, Some(kind), None, None).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Somebody sends the live site to a host now. `false` when it is not set up.
+pub async fn start(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    kind: &str,
+    actor: Option<&str>,
+) -> Result<bool, DbError> {
+    let mut tx = asked.begin(pool).await?;
+    let known = sqlx::query(
+        "UPDATE deploy_targets SET last_status = 'running', last_error = NULL, outdated = 0,
+         updated_at = ? WHERE kind = ?",
+    )
+    .bind(now_ms())
+    .bind(kind)
+    .execute(&mut *tx)
+    .await?;
+    if known.rows_affected() == 0 {
+        return Ok(false);
+    }
+    crate::audit::record(&mut *tx, "deploy.run", actor, Some(kind), None, None).await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// A file put into a bucket by an earlier deploy.
@@ -333,6 +370,7 @@ mod tests {
         let pool = test_pool().await;
         upsert(
             &pool,
+            Asked::Here,
             Upsert {
                 kind: "netlify",
                 config: r#"{"siteId":"abc"}"#,
@@ -349,7 +387,7 @@ mod tests {
         let row = get(&pool, "netlify").await.unwrap().unwrap();
         assert!(row.auto_deploy);
         assert_eq!(row.config, r#"{"siteId":"abc"}"#);
-        assert!(delete(&pool, "netlify").await.unwrap());
+        assert!(delete(&pool, Asked::Here, "netlify", None).await.unwrap());
         assert!(get(&pool, "netlify").await.unwrap().is_none());
     }
 
@@ -366,7 +404,7 @@ mod tests {
             actor: None,
             ip: None,
         };
-        upsert(&pool, config).await.unwrap();
+        upsert(&pool, Asked::Here, config).await.unwrap();
         let behind = || async { get(&pool, "webhook").await.unwrap().unwrap().outdated };
         mark_outdated(&pool).await.unwrap();
         assert!(!behind().await, "it never had a copy");
@@ -411,6 +449,7 @@ mod tests {
         let pool = test_pool().await;
         let err = upsert(
             &pool,
+            Asked::Here,
             Upsert {
                 kind: "ftp",
                 config: "{}",

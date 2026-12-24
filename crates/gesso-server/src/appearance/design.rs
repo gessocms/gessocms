@@ -19,6 +19,7 @@ use axum::{
 use gesso_core::blocks::Looks;
 use gesso_core::design::{Design, Group, Look, Used};
 use gesso_core::roles::Permission;
+use gesso_db::parts::Version;
 use gesso_db::usage::{self, Usage};
 use gesso_db::{approvals, DbError};
 use gesso_render::{theme_colors, weak_contrast, SiteTheme, WeakContrast};
@@ -217,7 +218,7 @@ async fn preview(
         Some(page) => {
             if let Some(around) = &look.around {
                 let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
-                look.placed = blocks(&mut conn, &id, around).await?;
+                look.placed = blocks(&mut conn, &id, around, Version::Live).await?;
             }
             Some(canvas::with_look(&s, &id, &page, &look).await?)
         }

@@ -198,7 +198,9 @@ async fn a_host_without_the_latest_changes_is_named() {
         actor: None,
         ip: None,
     };
-    gesso_db::deploy::upsert(pool, host).await.unwrap();
+    gesso_db::deploy::upsert(pool, gesso_db::sessions::Asked::Here, host)
+        .await
+        .unwrap();
     live.page(&live.f.about_id, "publish").await;
     let deploy = || async {
         let status = live.get("/api/editor/publish/status").await.json();

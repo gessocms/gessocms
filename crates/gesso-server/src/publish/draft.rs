@@ -3,8 +3,8 @@
 //! before it goes live. Both put the page together exactly like a publish.
 
 use super::seen;
-use super::site::{Ask, Filled, Row, Site, Uses, What};
-use super::{blocking, parallel, PublishError};
+use super::site::{Ask, Filled, Known, Row, Site, Uses, What};
+use super::{blocking, PublishError};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState, Turn};
@@ -22,18 +22,21 @@ use gesso_db::parts;
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::standing::Pending;
 use gesso_db::targets::Doc;
-use gesso_db::{addresses, items, DbError};
+use gesso_db::{addresses, drafts, items, DbError};
 use gesso_render::{FieldValue, Resolver};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 mod along;
+mod guests;
 mod readable;
 pub(crate) mod samples;
 mod waiting;
 
+pub(crate) use guests::shown;
 pub(super) use waiting::{others_in, Others};
 
 #[derive(Default, Deserialize)]
@@ -45,11 +48,24 @@ pub(super) struct Look {
     page: Option<u32>,
 }
 
+/// What is around a draft, and who looks at it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Around {
+    /// The live site, with drafts in the lists that would be empty.
+    Editor,
+    /// The live site, for somebody without an account.
+    Live,
+    /// Every other draft too.
+    Drafts,
+}
+
 /// The site as it would be if one draft went live now.
 struct Draft {
     doc: Doc,
     facts: Facts,
     site: Site,
+    known: Arc<Known>,
+    /// The live pages. The last one is the draft, when it is a page.
     rows: Vec<Row>,
     /// The item that is shown: the draft itself, or the sample of a template.
     item: Option<PublishedItem>,
@@ -69,9 +85,9 @@ pub(super) fn broken(err: PublishError) -> Fail {
     }
 }
 
-fn rows_of(rows: &[PublishedRow]) -> Result<Vec<Row>, PublishError> {
-    let rows = parallel(rows, |row| Row::new(row.clone()));
-    rows.into_iter().collect()
+/// The live pages around a draft.
+fn beside(rows: Vec<PublishedRow>) -> Result<Vec<Row>, PublishError> {
+    rows.into_iter().map(Row::beside).collect()
 }
 
 fn designs_of(rows: Vec<(String, PublishedRow)>) -> Result<Vec<(String, Row)>, PublishError> {
@@ -94,13 +110,13 @@ fn as_row(page: &gesso_core::content::Page) -> Result<PublishedRow, DbError> {
 
 /// Put the shared parts in a row. One that was never published has to go live
 /// with a draft, so its own draft is shown there.
-async fn place(pool: &sqlx::SqlitePool, row: &mut PublishedRow, of: Of) -> Result<(), DbError> {
+async fn place(
+    pool: &sqlx::SqlitePool,
+    row: &mut PublishedRow,
+    version: parts::Version,
+) -> Result<(), DbError> {
     let mut conn = pool.acquire().await?;
     let site = row.site_id.clone();
-    let version = match of {
-        Of::Draft => parts::Version::Next,
-        Of::Live => parts::Version::Live,
-    };
     parts::place_in(&mut conn, &site, std::iter::once(row), version).await
 }
 
@@ -113,7 +129,19 @@ enum Of {
 }
 
 impl Draft {
-    async fn load(state: &AppState, target: &Target, sample: Option<&str>, of: Of) -> Res<Self> {
+    async fn load(state: &AppState, target: &Target, sample: Option<&str>) -> Res<Self> {
+        Self::within(state, target, sample, Of::Draft, Around::Editor, None).await
+    }
+
+    /// `known` are the addresses of the site, when they are at hand.
+    async fn within(
+        state: &AppState,
+        target: &Target,
+        sample: Option<&str>,
+        of: Of,
+        around: Around,
+        known: Option<Arc<Known>>,
+    ) -> Res<Self> {
         let pool = &state.pool;
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         let (mut doc, mut facts) = Facts::draft(&mut conn, target).await?;
@@ -150,11 +178,30 @@ impl Draft {
         }
         drop(conn);
 
-        let mut rows = published::list_rows(pool, &facts.site).await?;
-        let mut templates = published::template_rows(pool, &facts.site).await?;
+        let all_drafts = around == Around::Drafts;
+        let (mut rows, mut templates) = match all_drafts {
+            true => (
+                drafts::page_rows(pool, &facts.site).await?,
+                drafts::template_rows(pool, &facts.site).await?,
+            ),
+            false => (
+                published::list_rows(pool, &facts.site).await?,
+                published::template_rows(pool, &facts.site).await?,
+            ),
+        };
+        let known = match known {
+            Some(known) => known,
+            None => Arc::new(Known::load(pool, &facts.site).await?),
+        };
+        let mut draft = None;
         if let Doc::Page(page) = &doc {
             let mut row = as_row(page)?;
-            place(pool, &mut row, of).await?;
+            let version = match (of, all_drafts) {
+                (Of::Live, _) => parts::Version::Live,
+                (Of::Draft, false) => parts::Version::Next,
+                (Of::Draft, true) => parts::Version::Draft,
+            };
+            place(pool, &mut row, version).await?;
             match &facts.collection {
                 Some(id) => {
                     templates.retain(|(collection, _)| collection != id);
@@ -162,13 +209,17 @@ impl Draft {
                 }
                 None => {
                     rows.retain(|old| old.id != row.id);
-                    rows.push(row);
+                    draft = Some(row);
                 }
             }
         }
-        let (rows, templates) = blocking(move || Ok((rows_of(&rows)?, designs_of(templates)?)))
-            .await
-            .map_err(broken)?;
+        let (rows, templates) = blocking(move || {
+            let mut rows = beside(rows)?;
+            rows.extend(draft.map(Row::new).transpose()?);
+            Ok((rows, designs_of(templates)?))
+        })
+        .await
+        .map_err(broken)?;
 
         let own = Uses {
             collections: shape
@@ -202,8 +253,10 @@ impl Draft {
                 .into_iter()
                 .collect(),
             // An item is shown with what visitors get around it.
-            stand_ins: matches!(doc, Doc::Page(_)),
-            out: None,
+            stand_ins: around == Around::Editor && matches!(doc, Doc::Page(_)),
+            all_drafts,
+            out: Some(&state.public_dir),
+            known: Some(&known),
         };
         let site = Site::load(pool, site, &rows, &templates, ask)
             .await
@@ -212,6 +265,7 @@ impl Draft {
             doc,
             facts,
             site,
+            known,
             rows,
             item,
             shape,
@@ -247,7 +301,7 @@ pub(super) async fn preview(
     Subject(target): Subject,
     Query(look): Query<Look>,
 ) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
-    let draft = Draft::load(&state, &target, look.item.as_deref(), Of::Draft).await?;
+    let draft = Draft::load(&state, &target, look.item.as_deref()).await?;
     if draft.path.is_none() {
         let why = match (&draft.item, draft.shape()) {
             (None, Some(_)) => "This collection has no items yet. Add one to see it in the template.",
@@ -264,6 +318,7 @@ pub(super) async fn preview(
             return Ok(None);
         }
         let html = draft.site.html(&filled.page)?;
+        draft.site.texts.check()?;
         Ok(Some((html, draft.site.preview_policy(&filled.page))))
     })
     .await
@@ -396,7 +451,7 @@ pub(super) async fn checks(
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let seen = seen::token(&mut conn, &target).await?;
     drop(conn);
-    let draft = Draft::load(&state, &target, sample, Of::Draft).await?;
+    let draft = Draft::load(&state, &target, sample).await?;
     let drafts = named_drafts(&state, &draft).await?;
     let mut with = Offers::default();
     with.first(&state, &draft, &drafts).await?;
@@ -404,6 +459,7 @@ pub(super) async fn checks(
         path,
         facts,
         rows,
+        known,
         mut findings,
         hidden,
     } = examine(&state, draft, drafts, number).await?;
@@ -414,13 +470,21 @@ pub(super) async fn checks(
         ids: std::slice::from_ref(&facts.target.id),
         collection: (facts.collection.as_deref()).filter(|_| facts.target.kind == TargetKind::Item),
     };
-    along::look(&state, &user, going, Some(rows), &mut with.0).await?;
+    along::look(
+        &state,
+        &user,
+        going,
+        Some((rows, known.clone())),
+        &mut with.0,
+    )
+    .await?;
     let waiting = waiting::of(&state, &user, &facts).await?;
     // Reading the site once more is only worth it when there is something to
     // compare.
     let asks = |f: &Finding| f.level != Level::Stop;
     if waiting.standing.public && findings.iter().any(asks) {
-        let live = Draft::load(&state, &target, sample, Of::Live).await?;
+        let around = Around::Editor;
+        let live = Draft::within(&state, &target, sample, Of::Live, around, Some(known)).await?;
         let named = named_drafts(&state, &live).await?;
         let live = examine(&state, live, named, number).await?.findings;
         for f in findings.iter_mut().filter(|f| asks(f)) {
@@ -430,7 +494,7 @@ pub(super) async fn checks(
     findings.sort_by_key(|f| (f.level, f.known));
     let clear = |f: &Finding| f.level == Level::Note || (f.level == Level::Warn && f.known);
     let at_once = waiting.plain && findings.iter().all(clear);
-    let (live, _) = super::address_of(&state, &facts).await?;
+    let (address, _) = super::address_of(&state, &facts).await?;
     let path = path.as_deref().map(address::url_path);
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let site = super::address_of_site(&state, &mut conn, &facts.site).await?;
@@ -440,7 +504,7 @@ pub(super) async fn checks(
         "seen": seen,
         "url": path.as_ref().and_then(|path| Some(site? + path)),
         "path": path,
-        "live": live,
+        "live": address,
         "findings": findings,
         "drafts": with.0,
         "standing": waiting.standing,
@@ -457,6 +521,7 @@ struct Examined {
     path: Option<String>,
     facts: Facts,
     rows: Vec<Row>,
+    known: Arc<Known>,
     findings: Vec<Finding>,
     hidden: Hidden,
 }
@@ -482,8 +547,8 @@ async fn examine(
         }
     }
     let own = draft.path.as_deref();
-    let paths = Paths::load(state, &draft.facts.site, &draft.rows, own).await?;
-    let (path, facts, rows, found, hidden) = blocking(move || {
+    let paths = Paths::load(state, &draft.facts.site, &draft.known, &draft.rows, own).await?;
+    let (path, facts, (rows, known), found, hidden) = blocking(move || {
         let mut found = Vec::new();
         let mut hidden = Hidden::default();
         template(&draft, &mut found);
@@ -504,6 +569,7 @@ async fn examine(
             let html = draft.site.html(&filled.page)?;
             hidden = links(&draft, &paths, &html, &mut found);
         }
+        draft.site.texts.check()?;
         hidden.around.extend(draft.site.menu_drafts.iter().cloned());
         // A sample item says nothing about where a template would be, and a
         // shared part has no place of its own.
@@ -512,7 +578,7 @@ async fn examine(
             Doc::Page(page) => page.has_address(),
         };
         let path = draft.path.filter(|_| own);
-        Ok((path, draft.facts, draft.rows, found, hidden))
+        Ok((path, draft.facts, (draft.rows, draft.known), found, hidden))
     })
     .await
     .map_err(broken)?;
@@ -521,6 +587,7 @@ async fn examine(
         path,
         facts,
         rows,
+        known,
         findings,
         hidden,
     })
@@ -842,7 +909,7 @@ impl Offers {
         };
         let mut ids: Vec<(String, bool)> = sqlx::query_as(
             "SELECT id, sample FROM items WHERE collection_id = ? AND deleted_at IS NULL
-             ORDER BY updated_at DESC LIMIT ?",
+             ORDER BY updated_at DESC, slug LIMIT ?",
         )
         .bind(&shape.collection.id)
         .bind(MAX_LISTED + 1)
@@ -1327,10 +1394,16 @@ struct Paths(HashMap<String, bool>);
 
 impl Paths {
     /// `rows` are the live pages, and `own` is the path of what goes live.
-    async fn load(state: &AppState, site: &str, rows: &[Row], own: Option<&str>) -> Res<Self> {
+    async fn load(
+        state: &AppState,
+        site: &str,
+        known: &Known,
+        rows: &[Row],
+        own: Option<&str>,
+    ) -> Res<Self> {
         let mut all: HashMap<String, bool> = HashMap::new();
-        for (path, live) in addresses::item_paths(&state.pool, site).await? {
-            *all.entry(path).or_default() |= live;
+        for (path, live) in &known.items {
+            *all.entry(path.clone()).or_default() |= live;
         }
         let drafts: Vec<String> = sqlx::query_scalar(
             "SELECT slug FROM pages

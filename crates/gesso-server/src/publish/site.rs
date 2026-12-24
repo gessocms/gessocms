@@ -9,7 +9,7 @@ use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
-use gesso_db::{approvals, DbError};
+use gesso_db::{approvals, drafts, DbError};
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, At,
     CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, PageLinks,
@@ -81,6 +81,19 @@ impl Row {
         })
     }
 
+    /// Another page of the site of a draft. Only its addresses are looked at.
+    pub(super) fn beside(row: PublishedRow) -> Result<Self, PublishError> {
+        let seo: Map<String, Value> = serde_json::from_str(&row.seo_json).map_err(DbError::from)?;
+        Ok(Self {
+            hash: String::new(),
+            uses: Uses {
+                aliases: redirects::aliases(&row.slug, &seo)?,
+                ..Uses::default()
+            },
+            row,
+        })
+    }
+
     pub(super) fn hash_of(row: &PublishedRow) -> String {
         hash([
             row.id.as_bytes(),
@@ -90,6 +103,23 @@ impl Row {
             row.seo_json.as_bytes(),
             row.tree_json.as_bytes(),
         ])
+    }
+}
+
+/// The addresses of a site that are read whole. A request that puts it together
+/// more than once reads them once.
+pub(super) struct Known {
+    /// Path of the page of every item, and whether visitors can open it.
+    pub items: Vec<(String, bool)>,
+    moved: Vec<gesso_db::redirects::Redirect>,
+}
+
+impl Known {
+    pub(super) async fn load(pool: &sqlx::SqlitePool, site: &str) -> Result<Self, DbError> {
+        Ok(Self {
+            items: gesso_db::addresses::item_paths(pool, site).await?,
+            moved: gesso_db::redirects::list_for_site(pool, site).await?,
+        })
     }
 }
 
@@ -117,8 +147,12 @@ pub(super) struct Ask<'a> {
     /// Show the drafts of a collection while nothing of it is online, like the
     /// canvas. Never for visitors.
     pub stand_ins: bool,
+    /// Every draft in the place of what is live. Never for visitors.
+    pub all_drafts: bool,
     /// Next to this folder, long texts can wait on the disk.
     pub out: Option<&'a Path>,
+    /// Read when it is not at hand.
+    pub known: Option<&'a Known>,
 }
 
 /// An item as it is read, and its rich text.
@@ -206,7 +240,10 @@ impl Site {
         mut ask: Ask<'_>,
     ) -> Result<Self, PublishError> {
         let site_id = found.id.clone();
-        let appearance = crate::appearance::load(pool, &site_id).await?;
+        let appearance = match ask.all_drafts {
+            true => crate::appearance::load_drafts(pool, &site_id).await?,
+            false => crate::appearance::load(pool, &site_id).await?,
+        };
         let globals = appearance.globals();
         let mut shared_uses = Uses::default();
         for tree in globals.0.iter().chain(&globals.1) {
@@ -246,7 +283,11 @@ impl Site {
                 let id = &shape.collection.id;
                 let shape = Arc::new(shape.clone());
                 let mut items;
-                (items, read) = items_of(published::all_rows(&mut conn, id), &shape, read).await?;
+                let rows = match ask.all_drafts {
+                    true => drafts::item_rows(&mut conn, id),
+                    false => published::all_rows(&mut conn, id),
+                };
+                (items, read) = items_of(rows, &shape, read).await?;
                 if items.is_empty() && ask.stand_ins {
                     let drafts = published::stand_ins(&mut conn, id);
                     (items, read) = items_of(drafts, &shape, read).await?;
@@ -259,7 +300,8 @@ impl Site {
         }
         // Where changes need approval, a collection can be set up without. So
         // its name and its feed wait for the first item that is approved.
-        let mut filled = match approvals::required(&mut conn, &site_id).await? {
+        let waits = !ask.all_drafts && approvals::required(&mut conn, &site_id).await?;
+        let mut filled = match waits {
             true => Some(published::filled_in(&mut conn, &site_id).await?),
             false => None,
         };
@@ -294,17 +336,25 @@ impl Site {
         if let Some((font, dir)) = head.font.as_ref().zip(ask.media_dir) {
             media.add(dir, crate::site::font_names(font, dir)?);
         }
-        let hops = gesso_db::redirects::list_for_site(pool, &site_id).await?;
+        let read;
+        let known = match ask.known {
+            Some(known) => known,
+            None => {
+                read = Known::load(pool, &site_id).await?;
+                &read
+            }
+        };
         let old_paths = rows
             .iter()
             .map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
-        let paged = schema.iter().any(|s| s.collection.route.is_some());
-        let known = match paged {
-            true => gesso_db::addresses::item_paths(pool, &site_id).await?,
-            false => Vec::new(),
-        };
         let mut paths: HashSet<&str> = rows.iter().map(|r| r.row.slug.as_str()).collect();
-        paths.extend(known.iter().filter(|(_, live)| *live).map(|(p, _)| &**p));
+        paths.extend(
+            known
+                .items
+                .iter()
+                .filter(|(_, live)| *live || ask.all_drafts)
+                .map(|(p, _)| &**p),
+        );
         paths.extend(new_paths.iter().map(String::as_str));
         let base_url = origin::public_url(&found, ask.base_url, ask.default_url);
         let feeds: Vec<FeedLink> = match base_url.is_empty() {
@@ -320,10 +370,14 @@ impl Site {
         };
         let feed_files: Vec<String> = feeds.iter().flat_map(FeedLink::files).collect();
         paths.extend(feed_files.iter().map(String::as_str));
-        let redirects = redirects::resolve(old_paths, &hops, &paths)?;
-        let hidden = known.iter().filter(|(_, live)| !live).map(|(p, _)| &**p);
+        let redirects = redirects::resolve(old_paths, &known.moved, &paths)?;
+        let hidden = known
+            .items
+            .iter()
+            .filter(|(_, live)| !live)
+            .map(|(p, _)| &**p);
         // So does an old address of something that is not public any more.
-        let hidden = hidden.chain(hops.iter().map(|hop| hop.source.as_str()));
+        let hidden = hidden.chain(known.moved.iter().map(|hop| hop.source.as_str()));
         let offline = offline(pool, &site_id, hidden, &paths, &redirects).await?;
         let menu_drafts = appearance.hidden_links(&offline);
         let titles = rows

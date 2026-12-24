@@ -39,6 +39,7 @@ gesso-render.workspace = true
 async-graphql.workspace = true
 thiserror.workspace = true
 image.workspace = true
+png.workspace = true
 webp-lossy.workspace = true
 quick-xml.workspace = true
 tokio-stream.workspace = true

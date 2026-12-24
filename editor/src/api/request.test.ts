@@ -9,5 +9,5 @@ it('says that the server did not answer, not what the browser calls it', async (
   const cause = await request('/x').catch((e: unknown) => e);
   expect(messageOf(cause)).toBe('Couldn’t reach the server. Check your connection.');
   expect(messageOf(new RequestError('Choose another name.', 400))).toBe('Choose another name.');
-  expect(messageOf(null)).toBe('The request failed. Please try again.');
+  expect(messageOf(null)).toBe('That didn’t work. Try again.');
 });

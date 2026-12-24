@@ -712,7 +712,7 @@ async fn create(
         appearance::prepare(&state, &user, &site, &mut next).await?;
         input.change = json!(next);
     }
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -1091,7 +1091,7 @@ async fn settle_as(
         ),
         false => None,
     };
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let request = stored(&mut tx, id).await?;
     if request.status != "pending" {
         return Err(ApiError::conflict("This request was already decided.").into());

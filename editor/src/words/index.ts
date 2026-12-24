@@ -8,6 +8,7 @@ interface Files {
   blocks: typeof import('./en/blocks.json');
   canvas: typeof import('./en/canvas.json');
   collections: typeof import('./en/collections.json');
+  connect: typeof import('./en/connect.json');
   imports: typeof import('./en/imports.json');
   layers: typeof import('./en/layers.json');
   look: typeof import('./en/look.json');
@@ -18,6 +19,7 @@ interface Files {
   publish: typeof import('./en/publish.json');
   richtext: typeof import('./en/richtext.json');
   sections: typeof import('./en/sections.json');
+  share: typeof import('./en/share.json');
   shell: typeof import('./en/shell.json');
   state: typeof import('./en/state.json');
   ui: typeof import('./en/ui.json');

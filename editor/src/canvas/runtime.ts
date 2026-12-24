@@ -1241,6 +1241,16 @@ export function bootCanvas(
   for (const name of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
     addEventListener(name, () => (follow = false), { capture: true, passive: true });
   }
+  // The editor tells the server that somebody is there, and can't see it from outside: tellUse in signed.ts.
+  let used = 0;
+  for (const name of ['pointerdown', 'pointermove', 'touchmove', 'keydown', 'wheel', 'input', 'drop']) {
+    addEventListener(name, (e) => {
+      const { movementX: x, movementY: y } = e as PointerEvent;
+      if (!e.isTrusted || (name === 'pointermove' && x === 0 && y === 0) || Date.now() - used < 10_000) return;
+      used = Date.now();
+      parent.postMessage({ type: 'gesso:used' }, '*');
+    }, { capture: true, passive: true });
+  }
   for (const query of [narrow, phone]) query.addEventListener('change', render);
   addEventListener('scroll', paint, { passive: true });
   addEventListener('resize', settle);

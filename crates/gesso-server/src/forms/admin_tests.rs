@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::testkit::{App, Person};
+use std::time::Duration;
 
 const PASSWORD: &str = "S3cr3t-SMTP-Passw0rd";
 
@@ -275,6 +276,34 @@ async fn responses_expire_only_on_forms_with_a_retention_period() {
     );
 }
 
+/// With a script, say. Nothing in this process hears of that.
+#[tokio::test]
+async fn a_period_that_another_process_sets_is_noticed() {
+    let app = App::new().await;
+    let owner = app.person("olive", "owner").await;
+    let form = form(&owner).await;
+    respond(&app, &form, "old", gesso_db::now_ms() - 2 * DAY_MS).await;
+    let alarm = Alarm::new(&app.pool, &["forms"]).looking_every(Duration::from_millis(100));
+    let state = app.state.clone();
+    let worker = tokio::spawn(async move { keep_to_retention(&state, &alarm).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(answers(&app).await.len(), 1);
+
+    // Without a turn, which is what tells the others.
+    sqlx::query("UPDATE forms SET settings = json_set(settings, '$.retentionDays', 1)")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let gone = async {
+        while !answers(&app).await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let gone = tokio::time::timeout(Duration::from_secs(10), gone).await;
+    worker.abort();
+    assert!(gone.is_ok(), "the answer is still there");
+}
+
 #[tokio::test]
 async fn exports_are_recorded() {
     let app = App::new().await;
@@ -324,4 +353,27 @@ async fn a_refused_setting_or_field_is_named() {
         let refused = owner.post("/sites/s/forms", form).await.expect(422);
         assert_eq!(refused.json()["field"], field);
     }
+}
+
+#[tokio::test]
+async fn a_notice_waits_for_a_lookup_and_is_not_lost() {
+    use crate::ai::names::waits;
+    let app = App::new().await;
+    let settings = Settings {
+        notify_email: "owner@studio.test".into(),
+        smtp_host: "mail.notice.waits.test".into(),
+        ..Settings::default()
+    };
+    waits::fill(Feature::FormMail, None, "notices", 4).await;
+    notify(&app.state, "f", &settings, "Hi".into(), "Text".into());
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(waits::most("notice"), 0);
+    // The others let go after six seconds.
+    for _ in 0..100 {
+        if waits::most("notice") == 1 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the mail server was never looked up");
 }

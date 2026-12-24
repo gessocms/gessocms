@@ -2,7 +2,7 @@
 //! provider, several uploads at a time, and errors a site owner understands.
 
 use super::http::{self, HostPolicy, HttpError};
-use crate::ai::egress::{Dial, EgressError, HttpReply, Resolve, SystemResolver};
+use crate::ai::egress::{Dial, EgressError, Feature, HttpReply, Resolve, ResolverFor};
 use crate::publish::archive::{SiteFile, Snapshot};
 use crate::webhooks::ssrf::SsrfError;
 use serde_json::Value;
@@ -36,6 +36,7 @@ impl std::fmt::Display for DeployError {
             Self::Http(HttpError::Timeout) => {
                 f.write_str("The provider took too long to answer. Try again later.")
             }
+            Self::Http(HttpError::Busy) => f.write_str(crate::ai::names::BUSY),
             Self::Http(HttpError::Egress(EgressError::TooLarge)) => {
                 f.write_str("The provider sent an answer that is too large.")
             }
@@ -101,7 +102,7 @@ pub(super) struct Request<'a> {
     pub body: &'a [u8],
 }
 
-pub(super) struct Client<R = SystemResolver, D = http::DeployDial> {
+pub(super) struct Client<R = ResolverFor, D = http::DeployDial> {
     resolver: R,
     pub dial: D,
     pub allow_loopback: bool,
@@ -141,7 +142,7 @@ impl<R, D> Client<R, D> {
 impl Client {
     pub(super) fn new(allow_loopback: bool) -> Self {
         Self::with(
-            SystemResolver,
+            ResolverFor::feature(Feature::Deploys),
             http::DeployDial,
             allow_loopback,
             Duration::from_secs(1),
@@ -177,7 +178,13 @@ impl<R: Resolve, D: Dial> Client<R, D> {
     ) -> Result<HttpReply, DeployError> {
         let mut pause = self.pause;
         for attempt in 1.. {
-            let result = self.send_once(policy, request).await;
+            let result = loop {
+                match self.send_once(policy, request).await {
+                    // Not asked, so not an attempt. The lookup has waited.
+                    Err(HttpError::Busy) => {}
+                    result => break result,
+                }
+            };
             let asked = match &result {
                 Ok(reply) if matches!(reply.status, 429 | 500 | 502 | 503 | 504) => {
                     retry_after(reply)

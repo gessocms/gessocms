@@ -26,7 +26,7 @@ const MAX_CURSOR_LEN: usize = 1024;
 const MAX_EXPAND: usize = 10;
 
 /// Operator names, shared with GraphQL input fields.
-const OPS: [(&str, FilterOp); 9] = [
+pub(super) const OPS: [(&str, FilterOp); 9] = [
     ("eq", FilterOp::Eq),
     ("ne", FilterOp::Ne),
     ("contains", FilterOp::Contains),

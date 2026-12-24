@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { disablePassword, endSession, Explained, passwordStatus, recoverAccount, setPassword } from './api';
+import { EndConnections } from '../connect/EndConnections';
+import { ending, type Has } from '../connect/ending';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { LEAVE, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import type { AccessProps } from './PasswordAccess';
@@ -14,6 +16,8 @@ export function Password(props: AccessProps) {
   const resetKey = props.mode === 'recover' ? props.resetKey : '';
   const [enabled, setEnabled] = useState<boolean>();
   const [passkeys, setPasskeys] = useState(0);
+  const [has, setHas] = useState<Has>({});
+  const [end, setEnd] = useState(true);
   const [key, setKey] = useState('');
   const [signInAs, setSignInAs] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,6 +33,7 @@ export function Password(props: AccessProps) {
       void passwordStatus().then((s) => {
         setEnabled(s.enabled);
         setPasskeys(s.passkeys);
+        setHas(s.has);
       }, () => setError(t('auth.Password.couldnt_check_your_password_settings')));
     }
   }, [settings]);
@@ -43,7 +48,6 @@ export function Password(props: AccessProps) {
     } catch (e) {
       if (!settings) props.refused();
       if (e instanceof Explained) errors.fail(e);
-      else if (e instanceof Error && e.message === '429') errors.fail(Error(t('auth.Password.too_many_attempts_wait_a')));
       else if (resetKey) errors.fail(Error(t('auth.Password.this_link_no_longer_works')));
       else if (!settings) errors.fail(fieldProblem('key', t('auth.Password.couldnt_reset_your_password_check')));
       else if (useCurrent) errors.fail(fieldProblem('current', t('auth.Password.couldnt_update_access_check_your')));
@@ -61,7 +65,7 @@ export function Password(props: AccessProps) {
     if (problem) return errors.fail(fieldProblem('password', problem));
     if (!shown && password !== data.get('confirm')) return errors.fail(fieldProblem('confirm', t('auth.Password.passwords_do_not_match')));
     void run(async () => {
-      if (settings) return setKey(await setPassword(password, useCurrent ? String(data.get('current') ?? '') : undefined));
+      if (settings) return setKey(await setPassword(password, useCurrent ? String(data.get('current') ?? '') : undefined, end));
       const account = await recoverAccount(resetKey || String(data.get('key')).trim(), password);
       setSignInAs(account.signInAs);
       setKey(account.recoveryKey);
@@ -104,6 +108,7 @@ export function Password(props: AccessProps) {
         : t('auth.Password.changes_require_your_passkey_and')}</p>}
       {!settings && <p>{resetKey ? t('auth.Password.this_link_works_once_it')
         : t('auth.Password.use_your_saved_key_to')}</p>}
+      {!settings && props.instead}
       {(!settings || enabled !== undefined) && <>
         {!settings && !resetKey && <label>{t('auth.Password.recovery_key')}<input name="key" required type="password" autoComplete="off" {...errors.at('key')} /></label>}
         {errors.note('key')}
@@ -114,11 +119,13 @@ export function Password(props: AccessProps) {
         {errors.note('password')}
         {!shown && <label>{t('auth.Password.confirm_password')}<input name="confirm" required type="password" autoComplete="new-password" {...errors.at('confirm')} /></label>}
         {errors.note('confirm')}
+        <EndConnections has={has} end={end} change={setEnd} disabled={busy} />
         {errors.rest()}
         <button type="submit" disabled={busy}>{busy ? t('auth.Password.please_wait') : !settings ? t('auth.Password.reset_password') : useCurrent ? t('auth.Password.save_password') : t('auth.Password.verify_with_passkey_and_save')}</button>
         {settings && enabled && passkeys > 0 && <button type="button" disabled={busy} class="secondary" onClick={() => {
-          if (confirm(t('auth.Password.disable_password_sign_in_and'))) void run(async () => {
-            await disablePassword();
+          if (confirm(t('auth.Password.disable_password_sign_in_and') + ending.question(has, end))) void run(async () => {
+            await disablePassword(end);
+            if (end) setHas({});
             setEnabled(false);
             setDisabled(true);
           });

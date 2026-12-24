@@ -159,11 +159,25 @@ The top bar says [where the page stands](@/publish.md#where-it-stands). **Publis
 
 **What changed** in the panel lists what the draft changes on the live page: each block that was added, removed, moved or edited, with its text, link, picture and styles before and after, and the page settings such as the title, address and description. **Show both side by side** puts the live page beside the draft, and **Back to what is live** drops the changes. Everyone who opens the panel or a review sees this list.
 
+### Share a draft
+
+**Share a preview**, in the **Menu** of a page and the **More** menu of an item, makes a link that shows the draft to somebody without an account.
+
+- **Only this page** shows one draft as it is at that moment, with its pictures. Lists on it show what is live, never other drafts. **The whole site, with every draft** lets guests follow the links. It is there for people who can publish.
+- The link works for 1 to 90 days. Search engines are told not to list it.
+- A **password** is optional. Send it by another way than the link.
+- **Who is it for?** is a note for your team, so that you withdraw the right link later. Guests do not see it.
+- With **Guests can comment**, guests write under a name of their choice. Their comments appear under **Comments** and in [what waits for you](#comments-and-what-waits-for-you) as “Cleo (guest)”. Everyone with the link reads that thread, your replies included. Other comments stay with the team. A link takes up to 30 comments in ten minutes and 200 in all. Each draft with comments of guests is one line in the list. It shows the last comment and how many are new to you. A first comment is mailed at once, and what follows within the hour comes in one mail after it. People who can publish can delete a conversation that a guest began: open it and choose **Delete**.
+
+Copy the link when it appears: Gesso does not show it again. **Links to this draft** lists what is out there. **Withdraw** ends a link at once, and offers to delete what guests wrote with it. Links can also [end earlier](@/auth.md#what-ends), for example when the person who made them loses the permission to. An owner finds every link of the site under **Settings → People → Preview links**. A picture that a guest has opened keeps an address of its own, which works for whoever saved it.
+
 ### Comments and what waits for you
 
 Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone, and press Enter or Tab to take the highlighted suggestion. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
-**Home** lists what waits for you: reviews you can decide, changes somebody asked you for, answers to your comments, and what came of your own reviews. The bell at the top of every screen of the workspace shows the same list. A review stays until it is decided. **Mark as read** takes news off the list, for you alone. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. The list refreshes when you open the bell, go to another screen, return to the tab or stay for a minute.
+**Home** lists what waits for you: reviews you can decide, changes somebody asked you for, answers to your comments, comments of guests, and what came of your own reviews. The bell at the top of every screen of the workspace shows the same list. A review stays until it is decided. **Mark as read** takes news off the list, for you alone, and **Mark all as read** takes all of it. What arrived after the list was loaded stays. Comments of guests take up 20 lines at most. When there are more, the list says so, and they move up as you read these. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. The list refreshes when you open the bell, go to another screen, return to the tab or stay for a minute.
+
+**Open comments**, under the list on **Home** and in the bell, shows every conversation of the site that nobody has resolved, whether it is news to you or not. **Show earlier** in the bell shows what you have read, and the decisions on requests.
 
 ### Editorial review
 

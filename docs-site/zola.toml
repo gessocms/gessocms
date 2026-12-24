@@ -51,6 +51,7 @@ links = [
   { title = "Collections", path = "/collections/" },
   { title = "SEO, media & forms", path = "/seo/" },
   { title = "AI", path = "/ai/" },
+  { title = "AI apps", path = "/ai-apps/" },
   { title = "Integrations", path = "/integrations/" },
   { title = "Publish", path = "/publish/" },
 ]
@@ -67,6 +68,7 @@ links = [
 title = "Reference"
 links = [
   { title = "API", path = "/api/" },
+  { title = "API reference", path = "/api-reference/" },
   { title = "Operations", path = "/operations/" },
   { title = "Architecture", path = "/architecture/" },
   { title = "Contributing", path = "/contributing/" },

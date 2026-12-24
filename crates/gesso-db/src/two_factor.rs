@@ -2,8 +2,9 @@
 //!
 //! Callers pass the sealed secret and SHA-256 hashes of codes.
 
+use crate::sessions::Asked;
 use crate::users::role_str;
-use crate::{begin_immediate, DbError};
+use crate::DbError;
 use gesso_core::roles::Role;
 use sqlx::SqlitePool;
 
@@ -34,12 +35,14 @@ pub async fn get(pool: &SqlitePool, user: &str) -> Result<Option<Enrolment>, DbE
 /// sign-in is already on.
 pub async fn begin(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     nonce: &[u8],
     ciphertext: &[u8],
     now: i64,
 ) -> Result<bool, DbError> {
-    Ok(sqlx::query!(
+    let mut tx = asked.begin(pool).await?;
+    let done = sqlx::query!(
         "INSERT INTO two_factor (user_id, nonce, ciphertext, created_at) VALUES (?, ?, ?, ?)
          ON CONFLICT (user_id) DO UPDATE
          SET nonce = excluded.nonce, ciphertext = excluded.ciphertext, last_step = 0,
@@ -50,25 +53,31 @@ pub async fn begin(
         ciphertext,
         now
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?
     .rows_affected()
-        == 1)
+        == 1;
+    tx.commit().await?;
+    Ok(done)
 }
 
 /// Turn it on after the first code at time step `step`. The session that did
-/// it counts as strong from here on, and every other one is signed out.
+/// it counts as strong from here on, and every other one is signed out. The
+/// connections of apps that stay count as strong as well.
 /// `false` when there is nothing to confirm or `nonce` was replaced meanwhile.
+#[allow(clippy::too_many_arguments)]
 pub async fn enable(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     nonce: &[u8],
     session: &[u8],
     step: i64,
     codes: &[[u8; 32]],
+    apps: crate::connections::Apps<'_>,
     now: i64,
 ) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let on = sqlx::query!(
         "UPDATE two_factor SET enabled_at = ?, last_step = ?
          WHERE user_id = ? AND nonce = ? AND enabled_at IS NULL",
@@ -99,6 +108,9 @@ pub async fn enable(
     )
     .execute(&mut *tx)
     .await?;
+    // Whatever stays was confirmed with the second step just now.
+    apps.apply_in(&mut tx, user).await?;
+    crate::connections::confirm_in(&mut tx, user).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -165,10 +177,11 @@ pub async fn codes_left(pool: &SqlitePool, user: &str) -> Result<i64, DbError> {
 /// Replace all recovery codes. `false` when two-step sign-in is off.
 pub async fn replace_codes(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     codes: &[[u8; 32]],
 ) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let on = sqlx::query_scalar!(
         r#"SELECT 1 AS "one!: i64" FROM two_factor
            WHERE user_id = ? AND enabled_at IS NOT NULL"#,
@@ -184,10 +197,12 @@ pub async fn replace_codes(
     Ok(on)
 }
 
-pub async fn remove(pool: &SqlitePool, user: &str) -> Result<(), DbError> {
+pub async fn remove(pool: &SqlitePool, asked: Asked<'_>, user: &str) -> Result<(), DbError> {
+    let mut tx = asked.begin(pool).await?;
     sqlx::query!("DELETE FROM two_factor WHERE user_id = ?", user)
-        .execute(&mut *crate::turn(pool).await?)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -229,19 +244,26 @@ pub async fn required_roles(pool: &SqlitePool) -> Result<Vec<Role>, DbError> {
         .collect())
 }
 
-pub async fn set_required_roles(pool: &SqlitePool, roles: &[Role]) -> Result<(), DbError> {
+pub async fn set_required_roles(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    roles: &[Role],
+) -> Result<(), DbError> {
+    let mut tx = asked.begin(pool).await?;
     let text = roles
         .iter()
         .map(|r| role_str(*r))
         .collect::<Vec<_>>()
         .join(",");
-    let mut turn = crate::turn(pool).await?;
-    crate::meta::set(&mut *turn, POLICY_KEY, (!roles.is_empty()).then_some(&text)).await
+    crate::meta::set(&mut *tx, POLICY_KEY, (!roles.is_empty()).then_some(&text)).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connections::Apps;
     use crate::sessions;
     use crate::users::{create_password_owner_if_empty, NewPasswordAccount};
 
@@ -270,20 +292,48 @@ mod tests {
                 .await
                 .unwrap();
         }
-        assert!(begin(&pool, "u1", &[1; 12], &[0; 40], 1).await.unwrap());
-        assert!(begin(&pool, "u1", &[2; 12], &[0; 40], 2).await.unwrap());
+        assert!(begin(&pool, Asked::Here, "u1", &[1; 12], &[0; 40], 1)
+            .await
+            .unwrap());
+        assert!(begin(&pool, Asked::Here, "u1", &[2; 12], &[0; 40], 2)
+            .await
+            .unwrap());
         assert!(!use_step(&pool, "u1", 9).await.unwrap(), "not enabled yet");
         let codes = [[7u8; 32], [8u8; 32]];
         // The first secret was replaced, so it cannot be confirmed any more.
-        assert!(!enable(&pool, "u1", &[1; 12], &[1; 32], 5, &codes, 3)
+        assert!(!enable(
+            &pool,
+            Asked::Here,
+            "u1",
+            &[1; 12],
+            &[1; 32],
+            5,
+            &codes,
+            Apps::Stay,
+            3
+        )
+        .await
+        .unwrap());
+        assert!(enable(
+            &pool,
+            Asked::Here,
+            "u1",
+            &[2; 12],
+            &[1; 32],
+            5,
+            &codes,
+            Apps::Stay,
+            3
+        )
+        .await
+        .unwrap());
+        assert!(!begin(&pool, Asked::Here, "u1", &[3; 12], &[0; 40], 4)
             .await
             .unwrap());
-        assert!(enable(&pool, "u1", &[2; 12], &[1; 32], 5, &codes, 3)
-            .await
-            .unwrap());
-        assert!(!begin(&pool, "u1", &[3; 12], &[0; 40], 4).await.unwrap());
 
-        set_required_roles(&pool, &[Role::Owner]).await.unwrap();
+        set_required_roles(&pool, Asked::Here, &[Role::Owner])
+            .await
+            .unwrap();
         let me = sessions::lookup(&pool, &[1; 32], 5).await.unwrap().unwrap();
         assert!(me.strong && !me.needs_two_factor);
         assert!(sessions::lookup(&pool, &[2; 32], 5)
@@ -297,12 +347,16 @@ mod tests {
         assert!(use_code(&pool, "u1", &[7; 32]).await.unwrap());
         assert!(!use_code(&pool, "u1", &[7; 32]).await.unwrap());
         assert_eq!(codes_left(&pool, "u1").await.unwrap(), 1);
-        assert!(replace_codes(&pool, "u1", &[[9; 32]]).await.unwrap());
+        assert!(replace_codes(&pool, Asked::Here, "u1", &[[9; 32]])
+            .await
+            .unwrap());
         assert!(!use_code(&pool, "u1", &[8; 32]).await.unwrap());
 
-        remove(&pool, "u1").await.unwrap();
+        remove(&pool, Asked::Here, "u1").await.unwrap();
         assert_eq!(codes_left(&pool, "u1").await.unwrap(), 0);
-        assert!(!replace_codes(&pool, "u1", &codes).await.unwrap());
+        assert!(!replace_codes(&pool, Asked::Here, "u1", &codes)
+            .await
+            .unwrap());
     }
 
     #[tokio::test]
@@ -316,9 +370,11 @@ mod tests {
             me.needs_two_factor
         };
         assert!(!needs().await);
-        set_required_roles(&pool, &[Role::Editor]).await.unwrap();
+        set_required_roles(&pool, Asked::Here, &[Role::Editor])
+            .await
+            .unwrap();
         assert!(!needs().await);
-        set_required_roles(&pool, &[Role::Owner, Role::Editor])
+        set_required_roles(&pool, Asked::Here, &[Role::Owner, Role::Editor])
             .await
             .unwrap();
         assert!(needs().await);
@@ -326,7 +382,7 @@ mod tests {
             required_roles(&pool).await.unwrap(),
             [Role::Owner, Role::Editor]
         );
-        set_required_roles(&pool, &[]).await.unwrap();
+        set_required_roles(&pool, Asked::Here, &[]).await.unwrap();
         assert!(!needs().await);
         assert!(required_roles(&pool).await.unwrap().is_empty());
     }

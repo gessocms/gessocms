@@ -137,7 +137,9 @@ async fn preview(
         only: Some(&only),
         drafts: Vec::new(),
         stand_ins: true,
+        all_drafts: false,
         out: None,
+        known: None,
     };
     let site = Site::load(pool, found, &[], &[], ask)
         .await

@@ -5,14 +5,17 @@
 //! one session query), so demotions take effect immediately.
 
 use super::session;
+use super::still_in::StillIn;
 use crate::http::{ApiError, AppState};
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, Method};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use gesso_core::roles::{Permission, Role};
-use gesso_db::sessions::SessionUser;
-use gesso_db::Right;
+use gesso_db::sessions::{Asked, SessionUser};
+use gesso_db::{DbError, Right};
+use sqlx::SqlitePool;
+use std::sync::atomic::Ordering;
 
 /// The signed-in user, stored as a request extension by the guards.
 #[derive(Debug, Clone)]
@@ -33,8 +36,26 @@ impl AuthUser {
         if self.can(permission) {
             Ok(())
         } else {
-            Err(ApiError::forbidden("not allowed"))
+            Err(ApiError::not_allowed())
         }
+    }
+
+    /// The transaction for what this person asked for. Refuses when they were
+    /// signed out or got another role since the request came in. An AI app has
+    /// no session, so nothing begins this way for one.
+    pub async fn begin(&self, pool: &SqlitePool) -> Result<gesso_db::Tx, DbError> {
+        Asked::By(&self.0).begin(pool).await
+    }
+
+    /// Let others write between two parts of long work, and ask again before
+    /// the next part.
+    pub async fn pass(&self, tx: gesso_db::Tx, pool: &SqlitePool) -> Result<gesso_db::Tx, DbError> {
+        if !tx.is_long() {
+            return Ok(tx);
+        }
+        let mut tx = tx.pass(pool).await?;
+        Asked::By(&self.0).still_in(&mut tx).await?;
+        Ok(tx)
     }
 }
 
@@ -81,10 +102,36 @@ pub async fn current_user(state: &AppState, headers: &HeaderMap) -> Option<Sessi
 pub(super) async fn session_user(state: &AppState, headers: &HeaderMap) -> Option<SessionUser> {
     let token = session::token_from_headers(headers)?;
     let hash = session::hash_token(token);
-    gesso_db::sessions::lookup(&state.pool, &hash, gesso_db::now_ms())
+    let now = gesso_db::now_ms();
+    let (user, due) = gesso_db::sessions::find(&state.pool, &hash, now)
         .await
         .ok()
-        .flatten()
+        .flatten()?;
+    if due && headers.contains_key(IN_USE) {
+        touch(state, hash, now);
+    }
+    Some(user)
+}
+
+/// Sent by the editor when somebody typed, clicked or scrolled in it a moment
+/// ago. Nothing else counts as use: not what an open tab asks for by itself,
+/// and not a picture, a frame or a link, which another website can have too.
+const IN_USE: &str = "x-gesso-in-use";
+
+/// Write down that a session was used. Nobody waits for it. One at a time: a
+/// session that is left out is due again with its next request.
+fn touch(state: &AppState, hash: [u8; 32], now: i64) {
+    let busy = state.auth.touching.clone();
+    if busy.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        if let Err(error) = gesso_db::sessions::touch(&pool, &hash, now).await {
+            tracing::warn!(%error, "could not note the last use of a session");
+        }
+        busy.store(false, Ordering::Release);
+    });
 }
 
 /// The account a page of the editor was loaded for, sent with every write.
@@ -97,7 +144,7 @@ fn from_another_account(req: &Request, user: &SessionUser) -> bool {
     !req.method().is_safe() && made_by.is_some_and(|id| id.as_bytes() != user.user_id.as_bytes())
 }
 
-async fn run(state: AppState, need: Option<Need>, mut req: Request, next: Next) -> Response {
+async fn run(state: AppState, need: Option<Need>, req: Request, next: Next) -> Response {
     let Some(user) = session_user(&state, req.headers()).await else {
         return ApiError::unauthorized().into_response();
     };
@@ -109,10 +156,9 @@ async fn run(state: AppState, need: Option<Need>, mut req: Request, next: Next) 
     }
     let need = need.unwrap_or_else(|| need_for_method(req.method()));
     if !permits(user.role, need) {
-        return ApiError::forbidden("not allowed").into_response();
+        return ApiError::not_allowed().into_response();
     }
-    req.extensions_mut().insert(AuthUser(user));
-    next.run(req).await
+    StillIn::watch(&state, user, req).answer(next).await
 }
 
 /// Editor API: reads for any role, writes for roles that edit.
@@ -126,19 +172,14 @@ pub async fn any_user(State(state): State<AppState>, req: Request, next: Next) -
 
 /// Any session, also one that must set up two-step sign-in first. Only for
 /// the routes that do that, and for signing out, which always works.
-pub(super) async fn enrolling(
-    State(state): State<AppState>,
-    mut req: Request,
-    next: Next,
-) -> Response {
+pub(super) async fn enrolling(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let Some(user) = session_user(&state, req.headers()).await else {
         return ApiError::unauthorized().into_response();
     };
     if from_another_account(&req, &user) && !req.uri().path().ends_with("/logout") {
         return ApiError::other_account().into_response();
     }
-    req.extensions_mut().insert(AuthUser(user));
-    next.run(req).await
+    StillIn::watch(&state, user, req).answer(next).await
 }
 
 pub async fn owner(State(state): State<AppState>, req: Request, next: Next) -> Response {

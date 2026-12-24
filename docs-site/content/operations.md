@@ -79,7 +79,11 @@ Stop Gesso before `gesso restore`; it refuses while a server is using the data d
 
 If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. The public site is rebuilt at the next start.
 
-People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Settings → People** after a restore. Every session, open invite and reset link in the backup is ended, and everyone signs in again.
+People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Settings → People** after a restore. Every session, open invite, reset link, preview link and [connected AI app or key](@/ai-apps.md) in the backup is [ended](@/auth.md#what-ends), and everyone signs in again.
+
+Passkeys, webhooks, publishing targets and saved keys are back as well: look through **Settings** for those you removed since. What was scheduled between the backup and now does not go live by itself, because somebody may have called it off. Whoever scheduled it is told. Later dates stay, so check the **Calendar** too.
+
+Mails that were waiting in the backup are dropped, because most of them went out long ago. Webhook deliveries that were waiting are listed as failed with the reason "a backup was restored". If a receiver never got one, send it again from the list.
 
 Restore also reads backups made with an older version; the database is upgraded at the next start. The editor can verify an archive without restoring it.
 
@@ -93,7 +97,7 @@ docker compose start gesso
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
-Mail passwords, webhook secrets and addresses, deploy credentials, AI keys and two-step sign-in secrets are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
+Mail passwords, webhook secrets and addresses, deploy credentials, AI keys, the client secret of the identity provider and two-step sign-in secrets are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
 
 | Restoring | What to do |
 | --- | --- |
@@ -111,17 +115,29 @@ If Gesso cannot start, it prints one line that begins with `gesso:` and exits wi
 
 ## Performance
 
+Every limit per IP counts in four shares of the same size, so [other websites cannot use up what your people need](@/security.md#other-websites).
+
 | Lever | Default | Effect |
 | --- | --- | --- |
-| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor, sign-in and editor scripts, per IP. `/healthz`, `GET /metrics`, the public API and the published site skip this limiter. |
+| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor, sign-in and the API of the editor, per IP. `/healthz`, `GET /metrics`, the public API, the published site and the files of the editor skip this limiter. |
 | `--site-rate-limit-burst` / `--site-rate-limit-refill` | 4000 / 1000 | Published pages, media and hosted forms, per IP. Over it, visitors get a short HTML page with `Retry-After`. |
 | Compression | at publish | Brotli and gzip copies of HTML, CSS, SVG, XML, JSON and scripts, chosen by `Accept-Encoding`. |
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
 | `--public-concurrency` | 2 | Public DB slots. Editor keeps the rest of the pool (max 5 connections). |
 | `--media-max-uploads` | 4 | Concurrent uploads. |
-| `--media-memory-mib` | 512 | Decode budget. A 24 MP image reserves on the order of 366 MiB. |
+| `--media-memory-mib` | 512, or half of the memory when that is less | Decode budget. An image reserves 14 bytes for each pixel and 6 for each byte of its file: a 12 MP JPEG of 4 MB takes 184 MiB, a 24 MP one of 10 MB 378 MiB, and a 4 MP cut-out saved as a PNG of 11 MB 118 MiB. |
 | Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |
-| SQLite | WAL, 5 connections | Fine for a single editor team. Postgres is <span class="planned">planned</span>. |
+| SQLite | WAL, 5 connections | Fine for a single editor team. No other database is supported. |
+
+### Small servers
+
+One core and 512 MB of memory are enough for a site with thousands of posts, and need no settings:
+
+- Nothing runs while nothing is due. A worker sleeps until the next schedule, mail or webhook, and looks once a minute in case the clock was set or a script wrote to the database. Form responses past their retention period are deleted once an hour.
+- Publishing, imports and pictures use as many threads as there are cores.
+- Pictures are decoded one after the other when the memory for them is short, and one that needs more than the budget is decoded alone. The largest, 24 megapixels in a file of 25 MB, reserves 471 MiB. To keep more memory for other programs, lower `--media-max-pixels` and `--media-max-bytes`: with 12000000 and 10485760 no picture reserves more than 221 MiB.
+- If you set `--media-memory-mib` yourself, a picture that does not fit in it is refused. Gesso logs a warning at start when the two limits above allow such pictures.
+- `--media-max-uploads 1` takes one upload at a time.
 
 Put a cache in front of `/api/v1` and `/media` if you expose them. The public site from `gesso publish` should be files on a CDN; that path does not use these knobs.
 
@@ -140,8 +156,9 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | Passkey ceremony fails | Origin is `127.0.0.1` or does not match `--origin` / `--rp-id`. Use `localhost` locally. Password sign-in does not need this. |
 | Signed in, then immediately signed out | Cookie is `__Host-` and `Secure`. Serve HTTPS, or localhost. |
 | 403 `csrf token missing or invalid` | Writes need `x-csrf-token` equal to the `gesso_csrf` cookie (64 hex chars) and `Origin` matching `Host`. |
-| 403 `cross-site request blocked` | `Origin` does not match `Host`. |
-| 401 on `/api/editor` | No valid session cookie, or it expired (7 days). |
+| 403 `cross-site request blocked` | `Origin` does not match `Host`, or another website loads or links to something that is only for the editor. See [Other websites](@/security.md#other-websites). |
+| 401 on `/api/editor` | No valid session cookie, or it ended: 7 days after the sign-in or after 3 days without use, unless an owner chose other times. |
+| Nobody can sign in with the identity provider | The reason is in the audit log under **Sign-in with the identity provider failed**. An owner who was chosen for it signs in with **Other ways to sign in**. If there is none, run `gesso reset-owner`. |
 | 403 `not allowed` | The role lacks the permission. See [Roles & review](@/governance.md). |
 | 409 `approval_required` | The site requires approval before publishing. Send the change for review. |
 | 429 with `Retry-After` | Token bucket empty, or login lockout. `/healthz` should still work. |
@@ -157,7 +174,7 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | Static export missing pages | Only **published** snapshots are written. Publish in the editor first. |
 | Public API 404 | No site matches `GESSO_PUBLIC_SITE` / `Host`, or several sites exist and none match. |
 | GraphQL `__schema` empty errors | Introspection is off unless `--graphql-introspection`. |
-| Image 422 | Over `--media-max-bytes`, `--media-max-pixels`, or the memory budget. |
+| Image 422 | Over `--media-max-bytes`, `--media-max-pixels`, or a memory budget that you set. |
 | Forms collect nothing on the CDN | Hosted forms POST to the Gesso process, not the static folder. |
 
 Logs use `tracing`. Set `RUST_LOG=gesso_server=debug` or `--log-level debug`. Secrets are redacted from `Debug`.

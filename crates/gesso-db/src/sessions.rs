@@ -2,23 +2,38 @@
 //!
 //! Callers pass SHA-256 hashes; plaintext tokens never reach the database.
 
+use crate::connections::Apps;
+use crate::lifetimes::Lifetimes;
 use crate::users::parse_role;
-use crate::DbError;
+use crate::{audit, DbError};
 use gesso_core::roles::{Access, Role};
 use sqlx::SqlitePool;
+
+/// The hash that finds a session. Nothing prints it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Token(Vec<u8>);
+
+impl std::fmt::Debug for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Token")
+    }
+}
 
 /// The signed-in user behind a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionUser {
+    /// `None` for an AI app or key, which acts for somebody without one.
+    pub session: Option<Token>,
     pub user_id: String,
     pub name: String,
     pub role: Role,
     /// An editor who may change the design.
     pub design: bool,
-    /// Signed in with a passkey, or with a password and a second step.
+    /// Signed in with a passkey, with a password and a second step, or with a
+    /// provider that confirmed one. Whatever this session makes is as strong.
     pub strong: bool,
     /// The role requires that, and this session was started without it. Such
-    /// a session may only set up two-step sign-in.
+    /// a session may only get one, see [`crate::sso::stronger`].
     pub needs_two_factor: bool,
 }
 
@@ -27,6 +42,57 @@ impl SessionUser {
         Access {
             role: self.role,
             design: self.design,
+        }
+    }
+}
+
+/// On whose word a write gives somebody a way in, or sends what is here to
+/// another place.
+///
+/// Between the check at the door and the write lies time: a password is
+/// hashed, an address is looked up, others write first. Somebody can be signed
+/// out, removed or given another role meanwhile. So such a write asks again,
+/// in its own transaction. After it, whatever ends access finds what it made.
+#[derive(Debug, Clone, Copy)]
+pub enum Asked<'a> {
+    /// A command of whoever runs the server. There is no session.
+    Here,
+    By(&'a SessionUser),
+}
+
+impl Asked<'_> {
+    /// A transaction that only this session can write in.
+    pub async fn begin(self, pool: &SqlitePool) -> Result<crate::Tx, DbError> {
+        let mut tx = crate::begin_immediate(pool).await?;
+        self.still_in(&mut tx).await?;
+        Ok(tx)
+    }
+
+    /// Refuses unless everything is as it was when the request came in, so
+    /// that what was allowed then is allowed now.
+    pub async fn still_in(self, tx: &mut crate::Tx) -> Result<(), DbError> {
+        self.check(&mut **tx).await
+    }
+
+    /// The same question outside a transaction, for what comes before one.
+    pub async fn check(self, db: impl sqlx::SqliteExecutor<'_>) -> Result<(), DbError> {
+        let Self::By(then) = self else {
+            return Ok(());
+        };
+        let token = then.session.as_ref().ok_or(DbError::SessionEnded)?;
+        let found = find(db, &token.0, crate::now_ms()).await?;
+        let (now, _) = found.ok_or(DbError::SessionEnded)?;
+        if now.needs_two_factor && !then.needs_two_factor {
+            return Err(DbError::SessionWeak);
+        }
+        let of = |user: &SessionUser| {
+            let weak = user.needs_two_factor;
+            (user.user_id.clone(), user.access(), user.strong, weak)
+        };
+        if of(&now) == of(then) {
+            Ok(())
+        } else {
+            Err(DbError::SessionChanged)
         }
     }
 }
@@ -50,45 +116,81 @@ pub async fn create(
     Ok(())
 }
 
-/// Hot path: one indexed query joining the user. Expired sessions miss.
 pub async fn lookup(
     pool: &SqlitePool,
     token_hash: &[u8],
     now: i64,
 ) -> Result<Option<SessionUser>, DbError> {
+    Ok(find(pool, token_hash, now).await?.map(|(user, _)| user))
+}
+
+/// Hot path: one indexed query joining the user. Expired sessions miss, and
+/// those nobody used for too long. Also says whether it is time to [`touch`].
+pub async fn find(
+    db: impl sqlx::SqliteExecutor<'_>,
+    token_hash: &[u8],
+    now: i64,
+) -> Result<Option<(SessionUser, bool)>, DbError> {
     let row = sqlx::query!(
         r#"SELECT u.id AS "id!", u.name AS "name!", u.role AS "role!",
                   u.may_design AS "design!: bool",
                   s.strong AS "strong!: bool",
+                  COALESCE(s.seen_at, s.created_at) AS "seen!: i64",
+                  (SELECT value FROM meta WHERE key = 'session_idle_ms') AS "idle?: String",
                   (SELECT value FROM meta WHERE key = 'two_factor_roles') AS "policy?: String"
            FROM sessions s JOIN users u ON u.id = s.user_id
            WHERE s.token_hash = ? AND s.expires_at > ?"#,
         token_hash,
         now
     )
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await?;
     Ok(row.and_then(|r| {
         let role = parse_role(&r.role)?;
-        Some(SessionUser {
+        let limits = Lifetimes::with_idle(r.idle);
+        if r.seen <= limits.unused_since(now) {
+            return None;
+        }
+        let user = SessionUser {
+            session: Some(Token(token_hash.to_vec())),
             user_id: r.id,
             name: r.name,
             role,
             design: r.design,
             strong: r.strong,
             needs_two_factor: !r.strong && crate::two_factor::covers(r.policy.as_deref(), role),
-        })
+        };
+        Some((user, now - r.seen >= limits.grain()))
     }))
 }
 
-pub async fn revoke_others(pool: &SqlitePool, id: &str, current: &[u8]) -> Result<(), DbError> {
+/// Note that a person used this session just now.
+pub async fn touch(pool: &SqlitePool, token_hash: &[u8], now: i64) -> Result<(), DbError> {
+    sqlx::query("UPDATE sessions SET seen_at = ?1 WHERE token_hash = ?2 AND expires_at > ?1")
+        .bind(now)
+        .bind(token_hash)
+        .execute(&mut *crate::turn(pool).await?)
+        .await?;
+    Ok(())
+}
+
+pub async fn revoke_others(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    id: &str,
+    current: &[u8],
+    apps: Apps<'_>,
+) -> Result<(), DbError> {
+    let mut tx = asked.begin(pool).await?;
     sqlx::query!(
         "DELETE FROM sessions WHERE user_id=? AND token_hash<>?",
         id,
         current
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?;
+    apps.apply_in(&mut tx, id).await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -99,27 +201,72 @@ pub async fn revoke(pool: &SqlitePool, token_hash: &[u8]) -> Result<(), DbError>
     Ok(())
 }
 
-pub async fn revoke_all_for_user(pool: &SqlitePool, user_id: &str) -> Result<(), DbError> {
-    sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
-        .execute(&mut *crate::turn(pool).await?)
-        .await?;
-    Ok(())
+/// Returns how many there were.
+pub async fn revoke_all_for_user(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    user_id: &str,
+    apps: Apps<'_>,
+) -> Result<u64, DbError> {
+    let mut tx = asked.begin(pool).await?;
+    let ended = revoke_all_in(&mut tx, user_id, apps).await?;
+    tx.commit().await?;
+    Ok(ended)
 }
 
-/// Unexpired sessions, for operational metrics.
+async fn revoke_all_in(tx: &mut crate::Tx, user_id: &str, apps: Apps<'_>) -> Result<u64, DbError> {
+    let ended = sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    apps.apply_in(tx, user_id).await?;
+    Ok(ended)
+}
+
+/// An owner ends every session of a member, their AI apps and keys, and the
+/// reset links they made. Returns how many sessions there were.
+pub async fn end_for_member(
+    pool: &SqlitePool,
+    owner: &SessionUser,
+    member: &str,
+    ip: Option<&str>,
+) -> Result<u64, DbError> {
+    let mut tx = Asked::By(owner).begin(pool).await?;
+    let me = owner.user_id.as_str();
+    let ended = revoke_all_in(&mut tx, member, Apps::EndBy(me, ip)).await?;
+    let event = "session_ended_by_owner";
+    audit::record(&mut *tx, event, Some(me), Some(member), ip, None).await?;
+    tx.commit().await?;
+    Ok(ended)
+}
+
+/// Sessions that still work, for operational metrics.
 pub async fn count_unexpired(pool: &SqlitePool, now: i64) -> Result<i64, DbError> {
+    let used = crate::lifetimes::get(pool).await?.unused_since(now);
     Ok(sqlx::query_scalar!(
-        r#"SELECT COUNT(*) AS "n!: i64" FROM sessions WHERE expires_at > ?"#,
-        now
+        r#"SELECT COUNT(*) AS "n!: i64" FROM sessions
+           WHERE expires_at > ? AND COALESCE(seen_at, created_at) > ?"#,
+        now,
+        used
     )
     .fetch_one(pool)
     .await?)
 }
 
-/// Drop expired sessions, challenges and resets, and used or expired invites.
+/// Drop sessions that have ended, expired challenges and resets, used or
+/// expired invites, and browsers nobody signed in with for a year.
 pub async fn purge_expired(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
+    let used = crate::lifetimes::get(pool).await?.unused_since(now);
     let mut tx = crate::begin_immediate(pool).await?;
-    sqlx::query!("DELETE FROM sessions WHERE expires_at <= ?", now)
+    sqlx::query!(
+        "DELETE FROM sessions WHERE expires_at <= ? OR COALESCE(seen_at, created_at) <= ?",
+        now,
+        used
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM browsers WHERE last_at <= ?")
+        .bind(now - crate::browsers::REMEMBERED_MS)
         .execute(&mut *tx)
         .await?;
     sqlx::query!("DELETE FROM challenges WHERE expires_at <= ?", now)
@@ -141,15 +288,20 @@ pub async fn purge_expired(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
 /// Limits on pending (unexpired) challenges.
 #[derive(Debug, Clone, Copy)]
 pub struct ChallengeCaps {
-    /// Most one client address may hold; past it the request is refused.
+    /// Most one caller may hold; past it the request is refused.
     pub per_ip: i64,
     /// Most the table may hold; past it the oldest are evicted, so a flood
-    /// from one client cannot stop everyone else from signing in.
+    /// from one client cannot stop everyone else from signing in. Those of
+    /// callers that are [`KNOWN`] go last.
     pub global: i64,
 }
 
-/// Store a challenge for client address `ip`. Returns `false` (stored
-/// nothing) if that address already holds `caps.per_ip` unexpired
+/// How the names of callers begin that are more than an address: a browser an
+/// account signed in with before, or a link made for one person.
+pub const KNOWN: &str = "known:";
+
+/// Store a challenge for the caller `ip`. Returns `false` (stored
+/// nothing) if that one already holds `caps.per_ip` unexpired
 /// challenges. If the table then exceeds `caps.global`, the oldest
 /// challenges are dropped. All of it runs in one transaction.
 #[allow(clippy::too_many_arguments)]
@@ -187,7 +339,7 @@ pub async fn put_challenge(
     sqlx::query!(
         "DELETE FROM challenges WHERE challenge_hash IN (
              SELECT challenge_hash FROM challenges
-             ORDER BY expires_at, rowid
+             ORDER BY ip LIKE 'known:%', expires_at, rowid
              LIMIT MAX(0, (SELECT COUNT(*) FROM challenges) - ?))",
         caps.global
     )
@@ -247,6 +399,68 @@ mod tests {
         assert!(lookup(&pool, &[2u8; 32], 50).await.unwrap().is_none());
         revoke(&pool, &h).await.unwrap();
         assert!(lookup(&pool, &h, 50).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_session_nobody_uses_ends_and_use_keeps_it() {
+        let pool = pool_with_user().await;
+        let idle = Lifetimes::default().idle;
+        let (used, left) = ([1u8; 32], [2u8; 32]);
+        for h in [&used, &left] {
+            create(&pool, h, "u1", 0, 10 * idle).await.unwrap();
+        }
+        let due = |found: Option<(SessionUser, bool)>| found.unwrap().1;
+        assert!(!due(find(&pool, &used, 1000).await.unwrap()));
+        assert!(due(find(&pool, &used, idle - 1).await.unwrap()));
+        touch(&pool, &used, idle - 1).await.unwrap();
+        assert!(!due(find(&pool, &used, idle).await.unwrap()));
+        assert!(lookup(&pool, &left, idle).await.unwrap().is_none());
+        assert_eq!(count_unexpired(&pool, idle).await.unwrap(), 1);
+        purge_expired(&pool, idle).await.unwrap();
+        // Use does not extend it past its end, and nothing revives one.
+        touch(&pool, &left, idle).await.unwrap();
+        assert!(lookup(&pool, &left, 1).await.unwrap().is_none());
+        touch(&pool, &used, 10 * idle - 1).await.unwrap();
+        assert!(lookup(&pool, &used, 10 * idle).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn new_limits_hold_for_sessions_that_exist() {
+        let pool = pool_with_user().await;
+        const HOUR: i64 = 3_600_000;
+        let (me, old, young) = ([1u8; 32], [2u8; 32], [3u8; 32]);
+        for (h, at) in [(&me, 0), (&old, 0), (&young, 9 * HOUR)] {
+            create(&pool, h, "u1", at, at + 100 * HOUR).await.unwrap();
+        }
+        let short = Lifetimes {
+            idle: 2 * HOUR,
+            longest: 8 * HOUR,
+        };
+        crate::lifetimes::set(&pool, Asked::Here, short, &me, "u1", None, 10 * HOUR)
+            .await
+            .unwrap();
+        let works = async |h: &[u8], at: i64| lookup(&pool, h, at).await.unwrap().is_some();
+        assert!(works(&me, 11 * HOUR).await, "whoever asked stays signed in");
+        assert!(!works(&old, 10 * HOUR + 1).await);
+        assert!(works(&young, 10 * HOUR + 1).await);
+        assert!(!works(&young, 11 * HOUR + 1).await);
+        touch(&pool, &me, 17 * HOUR).await.unwrap();
+        assert!(works(&me, 18 * HOUR - 1).await);
+        assert!(!works(&me, 18 * HOUR).await, "and no longer than others");
+        // Longer limits are for later sign-ins.
+        crate::lifetimes::set(
+            &pool,
+            Asked::Here,
+            Lifetimes::default(),
+            &old,
+            "u1",
+            None,
+            11 * HOUR,
+        )
+        .await
+        .unwrap();
+        touch(&pool, &young, 16 * HOUR).await.unwrap();
+        assert!(!works(&young, 17 * HOUR).await);
     }
 
     const CAPS: ChallengeCaps = ChallengeCaps {

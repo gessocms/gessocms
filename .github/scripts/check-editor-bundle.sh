@@ -16,16 +16,25 @@
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
 # choose the item it is shown with;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
+# assets/connect.js, loaded by AI apps: how to connect one, and the list;
+# assets/consent.js, loaded when an app asks a person to connect it;
 # assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
-# assets/devices.js, loaded for profile, passkey and device settings;
+# assets/devices.js, loaded for profile and passkey settings, and assets/sessions.js
+# for the devices of an account;
+# assets/sso.js, loaded by the sign-in page and the account when an identity
+# provider is set up, assets/arrivals.js, loaded when a new browser signed in or
+# a provider sent somebody back, and assets/signInRules.js, loaded by the team
+# screen for sessions and the identity provider;
 # assets/password.js, loaded on demand for password access;
 # assets/twofactor.js, loaded for two-step sign-in settings and enrolment;
-# assets/ringPanel.js, the ring next to the name of the first site, and
-# assets/ring.js, which brings the ring to life once the form works;
+# assets/brushPanel.js, the brush next to the name of the first site, and
+# assets/brush.js, which brings the brush to life once the form works;
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
 # assets/versions.js, loaded by the History button on first click;
+# assets/share.js, loaded by "Share a preview" in the menus of pages and items,
+# and assets/links.js, loaded by Settings for every link of the site;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
@@ -96,8 +105,9 @@ declare -A ON_DEMAND=(
   # (also in publish and imports),
   ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-52224}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
-  # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-61952}"
+  # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
+  # the way to a preview link (0.3 KB),
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-62208}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # and what goes back to live with the date it goes back to (0.7 KB),
   ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-30208}"
@@ -110,7 +120,13 @@ declare -A ON_DEMAND=(
   # Shares all but 5 KB with the frame below.
   ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-17920}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
-  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
+  # Deletes what a guest began, after asking (0.2 KB).
+  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7424}"
+  # Preview links of a page or an item: making one, the address, and those that are out
+  # with whom they are for and what guests wrote with them.
+  ["${DIST}/assets/share.js"]="${SHARE_BUDGET_BYTES:-8704}"
+  # The same list for a whole site, in Settings.
+  ["${DIST}/assets/links.js"]="${LINKS_BUDGET_BYTES:-5888}"
   # The way of a new site to its first visitors: own facts, pages, one button. Loads only
   # until the site is online. 4 KB are its own.
   ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-13312}"
@@ -165,6 +181,8 @@ declare -A ON_DEMAND=(
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
+  # Names every event: those of sessions and the identity provider (0.2 KB), and those of
+  # AI apps and preview links.
   ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
@@ -175,16 +193,35 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-9728}"
   # The item an item template is shown with, and the pages a shared part stands on (0.6 KB). Shares the menu styles of bind.js.
   ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-8192}"
-  # Includes reset links, the two-step sign-in policy and five roles.
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-8192}"
+  # Includes reset links, the two-step sign-in policy, five roles, ending the sessions
+  # of a member and the way to signInRules.js (0.7 KB for both), and the names of
+  # colleagues who share a sign-in with somebody (0.2 KB).
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-9472}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
   # The first screen also leads to an import, for people who move a site. The styles of
   # the workspace load with it (4 KB); they used to be in the initial CSS.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-22784}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10240}"
+  # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
+  # asks for consent shares a chunk with it, for the words and the levels.
+  ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-11520}"
+  # Explains a request that cannot be answered, a full list, and what the app has already.
+  ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-7808}"
   # Also shows the address of the editor, with a button that copies it.
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9728}"
-  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
+  # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
+  # of them wait for two-step sign-in (0.6 KB, shared).
+  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7808}"
+  # Everywhere an account is signed in, and what becomes of AI apps and keys when a session
+  # ends (0.6 KB, shared with devices.js, which this used to be a part of).
+  ["${DIST}/assets/sessions.js"]="${SESSIONS_BUDGET_BYTES:-4864}"
+  # The identity provider on the sign-in page and in an account. Loads only where there is one.
+  ["${DIST}/assets/sso.js"]="${SSO_BUDGET_BYTES:-7936}"
+  # What has to be said once after signing in: a new browser, or why a provider sent somebody back.
+  ["${DIST}/assets/arrivals.js"]="${ARRIVALS_BUDGET_BYTES:-5120}"
+  # How long sessions last and the settings of the identity provider, for owners,
+  # with the people who were removed and what connects them with others.
+  ["${DIST}/assets/signInRules.js"]="${SIGN_IN_RULES_BUDGET_BYTES:-14336}"
   # Fields offer the names of the site first (0.6 KB). Says where text is hard to read, and what a
   # link or button changes while it is pointed at or focused.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-10240}"
@@ -239,9 +276,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-13312}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
   ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10240}"
-  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-8576}"
   # Publishing asks for approval or a reason, and says when the draft changed.
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-17920}"
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-18176}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9728}"
   # Pages in the trash: restore, delete forever, and the way there.
@@ -251,13 +288,16 @@ declare -A ON_DEMAND=(
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the
-  # ring beside the form with its still picture (1.4 KB, see ringPanel.js).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-10240}"
-  # The still picture of a site's ring, for the sign-in page and the first site.
-  ["${DIST}/assets/ringPanel.js"]="${RING_PANEL_BUDGET_BYTES:-1792}"
-  # The ring in motion. Decoration: it never gets a bigger budget than this.
-  ["${DIST}/assets/ring.js"]="${RING_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
+  # brush beside the form with its still picture (2.8 KB, see brushPanel.js), and
+  # room for the identity provider (0.3 KB; what it shows is in sso.js).
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-12032}"
+  # The still picture of a site's brush, for the sign-in page and the first site.
+  ["${DIST}/assets/brushPanel.js"]="${BRUSH_PANEL_BUDGET_BYTES:-2816}"
+  # The brush in motion, 2 KB of it the shape that signin.js has already. Lifting the
+  # brush on its way to the pointer and at sharp turns, paint that reaches its tip and
+  # a brush nothing shines through took 0.15 KB. Decoration: it should not grow further.
+  ["${DIST}/assets/brush.js"]="${BRUSH_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6656}"
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   # The history of the menu, header, footer and colours, with the list that pages have.
   ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-14336}"

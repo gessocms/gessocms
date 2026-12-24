@@ -1,20 +1,31 @@
 //! Passkey sign-in, sessions and roles.
 //!
 //! - `webauthn`: ceremony verification (ES256 and RS256, attestation none).
-//! - `lockout`: per-account and per-IP exponential back-off.
+//! - `lockout`: per-account and per-caller exponential back-off.
+//! - `caller`: whom a limit counts against.
+//! - `places`: work that costs something, shared fairly.
 //! - `session`: token generation, hashing and the cookie.
+//! - `arrival`: the cookies of a new session, and the notice of a new browser.
 //! - `guard`: 401/403 middleware.
+//! - `still_in`: the same question again, once the body is there.
 //! - `setup`: who may create the first owner.
+//! - `oidc`: sign-in with an identity provider.
 //! - `reset`: `gesso reset-owner`.
 //! - `totp`: authenticator app and recovery codes.
 //! - `handlers`: the `/api/auth/*` routes.
 
+mod arrival;
+mod caller;
 mod guard;
+mod guest;
 mod handlers;
 mod lockout;
+mod oidc;
+mod places;
 mod reset;
 mod session;
 mod setup;
+mod still_in;
 mod totp;
 mod webauthn;
 
@@ -24,9 +35,16 @@ mod tests;
 pub(crate) use guard::any_user as signed_in_guard;
 pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
-pub use handlers::router;
+pub(crate) use guest::{demo_guest, demo_key, demo_owner, demo_pass, demo_session, demo_ticket};
+pub use handlers::{callback_router, router};
+pub(crate) use handlers::{hash_for_link, opens_link};
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
 pub(crate) use webauthn::ct_eq;
+
+/// 256 random bits for an address that only some people know.
+pub(crate) fn new_secret() -> Result<String, getrandom::Error> {
+    session::new_token()
+}
 
 pub(crate) fn hash_secret(raw: &str) -> [u8; 32] {
     session::hash_token(raw)
@@ -51,7 +69,7 @@ pub(crate) async fn test_session(pool: &sqlx::SqlitePool, name: &str, role: &str
         &session::hash_token(&token),
         &id,
         now,
-        now + session::TTL_MS,
+        now + gesso_db::lifetimes::Lifetimes::default().longest,
     )
     .await
     .unwrap();
@@ -59,20 +77,33 @@ pub(crate) async fn test_session(pool: &sqlx::SqlitePool, name: &str, role: &str
 }
 
 use crate::config::Config;
+use caller::Caller;
 use lockout::{Lockout, Policy};
-use std::net::IpAddr;
+use places::Places;
+use std::sync::Arc;
+use std::time::Duration;
 
 /// Auth settings and lockout state, shared through `AppState`.
 pub struct Auth {
     pub(crate) rp_id: String,
     pub(crate) origin: String,
-    /// Keyed by (user, client address): knowing a credential ID must not let
-    /// anyone lock the owner out from every other address.
-    pub(crate) account_lock: Lockout<(String, IpAddr)>,
+    /// Keyed by (user, caller): knowing a credential ID must not let anyone
+    /// lock the owner out from every other address.
+    pub(crate) account_lock: Lockout<(String, Caller)>,
     /// Global ceiling on pending challenges; the oldest are evicted past it.
     pub(crate) max_pending_challenges: i64,
-    pub(crate) ip_lock: Lockout<IpAddr>,
+    /// Wrong passwords, passkeys and links of one caller.
+    pub(crate) caller_lock: Lockout<Caller>,
+    /// Codes of one caller that the identity provider refused. It opens and
+    /// closes nothing but the way back from there.
+    pub(crate) answer_lock: Lockout<Caller>,
+    /// Argon2id uses 19 MiB per operation. This bounds memory and workers.
+    hashing: Arc<Places>,
+    /// People who come back from the identity provider at once.
+    answers: Arc<Places>,
     pub(crate) setup: setup::SetupGate,
+    /// Set while the last use of a session is being written down.
+    pub(crate) touching: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Auth {
@@ -82,8 +113,13 @@ impl Auth {
             origin: config.origin.clone(),
             account_lock: Lockout::new(Policy::ACCOUNT),
             max_pending_challenges: handlers::MAX_PENDING_CHALLENGES,
-            ip_lock: Lockout::new(Policy::IP),
+            caller_lock: Lockout::new(Policy::CALLER),
+            answer_lock: Lockout::new(Policy::ANSWER),
+            // Tests run without optimisation, many at a time.
+            hashing: Places::new(3, 1, Duration::from_secs(if cfg!(test) { 60 } else { 5 })),
+            answers: Places::new(12, 4, Duration::from_secs(10)),
             setup: setup::SetupGate::new(config),
+            touching: Default::default(),
         }
     }
 }

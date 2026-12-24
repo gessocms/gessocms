@@ -20,6 +20,7 @@ use gesso_core::content::{
     address, validate_id, value, Collection, Field, FieldType, Filter, SortKey, Target,
     MAX_NAME_LEN,
 };
+use gesso_core::names;
 use gesso_core::roles::Permission;
 use gesso_db::listing::{self, Choice, Listed};
 use gesso_db::views::{self, View};
@@ -412,7 +413,7 @@ async fn list_views(
 }
 
 fn check_view(name: Option<&str>, query: Option<&Map<String, Value>>) -> Res<()> {
-    if name.is_some_and(|name| name.trim().is_empty()) {
+    if name.is_some_and(|name| names::clean(name).is_none()) {
         return Err(Fail::field("name", "required"));
     }
     if name.is_some_and(|name| name.len() > MAX_NAME_LEN) {
@@ -494,11 +495,11 @@ async fn create_view(
         collection_id: id,
         owner: Some(user.0.user_id.clone()),
         shared: body.shared,
-        name: body.name.trim().to_owned(),
+        name: names::clean(&body.name).unwrap_or_default(),
         query: body.query,
     };
     check_owner(&user, &view)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let view = views::create_in(&mut tx, view).await?;
     if view.shared {
         log(&mut tx, "view.create", &user, ip, &view).await?;
@@ -530,14 +531,14 @@ async fn update_view(
     Wire(body): Wire<UpdateView>,
 ) -> Res<Json<ViewOut>> {
     check_id(&id)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let before = views::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
     check_owner(&user, &before)?;
     let mut view = before.clone();
-    if let Some(name) = body.name {
-        view.name = name.trim().to_owned();
+    if let Some(name) = body.name.as_deref().and_then(names::clean) {
+        view.name = name;
     }
     if let Some(query) = body.query {
         view.query = query;
@@ -563,7 +564,7 @@ async fn delete_view(
     Path(id): Path<String>,
 ) -> Res<StatusCode> {
     check_id(&id)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let view = views::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;

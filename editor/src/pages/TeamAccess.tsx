@@ -1,8 +1,10 @@
 import { messageOf } from '../api/request';
 import { useEffect, useState } from 'preact/hooks';
+import { fetchStatus } from '../auth/api';
 import { csrfFromCookie, isRecord } from '../auth/webauthn';
 import { Button, Dialog, Input } from '../ui/controls';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { MEMBER } from './memberSessionsWords';
 import { t } from '../words';
 
 const ROLES = [['owner', t('pages.TeamAccess.owners')], ['editor', t('pages.TeamAccess.editors')], ['contributor', t('pages.TeamAccess.contributors')], ['reviewer', t('pages.TeamAccess.reviewers')], ['viewer', t('pages.TeamAccess.viewers')]] as const;
@@ -16,7 +18,7 @@ async function request(path: string, method = 'GET', body?: object): Promise<unk
   });
   const data: unknown = await res.json().catch(() => null);
   if (res.ok) return data;
-  const said = [409, 422, 503].includes(res.status) && isRecord(data) ? data.message : '';
+  const said = res.status > 400 && res.status !== 500 && isRecord(data) ? data.message : '';
   throw new Error(typeof said === 'string' && said ? said : t('pages.TeamAccess.that_didnt_work_reload_and'));
 }
 
@@ -27,6 +29,9 @@ export const withRole = (roles: string[], role: string, on: boolean) =>
   on ? [...roles.filter((r) => r !== role), role] : roles.filter((r) => r !== role);
 
 export function ResetLink({ id, name, twoFactor, close }: { id: string; name: string; twoFactor: boolean; close: () => void }) {
+  /** The provider that is required, which can change while the team is on screen. */
+  const [provider, setProvider] = useState('');
+  useEffect(() => void fetchStatus().then(({ sso }) => setProvider(sso?.required ? sso.label : ''), () => {}), []);
   const [both, setBoth] = useState(false);
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
@@ -50,14 +55,28 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
     }
   }
 
+  async function end() {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await request(`users/${encodeURIComponent(id)}/logout`, 'POST', {});
+      setNotice(MEMBER.ended(isRecord(data) && typeof data.ended === 'number' ? data.ended : 0));
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <Dialog title={t('pages.TeamAccess.reset_sign_in')} onDismiss={dismiss}>
     {link ? <>
       <p>{t('pages.TeamAccess.give_this_link_to_privately', { name })}</p>
       <Input readOnly aria-label={t('pages.TeamAccess.reset_link')} value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(true)} />
     </> : <>
-      <p>{t('pages.TeamAccess.make_a_one_time_link', { name })}</p>
+      <p>{provider ? MEMBER.resetWith(name, provider) : MEMBER.reset(name)}</p>
       {twoFactor && <label class="access-choice"><input type="checkbox" checked={both} disabled={busy}
         onChange={e => setBoth(e.currentTarget.checked)} /> {t('pages.TeamAccess.also_turn_off_two_step')}</label>}
+      <p class="access-end">{MEMBER.hint(name)} <Button disabled={busy} onClick={() => void end()}>{MEMBER.signOut}</Button></p>
     </>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -70,6 +89,24 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
         : <Button variant="primary" disabled={busy} onClick={() => void create()}>{t('pages.TeamAccess.create_link')}</Button>}
     </div>
   </Dialog>;
+}
+
+type Rules = typeof import('./SignInRules').SignInRules;
+
+/** Sessions and the identity provider: set once, so they load when an owner looks. */
+export function MoreRules({ me }: { me: string }) {
+  const [Rules, setRules] = useState<Rules | null>(null);
+  const [error, setError] = useState('');
+  if (Rules) return <Rules me={me} />;
+  return <p>
+    <Button onClick={() => {
+      setError('');
+      const url = './signInRules.js';
+      void (import.meta.env.DEV ? import('./SignInRules') : import(/* @vite-ignore */ url)).then(
+        (m) => setRules(() => m.SignInRules), () => setError(MEMBER.failed));
+    }}>{MEMBER.rules}</Button>
+    {error && <span role="alert"> {error}</span>}
+  </p>;
 }
 
 export function TwoStepPolicy() {

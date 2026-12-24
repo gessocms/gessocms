@@ -7,6 +7,7 @@
 pub(crate) mod crypto;
 pub(crate) mod egress;
 mod limit;
+pub(crate) mod names;
 mod prompt;
 mod provider;
 mod routes;

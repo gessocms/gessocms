@@ -5,8 +5,10 @@ pub(crate) mod mail;
 pub(crate) mod page;
 mod protect;
 pub(crate) mod settings;
-mod turnstile;
+pub(crate) mod turnstile;
 
+use crate::ai::egress::{Feature, ResolverFor};
+use crate::alarm::Alarm;
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -21,6 +23,7 @@ use axum::{Extension, Form, Json, Router};
 pub(crate) use fields::{valid_email, Field};
 use fields::{validate_answers, Kind, Problems, MAX_FIELDS};
 use gesso_core::{content::new_id, roles::Permission};
+use gesso_db::sessions::Asked;
 use gesso_db::{audit, DbError};
 use page::Frame;
 use protect::{
@@ -349,7 +352,7 @@ async fn create(
         body.settings.unwrap_or_default(),
         &Secrets::form(state.secret.as_ref(), &id),
     )?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -401,7 +404,7 @@ async fn update(
         user.require(Permission::ManageSettings)?;
     }
     let owed = crate::publish::owe_if(&state, false);
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let row: Option<(bool, String)> =
         sqlx::query_as("SELECT active, settings FROM forms WHERE id = ? AND site_id = ?")
             .bind(&form)
@@ -455,8 +458,8 @@ async fn log(
 }
 
 /// Erase on disk as well: a freed page otherwise keeps its old text.
-async fn begin_erase(state: &AppState) -> Result<gesso_db::Tx, DbError> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+async fn begin_erase(state: &AppState, asked: Asked<'_>) -> Result<gesso_db::Tx, DbError> {
+    let mut tx = asked.begin(&state.pool).await?;
     sqlx::query("PRAGMA secure_delete = ON")
         .execute(&mut *tx)
         .await?;
@@ -488,7 +491,7 @@ async fn remove(
 ) -> Res<StatusCode> {
     user.require(Permission::ManageSettings)?;
     let owed = crate::publish::owe(&state);
-    let mut tx = begin_erase(&state).await?;
+    let mut tx = begin_erase(&state, Asked::By(&user.0)).await?;
     let before = shown(&mut tx, &site, &form)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -592,7 +595,7 @@ async fn erase(
     (site, form): (&str, &str),
     which: &Erase,
 ) -> Res<u64> {
-    let mut tx = begin_erase(state).await?;
+    let mut tx = begin_erase(state, Asked::By(&user.0)).await?;
     require_form(&mut tx, site, form).await?;
     let query = match which {
         Erase::All => sqlx::query("DELETE FROM form_submissions WHERE form_id = ?").bind(form),
@@ -624,30 +627,41 @@ async fn erase(
     Ok(deleted)
 }
 
-/// Apply retention periods at start and then every hour.
+/// Apply retention periods at start and then every hour, for as long as a form
+/// has one.
 pub(crate) async fn run_retention(state: AppState) {
-    let mut ticks = tokio::time::interval(std::time::Duration::from_secs(3600));
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let alarm = Alarm::new(&state.pool, &["forms"]);
+    keep_to_retention(&state, &alarm).await;
+}
+
+async fn keep_to_retention(state: &AppState, alarm: &Alarm) {
     loop {
-        ticks.tick().await;
-        if let Err(error) = sweep(&state, gesso_db::now_ms()).await {
-            tracing::error!(%error, "deleting expired form responses failed");
+        match sweep(state, gesso_db::now_ms()).await {
+            Ok(false) => {
+                alarm.wait(None).await;
+                continue;
+            }
+            Ok(true) => {}
+            Err(error) => tracing::error!(%error, "deleting expired form responses failed"),
         }
+        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
     }
 }
 
-/// Delete responses past their form's retention period.
-async fn sweep(state: &AppState, now: i64) -> Result<(), DbError> {
+/// Delete responses past their form's retention period. False when no form has
+/// one.
+async fn sweep(state: &AppState, now: i64) -> Result<bool, DbError> {
     let forms: Vec<(String, i64)> = sqlx::query_as(
         "SELECT id, json_extract(settings, '$.retentionDays') FROM forms
          WHERE json_extract(settings, '$.retentionDays') > 0",
     )
     .fetch_all(&state.pool)
     .await?;
+    let any = !forms.is_empty();
     for (form, days) in forms {
         let cutoff = now - days.saturating_mul(DAY_MS);
         loop {
-            let mut tx = begin_erase(state).await?;
+            let mut tx = begin_erase(state, Asked::Here).await?;
             let gone = sqlx::query(
                 "DELETE FROM form_submissions WHERE id IN (
                     SELECT id FROM form_submissions WHERE form_id = ? AND created_at < ? LIMIT ?)",
@@ -677,7 +691,7 @@ async fn sweep(state: &AppState, now: i64) -> Result<(), DbError> {
             }
         }
     }
-    Ok(())
+    Ok(any)
 }
 
 /// Seal form and site mail secrets stored by an older version. See
@@ -1079,7 +1093,7 @@ async fn receive(
         fields: json!(fields),
     };
     crate::webhooks::queue_in(&mut tx, &event).await?;
-    crate::notify::form_response(&mut tx, state, &form.site_id, &form.title).await?;
+    crate::notify::form_response(&mut tx, state, &form.site_id, (&id, &form.title)).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(state);
     let (subject, text) = mail::build_body(&form.title, &form.fields, &answers);
@@ -1127,8 +1141,15 @@ fn notify(state: &AppState, form: &str, settings: &Settings, subject: String, te
     let mailer = mail::Mailer::open(settings, &Secrets::form(state.secret.as_ref(), form));
     let to = settings.notify_email.trim().to_owned();
     tokio::spawn(async move {
+        let names = ResolverFor::feature(Feature::FormMail);
         let sent = match mailer {
-            Ok(Some(mailer)) => mailer.send(&to, &subject, &text).await,
+            Ok(Some(mailer)) => loop {
+                match mailer.send(&names, &to, &subject, &text).await {
+                    // This mail has one attempt, and that was none yet.
+                    Err(mail::MailError::Busy) => {}
+                    sent => break sent,
+                }
+            },
             Ok(None) => return,
             Err(err) => Err(err),
         };

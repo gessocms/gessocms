@@ -36,6 +36,7 @@ fn request<'a>(out: &'a Path, data: &Path) -> PublishRequest<'a> {
         protected: vec![data.to_path_buf()],
         media_dir: None,
         incremental: false,
+        max_bytes: None,
     }
 }
 

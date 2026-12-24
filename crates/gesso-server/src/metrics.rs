@@ -40,7 +40,7 @@ async fn configure(
     Json(setting): Json<Setting>,
 ) -> Res<Json<Value>> {
     user.require(Permission::ManageSettings)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;

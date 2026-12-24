@@ -365,6 +365,45 @@ async fn a_long_list_is_shown_page_by_page_and_never_cut_in_silence() {
     );
 }
 
+/// The samples of a starter are all from the same moment.
+#[tokio::test]
+async fn drafts_of_a_list_are_offered_from_the_newest_on_and_by_their_address() {
+    let desk = Desk::new().await;
+    let (_, posts) = blog(&desk).await;
+    for (title, at) in [
+        ("Habits", 5000),
+        ("New", 6000),
+        ("Choosing", 5000),
+        ("Old", 4000),
+        ("How to", 5000),
+        ("Aim", 5000),
+    ] {
+        let post = desk.draft(&posts, json!({ "title": title })).await;
+        sqlx::query("UPDATE items SET updated_at = ? WHERE id = ?")
+            .bind(at)
+            .bind(id(&post))
+            .execute(&desk.app.pool)
+            .await
+            .unwrap();
+    }
+    let page = desk.app.page("news").await;
+    let list = json!([{ "id": "l", "kind": "collection-list",
+        "binding": { "collection": "posts", "list": {} },
+        "children": [{ "id": "t", "kind": "text",
+            "binding": { "collection": "posts", "field": "$title" } }] }]);
+    save_tree(&desk, &page, &list).await;
+    let checks = desk.owner.get(&format!("/pages/{page}/checks")).await;
+    let checks = checks.expect(200).json();
+    let offered = checks["drafts"].as_array().unwrap().iter();
+    let titles: Vec<&str> = offered
+        .filter_map(|offer| offer["title"].as_str())
+        .collect();
+    assert_eq!(
+        titles,
+        ["New", "Aim", "Choosing", "Habits", "How to", "Old"]
+    );
+}
+
 #[tokio::test]
 async fn only_people_of_the_site_see_drafts() {
     let desk = Desk::new().await;

@@ -30,7 +30,7 @@ use gesso_core::content::{
     TargetKind, ValidationError,
 };
 use serde_json::{json, Map, Value};
-use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
+use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqliteExecutor, SqlitePool};
 use std::collections::{HashMap, HashSet};
 
 /// Hard cap on one page of public results.
@@ -970,13 +970,16 @@ pub async fn public_schema(pool: &SqlitePool, site_id: &str) -> Result<Vec<Shape
 
 macro_rules! live_items {
     ($rest:literal) => {
+        live_items!(where "i.published_at IS NOT NULL AND i.collection_id = " $rest)
+    };
+    (where $($rest:literal)+) => {
         concat!(
             "SELECT i.id, i.published_slug, i.published_data_json, i.published_seo_json,
                     i.published_at, i.first_published_at, i.position,
                     coalesce(u.display_name, u.name) AS author
              FROM items i LEFT JOIN users u ON u.id = i.created_by
-             WHERE i.published_at IS NOT NULL AND i.collection_id = ",
-            $rest
+             WHERE ",
+            $($rest),+
         )
     };
 }
@@ -1113,17 +1116,19 @@ pub async fn item_by_slug(
 /// The live items with these ids that belong to `collection_id`, by id. `None`
 /// when their content is longer than the bytes that are `left`.
 pub async fn items_by_id(
-    pool: &SqlitePool,
+    db: impl SqliteExecutor<'_>,
     collection_id: &str,
     ids: &[&str],
     left: &mut usize,
 ) -> Result<Option<HashMap<String, PublishedItem>>, DbError> {
     let mut rows = sqlx::query_as::<_, LiveRow>(live_items!(
-        "? AND i.id IN (SELECT value FROM json_each(?))"
+        // The plus: by id. SQLite would go through the whole collection.
+        where "i.published_at IS NOT NULL AND +i.collection_id = ?
+               AND i.id IN (SELECT value FROM json_each(?))"
     ))
     .bind(collection_id)
     .bind(serde_json::to_string(ids)?)
-    .fetch(pool);
+    .fetch(db);
     let mut out = HashMap::new();
     while let Some(row) = rows.try_next().await? {
         let Some(rest) = left.checked_sub(row.published_data_json.len()) else {

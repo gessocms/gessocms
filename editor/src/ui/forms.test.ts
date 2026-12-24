@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { fieldProblem, problemOf } from './fieldErrors';
 import { differs } from './unsaved';
 
-const sources = import.meta.glob<string>('../{auth,media,pages,panels/ai}/**/*.tsx', {
+const sources = import.meta.glob<string>('../{auth,connect,media,pages,panels/ai,share}/**/*.tsx', {
   query: '?raw', import: 'default', eager: true,
 });
 /** Parts of other screens, which keep their input and ask. */
 const PARTS = ['../auth/PasswordField.tsx', '../pages/Goal.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
 /** Controls whose every change is applied or saved at once, or only narrows a list. */
 const NOTHING_TO_LOSE = [
-  '../auth/Account.tsx', '../auth/RecoveryKey.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx',
-  '../pages/Live.tsx', '../pages/PageList.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx', '../pages/Submissions.tsx',
+  '../auth/Account.tsx', '../auth/RecoveryKey.tsx', '../auth/Sso.tsx', '../connect/Consent.tsx', '../connect/EndConnections.tsx',
+  '../connect/LevelChoice.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx',
+  '../pages/Live.tsx', '../pages/PageList.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx', '../pages/Submissions.tsx', '../share/Given.tsx',
 ];
 
 it('has a warning for unsaved input on every screen with a form', () => {
@@ -39,7 +40,7 @@ describe('a refused form', () => {
     });
     expect(problemOf(new Error('invalid provider')).message).toBe('This is not a valid provider. Check it and try again.');
     expect(problemOf(new Error('')).message).not.toBe('');
-    expect(problemOf(undefined)).toEqual({ field: '', message: 'The request failed. Please try again.' });
+    expect(problemOf(undefined)).toEqual({ field: '', message: 'That didn’t work. Try again.' });
   });
 });
 

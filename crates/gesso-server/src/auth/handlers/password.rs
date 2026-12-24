@@ -1,14 +1,11 @@
 //! Optional password login. A session alone cannot enable or replace a password.
 use super::*;
+use crate::auth::places::Place;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use gesso_db::passwords;
+use gesso_db::sessions::Asked;
 use std::sync::OnceLock;
-use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
-
-// Argon2id uses 19 MiB per operation. Bound both memory and blocking workers.
-// Tests of unrelated servers share this process.
-static SLOTS: Semaphore = Semaphore::const_new(if cfg!(test) { 64 } else { 4 });
 
 fn dummy_hash() -> &'static str {
     static HASH: OnceLock<String> = OnceLock::new();
@@ -22,36 +19,34 @@ fn dummy_hash() -> &'static str {
     })
 }
 
-async fn derive(password: String, verify: Option<String>) -> Res<Option<String>> {
+/// One of the few places for checking or making a hash.
+async fn place(state: &AppState, who: &Caller) -> Res<Place> {
+    let place = state.auth.hashing.take(who).await;
+    place.ok_or(Reply::Locked(1000))
+}
+
+async fn derive(state: &AppState, who: &Caller, password: String) -> Res<String> {
     let secret = Zeroizing::new(password);
-    let permit = SLOTS.try_acquire().map_err(|_| Reply::Locked(1000))?;
+    let permit = place(state, who).await?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let argon = Argon2::default();
-        if let Some(hash) = verify {
-            let parsed = PasswordHash::new(&hash).map_err(internal)?;
-            return Ok(argon
-                .verify_password(secret.as_bytes(), &parsed)
-                .ok()
-                .map(|_| hash));
-        }
         let mut bytes = [0u8; 16];
         getrandom::fill(&mut bytes).map_err(internal)?;
         let salt = SaltString::encode_b64(&bytes).map_err(internal)?;
         let hash = argon
             .hash_password(secret.as_bytes(), &salt)
             .map_err(internal)?;
-        Ok(Some(hash.to_string()))
+        Ok(hash.to_string())
     })
     .await
     .map_err(internal)?
 }
 
 /// Always verify against Argon2id so unknown usernames take the same work as known ones.
-async fn verify_secret(password: String, stored: Option<String>) -> Res<bool> {
+async fn verify_secret(permit: Place, password: String, stored: Option<String>) -> Res<bool> {
     let present = stored.is_some();
     let secret = Zeroizing::new(password);
-    let permit = SLOTS.try_acquire().map_err(|_| Reply::Locked(1000))?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let argon = Argon2::default();
@@ -71,27 +66,34 @@ async fn verify_secret(password: String, stored: Option<String>) -> Res<bool> {
 pub(super) async fn confirm(
     state: &AppState,
     user_id: &str,
-    ip: IpAddr,
+    who: &Caller,
     typed: String,
     stored: Option<String>,
 ) -> Res<bool> {
-    check_ip(state, ip)?;
-    guess(state, (format!("confirm:{user_id}"), ip), typed, stored).await
+    check_lock(state, who)?;
+    guess(state, format!("confirm:{user_id}"), who, typed, stored).await
 }
 
-/// Check a password that counts against `bucket`.
+/// Check a password that counts against `what`.
 async fn guess(
     state: &AppState,
-    bucket: (String, IpAddr),
+    what: String,
+    who: &Caller,
     typed: String,
     stored: Option<String>,
 ) -> Res<bool> {
     let attempt = state
         .auth
         .account_lock
-        .attempt(bucket, now_u64())
+        .attempt((what, who.clone()), now_u64())
         .map_err(Reply::Locked)?;
-    match verify_secret(typed, stored).await {
+    let looked_at = async {
+        let place = place(state, who).await?;
+        // Those before this one in the line can have been wrong.
+        check_lock(state, who)?;
+        verify_secret(place, typed, stored).await
+    };
+    match looked_at.await {
         Ok(true) => attempt.right(),
         Ok(false) => return Ok(false),
         Err(error) => {
@@ -100,6 +102,29 @@ async fn guess(
         }
     }
     Ok(true)
+}
+
+/// Hash the password `user` chose for a preview link.
+pub(crate) async fn hash_for_link(
+    state: &AppState,
+    user: &str,
+    password: String,
+) -> Result<String, Response> {
+    let hash = derive(state, &Caller::person(user), password).await;
+    hash.map_err(IntoResponse::into_response)
+}
+
+/// Whether `typed` opens the link. Guesses of one address are limited for each
+/// link, like those at an account.
+pub(crate) async fn opens_link(
+    state: &AppState,
+    (link, ip): (&str, IpAddr),
+    typed: String,
+    stored: String,
+) -> Result<bool, Response> {
+    let guest = Caller::guest(link, ip);
+    let right = guess(state, format!("link:{link}"), &guest, typed, Some(stored)).await;
+    right.map_err(IntoResponse::into_response)
 }
 
 fn validate_password(password: &str) -> Res<()> {
@@ -156,25 +181,27 @@ impl WireBody for Credentials {
 pub(super) async fn login(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Wire(body): Wire<Credentials>,
 ) -> Res<Response> {
-    check_ip(&state, ip)?;
     let identifier = body.identifier()?;
-    // Apply identical throttling and password work even when the name is unknown.
-    let bucket = (
-        format!(
-            "password:{}",
-            b64url(&sha256(identifier.to_ascii_lowercase().as_bytes()))
-        ),
-        ip,
-    );
     let record = passwords::lookup(&state.pool, identifier).await?;
-    let stored = record.as_ref().map(|(_, hash)| hash.clone());
-    let verified = guess(&state, bucket, body.password, stored).await?;
-    let Some((id, hash)) = record.filter(|_| verified) else {
-        return Err(fail_sign_in(&state, ip, None, "login_failed", "password").await);
+    let account = record.as_ref().map(|(id, _)| id.as_str());
+    // A browser counts by itself only for accounts it signed in to before.
+    let who = match account {
+        Some(id) => caller(&state, ip, &headers, Some(id)).await?,
+        None => Caller::address(ip),
     };
+    check_lock(&state, &who)?;
+    // Apply identical throttling and password work even when the name is unknown.
+    let name = b64url(&sha256(identifier.to_ascii_lowercase().as_bytes()));
+    let stored = record.as_ref().map(|(_, hash)| hash.clone());
+    let what = format!("password:{name}");
+    let verified = guess(&state, what, &who, body.password, stored).await?;
+    let Some((id, hash)) = record.filter(|_| verified) else {
+        return Err(fail_sign_in(&state, (ip, &who), None, "login_failed", "password").await);
+    };
+    sso::may_sign_in_here(&state, &id).await?;
     let two_factor = gesso_db::two_factor::get(&state.pool, &id)
         .await?
         .is_some_and(|e| e.enabled_at.is_some());
@@ -183,23 +210,21 @@ pub(super) async fn login(
         let Some(code) = body.code.as_deref().filter(|c| !c.trim().is_empty()) else {
             return Ok(Json(json!({ "twoFactorRequired": true })).into_response());
         };
-        detail = match super::two_factor::verify(&state, &id, code).await? {
+        detail = match super::two_factor::verify(&state, &id, &who, code).await? {
             Some(super::two_factor::Step::App) => Some("two_factor"),
             Some(super::two_factor::Step::RecoveryCode) => Some("recovery_code"),
             None => {
-                return Err(fail_sign_in(&state, ip, Some(&id), "login_failed", "code").await);
+                let from = (ip, &who);
+                return Err(fail_sign_in(&state, from, Some(&id), "login_failed", "code").await);
             }
         };
     }
-    let cookie = password_cookie(&state, &id, &hash, two_factor, &headers).await?;
+    let cookies = password_cookie(&state, &id, &hash, two_factor, ip, &headers).await?;
     audit_event(&state, "password_login", Some(&id), ip, detail).await;
     let user = users::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::unauthorized)?;
-    Ok(with_cookie(
-        Json(json!({ "user": user_json(&user) })).into_response(),
-        &cookie,
-    ))
+    Ok(cookies.set(Json(json!({ "user": user_json(&user) })).into_response()))
 }
 
 pub(super) async fn status(
@@ -208,7 +233,10 @@ pub(super) async fn status(
 ) -> Res<Json<Value>> {
     let enabled = passwords::enabled(&state.pool, &user.user_id).await?;
     let passkeys = gesso_db::account::passkey_count(&state.pool, &user.user_id).await?;
-    Ok(Json(json!({"enabled":enabled,"passkeys":passkeys})))
+    let connections = connections(&state, &user.user_id).await?;
+    Ok(Json(
+        json!({"enabled":enabled,"passkeys":passkeys,"connections":connections.working,"stoppedConnections":connections.stopped}),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -220,6 +248,9 @@ pub(super) struct Settings {
     current_password: Option<String>,
     password: String,
     disable: bool,
+    /// The AI apps and keys of the person end too.
+    #[serde(default, rename = "endConnections")]
+    end_connections: bool,
 }
 
 impl WireBody for Settings {
@@ -249,42 +280,60 @@ fn secret_response(key: Option<String>) -> Response {
         .into_response()
 }
 
-fn scope(headers: &axum::http::HeaderMap) -> Res<Value> {
+fn scope(headers: &HeaderMap) -> Res<Value> {
     let token = session::token_from_headers(headers).ok_or_else(ApiError::unauthorized)?;
     Ok(json!({"password":b64url(&session::hash_token(token))}))
 }
 
 pub(super) async fn begin(
     State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
 ) -> Res<Json<Value>> {
-    assertion_options(&state, ip, scope(&headers)?).await
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
+    assertion_options(&state, &who, scope(&headers)?).await
+}
+
+/// Whoever is signed in proves again that it is them, with a passkey or the
+/// current password.
+pub(super) async fn prove(
+    state: &AppState,
+    user_id: &str,
+    ip: IpAddr,
+    headers: &HeaderMap,
+    assertion: Option<LoginBody>,
+    current_password: Option<String>,
+) -> Res<users::User> {
+    let who = caller(state, ip, headers, Some(user_id)).await?;
+    let verified = if let Some(assertion) = assertion {
+        verify_login(state, (ip, &who), assertion, scope(headers)?).await?
+    } else if let Some(current) = current_password {
+        let stored = passwords::hash_for(&state.pool, user_id).await?;
+        if !confirm(state, user_id, &who, current, stored).await? {
+            return Err(ApiError::unauthorized().into());
+        }
+        users::get(&state.pool, user_id)
+            .await?
+            .ok_or_else(ApiError::unauthorized)?
+    } else {
+        return Err(ApiError::unauthorized().into());
+    };
+    if verified.id != user_id {
+        return Err(ApiError::unauthorized().into());
+    }
+    Ok(verified)
 }
 
 pub(super) async fn configure(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Wire(body): Wire<Settings>,
 ) -> Res<Response> {
-    let verified = if let Some(assertion) = body.assertion {
-        verify_login(&state, ip, assertion, scope(&headers)?).await?
-    } else if let Some(current) = body.current_password {
-        let stored = passwords::hash_for(&state.pool, &user.user_id).await?;
-        if !confirm(&state, &user.user_id, ip, current, stored).await? {
-            return Err(ApiError::unauthorized().into());
-        }
-        users::get(&state.pool, &user.user_id)
-            .await?
-            .ok_or_else(ApiError::unauthorized)?
-    } else {
-        return Err(ApiError::unauthorized().into());
-    };
-    if verified.id != user.user_id {
-        return Err(ApiError::unauthorized().into());
-    }
+    let proof = (body.assertion, body.current_password);
+    let verified = prove(&state, &user.user_id, ip, &headers, proof.0, proof.1).await?;
     if body.disable {
         let keys = gesso_db::account::passkey_count(&state.pool, &verified.id).await?;
         if keys == 0 {
@@ -297,18 +346,17 @@ pub(super) async fn configure(
     let hash = if body.disable {
         None
     } else {
-        Some(
-            derive(body.password, None)
-                .await?
-                .ok_or_else(ApiError::internal)?,
-        )
+        let who = caller(&state, ip, &headers, Some(&verified.id)).await?;
+        Some(derive(&state, &who, body.password).await?)
     };
     let credentials = hash.as_deref().map(|h| (h, digest.as_slice()));
     if !passwords::configure(
         &state.pool,
+        Asked::By(&user),
         &verified.id,
         &session::hash_token(current),
         credentials,
+        apps(body.end_connections, &ip.to_string()),
     )
     .await?
     {
@@ -349,32 +397,28 @@ pub(super) async fn recover(
     ClientIp(ip): ClientIp,
     Wire(body): Wire<Reset>,
 ) -> Res<Response> {
-    check_ip(&state, ip)?;
-    let attempt = state
-        .auth
-        .account_lock
-        .attempt(("recovery".to_owned(), ip), now_u64())
-        .map_err(Reply::Locked)?;
-    let password = match derive(body.password, None).await {
-        Ok(hash) => hash.ok_or_else(ApiError::internal)?,
-        Err(error) => {
-            attempt.unchecked();
-            return Err(error);
-        }
-    };
+    let hash = session::hash_token(&body.key);
+    if !passwords::key_works(&state.pool, &hash, now()).await? {
+        let who = Caller::address(ip);
+        // Fewer of these are free than the address has in all.
+        let wrong = ("recovery".to_owned(), who.clone());
+        let counted = state.auth.account_lock.attempt(wrong, now_u64());
+        counted.map(drop).map_err(Reply::Locked)?;
+        return Err(refuse(&state, (ip, &who), None, "recovery_failed", "invalid_key").await);
+    }
+    // Before the link is used up: a password would open nothing.
+    if gesso_db::sso::is_no_use(&state.pool, &hash, now()).await? {
+        return Err(ApiError::sso_required().into());
+    }
+    let who = Caller::with_link(&hash);
+    let password = derive(&state, &who, body.password).await?;
     let key = session::new_token().map_err(internal)?;
-    let done = passwords::recover(
-        &state.pool,
-        &session::hash_token(&body.key),
-        &password,
-        &session::hash_token(&key),
-        now(),
-    )
-    .await?;
+    let next = session::hash_token(&key);
+    let done = passwords::recover(&state.pool, &hash, &password, &next, now()).await?;
     let Some(done) = done else {
-        return Err(fail_sign_in(&state, ip, None, "recovery_failed", "invalid_key").await);
+        // Used by another request in the meantime.
+        return Err(ApiError::unauthorized().into());
     };
-    attempt.right();
     let detail = match (done.by_reset, done.two_factor_removed) {
         (false, _) => None,
         (true, false) => Some("one-time key"),
@@ -430,6 +474,7 @@ pub(super) async fn issue_reset(
     let expires = now() + RESET_TTL_MS;
     passwords::create_reset(
         &state.pool,
+        Asked::By(&me),
         &user.id,
         &session::hash_token(&token),
         body.remove_two_factor,
@@ -452,6 +497,24 @@ pub(super) async fn issue_reset(
         Json(json!({ "token": token, "expiresAt": expires })),
     )
         .into_response())
+}
+
+/// Any owner can take a link back, whoever made it.
+pub(super) async fn end_reset(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let ip = ip.to_string();
+    let by = Audit {
+        actor: Some(&me.user_id),
+        ip: Some(&ip),
+    };
+    if !passwords::end_reset(&state.pool, Asked::By(&me), &id, by).await? {
+        return Err(ApiError::not_found().into());
+    }
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
@@ -502,10 +565,12 @@ async fn password_cookie(
     user_id: &str,
     hash: &str,
     strong: bool,
-    headers: &axum::http::HeaderMap,
-) -> Res<String> {
+    ip: IpAddr,
+    headers: &HeaderMap,
+) -> Res<Cookies> {
     let token = session::new_token().map_err(internal)?;
     let t = now();
+    let limits = gesso_db::lifetimes::get(&state.pool).await?;
     sessions::purge_expired(&state.pool, t).await?;
     if !passwords::issue(
         &state.pool,
@@ -516,24 +581,24 @@ async fn password_cookie(
             device: &super::devices::label(headers),
             strong,
             now: t,
-            expires: t + session::TTL_MS,
+            expires: t + limits.longest,
         },
     )
     .await?
     {
         return Err(ApiError::unauthorized().into());
     }
-    Ok(session::set_cookie(&token))
+    let from = (ip, headers);
+    Ok(arrival::arrive(state, user_id, &token, Method::Password, limits, from).await)
 }
 
-fn created_account(user: Value, recovery: String, cookie: String) -> Response {
-    with_cookie(
+fn created_account(user: Value, recovery: String, cookies: Cookies) -> Response {
+    cookies.set(
         (
             [(header::CACHE_CONTROL, "no-store")],
             Json(json!({ "user": user, "recoveryKey": recovery })),
         )
             .into_response(),
-        &cookie,
     )
 }
 
@@ -541,10 +606,11 @@ pub(super) async fn setup(
     State(state): State<AppState>,
     from: Requester,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Wire(body): Wire<PasswordSetup>,
 ) -> Res<Response> {
-    check_ip(&state, ip)?;
+    let who = Caller::address(ip);
+    check_lock(&state, &who)?;
     require_setup_token(
         &state,
         from,
@@ -557,9 +623,7 @@ pub(super) async fn setup(
     if users::count(&state.pool).await? > 0 {
         return Err(ApiError::conflict("already set up").into());
     }
-    let password_hash = derive(body.password, None)
-        .await?
-        .ok_or_else(ApiError::internal)?;
+    let password_hash = derive(&state, &who, body.password).await?;
     let recovery = session::new_token().map_err(internal)?;
     let user_id = gesso_core::content::new_id();
     let ip_s = ip.to_string();
@@ -577,28 +641,23 @@ pub(super) async fn setup(
         Some(&ip_s),
     )
     .await?;
-    let cookie = password_cookie(&state, &user_id, &password_hash, false, &headers).await?;
+    let cookies = password_cookie(&state, &user_id, &password_hash, false, ip, &headers).await?;
     let user = json!({ "id": user_id, "name": name, "role": Role::Owner });
-    Ok(created_account(user, recovery, cookie))
+    Ok(created_account(user, recovery, cookies))
 }
 
 pub(super) async fn invite_accept(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Wire(body): Wire<InviteAccept>,
 ) -> Res<Response> {
-    check_ip(&state, ip)?;
+    sso::may_join_here(&state).await?;
     let name = valid_name(&body.name)?;
     let email = valid_email(&body.email)?;
     let hash = session::hash_token(&body.token);
-    if !users::invite_is_valid(&state.pool, &hash, now()).await? {
-        state.auth.ip_lock.record_failure(&ip, now_u64());
-        return Err(ApiError::not_found().into());
-    }
-    let password_hash = derive(body.password, None)
-        .await?
-        .ok_or_else(ApiError::internal)?;
+    let who = invited(&state, ip, &hash).await?;
+    let password_hash = derive(&state, &who, body.password).await?;
     let recovery = session::new_token().map_err(internal)?;
     let user_id = gesso_core::content::new_id();
     let ip_s = ip.to_string();
@@ -617,6 +676,6 @@ pub(super) async fn invite_accept(
         Some(&ip_s),
     )
     .await?;
-    let cookie = password_cookie(&state, &user.id, &password_hash, false, &headers).await?;
-    Ok(created_account(user_json(&user), recovery, cookie))
+    let cookies = password_cookie(&state, &user.id, &password_hash, false, ip, &headers).await?;
+    Ok(created_account(user_json(&user), recovery, cookies))
 }

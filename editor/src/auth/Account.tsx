@@ -4,6 +4,7 @@ import { call, Explained } from './api';
 import { roleLabel } from './roles';
 import type { AccountInfo } from './Devices';
 import { useUnsavedInside } from '../ui/unsaved';
+import { follow } from '../ui/route';
 import { savedTheme, saveTheme, type Theme } from '../ui/theme';
 import { isRecord } from './webauthn';
 import { t } from '../words';
@@ -13,7 +14,9 @@ function isAccount(data: unknown): data is AccountInfo {
   return isRecord(data) && typeof data.name === 'string' && typeof data.displayName === 'string' &&
     typeof data.role === 'string' && Array.isArray(data.keys) && Array.isArray(data.devices) &&
     (data.email === null || data.email === undefined || typeof data.email === 'string') &&
+    (data.sso === undefined || (isRecord(data.sso) && typeof data.sso.label === 'string' && typeof data.sso.connected === 'boolean')) &&
     (data.passwordEnabled === undefined || typeof data.passwordEnabled === 'boolean') &&
+    [data.connections, data.stoppedConnections].every(n => n === undefined || typeof n === 'number') &&
     data.keys.every(k => item(k) && (k.used === null || typeof k.used === 'number')) &&
     data.devices.every(d => item(d) && typeof d.current === 'boolean' && typeof d.expires === 'number');
 }
@@ -24,8 +27,10 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
   const dialog = useRef<HTMLDialogElement>(null);
   const [Panel, setPanel] = useState<typeof import('./Devices').Devices | null>(null);
   const [Preferences, setPreferences] = useState<typeof import('../pages/Preferences').Preferences | null>(null);
-  const [view, setView] = useState<'profile' | 'keys' | 'devices'>('profile');
+  const [view, setView] = useState<'profile' | 'keys'>('profile');
   const [settings, setSettings] = useState(false);
+  const [Sessions, setSessions] = useState<typeof import('./Sessions').Sessions | null>(null);
+  const [Sso, setSso] = useState<typeof import('./Sso').SsoAccount | null>(null);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
   const [user, setUser] = useState<AccountInfo | null>(null);
   const { mayClose, done } = useUnsavedInside();
@@ -56,7 +61,20 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
     const mod = import.meta.env.DEV ? await import('../pages/Preferences') : await import(/* @vite-ignore */ url);
     setPreferences(() => mod.Preferences);
   }, t('auth.Account.couldnt_open_settings_try_again'));
-  const home = !Panel && !Preferences && !TwoStep && !settings;
+  const openSessions = () => run(async () => {
+    const url = './sessions.js';
+    const [mod] = await Promise.all([
+      import.meta.env.DEV ? import('./Sessions') : import(/* @vite-ignore */ url),
+      refresh(),
+    ]);
+    setSessions(() => mod.Sessions);
+  }, t('auth.Account.couldnt_open_settings_try_again'));
+  const openSso = () => run(async () => {
+    const url = './sso.js';
+    const mod = await (import.meta.env.DEV ? import('./Sso') : import(/* @vite-ignore */ url));
+    setSso(() => mod.SsoAccount);
+  }, t('auth.Account.couldnt_open_settings_try_again'));
+  const home = !Sessions && !Sso && !Panel && !Preferences && !TwoStep && !settings;
 
   async function run(action: () => Promise<void>, message: string) {
     setBusy(true);
@@ -87,7 +105,10 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
           <p><strong>{user.displayName}</strong><small>{roleLabel(user.role)}</small></p>
           {home && <button disabled={busy} onClick={() => open('profile')}>{t('auth.Account.edit_profile')}</button>}
         </div>
+        {user.demo && !Preferences && <p>{user.demo}</p>}
         {Panel ? <Panel view={view} user={user} refresh={refresh} back={() => setPanel(null)} /> :
+          Sessions ? <Sessions user={user} refresh={refresh} back={() => setSessions(null)} /> :
+          Sso ? <Sso back={() => { setSso(null); void run(refresh, t('auth.Account.reopen_your_account_to_refresh')); }} /> :
           Preferences ? <Preferences back={() => setPreferences(null)} /> :
           TwoStep ? <TwoStep back={() => setTwoStep(null)} /> :
           settings ? <>
@@ -98,13 +119,15 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
             }} />
           </> : <>
             <button class="security-link" disabled={busy} onClick={() => open('keys')}>{t('auth.Account.passkeys')} <span>{user.keys.length} ›</span></button>
-            <button class="security-link" disabled={busy} onClick={() => open('devices')}>{t('auth.Account.devices')} <span>{user.devices.length} ›</span></button>
+            <button class="security-link" disabled={busy} onClick={openSessions}>{t('auth.Account.devices')} <span>{user.devices.length} ›</span></button>
+            {user.sso && <button class="security-link" disabled={busy} onClick={openSso}>{user.sso.label} <span>{user.sso.connected ? t('auth.Account.connected') : t('auth.Account.connect')} ›</span></button>}
             <button class="security-link" onClick={() => setSettings(true)}>{t('auth.Account.password_and_recovery')}</button>
             <button class="security-link" disabled={busy} onClick={() => run(async () => {
               const url = './twofactor.js?v=2';
               const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
               setTwoStep(() => mod.TwoFactor);
             }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')}</button>
+            {user.connections !== undefined && <a class="security-link" href="?tab=AI%20apps" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_apps')} <span>{user.connections} ›</span></a>}
             <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')}</button>
             <label>{t('auth.Account.colours_of_the_editor')}
               <select value={theme} onChange={(e) => {

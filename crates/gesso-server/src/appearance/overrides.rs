@@ -409,7 +409,7 @@ async fn follow_theme(
     load_site(&s, &id).await?;
     let actor = user.0.user_id.as_str();
     let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&s.pool).await?;
+    let mut tx = user.begin(&s.pool).await?;
     let doc = load_in(&mut tx, &id).await?;
     let parts = Parts {
         font: doc.theme.is_some() || doc.webfont_family().is_some(),

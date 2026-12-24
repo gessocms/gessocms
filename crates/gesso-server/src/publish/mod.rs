@@ -54,7 +54,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
-pub(crate) use draft::{offers, samples as whole};
+pub(crate) use draft::{offers, samples as whole, shown};
 pub use jobs::Rebuild;
 pub(crate) use jobs::{owe, owe_if, Owed};
 pub(crate) use managed::start;
@@ -110,6 +110,8 @@ pub enum PublishError {
     Slug(String),
     #[error(transparent)]
     Render(#[from] gesso_render::RenderError),
+    #[error("the site is larger than the {0} bytes it may have")]
+    TooLarge(u64),
     #[error("database: {0}")]
     Db(#[from] gesso_db::DbError),
     #[error("io: {0}")]
@@ -145,6 +147,8 @@ pub struct PublishRequest<'a> {
     /// Reuse unchanged pages of the last publish. Keeps a small cache file
     /// next to `out`.
     pub incremental: bool,
+    /// The most all files together may take. A larger site is not published.
+    pub max_bytes: Option<u64>,
 }
 
 /// `gesso publish`: open the database, publish, print a summary.
@@ -163,6 +167,7 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
             protected,
             media_dir: Some(config.media_dir()),
             incremental: false,
+            max_bytes: None,
         },
     )
     .await?;
@@ -414,7 +419,7 @@ async fn publish(
     if body.with.len() > MAX_WITH {
         return Err(too_many());
     }
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let (draft, about) = Facts::draft(&mut tx, &target).await?;
     if let Some(seen) = body.revision {
         if let Err(err) = published::check_seen(&mut tx, &target, seen).await {
@@ -516,6 +521,7 @@ async fn live_event(
         return Ok(live::event(
             ItemAction::Published,
             &item,
+            &about.title,
             &about.site,
             changed,
         ));
@@ -658,7 +664,8 @@ pub(crate) async fn take_down(
             let item = items::get_in(conn, &target.id)
                 .await?
                 .ok_or(DbError::NotFound)?;
-            live::event(ItemAction::Unpublished, &item, &about.site, Vec::new())
+            let (title, site) = (&about.title, &about.site);
+            live::event(ItemAction::Unpublished, &item, title, site, Vec::new())
         }
     };
     crate::webhooks::queue_in(conn, &event).await
@@ -679,7 +686,7 @@ async fn unpublish(
     Query(query): Query<TakeDown>,
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     crate::content::parts::check_unused(&mut tx, &target).await?;
     let (_, about) = Facts::draft(&mut tx, &target).await?;
     seen::plan_known(&mut tx, &about, query.plan.as_deref()).await?;
@@ -814,7 +821,7 @@ async fn make_home(
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
     let id = &target.id;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     if gesso_db::pages::get_in(&mut tx, id).await?.is_none() {
         return Err(ApiError::not_found().into());
     }

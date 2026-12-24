@@ -1,5 +1,6 @@
 import { request } from '../api/request';
 import { toLocal } from '../collections/zones';
+import { t } from '../words';
 
 /** When a page or an item goes live by itself, or why it did not. */
 export interface Plan {
@@ -17,6 +18,10 @@ export interface Plan {
 }
 
 export const isAhead = (plan: Plan, now = Date.now()) => Date.parse(plan.publish_at) > now;
+
+/** Why a stopped plan does nothing, for the time as people read it. Without a reason somebody edited the draft. */
+export const stopped = ({ reason }: Pick<Plan, 'reason'>, when: string) =>
+  reason ? t('publish.when.stoppedFor', { when, reason }) : t('publish.when.edited', { when });
 
 /** The same time again, for the draft as it was shown. */
 export async function keepTime(kind: 'page' | 'item', id: string, plan: Plan, seen: string): Promise<Plan> {

@@ -3,6 +3,8 @@
 GessoCMS's product goal is to be the fastest open-source CMS. This file is the
 reproducible speed gate: how we measure, the budgets CI enforces, and the
 numbers from a real run of `scripts/bench.sh`. Those numbers are not estimates.
+The comparison with other systems is in [bench/](../bench/README.md). It has no
+results yet, so no sentence here says that Gesso is faster than another CMS.
 
 ## How to run
 
@@ -189,6 +191,73 @@ it in Gesso. A publish flushes once, before the folders are swapped.
 
 Re-run with `scripts/bench.sh --mode ci` and replace this table when the
 hardware or the code changes. Do not invent numbers.
+
+## Footprint: memory, processor time and size
+
+`scripts/footprint.py` starts a release binary with a site of its own, does what
+people do and reports what the server process used. It needs Python and nothing
+else; with `--browser` and a Chromium it also measures the editor, through Node.
+
+```bash
+cargo build --release -p gesso-server
+scripts/footprint.py target/release/gesso                         # 3 and 1,000 posts
+scripts/footprint.py NEW --versus OLD --rounds 3                  # in turns, on the same data
+scripts/footprint.py NEW --sizes 5000 --steps seed,start,quiet    # some of the steps
+scripts/footprint.py NEW --budgets scripts/footprint-budgets.json # as CI does
+```
+
+Processor time and memory belong to one process, so a busy machine disturbs them
+less than it would a clock. `minstr`, millions of instructions and macOS only,
+hardly moves at all: use it to tell a small change from noise. `±` is the
+distance between the lowest and the highest run, so with one round there is none.
+
+CI runs it on every pull request (job `footprint`). The ceilings in
+`scripts/footprint-budgets.json` are about twice the memory and four times the
+processor time of the laptop below. A budget that was not measured fails too.
+`wakeups_per_s` is the one that finds a worker that polls: at rest the server
+wakes up about four times a minute, and one look a second goes past the ceiling.
+
+Medians of 3 runs in turns on 24 Dec 2026, on a laptop (Apple silicon, 10 cores)
+that was busy with other work. "Before" is the commit before the first change.
+
+| | before | after |
+| --- | ---: | ---: |
+| binary | 32.2 MB | 28.6 MB |
+| at rest, 3 posts: processor time in a minute | 28 ms ±6% | 2.3 ms |
+| at rest, 3 posts: wakeups in a second | 3.5 | 0.07 |
+| at rest, 3 posts: memory | 8.8 MB | 8.5 MB |
+| with an editor open, 3 posts: processor time in a minute | 37 ms ±6% | 9 ms |
+| checks of a page, 1,000 posts | 128 ms ±15% | 63 ms ±20% |
+| checks of a post, 1,000 posts | 106 ms ±11% | 61 ms ±15% |
+| preview of a page, 1,000 posts | 49 ms ±15% | 38 ms ±20% |
+| save a draft, 1,000 posts | 3.2 ms ±15% | 1.7 ms ±34% |
+| peak with one picture of 12 megapixels, 3 posts | 250 MB | 195 MB |
+| peak with four of them at once, 3 posts | 436 MB | 317 MB |
+
+The two rows of processor time and the wakeups "after" are from one run of ten
+minutes (`--idle 600`): workers look once a minute, and 20 seconds can miss that.
+
+A picture with much detail that is saved as PNG takes more for each pixel than a
+JPEG. Four cut-outs of 4 megapixels and 11 MB each, uploaded at once, add 390 to
+432 MB (409 to 467 MB while only the pixels were counted). With
+`--media-memory-mib 256`, which a server with 512 MB of memory uses by itself,
+they add 260 MB instead of 413 MB, as fewer are decoded side by side.
+
+These did not change beyond the noise: a request of a visitor (0.2 ms), the list
+of the API with 1,000 posts (2 ms), sign-in (15 ms, and 19 MiB that a strong
+password hash takes on purpose), publishing a post (2.5 to 2.8 s in a site of
+1,000 posts, most of it the file system of macOS), an import of 1,000 posts
+(4 s, peak 102 MB) and publishing that whole site (4 s, peak 66 MB). At rest,
+1,000 posts take 23 to 31 MB in both. With 5,000 posts, publishing everything
+peaks at 115 to 137 MB in both and falls to about 40 MB afterwards.
+
+In the browser, an open page takes 10 to 20 ms of processor time in a minute, no
+frames, 18 requests a minute, 3 in a background tab, and 1.8 MB of heap that
+does not grow when 60 pages are opened one after the other. A key pressed in a
+post takes 1.7 ms and there are no long tasks.
+
+The allocator of macOS keeps large blocks for one to two minutes after a peak
+before it gives them back, so "after" is only meaningful there after a wait.
 
 ## Publishing a whole site
 

@@ -203,6 +203,9 @@
 .comments-panel .comments-secondary { border-color: var(--line); background: var(--surface); color: var(--ink); }
 .comments-panel .comments-secondary[aria-selected=true] { border-color: var(--ink); background: var(--wash); }
 .comments-panel .comments-secondary:hover { background: var(--paper); }
+.comments-sure { flex-wrap: wrap; justify-content: flex-end; background: var(--paper); }
+.comments-sure p { flex: 1 1 100%; margin: 0; }
+.comments-panel .comments-danger { color: var(--bad); }
 .comment-link {
   padding: 4px 2px;
   border: 0;

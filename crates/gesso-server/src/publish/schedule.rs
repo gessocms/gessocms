@@ -1,5 +1,6 @@
 use super::seen::planned;
 use super::{live_event, require_publisher, Along, Cleared, Shown};
+use crate::alarm::Alarm;
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -20,7 +21,6 @@ use gesso_db::{approvals, audit, schedules, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
-use std::time::Duration;
 
 pub(super) fn routes() -> Router<AppState> {
     let schedule = get(read).post(set).delete(cancel);
@@ -104,7 +104,7 @@ async fn set(
         24 => input.publish_at,
         _ => return Err(ApiError::unprocessable("enter a valid UTC publish time").into()),
     };
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     // The canonical round-trip rejects malformed dates and explicit offsets.
     let due_at: Option<i64> = sqlx::query_scalar(
         "SELECT CASE WHEN strftime('%Y-%m-%dT%H:%M:%fZ', ?1, '+0 seconds') = ?1
@@ -294,7 +294,7 @@ async fn cancel(
     Query(Cancel { with }): Query<Cancel>,
 ) -> Res<StatusCode> {
     let user = require_publisher(user)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let mut all = Vec::new();
     if with {
         for other in schedules::together_in(&mut tx, &target).await? {
@@ -314,12 +314,15 @@ async fn cancel(
 }
 
 pub(crate) async fn run(state: AppState) {
-    let mut ticks = tokio::time::interval(Duration::from_secs(1));
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let alarm = Alarm::new(&state.pool, &["schedules"]);
     loop {
-        ticks.tick().await;
-        if let Err(error) = fire_due(&state, gesso_db::now_ms()).await {
-            tracing::error!(%error, "scheduled publishing failed");
+        let fired = fire_due(&state, gesso_db::now_ms()).await;
+        match fired.and(schedules::next_due(&state.pool).await) {
+            Ok(due) => alarm.wait(due).await,
+            Err(error) => {
+                tracing::error!(%error, "scheduled publishing failed");
+                alarm.rest().await;
+            }
         }
         if let Err(error) = crate::deploy::fire_due(&state, gesso_db::now_ms()).await {
             tracing::error!(%error, "a waiting deploy could not be started");
@@ -362,7 +365,10 @@ async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
     } else {
         let stale = outcome.status == "stale";
         let (kind, name) = if stale {
-            cause = approvals::last_editor(&mut tx, target).await?;
+            // Without a reason an edit ended it, and somebody made that edit.
+            if outcome.reason.is_none() {
+                cause = approvals::last_editor(&mut tx, target).await?;
+            }
             (Kind::ScheduleStale, "schedule.stale")
         } else {
             (Kind::ScheduleFailed, "schedule.failed")

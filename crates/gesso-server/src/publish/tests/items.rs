@@ -146,6 +146,8 @@ impl Blog {
             .await;
         }
         for n in 0..posts {
+            // Ids of one millisecond have no order, and it is what they sort by.
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
             blog.post(n).await;
         }
         blog
@@ -711,7 +713,9 @@ async fn the_long_texts_of_many_items_do_not_stay_in_memory() {
         only: None,
         drafts: Vec::new(),
         stand_ins: false,
+        all_drafts: false,
         out: Some(&live),
+        known: None,
     };
     let found = crate::publish::resolve_site(&blog.env.pool, None)
         .await

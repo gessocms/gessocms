@@ -44,14 +44,15 @@ impl Around {
     }
 }
 
-/// The blocks of the parts, as visitors get them.
+/// The blocks of the parts. Visitors get [`Version::Live`].
 pub(super) async fn blocks(
     conn: &mut SqliteConnection,
     site: &str,
     around: &Around,
+    version: Version,
 ) -> Result<(Vec<Value>, Vec<Value>), DbError> {
     let ids: BTreeSet<String> = around.all().cloned().collect();
-    let parts = gesso_db::parts::load_in(conn, site, ids, Version::Live).await?;
+    let parts = gesso_db::parts::load_in(conn, site, ids, version).await?;
     let place = |ids: &[String]| -> Vec<Value> {
         let uses = ids
             .iter()

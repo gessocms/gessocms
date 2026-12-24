@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM sessions WHERE expires_at <= ? OR COALESCE(seen_at, created_at) <= ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "eded1a82a329e1ab784e447069cca38eff929ef1543315d83057b72557428066"
+}

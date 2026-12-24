@@ -20,6 +20,8 @@ pub enum SsrfError {
     Blocked,
     Dns,
     Timeout,
+    /// The name was not looked up.
+    Busy,
 }
 
 impl std::fmt::Display for SsrfError {
@@ -31,6 +33,7 @@ impl std::fmt::Display for SsrfError {
             Self::Blocked => "webhook address is not allowed",
             Self::Dns => "webhook DNS lookup failed",
             Self::Timeout => "webhook request timed out",
+            Self::Busy => crate::ai::names::BUSY,
         })
     }
 }
@@ -43,6 +46,7 @@ impl From<EgressError> for SsrfError {
             EgressError::Blocked => Self::Blocked,
             EgressError::Host | EgressError::Port | EgressError::NotHttps => Self::Host,
             EgressError::Userinfo => Self::Userinfo,
+            EgressError::Busy => Self::Busy,
             _ => Self::Host,
         }
     }

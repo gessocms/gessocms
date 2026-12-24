@@ -6,7 +6,7 @@
 //! stylesheet is parsed and written again from checked values; nothing from
 //! the service is copied into a page as is.
 
-use crate::ai::egress::{Dial, Resolve, SystemResolver};
+use crate::ai::egress::{Dial, Feature, Resolve, ResolverFor};
 use crate::deploy::http::{send_with, DeployDial, HostPolicy, HttpError};
 use gesso_render::{webfont_host, FontAsset, FontCss, WebfontHost};
 use sha2::{Digest, Sha256};
@@ -50,7 +50,8 @@ pub(crate) async fn store(
     if cfg!(test) && test_base.is_none() {
         return Err("The font service is not reachable from tests.".into());
     }
-    store_with(href, media_dir, test_base, &SystemResolver, &DeployDial).await
+    let resolver = ResolverFor::feature(Feature::Fonts);
+    store_with(href, media_dir, test_base, &resolver, &DeployDial).await
 }
 
 async fn store_with<R: Resolve + Sync, D: Dial + Sync>(
@@ -111,6 +112,7 @@ impl<R: Resolve + Sync, D: Dial + Sync> Fetcher<'_, R, D> {
         .await
         .map_err(|e| match e {
             HttpError::Timeout => format!("{} took too long to answer.", self.host.host),
+            HttpError::Busy => crate::ai::names::BUSY.to_owned(),
             _ => format!("{} could not be reached from this server.", self.host.host),
         })?;
         match reply.status {

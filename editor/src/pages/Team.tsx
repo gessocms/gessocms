@@ -4,11 +4,12 @@ import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
-import { ResetLink, TwoStepPolicy } from './TeamAccess';
+import { MEMBER, removal, type OpenReset, type Tie } from './memberSessionsWords';
+import { MoreRules, ResetLink, TwoStepPolicy } from './TeamAccess';
 import { EditorAddress } from './EditorAddress';
 import { t } from '../words';
 
-interface Member { id: string; name: string; role: string; design: boolean; createdAt: number; twoFactor: boolean; passkeys: number }
+interface Member { id: string; name: string; role: string; design: boolean; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean; hasAddress?: boolean; ties?: Tie[]; reset?: OpenReset | null }
 interface Invite { id: string; role: string; design: boolean; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -90,7 +91,7 @@ export function Team() {
         }}>{pending.title}</Button>
       </div>
     </Dialog>}
-    {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} close={() => setReset(undefined)} />}
+    {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} close={() => { setReset(undefined); void run(refresh, '', false); }} />}
     <aside class="invite-box">
       <h2>{t('pages.Team.invite_a_teammate')}</h2>
       {link ? <>
@@ -121,19 +122,28 @@ export function Team() {
       {members.map(m => <div class="member" key={m.id}>
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
         <span><strong>{m.name}{m.id === me && t('pages.Team.you')}</strong><small>{t('pages.Team.joined', { value: new Date(m.createdAt).toLocaleDateString() })}
-          {m.twoFactor ? t('pages.Team.two_step_sign_in_on') : m.passkeys ? t('pages.Team.uses_a_passkey') : ''}</small></span>
+          {m.twoFactor ? t('pages.Team.two_step_sign_in_on') : m.passkeys ? t('pages.Team.uses_a_passkey') : ''}</small>
+          {m.reset && <small class="open-reset">{MEMBER.link(m.reset, date(m.reset.expiresAt))}
+            <Button disabled={busy} aria-label={MEMBER.endLinkOf(m.name)} onClick={() => setPending({
+              title: MEMBER.endLink,
+              message: MEMBER.linkGone,
+              destructive: true,
+              action: () => void run(() => request(`users/${encodeURIComponent(m.id)}/reset`, 'DELETE'), MEMBER.linkEnded),
+            })}>{MEMBER.endLink}</Button></small>}</span>
         {m.id === me ? <span class="state">{t('pages.Team.owner')}</span> : <>
-          <Select aria-label={t('pages.Team.role_for') + m.name} value={m.role} disabled={busy} onChange={e => {
+          <Select aria-label={t('pages.Team.role_for') + m.name} value={m.byGroup ? '' : m.role} disabled={busy} onChange={e => {
             const next = e.currentTarget.value;
-            e.currentTarget.value = m.role;
-            if (next !== m.role) setPending({
+            e.currentTarget.value = m.byGroup ? '' : m.role;
+            if (next) setPending({
               title: t('pages.Team.change_role'),
               message: t('pages.Team.change') + m.name + ' to ' + roleLabel(next).toLowerCase() + '? ' + (next === 'owner'
                 ? t('pages.Team.owners_have_full_administrative_access')
-                : INVITE_ROLES.find(r => r.role === next)?.detail + '.'),
+                : INVITE_ROLES.find(r => r.role === next)?.detail + '.') + (m.byGroup ? ' ' + MEMBER.byGroup : ''),
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', { role: next }), t('pages.Team.role_updated')),
             });
           }}>
+            {/* Every role can be given by hand then, also the one they have. */}
+            {m.byGroup && <option value="">{MEMBER.fromGroup(roleLabel(m.role))}</option>}
             {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label}</option>)}<option value="owner">{t('pages.Team.owner')}</option>
           </Select>
           {m.role === 'editor' && <MayDesign on={m.design} busy={busy} who={m.name} set={on => void run(
@@ -143,7 +153,7 @@ export function Team() {
           <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
               title: t('pages.Team.remove_member'),
-              message: t('pages.Team.permanently_remove') + m.name + t('pages.Team.and_their_sign_in_credentials'),
+              message: removal(m, invites.some(i => !i.usedAt && i.expiresAt > Date.now()) || members.some(o => o.reset && o !== m)),
               destructive: true,
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'DELETE'), t('pages.Team.member_removed')),
             });
@@ -151,6 +161,7 @@ export function Team() {
         </>}
       </div>)}
       {me && <TwoStepPolicy />}
+      {me && <MoreRules me={me} />}
       <h2>{t('pages.Team.invitations')}</h2>
       {!invites.length && !busy && <p>{t('pages.Team.no_invitations_yet')}</p>}
       {invites.map(i => {

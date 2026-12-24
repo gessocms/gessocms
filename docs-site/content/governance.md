@@ -13,6 +13,8 @@ A role is a set of named permissions. The server checks the permission on every 
 | --- | --- | --- | --- | --- | --- |
 | Edit drafts, upload media | yes | yes | yes | | |
 | Comment | yes | yes | yes | yes | |
+| Share a draft with a [preview link](@/editor.md#share-a-draft) | yes | yes | yes | | |
+| Share the whole draft site | yes | yes | | | |
 | Publish, schedule, unpublish pages and items | yes | yes | | | |
 | Decide a review | yes | yes | | yes | |
 | Change the menu | yes | yes | | | |
@@ -97,13 +99,15 @@ If you work alone, leave the setting off. You can still ask for a review of a si
 
 **Home** and the bell show comments, replies, mentions, reviews and scheduled releases. Write `@` and a name in a comment to mention a person: the arrow keys go through the suggestions, and Enter or Tab takes one.
 
-The person who scheduled a release hears about it when it is published, when somebody cancels it, when an edit stops it that somebody has to look at first, and when it fails. The reason is in the notification, in the publish panel and in the audit log.
+The person who scheduled a release hears about it when it is published, when somebody cancels it, when an edit stops it that somebody has to look at first, and when it fails. So it is when a [backup is restored](@/operations.md) and the planned time has passed since. The reason is in the notification, in the publish panel and in the audit log.
 
 ### Email
 
-Email is off until an owner sets it up under **Settings → Connections → Mail**, with an SMTP server or a Resend API key. **Send a test to me** checks the settings. Messages wait in a queue. A failed message is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, and is then listed under **Delivery** with the error for 30 days.
+Email is off until an owner sets it up under **Settings → Connections → Mail**, with an SMTP server or a Resend API key. **Send a test to me** checks the settings. Messages wait in a queue. A failed message is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, and is then listed under **Delivery** with the error for 30 days. What no longer applies when its turn comes is dropped: the member has left or may not see it any more, the page is in the trash, the review was decided.
 
 Each person chooses under **Account → Email notifications** what to receive: mentions, comments, reviews and scheduled pages. These are on by default, but nobody gets mail before the owner enables it. Owners can add a message for each new form response, which is off by default. That message names the form and does not contain the answers.
+
+Comments of guests with a [preview link](@/editor.md#share-a-draft) come at most once an hour for each site: the first at once, and those of the next hour together, with what you have read in the editor left out.
 
 Gesso connects only to public mail hosts. A server on a private, loopback or link-local address is refused.
 
@@ -115,4 +119,4 @@ Suggested changes and undone edits of page drafts are left out at first; **Show 
 
 The editor saves a draft every few seconds. All saves by one person to one page in a sitting are one entry, with the number of saves and the time of the first and the last. A new entry starts after a pause of 30 minutes, from another address, and after anything else that happens to the page, such as a review or a publish.
 
-Entries keep the name of a person or page after it is deleted. Apart from the entry of a sitting that is still going on, Gesso never edits an entry. It never deletes one, and there is no route that does. A person with write access to the database file can, so copy the export elsewhere if you need proof against the server's own administrator.
+Entries keep the name of a person or page after it is deleted. Repeated failed sign-ins from one address are one entry too. Apart from entries that still count, Gesso never edits an entry. It never deletes one, and there is no route that does. A person with write access to the database file can, so copy the export elsewhere if you need proof against the server's own administrator.

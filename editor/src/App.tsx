@@ -18,6 +18,12 @@ export function App() {
       // `?edit` behind an address of the site: the server knows what stands there.
       const path = new URLSearchParams(location.search).get('open');
       if (path) return location.replace('/api/editor/open?path=' + encodeURIComponent(path));
+      if (new URLSearchParams(location.search).has('connect')) {
+        const url = './consent.js';
+        const mod = import.meta.env.DEV ? await import('./connect/Consent') : await import(/* @vite-ignore */ url);
+        setDashboard(() => mod.Consent);
+        return;
+      }
       const id = pageId();
       if (!id && !(import.meta.env.DEV && (await import('./api/client')).useMockApi())) {
         const url = './dashboard.js?v=2';

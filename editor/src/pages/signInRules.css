@@ -1,0 +1,18 @@
+.rule-form { max-width: 62ch; margin-top: 18px; }
+.rule-form h3 { margin: 0; font-size: var(--text-body); font-weight: var(--medium); }
+.rule-form fieldset { margin: 22px 0 0; padding: 0; border: 0; }
+.rule-form fieldset > .rule-row { flex-wrap: nowrap; }
+.rule-form fieldset > .rule-row > .g-input { flex-basis: 80px; }
+.rule-form summary { margin-top: 16px; cursor: pointer; }
+.rule-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: 14px; }
+.rule-row > .g-input { flex: 1 1 200px; }
+.rule-field { display: block; margin-top: 14px; font-size: var(--text-body); }
+.rule-row > .rule-field { margin-top: 0; }
+.rule-field > span:first-child { display: block; margin-bottom: 6px; font-weight: var(--medium); }
+.rule-field.wide .g-input { width: 100%; box-sizing: border-box; }
+.rule-field .rule-row { margin-top: 0; }
+.rule-field .rule-row .g-input { width: auto; }
+.rule-field small, .rule-form .access-choice small { display: block; margin-top: 4px; color: var(--muted); font-size: var(--text-caption); line-height: 1.5; }
+.rule-form .access-choice { align-items: flex-start; }
+.rule-form .access-choice input { flex: none; margin-top: 3px; }
+.access-policy [role=status] { color: var(--good); }

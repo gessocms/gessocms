@@ -27,11 +27,7 @@ async function failure(res: Response): Promise<Error> {
     const hint = body.error === 'conflict' && body.page ? t('versions.api.the_latest_version_is_on') : '';
     return new Error(body.message + hint);
   }
-  const byStatus: Record<number, string> = {
-    401: t('versions.api.sign_in_again_to_continue'),
-    403: t('versions.api.you_dont_have_permission_to'),
-  };
-  return new Error(byStatus[res.status] ?? t('versions.api.the_server_answered', { status: res.status }));
+  return new Error(t('versions.api.the_server_answered', { status: res.status }));
 }
 
 function headers(cookie: string): HeadersInit {

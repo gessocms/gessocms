@@ -191,7 +191,7 @@ impl Edit {
     ) -> Res<Self> {
         user.require(roles::Permission::ManageSettings)?;
         check_site_id(&site)?;
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let mut tx = user.begin(&state.pool).await?;
         sites::get_in(&mut tx, &site)
             .await?
             .ok_or_else(ApiError::not_found)?;

@@ -42,9 +42,25 @@ const NAMES: Record<string, string> = {
   password_login: t('pages.auditLogic.signed_in_with_a_password'),
   logout: t('pages.auditLogic.signed_out'),
   logout_others: t('pages.auditLogic.signed_out_other_sessions'),
+  logout_everywhere: t('pages.auditLogic.signed_out_everywhere'),
+  session_ended_by_owner: t('pages.auditLogic.sessions_ended_by_an_owner'),
+  session_lifetime: t('pages.auditLogic.length_of_sessions_changed'),
+  login_new_browser: t('pages.auditLogic.signed_in_from_a_new'),
+  login_new_browser_answered: t('pages.auditLogic.new_browser_answered_for'),
+  sso_login: t('pages.auditLogic.signed_in_with_the_identity'),
+  sso_failed: t('pages.auditLogic.sign_in_with_the_identity'),
+  sso_connected: t('pages.auditLogic.identity_provider_connected'),
+  sso_disconnected: t('pages.auditLogic.identity_provider_disconnected'),
+  sso_saved: t('pages.auditLogic.identity_provider_set_up'),
+  sso_removed: t('pages.auditLogic.identity_provider_removed'),
+  sso_required: t('pages.auditLogic.identity_provider_required'),
+  sso_optional: t('pages.auditLogic.identity_provider_no_longer_required'),
+  sso_let_in: t('pages.auditLogic.removed_person_let_in_again'),
+  user_joined: t('pages.auditLogic.account_made_by_the_identity'),
   recovery_failed: t('pages.auditLogic.recovery_failed'),
   password_recovered: t('pages.auditLogic.password_reset'),
   reset_link_created: t('pages.auditLogic.reset_link_created'),
+  reset_link_ended: t('pages.auditLogic.reset_link_ended'),
   two_factor_on: t('pages.auditLogic.two_step_sign_in_turned'),
   two_factor_off: t('pages.auditLogic.two_step_sign_in_turned_2'),
   two_factor_codes: t('pages.auditLogic.new_recovery_codes'),
@@ -71,6 +87,9 @@ const NAMES: Record<string, string> = {
   'page.trash': t('pages.auditLogic.page_moved_to_trash'),
   'page.unpublish': t('pages.auditLogic.page_taken_offline'),
   'page.update': t('pages.auditLogic.page_renamed_or_moved'),
+  'comment.delete': t('pages.auditLogic.comment_of_a_guest_deleted'),
+  'preview_link.create': t('pages.auditLogic.preview_link_made'),
+  'preview_link.delete': t('pages.auditLogic.preview_link_withdrawn'),
   'review.approve': t('pages.auditLogic.change_approved'),
   'review.decline': t('pages.auditLogic.change_declined'),
   'review.submit': t('pages.auditLogic.change_sent_for_review'),
@@ -85,6 +104,11 @@ const NAMES: Record<string, string> = {
   'webhook.redeliver': t('pages.auditLogic.webhook_sent_again'),
   'webhook.test': t('pages.auditLogic.webhook_test_sent'),
   ai_prompt: t('pages.auditLogic.ai_asked'),
+  'connection.create': t('pages.auditLogic.ai_app_or_key_connected'),
+  'connection.replace': t('pages.auditLogic.ai_app_replaced'),
+  'connection.end': t('pages.auditLogic.ai_app_or_key_disconnected'),
+  'connection.end_reuse': t('pages.auditLogic.ai_app_disconnected_its_token'),
+  'connection.limits': t('pages.auditLogic.limits_for_ai_apps_changed'),
 };
 /** The last word of an event that has no name of its own. */
 const DONE: Record<string, string> = {
@@ -130,6 +154,8 @@ export interface AuditDetail {
 /** The detail as a reader needs it. The export has every row as it was recorded. */
 export function detailText({ event, detail, edits = 1, since }: AuditDetail): string {
   const text = detail?.trim() ?? '';
+  // What strangers try is not somebody at work.
+  if (edits > 1 && since && event.endsWith('_failed')) return t('pages.auditLogic.times_since', { text: upper(text), edits, since: time(since) });
   if (edits > 1 && since) return t('pages.auditLogic.saves_since', { edits, since: time(since) });
   if (!text || ID.test(text)) return '';
   const both = /\bfrom (none|").* to (none|")/s.test(text);

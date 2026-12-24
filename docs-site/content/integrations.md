@@ -1,6 +1,6 @@
 +++
 title = "Integrations"
-description = "Nine first-party extensions, signed webhooks, zip import, the public content API tester, and AI."
+description = "Nine first-party extensions, signed webhooks, messages to Slack and Discord, zip import, the public content API tester, and AI."
 +++
 
 Gesso talks to the outside world in five places: a static export, a public content API, optional AI providers you bring a key for, hosted forms, and webhooks. There is no WASM plugin host yet. Native `.so` plugins will not be added.
@@ -35,6 +35,21 @@ WASM plugins via wasmtime remain <span class="planned">planned</span>. There is 
 
 Owners add endpoints under **Settings → Connections → Webhooks** and choose the events each one receives.
 
+### Messages to Slack and Discord
+
+1. In Slack, add an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) to a channel. In Discord, open **Edit Channel → Integrations → Webhooks**. Copy the address.
+2. Choose **New webhook** in Gesso and paste the address. **What it sends** changes to **A message for Slack** or **A message for Discord**, and back when you replace it with an address of another kind. For another service that takes one of these formats, such as Mattermost, choose it yourself; then it stays. A delivery that was already made keeps its format, also when you send it again.
+3. Choose the events, then **Test delivery**. The channel shows “Gesso can write here.”
+
+Each event becomes one or two lines, for example:
+
+> “Spring opening hours” is live.
+> https://example.com/spring-opening-hours/
+
+The address follows when the site has one. A form response lists the answers with their labels, a comment and a review their text. A message is cut at 1900 characters. Text from people cannot mention anybody in the channel. The channel keeps what it was sent, so think twice before you send form responses there: deleting a response in Gesso does not delete the message.
+
+These requests have the same headers, retries and log as the ones below. The rest of this section is about the format for programs.
+
 | Group | Events |
 | --- | --- |
 | Pages | `page.published`, `page.unpublished`, `page.trashed`, `page.restored`, `page.deleted` |
@@ -65,6 +80,7 @@ A `POST` with a JSON body. `data` says what changed; for an item it lists the ch
     "collectionId": "01JZ8Q2A7D4G1J8L5P2S9V6Y3B",
     "siteId": "01JZ8Q0N5R2T9W6Z3C0F7H4K1M",
     "slug": "opening-hours",
+    "title": "Opening hours",
     "status": "published",
     "changed": ["title", "body"]
   }
@@ -100,7 +116,7 @@ The secret is shown once, when you create the webhook. **Replace secret** makes 
 
 ### Retries and the delivery log
 
-Deliveries are stored in the database, in the same step as the change that caused them, and wait there until they are sent. A restart of Gesso or an outage on your side does not lose them. The one exception is `content.updated` for a page draft, which is stored right after the change. Any `2xx` answer within 10 seconds counts as delivered. Redirects are not followed. Otherwise Gesso tries again after 10 seconds, 1 minute, 5 minutes, 15 minutes, 1 hour, 2 hours, 4 hours and 8 hours, and then marks the delivery as failed. An endpoint that answers `410 Gone` is not tried again. One slow endpoint does not hold up the others. While a webhook is paused, waiting deliveries stay stored.
+Deliveries are stored in the database, in the same step as the change that caused them, and wait there until they are sent. A restart of Gesso or an outage on your side does not lose them. The one exception is `content.updated` for a page draft, which is stored right after the change. Any `2xx` answer within 10 seconds counts as delivered. Redirects are not followed. Otherwise Gesso tries again after 10 seconds, 1 minute, 5 minutes, 15 minutes, 1 hour, 2 hours, 4 hours and 8 hours, and then marks the delivery as failed. An endpoint that answers `410 Gone` is not tried again. One slow endpoint does not hold up the others. If many addresses hang while their names are looked up, a delivery waits a few seconds more, and that does not count as an attempt. While a webhook is paused, waiting deliveries stay stored.
 
 **Deliveries** shows the last 100 finished deliveries and everything still waiting, with the status, the response code or error, the number of attempts, the next attempt and the body. **Send again** repeats a finished delivery with the same body.
 

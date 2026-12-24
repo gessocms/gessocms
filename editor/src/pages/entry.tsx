@@ -23,6 +23,7 @@ import { slugify } from '../slug';
 
 import { signOut } from './signOut';
 import { showPage } from '../nav';
+import { SHARE, sharePreview } from '../share/open';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { mayLeave, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
@@ -378,6 +379,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             {page && writer && <button type="button" onClick={() => void readdress(false)}>{placeless ? t('pages.entry.rename') : t('pages.entry.rename_or_change_address')}</button>}
             {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>{t('pages.entry.make_home_page')}</button>}
             {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}
+            {page && writer && !placeless && <button type="button" onClick={() => {
+              sharePreview({ kind: 'page', id: page.id, siteId: page.siteId ?? '', noun: 'page', save: () => h.flushPersist() }).catch(e => setNote(messageOf(e)));
+            }}>{SHARE}</button>}
             <MediaButton />
             <VersionsButton />
           </>}

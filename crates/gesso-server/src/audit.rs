@@ -33,6 +33,8 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "reset_*",
             "two_factor_*",
             "bootstrap*",
+            "connection.*",
+            "sso_*",
         ],
     ),
     (
@@ -82,6 +84,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "item.put_back",
             "item.schedule*",
             "deploy.*",
+            "preview_link.*",
             "approval.bypass",
         ],
     ),
@@ -92,6 +95,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "item.approval.*",
             "review.*",
             "approval.*",
+            "comment.*",
         ],
     ),
     (

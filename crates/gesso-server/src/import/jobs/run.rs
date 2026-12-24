@@ -12,6 +12,7 @@ use super::{
     SOURCE,
 };
 use crate::appearance::{Appearance, StarterLook};
+use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::AppState;
 use crate::import::migrate::{
@@ -109,7 +110,7 @@ pub(super) fn problems(plan: &ImportPlan, snapshot: &SiteSnapshot) -> Vec<String
 pub(super) async fn begin(
     state: &AppState,
     job: &Job,
-    (actor, ip): (&str, &str),
+    (user, ip): (&AuthUser, &str),
     made: (&ImportBundle, &ImportPlan, &site::Current, &Choices),
     rights: &Rights,
 ) -> Result<bool, Stop> {
@@ -123,7 +124,8 @@ pub(super) async fn begin(
     };
     let list = entries::entries(bundle, plan, current, &choices.skip_hosts, allowed);
     let snapshot = to_json(&current.snapshot)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let actor = user.0.user_id.as_str();
+    let mut tx = user.begin(&state.pool).await?;
     if imports::other_at_work_in(&mut tx, &job.site_id, &job.id).await?
         || !imports::go(&mut tx, &job.id, &[State::Review], State::Running, None).await?
     {
@@ -566,7 +568,11 @@ impl<'a> Run<'a> {
                 document: config.media_max_document_bytes as u64,
                 av: config.media_max_av_bytes as u64,
             },
-            max_total: MAX_FILES.saturating_sub(self.bytes),
+            max_total: match config.demo {
+                true => crate::demo::MAX_IMPORT,
+                false => MAX_FILES,
+            }
+            .saturating_sub(self.bytes),
             ..FetchOptions::default()
         }
     }

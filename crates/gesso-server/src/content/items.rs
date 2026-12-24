@@ -560,7 +560,7 @@ async fn create_item(
     check_user(body.user.as_deref(), &user.0)?;
     let collection = require_collection(&state.pool, &id).await?;
     let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     if let Some(chosen) = &body.id {
         if items::id_taken_in(&mut tx, chosen).await? {
             return made_before(&mut tx, chosen, &id, &user).await;
@@ -816,7 +816,7 @@ async fn patch_item(
     let ip = ip.to_string();
     let me = user.0.user_id.as_str();
     let actor = Actor::of(&user, &ip);
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let item = items::get_in(&mut tx, &target.id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -946,7 +946,7 @@ async fn duplicate_item(
     Wire(_): Wire<Empty>,
 ) -> Res<(StatusCode, Json<ItemOut>)> {
     let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let src = items::get_in(&mut tx, &target.id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -1016,7 +1016,7 @@ async fn order_items(
     user.require(Permission::Edit)?;
     let collection = require_collection(&state.pool, &id).await?;
     let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let live = live::has_live_items(&mut tx, &id).await?;
     if live {
         bypass
@@ -1215,7 +1215,7 @@ async fn bulk(
     let collection = require_collection(&state.pool, &id).await?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let fields = match body.action {
         BulkAction::Set => collections::list_fields_on(&mut tx, &collection.id).await?,
         _ => Vec::new(),
@@ -1228,7 +1228,7 @@ async fn bulk(
     let mut with = Vec::with_capacity(body.with.len());
     let site = &collection.site_id;
     for other in &body.with {
-        tx = tx.pass(&state.pool).await?;
+        tx = user.pass(tx, &state.pool).await?;
         let mut step = tx.begin().await.map_err(DbError::from)?;
         match publish_with(&mut step, &state, &user, &bypass, actor, site, other).await {
             Ok(()) => {
@@ -1244,7 +1244,7 @@ async fn bulk(
         }
     }
     for item in &body.ids {
-        tx = tx.pass(&state.pool).await?;
+        tx = user.pass(tx, &state.pool).await?;
         let mut step = tx.begin().await.map_err(DbError::from)?;
         match one(
             &mut step,

@@ -1,22 +1,28 @@
 import { useState } from 'preact/hooks';
+import { EndConnections } from '../connect/EndConnections';
+import { ending, type Has } from '../connect/ending';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
-import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, Explained, removeLastPasskey } from './api';
+import { assertion, call, completeRegistration, enrollPasskey, Explained, removeLastPasskey } from './api';
 import { t } from '../words';
 
 interface Item { id: string; label: string; created: number }
-export interface AccountInfo {
+export interface AccountInfo extends Has {
   displayName: string;
   name: string;
   email?: string | null;
   role: string;
   passwordEnabled?: boolean;
   keys: (Item & { used: number | null })[];
-  devices: (Item & { expires: number; current: boolean })[];
+  devices: (Item & { expires: number; current: boolean; seen?: number; method?: string })[];
+  /** The identity provider, when there is one. */
+  sso?: { label: string; connected: boolean };
+  /** Set in the demo: what is switched off here, as a sentence. */
+  demo?: string;
 }
 
 interface Props {
-  view: 'profile' | 'keys' | 'devices';
+  view: 'profile' | 'keys';
   user: AccountInfo;
   refresh: () => Promise<void>;
   back: () => void;
@@ -29,6 +35,7 @@ export function Devices({ view, user, refresh, back }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [end, setEnd] = useState(true);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const saved = view === 'profile' ? user.displayName : user.keys.find(k => k.id === editing)?.label ?? '';
@@ -49,7 +56,6 @@ export function Devices({ view, user, refresh, back }: Props) {
       if (e instanceof Explained) setError(e.message);
       else if (e instanceof DOMException && e.name === 'InvalidStateError') setError(t('auth.Devices.this_provider_already_has_a'));
       else if (e instanceof DOMException && e.name === 'NotAllowedError') setError(t('auth.Devices.passkey_request_canceled_or_timed'));
-      else if (e instanceof Error && e.message === '429') setError(t('auth.Devices.too_many_attempts_wait_a'));
       else if (e instanceof Error && /^(400|422)$/.test(e.message) && (profile || editing !== null)) {
         errors.fail(fieldProblem('name', t('auth.Devices.use_a_name_of_up')));
       } else if (e instanceof Error && e.message === '401') {
@@ -67,11 +73,11 @@ export function Devices({ view, user, refresh, back }: Props) {
       return;
     }
     if (id && user.keys.length === 1 && user.passwordEnabled) {
-      await removeLastPasskey(id);
+      await removeLastPasskey(id, end);
       return;
     }
     const proof = await assertion('/keys/verify', { id });
-    const result = await call('/keys/change', { assertion: proof, id, name: id ? '' : name.trim() });
+    const result = await call('/keys/change', { assertion: proof, id, name: id ? '' : name.trim(), endConnections: !!id && end });
     if (!id) await completeRegistration(result, 'keys');
   };
 
@@ -85,7 +91,7 @@ export function Devices({ view, user, refresh, back }: Props) {
 
   return (
     <section class="access-panel">
-      <h3>{{ profile: t('auth.Devices.edit_profile'), keys: t('auth.Devices.passkeys'), devices: t('auth.Devices.devices') }[view]}</h3>
+      <h3>{profile ? t('auth.Devices.edit_profile') : t('auth.Devices.passkeys')}</h3>
       {profile && <p>{t('auth.Devices.you_sign_in_as_your', { strong: <strong>{user.email || user.name}</strong> })}</p>}
       {view === 'keys' && editing === null && <>
         <p>{user.keys.length === 0
@@ -102,13 +108,14 @@ export function Devices({ view, user, refresh, back }: Props) {
                 const msg = last
                   ? t('auth.Devices.remove') + k.label + t('auth.Devices.you_will_still_sign_in')
                   : t('auth.Devices.remove') + k.label + t('auth.Devices.and_sign_out_other_sessions');
-                if (confirm(msg)) {
-                  void run(() => changeKey(k.id), t('auth.Devices.passkey_removed_other_sessions_signed'));
+                if (confirm(msg + ending.question(user, end))) {
+                  void run(() => changeKey(k.id), t('auth.Devices.passkey_removed_other_sessions_signed') + ending.done(user, end));
                 }
               }}>{t('auth.Devices.remove_2')}</button>}
             </div>
           </div>
         ))}
+        {(user.keys.length > 1 || (user.keys.length === 1 && user.passwordEnabled)) && <EndConnections label={ending.withPasskey} has={user} end={end} change={setEnd} disabled={busy} />}
         {user.keys.length < 10 && <button disabled={busy} onClick={() => {
           setName(''); setEditing(''); setNotice(''); setError('');
         }}>{t('auth.Devices.add_passkey')}</button>}
@@ -135,24 +142,6 @@ export function Devices({ view, user, refresh, back }: Props) {
             type="submit">{busy ? t('auth.Devices.please_wait') : editing === '' ? (user.keys.length === 0 ? t('auth.Devices.add_passkey') : t('auth.Devices.verify_and_add_passkey')) : t('auth.Devices.save_changes')}</button>
         </form>
       )}
-      {view === 'devices' && <>
-        <p>{t('auth.Devices.each_sign_in_creates_a')}</p>
-        {user.devices.map(d => (
-          <div class="access-row" key={d.id}>
-            <strong>{d.label}</strong>
-            {d.current && <em>{t('auth.Devices.this_session')}</em>}
-            <small>{t('auth.Devices.signed_in_expires', { created: date(d.created), br: <br />, expires: date(d.expires) })}</small>
-            {!d.current && <div><button class="danger" disabled={busy} onClick={() => {
-              if (confirm(t('auth.Devices.sign_out_this_session_on') + d.label + '?')) {
-                void run(() => call('/devices/revoke', { id: d.id }), t('auth.Devices.session_signed_out'));
-              }
-            }}>{t('auth.Devices.sign_out_session')}</button></div>}
-          </div>
-        ))}
-        {user.devices.length > 1 && <button disabled={busy} onClick={() => {
-          if (confirm(t('auth.Devices.sign_out_every_other_session'))) void run(logoutOthers, t('auth.Devices.other_sessions_signed_out'));
-        }}>{t('auth.Devices.sign_out_other_sessions')}</button>}
-      </>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
       {errors.rest()}

@@ -13,9 +13,10 @@ import type { Mending, Subject } from '../publish/subject';
 import { tell } from '../publish/went';
 import { STATE } from '../pages/reviewStates';
 import { readSite } from '../pages/liveApi';
-import { isAhead, keepTime, type Plan } from '../pages/plans';
+import { isAhead, keepTime, stopped, type Plan } from '../pages/plans';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
+import { SHARE, sharePreview } from '../share/open';
 import { Menu } from '../ui/Menu';
 import { follow as followLink, go, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
@@ -466,6 +467,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{t('publish.others.own')}</button>}
               {doc.live && !clean && !readOnly && <button type="button" onClick={() => void backToLive()}>{t('versions.history.back')}</button>}
               <button type="button" onClick={() => show({ what: 'history' })}>{t('versions.history.title')}</button>
+              {can('edit') && doc.path && <button type="button" onClick={() => {
+                sharePreview({ kind: 'item', id: item.id, siteId: collection.site_id, noun: one, save: () => item.flush() }).catch((cause) => announce(messageOf(cause)));
+              }}>{SHARE}</button>}
               {can('edit') && <button type="button" onClick={() => void duplicate()}>{t('collections.ItemEditor.duplicate')}</button>}
               {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>{t('collections.ItemEditor.new', { one })}</button>}
               {(publisher || can('delete')) && <hr />}
@@ -503,7 +507,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       )}
       {plan?.status === 'stale' && !clean && (
         <p class="item-note is-warning" role="status">
-          {plan.reason ? t('publish.when.notApproved', { when: plannedText(plan.publish_at, true) }) : t('publish.when.edited', { when: plannedText(plan.publish_at, true) })}{' '}
+          {stopped(plan, plannedText(plan.publish_at, true))}{' '}
           {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>{t('publish.when.keep')}</Button>}{' '}
           {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.other')}</Button>}
         </p>

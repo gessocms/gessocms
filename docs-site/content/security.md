@@ -22,7 +22,7 @@ Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits,
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
 | Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
 | First-run setup is not first-come, first-served. | Only a browser on the same computer may set up without a token, and only when the bind is loopback **and** `--origin` is localhost. A request that came through a proxy or tunnel does not count as local. Everyone else needs the token from the terminal, or `GESSO_SETUP_TOKEN`. |
-| The editor and its API answer only to the host name in `--origin` and to loopback names. | A website cannot point its own DNS name at your Gesso and read it through your browser (DNS rebinding). Other names get 421. The public site and the content API are not restricted. |
+| The editor and its API answer only to the host name in `--origin` and to loopback names. | A website cannot point its own DNS name at your Gesso and read it through your browser (DNS rebinding). Other names get 421, and so does everything else that is neither a read of the public site nor an answer to a form. They use up nothing of the visitor's own share of requests. The public site and the content API are not restricted. |
 | The data directory is private (`0700`, database files `0600`) on Linux and macOS. | Other accounts on the computer cannot read drafts, sessions or password hashes. |
 | Sessions, five roles built from named permissions, Argon2id passwords, two-step sign-in. | Editor APIs return 401 until you sign in and 403 without the needed permission. People, mail, webhooks, plugins, deploys, backups, form responses and the audit log are owner-only. |
 | Saved passwords, API keys and signing secrets are encrypted. | A copy of the database or a normal backup does not reveal them. The key is kept apart from both. |
@@ -38,17 +38,21 @@ Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits,
 
 Sign-up and sign-in use email and a password (at least 15 characters). Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory. There is no email-reset flow.
 
-Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is stored [encrypted](#secrets-at-rest); codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. See [Auth & team](@/auth.md#two-step-sign-in).
+Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is stored [encrypted](#secrets-at-rest); codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. A session remembers whether it began with a second step, and the keys and app connections made in it are no stronger. See [Auth & team](@/auth.md#two-step-sign-in).
+
+A request that changes something is checked when it arrives and again when all of it is there, which can be much later for a slow connection or a large file. A long upload is checked on the way too. Changes made in somebody's name ask a last time inside the write itself. Somebody who is signed out, removed or given another role in between changes nothing any more. A new write that forgets to ask fails a test.
 
 A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
 
-Owners can make a one-time reset link for a member, and `gesso reset-owner` makes one for an owner on the server. The database stores the SHA-256 digest of the link's key. The key is in the part of the address after `#`, which browsers do not send, so it does not appear in proxy logs. Any change of the password ends a link that was not used.
+Owners can make a one-time reset link for a member, and `gesso reset-owner` makes one for an owner on the server. The database stores the SHA-256 digest of the link's key. The key is in the part of the address after `#`, which browsers do not send, so it does not appear in proxy logs. Any change of the password ends a link that was not used, and so does the end of the access of the owner who made it. Owners see open links under **Team**.
 
 WebAuthn passkeys are optional under **Account → Security**. The first passkey on a password account requires the current password (or a fresh assertion); a session cookie alone is not enough. Adding or removing extra keys requires a fresh passkey assertion bound to the current session. You cannot disable the password with zero passkeys remaining. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
 
-Before you sign in, the server says whether it is set up and gives a number from 0 to 4095 for [the ring](@/first-site.md#the-ring) on the sign-in page. The number is worked out from the site name, and one name in about 4,096 gives the same number. Nobody can read the name from it, but somebody who guesses a name can see whether it might be right. The code that draws the ring never gets what you type.
+Before you sign in, the server says whether it is set up and gives a number from 0 to 4095 for [the brush](@/first-site.md#the-brush) on the sign-in page. The number is worked out from the site name, and one name in about 4,096 gives the same number. Nobody can read the name from it, but somebody who guesses a name can see whether it might be right. The code that draws the brush never gets what you type.
 
 **Account → Devices** lists sessions by a separate random identifier. Browser and platform labels come from the user agent at sign-in and can be inaccurate. They are never used for authentication.
+
+**Sign in with an identity provider** uses the authorization code flow with PKCE, `state` and `nonce`. An answer counts once, for ten minutes, and only in the browser that asked: `nonce` and PKCE verifier are worked out from a random cookie, so a copy of the database completes no sign-in. The ID token must be signed with a key the provider publishes at that moment, with an asymmetric algorithm; `none` and `HS256` are never accepted. Issuer, audience, authorized party, nonce and times are checked, and the `iss` in the answer when the provider sends one. The client secret is encrypted like other credentials and is never sent to another issuer. Nobody gets the account of somebody else through an email address, unless an owner allows it for addresses the provider has checked, and never that of an owner.
 
 ## Threat model
 
@@ -59,12 +63,38 @@ The editor, the static publish output, and the public content API are real today
 | Process + SQLite file | Anyone with local filesystem or Docker volume access | They own the data | Disk permissions and the volume, not app auth, are the boundary |
 | Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passwords, optional passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
+| Preview links (`/_preview/`) | Anyone who has the address | Passed on or guessed | 256-bit secret, stored as a hash and left out of the request log. An end date, an optional password with a limit on tries, `noindex`, no referrer to other sites. Checked again after a request has waited for its turn. Limits for each link on comments and on people waiting. One draft, or the whole draft site if somebody who may publish chose that |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
 | Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai` |
+| Outbound fetch (identity provider) | The server, tricked by an issuer | SSRF, forged sign-ins | Owner-only settings; HTTPS and public addresses only unless `--allow-local-sso`; no redirects; size and time limits; the checks above |
 | Outbound fetch (import) | The server, tricked by an export or a feed | SSRF, data exfil | Files only from the hosts the person confirmed, a feed only from the address they entered. Public addresses only, checked again for every redirect. Size and time limits; files are checked like uploads |
 | Hosted forms | Anyone with the public form URL | Hostile POST | Origin check, size limits, rate limits. Extra bot controls belong on the proxy |
 
 We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions. First-party extensions are compiled into the binary.
+
+### Other websites
+
+Any website can make the browser of its visitor send requests to your Gesso: pictures, scripts, frames, forms, pop-ups. Those come from the same address as the person's own work, so they could use up the limits that person needs to sign in or to save.
+
+Browsers say which requests another website caused (`Sec-Fetch-Site`, or `Origin`), and a page cannot change that. Gesso uses it in two ways:
+
+- **The editor, sign-in and every other address under `/api/` turn them away** before anything is counted or read. So does every address that nobody serves. Links still work to the editor and back from an identity provider.
+- **What they may have is counted apart**: published pages, media, hosted forms, the public API, and the files of the editor. Links have a share of their own too. When a website keeps opening links to your editor, people who follow a link see a page with **try again**, and that works at once.
+
+| Limit | Shared by | Can another website use it up? |
+| --- | --- | --- |
+| Editor and sign-in, per IP | People at one address | No. Only the share for links |
+| Files of the editor, published pages, media, hosted forms, per IP | People at one address | Only the share for what other websites load. The canvas of the editor and pages that show your media elsewhere use it as well. It allows 1000 requests per second |
+| Answers to hosted forms, per IP | People at one address | Not for forms on your own site. A form somebody sends from a page on another host counts as a link |
+| Page views, per IP | People at one address | No |
+| Public API, per IP | People at one address | Only the share for other websites. Every website that uses the API in a browser has that share |
+| Public API, two requests at once | Everybody | Each visitor can add no more than the limit per IP |
+| Locks for wrong passwords, open sign-ins, places for checking a password, jobs, exports | See [Lockout](@/auth.md#lockout) | No. They need a request with a CSRF token, or a session |
+| 1024 connections | Everybody | Each visitor adds as many as the browser opens for one host |
+
+Older browsers send neither header with a picture or a frame. They are not turned away. A browser that opened the editor before is recognised by the cookies of Gesso, which browsers do not send with what another website loads (`SameSite=Lax`). One that never did shares a limit of its own with programs that say nothing, so a hostile page can delay its first visit, but nobody else's. In these browsers links cannot be told from typed addresses.
+
+Another host of your own domain, such as `www.example.com` beside `cms.example.com`, counts as another website too. Limits do not stop somebody who sends requests from the same address with a program of their own; put a proxy in front for that.
 
 ### What we are not defending against yet
 
@@ -106,19 +136,23 @@ Use this before anyone except you can reach the editor.
 
 **Passwords, optional passkeys, sessions, roles.** Passwords are Argon2id. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Every handler asks for a named permission, not for a role.
 
-**CSRF tokens on editor mutations.** Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
+**CSRF tokens on editor mutations.** Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read. What another site loads from the editor or its API in a visitor's browser, a picture or a frame for example, is refused by its `Sec-Fetch` headers before it counts toward any limit. Links to the editor work.
 
 **Content-Security-Policy with no inline scripts.** The editor is a static bundle. `unsafe-inline` is not used. The canvas is a separate sandboxed document with its own policy. It may load images and a web font stylesheet from other sites, as your page does, but its one script and one inline style are allowed only by hashes written when the editor is built, so a new inline script still does not run.
 
 **A policy per published site.** Gesso works it out from the published content and sends it with the pages. Only what a page shows counts: a video in a rich text item allows its player on the pages that list the item, not on others. Scripts are off unless measurements or an analytics service is on; inline scripts run only by hash, and only the fixed snippets Google and Plausible need. The same policy is in `_headers` for other hosts; see [Deploy](@/deploy.md).
 
-**Rate limits per IP and per account, login lockout.** Visitors reading the published site do not use the budget of the editor and sign-in. Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
+**Rate limits per IP and per account, login lockout.** Visitors reading the published site do not use the budget of the editor and sign-in. Lockout counts failures by address, and separately for browsers an account signed in with before and for holders of a valid link, so strangers cannot lock people out of the browsers they use. Work that costs something, such as checking a password or an answer of the identity provider, has a few places. One caller gets two of them, and some are kept for known callers. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
 
 **Required approval.** With the site setting on, no single person can change the live site, whichever route they use. An approval is bound to a hash of the reviewed content. Only an owner can skip it, with a reason that is logged. See [Roles & review](@/governance.md).
+
+**Waiting mail is checked again.** While a mail server is down, a notification can wait for hours. Right before it goes out, Gesso looks whether its member still has an account, may still see what it is about and still wants to hear of it. Otherwise it is dropped, and what waited for a removed member is deleted with the account.
 
 **Mail settings cannot be redirected.** Mail, Turnstile and origin settings are owner-only and hidden from everyone else. Changing the host, port or username of a mail server clears the saved password, so it is never sent to another server.
 
 **Rich text is cleaned by one list.** `crates/gesso-render/src/richtext.json` names every element and attribute rich text may have. The server applies it when an item is saved, again when a page is rendered, and again before the public API returns a value, so content stored by an older version is covered too. The writing editor reads the same file. Scripts, event handlers, styles, frames, `javascript:` and `data:` links, and pictures from other sites do not pass. An embed is stored as an address, and only known providers become a frame.
+
+**Connected AI apps.** An app gets its own token after a signed-in person agreed on a page of the editor, which no other site can show in a frame. Codes work once, for five minutes, and only with the PKCE secret of the app that asked. Tokens are stored as hashes and are good for `/mcp` only; cookies are ignored there. Every call checks the rights the person has at that moment. Refresh tokens change with each use, and an old one that comes back ends the connection. Opening the link of an app never sends the browser on by itself: the page shows the host to go back to, and only a button leads there. A new app or key is announced to its person, and the screens that end other sessions offer to end apps and keys as well. The document an app describes itself with is fetched with the same address checks as other outgoing requests, and only once somebody signed in has opened the page, one at a time for each person. Each connection has limits per minute and per day. Owners see every connection and can end it. See [AI apps](@/ai-apps.md).
 
 **Audit log.** Sign-ins, roles, settings, content, publishing, reviews, exports, webhooks and deploys, with the person and the client address. Owners read, filter and export it under **Settings → Activity → Audit log**. Useful after an incident; not a preventative control.
 
@@ -146,7 +180,7 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 
 **First-party extensions are compiled in.** There is no download, no store, and no native `.so` / `.dll` path. WASM plugins in wasmtime, with capabilities, remain <span class="planned">planned</span>.
 
-**Checksums, not signatures yet.** `v*` tags build Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`), and Windows (`x86_64`) binaries, a multi-arch GHCR image, and `SHA256SUMS`. Every binary is started, backed up and restored on its own system before it is published. `install.sh` checks the sum before installing. That catches a broken download, not a compromised release page; signing is <span class="planned">planned</span>.
+**Signed releases, from the first one on.** There is no release yet. A `v*` tag builds Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`) and Windows (`x86_64`) binaries and an image for two architectures. Only a commit of `main` is released, and published files are never replaced. Every binary is started, backed up and restored on its own system before it is published. The release workflow signs `SHA256SUMS` and the image, adds attestations of where they were built, and a list of everything that is inside (`gesso.cdx.json`). `install.sh` always checks the checksum, which catches a broken download. With [cosign](https://docs.sigstore.dev) installed it also checks the signature, which catches a release somebody replaced. See [Install](@/install.md#check-a-download).
 
 ## Docker hardening
 

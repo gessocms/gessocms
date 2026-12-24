@@ -655,3 +655,40 @@ async fn header_footer_and_the_missing_page_follow_the_theme_menu_and_language()
     let about = read(&env, "about/index.html");
     assert!(about.contains("<a href=\"/guide#start\">Guide</a><ul>"));
 }
+
+#[tokio::test]
+async fn a_site_that_outgrows_its_limit_is_not_published() {
+    let env = Env::new().await;
+    env.publish(&env.live(), true).await;
+    let size = |dir: &Path| -> u64 {
+        let files = all_files(dir).into_iter();
+        files
+            .map(|f| fs::metadata(dir.join(f)).unwrap().len())
+            .sum()
+    };
+    let (before, now) = (all_files(&env.live()), size(&env.live()));
+    let limited = |max_bytes: u64, incremental: bool| {
+        let (env, live) = (&env, env.live());
+        async move {
+            let data = env.tmp.path().join("data");
+            let mut req = request(&live, &data);
+            req.base_url = None;
+            req.media_dir = Some(env.media_dir.clone());
+            req.incremental = incremental;
+            req.max_bytes = Some(max_bytes);
+            publish_site(&env.pool, req).await
+        }
+    };
+    limited(now, false).await.unwrap();
+    assert!(limited(now - 1, false).await.is_err(), "every byte counts");
+    let id = fixture::page(&env.pool, &env.f.site_id, "more", "More", tree(1)).await;
+    published::publish_page(&env.pool, &id).await.unwrap();
+    // Pages that are linked from the live site count as well.
+    for incremental in [true, false] {
+        let refused = limited(now, incremental).await.unwrap_err();
+        assert!(matches!(refused, PublishError::TooLarge(_)), "{refused}");
+        assert_eq!(all_files(&env.live()), before, "the live site stays");
+    }
+    limited(now + 100_000, true).await.unwrap();
+    assert!(env.live().join("more/index.html").is_file());
+}

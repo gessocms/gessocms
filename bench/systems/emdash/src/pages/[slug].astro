@@ -1,0 +1,15 @@
+---
+import { getEmDashEntry } from "emdash";
+import { PortableText } from "emdash/ui";
+import Base from "../layouts/Base.astro";
+
+const { entry } = await getEmDashEntry("posts", Astro.params.slug);
+if (!entry) return new Response("Not found", { status: 404 });
+---
+<Base title={entry.data.title}>
+  <article>
+    <h1>{entry.data.title}</h1>
+    <time>{String(entry.data.date)}</time>
+    <PortableText value={entry.data.body} />
+  </article>
+</Base>

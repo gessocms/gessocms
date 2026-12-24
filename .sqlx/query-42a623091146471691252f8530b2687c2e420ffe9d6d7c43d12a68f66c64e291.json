@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device,strong)\n        SELECT ?,user_id,?,?,?,1 FROM passkeys k WHERE user_id=? AND credential_id=?\n        AND (NOT EXISTS (SELECT 1 FROM sso WHERE required=1)\n            OR EXISTS (SELECT 1 FROM sso_exempt e WHERE e.user_id=k.user_id))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "42a623091146471691252f8530b2687c2e420ffe9d6d7c43d12a68f66c64e291"
+}

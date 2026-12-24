@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod blocks;
+pub mod brush;
 pub mod changes;
 pub mod content;
 pub mod css;
@@ -14,9 +15,9 @@ pub mod find;
 pub mod guard;
 pub mod icons;
 pub mod merge;
+pub mod names;
 pub mod parts;
 pub mod repeat;
-pub mod ring;
 pub mod roles;
 pub mod sections;
 pub mod suggest;

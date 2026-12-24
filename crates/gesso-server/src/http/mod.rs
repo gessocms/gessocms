@@ -5,6 +5,7 @@
 
 pub(crate) mod encoding;
 mod error;
+pub(crate) mod gate;
 mod heavy;
 mod listen;
 mod prom;
@@ -15,11 +16,13 @@ mod trace;
 pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
+pub(crate) use gate::Source;
 pub(crate) use heavy::{Download, Turn};
 pub(crate) use listen::{listen, serve};
 pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
 pub(crate) use security::{canvas_policy, is_loopback_host, origin_host, PERMISSIONS};
+pub(crate) use security::{headers as security_headers, origin_allowed};
 
 use crate::config::Config;
 use axum::extract::DefaultBodyLimit;
@@ -50,9 +53,11 @@ pub struct AppState {
     asset_limiter: Arc<RateLimiter>,
     /// Published pages, media and hosted forms.
     site_limiter: Arc<RateLimiter>,
-    /// Tighter bucket for anonymous form posts and Web Vitals ingest.
-    ingest_limiter: Arc<RateLimiter>,
-    /// Extra per-IP, per-form budget so one form cannot exhaust the ingest bucket.
+    /// Tighter buckets for what anybody may send: answers to forms, and page
+    /// views with Web Vitals.
+    answer_limiter: Arc<RateLimiter>,
+    view_limiter: Arc<RateLimiter>,
+    /// Extra per-IP, per-form budget so one form cannot exhaust the one for all.
     pub(crate) form_limiter: Arc<FormLimiter>,
     /// Editor origin (`GESSO_ORIGIN`). Used to validate hosted form posts.
     pub origin: String,
@@ -75,7 +80,7 @@ pub struct AppState {
     pub config: Arc<Config>,
     /// Wakes the webhook worker. The worker stops when the last live `AppState`
     /// is dropped.
-    pub(crate) webhook_wake: Arc<tokio::sync::Notify>,
+    pub(crate) webhook_wake: Arc<crate::webhooks::Lifeline>,
     /// Encrypts saved passwords and API keys. `serve` always sets it, from
     /// `GESSO_SECRET` or the generated key file.
     pub secret: Option<crate::config::Secret>,
@@ -95,6 +100,7 @@ pub struct AppState {
     /// Coalesces concurrent managed static rebuilds.
     pub(crate) rebuild: std::sync::Arc<crate::publish::Rebuild>,
     pub(crate) deploys: Arc<crate::deploy::Deploys>,
+    pub(crate) connect: Arc<crate::connect::Connect>,
 }
 
 impl AppState {
@@ -114,7 +120,8 @@ impl AppState {
                 config.rate_limit_refill_per_sec,
             )),
             site_limiter: site_limiter(),
-            ingest_limiter: Arc::new(RateLimiter::new(40, 8)),
+            answer_limiter: Arc::new(RateLimiter::new(40, 8)),
+            view_limiter: Arc::new(RateLimiter::new(40, 8)),
             form_limiter: Arc::new(FormLimiter::new(8, 1)),
             origin: config.origin.clone(),
             trusted_proxy: config.trusted_proxy.clone(),
@@ -149,8 +156,13 @@ impl AppState {
             media_dir: config.media_dir(),
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
             deploys: Arc::default(),
+            connect: Arc::new(crate::connect::Connect::new()),
         };
-        crate::webhooks::spawn_worker(&this);
+        // The demo has no webhooks, and what it does beside its answers starts
+        // with its first visitor.
+        if !config.demo {
+            crate::webhooks::spawn_worker(&this);
+        }
         this
     }
 }
@@ -189,6 +201,8 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .merge(crate::media::public_router())
         .merge(crate::forms::public_router())
         .merge(crate::metrics::public_router())
+        .merge(crate::connect::public_router())
+        .merge(crate::share::public_router())
         .merge(
             crate::api_rest::router(state.public.clone())
                 .layer(middleware::from_fn(encoding::compress_public_api)),
@@ -209,6 +223,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         )
         .fallback(crate::site::fallback)
         .layer(request_timeout(DEFAULT_REQUEST_TIMEOUT));
+    let callback = Router::new().nest("/api/auth", crate::auth::callback_router());
     let prompts = Router::new()
         .nest(
             "/api/editor",
@@ -231,14 +246,11 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         )
         .layer(request_timeout(UPLOAD_TIMEOUT));
     quick
+        .merge(callback)
         .merge(prompts)
         .merge(uploads)
         .merge(backups)
         .layer(middleware::from_fn(security::csrf))
-        .layer(middleware::from_fn_with_state(
-            state.clone(),
-            security::known_host,
-        ))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             rate_limit::check,
@@ -267,6 +279,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::versions::router())
         .merge(crate::ai::router())
         .merge(crate::extensions::router())
+        .merge(crate::share::router())
         .merge(crate::webhooks::router())
         .merge(crate::deploy::router())
         .merge(crate::mail::router())
@@ -287,6 +300,7 @@ fn signed_in_router() -> Router<AppState> {
         .merge(crate::publish::review_routes())
         .merge(crate::reviews::routes())
         .merge(crate::mail::preference_routes())
+        .merge(crate::connect::router())
 }
 
 async fn healthz() -> &'static str {
@@ -672,12 +686,20 @@ mod tests {
         for _ in 0..3 {
             let res = send(
                 app.clone(),
-                Request::get("/editor/").body(Body::empty()).unwrap(),
+                Request::get("/api/auth/status")
+                    .body(Body::empty())
+                    .unwrap(),
             )
             .await;
             assert_eq!(res.status(), StatusCode::OK);
         }
-        let res = send(app, Request::get("/editor/").body(Body::empty()).unwrap()).await;
+        let res = send(
+            app,
+            Request::get("/api/auth/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
         assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(res.headers().get(header::RETRY_AFTER).unwrap(), "1");
         let csp = res
@@ -745,6 +767,56 @@ mod tests {
         let editor = get("/api/auth/status").await;
         assert_eq!(editor.status(), StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(editor.headers()[header::CONTENT_TYPE], "application/json");
+    }
+
+    #[tokio::test]
+    async fn what_another_website_loads_does_not_use_up_the_limit() {
+        let app = app_with_burst(4).await;
+        let get = |path: &str, site: &str, mode: &str, dest: &str| {
+            let req = Request::get(path)
+                .header("sec-fetch-site", site)
+                .header("sec-fetch-mode", mode)
+                .header("sec-fetch-dest", dest);
+            send(app.clone(), req.body(Body::empty()).unwrap())
+        };
+        for _ in 0..5 {
+            for path in [
+                "/api/auth/status",
+                "/api/auth/sso/callback?state=x",
+                "/editor/",
+                "/api",
+                "/api/x",
+            ] {
+                for (site, mode, dest) in [
+                    ("cross-site", "no-cors", "image"),
+                    ("same-site", "no-cors", "empty"),
+                    ("cross-site", "navigate", "iframe"),
+                ] {
+                    let res = get(path, site, mode, dest).await;
+                    assert_eq!(res.status(), StatusCode::FORBIDDEN, "{path} {dest}");
+                }
+            }
+        }
+        for path in ["/api/x", "/", "/metrics/x"] {
+            let req = Request::post(path).header("sec-fetch-site", "cross-site");
+            let res = send(app.clone(), req.body(Body::empty()).unwrap()).await;
+            assert_eq!(res.status(), StatusCode::FORBIDDEN, "{path}");
+        }
+        // The canvas is a site of its own, and people follow links.
+        for _ in 0..6 {
+            let res = get("/editor/assets/x.js", "cross-site", "cors", "script").await;
+            assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        }
+        let res = get("/editor/", "cross-site", "navigate", "document").await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let back = "/api/auth/sso/callback?state=x";
+        let res = get(back, "cross-site", "navigate", "document").await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        let res = get("/api/auth/status", "same-origin", "cors", "empty").await;
+        assert_eq!(res.status(), StatusCode::OK);
+        // A published page may be shown and linked anywhere.
+        let res = get("/no-such-page", "cross-site", "no-cors", "image").await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

@@ -192,6 +192,8 @@ async function readOutcome<D>(
     problem: { reason, message, field, clash },
   });
   if (status === 401) return stop('signin', t('api.queue.youre_signed_out_sign_in'));
+  // A rule or another role came while this page was open. The sign-in page says how to go on.
+  if (isRecord(body) && body.error === 'two_factor_required') return stop('signin', said);
   const design = isRecord(body) && body.error === 'needs_design';
   if (status === 403 && !design) return stop('denied', t('api.queue.you_dont_have_permission_to', { noun }));
   if (status === 404 || status === 410) return stop('gone', t('api.queue.this_was_deleted', { noun }));

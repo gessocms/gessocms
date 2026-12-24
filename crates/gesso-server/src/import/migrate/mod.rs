@@ -31,6 +31,7 @@ mod wordpress;
 mod xml;
 
 pub use bundle::*;
+pub(crate) use fetch::DOWNLOADS;
 pub use fetch::{
     downloads, fetch, fetch_document, unpack, Download, FetchError, FetchOptions, FileResult,
     MaxFile, OnProgress, Progress, Stored,

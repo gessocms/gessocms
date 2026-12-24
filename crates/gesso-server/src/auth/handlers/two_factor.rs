@@ -6,6 +6,7 @@ use super::*;
 use crate::auth::totp;
 use crate::config::Secret;
 use crate::secretbox::{open_parts, seal_parts, Purpose};
+use gesso_db::sessions::Asked;
 use gesso_db::{audit, passwords, two_factor as db};
 use std::net::Ipv4Addr;
 use zeroize::Zeroizing;
@@ -23,9 +24,22 @@ pub(super) enum Step {
 }
 
 /// Check a second step. Attempts are limited per account and not per address:
-/// whoever gets here knows the password and can use many addresses.
-pub(super) async fn verify(state: &AppState, user_id: &str, typed: &str) -> Res<Option<Step>> {
-    let bucket = (format!("code:{user_id}"), IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+/// whoever gets here knows the password and can use many addresses. A browser
+/// the person signed in with before counts by itself, so that somebody who
+/// got hold of the password cannot keep them out as well.
+pub(super) async fn verify(
+    state: &AppState,
+    user_id: &str,
+    who: &Caller,
+    typed: &str,
+) -> Res<Option<Step>> {
+    let anywhere = Caller::address(Ipv4Addr::UNSPECIFIED.into());
+    let whose = if who.is_known() {
+        who.clone()
+    } else {
+        anywhere
+    };
+    let bucket = (format!("code:{user_id}"), whose);
     let attempt = state
         .auth
         .account_lock
@@ -79,7 +93,7 @@ async fn app_step(state: &AppState, user_id: &str, code: &str) -> Res<Option<i64
 }
 
 /// Ask for the password again before the second step is changed.
-async fn confirm_password(state: &AppState, user_id: &str, ip: IpAddr, typed: String) -> Res<()> {
+async fn confirm_password(state: &AppState, user_id: &str, who: &Caller, typed: String) -> Res<()> {
     let stored = passwords::hash_for(&state.pool, user_id).await?;
     if stored.is_none() {
         return Err(ApiError::unprocessable(
@@ -87,7 +101,7 @@ async fn confirm_password(state: &AppState, user_id: &str, ip: IpAddr, typed: St
         )
         .into());
     }
-    if !super::password::confirm(state, user_id, ip, typed, stored).await? {
+    if !super::password::confirm(state, user_id, who, typed, stored).await? {
         return Err(ApiError::unprocessable("That password is not right.").into());
     }
     Ok(())
@@ -101,11 +115,14 @@ pub(super) async fn status(
         .await?
         .is_some_and(|e| e.enabled_at.is_some());
     let required = db::required_roles(&state.pool).await?.contains(&user.role);
+    let connections = connections(&state, &user.user_id).await?;
     Ok(Json(json!({
         "enabled": on,
         "codesLeft": db::codes_left(&state.pool, &user.user_id).await?,
         "required": required,
         "password": passwords::enabled(&state.pool, &user.user_id).await?,
+        "connections": connections.working,
+        "stoppedConnections": connections.stopped,
     })))
 }
 
@@ -128,6 +145,7 @@ pub(super) async fn begin(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Wire(body): Wire<Begin>,
 ) -> Res<Response> {
     let key = state
@@ -135,12 +153,22 @@ pub(super) async fn begin(
         .as_ref()
         .and_then(Secret::expose)
         .ok_or_else(ApiError::internal)?;
-    confirm_password(&state, &user.user_id, ip, body.current_password).await?;
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
+    confirm_password(&state, &user.user_id, &who, body.current_password).await?;
     let secret = Zeroizing::new(totp::new_secret().map_err(internal)?);
     let context = user.user_id.as_bytes();
     let (nonce, sealed) =
         seal_parts(key, Purpose::TwoFactor, context, secret.as_bytes()).map_err(internal)?;
-    if !db::begin(&state.pool, &user.user_id, &nonce, &sealed, now()).await? {
+    if !db::begin(
+        &state.pool,
+        Asked::By(&user),
+        &user.user_id,
+        &nonce,
+        &sealed,
+        now(),
+    )
+    .await?
+    {
         return Err(ApiError::conflict("Two-step sign-in is already on.").into());
     }
     let host = crate::http::origin_host(&state.origin).unwrap_or("Gesso");
@@ -157,9 +185,12 @@ pub(super) async fn begin(
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Code {
     code: String,
+    /// The AI apps and keys of the person end with the other sessions.
+    #[serde(default)]
+    end_connections: bool,
 }
 
 impl WireBody for Code {
@@ -190,10 +221,11 @@ pub(super) async fn enable(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Wire(body): Wire<Code>,
 ) -> Res<Response> {
-    check_ip(&state, ip)?;
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
+    check_lock(&state, &who)?;
     let pending = db::get(&state.pool, &user.user_id)
         .await?
         .filter(|e| e.enabled_at.is_none())
@@ -201,7 +233,7 @@ pub(super) async fn enable(
     let attempt = state
         .auth
         .account_lock
-        .attempt((format!("enable:{}", user.user_id), ip), now_u64())
+        .attempt((format!("enable:{}", user.user_id), who), now_u64())
         .map_err(Reply::Locked)?;
     let Some(step) = app_step(&state, &user.user_id, &totp::clean(&body.code)).await? else {
         return Err(wrong_code());
@@ -211,11 +243,13 @@ pub(super) async fn enable(
     let (codes, hashes) = new_codes()?;
     if !db::enable(
         &state.pool,
+        Asked::By(&user),
         &user.user_id,
         &pending.nonce,
         &session::hash_token(token),
         step,
         &hashes,
+        apps(body.end_connections, &ip.to_string()),
         now(),
     )
     .await?
@@ -241,9 +275,9 @@ impl WireBody for Confirmed {
     }
 }
 
-async fn confirm_both(state: &AppState, user_id: &str, ip: IpAddr, body: Confirmed) -> Res<()> {
-    confirm_password(state, user_id, ip, body.current_password).await?;
-    match verify(state, user_id, &body.code).await? {
+async fn confirm_both(state: &AppState, user_id: &str, who: &Caller, body: Confirmed) -> Res<()> {
+    confirm_password(state, user_id, who, body.current_password).await?;
+    match verify(state, user_id, who, &body.code).await? {
         Some(_) => Ok(()),
         None => Err(wrong_code()),
     }
@@ -253,13 +287,15 @@ pub(super) async fn disable(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Wire(body): Wire<Confirmed>,
 ) -> Res<Json<Value>> {
     if db::required_roles(&state.pool).await?.contains(&user.role) {
         return Err(ApiError::conflict("Your role requires two-step sign-in.").into());
     }
-    confirm_both(&state, &user.user_id, ip, body).await?;
-    db::remove(&state.pool, &user.user_id).await?;
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
+    confirm_both(&state, &user.user_id, &who, body).await?;
+    db::remove(&state.pool, Asked::By(&user), &user.user_id).await?;
     audit_event(&state, "two_factor_off", Some(&user.user_id), ip, None).await;
     Ok(Json(json!({ "ok": true })))
 }
@@ -269,11 +305,13 @@ pub(super) async fn codes(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Wire(body): Wire<Confirmed>,
 ) -> Res<Response> {
-    confirm_both(&state, &user.user_id, ip, body).await?;
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
+    confirm_both(&state, &user.user_id, &who, body).await?;
     let (codes, hashes) = new_codes()?;
-    if !db::replace_codes(&state.pool, &user.user_id, &hashes).await? {
+    if !db::replace_codes(&state.pool, Asked::By(&user), &user.user_id, &hashes).await? {
         return Err(ApiError::conflict("Two-step sign-in is off.").into());
     }
     audit_event(&state, "two_factor_codes", Some(&user.user_id), ip, None).await;
@@ -312,7 +350,7 @@ pub(super) async fn set_policy(
     // Otherwise this request would be the owner's last one.
     if body.roles.contains(&me.role) && !me.strong {
         return Err(ApiError::conflict(
-            "Turn on two-step sign-in for your own account first, or sign in with a passkey.",
+            "Turn on two-step sign-in for your own account first, or sign in with a passkey, or with the identity provider and a second step there.",
         )
         .into());
     }
@@ -321,7 +359,7 @@ pub(super) async fn set_policy(
         names.join(", ")
     };
     let before = names(&db::required_roles(&state.pool).await?);
-    db::set_required_roles(&state.pool, &body.roles).await?;
+    db::set_required_roles(&state.pool, Asked::By(&me), &body.roles).await?;
     let roles = db::required_roles(&state.pool).await?;
     let detail = audit::changes(&[("roles", &before, &names(&roles))]);
     audit_event(

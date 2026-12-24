@@ -18,6 +18,7 @@ use gesso_core::changes::{ChangeSource, Patch};
 use gesso_core::content::{validate_id, Page, Schema, Target};
 use gesso_db::ai::{self, Credential, NewCredential, NewPrompt};
 use gesso_db::changes::NewChange;
+use gesso_db::sessions::Asked;
 use gesso_db::Right;
 use gesso_db::{pages, DbError};
 use serde::{Deserialize, Serialize};
@@ -365,6 +366,7 @@ async fn put_key(
     };
     ai::upsert_credential(
         &state.pool,
+        Asked::By(&user),
         NewCredential {
             user_id: &user.user_id,
             provider: prepared.provider.as_str(),
@@ -395,7 +397,7 @@ async fn delete_key(
     ClientIp(ip): ClientIp,
 ) -> Res<Json<KeyStatus>> {
     let ip = ip.to_string();
-    ai::delete_credential(&state.pool, &user.user_id, Some(&ip)).await?;
+    ai::delete_credential(&state.pool, Asked::By(&user), &user.user_id, Some(&ip)).await?;
     Ok(Json(empty_status(&state, false)))
 }
 
@@ -412,6 +414,7 @@ async fn test_key(
     let mut prepared = prepare_save(&state, &user.user_id, &body, true).await?;
     body.key.zeroize();
     let result = provider::ping(Call {
+        person: &user.user_id,
         provider: prepared.provider,
         key: &prepared.key,
         model: &prepared.model,
@@ -526,6 +529,7 @@ async fn create_prompt(
         return Err(ApiError::unprocessable(PROPOSAL_CAP_MESSAGE).into());
     }
     let model_text = match provider::complete(Call {
+        person: &user.user_id,
         provider,
         key: &key,
         model: &stored.model,
@@ -554,6 +558,7 @@ async fn create_prompt(
     let instruction = body.prompt.trim();
     let (change, saved) = ai::save_proposal(
         &state.pool,
+        Asked::By(&user),
         NewChange {
             site_id: &site_id,
             target: &target,
@@ -607,6 +612,7 @@ fn provider_fail(err: provider::ProviderError) -> Fail {
         | provider::ProviderError::Blocked => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Timeout => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Dns => ApiError::unprocessable(err.message()).into(),
+        provider::ProviderError::Busy => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Failed => ApiError::bad_gateway().into(),
     }
 }

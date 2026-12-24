@@ -20,7 +20,7 @@ Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but
 
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
 2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the single-use recovery key Gesso shows once.
-3. Enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The ring beside the form [takes its shape](#the-ring) from this name.
+3. Enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The brush beside the form [takes its shape](#the-brush) from this name.
 4. Choose a starter and select **Create site**. **More starting points** shows all of them: **Local business**, **Blog**, **Portfolio**, **North Studio**, **Blank**, **Product launch**, **Journal** and **Changelog**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Local business brings a form, a place for a map and four drawings for your library. Addresses, telephone numbers, opening hours, prices and promises in a starter are samples too. The next screen helps you to replace them, and Gesso points out any that are left before you publish. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
 5. **Home** opens with [Put your site online](#put-your-site-online). Publish from there, or open a page and edit it first.
 
@@ -36,9 +36,9 @@ As long as nobody can see your site, **Home** shows what is left to do.
 
 Once the site is online, Home asks for its web address if it has none, because feeds and search engines need it.
 
-### The ring
+### The brush
 
-Gesso is the white primer that painters lay on a canvas in many thin coats before the first stroke. The ring beside the sign-in form is that: 112 fine lines are the coats, and the orange dot is the first stroke, which is also the full stop in the Gesso wordmark. Every site name bends the ring in its own way, so you learn to recognize your own sign-in page. Move the pointer over the ring or drag it to play with it. It closes while you type a password, and it is only told that something was typed, never what. If your device asks for reduced motion, you see a still picture.
+Gesso is the white coat that painters brush on a canvas before the first color. The drawing beside the sign-in form is that brush: it has just laid a stroke, and its tip rests in an orange dot, the first color, which is also the full stop in the Gesso wordmark. Every site name gives the brush its own bristles, handle, lean and stroke, so you learn to recognize your own sign-in page. Move the pointer over the drawing to paint. Press and drag to paint in color. The strokes dry and disappear. The brush covers the dot and turns away while you type a password, and it is only told that something was typed, never what. If your device asks for reduced motion, you see a still picture.
 
 ## Work with pages
 

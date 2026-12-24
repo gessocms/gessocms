@@ -22,16 +22,17 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 - **Media.** Searchable library, lossless PNG recompression, usage tracking, and draft image replacement. Uploads are sniffed and re-encoded; SVGs are sanitized.
 - **Forms and analytics.** Hosted forms on the running server. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Bring your own AI key.** Prompts go to the provider you configure. It is encrypted on your server.
-- **One binary.** Download, run `gesso`, open a browser. SQLite is the default. Postgres comes later.
+- **Connect an AI app.** Claude, ChatGPT and other MCP apps can ask about your site, with the rights of the person who connected them. See [AI apps](@/ai-apps.md).
+- **One binary.** Download, run `gesso`, open a browser. Everything is in one SQLite file and one folder. There is no database server to run.
 
-Later: WASM plugins in a sandbox, Postgres, and multi-site.
+Later: WASM plugins in a sandbox, and multi-site.
 
 ## Stack
 
 | Part | Choice |
 | --- | --- |
 | Server | Rust, axum, tokio |
-| Database | SQLite via sqlx. Postgres later. |
+| Database | SQLite via sqlx |
 | Editor | Preact + TypeScript + Vite, embedded in the binary |
 | Extensions | Nine first-party exporters in the binary. WASM via wasmtime is <span class="planned">planned</span>. |
 | Browser tests | e2e |
@@ -49,6 +50,7 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site.
 - [Auth & team](@/auth.md) — email and password, optional passkeys, recovery, RBAC.
 - [Roles & review](@/governance.md) — permissions, approval, notifications, audit log.
 - [API](@/api.md) — REST, GraphQL, editor, forms, and analytics.
+- [API reference](@/api-reference.md) — every path and answer of the public REST API.
 - [Operations](@/operations.md) — upgrades, health, backups, troubleshooting.
 - [Security](@/security.md) — threat model and production checklist.
 

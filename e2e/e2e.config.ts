@@ -36,6 +36,8 @@ export default {
             'e2e-ai-secret-01',
             '--ai-test-base-url',
             'http://127.0.0.1:48741',
+            // support/provider.ts, for sign-in with an identity provider.
+            '--allow-local-sso',
           ],
           cwd: '..',
           inheritEnv: ['CARGO_*', 'RUSTUP_*'],

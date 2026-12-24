@@ -138,9 +138,7 @@ function parseError(status: number, data: unknown): FieldError {
     if (data.error === 'approval_required') error.code = data.error;
     return error;
   }
-  if (status === 401) return fieldError(status, t('panels.content.api.sign_in_required'), null);
-  if (status === 403) return fieldError(status, t('panels.content.api.not_allowed'), null);
-  return fieldError(status, t('panels.content.api.request_failed'), null);
+  return fieldError(status, t('panels.content.api.that_didnt_work_try_again'), null);
 }
 
 async function sendWith(extra: Record<string, string> | undefined, path: string, init?: RequestInit): Promise<unknown> {

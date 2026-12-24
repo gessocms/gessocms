@@ -73,7 +73,7 @@ pub(crate) async fn patch_page(
 ) -> Res<Json<EditorPage>> {
     let user = allowed(user, Permission::Edit)?;
     validate_id(&id).map_err(|_| ApiError::not_found())?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let actor = user.0.user_id.as_str();
     let title = body.title.as_deref().map(str::trim);
     let slug = body.slug.as_deref().map(str::trim);

@@ -1,0 +1,18 @@
+# EmDash on Node with SQLite. Everything is in one container.
+name: bench-emdash
+services:
+  web:
+    build: .
+    image: bench/emdash:local
+    init: true
+    cpuset: "0,1"
+    mem_limit: 2g
+    memswap_limit: 2g
+    environment:
+      EMDASH_SITE_URL: http://localhost:4907
+    volumes:
+      - ../../out:/content:ro
+      - data:/app/data
+    ports: ["127.0.0.1:4907:4321"]
+volumes:
+  data:

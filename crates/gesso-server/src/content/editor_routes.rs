@@ -194,7 +194,7 @@ async fn patch_site(
 ) -> Res<Json<SiteOut>> {
     user.require(Permission::ManageSettings)?;
     check_id(&id)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let before = sites::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;

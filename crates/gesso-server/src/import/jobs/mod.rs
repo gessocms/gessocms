@@ -25,6 +25,7 @@ mod write;
 pub(crate) use routes::{router, upload_router};
 
 use super::migrate::{self, Choices, ImportBundle, ImportPlan, ParseOptions};
+use crate::alarm::Alarm;
 use crate::http::AppState;
 use gesso_core::content::value::civil_from_days;
 use gesso_core::content::ValidationError;
@@ -61,8 +62,8 @@ const KEEP: Duration = Duration::from_secs(10 * 60);
 const STALE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 pub(crate) struct Imports {
-    read: Notify,
-    write: Notify,
+    /// Something went into `cache`.
+    kept: Notify,
     cache: Mutex<Option<Cached>>,
     /// Jobs that are worked on now.
     started: Mutex<BTreeSet<String>>,
@@ -77,8 +78,7 @@ struct Cached {
 impl Imports {
     pub(crate) fn new() -> Self {
         Self {
-            read: Notify::new(),
-            write: Notify::new(),
+            kept: Notify::new(),
             cache: Mutex::new(None),
             started: Mutex::default(),
         }
@@ -105,6 +105,17 @@ impl Imports {
             bundle: Arc::clone(bundle),
             used: Instant::now(),
         });
+        self.kept.notify_one();
+    }
+
+    /// Free the contents of a file nobody asks about any more. How long the
+    /// ones that stay have left.
+    fn let_go(&self) -> Option<Duration> {
+        let mut cache = self.cache();
+        cache.take_if(|c| c.used.elapsed() >= KEEP);
+        cache
+            .as_ref()
+            .map(|c| KEEP.saturating_sub(c.used.elapsed()))
     }
 
     fn forget(&self, job: &str) {
@@ -226,12 +237,8 @@ pub(crate) async fn run(state: AppState) {
         tracing::error!(error = ?e, "old imports could not be removed");
     }
     tokio::join!(
-        work(&state, &state.imports.read, &[State::Reading]),
-        work(
-            &state,
-            &state.imports.write,
-            &[State::Running, State::Undoing]
-        ),
+        work(&state, &[State::Reading]),
+        work(&state, &[State::Running, State::Undoing]),
         let_go(&state),
     );
 }
@@ -247,11 +254,12 @@ pub(crate) async fn pause(state: &AppState) {
     }
 }
 
-async fn work(state: &AppState, wake: &Notify, states: &[State]) {
+async fn work(state: &AppState, states: &[State]) {
+    let alarm = Alarm::new(&state.pool, &["import_jobs"]);
     loop {
         match step(state, states).await {
             Ok(true) => {}
-            Ok(false) => wake.notified().await,
+            Ok(false) => alarm.wait(None).await,
             Err(e) => {
                 tracing::error!(error = ?e, "imports cannot be read");
                 tokio::time::sleep(Duration::from_secs(10)).await;
@@ -323,18 +331,23 @@ async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
 /// Free the memory of a file nobody asks about any more, and the disk of
 /// exports that waited too long.
 async fn let_go(state: &AppState) {
-    const TIDY: Duration = Duration::from_secs(24 * 60 * 60);
-    let mut tidied = Instant::now();
-    loop {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        state.imports.cache().take_if(|c| c.used.elapsed() > KEEP);
-        if tidied.elapsed() > TIDY {
-            tidied = Instant::now();
+    let memory = async {
+        loop {
+            state.imports.kept.notified().await;
+            while let Some(left) = state.imports.let_go() {
+                tokio::time::sleep(left).await;
+            }
+        }
+    };
+    let disk = async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
             if let Err(e) = tidy(state).await {
                 tracing::error!(error = ?e, "old imports could not be removed");
             }
         }
-    }
+    };
+    tokio::join!(memory, disk);
 }
 
 /// Remove uploads nobody started, folders without a job, and exports that were

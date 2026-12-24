@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { isAhead, keepTime, tomorrowIn } from './plans';
+import { isAhead, keepTime, stopped, tomorrowIn } from './plans';
 
 const at = '2099-03-20T09:05:00.000Z';
 
@@ -25,6 +25,12 @@ it('begins with tomorrow at nine on the clocks of the site', () => {
   // It is the next year there already.
   expect(tomorrowIn('Asia/Tokyo', evening)).toBe('2027-01-02T09:00');
   expect(tomorrowIn('America/New_York', Date.parse('2027-01-01T03:00:00Z'))).toBe('2027-01-01T09:00');
+});
+
+it('says why a plan stopped, and blames no approval for it', () => {
+  expect(stopped({ reason: null }, 'today')).toBe('It was changed, so it does not go online today.');
+  expect(stopped({ reason: 'a backup was restored after that time' }, 'today'))
+    .toBe('It did not go online today as planned: a backup was restored after that time.');
 });
 
 it('knows whether a time can still be kept', () => {

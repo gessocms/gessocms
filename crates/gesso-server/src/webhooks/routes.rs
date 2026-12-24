@@ -5,6 +5,7 @@ use super::address::{self, Address};
 use super::crypto::{self, Sealed};
 use super::ssrf;
 use super::EVENTS;
+use crate::ai::names::BUSY;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -15,7 +16,8 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::validate_id;
 use gesso_core::roles::Permission;
-use gesso_db::webhooks::{self, PatchWebhook};
+use gesso_db::sessions::Asked;
+use gesso_db::webhooks::{self, Format, PatchWebhook};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -59,6 +61,7 @@ struct WebhookOut {
     /// The host and the end of the address.
     url: String,
     events: Vec<String>,
+    format: Format,
     enabled: bool,
     created_at: i64,
     updated_at: i64,
@@ -114,6 +117,8 @@ struct CreateBody {
     url: String,
     events: Vec<String>,
     #[serde(default)]
+    format: Format,
+    #[serde(default)]
     secret: Option<String>,
     #[serde(default)]
     enabled: Option<bool>,
@@ -140,6 +145,8 @@ struct PatchBody {
     #[serde(default)]
     events: Option<Vec<String>>,
     #[serde(default)]
+    format: Option<Format>,
+    #[serde(default)]
     enabled: Option<bool>,
     #[serde(default, rename = "rotateSecret", alias = "rotate_secret")]
     rotate_secret: Option<bool>,
@@ -150,6 +157,7 @@ impl WireBody for PatchBody {
     fn validate(&self) -> Res<()> {
         if self.url.is_none()
             && self.events.is_none()
+            && self.format.is_none()
             && self.enabled.is_none()
             && self.rotate_secret != Some(true)
         {
@@ -191,6 +199,7 @@ fn to_out(hook: &gesso_db::webhooks::Webhook, secret: Option<String>) -> Res<Web
         id: hook.id.clone(),
         url: hook.url.clone(),
         events,
+        format: hook.format,
         enabled: hook.enabled,
         created_at: hook.created_at,
         updated_at: hook.updated_at,
@@ -248,11 +257,13 @@ async fn create(
     let ip = ip.to_string();
     let hook = webhooks::insert(
         &state.pool,
+        Asked::By(&user.0),
         gesso_db::webhooks::NewWebhook {
             id: &id,
             url: &address.shown,
             address: &address.sealed,
             events: &events,
+            format: body.format,
             nonce: &sealed.nonce,
             ciphertext: &sealed.ciphertext,
             enabled: body.enabled.unwrap_or(true),
@@ -304,12 +315,14 @@ async fn patch(
     let ip = ip.to_string();
     let hook = webhooks::update(
         &state.pool,
+        Asked::By(&user.0),
         &id,
         PatchWebhook {
             address: address
                 .as_ref()
                 .map(|a| (a.shown.as_str(), a.sealed.as_str())),
             events: events.as_deref(),
+            format: body.format,
             nonce: sealed.as_ref().map(|s| s.nonce.as_slice()),
             ciphertext: sealed.as_ref().map(|s| s.ciphertext.as_slice()),
             enabled: body.enabled,
@@ -330,7 +343,14 @@ async fn delete(
     require_owner(&user)?;
     check_id(&id)?;
     let ip = ip.to_string();
-    webhooks::delete(&state.pool, &id, Some(&user.0.user_id), Some(&ip)).await?;
+    webhooks::delete(
+        &state.pool,
+        Asked::By(&user.0),
+        &id,
+        Some(&user.0.user_id),
+        Some(&ip),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -403,12 +423,19 @@ async fn redeliver(
     check_id(&id)?;
     check_id(&delivery)?;
     let ip = ip.to_string();
-    let row = webhooks::redeliver(&state.pool, &id, &delivery, &user.0.user_id, Some(&ip))
-        .await
-        .map_err(|e| match e {
-            gesso_db::DbError::Conflict => ApiError::conflict("this delivery is still waiting"),
-            other => other.into(),
-        })?;
+    let row = webhooks::redeliver(
+        &state.pool,
+        Asked::By(&user.0),
+        &id,
+        &delivery,
+        &user.0.user_id,
+        Some(&ip),
+    )
+    .await
+    .map_err(|e| match e {
+        gesso_db::DbError::Conflict => ApiError::conflict("this delivery is still waiting"),
+        other => other.into(),
+    })?;
     super::wake(&state);
     Ok((StatusCode::ACCEPTED, Json(to_delivery(row))))
 }
@@ -436,7 +463,7 @@ async fn test_delivery(
     let hook = webhooks::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let row = super::deliver::deliver_test(&state, &hook)
+    let row = super::deliver::deliver_test(&state, &user.0.user_id, &hook)
         .await
         .map_err(|err| {
             tracing::warn!(error = %err, webhook_id = %id, "webhook test delivery failed");
@@ -446,6 +473,7 @@ async fn test_delivery(
                     ApiError::unavailable("server secret is not configured").into()
                 }
                 super::deliver::DeliverError::Busy => ApiError::database_busy().into(),
+                super::deliver::DeliverError::NotAsked => ApiError::unavailable(BUSY).into(),
                 _ => ApiError::bad_gateway().into(),
             }
         })?;

@@ -445,12 +445,14 @@ export interface Site {
 }
 
 /** Run `use` against a server of its own where nobody has an account yet. It is gone afterwards. */
-export async function withServer<T>(bin: string, use: (base: string) => Promise<T>): Promise<T> {
+export async function withServer<T>(bin: string, use: (base: string) => Promise<T>, more: string[] = []): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'gesso-parity-'));
   const port = await freePort();
   const base = `http://localhost:${port}`;
   const limits = ['--rate-limit-burst', '5000', '--rate-limit-refill', '1000'];
-  const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits], { stdio: 'ignore' });
+  // Nobody answers there: the server would ask the real font service for WEBFONT.
+  const offline = ['--webfont-test-base-url', 'http://127.0.0.1:9'];
+  const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits, ...offline, ...more], { stdio: 'ignore' });
   try {
     for (let i = 0; ; i++) {
       if (await fetch(`${base}/healthz`).then((r) => r.ok, () => false)) break;
@@ -466,8 +468,8 @@ export async function withServer<T>(bin: string, use: (base: string) => Promise<
 }
 
 /** Run `use` against a new site on a server of its own. */
-export function withSite<T>(browser: Browser, bin: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {
-  return withServer(bin, (base) => onSite(browser, base, name, use));
+export function withSite<T>(browser: Browser, bin: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>, more: string[] = []): Promise<T> {
+  return withServer(bin, (base) => onSite(browser, base, name, use), more);
 }
 
 async function onSite<T>(browser: Browser, base: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {

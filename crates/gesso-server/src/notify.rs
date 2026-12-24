@@ -2,6 +2,7 @@
 //! when the site has a mail server and the person wants it.
 
 use crate::http::AppState;
+use crate::mail::{self, Mail};
 use crate::subject::Facts;
 use gesso_core::content::Target;
 use gesso_core::roles::{Permission, Role};
@@ -56,6 +57,26 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
+    const ALL: [Self; 17] = [
+        Self::Comment,
+        Self::Reply,
+        Self::Mention,
+        Self::Resolved,
+        Self::Reopened,
+        Self::ReviewSubmitted,
+        Self::ReviewApproved,
+        Self::ChangesRequested,
+        Self::ReviewWithdrawn,
+        Self::RequestSubmitted,
+        Self::RequestApproved,
+        Self::RequestDeclined,
+        Self::RequestStale,
+        Self::SchedulePublished,
+        Self::ScheduleCancelled,
+        Self::ScheduleStale,
+        Self::ScheduleFailed,
+    ];
+
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Comment => "comment",
@@ -78,7 +99,23 @@ impl Kind {
         }
     }
 
-    fn topic(self) -> Topic {
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == name)
+    }
+
+    /// What somebody has to be allowed to do to hear of it. The others go to
+    /// whoever is at the center of it, whatever their role.
+    pub(crate) fn needs(self) -> Option<Permission> {
+        match self {
+            Self::Comment | Self::Reply | Self::Mention | Self::Resolved | Self::Reopened => {
+                Some(Permission::Comment)
+            }
+            Self::ReviewSubmitted | Self::RequestSubmitted => Some(Permission::Approve),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn topic(self) -> Topic {
         match self {
             Self::Mention => Topic::Mentions,
             Self::Comment | Self::Reply | Self::Resolved | Self::Reopened => Topic::Comments,
@@ -98,7 +135,7 @@ impl Kind {
     }
 
     /// One line that says who did what. Also the mail subject.
-    fn line(self, who: &str, title: &str) -> String {
+    pub(crate) fn line(self, who: &str, title: &str) -> String {
         match self {
             Self::Comment => format!("{who} commented on \"{title}\""),
             Self::Reply => format!("{who} replied to a comment on \"{title}\""),
@@ -185,10 +222,10 @@ pub(crate) async fn send(
         About::Draft { target, thread } => (Some(target), thread, None),
         About::Request(id) => (None, None, Some(id)),
     };
-    sqlx::query(
+    let entries: Vec<(String, String)> = sqlx::query_as(
         "INSERT INTO editorial_notifications
             (recipient_id, actor_id, kind, target_kind, target_id, thread_id, review_id, detail)
-         SELECT value, ?, ?, ?, ?, ?, ?, ? FROM json_each(?)",
+         SELECT value, ?, ?, ?, ?, ?, ?, ? FROM json_each(?) RETURNING recipient_id, id",
     )
     .bind(notice.actor)
     .bind(notice.kind.as_str())
@@ -198,12 +235,12 @@ pub(crate) async fn send(
     .bind(request)
     .bind(notice.detail)
     .bind(&recipients)
-    .execute(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
 
     let topic = notice.kind.topic();
-    let addresses = wanting_mail(conn, notice.site, topic, &recipients).await?;
-    if addresses.is_empty() {
+    let wanting = wanting_mail(conn, notice.site, topic, &recipients).await?;
+    if wanting.is_empty() {
         return Ok(());
     }
     let who = match notice.actor {
@@ -233,7 +270,20 @@ pub(crate) async fn send(
             body.push_str(&format!("> {line}\n"));
         }
     }
-    queue(conn, state, notice.site, &addresses, &subject, &body, &link).await
+    let body = with_link(state, &body, &link);
+    for member in &wanting {
+        let entry = entries.iter().find(|(recipient, _)| recipient == member);
+        let Some((_, entry)) = entry else { continue };
+        let mail = Mail {
+            site: notice.site,
+            to: member,
+            about: mail::About::Notice(entry),
+            subject: &subject,
+            body: &body,
+        };
+        mail::queue_in(conn, mail).await?;
+    }
+    Ok(())
 }
 
 /// Mail the owners who asked to hear about form responses. The answers stay
@@ -242,42 +292,89 @@ pub(crate) async fn form_response(
     conn: &mut SqliteConnection,
     state: &AppState,
     site: &str,
-    title: &str,
+    (form, title): (&str, &str),
 ) -> Result<(), DbError> {
-    let owners: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM users WHERE role IN (SELECT value FROM json_each(?))")
-            .bind(json!(Role::with(Permission::ManageSettings)).to_string())
-            .fetch_all(&mut *conn)
-            .await?;
-    let owners = json!(owners).to_string();
-    let addresses = wanting_mail(conn, site, Topic::Forms, &owners).await?;
+    let owners = holding(conn, Permission::ManageSettings).await?;
+    let wanting = wanting_mail(conn, site, Topic::Forms, &owners).await?;
     let subject = format!("New response to \"{title}\"");
-    let body = format!("{subject}.\n");
-    queue(
-        conn,
-        state,
-        site,
-        &addresses,
-        &subject,
-        &body,
-        "?panel=forms",
-    )
-    .await
+    let body = with_link(state, &format!("{subject}.\n"), "?panel=forms");
+    for member in &wanting {
+        let mail = Mail {
+            site,
+            to: member,
+            about: mail::About::Form(form),
+            subject: &subject,
+            body: &body,
+        };
+        mail::queue_in(conn, mail).await?;
+    }
+    Ok(())
 }
 
-async fn wanting_mail(
+/// Everyone with this permission, as a JSON list of ids.
+pub(crate) async fn holding(
+    conn: &mut SqliteConnection,
+    permission: Permission,
+) -> Result<String, DbError> {
+    let ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM users WHERE role IN (SELECT value FROM json_each(?))")
+            .bind(json!(Role::with(permission)).to_string())
+            .fetch_all(conn)
+            .await?;
+    Ok(json!(ids).to_string())
+}
+
+/// The members, `u`, of the JSON list `?1` who want mail about `topic` from site
+/// `?2`, which sends mail.
+pub(crate) fn wanting(topic: Topic) -> String {
+    format!(
+        "users u LEFT JOIN notification_preferences p ON p.user_id = u.id
+         WHERE u.id IN (SELECT value FROM json_each(?1)) AND u.email IS NOT NULL AND {} = 1
+           AND EXISTS (SELECT 1 FROM site_mail WHERE site_id = ?2 AND enabled = 1)",
+        topic.wanted()
+    )
+}
+
+/// Where mail goes that waited for this member, or `None` when none should. It
+/// is about a topic that they can switch off and may need a permission for, or
+/// about their account.
+pub(crate) async fn address_of(
+    conn: &mut SqliteConnection,
+    site: &str,
+    member: &str,
+    about: Option<(Topic, Option<Permission>)>,
+) -> Result<Option<String>, DbError> {
+    let Some((topic, needs)) = about else {
+        let sql = "SELECT email FROM users WHERE id = ? AND email IS NOT NULL";
+        let found = sqlx::query_scalar(sql).bind(member).fetch_optional(conn);
+        return Ok(found.await?);
+    };
+    let found: Option<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT u.email, u.role FROM {}",
+        wanting(topic)
+    )))
+    .bind(json!([member]).to_string())
+    .bind(site)
+    .fetch_optional(conn)
+    .await?;
+    let may = |role: &str| {
+        needs.is_none_or(|needs| Role::parse(role).is_some_and(|role| role.can(needs)))
+    };
+    Ok(found
+        .filter(|(_, role)| may(role))
+        .map(|(address, _)| address))
+}
+
+/// Those of the JSON list `people` who want mail about this now.
+pub(crate) async fn wanting_mail(
     conn: &mut SqliteConnection,
     site: &str,
     topic: Topic,
     people: &str,
 ) -> Result<Vec<String>, DbError> {
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT u.email FROM users u LEFT JOIN notification_preferences p ON p.user_id = u.id
-         WHERE u.id IN (SELECT value FROM json_each(?)) AND u.email IS NOT NULL
-           AND {} = 1
-           AND EXISTS (SELECT 1 FROM site_mail WHERE site_id = ? AND enabled = 1)
-         ORDER BY u.id",
-        topic.wanted()
+        "SELECT u.id FROM {} ORDER BY u.id",
+        wanting(topic)
     )))
     .bind(people)
     .bind(site)
@@ -285,24 +382,13 @@ async fn wanting_mail(
     .await?)
 }
 
-async fn queue(
-    conn: &mut SqliteConnection,
-    state: &AppState,
-    site: &str,
-    addresses: &[String],
-    subject: &str,
-    body: &str,
-    link: &str,
-) -> Result<(), DbError> {
-    let body = format!(
+/// The text of a mail, with the way to what it is about.
+pub(crate) fn with_link(state: &AppState, body: &str, link: &str) -> String {
+    format!(
         "{body}\nOpen it in the editor:\n{}/editor/{link}\n\n\
          You choose what is mailed to you in the editor, under Account.\n",
         state.origin
-    );
-    for address in addresses {
-        crate::mail::queue_in(conn, site, address, subject, &body).await?;
-    }
-    Ok(())
+    )
 }
 
 pub(crate) async fn name_of(

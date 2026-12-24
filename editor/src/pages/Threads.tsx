@@ -10,6 +10,8 @@ import { t } from '../words';
 interface Message {
   id: string;
   authorName: string | null;
+  /** Written through a preview link, under a name that nobody checked. */
+  guest?: boolean;
   body: string;
   createdAt: string;
 }
@@ -18,31 +20,35 @@ interface Thread {
   id: string;
   nodeId: string | null;
   status: 'open' | 'resolved';
+  /** Guests of the preview link it came from read it too. */
+  shared?: boolean;
   messages: Message[];
 }
 
 const MAX_BODY_LENGTH = 2000;
+const SHARED_REPLY = t('pages.Threads.reply_guests_with_the_preview');
+
+/** A guest chose the name, so it must not turn the words after it. */
+const authorOf = (message?: Pick<Message, 'authorName' | 'guest'>) => (
+  <><bdi>{message?.authorName || t('pages.Threads.former_member')}</bdi>{message?.guest && t('pages.Threads.guest')}</>
+);
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-async function request<T>(url: string, body?: object, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(
-    url,
-    body
-      ? {
-          method: 'POST',
-          headers: headers(document.cookie),
-          body: JSON.stringify(body),
-          signal,
-        }
-      : { signal },
-  );
+async function request<T>(url: string, body?: object, signal?: AbortSignal, method = body ? 'POST' : 'GET'): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    signal,
+    ...(method !== 'GET' && { headers: headers(document.cookie), body: body && JSON.stringify(body) }),
+  });
+  // Somebody else deleted it first.
+  if (method === 'DELETE' && response.status === 404) return undefined as T;
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
     throw new Error(
       typeof detail?.message === 'string' ? detail.message : t('pages.Threads.unable_to_update_comments_try'),
     );
   }
-  return response.json();
+  return response.status === 204 ? (undefined as T) : response.json();
 }
 
 /** What the comments are about, and the parts of it that a thread can point at. */
@@ -96,6 +102,7 @@ export function Threads({
   const field = useRef<HTMLTextAreaElement>(null);
   const typed = mentionAt(draft, caret);
   const [marked, mark] = useState(0);
+  const [doubting, doubt] = useState(false);
   const suggested = typed ? matching(names, typed.query) : [];
   const active = threads?.find((thread) => thread.id === activeId);
   const visible = threads?.filter(
@@ -114,6 +121,7 @@ export function Threads({
     return () => controller.abort();
   }, []);
   useEffect(() => {
+    doubt(false);
     list.current?.scrollTo({ top: 0 });
     (composer ? field : heading).current?.focus();
   }, [activeId, composer]);
@@ -195,6 +203,22 @@ export function Threads({
       setStatus(changed.status);
       setComposer(undefined);
       if (posting) setDraft('');
+    } catch (failure) {
+      setError(messageOf(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Only for what a guest began: anybody with a link can write anything there. */
+  async function remove(id: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await request(endpoint + '/' + encodeURIComponent(id), undefined, undefined, 'DELETE');
+      setThreads((current) => current?.filter((thread) => thread.id !== id));
+      setDraft('');
+      setActive(undefined);
     } catch (failure) {
       setError(messageOf(failure));
     } finally {
@@ -294,6 +318,22 @@ export function Threads({
             </button>
           )}
           {!writer && <span>{active.status === 'open' ? t('pages.Threads.open') : t('pages.Threads.resolved')}</span>}
+          {can('publish') && active.messages[0]?.guest && !doubting && (
+            <button type="button" class="comment-link" disabled={busy} onClick={() => doubt(true)}>
+              {t('pages.Threads.delete')}
+            </button>
+          )}
+        </div>
+      )}
+      {active && doubting && (
+        <div class="comments-context comments-sure" role="group" aria-label={t('pages.Threads.delete_this_conversation')}>
+          <p>{t('pages.Threads.delete_this_conversation_with_every')}</p>
+          <button type="button" class="comments-secondary" autoFocus disabled={busy} onClick={() => doubt(false)}>
+            {t('pages.Threads.keep_it')}
+          </button>
+          <button type="button" class="comments-secondary comments-danger" disabled={busy} onClick={() => void remove(active.id)}>
+            {t('pages.Threads.delete')}
+          </button>
         </div>
       )}
       {composer && <div class="comments-context">{anchor(composer.nodeId)}</div>}
@@ -318,7 +358,7 @@ export function Threads({
             active.messages.map((message) => (
               <article class="comment-message" key={message.id}>
                 <div class="comment-author">
-                  <b>{message.authorName || t('pages.Threads.former_member')}</b>
+                  <b>{authorOf(message)}</b>
                   <time dateTime={message.createdAt}>{date.format(new Date(message.createdAt))}</time>
                 </div>
                 <p>{message.body}</p>
@@ -341,7 +381,7 @@ export function Threads({
                     {thread.nodeId ? about.labelOf(thread.nodeId)?.slice(0, 40) ?? sentence(part) : sentence(noun)} · {thread.messages.length}{' '}
                     {thread.messages.length === 1 ? t('pages.Threads.message') : t('pages.Threads.messages')}
                   </span>
-                  <strong>{first?.authorName || t('pages.Threads.former_member')}</strong>
+                  <strong>{authorOf(first)}</strong>
                   <span class="comment-excerpt">{first?.body}</span>
                 </button>
               );
@@ -364,7 +404,7 @@ export function Threads({
           }}
         >
           <label>
-            {composer ? t('pages.Threads.comment_2') : t('pages.Threads.reply')}
+            {composer ? t('pages.Threads.comment_2') : active?.shared ? SHARED_REPLY : t('pages.Threads.reply')}
             <textarea
               value={draft}
               maxLength={MAX_BODY_LENGTH}

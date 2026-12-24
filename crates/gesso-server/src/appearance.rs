@@ -18,7 +18,7 @@ use gesso_core::blocks;
 use gesso_core::changes::{apply_mut, looks_like_href, Node, Op};
 use gesso_core::design::Design;
 use gesso_core::roles::Permission;
-use gesso_db::{approvals, DbError};
+use gesso_db::{approvals, parts::Version, DbError};
 use gesso_render::{
     check_head_html, sanitize_favicon, sanitize_head_html, sanitize_webfont_family,
     sanitize_webfont_href, theme_font, webfont_host, AnalyticsProvider, AnalyticsTag, MenuLink,
@@ -825,6 +825,17 @@ pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, DbError> {
     load_in(&mut conn, id).await
 }
 
+/// The look around a draft site: with the drafts of the shared parts in its
+/// header and footer.
+pub(crate) async fn load_drafts(pool: &SqlitePool, id: &str) -> Result<Appearance, DbError> {
+    let mut conn = pool.acquire().await?;
+    let mut appearance = load_in(&mut conn, id).await?;
+    if let Some(around) = &appearance.around {
+        appearance.placed = around::blocks(&mut conn, id, around, Version::Draft).await?;
+    }
+    Ok(appearance)
+}
+
 pub(crate) async fn load_in(conn: &mut SqliteConnection, id: &str) -> Result<Appearance, DbError> {
     let doc: Option<String> =
         sqlx::query_scalar("SELECT document FROM site_appearance WHERE site_id=?")
@@ -846,7 +857,7 @@ pub(crate) async fn load_in(conn: &mut SqliteConnection, id: &str) -> Result<App
             .await?;
     }
     if let Some(around) = &appearance.around {
-        appearance.placed = around::blocks(conn, id, around).await?;
+        appearance.placed = around::blocks(conn, id, around, Version::Live).await?;
     }
     Ok(appearance)
 }
@@ -965,7 +976,7 @@ pub(crate) async fn write_in(
     .map_err(DbError::from)?;
     let changed = previous.changed(&doc);
     if let Some(around) = &doc.around {
-        doc.placed = around::blocks(conn, id, around).await?;
+        doc.placed = around::blocks(conn, id, around, Version::Live).await?;
     }
     if changed.iter().any(|part| history::is_look(part)) {
         history::keep_in(conn, id, &previous, &doc, actor.user).await?;
@@ -999,6 +1010,12 @@ pub(crate) async fn prepare(
     if doc.revision != previous.revision {
         return Err(stale());
     }
+    if s.config.demo && doc.webfont_url.is_some() {
+        return Err(Fail::field(
+            "webfont_url",
+            "The demo loads no fonts from other sites. Choose one of the fonts that come with Gesso.",
+        ));
+    }
     let removed = doc.clean(&previous, user.can(Permission::ManageSettings))?;
     if doc.webfont.is_none() {
         fetch_webfont(s, doc).await;
@@ -1021,7 +1038,7 @@ async fn commit(
     id: &str,
     doc: Appearance,
 ) -> Res<(Appearance, Owed)> {
-    let mut tx = gesso_db::begin_immediate(&s.pool).await?;
+    let mut tx = user.begin(&s.pool).await?;
     if let Some(bypass) = bypass {
         if approvals::required(&mut tx, id).await? {
             bypass

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
+import { EndConnections } from '../connect/EndConnections';
+import type { Has } from '../connect/ending';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import type { Weak } from './api';
 import { csrfFromCookie, isRecord } from './webauthn';
 import { t } from '../words';
 
-interface State { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
+interface State extends Has { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
 interface Enrolment { secret: string; size: number; path: string }
 
 /** The server's own words: they say what to do. */
@@ -16,10 +19,9 @@ async function request(path: string, body?: object): Promise<unknown> {
   });
   const data: unknown = await res.json().catch(() => null);
   if (res.ok) return data;
-  if (res.status === 429) throw new Error(t('auth.TwoFactor.too_many_attempts_wait_a'));
   const message = isRecord(data) && typeof data.message === 'string' ? data.message : '';
-  if (res.status === 503 && message) throw new Error(message);
-  if (res.status !== 409 && res.status !== 422) throw new Error(t('auth.TwoFactor.something_went_wrong_reload_and'));
+  if ([401, 429, 503].includes(res.status) && message) throw new Error(message);
+  if (res.status !== 409 && res.status !== 422) throw new Error(t('auth.TwoFactor.that_didnt_work_reload_and'));
   throw fieldProblem(refusedField(message), message);
 }
 
@@ -29,7 +31,8 @@ export const refusedField = (message: string) =>
 
 export function isState(v: unknown): v is State {
   return isRecord(v) && typeof v.enabled === 'boolean' && typeof v.codesLeft === 'number'
-    && typeof v.required === 'boolean' && typeof v.password === 'boolean';
+    && typeof v.required === 'boolean' && typeof v.password === 'boolean'
+    && [v.connections, v.stoppedConnections].every((n) => n === undefined || typeof n === 'number');
 }
 
 export function enrolment(v: unknown): Enrolment {
@@ -44,21 +47,31 @@ export function recoveryCodes(v: unknown): string[] {
   return codes;
 }
 
+/** What helps when there is nothing to set up on this page. */
+export const elsewhere = ({ signIn, provider }: Weak) =>
+  signIn ? t('auth.TwoFactor.you_signed_in_without_one')
+    : provider ? t('auth.TwoFactor.you_signed_in_without_one_2')
+    : t('auth.TwoFactor.you_signed_in_without_one_3');
+
 /** `abcd efgh …`: easier to type on a phone. */
 export const spaced = (secret: string) => secret.replace(/(.{4})(?=.)/g, '$1 ');
 
 /**
  * Turn two-step sign-in on or off. With `done` it is the only thing on the
  * sign-in page, for a role that must have it; with `back` it is a panel of the
- * account dialog. `refused` hears that a password or code was wrong.
+ * account dialog. `refused` hears that a password or code was wrong. `ways`
+ * says what else helps whoever has to have it.
  */
-export function TwoFactor({ back, done, refused }: { back?: () => void; done?: () => Promise<void>; refused?: () => void }) {
+export function TwoFactor({ back, done, refused, ways }: {
+  back?: () => void; done?: () => Promise<void>; refused?: () => void; ways?: Weak;
+}) {
   const [state, setState] = useState<State>();
   const [setup, setSetup] = useState<Enrolment>();
   const [codes, setCodes] = useState<string[]>();
   useUnsaved(!!codes, SHOWN_ONCE);
   const Title = done ? 'h1' : 'h2';
   const [change, setChange] = useState<'codes' | 'disable'>();
+  const [end, setEnd] = useState(true);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -84,7 +97,8 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
       setBusy(false);
     }
   };
-  useEffect(() => void run(load), []);
+  const other = ways && !ways.setUp;
+  useEffect(() => { if (!other) void run(load); }, []);
 
   const submit = (e: Event & { currentTarget: HTMLFormElement }) => {
     e.preventDefault();
@@ -92,7 +106,7 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
     const text = (name: string) => String(form.get(name) ?? '');
     void run(async () => {
       if (setup) {
-        setCodes(recoveryCodes(await request('/enable', { code: text('code') })));
+        setCodes(recoveryCodes(await request('/enable', { code: text('code'), endConnections: end })));
         setSetup(undefined);
       } else if (change) {
         const data = await request('/' + change, { currentPassword: text('current'), code: text('code') });
@@ -121,6 +135,10 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
     {errors.note('current')}
   </label>;
 
+  if (other) return <div class="credentials">
+    <Title>{t('auth.TwoFactor.your_role_needs_a_second')}</Title>
+    <p>{elsewhere(ways)}</p>
+  </div>;
   if (codes) return <div class="credentials">
     <Title>{t('auth.TwoFactor.save_your_recovery_codes')}</Title>
     <p>{t('auth.TwoFactor.each_code_signs_you_in')}</p>
@@ -152,6 +170,8 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
         <p>{t('auth.TwoFactor.add_an_account_by_hand')} <code>{spaced(setup.secret)}</code></p>
       </details>
       {codeField(t('auth.TwoFactor.code_from_the_app'))}
+      <p>{t('auth.TwoFactor.turning_it_on_signs_out')}</p>
+      <EndConnections turningOn has={state ?? {}} end={end} change={setEnd} disabled={busy} />
     </> : change ? <>
       <p>{change === 'codes' ? t('auth.TwoFactor.the_codes_you_have_now') : t('auth.TwoFactor.your_password_alone_will_sign')}</p>
       {passwordField}
@@ -160,8 +180,9 @@ export function TwoFactor({ back, done, refused }: { back?: () => void; done?: (
       <p>{t('auth.TwoFactor.on_signing_in_with_your')}</p>
       <p>{state.codesLeft === 1 ? t('auth.TwoFactor.1_recovery_code') : state.codesLeft + t('auth.TwoFactor.recovery_codes_2')} {t('auth.TwoFactor.left')}</p>
     </> : state?.password ? <>
-      <p>{done ? t('auth.TwoFactor.this_site_asks_your_role')
+      <p>{done ? t('auth.TwoFactor.this_site_asks_your_role_2')
         : t('auth.TwoFactor.protect_your_account_even_if')}</p>
+      {ways?.signIn && <p>{t('auth.TwoFactor.you_can_also_sign_out')}</p>}
       {passwordField}
     </> : state && <p>{t('auth.TwoFactor.you_sign_in_with_a')}</p>}
     {errors.rest()}

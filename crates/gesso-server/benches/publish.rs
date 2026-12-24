@@ -193,6 +193,7 @@ impl Blog {
             protected: Vec::new(),
             media_dir: Some(self.dir.path().join("media")),
             incremental,
+            max_bytes: None,
         };
         publish_site(&self.pool, request).await.expect("publish")
     }

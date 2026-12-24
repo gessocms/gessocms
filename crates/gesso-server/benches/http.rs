@@ -199,6 +199,7 @@ fn png_multipart(filename: &str, data: &[u8]) -> (String, Vec<u8>) {
 
 fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
     Config {
+        demo: false,
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: data_dir.to_path_buf(),
         public_dir: None,
@@ -217,7 +218,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         media_max_av_bytes: 10 * 1024 * 1024,
         media_max_pixels: 24_000_000,
         media_max_uploads: 8,
-        media_memory_mib: 512,
+        media_memory_mib: Some(512),
         public_api: PublicApiConfig {
             public_rate_limit_burst: 100_000,
             public_rate_limit_refill_per_sec: 100_000,
@@ -236,8 +237,10 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         setup_token: None,
         ai_test_base_url: None,
         allow_local_ai: false,
+        allow_local_sso: false,
         webhook_test_allow_loopback: false,
         import_test_allow_loopback: false,
+        connect_test_allow_loopback: false,
     }
 }
 

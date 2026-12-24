@@ -33,9 +33,7 @@ function parseError(status: number, data: unknown): FieldError {
     return fieldError(status, data.message, typeof data.field === 'string' ? data.field : null,
       typeof data.error === 'string' ? data.error : undefined);
   }
-  if (status === 401) return fieldError(status, t('pages.extensionsApi.sign_in_required'), null);
-  if (status === 403) return fieldError(status, t('pages.extensionsApi.not_allowed'), null);
-  return fieldError(status, t('pages.extensionsApi.request_failed'), null);
+  return fieldError(status, t('pages.extensionsApi.that_didnt_work_try_again'), null);
 }
 
 function csrf(): string {

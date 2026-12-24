@@ -72,9 +72,7 @@ export function formatBytes(bytes: number): string {
 async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
   if (isRecord(body) && typeof body.message === 'string' && body.message) return new Error(body.message);
-  if (res.status === 401) return new Error(t('pages.backupsApi.sign_in_again_to_continue'));
-  if (res.status === 403) return new Error(t('pages.backupsApi.only_owners_can_manage_backups'));
-  return new Error(t('pages.backupsApi.couldnt_complete_that_request_try'));
+  return new Error(t('pages.backupsApi.that_didnt_work_try_again'));
 }
 
 export async function listBackups(cookie = document.cookie, get: typeof fetch = fetch): Promise<BackupList> {

@@ -24,6 +24,9 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/** When there is no answer that says what is wrong. The server's own words are in `http/error.rs`. */
+const NO_REASON = t('api.request.that_didnt_work_try_again');
+
 /** Call the editor API. Failures carry the message that the server sent. */
 export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, headers, signal } = options;
@@ -36,15 +39,9 @@ export async function request<T = unknown>(path: string, options: RequestOptions
   if (res.ok) return res.status === 204 ? (undefined as T) : res.json();
   const problem: unknown = await res.json().catch(() => null);
   const text = (key: string) => (isRecord(problem) && typeof problem[key] === 'string' ? problem[key] : '');
-  throw new RequestError(text('message') || fallback(res.status), res.status, text('error'), text('field'), isRecord(problem) ? problem : {});
-}
-
-function fallback(status: number): string {
-  if (status === 401) return t('api.request.sign_in_again_to_continue');
-  if (status === 403) return t('api.request.you_dont_have_permission_to');
-  return t('api.request.the_request_failed_please_try');
+  throw new RequestError(text('message') || NO_REASON, res.status, text('error'), text('field'), isRecord(problem) ? problem : {});
 }
 
 /** What went wrong, for a person. `fetch` throws a TypeError when nothing answers. */
 export const messageOf = (cause: unknown) =>
-  cause instanceof TypeError ? t('api.request.couldnt_reach_the_server_check') : cause instanceof Error && cause.message ? cause.message : t('api.request.the_request_failed_please_try');
+  cause instanceof TypeError ? t('api.request.couldnt_reach_the_server_check') : cause instanceof Error && cause.message ? cause.message : NO_REASON;

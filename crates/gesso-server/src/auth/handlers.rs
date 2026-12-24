@@ -5,8 +5,14 @@
 
 mod devices;
 mod password;
+mod session_rules;
+mod sso;
 mod two_factor;
 
+pub(crate) use password::{hash_for_link, opens_link};
+
+use super::arrival::{self, Cookies, Method};
+use super::caller::Caller;
 use super::guard::{self, AuthUser};
 use super::session;
 use super::setup::Requester;
@@ -14,12 +20,15 @@ use super::webauthn::{self, b64url, b64url_decode, sha256, Expect};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::body::to_bytes;
 use axum::extract::{DefaultBodyLimit, FromRequest, Path, Request, State};
-use axum::http::header::{self, HeaderValue};
+use axum::http::header::{self, HeaderMap, HeaderValue};
+use axum::http::StatusCode;
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::{Access, Permission, Role};
+use gesso_db::connections::Apps;
+use gesso_db::sessions::Asked;
 use gesso_db::users::{self, Audit, NewAccount, NewPasswordAccount};
 use gesso_db::{audit, sessions, DbError};
 use serde::Deserialize;
@@ -47,7 +56,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/login/finish", post(login_finish))
         .route("/invite/accept", post(password::invite_accept))
         .route("/invite/begin", post(invite_begin))
-        .route("/invite/finish", post(invite_finish));
+        .route("/invite/finish", post(invite_finish))
+        .route("/sso/begin", post(sso::begin));
     let signed_in = Router::new()
         .route("/account", get(devices::list).post(devices::profile))
         .route("/devices/revoke", post(devices::revoke))
@@ -61,8 +71,15 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/password", get(password::status).post(password::configure))
         .route("/two-factor/disable", post(two_factor::disable))
         .route("/two-factor/codes", post(two_factor::codes))
+        .route("/sso/mine", get(sso::mine))
+        .route("/sso/connect", post(sso::connect))
+        .route("/sso/disconnect", post(sso::disconnect))
         .route("/me", get(me))
         .route("/logout/others", post(logout_others))
+        .route(
+            "/browsers",
+            get(session_rules::strangers).post(session_rules::answer),
+        )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             guard::any_user,
@@ -72,6 +89,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/two-factor/begin", post(two_factor::begin))
         .route("/two-factor/enable", post(two_factor::enable))
         .route("/logout", post(logout))
+        .route("/logout/everywhere", post(session_rules::logout_everywhere))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             guard::enrolling,
@@ -81,7 +99,24 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/invites/{id}", axum::routing::delete(cancel_invite))
         .route("/users", get(list_users))
         .route("/users/{id}", patch(set_role).delete(remove_user))
-        .route("/users/{id}/reset", post(password::issue_reset))
+        .route(
+            "/users/{id}/reset",
+            post(password::issue_reset).delete(password::end_reset),
+        )
+        .route("/users/{id}/logout", post(session_rules::end_for_member))
+        .route(
+            "/sso",
+            get(sso::settings).put(sso::save).delete(sso::remove),
+        )
+        .route("/sso/required", axum::routing::put(sso::require))
+        .route(
+            "/sso/removed/{id}",
+            axum::routing::delete(sso::let_in_again),
+        )
+        .route(
+            "/sessions/policy",
+            get(session_rules::limits).put(session_rules::set_limits),
+        )
         .route(
             "/two-factor/policy",
             get(two_factor::policy).put(two_factor::set_policy),
@@ -93,6 +128,16 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(enrolling)
         .merge(owner)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+}
+
+/// The way back from the identity provider can take longer than other requests.
+pub fn callback_router() -> Router<AppState> {
+    Router::new()
+        .route("/sso/callback", get(sso::callback))
+        .layer(tower_http::timeout::TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            sso::CALLBACK_TIMEOUT,
+        ))
 }
 
 // ---------------------------------------------------------------- plumbing
@@ -151,7 +196,7 @@ fn bad_request() -> Reply {
     ApiError::unprocessable("invalid request").into()
 }
 
-fn is_json(headers: &axum::http::HeaderMap) -> bool {
+fn is_json(headers: &HeaderMap) -> bool {
     headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -221,21 +266,24 @@ fn internal<E>(_: E) -> Reply {
     Reply::Api(ApiError::internal())
 }
 
-fn check_ip(state: &AppState, ip: IpAddr) -> Res<()> {
-    state
-        .auth
-        .ip_lock
-        .check(&ip, now_u64())
-        .map_err(Reply::Locked)
+/// Whom the sign-in limits count this request against.
+async fn caller(
+    state: &AppState,
+    ip: IpAddr,
+    headers: &HeaderMap,
+    user: Option<&str>,
+) -> Res<Caller> {
+    Ok(Caller::of(state, ip, headers, user).await?)
+}
+
+fn check_lock(state: &AppState, caller: &Caller) -> Res<()> {
+    let lock = &state.auth.caller_lock;
+    lock.check(caller, now_u64()).map_err(Reply::Locked)
 }
 
 fn valid_name(raw: &str) -> Res<String> {
-    let name = raw.trim();
-    let len = name.chars().count();
-    if len == 0 || len > 64 || name.chars().any(char::is_control) {
-        return Err(ApiError::unprocessable("invalid name").into());
-    }
-    Ok(name.to_owned())
+    let name = gesso_core::names::clean(raw).filter(|name| name.chars().count() <= 64);
+    name.ok_or_else(|| ApiError::unprocessable("invalid name").into())
 }
 
 fn user_json(u: &users::User) -> Value {
@@ -245,6 +293,11 @@ fn user_json(u: &users::User) -> Value {
 
 /// Display name plus unique email used for password sign-in.
 const EMAIL_FIELD_MAX: usize = 254;
+
+/// The address as accounts store it, or nothing when it is none.
+pub(super) fn clean_email(raw: &str) -> Option<String> {
+    valid_email(raw).ok()
+}
 
 fn valid_email(raw: &str) -> Res<String> {
     let email = raw.trim().to_ascii_lowercase();
@@ -276,10 +329,15 @@ fn with_cookie(mut res: Response, cookie: &str) -> Response {
     res
 }
 
+/// The coarse name of the browser a request came from.
+pub(super) fn device_label(headers: &HeaderMap) -> String {
+    devices::label(headers)
+}
+
 /// Store a fresh challenge; returns its raw bytes for the client.
 async fn issue_challenge(
     state: &AppState,
-    ip: IpAddr,
+    caller: &Caller,
     kind: &str,
     payload: &Value,
 ) -> Res<[u8; 32]> {
@@ -291,7 +349,7 @@ async fn issue_challenge(
         &sha256(&challenge),
         kind,
         &payload.to_string(),
-        &ip.to_string(),
+        caller.as_str(),
         t,
         t + CHALLENGE_TTL_MS,
         sessions::ChallengeCaps {
@@ -350,10 +408,12 @@ async fn start_session(
     state: &AppState,
     user_id: &str,
     credential_id: &str,
-    headers: &axum::http::HeaderMap,
-) -> Res<String> {
+    ip: IpAddr,
+    headers: &HeaderMap,
+) -> Res<Cookies> {
     let token = session::new_token().map_err(internal)?;
     let t = now();
+    let limits = gesso_db::lifetimes::get(&state.pool).await?;
     sessions::purge_expired(&state.pool, t).await?;
     if !gesso_db::account::issue(
         &state.pool,
@@ -362,13 +422,14 @@ async fn start_session(
         &session::hash_token(&token),
         &devices::label(headers),
         t,
-        t + session::TTL_MS,
+        t + limits.longest,
     )
     .await?
     {
         return Err(ApiError::unauthorized().into());
     }
-    Ok(session::set_cookie(&token))
+    let from = (ip, headers);
+    Ok(arrival::arrive(state, user_id, &token, Method::Passkey, limits, from).await)
 }
 
 async fn audit_event(
@@ -391,28 +452,49 @@ async fn audit_event(
 /// Count a failed attempt, log it, and return the generic 401.
 async fn fail_sign_in(
     state: &AppState,
-    ip: IpAddr,
+    from: (IpAddr, &Caller),
     account: Option<&str>,
     event: &str,
     reason: &str,
 ) -> Reply {
+    let (ip, caller) = from;
     let t = now_u64();
-    state.auth.ip_lock.record_failure(&ip, t);
+    state.auth.caller_lock.record_failure(caller, t);
     if let Some(id) = account {
-        state
-            .auth
-            .account_lock
-            .record_failure(&(id.to_owned(), ip), t);
+        let key = (id.to_owned(), caller.clone());
+        state.auth.account_lock.record_failure(&key, t);
     }
-    let ip_s = ip.to_string();
-    let done = async {
-        let mut turn = gesso_db::turn(&state.pool).await?;
-        audit::record(&mut *turn, event, None, account, Some(&ip_s), Some(reason)).await
-    };
-    if let Err(e) = done.await {
+    log_failure(state, event, account, ip, reason).await;
+    Reply::Api(ApiError::unauthorized())
+}
+
+/// Like [`fail_sign_in`] for what nobody can guess, such as a link or the
+/// signature of a passkey. Only those who are wrong wait for the lock: whoever has the
+/// right one is not one of the strangers at the same address.
+async fn refuse(
+    state: &AppState,
+    from: (IpAddr, &Caller),
+    account: Option<&str>,
+    event: &str,
+    reason: &str,
+) -> Reply {
+    match check_lock(state, from.1) {
+        Err(locked) => locked,
+        Ok(()) => fail_sign_in(state, from, account, event, reason).await,
+    }
+}
+
+async fn log_failure(
+    state: &AppState,
+    event: &str,
+    account: Option<&str>,
+    ip: IpAddr,
+    reason: &str,
+) {
+    let ip = ip.to_string();
+    if let Err(e) = audit::record_failure(&state.pool, event, account, &ip, reason).await {
         tracing::error!(error = %e, "audit write failed");
     }
-    Reply::Api(ApiError::unauthorized())
 }
 
 // ----------------------------------------------------------------- status
@@ -420,7 +502,7 @@ async fn fail_sign_in(
 async fn status(
     State(state): State<AppState>,
     from: Requester,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
 ) -> Res<Json<Value>> {
     let setup_required = users::count(&state.pool).await? == 0;
     let user = guard::session_user(&state, &headers).await;
@@ -429,14 +511,31 @@ async fn status(
         "setupTokenRequired": setup_required && state.auth.setup.needs_token(from),
         "user": null,
     });
-    // The shape of the ring beside the form. Not the name: a site can be unpublished.
+    // The shape of the brush beside the form. Not the name: a site can be unpublished.
     if let Some(name) = gesso_db::sites::first_name(&state.pool).await? {
-        body["ring"] = gesso_core::ring::code(&name).into();
+        body["brush"] = gesso_core::brush::code(&name).into();
+    }
+    if let Some(offer) = sso::offer(&state).await? {
+        body["sso"] = offer;
     }
     match user {
-        // Signed in only as far as setting up the second step.
-        Some(u) if u.needs_two_factor => body["twoFactorSetup"] = json!({ "name": u.name }),
-        Some(u) => body["user"] = me_json(&u),
+        // Signed in only as far as getting a second step, one way or another.
+        Some(u) if u.needs_two_factor => {
+            let ways = gesso_db::sso::stronger(&state.pool, &u.user_id).await?;
+            body["twoFactorSetup"] = json!({
+                "name": u.name,
+                "setUp": ways.set_up,
+                "signIn": ways.sign_in,
+                "provider": ways.provider,
+            });
+        }
+        Some(u) => {
+            body["user"] = me_json(&u);
+            // The page asks for the list only when there is something on it.
+            if session_rules::has_strangers(&state, &u.user_id, &headers).await? {
+                body["newBrowser"] = true.into();
+            }
+        }
         None => {}
     }
     Ok(Json(body))
@@ -455,14 +554,53 @@ fn me_json(user: &sessions::SessionUser) -> Value {
     })
 }
 
+/// Whether the AI apps and keys of the person end as well.
+fn apps(end: bool, ip: &str) -> Apps<'_> {
+    match end {
+        true => Apps::End(Some(ip)),
+        false => Apps::Stay,
+    }
+}
+
+/// How many AI apps and keys they have.
+async fn connections(state: &AppState, user_id: &str) -> Res<gesso_db::connections::Own> {
+    Ok(gesso_db::connections::own(&state.pool, user_id, now()).await?)
+}
+
+/// Optional: without a body only sessions end.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Others {
+    #[serde(default)]
+    end_connections: bool,
+}
+
+impl Others {
+    fn read(body: &[u8]) -> Res<Self> {
+        match body {
+            [] => Ok(Self::default()),
+            some => Ok(serde_json::from_slice(some).map_err(|_| bad_request())?),
+        }
+    }
+}
+
 async fn logout_others(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
 ) -> Res<Json<Value>> {
+    let body = Others::read(&body)?;
     let token = session::token_from_headers(&headers).ok_or_else(ApiError::unauthorized)?;
-    sessions::revoke_others(&state.pool, &user.user_id, &session::hash_token(token)).await?;
+    sessions::revoke_others(
+        &state.pool,
+        Asked::By(&user),
+        &user.user_id,
+        &session::hash_token(token),
+        apps(body.end_connections, &ip.to_string()),
+    )
+    .await?;
     audit_event(&state, "logout_others", Some(&user.user_id), ip, None).await;
     Ok(Json(json!({"ok": true})))
 }
@@ -470,7 +608,7 @@ async fn logout_others(
 async fn logout(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
 ) -> Res<Response> {
     if let Some(token) = session::token_from_headers(&headers) {
         if let Some(user) = guard::current_user(&state, &headers).await {
@@ -581,7 +719,7 @@ impl WireBody for LoginBody {
 /// Verify a registration against its stored ceremony.
 async fn finish_registration(
     state: &AppState,
-    ip: IpAddr,
+    from: (IpAddr, &Caller),
     kind: &str,
     body: &RegisterBody,
 ) -> Res<(webauthn::Registered, Value)> {
@@ -594,14 +732,12 @@ async fn finish_registration(
         .map_err(bad)?;
     let claimed_id = b64url_decode(&body.id).ok_or(()).map_err(bad)?;
     let Some((challenge, payload)) = consume_challenge(state, kind, &cd).await? else {
-        return Err(fail_sign_in(state, ip, None, "register_failed", "challenge").await);
+        return Err(refuse(state, from, None, "register_failed", "challenge").await);
     };
     let reg = match webauthn::verify_registration(&expect(state, &challenge), &cd, &att) {
         Ok(r) if webauthn::ct_eq(&r.credential_id, &claimed_id) => r,
-        Ok(_) => {
-            return Err(fail_sign_in(state, ip, None, "register_failed", "credential_id").await)
-        }
-        Err(e) => return Err(fail_sign_in(state, ip, None, "register_failed", e.as_str()).await),
+        Ok(_) => return Err(refuse(state, from, None, "register_failed", "credential_id").await),
+        Err(e) => return Err(refuse(state, from, None, "register_failed", e.as_str()).await),
     };
     Ok((reg, payload))
 }
@@ -632,10 +768,7 @@ fn account<'a>(
 
 // ------------------------------------------------------------------- setup
 
-fn presented_setup_token<'a>(
-    headers: &'a axum::http::HeaderMap,
-    body: Option<&'a str>,
-) -> Option<&'a str> {
+fn presented_setup_token<'a>(headers: &'a HeaderMap, body: Option<&'a str>) -> Option<&'a str> {
     headers
         .get(SETUP_TOKEN_HEADER)
         .and_then(|v| v.to_str().ok())
@@ -659,7 +792,8 @@ async fn require_setup_token(
         return Err(ApiError::forbidden("setup token required").into());
     };
     if !state.auth.setup.accepts(raw) {
-        return Err(fail_sign_in(state, ip, None, "setup_failed", "setup_token").await);
+        let who = (ip, &Caller::address(ip));
+        return Err(fail_sign_in(state, who, None, "setup_failed", "setup_token").await);
     }
     Ok(())
 }
@@ -668,10 +802,11 @@ async fn setup_begin(
     State(state): State<AppState>,
     from: Requester,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Wire(body): Wire<NameBody>,
 ) -> Res<Json<Value>> {
-    check_ip(&state, ip)?;
+    let who = Caller::address(ip);
+    check_lock(&state, &who)?;
     require_setup_token(
         &state,
         from,
@@ -686,7 +821,7 @@ async fn setup_begin(
     let user_id = gesso_core::content::new_id();
     let challenge = issue_challenge(
         &state,
-        ip,
+        &who,
         "setup",
         &json!({ "user_id": user_id, "name": name }),
     )
@@ -698,10 +833,11 @@ async fn setup_finish(
     State(state): State<AppState>,
     from: Requester,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Wire(body): Wire<RegisterBody>,
 ) -> Res<Response> {
-    check_ip(&state, ip)?;
+    let who = Caller::address(ip);
+    check_lock(&state, &who)?;
     require_setup_token(
         &state,
         from,
@@ -709,7 +845,7 @@ async fn setup_finish(
         presented_setup_token(&headers, body.setup_token.as_deref()),
     )
     .await?;
-    let (reg, payload) = finish_registration(&state, ip, "setup", &body).await?;
+    let (reg, payload) = finish_registration(&state, (ip, &who), "setup", &body).await?;
     let user_id = payload_str(&payload, "user_id")?;
     let name = payload_str(&payload, "name")?;
     let cred_id = b64url(&reg.credential_id);
@@ -720,23 +856,24 @@ async fn setup_finish(
         Some(&ip_s),
     )
     .await?;
-    let cookie = start_session(&state, user_id, &cred_id, &headers).await?;
+    let cookies = start_session(&state, user_id, &cred_id, ip, &headers).await?;
     let user = json!({ "id": user_id, "name": name, "role": Role::Owner });
-    Ok(with_cookie(
-        Json(json!({ "user": user })).into_response(),
-        &cookie,
-    ))
+    Ok(cookies.set(Json(json!({ "user": user })).into_response()))
 }
 
 // ------------------------------------------------------------------- login
 
-async fn login_begin(State(state): State<AppState>, ClientIp(ip): ClientIp) -> Res<Json<Value>> {
-    assertion_options(&state, ip, json!({})).await
+async fn login_begin(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+) -> Res<Json<Value>> {
+    let who = caller(&state, ip, &headers, None).await?;
+    assertion_options(&state, &who, json!({})).await
 }
 
-async fn assertion_options(state: &AppState, ip: IpAddr, scope: Value) -> Res<Json<Value>> {
-    check_ip(state, ip)?;
-    let challenge = issue_challenge(state, ip, "login", &scope).await?;
+async fn assertion_options(state: &AppState, who: &Caller, scope: Value) -> Res<Json<Value>> {
+    let challenge = issue_challenge(state, who, "login", &scope).await?;
     Ok(Json(json!({
         "challenge": b64url(&challenge),
         "rpId": state.auth.rp_id,
@@ -749,46 +886,45 @@ async fn assertion_options(state: &AppState, ip: IpAddr, scope: Value) -> Res<Js
 async fn login_finish(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Wire(body): Wire<LoginBody>,
 ) -> Res<Response> {
     let cred_id = body.id.clone();
-    let user = verify_login(&state, ip, body, json!({})).await?;
-    let cookie = start_session(&state, &user.id, &cred_id, &headers).await?;
+    let who = caller(&state, ip, &headers, None).await?;
+    let user = verify_login(&state, (ip, &who), body, json!({})).await?;
+    sso::may_sign_in_here(&state, &user.id).await?;
+    let cookies = start_session(&state, &user.id, &cred_id, ip, &headers).await?;
     audit_event(&state, "login", Some(&user.id), ip, None).await;
-    Ok(with_cookie(
-        Json(json!({ "user": user_json(&user) })).into_response(),
-        &cookie,
-    ))
+    Ok(cookies.set(Json(json!({ "user": user_json(&user) })).into_response()))
 }
 
 async fn verify_login(
     state: &AppState,
-    ip: IpAddr,
+    from: (IpAddr, &Caller),
     body: LoginBody,
     scope: Value,
 ) -> Res<users::User> {
-    check_ip(state, ip)?;
+    let who = from.1;
     let (Some(cd), Some(ad), Some(sig)) = (
         b64url_decode(&body.client_data_json),
         b64url_decode(&body.authenticator_data),
         b64url_decode(&body.signature),
     ) else {
-        return Err(fail_sign_in(state, ip, None, "login_failed", "encoding").await);
+        return Err(refuse(state, from, None, "login_failed", "encoding").await);
     };
     let Some((challenge, _)) = consume_challenge(state, "login", &cd)
         .await?
         .filter(|(_, purpose)| *purpose == scope)
     else {
-        return Err(fail_sign_in(state, ip, None, "login_failed", "challenge").await);
+        return Err(refuse(state, from, None, "login_failed", "challenge").await);
     };
     let Some(pk) = users::passkey(&state.pool, &body.id).await? else {
-        return Err(fail_sign_in(state, ip, None, "login_failed", "unknown_credential").await);
+        return Err(refuse(state, from, None, "login_failed", "unknown_credential").await);
     };
     state
         .auth
         .account_lock
-        .check(&(pk.user_id.clone(), ip), now_u64())
+        .check(&(pk.user_id.clone(), who.clone()), now_u64())
         .map_err(Reply::Locked)?;
     let new_count = match webauthn::verify_assertion(
         &expect(state, &challenge),
@@ -800,9 +936,7 @@ async fn verify_login(
     ) {
         Ok(n) => n,
         Err(e) => {
-            return Err(
-                fail_sign_in(state, ip, Some(&pk.user_id), "login_failed", e.as_str()).await,
-            )
+            return Err(refuse(state, from, Some(&pk.user_id), "login_failed", e.as_str()).await)
         }
     };
     // Compare-and-set: a concurrent replay of the same assertion loses.
@@ -815,15 +949,15 @@ async fn verify_login(
     )
     .await?
     {
-        return Err(fail_sign_in(state, ip, Some(&pk.user_id), "login_failed", "sign_count").await);
+        return Err(refuse(state, from, Some(&pk.user_id), "login_failed", "sign_count").await);
     }
     let Some(user) = users::get(&state.pool, &pk.user_id).await? else {
-        return Err(fail_sign_in(state, ip, None, "login_failed", "no_user").await);
+        return Err(refuse(state, from, None, "login_failed", "no_user").await);
     };
     state
         .auth
         .account_lock
-        .record_success(&(user.id.clone(), ip));
+        .record_success(&(user.id.clone(), who.clone()));
     Ok(user)
 }
 
@@ -871,11 +1005,14 @@ async fn cancel_invite(
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
-    let role = gesso_db::dashboard::cancel_invite(&state.pool, &id)
+    let ip = ip.to_string();
+    let by = Audit {
+        actor: Some(&user.user_id),
+        ip: Some(&ip),
+    };
+    gesso_db::dashboard::cancel_invite(&state.pool, Asked::By(&user), &id, by)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let (actor, detail) = (Some(user.user_id.as_str()), Some(role.as_str()));
-    audit_event(&state, "invite_revoked", actor, ip, detail).await;
     Ok(Json(json!({"ok":true})))
 }
 
@@ -895,6 +1032,7 @@ async fn create_invite(
     let ip_s = ip.to_string();
     users::create_invite(
         &state.pool,
+        Asked::By(&me),
         &session::hash_token(&token),
         Access {
             role: body.role,
@@ -912,22 +1050,30 @@ async fn create_invite(
     ))
 }
 
+/// Whoever holds this invitation, if it is one.
+async fn invited(state: &AppState, ip: IpAddr, token: &[u8]) -> Res<Caller> {
+    if users::invite_is_valid(&state.pool, token, now()).await? {
+        return Ok(Caller::with_link(token));
+    }
+    let who = Caller::address(ip);
+    check_lock(state, &who)?;
+    state.auth.caller_lock.record_failure(&who, now_u64());
+    Err(ApiError::not_found().into())
+}
+
 async fn invite_begin(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
     Wire(body): Wire<InviteBeginBody>,
 ) -> Res<Json<Value>> {
-    check_ip(&state, ip)?;
+    sso::may_join_here(&state).await?;
     let name = valid_name(&body.name)?;
     let hash = session::hash_token(&body.token);
-    if !users::invite_is_valid(&state.pool, &hash, now()).await? {
-        state.auth.ip_lock.record_failure(&ip, now_u64());
-        return Err(ApiError::not_found().into());
-    }
+    let who = invited(&state, ip, &hash).await?;
     let user_id = gesso_core::content::new_id();
     let challenge = issue_challenge(
         &state,
-        ip,
+        &who,
         "invite",
         &json!({ "user_id": user_id, "name": name, "invite": b64url(&hash) }),
     )
@@ -938,11 +1084,12 @@ async fn invite_begin(
 async fn invite_finish(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Wire(body): Wire<RegisterBody>,
 ) -> Res<Response> {
-    check_ip(&state, ip)?;
-    let (reg, payload) = finish_registration(&state, ip, "invite", &body).await?;
+    sso::may_join_here(&state).await?;
+    let who = (ip, &Caller::address(ip));
+    let (reg, payload) = finish_registration(&state, who, "invite", &body).await?;
     let user_id = payload_str(&payload, "user_id")?;
     let name = payload_str(&payload, "name")?;
     let hash = b64url_decode(payload_str(&payload, "invite")?)
@@ -957,11 +1104,8 @@ async fn invite_finish(
         Some(&ip_s),
     )
     .await?;
-    let cookie = start_session(&state, &user.id, &cred_id, &headers).await?;
-    Ok(with_cookie(
-        Json(json!({ "user": user_json(&user) })).into_response(),
-        &cookie,
-    ))
+    let cookies = start_session(&state, &user.id, &cred_id, ip, &headers).await?;
+    Ok(cookies.set(Json(json!({ "user": user_json(&user) })).into_response()))
 }
 
 // ------------------------------------------------------------ user admin
@@ -969,15 +1113,33 @@ async fn invite_finish(
 async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
     let all = users::list(&state.pool).await?;
     let methods = gesso_db::two_factor::methods(&state.pool).await?;
+    let connected = gesso_db::sso::connected(&state.pool).await?;
+    let addressed = gesso_db::sso::with_address(&state.pool).await?;
+    let ties = gesso_db::sso::ties(&state.pool).await?;
+    let resets = gesso_db::passwords::open_resets(&state.pool, now()).await?;
     let list = all
         .iter()
         .map(|user| {
             let mut out = user_json(user);
+            out["ties"] = json!(sso::ties_json(&ties, &user.id));
             if let Some(m) = methods.iter().find(|m| m.user_id == user.id) {
                 out["email"] = json!(m.email);
                 out["twoFactor"] = json!(m.two_factor);
                 out["passkeys"] = json!(m.passkeys);
             }
+            let by_group = connected.iter().find(|(id, _)| *id == user.id);
+            out["sso"] = json!(by_group.is_some());
+            out["byGroup"] = json!(by_group.is_some_and(|(_, by_group)| *by_group));
+            out["hasAddress"] = json!(addressed.contains(&user.id));
+            // A link that opens this account, whoever has it.
+            out["reset"] = match resets.iter().find(|reset| reset.user_id == user.id) {
+                Some(reset) => json!({
+                    "by": reset.maker,
+                    "removesTwoFactor": reset.removes_two_factor,
+                    "expiresAt": reset.expires_at,
+                }),
+                None => Value::Null,
+            };
             out
         })
         .collect::<Vec<_>>();
@@ -1011,7 +1173,8 @@ async fn set_role(
         actor: Some(&me.user_id),
         ip: Some(&ip_s),
     };
-    users::set_role(&state.pool, &id, body.role, body.design, by).await?;
+    let asked = Asked::By(&me);
+    users::set_role(&state.pool, asked, &id, body.role, body.design, by).await?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -1028,6 +1191,6 @@ async fn remove_user(
     };
     // What they wrote had their name on it. The answer does not wait.
     let _owed = crate::publish::owe(&state);
-    users::remove(&state.pool, &id, by).await?;
+    users::remove(&state.pool, Asked::By(&me), &id, by).await?;
     Ok(Json(json!({ "ok": true })))
 }

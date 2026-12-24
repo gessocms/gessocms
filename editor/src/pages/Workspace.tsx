@@ -143,6 +143,11 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const { Collections } = import.meta.env.DEV ? await import('../collections/Collections') : await import(/* @vite-ignore */ url);
     return () => <Collections siteId={siteId} />;
   }
+  if (tab === 'AI apps') {
+    const url = './connect.js';
+    const { Connect } = import.meta.env.DEV ? await import('../connect/Connect') : await import(/* @vite-ignore */ url);
+    return () => <Connect />;
+  }
   if (tab === 'AI settings') {
     const url = './ai.js';
     const { AiPanel } = import.meta.env.DEV ? await import('../panels/ai/AiPanel') : await import(/* @vite-ignore */ url);
@@ -152,6 +157,11 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const url = './site.js';
     const { Site } = import.meta.env.DEV ? await import('./Site') : await import(/* @vite-ignore */ url);
     return () => <Site id={siteId} rename={props.rename} />;
+  }
+  if (tab === 'Preview links') {
+    const url = './links.js';
+    const { PreviewLinks } = import.meta.env.DEV ? await import('../share/Links') : await import(/* @vite-ignore */ url);
+    return () => <PreviewLinks siteId={siteId} />;
   }
   if (tab === 'Webhooks') {
     const url = './webhooks.js';

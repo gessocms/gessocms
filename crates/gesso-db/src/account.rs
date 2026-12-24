@@ -1,5 +1,7 @@
 //! Per-user settings. Session identifiers are unrelated to bearer tokens.
-use crate::{begin_immediate, now_ms, DbError};
+use crate::connections::Apps;
+use crate::sessions::Asked;
+use crate::{now_ms, DbError};
 use sqlx::SqlitePool;
 
 pub struct Key {
@@ -15,6 +17,10 @@ pub struct Device {
     pub created: i64,
     pub expires: i64,
     pub current: i64,
+    /// When it was last used, to within a few minutes.
+    pub seen: i64,
+    /// `password`, `passkey`, `sso`, or empty when it was not noted.
+    pub method: String,
 }
 
 pub async fn display_name(pool: &SqlitePool, user: &str) -> Result<String, DbError> {
@@ -43,7 +49,8 @@ pub async fn devices(
     current: &[u8],
 ) -> Result<Vec<Device>, DbError> {
     let now = now_ms();
-    Ok(sqlx::query_as!(Device,r#"SELECT session_id AS "id!", device AS "device!", created_at AS "created!", expires_at AS "expires!", (token_hash=?) AS "current!: i64" FROM sessions WHERE user_id=? AND expires_at>? ORDER BY (token_hash=?) DESC, created_at DESC"#,current,user,now,current).fetch_all(pool).await?)
+    let used = crate::lifetimes::get(pool).await?.unused_since(now);
+    Ok(sqlx::query_as!(Device,r#"SELECT session_id AS "id!", device AS "device!", created_at AS "created!", expires_at AS "expires!", (token_hash=?) AS "current!: i64", COALESCE(seen_at,created_at) AS "seen!: i64", method AS "method!" FROM sessions WHERE user_id=? AND expires_at>? AND COALESCE(seen_at,created_at)>? ORDER BY (token_hash=?) DESC, created_at DESC"#,current,user,now,used,current).fetch_all(pool).await?)
 }
 
 pub async fn revoke(
@@ -51,17 +58,24 @@ pub async fn revoke(
     user: &str,
     id: &str,
     current: &[u8],
+    apps: crate::connections::Apps<'_>,
 ) -> Result<bool, DbError> {
-    Ok(sqlx::query!(
+    let mut tx = crate::begin_immediate(pool).await?;
+    let ended = sqlx::query!(
         "DELETE FROM sessions WHERE user_id=? AND session_id=? AND token_hash<>?",
         user,
         id,
         current
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?
     .rows_affected()
-        == 1)
+        == 1;
+    if ended {
+        apps.apply_in(&mut tx, user).await?;
+        tx.commit().await?;
+    }
+    Ok(ended)
 }
 
 pub async fn rename(pool: &SqlitePool, user: &str, id: &str, label: &str) -> Result<bool, DbError> {
@@ -79,6 +93,7 @@ pub async fn rename(pool: &SqlitePool, user: &str, id: &str, label: &str) -> Res
 
 /// Recheck the verified credential when issuing a session, so a concurrent
 /// removal cannot race verification and mint a new session for a removed key.
+/// The same for whether this account may still sign in without the provider.
 pub async fn issue(
     pool: &SqlitePool,
     user: &str,
@@ -90,7 +105,9 @@ pub async fn issue(
 ) -> Result<bool, DbError> {
     Ok(sqlx::query!(
         "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device,strong)
-        SELECT ?,user_id,?,?,?,1 FROM passkeys WHERE user_id=? AND credential_id=?",
+        SELECT ?,user_id,?,?,?,1 FROM passkeys k WHERE user_id=? AND credential_id=?
+        AND (NOT EXISTS (SELECT 1 FROM sso WHERE required=1)
+            OR EXISTS (SELECT 1 FROM sso_exempt e WHERE e.user_id=k.user_id))",
         token,
         now,
         expires,
@@ -113,14 +130,16 @@ pub struct NewKey<'a> {
 
 pub async fn add(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     current: &[u8],
     proof: &str,
     key: NewKey<'_>,
 ) -> Result<bool, DbError> {
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let count = i64::from(key.count);
-    Ok(sqlx::query!(
+    let done = sqlx::query!(
         "INSERT INTO passkeys (credential_id,user_id,public_key,sign_count,created_at,label)
         SELECT ?,user_id,?,?,?,? FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?
         AND EXISTS (SELECT 1 FROM passkeys WHERE user_id=? AND credential_id=?)
@@ -137,23 +156,27 @@ pub async fn add(
         proof,
         user
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?
     .rows_affected()
-        == 1)
+        == 1;
+    tx.commit().await?;
+    Ok(done)
 }
 
 /// First passkey on a password account. The HTTP layer must have already
 /// verified the current password or a fresh assertion.
 pub async fn add_first(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     current: &[u8],
     key: NewKey<'_>,
 ) -> Result<bool, DbError> {
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let count = i64::from(key.count);
-    Ok(sqlx::query!(
+    let done = sqlx::query!(
         "INSERT INTO passkeys (credential_id,user_id,public_key,sign_count,created_at,label)
         SELECT ?,user_id,?,?,?,? FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?
         AND EXISTS (SELECT 1 FROM passwords WHERE user_id=?)
@@ -169,10 +192,12 @@ pub async fn add_first(
         user,
         user
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?
     .rows_affected()
-        == 1)
+        == 1;
+    tx.commit().await?;
+    Ok(done)
 }
 
 pub async fn passkey_count(pool: &SqlitePool, user: &str) -> Result<i64, DbError> {
@@ -196,15 +221,17 @@ pub async fn email(pool: &SqlitePool, user: &str) -> Result<Option<String>, DbEr
 /// Removal requires a different, still registered passkey and a live session.
 pub async fn remove(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     current: &[u8],
     proof: &str,
     id: &str,
+    apps: Apps<'_>,
 ) -> Result<bool, DbError> {
     if id == proof {
         return Ok(false);
     }
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let deleted = sqlx::query!(
         "DELETE FROM passkeys WHERE user_id=? AND credential_id=?
@@ -230,6 +257,7 @@ pub async fn remove(
     )
     .execute(&mut *tx)
     .await?;
+    apps.apply_in(&mut tx, user).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -237,11 +265,13 @@ pub async fn remove(
 /// Last remaining passkey may be dropped when password sign-in is enabled.
 pub async fn remove_last_with_password(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     user: &str,
     current: &[u8],
     id: &str,
+    apps: Apps<'_>,
 ) -> Result<bool, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let now = now_ms();
     let n = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "n!: i64" FROM passkeys WHERE user_id=?"#,
@@ -275,6 +305,7 @@ pub async fn remove_last_with_password(
     )
     .execute(&mut *tx)
     .await?;
+    apps.apply_in(&mut tx, user).await?;
     tx.commit().await?;
     Ok(true)
 }

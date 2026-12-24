@@ -28,6 +28,7 @@ describe('audit log', () => {
     expect(eventName('collection.order')).toBe('Collection order changed');
     expect(eventName('ai_key_save')).toBe('AI key saved');
     expect(eventName('extension.uninstall')).toBe('Extension removed');
+    expect(eventName('connection.replace')).toBe('AI app replaced');
     expect(eventName('logout')).toBe('Signed out');
     expect(eventName('appearance.follow_theme')).toBe('Pages set to follow the theme');
     expect(eventName('backup.download')).toBe('Backup downloaded');
@@ -103,7 +104,7 @@ it('says who did something, and what Gesso did by itself', () => {
 });
 
 it('opens the screen that an address names', () => {
-  for (const tab of ['Themes', 'Audit log', 'AI settings', 'Overview']) expect(tabOf(tabUrl(tab))).toBe(tab);
+  for (const tab of ['Themes', 'Audit log', 'Preview links', 'AI settings', 'Overview']) expect(tabOf(tabUrl(tab))).toBe(tab);
   expect(tabOf('')).toBe('Overview');
   expect(tabOf('?tab=nowhere')).toBe('Overview');
   expect(tabOf('?request=r1')).toBe('Overview');

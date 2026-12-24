@@ -226,7 +226,7 @@ async fn change(
     Subject(target): Subject,
     Wire(input): Wire<Change>,
 ) -> Res<Json<ApprovalView>> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let current = view(&mut tx, &target, &user).await?;
     check_allowed(&user, &input.action, &current)?;
     if input.revision != current.revision {

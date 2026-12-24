@@ -1,11 +1,11 @@
 # Roadmap
 
-Target was a usable alpha in about four weeks. That core is on `main`. There is no tagged release yet. WASM plugins, Postgres, and a published image registry are not.
+Target was a usable alpha in about four weeks. That core is on `main`. There is no tagged release yet. WASM plugins and a published image registry are not.
 
 ## On `main` today
 
 - `gesso` binary: config, SQLite, one-command start, `--healthcheck`, Docker image (distroless, non-root).
-- Email and password accounts, optional WebAuthn passkeys, Argon2id hashes, two-step sign-in with a per-role requirement, single-use recovery keys, reset links, multi-device sessions, five roles built from named permissions, invites, lockout. Owner-only webhooks and extension install/config.
+- Email and password accounts, optional WebAuthn passkeys, Argon2id hashes, two-step sign-in with a per-role requirement, single-use recovery keys, reset links, multi-device sessions that end after a time without use, a notice for new browsers, sign-in with an OpenID Connect provider that owners can require, with roles by group (no SCIM), five roles built from named permissions, invites, lockout. Owner-only webhooks and extension install/config.
 - Visual editor: canvas, layers, Design / Content / AI tabs, undo, a history with the changes marked, and a way back to what is live or was live before.
 - Home with what waits for a person and the way to put a new site online, a menu by role, page library, activity, publishing calendar, starter templates (`local-business`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `changelog`, `blank`).
 - Pages for items from templates, paged lists, RSS and JSON feeds, an optional search file.
@@ -13,7 +13,8 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 - Media: sniff, re-encode, SVG sanitize, JPEG/PNG/WebP variants, search, usage, replace-in-drafts, lossless PNG pass.
 - SEO drafts, social cards, canonicals, redirects, checks before publishing.
 - Editorial review, required approval per site, scheduled publish, contextual comments and mentions, one list of what waits, notifications in the workspace and by email.
-- Audit log with filters and CSV export, durable signed webhooks with retries and redelivery.
+- Audit log with filters and CSV export, durable signed webhooks with retries and redelivery, as JSON or as messages for Slack and Discord.
+- Preview links to a draft or the whole draft site: with an end date, an optional password and comments by guests.
 - Hosted forms; opt-in page views and Core Web Vitals.
 - AI tab (bring-your-own-key), static publish (`gesso publish --out` and managed `{data_dir}/public` at `/`), zip export, deploy adapters (Cloudflare Pages, Netlify, S3/R2, webhook), public REST (`/api/v1`) and GraphQL (`/graphql`), HTML/CSS zip import.
 - Docs site at docs.gessocms.com (`docs-site/`, Zola).
@@ -55,7 +56,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 
 ## After the alpha
 
-WASM plugins (wasmtime), Postgres, more importers, hosted cloud, multi-site for franchises.
+WASM plugins (wasmtime), more importers, hosted cloud, multi-site for franchises.
 
 ## Parallel work
 

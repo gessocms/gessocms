@@ -78,13 +78,21 @@ pub(crate) fn changed_live(before: &Item, after: &Item) -> Vec<String> {
     changed(old.as_ref(), after)
 }
 
-pub(crate) fn event(action: ItemAction, item: &Item, site_id: &str, changed: Vec<String>) -> Event {
+/// `title` is what the item is called, which its slug does not say.
+pub(crate) fn event(
+    action: ItemAction,
+    item: &Item,
+    title: &str,
+    site_id: &str,
+    changed: Vec<String>,
+) -> Event {
     Event::ItemChanged {
         action,
         id: item.id.clone(),
         collection_id: item.collection_id.clone(),
         site_id: site_id.to_owned(),
         slug: item.slug.clone(),
+        title: title.to_owned(),
         status: item.status.as_str().into(),
         changed,
     }
@@ -98,6 +106,11 @@ pub(crate) async fn site_of(
         .await?
         .map(|c| c.site_id)
         .ok_or(DbError::NotFound)
+}
+
+async fn collection_of(conn: &mut SqliteConnection, item: &Item) -> Result<Collection, DbError> {
+    let collection = collections::get_in(conn, &item.collection_id).await?;
+    collection.ok_or(DbError::NotFound)
 }
 
 /// The caller has checked that this person may publish an item that comes
@@ -126,7 +139,8 @@ pub(crate) async fn create_item(
         Some(item.status.as_str()),
     )
     .await?;
-    let site_id = site_of(conn, &item.collection_id).await?;
+    let collection = collection_of(conn, &item).await?;
+    let site_id = &collection.site_id;
     if item.status == ItemStatus::Published {
         let target = Target::item(&item.id);
         let went = Went {
@@ -134,9 +148,10 @@ pub(crate) async fn create_item(
             now: true,
             ..Went::default()
         };
-        gesso_db::versions::keep_live_in(conn, &site_id, &target, went).await?;
+        gesso_db::versions::keep_live_in(conn, site_id, &target, went).await?;
     }
-    let event = event(ItemAction::Created, &item, &site_id, changed(None, &item));
+    let (title, changed) = (item.title(&collection), changed(None, &item));
+    let event = event(ItemAction::Created, &item, &title, site_id, changed);
     queue_in(conn, &event).await?;
     if let Some(day) = later {
         let target = Target::item(&item.id);
@@ -162,8 +177,15 @@ pub(crate) async fn save_item(
 ) -> Result<(Item, Saved), SaveError> {
     let (after, saved, names) = store(conn, actor, before, patch, base).await?;
     if !names.is_empty() {
-        let site_id = site_of(conn, &after.collection_id).await?;
-        let event = event(ItemAction::Updated, &after, &site_id, names);
+        let collection = collection_of(conn, &after).await?;
+        let title = after.title(&collection);
+        let event = event(
+            ItemAction::Updated,
+            &after,
+            &title,
+            &collection.site_id,
+            names,
+        );
         queue_in(conn, &event).await?;
     }
     Ok((after, saved))

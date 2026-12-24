@@ -3,7 +3,7 @@
 
 use super::client::{Client, DeployError, Progress};
 use super::{cloudflare, netlify, s3};
-use crate::ai::egress::{Dest, Dial, EgressError, HttpReply, MapResolver};
+use crate::ai::egress::{BusyFirst, Dest, Dial, EgressError, HttpReply, MapResolver};
 use crate::publish::archive::{self, Snapshot};
 use base64::Engine;
 use serde_json::{json, Value};
@@ -71,6 +71,33 @@ fn client<P: Provider>(provider: P) -> Client<MapResolver, Fake<P>> {
         false,
         Duration::from_millis(1),
     )
+}
+
+#[tokio::test]
+async fn waiting_for_a_lookup_is_not_an_attempt() {
+    use super::client::Request;
+    use super::http::HostPolicy;
+    struct Fine;
+    impl Provider for Fine {
+        fn answer(&mut self, _: &Sent) -> (u16, Vec<(String, String)>, Vec<u8>) {
+            ok(json!({}))
+        }
+    }
+    let map = [("s3.example".to_owned(), vec!["1.1.1.1".parse().unwrap()])].into();
+    let client = Client::with(
+        BusyFirst(20.into(), MapResolver { map }),
+        Fake(Mutex::new(Fine)),
+        false,
+        Duration::from_secs(60),
+    );
+    let request = Request {
+        method: "GET",
+        url: "https://s3.example/",
+        headers: &[],
+        body: b"",
+    };
+    let reply = client.send(HostPolicy::Open, &request).await.unwrap();
+    assert_eq!(reply.status, 200);
 }
 
 fn ok(body: Value) -> (u16, Vec<(String, String)>, Vec<u8>) {

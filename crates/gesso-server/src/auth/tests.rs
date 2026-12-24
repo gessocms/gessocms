@@ -18,7 +18,16 @@ async fn ok() -> &'static str {
     "ok"
 }
 
+mod browser;
+mod connections;
+mod crowd;
+mod ends;
+mod idp;
+mod removed;
+mod sessions;
 mod shared_browser;
+mod sso;
+mod strength;
 mod two_factor;
 
 struct Env {
@@ -33,7 +42,7 @@ async fn env() -> Env {
 async fn env_with(cfg: crate::config::Config) -> Env {
     let pool = crate::http::test_pool().await;
     let state = AppState::new(&cfg, pool);
-    // Stand-in editor routes behind the real guard.
+    // Stand-in editor routes behind the real guards, and those that make keys.
     let editor =
         Router::new()
             .route("/ping", get(ok).post(ok))
@@ -43,7 +52,15 @@ async fn env_with(cfg: crate::config::Config) -> Env {
             ));
     let app = Router::new()
         .nest("/api/auth", super::router(state.clone()))
+        .nest("/api/auth", super::callback_router())
         .nest("/api/editor", editor)
+        .nest(
+            "/api/editor",
+            crate::connect::router().layer(middleware::from_fn_with_state(
+                state.clone(),
+                super::guard::any_user,
+            )),
+        )
         .with_state(state.clone());
     Env { app, state }
 }
@@ -449,15 +466,15 @@ async fn setup_login_logout_and_protected_route() {
 }
 
 #[tokio::test]
-async fn status_gives_the_shape_of_the_ring_and_not_the_name_of_the_site() {
+async fn status_gives_the_shape_of_the_brush_and_not_the_name_of_the_site() {
     let env = env().await;
     let mut c = Client::new(&env);
     assert_eq!(c.setup(&Authenticator::new(1)).await.status, StatusCode::OK);
     let mut visitor = Client::new(&env);
     assert_eq!(
-        visitor.get("/api/auth/status").await.body.get("ring"),
+        visitor.get("/api/auth/status").await.body.get("brush"),
         None,
-        "without a site it is the ring of Gesso itself"
+        "without a site it is the brush of Gesso itself"
     );
 
     let site = gesso_core::content::Site {
@@ -471,7 +488,7 @@ async fn status_gives_the_shape_of_the_ring_and_not_the_name_of_the_site() {
         .await
         .unwrap();
     let body = visitor.get("/api/auth/status").await.body;
-    assert_eq!(body["ring"], gesso_core::ring::code("Secret Launch"));
+    assert_eq!(body["brush"], gesso_core::brush::code("Secret Launch"));
     let text = body.to_string().to_lowercase();
     assert!(
         !text.contains("secret") && !text.contains("launch"),
@@ -818,7 +835,7 @@ async fn global_challenge_cap_evicts_oldest_instead_of_refusing() {
 }
 
 #[tokio::test]
-async fn ip_lockout_after_repeated_failures() {
+async fn callers_are_locked_after_repeated_failures() {
     let env = env().await;
     let mut c = Client::new(&env);
     let junk =
@@ -829,8 +846,12 @@ async fn ip_lockout_after_repeated_failures() {
     }
     let r = c.post("/api/auth/login/finish", junk).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
-    let r = c.post("/api/auth/login/begin", json!({})).await;
+    let guess = json!({ "email": "a@x.test", "password": "a guess, not the password" });
+    let r = c.post("/api/auth/password/login", guess).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    // Somebody else at this address may have a passkey that is right.
+    let r = c.post("/api/auth/login/begin", json!({})).await;
+    assert_eq!(r.status, StatusCode::OK);
 }
 
 #[tokio::test]

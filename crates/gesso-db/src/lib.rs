@@ -1,7 +1,6 @@
 //! Storage for GessoCMS.
 //!
-//! SQLite is the default and needs no setup. Postgres comes later behind the
-//! same repository functions.
+//! Everything is in one SQLite file. There is no second database to support.
 
 #![forbid(unsafe_code)]
 
@@ -10,18 +9,25 @@ pub mod addresses;
 pub mod ai;
 pub mod appearances;
 pub mod approvals;
+#[cfg(test)]
+mod asked_tests;
 pub mod audit;
 pub mod bindings;
+pub mod browsers;
 pub mod changes;
 pub mod collections;
+pub mod connections;
 #[cfg(test)]
 mod cost_tests;
 pub mod dashboard;
 pub mod days;
 pub mod deploy;
+pub mod drafts;
 pub mod extensions;
 pub mod imports;
 pub mod items;
+pub mod lifetimes;
+pub mod links;
 pub mod listing;
 pub mod media;
 mod menus;
@@ -39,6 +45,9 @@ pub mod schedules;
 pub mod search;
 pub mod sessions;
 pub mod sites;
+pub mod sso;
+#[cfg(test)]
+mod sso_tests;
 pub mod standing;
 mod stop;
 pub mod targets;
@@ -48,6 +57,7 @@ pub mod usage;
 pub mod users;
 pub mod versions;
 pub mod views;
+pub mod wake;
 #[cfg(test)]
 mod way_back_tests;
 pub mod webhooks;
@@ -106,6 +116,9 @@ pub enum DbError {
     ForeignKey,
     #[error("cannot demote or remove the last owner")]
     LastOwner,
+    /// See [`sso::ways_in`].
+    #[error("cannot take the last owner away who can sign in without the identity provider")]
+    LastWayIn,
     #[error("the values of this field cannot be converted")]
     SchemaInUse,
     #[error("the title field has to stay a required text")]
@@ -113,11 +126,32 @@ pub enum DbError {
     /// The person may write, and this changes the design.
     #[error("{}", .0.message())]
     NeedsDesign(Box<gesso_core::guard::NeedsDesign>),
+    /// See [`sessions::Asked`]. The session ended in the meantime.
+    #[error("the session has ended")]
+    SessionEnded,
+    /// It lasts, but its role needs a second step now.
+    #[error("the session needs a second step")]
+    SessionWeak,
+    /// The person has another role now, or something else about it changed.
+    #[error("the session changed")]
+    SessionChanged,
 }
 
 impl From<gesso_core::guard::NeedsDesign> for DbError {
     fn from(why: gesso_core::guard::NeedsDesign) -> Self {
         Self::NeedsDesign(Box::new(why))
+    }
+}
+
+impl DbError {
+    /// The disk is full, or the database reached the size it is limited to
+    /// ([`open::limit`]).
+    pub fn is_full(&self) -> bool {
+        let Self::Sqlx(sqlx::Error::Database(e)) = self else {
+            return false;
+        };
+        let code = e.code().and_then(|c| c.parse::<i64>().ok());
+        code.is_some_and(|c| c & 0xff == 13)
     }
 }
 
@@ -270,17 +304,104 @@ mod tests {
         let _ = std::fs::remove_file(format!("{}-shm", path.display()));
     }
 
-    #[tokio::test]
-    async fn the_governance_migrations_keep_what_was_there() {
+    /// A database as it was before this migration.
+    async fn before(version: i64) -> SqlitePool {
         let memory = Database::Url("sqlite::memory:".into());
         let pool = open::open(&memory, true).await.unwrap();
-        let mut before = sqlx::migrate!("./migrations");
-        before.migrations = before
-            .iter()
-            .filter(|migration| migration.version < 29)
-            .cloned()
-            .collect();
-        before.run(&pool).await.unwrap();
+        let mut old = sqlx::migrate!("./migrations");
+        let some = old.iter().filter(|one| one.version < version);
+        old.migrations = some.cloned().collect();
+        old.run(&pool).await.unwrap();
+        pool
+    }
+
+    #[tokio::test]
+    async fn waiting_mail_finds_its_member_by_the_address() {
+        let pool = before(69).await;
+        sqlx::raw_sql(
+            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', 's.test', 1);
+             INSERT INTO users (id, name, role, created_at, email)
+                 VALUES ('ada', 'A', 'editor', 1, 'ada@s.test');
+             INSERT INTO mail_outbox (site_id, recipient, subject, body, next_attempt_at, created_at)
+                 VALUES ('s', 'Ada@s.test', 'One', '', 1, 1), ('s', 'ada@s.test', 'Two', '', 1, 1),
+                        ('s', 'left@s.test', 'Three', '', 1, 1);
+             INSERT INTO mail_outbox (site_id, member_id, after_message, recipient, subject, body,
+                                      next_attempt_at, created_at)
+                 VALUES ('s', 'ada', 4, '', 'Guests', '', 1, 1);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        open::migrate(&pool).await.unwrap();
+        let left: Vec<String> = sqlx::query_scalar("SELECT subject FROM mail_outbox ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, ["One", "Two", "Guests"]);
+        sqlx::query("DELETE FROM users")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM mail_outbox")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[tokio::test]
+    async fn sign_ins_with_a_provider_from_before_count_as_weak() {
+        let pool = before(68).await;
+        sqlx::raw_sql(
+            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', 's.test', 1);
+             INSERT INTO users (id, name, role, created_at)
+                 VALUES ('only', 'O', 'editor', 1), ('key', 'K', 'editor', 1),
+                        ('app', 'A', 'editor', 1), ('begun', 'B', 'editor', 1),
+                        ('local', 'L', 'editor', 1);
+             INSERT INTO sso_identities (issuer, subject, user_id, created_at)
+                 SELECT 'https://id.test', id, id, 1 FROM users WHERE id <> 'local';
+             INSERT INTO passkeys (credential_id, user_id, public_key, sign_count, created_at)
+                 VALUES (x'01', 'key', x'01', 0, 1);
+             INSERT INTO two_factor (user_id, nonce, ciphertext, enabled_at, created_at)
+                 VALUES ('app', zeroblob(12), zeroblob(48), 1, 1),
+                        ('begun', zeroblob(12), zeroblob(48), NULL, 1);
+             INSERT INTO sessions (token_hash, user_id, created_at, expires_at, strong, method)
+                 SELECT randomblob(32), id, 1, 2, 1, 'sso' FROM users WHERE id <> 'local';
+             INSERT INTO sessions (token_hash, user_id, created_at, expires_at, strong, method)
+                 VALUES (randomblob(32), 'key', 1, 2, 1, 'passkey'),
+                        (randomblob(32), 'local', 1, 2, 1, 'password');
+             INSERT INTO ai_connections (id, site_id, user_id, kind, name, level, strong, token_hash, created_at)
+                 SELECT id, 's', id, 'key', 'K', 'look', 1, randomblob(32), 1 FROM users;
+             INSERT INTO ai_codes (code_hash, site_id, user_id, name, client_id, host,
+                     redirect_uri, challenge, level, strong, replaces, expires_at)
+                 SELECT randomblob(32), 's', id, 'A', 'c', 'h', 'r', 'c', 'look', 1, 0, 9 FROM users;",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        open::migrate(&pool).await.unwrap();
+        for (query, wanted) in [
+            (
+                "SELECT user_id || ' ' || method FROM sessions WHERE strong = 1 ORDER BY user_id",
+                ["key passkey", "local password"].as_slice(),
+            ),
+            (
+                "SELECT user_id FROM ai_connections WHERE strong = 1 ORDER BY user_id",
+                &["app", "key", "local"],
+            ),
+            (
+                "SELECT user_id FROM ai_codes WHERE strong = 1 ORDER BY user_id",
+                &["app", "key", "local"],
+            ),
+        ] {
+            let found: Vec<String> = sqlx::query_scalar(query).fetch_all(&pool).await.unwrap();
+            assert_eq!(found, wanted, "{query}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_governance_migrations_keep_what_was_there() {
+        let pool = before(29).await;
         sqlx::raw_sql(
             r#"
             INSERT INTO users (id, name, role, created_at)

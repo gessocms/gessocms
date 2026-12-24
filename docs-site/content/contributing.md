@@ -60,4 +60,4 @@ Vulnerabilities go through private GitHub advisories, not public issues. See [Se
 
 ## License
 
-By contributing you agree your work is licensed under AGPL-3.0-only.
+By contributing you agree your work is licensed under AGPL-3.0-only. The repository has [answers to common questions](https://github.com/gessocms/gessocms/blob/main/docs/LICENSE_FAQ.md) about it, which no lawyer has reviewed yet.

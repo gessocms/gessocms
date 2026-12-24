@@ -2,12 +2,12 @@
 
 This is the map for people building GessoCMS. Change it in a PR when reality disagrees. The public docs site (`docs-site/`) tracks this file for readers; if they disagree, this file wins for implementers.
 
-WASM plugins and Postgres are still planned.
+WASM plugins are still planned.
 
 ## Goals that shape the design
 
 - **One binary.** Server, editor UI, migrations and publish engine ship as one `gesso` executable.
-- **Zero setup.** SQLite file by default. Postgres later, same code paths.
+- **Zero setup.** One SQLite file. No other database is supported or planned: one engine keeps the program small, and every query is tested against the only one there is.
 - **Fast for visitors.** Published sites are static HTML. The server is not in the request path for visitors unless they use the content API, hosted forms, or opt-in metrics.
 - **Safe by default.** Strict headers. Small attack surface. WASM plugins, when they exist, run in a sandbox.
 - **Parallel work.** Modules have clear owners so several people can build at once without merge conflicts.
@@ -54,18 +54,20 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `parts`: shared parts, and how their blocks take the place of the block that stands for them. `sections`: the ready-made sections in `sections.json` and `insert_section`, the edit that names one. Both are tested with the same cases as their copies in the editor. `icons`: the drawings of the icon block, with their licences in `icons.LICENSE`.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
 - `suggest`: whether a suggestion still fits the draft, which may have changed since. `zone`: the clock of a site, read from the time zone data in the binary (`jiff-tzdb`), so no system files are needed.
+- `names`: what a name that somebody chose may contain, for members, guests and notes.
 
 ### `gesso-db`
 
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - `turn`: SQLite lets one connection write at a time, so whoever writes stands in one line per database file and is served in order. `begin_immediate` gives a transaction (`Tx`), `turn` a connection for single statements. Every write goes through one of them; a test looks for those that do not. Nobody takes a second turn while holding one. Work on many things calls `Tx::pass` between two of them: after 50 ms it stores what is done and lets the others write. What has to stay whole is written to be short, such as a change of the schema, which goes through the items of a collection in parts of 200 with a few statements each. After ten seconds without a turn, the answer is 503 `busy`, and nothing was changed.
 - `cost_tests` counts the steps SQLite needs for what runs for every item, page or request, on a small and on a large site. It fails when a query no longer finds an index.
-- Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, `revisions`, `redirects`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`, `approvals`, `webhooks`.
+- Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, `revisions`, `redirects`, plus `passwords`, `sso`, `browsers`, `lifetimes`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`, `approvals`, `webhooks`.
 - `usage` answers where a media file or a collection is used: pages, live copies, saved versions, items, appearance, forms, plugins and waiting reviews. Deletion checks, the "used in" list and the "unused" filter all ask it. A new column that can hold such a reference belongs in its `DOCUMENTS`.
 - `search` finds words and numbers in the drafts of a site. It keeps no index: rows are read one by one and `gesso-core`'s `find` looks at each. `Room` takes the words out of the stored JSON quickly, `Query::look` says how good a match can be, and only a row that would be shown is parsed for the place (`Query::best`). So `look` may name too much and must never miss; a test with random texts compares the two. A new kind of text belongs in both `texts_of_blocks` or `texts_of_field` and that test. `benches/search.rs` says when an index becomes necessary.
 - `targets` reads and writes a draft whatever it is (`Doc::Page` or `Doc::Item`), and names it for lists and messages. `addresses` answers whether an address is free, and if not, what is there. `bindings` checks connections against the collections of the site. `listing` is the table of items: search, filter, sort, pages of results.
 - `rights`: every function that writes the blocks of a page takes a `Right`: `Design`, `Content` (compared by `gesso_core::guard`) or `Allowed` with a reason. There is no default, so a new way to write a page does not compile before somebody decided. A block that comes back is looked for in the changes and versions of its page, read one at a time. `design_tests` in the server goes every way as every role.
 - `standing` is the only place that decides what visitors see of a page or an item and what waits. Lists, the bar, the overview and the calendar all send its answer. `pending` knows whose changes a draft holds since it was last published, and which drafts of an agent nobody has read. `versions` keeps what was published (20), copies from before a big change (10) and what people named (50), and never drops what is live or the one before it. `published::put_back_in` and `changes` lead back.
+- `wake` tells workers in this process that a table they wait for has changed: SQLite names the table of every row that is written, and the end of the `turn` rings, once SQLite is done, also when the request was cut off. Whoever writes need not know who waits.
 - sqlx macros with checked-in `.sqlx/` offline data.
 - Rule: **one migration file per issue**, numbered so files never collide.
 
@@ -81,14 +83,14 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 ### `gesso-server`
 
-- `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
-- `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token.
+- `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown. `gate::decide` alone says which limit a request counts in and whether it is refused before that. A new address that other websites may use has to be named there; everything else is only for the editor.
+- `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token. `oidc` speaks to an identity provider: `provider` (its description, keys and tokens), `token` (checks an ID token), `rules` (from claims to a role). Its keys are read for every sign-in and nothing is kept in memory. `caller` says whom a limit counts against and `places` shares out costly work; a new way to sign in uses both. `guard` counts a session as used only when the editor says that a person did something (`tellUse` in `editor/src/api/signed.ts`). `still_in` looks at a changing request once more when its body is there. A handler that writes for somebody opens its transaction with `AuthUser::begin`, which asks a last time; `asked_tests` fails for one that does not.
 - `content`: editor REST for sites (`editor_routes`), collections, fields and templates (`schema`), items (`items`) and the trash (`trash`). `workspace` is what the list and the writing screen ask besides: saved views, the neighbours of an item, a free address, search over all collections and the CSV file, which is sent while it is read. `kits.json` holds the templates for collections. `content::presence`: who has a page or an item open and the 409 for edits that collide. `subject`: the extractor that reads a page or an item from the address of a route, so both share one handler.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, mentions, inbox. `notify` stores notifications and queues mail; `mail` owns site mail settings, preferences and the outbox worker.
 - `policy`: the site approval rule and `Bypass`, the extractor for an owner's audited exception. Every handler that changes live content calls `Bypass::live` or `Bypass::admit`.
 - `reviews`: requests for changes that have no draft (whole-item writes, appearance, unpublish, trash, collection and field deletion). Approving applies the stored change.
-- `audit`: owner screen and CSV export. Rows are written with `gesso_db::audit::record` in the transaction of the change; `record_edit` keeps one row per sitting of draft saves, and `changes` words old and new values.
+- `audit`: owner screen and CSV export. Rows are written with `gesso_db::audit::record` in the transaction of the change; `record_edit` keeps one row per sitting of draft saves, `record_failure` one for what an address repeats, and `changes` words old and new values.
 - `secretbox`: the server key (`GESSO_SECRET` or `{data_dir}/secret.key`), sealing per purpose, and the startup migration of plain values.
 - `seo`: draft metadata, redirects, link targets.
 - `appearance`: theme, menu, site header and footer. `appearance/design` holds the names for colors, sizes, spaces, corners, text styles and buttons; `appearance/around` says which shared parts stand around every page, and turns the header and footer components of older documents into parts. `appearance/overrides` finds pages whose own font or colors hide the theme. A document without `look` is from before the site header and renders as it always did (`publish/tests/before_themes`).
@@ -96,20 +98,24 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.
 - `site`: serves the published folder (compression, ETags, ranges, per-site policy) and writes what a publish adds to it (fonts, `_headers`, the page-view script).
-- `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`).
+- `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`). `api_rest/openapi.json` describes the REST part; a test compares it with the routes, their queries and real answers, and writes `docs-site/content/api-reference.md` from it.
+- `share`: preview links and what guests see behind one: a bar, the draft in a frame, comments. `share/words.rs` has its texts. `publish::draft::guests` renders the draft and keeps other drafts out. `gesso_db::links` asks for the permission of the maker again on every request, and once more after the request has waited in `heavy`. `share/news.rs` holds the one rule for how the team hears about comments of guests, in the bell and by mail.
 - `media`: `sniff` names a file by its first bytes and `inspect` checks the whole of a document, recording or video; `upload` spools to disk and commits the row and the file together (`ingest_file` and `ingest_bytes` do the same inside a transaction of the caller); re-encode, WebP versions, SVG sanitize, `serve` with a policy per kind, usage, replace-in-drafts.
 - `templates`: `templates/*.json`, each with a theme, menu, pages and sample items. Samples are drafts, marked `items.sample` until somebody changes them. `{site}` in a text is the site name and `{today-N}` a date. Their pages use theme variables, never a font or color of their own; tests check it.
 - `publish`: snapshot publish/unpublish, schedule worker, approvals, the managed static export and `gesso publish --out`. `jobs` runs rebuilds one at a time in the background and merges requests that arrive meanwhile. `jobs::owe` is the one way to ask for a rebuild: call it before the commit and `pay` after it. Dropped without that, because the request ended or something failed, it asks for the rebuild by itself. `build` gives each page a key made of everything its HTML depends on and renders only pages whose key changed; the result is the same, byte for byte, as a full build. `draft` checks a draft and offers the others that visitors would miss with it. `texts` keeps the long texts of a large site in a file without a name during a build, so that memory use does not grow with the content. `out_dir` swaps the finished folder in with one rename. `archive` freezes a copy of the site with hard links for the zip and for deploys. `redirects` answers old addresses with a 301.
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`.
 - `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook) that send only files the host is missing. `deploy_files` remembers what a bucket received.
-- `ai`: bring-your-own-key proposals. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
+- `ai`: bring-your-own-key proposals. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers. `egress` is the guard for every call to another server, and `names` looks up hosts for it: every feature has places of its own, a person has one at most, and a lookup keeps its place until it has really ended. The rule is at the top of `names.rs`. Whoever calls another server takes `ResolverFor::feature` for what the feature does by itself and `ResolverFor::person` for a host that somebody just chose, and never looks a name up another way. `EgressError::Busy` means that the host was not asked: say so, do not remember it, and do not count it as an attempt. `Feature::SignIn` is there for signing in with a provider: `feature` while somebody signs in, `person` while an owner sets it up.
+- `connect`: AI apps at `/mcp`, with keys and OAuth. `mcp` reads the messages of both protocol generations, checks token, limits, level and names, and calls a tool; `tools` says what a tool is and lists them; `oauth` has the endpoints for apps and `clients` fetches the documents they describe themselves with; `routes` is the part for signed-in people. It never sends the browser on without a click; `bridge` is `gesso mcp`. Every call loads the person and their rights anew. Nothing runs between calls: ended rows are removed when others are written. The tables are in `gesso_db::connections`. A level is offered only when a tool has it. `connections::Apps` says what happens to them where other sessions end.
 - `versions`: change log, versions (including GET preview) and the way back to what is live.
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `import::migrate`: exports of other systems (WordPress, Ghost, Webflow, CSV, JSON, Markdown folders, RSS/Atom). `parse` streams a file into an `ImportBundle`, `plan` compares it with a `SiteSnapshot` and touches nothing, `fetch` downloads approved media through the guarded egress.
 - `import::jobs`: imports as jobs, in the tables `import_jobs` and `import_entries`. An upload only stores the file; one loop reads files, one writes to sites. `entries` lists what a plan makes before `run` begins, and each batch of work commits together with the entries it settles, so a job goes on after a restart and `undo` knows what to delete. Background work begins once the server accepts connections. A job that was cut off by a crash is started once more, after 20 seconds, and then ends as failed; a normal stop does not count. `layout` makes the templates and lists of new collections, `look` the menu and header. The files of a job are in `{data_dir}/imports/{id}`; they stay up to 30 days while files are missing or public entries are still drafts, so that `run` can go another round and `run/fill.rs` can put late files in. A removed import that was carried out is only hidden: its entries tell the next plan what is here already.
 - `editor_assets`: `/editor`.
-- `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it. What a person publishes at once waits 30 seconds, here and in `deploy`, so that it can still be called off.
+- `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it. `message` words events for Slack and Discord. What a person publishes at once waits 30 seconds, here and in `deploy`, so that it can still be called off.
 - `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`. Restore keeps what it replaces and finishes after a crash from a journal.
+- `alarm`: how a worker sleeps. It asks the database when the next thing is due and waits in `Alarm::wait`, which also ends when one of its tables changes. Once a minute, all workers at the same moment, it asks again, because the clock can be set, the computer can sleep and a script can write to the database. A new worker uses this and never an interval of its own; `scripts/footprint.py` shows when something runs while nothing is due.
+- `room`: how much memory the server or its container has, for defaults that fit a small one.
 - `datadir`: the lock that keeps one process per data directory, file modes, and flushing.
 - `startup`: opens and upgrades the database (with a copy first), and turns startup errors into one line of advice.
 - Later: `plugins` (wasmtime).
@@ -123,11 +129,12 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
 - `src/publish`: the publish panel, loaded with the first **Publish** that needs a look, and what is said after it.
 - `src/collections`: the content workspace, one entry for each screen. `desk.ts` holds an open item: what is typed goes into a save queue of its own before the server knows the item, by an id the editor makes up. `rows.ts` loads a list in blocks around what is on screen. `src/ui/route.ts` keeps screens, searches and filters in the address.
+- `src/share`: the dialog for preview links, with its words in `words.ts`. `open.ts` is all that the menus load. `Links.tsx` is the list for a whole site in Settings.
 - `src/imports`: the import screens, loaded with the first visit to **Import**. The server works out every plan; `Review.tsx`, loaded as `assets/importReview.js` once there is a plan, sends one change of the choices at a time and shows the plan that comes back.
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
 - `src/richtext`: the writing editor (ProseMirror), loaded as `assets/richtext.js` with the first rich text field. `html.ts` reads and writes the same HTML as the server, and `agree.test.ts` runs both against `crates/gesso-render/tests/richtext_cases.json`. `Lazy.tsx` is what other panels import.
-- `src/auth`: sign-in gate, account, password, optional passkeys. `ringShape.ts` (shape and still picture), `ringMotion.ts` (what moves, without a browser) and `ring.ts` (canvas, loaded on demand) draw the ring beside the form. `ringCode` and `gesso_core::ring::code` turn a site name into the same 12 bits; both are tested with `ring_cases.json`. See [the rules](../editor/DESIGN.md#the-ring).
+- `src/auth`: sign-in gate, account, password, optional passkeys. `brushShape.ts` (shape and still picture), `brushMotion.ts` (what moves, without a browser) and `brush.ts` (canvas, loaded on demand) draw the brush beside the form. `brushCode` and `gesso_core::brush::code` turn a site name into the same 12 bits; both are tested with `brush_cases.json`. See [the rules](../editor/DESIGN.md#the-brush).
 - `src/ui`: controls, `kit.tsx`, `theme.ts` (light or dark), `unsaved.ts`, `fieldErrors.tsx`. All colors are in `src/tokens.css`.
 - `src/blocks`, `src/parts`, `src/sections`: the registry, shared parts and ready-made sections, from the files of `gesso-core`.
 
@@ -165,7 +172,7 @@ An item is edited, published, scheduled, reviewed and versioned like a page. To 
 
 All addresses of a site go through `gesso_db::addresses`: pages, items (`{route}/{slug}`), old addresses and reserved names. `redirects` maps an old address to a page, an item or the feed of a collection, so it follows later renames. What is in the trash keeps its rows, but they lead nowhere and are in nobody's way.
 
-Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. Saved credentials (mail, Turnstile, webhooks, deploy, AI) and the addresses of webhooks and build hooks are sealed by `secretbox`.
+Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. A session ends at its longest time or when unused; its last use is written at most every 1 to 10 minutes. While an identity provider is required, `sso::keep_a_way_in` refuses, inside the same transaction, every change that would leave no owner with a password or passkey that still works. Media rows are keyed by content hash. Saved credentials (mail, Turnstile, webhooks, deploy, AI) and the addresses of webhooks and build hooks are sealed by `secretbox`.
 
 An approval stores a hash of the draft it was given for. Publishing compares it with the current draft, so no code path has to remember to invalidate it.
 
@@ -176,8 +183,11 @@ An approval stores a hash of the draft it was given for. Publishing compares it 
 | visitor | static files at `/` from the managed public directory | no editor logic |
 | visitor | `/api/v1/…`, `/graphql` | read-only published content |
 | visitor | `/forms/{id}`, `POST /metrics/{site}` | public, origin-checked |
+| AI app | `POST /mcp` | bearer token of a connection; cookies are ignored |
+| AI app | `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/.well-known/oauth-…` | public; codes and tokens for `/mcp` |
 | operator | `GET /metrics` | owner, loopback without forwarded-client headers, or `GESSO_METRICS_TOKEN` |
 | visitor | `/media/{name}` | cacheable files |
+| guest | `/_preview/{secret}/…` | a draft, for whoever has the link; writes origin-checked |
 | editor | `/editor` | embedded UI |
 | editor | `/api/editor/…`, `/api/auth/…` | session; writes CSRF-protected |
 
@@ -185,4 +195,4 @@ An approval stores a hash of the draft it was given for. Publishing compares it 
 
 ## Security baseline
 
-Editor CSP with no `unsafe-inline` (canvas hashes only), a CSP per published site worked out from its content, CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted saved secrets, named permissions, optional approval before publishing, audit log. Import does not fetch remote URLs. Signed releases are still planned. See [SECURITY.md](../SECURITY.md).
+Editor CSP with no `unsafe-inline` (canvas hashes only), a CSP per published site worked out from its content, CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted saved secrets, named permissions, optional approval before publishing, audit log. Import does not fetch remote URLs. How releases are built and signed is in [RELEASING.md](RELEASING.md). See [SECURITY.md](../SECURITY.md).

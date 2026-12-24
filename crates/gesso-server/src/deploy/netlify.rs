@@ -4,7 +4,7 @@
 use super::client::{
     accept, hash_files, lanes, problem, thousands, Client, DeployError, Progress, Queue, Request,
 };
-use super::http::HostPolicy;
+use super::http::{HostPolicy, NETLIFY};
 use crate::ai::egress::{Dial, Resolve};
 use crate::publish::archive::{SiteFile, Snapshot};
 use crate::webhooks::crypto::hex;
@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{self, Read};
 use std::time::{Duration, Instant};
 
-const HOSTS: HostPolicy = HostPolicy::Pin(&["api.netlify.com"]);
+const HOSTS: HostPolicy = HostPolicy::Pin(&[NETLIFY]);
 const API: &str = "https://api.netlify.com/api/v1";
 const DENIED: &str = "Check the token and the site id.";
 /// Files Netlify takes in one folder.

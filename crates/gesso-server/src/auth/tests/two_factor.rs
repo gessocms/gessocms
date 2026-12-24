@@ -104,7 +104,7 @@ async fn a_password_alone_no_longer_signs_in() {
     let status = c.get("/api/auth/two-factor").await.body;
     assert_eq!(
         status,
-        json!({ "enabled": true, "codesLeft": 9, "required": false, "password": true })
+        json!({ "enabled": true, "codesLeft": 9, "required": false, "password": true, "connections": 0, "stoppedConnections": 0 })
     );
 }
 
@@ -125,7 +125,7 @@ async fn code_guesses_are_limited_across_addresses() {
     // hash the next password.
     let bucket = (
         format!("code:{}", user_id(&mut c).await),
-        std::net::Ipv4Addr::UNSPECIFIED.into(),
+        crate::auth::caller::Caller::address(std::net::Ipv4Addr::UNSPECIFIED.into()),
     );
     for _ in 0..8 {
         let now = u64::try_from(gesso_db::now_ms()).unwrap();
@@ -451,7 +451,7 @@ async fn guesses_sent_at_once_do_not_get_around_the_limit() {
     let from = |ip| Client::from_ip(&env, ip);
     env.state.auth.account_lock.record_success(&(
         format!("confirm:{}", user_id(&mut c).await),
-        std::net::Ipv4Addr::UNSPECIFIED.into(),
+        crate::auth::caller::Caller::address(std::net::Ipv4Addr::UNSPECIFIED.into()),
     ));
     turn_on(&mut c, &password).await;
     let body = credentials(&password, Some("123456"));

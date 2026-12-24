@@ -21,6 +21,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Extension, Json, Router};
 use gesso_db::media::{Media as Row, NewMedia, Variant};
+use gesso_db::sessions::{Asked, SessionUser};
 use sha2::{Digest, Sha256};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -249,11 +250,11 @@ impl Decoded {
 /// CPU-heavy part: runs on the blocking pool behind the semaphore.
 pub(super) fn transform(
     kind: Kind,
-    data: &[u8],
+    data: Vec<u8>,
     limits: &super::Limits,
 ) -> Result<Decoded, MediaError> {
     if kind == Kind::Svg {
-        let s = svg::sanitize(data)?;
+        let s = svg::sanitize(&data)?;
         return Ok(Decoded {
             original: s.bytes,
             width: s.width,
@@ -414,20 +415,18 @@ async fn prepare(
         let cost = if kind == Kind::Svg {
             0
         } else {
-            super::pixel_cost(raster::pixels(kind, &data, &limits)?)
+            super::decode_cost(raster::pixels(kind, &data, &limits)?, data.len() as u64)
         };
         Ok::<_, MediaError>((data, cost, held))
     })
     .await
     .map_err(|_| MediaError::Internal)??;
-    if cost > media.memory_total {
-        return Err(MediaError::TooManyPixels);
-    }
-    let mem = if cost == 0 {
+    let share = media.share(cost).ok_or(MediaError::TooManyPixels)?;
+    let mem = if share == 0 {
         None
     } else {
         let memory = media.memory.clone();
-        Some(memory.acquire_many_owned(cost).await.map_err(internal)?)
+        Some(memory.acquire_many_owned(share).await.map_err(internal)?)
     };
     #[cfg(test)]
     let gate = media.gate.clone();
@@ -435,7 +434,7 @@ async fn prepare(
         let _held = (held, mem); // freed when the job ends, not the request
         #[cfg(test)]
         gate.enter();
-        transform(kind, &data, &limits).map(|image| Stored::of_image(kind, image))
+        transform(kind, data, &limits).map(|image| Stored::of_image(kind, image))
     })
     .await
     .map_err(|_| MediaError::Internal)?
@@ -501,11 +500,16 @@ async fn persist(
     state: &AppState,
     up: &UploadMeta,
     stored: &Stored,
-    user_id: &str,
+    user: &SessionUser,
 ) -> Result<(Row, bool), ApiError> {
     let variants = write_files(&state.media, &up.hash, stored).await?;
-    let row = stored.row(up, user_id, &variants);
-    Ok(gesso_db::media::insert(&state.pool, &row).await?)
+    let row = stored.row(up, &user.user_id, &variants);
+    // A film can take an hour to arrive, and a while to look through.
+    let mut tx = Asked::By(user).begin(&state.pool).await?;
+    let created = gesso_db::media::insert_in(&mut tx, &row).await?;
+    let row = gesso_db::media::get_in(&mut tx, row.id).await?;
+    tx.commit().await.map_err(gesso_db::DbError::from)?;
+    Ok((row.ok_or_else(ApiError::internal)?, created))
 }
 
 /// Write the files and the row for one upload, holding the lock of its hash.
@@ -516,7 +520,7 @@ pub(super) async fn commit_upload(
     state: AppState,
     up: UploadMeta,
     stored: Stored,
-    user_id: String,
+    user: SessionUser,
     ip: IpAddr,
 ) -> Result<(Row, bool), ApiError> {
     let media = &state.media;
@@ -525,7 +529,7 @@ pub(super) async fn commit_upload(
         .lock_timeout(&up.hash, super::HASH_LOCK_WAIT)
         .await
         .map_err(|_| ApiError::busy())?;
-    match persist(&state, &up, &stored, &user_id).await {
+    match persist(&state, &up, &stored, &user).await {
         Ok((row, created)) => {
             // Row and audit entry go together, even if the client is gone.
             if created {
@@ -535,7 +539,7 @@ pub(super) async fn commit_upload(
                     row.bytes,
                     row.variants.len()
                 );
-                audit(&state, "media.upload", &user_id, &row.id, ip, &detail).await;
+                audit(&state, "media.upload", &user.user_id, &row.id, ip, &detail).await;
             }
             Ok((row, created))
         }
@@ -599,9 +603,8 @@ async fn upload(
 
     // Writing files and the row, and cleaning up after a failure, run as one
     // task that a dropped request cannot cancel half way.
-    let user_id = user.user_id.clone();
     let task = tokio::spawn(async move {
-        let done = commit_upload(state.clone(), meta, stored, user_id, ip).await?;
+        let done = commit_upload(state.clone(), meta, stored, user, ip).await?;
         if done.1 && is_awaited(&state, &[&done.0.id]).await {
             crate::publish::owe(&state).pay().await;
         }

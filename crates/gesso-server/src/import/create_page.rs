@@ -162,7 +162,7 @@ fn settings_with(zone: Option<Zone>) -> Map<String, Value> {
 /// pictures are written first, and taken away again when nothing came of it.
 async fn insert(
     state: &AppState,
-    (actor, user): (Actor<'_>, &AuthUser),
+    (user, ip): (&AuthUser, &str),
     title: String,
     slug: Option<String>,
     site_id: Option<String>,
@@ -191,7 +191,7 @@ async fn insert(
                 &picture.bytes,
                 &picture.name,
                 &picture.alt,
-                actor.user,
+                &user.0.user_id,
             );
             match kept.await {
                 Ok(file) => files.push(file),
@@ -202,17 +202,7 @@ async fn insert(
             }
         }
     }
-    let made = write(
-        state,
-        (actor, user),
-        title,
-        slug,
-        site_id,
-        from,
-        zone,
-        &files,
-    )
-    .await;
+    let made = write(state, (user, ip), title, slug, site_id, from, zone, &files).await;
     if made.is_err() {
         crate::media::rollback_ingested(state, files).await;
     }
@@ -222,7 +212,7 @@ async fn insert(
 #[allow(clippy::too_many_arguments)]
 async fn write(
     state: &AppState,
-    (actor, user): (Actor<'_>, &AuthUser),
+    (user, ip): (&AuthUser, &str),
     title: String,
     slug: Option<String>,
     site_id: Option<String>,
@@ -230,7 +220,8 @@ async fn write(
     zone: Option<Zone>,
     files: &[Ingested<'_>],
 ) -> Res<Page> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let actor = Actor::of(user, ip);
+    let mut tx = user.begin(&state.pool).await?;
     let mut new_site = false;
     let site_id = match site_id {
         Some(id) => {
@@ -395,7 +386,7 @@ pub async fn create_page(
     let ip = ip.to_string();
     let page = insert(
         &state,
-        (Actor::of(&user, &ip), &user),
+        (&user, &ip),
         title,
         slug,
         site_id,

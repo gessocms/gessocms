@@ -4,11 +4,11 @@
  */
 export const SITE_SCREENS = [
   'Overview', 'Analytics', 'Pages', 'Media', 'More', 'Collections', 'Calendar', 'Forms', 'Import', 'Themes', 'Components', 'Navigation', 'Templates', 'Marketplace',
-  'Integrations', 'AI settings', 'Team', 'Activity', 'Account',
+  'Integrations', 'AI apps', 'AI settings', 'Team', 'Activity', 'Account',
 ] as const;
 
 /** Tabs of the Settings screen. All but the first are for owners. */
-export const SETTINGS_SCREENS = ['Site settings', 'Mail', 'Webhooks', 'Audit log', 'Backups'] as const;
+export const SETTINGS_SCREENS = ['Site settings', 'Mail', 'Webhooks', 'Preview links', 'Audit log', 'Backups'] as const;
 
 /** Screens that are gone, and where their addresses lead now. */
 export const MOVED: Record<string, (typeof SITE_SCREENS)[number]> = { Inbox: 'Overview', Plugins: 'Marketplace' };

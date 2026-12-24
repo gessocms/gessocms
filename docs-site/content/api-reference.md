@@ -1,0 +1,286 @@
++++
+title = "API reference"
+description = "Every path, parameter and answer of the public REST API, made from its OpenAPI 3.1 document."
++++
+
+Published pages and items only, never a draft. No sign-in, no cookies, and any website may call it. Every path also answers `HEAD` and `OPTIONS`. Collections that are switched off for the API do not appear at all. The same content is at `/graphql`.
+
+This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/openapi.json`. Most tools for APIs can read it, for example to make a client in your language. How to sort, filter and page is explained with examples in [API](@/api.md#public-content-api).
+
+## Paths
+
+### List the collections
+
+`GET /api/v1/collections`
+
+The public collections and their fields, with what each field can be asked for.
+
+| Status | Answer |
+| --- | --- |
+| 200 | The collections. [CollectionList](#collectionlist) |
+| 304 | Nothing has changed since the answer with this `ETag`. |
+| 400 | A parameter is unknown, twice there or not valid. `message` says which. [Error](#error) |
+| 404 | There is no such published page, collection or item, or no site at this host name. [Error](#error) |
+| 429 | Too many requests from this address. [Error](#error) |
+| 503 | Too many requests at the same time. [Error](#error) |
+
+### List the items of a collection
+
+`GET /api/v1/collections/{collection}/items`
+
+Published items. Without `sort` they come in the order of their address.
+
+| Parameter | In | What it does |
+| --- | --- | --- |
+| `collection` | path | The `slug` of the collection. |
+| `limit` | query | How many to answer with at once. 1 to 100, otherwise 20. |
+| `cursor` | query | `page.nextCursor` of the part before, to go on from there. Send the same `sort` and `filter` with it. |
+| `sort` | query | `slug`, `updatedAt`, `publishedAt`, `position` or the key of a field whose `sort` is true. A `-` in front turns it round. A field with one of those four names is reached as `data.slug`. |
+| `filter` | query | `filter[field]=value` keeps the items that have this value. `filter[field][op]=value` compares in another way: `eq`, `ne`, `contains`, `lt`, `lte`, `gt`, `gte`, `empty` or `not_empty`. Which of them a field knows is in its `filters`. `updatedAt` and `publishedAt` know `lt`, `lte`, `gt` and `gte`. At most 8 filters, all of which have to fit. |
+| `expand` | query | Keys of up to 10 fields, with commas between them. The items and files they point at stand in the place of their ids. `author.photo` also puts the photo into the author. |
+
+| Status | Answer |
+| --- | --- |
+| 200 | One part of the list. [ItemList](#itemlist) |
+| 304 | Nothing has changed since the answer with this `ETag`. |
+| 400 | A parameter is unknown, twice there or not valid. `message` says which. [Error](#error) |
+| 404 | There is no such published page, collection or item, or no site at this host name. [Error](#error) |
+| 429 | Too many requests from this address. [Error](#error) |
+| 503 | Too many requests at the same time. [Error](#error) |
+
+### Read an item
+
+`GET /api/v1/collections/{collection}/items/{item}`
+
+One published item.
+
+| Parameter | In | What it does |
+| --- | --- | --- |
+| `collection` | path | The `slug` of the collection. |
+| `item` | path | Address of the item, its `slug`. |
+| `expand` | query | Keys of up to 10 fields, with commas between them. The items and files they point at stand in the place of their ids. `author.photo` also puts the photo into the author. |
+
+| Status | Answer |
+| --- | --- |
+| 200 | The item. [ItemAnswer](#itemanswer) |
+| 304 | Nothing has changed since the answer with this `ETag`. |
+| 400 | A parameter is unknown, twice there or not valid. `message` says which. [Error](#error) |
+| 404 | There is no such published page, collection or item, or no site at this host name. [Error](#error) |
+| 429 | Too many requests from this address. [Error](#error) |
+| 503 | Too many requests at the same time. [Error](#error) |
+
+### This document
+
+`GET /api/v1/openapi.json`
+
+The OpenAPI description of the API.
+
+| Status | Answer |
+| --- | --- |
+| 200 | The description. [Description](#description) |
+| 304 | Nothing has changed since the answer with this `ETag`. |
+| 429 | Too many requests from this address. [Error](#error) |
+| 503 | Too many requests at the same time. [Error](#error) |
+
+### List the pages
+
+`GET /api/v1/pages`
+
+Every published page in the order of its address, without its content.
+
+| Parameter | In | What it does |
+| --- | --- | --- |
+| `limit` | query | How many to answer with at once. 1 to 100, otherwise 20. |
+| `cursor` | query | `page.nextCursor` of the part before, to go on from there. Send the same `sort` and `filter` with it. |
+
+| Status | Answer |
+| --- | --- |
+| 200 | One part of the list. [PageList](#pagelist) |
+| 304 | Nothing has changed since the answer with this `ETag`. |
+| 400 | A parameter is unknown, twice there or not valid. `message` says which. [Error](#error) |
+| 404 | There is no such published page, collection or item, or no site at this host name. [Error](#error) |
+| 429 | Too many requests from this address. [Error](#error) |
+| 503 | Too many requests at the same time. [Error](#error) |
+
+### Read a page
+
+`GET /api/v1/pages/{path}`
+
+One published page with its content as a tree of blocks.
+
+| Parameter | In | What it does |
+| --- | --- | --- |
+| `path` | path | Address of the page, such as `about` or `docs/setup`. `index` is the home page. A slash inside it can be sent as it is or as `%2F`. |
+
+| Status | Answer |
+| --- | --- |
+| 200 | The page. [PageAnswer](#pageanswer) |
+| 301 | The page has another address now. |
+| 304 | Nothing has changed since the answer with this `ETag`. |
+| 400 | A parameter is unknown, twice there or not valid. `message` says which. [Error](#error) |
+| 404 | There is no such published page, collection or item, or no site at this host name. [Error](#error) |
+| 429 | Too many requests from this address. [Error](#error) |
+| 503 | Too many requests at the same time. [Error](#error) |
+
+## Objects
+
+### Block
+
+A block of a page. Besides these keys it has its settings, texts and styles.
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `children` (optional) | list of [Block](#block) |  |
+| `id` | string |  |
+| `kind` | string | What it is, such as `section`, `heading` or `image`. |
+
+### Collection
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `fields` | list of [Field](#field) |  |
+| `name` | string |  |
+| `slug` | string |  |
+
+### CollectionList
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `data` | list of [Collection](#collection) |  |
+
+### Description
+
+An OpenAPI 3.1 document.
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `info` | object |  |
+| `openapi` | string |  |
+| `paths` | object |  |
+
+### Error
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `error` | string | A word for programs, such as `not_found`. |
+| `message` | string | A sentence for people. |
+
+### Field
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `collection` (optional) | string | For a reference, the collection it leads to if that is public. |
+| `expand` | boolean | Whether `expand` takes it. |
+| `filters` | list of string | What `filter[key][op]` can ask for. |
+| `key` | string | Name of the field in `data` of an item. |
+| `multiple` (optional) | boolean | Whether a select field takes several choices. |
+| `name` | string |  |
+| `options` (optional) | list of [Option](#option) | The choices of a select field. |
+| `required` | boolean |  |
+| `sort` | boolean | Whether `sort` takes it. |
+| `type` | string | One of `text`, `longtext`, `richtext`, `number`, `date`, `datetime`, `bool`, `select`, `image`, `gallery`, `file`, `url`, `email`, `color`, `ref`, `multiref`, `repeater`, `json`. |
+
+### File
+
+What `expand` puts in the place of a file.
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `bytes` | integer |  |
+| `id` | string |  |
+| `name` | string |  |
+| `type` | string |  |
+| `url` | string |  |
+
+### Image
+
+What `expand` puts in the place of a picture.
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `alt` | string |  |
+| `height` | integer |  |
+| `id` | string |  |
+| `sizes` | list of object | Smaller copies. |
+| `sizes[].height` | integer | |
+| `sizes[].url` | string | |
+| `sizes[].width` | integer | |
+| `type` | string | Media type, such as `image/jpeg`. |
+| `url` | string |  |
+| `width` | integer |  |
+
+### Item
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `data` | object | Its values by the key of the field. A field without a value is left out. References and files are ids, or an `Item`, an `Image` or a `File` where `expand` named them, and `null` when that is not public. |
+| `id` | string |  |
+| `publishedAt` | integer | When it first went live, or the date it was given, in milliseconds since 1970. |
+| `slug` | string |  |
+| `updatedAt` | integer | When this version went live, in milliseconds since 1970. |
+| `url` | string or null | `null` for items without a page of their own. |
+
+### ItemAnswer
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `data` | [Item](#item) |  |
+
+### ItemList
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `data` | list of [Item](#item) |  |
+| `page` | [Part](#part) |  |
+
+### Option
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `label` | string |  |
+| `value` | string |  |
+
+### Page
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `publishedAt` | integer | When this version went live, in milliseconds since 1970. |
+| `seo` | object | Search and social settings of the page. |
+| `slug` | string | Address without the outer slashes. Empty for the home page. |
+| `title` | string |  |
+| `tree` | [Block](#block) |  |
+| `url` | string | Whole address, or the path while the site has none. |
+
+### PageAnswer
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `data` | [Page](#page) |  |
+
+### PageList
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `data` | list of [PageSummary](#pagesummary) |  |
+| `page` | [Part](#part) |  |
+
+### PageSummary
+
+A page without its content.
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `publishedAt` | integer | When this version went live, in milliseconds since 1970. |
+| `slug` | string | Address without the outer slashes. Empty for the home page. |
+| `title` | string |  |
+| `url` | string | Whole address, or the path while the site has none. |
+
+### Part
+
+Where a part stands in its list.
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `limit` | integer | The most entries of this part. |
+| `nextCursor` | string or null | Send it as `cursor` for the next part. `null` at the end. |
+| `total` | integer | How many there are in all parts. |

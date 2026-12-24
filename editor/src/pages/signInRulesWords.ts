@@ -1,0 +1,103 @@
+import { t } from '../words';
+
+/** Every text for owners about how people sign in: sessions and the identity provider. */
+
+export const LIMITS = {
+  title: t('pages.signInRulesWords.sessions'),
+  intro: t('pages.signInRulesWords.people_sign_in_again_after'),
+  idle: t('pages.signInRulesWords.without_use'),
+  longest: t('pages.signInRulesWords.in_all'),
+  save: t('pages.signInRulesWords.save'),
+  saved: t('pages.signInRulesWords.saved'),
+};
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** 90 minutes stays 90 minutes, 1440 is one day. */
+export function duration(minutes: number): string {
+  if (minutes % 1440 === 0) return count(minutes / 1440, t('pages.signInRulesWords.day'));
+  return minutes % 60 === 0 ? count(minutes / 60, t('pages.signInRulesWords.hour')) : count(minutes, t('pages.signInRulesWords.minute'));
+}
+
+export const SETUP = {
+  title: t('pages.signInRulesWords.identity_provider'),
+  intro: t('pages.signInRulesWords.let_your_team_sign_in'),
+  none: t('pages.signInRulesWords.not_set_up_people_sign'),
+  setUp: t('pages.signInRulesWords.set_up_a_provider'),
+  edit: t('pages.signInRulesWords.edit'),
+  remove: t('pages.signInRulesWords.remove'),
+  confirmRemove: (it: string) => t('pages.signInRulesWords.remove_people_who_only_signed', { it }),
+  removed: t('pages.signInRulesWords.provider_removed'),
+  saved: t('pages.signInRulesWords.provider_saved'),
+  nextStep: t('pages.signInRulesWords.saved_now_connect_your_own'),
+  connectMine: t('pages.signInRulesWords.connect_my_account'),
+  summary: (issuer: string, people: number) => `${issuer} · ${people === 1 ? t('pages.signInRulesWords.1_person') : t('pages.signInRulesWords.people', { people })} connected`,
+  redirect: t('pages.signInRulesWords.redirect_address'),
+  redirectHint: t('pages.signInRulesWords.enter_this_at_the_provider'),
+  label: t('pages.signInRulesWords.name_on_the_button'),
+  labelHint: t('pages.signInRulesWords.what_your_team_calls_it'),
+  issuer: t('pages.signInRulesWords.issuer'),
+  issuerHint: t('pages.signInRulesWords.for_google_it_is_httpsaccountsgooglecom'),
+  clientId: t('pages.signInRulesWords.client_id'),
+  clientSecret: t('pages.signInRulesWords.client_secret'),
+  secretKept: t('pages.signInRulesWords.stored_leave_empty_to_keep'),
+  secretHint: t('pages.signInRulesWords.leave_empty_only_for_a'),
+  people: t('pages.signInRulesWords.who_may_come_in'),
+  create: t('pages.signInRulesWords.make_an_account_for_people'),
+  createHint: t('pages.signInRulesWords.otherwise_they_need_an_invitation'),
+  newcomerRole: t('pages.signInRulesWords.role_of_new_people'),
+  byGroupOnly: t('pages.signInRulesWords.only_what_their_group_says'),
+  domains: t('pages.signInRulesWords.email_domains_of_your_team'),
+  domainsHint: t('pages.signInRulesWords.separate_them_with_spaces_needed'),
+  matchEmail: t('pages.signInRulesWords.connect_existing_accounts_by_email'),
+  matchHint: t('pages.signInRulesWords.only_for_addresses_the_provider'),
+  secondStep: t('pages.signInRulesWords.this_provider_asks_everybody_for'),
+  secondHint: t('pages.signInRulesWords.then_it_counts_where_you'),
+  groups: t('pages.signInRulesWords.roles_by_group'),
+  groupsHint: t('pages.signInRulesWords.a_person_gets_the_role'),
+  noGroups: (n: number) => t('pages.signInRulesWords.from_a_group_without_groups', { value: n === 1 ? t('pages.signInRulesWords.1_person_has_a_role') : t('pages.signInRulesWords.people_have_a_role', { n }) }),
+  othersStayOut: t('pages.signInRulesWords.people_without_a_listed_group'),
+  othersComeIn: (role: string) => t('pages.signInRulesWords.new_people_without_a_listed', { role }),
+  askAgain: t('pages.signInRulesWords.ask_the_provider_again_after'),
+  askNever: t('pages.signInRulesWords.as_long_as_other_sessions'),
+  askAgainHint: t('pages.signInRulesWords.then_people_sign_in_with'),
+  keptOut: t('pages.signInRulesWords.removed_people'),
+  keptOutHint: t('pages.signInRulesWords.they_get_no_account_with'),
+  removedOn: (day: string) => t('pages.signInRulesWords.removed', { day }),
+  letIn: t('pages.signInRulesWords.let_in_again'),
+  letInName: (name: string) => t('pages.signInRulesWords.let_in_again_2', { name }),
+  letInDone: (name: string) => t('pages.signInRulesWords.is_no_longer_kept_out', { name }),
+  letInBut: (name: string, others: string) => t('pages.signInRulesWords.is_off_the_list_but', { name, others, others2: others }),
+  /** Somebody else has what this person is recognized by. */
+  tie: {
+    account: (name: string) => t('pages.signInRulesWords.their_sign_in_at_the', { name, name2: name }),
+    address: (name: string) => t('pages.signInRulesWords.who_is_a_member_has', { name, name2: name }),
+    removed: (name: string) => t('pages.signInRulesWords.shared_an_address_or_id', { name }),
+  },
+  group: 'Group',
+  role: 'Role',
+  addGroup: t('pages.signInRulesWords.add_a_group'),
+  removeGroup: (name: string) => t('pages.signInRulesWords.remove_2', { name: name || t('pages.signInRulesWords.this_group') }),
+  groupsClaim: t('pages.signInRulesWords.claim_with_the_groups'),
+  claimHint: t('pages.signInRulesWords.usually_groups_entra_sends_the'),
+  scopes: t('pages.signInRulesWords.more_scopes'),
+  scopesHint: t('pages.signInRulesWords.some_providers_send_groups_only'),
+  advanced: t('pages.signInRulesWords.advanced'),
+  save: t('pages.signInRulesWords.save_provider'),
+  checking: t('pages.signInRulesWords.checking_the_provider'),
+  cancel: t('pages.signInRulesWords.cancel'),
+  copy: t('pages.signInRulesWords.copy'),
+  copied: t('pages.signInRulesWords.copied'),
+  requireTitle: (it: string) => t('pages.signInRulesWords.require', { it }),
+  requireIntro: t('pages.signInRulesWords.passwords_and_passkeys_stop_working'),
+  requireFirst: (it: string) => t('pages.signInRulesWords.sign_in_with_once_as', { it }),
+  requireNobody: t('pages.signInRulesWords.an_owner_needs_a_password'),
+  noLocal: t('pages.signInRulesWords.has_no_password_or_passkey'),
+  require: (it: string) => t('pages.signInRulesWords.require', { it }),
+  requireConfirm: t('pages.signInRulesWords.everybody_else_who_came_in'),
+  required: (it: string) => t('pages.signInRulesWords.everybody_signs_in_with_these', { it }),
+  changeOwners: t('pages.signInRulesWords.save_owners'),
+  stop: t('pages.signInRulesWords.stop_requiring_it'),
+  nowRequired: t('pages.signInRulesWords.required_from_now_on'),
+  nowOptional: t('pages.signInRulesWords.passwords_and_passkeys_work_again'),
+};

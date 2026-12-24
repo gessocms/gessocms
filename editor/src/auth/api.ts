@@ -1,15 +1,29 @@
+import type { Has } from '../connect/ending';
 import type { InviteRole, Role } from './roles';
 import { creationOptions, csrfFromCookie, isRecord, requestOptions, responseBody } from './webauthn';
 import { t } from '../words';
+
+/** Which ways lead somebody on whose sign-in was too weak. None: an owner has to help. */
+export interface Weak {
+  name: string;
+  /** Turn on two-step sign-in with the password. */
+  setUp: boolean;
+  /** Sign in with the passkey, or the password and app, they have already. */
+  signIn: boolean;
+  /** Sign in with the provider again and confirm a second step there. */
+  provider: boolean;
+}
 
 export interface Status {
   setupRequired: boolean;
   setupTokenRequired?: boolean;
   user: { id: string; name: string; role: Role } | null;
-  /** Signed in, but the role must set up two-step sign-in first. `user` is null then. */
-  twoFactorSetup?: { name: string };
-  /** The shape of the site's ring, once there is a site. See `ringCode`. */
-  ring?: number;
+  /** Signed in, but without the second step the role needs. `user` is null then. */
+  twoFactorSetup?: Weak;
+  /** The shape of the site's brush, once there is a site. See `brushCode`. */
+  brush?: number;
+  /** The identity provider, when there is one. */
+  sso?: { label: string; required: boolean };
 }
 
 const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer', 'viewer'] satisfies Role[];
@@ -17,8 +31,10 @@ const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer',
 export function isStatus(v: unknown): v is Status {
   if (!isRecord(v) || typeof v.setupRequired !== 'boolean') return false;
   if ('setupTokenRequired' in v && typeof v.setupTokenRequired !== 'boolean') return false;
-  if ('twoFactorSetup' in v && !isRecord(v.twoFactorSetup)) return false;
-  if ('ring' in v && typeof v.ring !== 'number') return false;
+  const weak = v.twoFactorSetup;
+  if ('twoFactorSetup' in v && !(isRecord(weak) && [weak.setUp, weak.signIn, weak.provider].every((way) => typeof way === 'boolean'))) return false;
+  if ('brush' in v && typeof v.brush !== 'number') return false;
+  if ('sso' in v && !(isRecord(v.sso) && typeof v.sso.label === 'string' && typeof v.sso.required === 'boolean')) return false;
   const u = v.user;
   return (
     u === null ||
@@ -29,13 +45,13 @@ export function isStatus(v: unknown): v is Status {
   );
 }
 
-/** Somebody else signed in on this browser, or the server is busy. The message says what to do. */
+/** Not about what was typed: too many attempts, a busy server, somebody else on this browser. The message says what to do. */
 export class Explained extends Error {}
 
 /** The status alone, except for `Explained`. */
 export async function refusal(res: Response): Promise<Error> {
-  const body: unknown = res.status === 409 || res.status === 503 ? await res.json().catch(() => null) : null;
-  return isRecord(body) && (body.error === 'other_account' || body.error === 'busy') && typeof body.message === 'string'
+  const body: unknown = [403, 409, 429, 503].includes(res.status) ? await res.json().catch(() => null) : null;
+  return isRecord(body) && ['other_account', 'busy', 'rate_limited', 'sso_required'].includes(String(body.error)) && typeof body.message === 'string'
     ? new Explained(body.message)
     : new Error(String(res.status));
 }
@@ -98,7 +114,7 @@ export async function login(): Promise<void> {
   await call('/login/finish', await assertion('/login/begin'));
 }
 
-export const logoutOthers = () => call('/logout/others', {});
+export const logoutOthers = (endConnections: boolean) => call('/logout/others', { endConnections });
 
 /** `design`: an editor who may change how the site looks. */
 export async function createInvite(role: InviteRole, design = false): Promise<string> {
@@ -111,11 +127,13 @@ export async function createInvite(role: InviteRole, design = false): Promise<st
   return url.href;
 }
 
-export async function passwordStatus(): Promise<{ enabled: boolean; passkeys: number }> {
+export async function passwordStatus(): Promise<{ enabled: boolean; passkeys: number; has: Has }> {
   const data = await call('/password');
   if (!isRecord(data) || typeof data.enabled !== 'boolean') throw new Error(t('auth.api.unexpected_status'));
   const passkeys = typeof data.passkeys === 'number' ? data.passkeys : 0;
-  return { enabled: data.enabled, passkeys };
+  const count = (n: unknown) => typeof n === 'number' ? n : 0;
+  const has = { connections: count(data.connections), stoppedConnections: count(data.stoppedConnections) };
+  return { enabled: data.enabled, passkeys, has };
 }
 
 export async function passwordEnabled(): Promise<boolean> {
@@ -161,10 +179,10 @@ const recoveryKey = (data: unknown): string => {
   return data.recoveryKey;
 };
 
-export async function setPassword(password: string, currentPassword?: string): Promise<string> {
+export async function setPassword(password: string, currentPassword: string | undefined, endConnections: boolean): Promise<string> {
   return recoveryKey(await call('/password', currentPassword
-    ? { currentPassword, password, disable: false }
-    : { assertion: await assertion('/password/begin'), password, disable: false }));
+    ? { currentPassword, password, disable: false, endConnections }
+    : { assertion: await assertion('/password/begin'), password, disable: false, endConnections }));
 }
 
 /** Choose a new password with a recovery key or the key from a reset link. */
@@ -173,12 +191,12 @@ export async function recoverAccount(key: string, password: string): Promise<{ r
   return { recoveryKey: recoveryKey(data), signInAs: isRecord(data) && typeof data.signInAs === 'string' ? data.signInAs : '' };
 }
 
-export async function disablePassword() {
-  await call('/password', { assertion: await assertion('/password/begin'), password: '', disable: true });
+export async function disablePassword(endConnections: boolean) {
+  await call('/password', { assertion: await assertion('/password/begin'), password: '', disable: true, endConnections });
 }
 
 export async function enrollPasskey(name: string, currentPassword: string): Promise<void> {
   await completeRegistration(await call('/keys/enroll', { name, currentPassword }), 'keys');
 }
 
-export const removeLastPasskey = (id: string) => call('/keys/remove', { id });
+export const removeLastPasskey = (id: string, endConnections: boolean) => call('/keys/remove', { id, endConnections });

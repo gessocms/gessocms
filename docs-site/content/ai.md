@@ -3,6 +3,8 @@ title = "AI"
 description = "The AI tab proposes a change. You keep it or undo it."
 +++
 
+To let Claude or ChatGPT read about your site from their own app, see [AI apps](@/ai-apps.md).
+
 The AI tab is a prompt box on the right of the editor. You describe a change. The server sends the current page and your selection to the provider you configure, checks the reply, and stores it as a proposal. The canvas shows that proposal with a dashed outline. Nothing is written to the page until you click **Keep**. **Undo** throws the proposal away.
 
 You bring your own API key. Save the provider, model, and key in **Settings → AI** or the AI tab. The key is [encrypted at rest](@/security.md#secrets-at-rest) and the editor only sees that a key is configured: the provider name, the model id, and a short hint. Official providers are called only on their official host, over HTTPS, after the address is checked against the egress allowlist.

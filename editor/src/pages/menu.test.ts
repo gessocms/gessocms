@@ -88,7 +88,12 @@ describe('where an address belongs', () => {
     expect(at('?item=1', 'authors')).toBe('posts');
     expect(at('?tab=Calendar')).toBe('posts');
     for (const { id } of DESIGN) expect(at('?tab=' + id)).toBe('design');
-    for (const tab of [...Object.keys(SETTINGS_TABS), 'Team', 'Marketplace', 'Plugins', 'Integrations', 'Import', 'Activity']) expect(at('?tab=' + tab)).toBe('settings');
+    for (const tab of [...Object.keys(SETTINGS_TABS), 'Team', 'Marketplace', 'Plugins', 'Integrations', 'AI apps', 'AI settings', 'Import', 'Activity']) expect(at('?tab=' + tab)).toBe('settings');
+  });
+
+  it('leads those without settings to their own AI apps from their account', () => {
+    const few = entries(sorted, (permission) => ROLES.contributor.includes(permission), true);
+    expect(entryOf('?tab=AI%20apps', few, sorted)).toBe('Account');
   });
 
   it('has a place for every screen there is', () => {
@@ -96,5 +101,6 @@ describe('where an address belongs', () => {
     const placed = [...own, ...DESIGN.map(({ id }) => id), ...SETTINGS.flatMap(({ screens }) => screens.map(({ id }) => id))];
     expect(placed.sort()).toEqual([...Object.keys(SITE_TABS), ...Object.keys(SETTINGS_TABS)].sort());
     expect(partOf('Webhooks')?.label).toBe('Connections');
+    expect(partOf('Preview links')?.label).toBe('People');
   });
 });

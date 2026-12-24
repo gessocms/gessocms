@@ -304,19 +304,21 @@ pub(crate) async fn look_source(
 /// Path of the page of every item on the site, and whether visitors can open
 /// it now. A live item with a new address has two.
 pub async fn item_paths(pool: &SqlitePool, site_id: &str) -> Result<Vec<(String, bool)>, DbError> {
-    Ok(sqlx::query_as(
-        "SELECT c.route || '/' || i.slug, 0
+    // Read once for both: all items of the site are looked at.
+    let found: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT c.route, i.slug, iif(i.published_at IS NULL, NULL, i.published_slug)
          FROM items i JOIN collections c ON c.id = i.collection_id
-         WHERE c.site_id = ?1 AND c.route IS NOT NULL AND i.deleted_at IS NULL
-         UNION ALL
-         SELECT c.route || '/' || i.published_slug, 1
-         FROM items i JOIN collections c ON c.id = i.collection_id
-         WHERE c.site_id = ?1 AND c.route IS NOT NULL AND i.published_at IS NOT NULL
-           AND i.deleted_at IS NULL",
+         WHERE c.site_id = ? AND c.route IS NOT NULL AND i.deleted_at IS NULL",
     )
     .bind(site_id)
     .fetch_all(pool)
-    .await?)
+    .await?;
+    let mut out = Vec::with_capacity(found.len() * 2);
+    for (route, slug, live) in found {
+        out.push((format!("{route}/{slug}"), false));
+        out.extend(live.map(|live| (format!("{route}/{live}"), true)));
+    }
+    Ok(out)
 }
 
 /// `base`, or `base-2` and so on: a path that nothing on the site uses, not

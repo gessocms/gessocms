@@ -8,6 +8,8 @@ use axum::Router;
 use gesso_core::content::new_id;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::task::Poll;
 use std::time::Duration;
 use tower::ServiceExt;
 
@@ -104,6 +106,18 @@ impl App {
         }
     }
 
+    /// The same application with something else in its shared state.
+    pub fn changed(mut self, change: impl FnOnce(&mut AppState)) -> Self {
+        change(&mut self.state);
+        self.router = crate::http::app_for_test(self.state.clone());
+        self
+    }
+
+    /// Send a request as it is, from somebody who is not signed in.
+    pub async fn send(&self, request: Request<Body>) -> Reply {
+        reply(&self.router, request).await
+    }
+
     /// A second server over the same database, as after a restart.
     pub fn restart(&self) -> AppState {
         AppState::new(&self.state.config, self.pool.clone())
@@ -134,6 +148,7 @@ impl App {
             protected: vec![],
             media_dir: Some(self.state.media.dir.clone()),
             incremental: false,
+            max_bytes: None,
         };
         crate::publish::publish_site(&self.pool, request)
             .await
@@ -223,6 +238,29 @@ impl App {
     }
 }
 
+/// Wait for all of these, which run at the same time.
+pub async fn at_once<F: Future>(calls: impl IntoIterator<Item = F>) -> Vec<F::Output> {
+    let mut calls: Vec<_> = calls
+        .into_iter()
+        .map(|call| (Box::pin(call), None))
+        .collect();
+    std::future::poll_fn(|cx| {
+        for (call, done) in &mut calls {
+            if done.is_none() {
+                if let Poll::Ready(found) = call.as_mut().poll(cx) {
+                    *done = Some(found);
+                }
+            }
+        }
+        match calls.iter().all(|(_, done)| done.is_some()) {
+            true => Poll::Ready(()),
+            false => Poll::Pending,
+        }
+    })
+    .await;
+    calls.into_iter().filter_map(|(_, done)| done).collect()
+}
+
 async fn reply(router: &Router, request: Request<Body>) -> Reply {
     let response = router.clone().oneshot(request).await.unwrap();
     let (parts, body) = response.into_parts();
@@ -285,6 +323,20 @@ impl Person {
 
     async fn send(&self, request: Request<Body>) -> Reply {
         reply(&self.router, request).await
+    }
+
+    /// Any body, to the whole address `uri`.
+    pub async fn send_body(&self, method: Method, uri: &str, kind: &str, body: Body) -> Reply {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::COOKIE, &self.cookie)
+            .header("x-csrf-token", &self.csrf)
+            .header(header::CONTENT_TYPE, kind)
+            .body(body);
+        self.send(request.unwrap()).await
     }
 
     /// Upload a small image of this shade and return its library entry.

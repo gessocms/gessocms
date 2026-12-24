@@ -156,10 +156,12 @@ pub struct Config {
     pub media_max_uploads: usize,
 
     /// Memory budget, in MiB, shared by all image decodes. Each decode takes a
-    /// share proportional to its pixel count and waits when the budget is
-    /// spent; an image that could never fit is refused with 422.
-    #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB", default_value_t = 512)]
-    pub media_memory_mib: u32,
+    /// share for its pixels and its file and waits when the budget is spent; an
+    /// image that could never fit is refused with 422. When unset, it is 512, or
+    /// half of the memory of the server if that is less, and an image that needs
+    /// more is decoded alone.
+    #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB")]
+    pub media_memory_mib: Option<u32>,
 
     /// Probe `/healthz` on loopback and exit. Used as the image HEALTHCHECK.
     /// Not an env var: that would make the main process exit instead of serve.
@@ -191,6 +193,17 @@ pub struct Config {
     #[arg(long, env = "GESSO_ALLOW_LOCAL_AI")]
     pub allow_local_ai: bool,
 
+    /// Allow an identity provider on loopback or a private network, such as a
+    /// Keycloak next to Gesso. Plain http only on loopback.
+    #[arg(long, env = "GESSO_ALLOW_LOCAL_SSO")]
+    pub allow_local_sso: bool,
+
+    /// Show a site that anybody may try. It starts over an hour after somebody
+    /// came, sends nothing out, takes small files only, and lives in
+    /// `{data_dir}/demo`. The site in the data directory itself is not touched.
+    #[arg(long, env = "GESSO_DEMO")]
+    pub demo: bool,
+
     #[command(flatten)]
     pub public_api: crate::api_rest::PublicApiConfig,
 
@@ -210,6 +223,10 @@ pub struct Config {
     /// Allow imports to fetch feeds and files from loopback. Test-only.
     #[arg(long, env = "GESSO_IMPORT_TEST_ALLOW_LOOPBACK", hide = true)]
     pub import_test_allow_loopback: bool,
+
+    /// Allow AI apps to describe themselves on loopback. Test-only.
+    #[arg(long, env = "GESSO_CONNECT_TEST_ALLOW_LOOPBACK", hide = true)]
+    pub connect_test_allow_loopback: bool,
 
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -236,6 +253,9 @@ pub enum Command {
     /// Print a one-time link that lets an owner choose a new password. Works
     /// while Gesso is running.
     ResetOwner(crate::auth::ResetOwnerArgs),
+    /// Connect a desktop AI app on this computer to the running Gesso, over
+    /// standard input and output.
+    Mcp(crate::connect::McpArgs),
 }
 
 /// One IP or CIDR that may set `X-Forwarded-For`.
@@ -487,7 +507,7 @@ pub(crate) fn test_config() -> Config {
         media_max_av_bytes: 10 * 1024 * 1024,
         media_max_pixels: 24_000_000,
         media_max_uploads: 4,
-        media_memory_mib: 512,
+        media_memory_mib: Some(512),
         public_api: Default::default(),
         site_limits: Default::default(),
         webfont_test_base_url: None,
@@ -497,8 +517,11 @@ pub(crate) fn test_config() -> Config {
         setup_token: None,
         ai_test_base_url: None,
         allow_local_ai: false,
+        allow_local_sso: false,
+        demo: false,
         webhook_test_allow_loopback: false,
         import_test_allow_loopback: false,
+        connect_test_allow_loopback: false,
     }
 }
 

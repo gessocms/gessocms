@@ -3,7 +3,7 @@ title = "API"
 description = "REST, GraphQL, editor, auth, forms, and analytics endpoints as implemented in gesso-server."
 +++
 
-Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this page is the contract.
+Every path below exists in `crates/gesso-server`. The public REST API also describes itself in OpenAPI 3.1 at `/api/v1/openapi.json`, with every answer listed in the [API reference](@/api-reference.md). For all other paths this page is the contract.
 
 ## Conventions
 
@@ -11,12 +11,12 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 **IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The address of a page is one to six of them, like `docs/setup`, max 200 bytes. The home page slug is `""`; public REST uses `index` for that page.
 
-**Account.** Tabs of a browser share one sign-in. A write may carry the header `x-gesso-user` with the id of the account it was made for (`id` of `/api/auth/me`). If another account is signed in by the time it arrives, nothing is changed: **409** `other_account`. The editor sends it with every write. Signing out ignores it.
+**Account.** Tabs of a browser share one sign-in. A write may carry the header `x-gesso-user` with the id of the account it was made for (`id` of `/api/auth/me`). If another account is signed in by the time it arrives, nothing is changed: **409** `other_account`. The editor sends it with every write. Signing out ignores it. A request with the header `x-gesso-in-use: 1` counts as use of the session; without it, a session ends after the time without use. The editor sends it when somebody types, clicks or scrolls, at most once a minute.
 
 **CSRF.** Unsafe methods need `Origin` matching `Host` (when `Origin` is sent) and header `x-csrf-token` equal to cookie `gesso_csrf` (64 hex chars), except:
 
 - `POST /graphql` — CSRF exempt (no cookies read).
-- `POST /forms/{id}` and `POST /metrics/{site}` — origin check only (anonymous).
+- `POST /forms/{id}`, `POST /metrics/{site}` and everything under `/_preview/` — origin check only (anonymous).
 
 The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_session`.
 
@@ -24,7 +24,7 @@ The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_se
 
 **Approval.** If the site requires approval, a change to live content without it is **409** `approval_required`. See [Approval policy](#approval-policy).
 
-**Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Published pages, media and hosted forms: `--site-rate-limit-*` (4000 / 1000), answered with an HTML page. Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` and `GET /metrics` are unlimited. 429 includes `Retry-After`.
+**Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Published pages, media and hosted forms: `--site-rate-limit-*` (4000 / 1000), answered with an HTML page. Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` and `GET /metrics` are unlimited. 429 includes `Retry-After`. What another website loads, a link from there, your own pages, and requests that do not say where they come from each have a share of their own. Another website that asks for anything under `/api/`, apart from the public API, gets **403** and is not counted. See [Other websites](@/security.md#other-websites).
 
 **Busy.** 503 `busy` with `Retry-After` means that others kept the server busy for ten seconds. Nothing was changed, so send the same request again.
 
@@ -44,6 +44,7 @@ Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, 
 
 | Method | Path | Query | Body |
 | --- | --- | --- | --- |
+| `GET`/`HEAD` | `/api/v1/openapi.json` | none | The OpenAPI 3.1 document of the paths below. |
 | `GET`/`HEAD` | `/api/v1/pages` | `limit` (1–100, default 20), `cursor` | `{ "data": [{ "slug", "url", "title", "publishedAt" }], "page": { "limit", "nextCursor", "total" } }` |
 | `GET`/`HEAD` | `/api/v1/pages/{path}` | none | `{ "data": { "slug", "url", "title", "publishedAt", "seo", "tree" } }`. `{path}` is the address, for example `docs/setup`; `index` is the home page. |
 | `GET`/`HEAD` | `/api/v1/collections` | none | `{ "data": [{ "slug", "name", "fields": [{ "key", "name", "type", "required", "filters", "sort", "expand", "collection"?, "options"? }] }] }` |
@@ -130,7 +131,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 
 | Method | Path | Who | Body | Response |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role", "permissions" } \| null, "twoFactorSetup"?: { "name" }, "ring"? }`. `twoFactorSetup` means: signed in, but the role must set up two-step sign-in first. `ring` is a number from 0 to 4095 worked out from the name of the first site, once there is one. It gives the ring on the sign-in page its shape. |
+| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role", "permissions" } \| null, "twoFactorSetup"?: { "name", "setUp", "signIn", "provider" }, "brush"?, "sso"?: { "label", "required" }, "newBrowser"? }`. `sso` is there when an identity provider is set up. `newBrowser` is `true` while there is a new browser to answer for. `twoFactorSetup` means: signed in, but without the second step the role needs. It says which ways lead on: `setUp` an authenticator app beside the password, `signIn` again with a passkey or with password and code, or sign in with the `provider` again. All `false`: only a reset link helps. `brush` is a number from 0 to 4095 worked out from the name of the first site, once there is one. It gives the brush on the sign-in page its shape. |
 | `POST` | `/api/auth/setup` | public, empty DB | `{ "name", "email", "password", "setupToken"? }` | `{ "user", "recoveryKey" }` + session cookie. Password ≥ 15 characters. |
 | `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options (optional passkey setup) |
 | `POST` | `/api/auth/setup/finish` | public | `{ "id", "clientDataJSON", "attestationObject" }` | `{ "user" }` + session cookie |
@@ -143,33 +144,52 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/invite/finish` | public | same as setup finish | `{ "user" }` + cookie |
 | `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role", "permissions" }` |
 | `POST` | `/api/auth/logout` | session | — | `{ "ok": true }`, cookie cleared |
-| `POST` | `/api/auth/logout/others` | session | — | `{ "ok": true }` |
-| `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "email", "role", "passwordEnabled", "keys", "devices" }` |
+| `POST` | `/api/auth/logout/others` | session | `{ "endConnections"? }` or nothing | `{ "ok": true }` |
+| `POST` | `/api/auth/logout/everywhere` | session | `{ "endConnections"? }` or nothing | `{ "ok": true }`, cookie cleared |
+| `GET` | `/api/auth/browsers` | session | — | `{ "browsers": [{ "id", "label", "at" }] }` that signed in for the first time and nobody answered for |
+| `POST` | `/api/auth/browsers` | session | `{ "id", "mine" }` | `{ "ok": true }`. `"mine": false` ends the sessions of that browser, and disconnects AI apps and keys. |
+| `GET` | `/api/auth/sessions/policy` | owner | — | `{ "idleMinutes", "longestMinutes" }` |
+| `PUT` | `/api/auth/sessions/policy` | owner | `{ "idleMinutes", "longestMinutes" }` | The same. Ends sessions that are older or unused for longer, never your own. |
+| `POST` | `/api/auth/users/{id}/logout` | owner | — | `{ "ended" }`, how many sessions. Disconnects AI apps and keys too. |
+| `POST` | `/api/auth/sso/begin` | public | `{ "invite"? }`, `{ "reset"? }` or `{ "again": true }` | `{ "url" }` of the provider, and a cookie for the way back. `again` asks the provider to look at the person anew. 404 without a provider. |
+| `GET` | `/api/auth/sso/callback` | public | — | Where the provider sends the browser. 303 to `/editor/`, with `?sso=<reason>` when it did not work. |
+| `GET` | `/api/auth/sso/mine` | session | — | `{ "provider", "required", "connected", "email", "password", "passkeys", "canDisconnect" }` |
+| `POST` | `/api/auth/sso/connect` | session | `{ "currentPassword" }` or `{ "assertion" }` | `{ "url" }` |
+| `POST` | `/api/auth/sso/disconnect` | session | — | `{ "ok": true }`. 409 when it is the only way in. |
+| `GET` | `/api/auth/sso` | owner | — | `{ "provider", "owners", "removed", "redirectUri" }`. `removed` lists people an owner removed and did not let in again, as `{ "id", "name", "email", "at", "ties" }`, also without a provider. `ties` names others with the same address or ID at a provider, as `{ "name", "how" }`. `how` is `account` for a member whose account opens with an ID of this person, `address` for a member with the same address, and `removed` for another removed person. `provider.connected` counts connected people, `provider.byGroup` those whose role came from a group. The client secret is never sent, `hasSecret` says whether there is one. |
+| `PUT` | `/api/auth/sso` | owner | `{ "label", "issuer", "clientId", "clientSecret"?, "rules" }` | The same. Without `clientSecret` the stored one stays. `rules`: `create`, `newcomerRole`, `domains`, `matchEmail`, `secondStep`, `groups` as `[{ "group", "role" }]`, `groupsClaim`, `scopes`, `askAgainHours` (12; 0 for as long as other sessions). 422 names the `field`. |
+| `DELETE` | `/api/auth/sso` | owner | — | The same. 409 while it is required. |
+| `PUT` | `/api/auth/sso/required` | owner | `{ "required", "exempt" }` | The same. `exempt` lists the owners who can still use a password or passkey. 409 when nobody could get in without the provider. |
+| `DELETE` | `/api/auth/sso/removed/{id}` | owner | — | The same. What was kept to recognize the person is deleted, so the provider can bring them back. |
+| `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "email", "role", "passwordEnabled", "connections", "stoppedConnections", "keys", "devices", "sso"?: { "label", "connected" } }`. `connections` counts the AI apps and keys that work, `stoppedConnections` those that wait for two-step sign-in. A device has `seen`, its last use, and `method`: `password`, `passkey`, `sso`, or empty for older ones. |
 | `POST` | `/api/auth/account` | session | `{ "name" }` | `{ "ok": true }` (display name) |
-| `POST` | `/api/auth/devices/revoke` | session | `{ "id" }` | `{ "ok": true }` |
+| `POST` | `/api/auth/devices/revoke` | session | `{ "id", "endConnections"? }` | `{ "ok": true }` |
 | `POST` | `/api/auth/keys/rename` | session | `{ "id", "name" }` | `{ "ok": true }` |
 | `POST` | `/api/auth/keys/verify` | session | `{ "id" }` (empty id = enroll begin when a passkey already exists) | WebAuthn options |
 | `POST` | `/api/auth/keys/enroll` | session | `{ "name" }` | first-passkey creation options (password account, live session) |
-| `POST` | `/api/auth/keys/remove` | session | `{ "id" }` | drop last passkey when password sign-in remains |
-| `POST` | `/api/auth/keys/change` | session | `{ "id", "name", "assertion" }` | remove or enrollment challenge |
+| `POST` | `/api/auth/keys/remove` | session | `{ "id", "endConnections"? }` | drop last passkey when password sign-in remains |
+| `POST` | `/api/auth/keys/change` | session | `{ "id", "name", "assertion", "endConnections"? }` | remove or enrollment challenge |
 | `POST` | `/api/auth/keys/finish` | session | setup-finish body | `{ "ok": true }` |
-| `GET` | `/api/auth/password` | session | — | `{ "enabled", "passkeys" }` |
+| `GET` | `/api/auth/password` | session | — | `{ "enabled", "passkeys", "connections", "stoppedConnections" }` |
 | `POST` | `/api/auth/password/begin` | session | — | WebAuthn assertion options |
-| `POST` | `/api/auth/password` | session | `{ "assertion"?, "currentPassword"?, "password", "disable" }` | `{ "recoveryKey" }` when setting. Assertion or current password required. Cannot disable with zero passkeys. |
-| `GET` | `/api/auth/two-factor` | session | — | `{ "enabled", "codesLeft", "required", "password" }` |
+| `POST` | `/api/auth/password` | session | `{ "assertion"?, "currentPassword"?, "password", "disable", "endConnections"? }` | `{ "recoveryKey" }` when setting. Assertion or current password required. Cannot disable with zero passkeys. |
+| `GET` | `/api/auth/two-factor` | session | — | `{ "enabled", "codesLeft", "required", "password", "connections", "stoppedConnections" }` |
 | `POST` | `/api/auth/two-factor/begin` | session | `{ "currentPassword" }` | `{ "secret", "uri", "qr": { "size", "path" } }`. `path` is SVG path data. |
-| `POST` | `/api/auth/two-factor/enable` | session | `{ "code" }` | `{ "recoveryCodes" }`, shown once. Signs out other sessions. |
+| `POST` | `/api/auth/two-factor/enable` | session | `{ "code", "endConnections"? }` | `{ "recoveryCodes" }`, shown once. Signs out other sessions. |
 | `POST` | `/api/auth/two-factor/codes` | session | `{ "currentPassword", "code" }` | `{ "recoveryCodes" }`, replaces the old ones |
 | `POST` | `/api/auth/two-factor/disable` | session | `{ "currentPassword", "code" }` | `{ "ok": true }`. 409 when the role requires it. |
 | `GET` | `/api/auth/two-factor/policy` | owner | — | `{ "roles" }` that must use two-step sign-in |
 | `PUT` | `/api/auth/two-factor/policy` | owner | `{ "roles" }` | `{ "roles" }`. 409 when it would lock you out. |
-| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "design", "createdAt", "twoFactor", "passkeys" }] }`. `design`: whether this person may change the design |
+| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "design", "createdAt", "twoFactor", "passkeys", "sso", "byGroup", "hasAddress", "ties", "reset" }] }`. `design`: whether this person may change the design. `reset` is an open reset link, `{ "by", "removesTwoFactor", "expiresAt" }`, or `null`. `by` is `null` for one made on the server. `byGroup`: the role came from a group at the identity provider. `hasAddress`: an email address is known, here or at a provider. `ties`: other members with an ID or address of this one, see `/api/auth/sso`. |
 | `POST` | `/api/auth/users/{id}/reset` | owner | `{ "removeTwoFactor"? }` | `{ "token", "expiresAt" }`. The link is `/editor/?reset#<token>`. Not for yourself (409). |
+| `DELETE` | `/api/auth/users/{id}/reset` | owner | — | `{ "ok": true }`. Ends the open reset link. 404 when there is none. |
 | `PATCH` | `/api/auth/users/{id}` | owner | `{ "role", "design"? }` | `{ "ok": true }`. `design` counts for editors. Without it, nothing changes there. |
 | `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |
 | `GET` | `/api/auth/invites` | owner | `offset` | `{ "invites", "more" }` |
 | `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"?, "design"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, `contributor`, `reviewer`, or `viewer`. `ttl_hours` 1–336, default 72. `design`: an editor may [change the design](@/governance.md#may-change-the-design), `false` when it is left out. |
 | `DELETE` | `/api/auth/invites/{id}` | owner | — | `{ "ok": true }` |
+
+`endConnections` also ends the AI apps and keys of the account, which otherwise go on working. When two-step sign-in is turned on without it, they count as confirmed with the second step.
 
 Invitees open `/editor/?invite=<token>` and create an email/password account. Passkey setup/invite routes remain for optional WebAuthn.
 
@@ -545,6 +565,20 @@ A field is the key of a field, `key.other` for a field of the item a reference p
 
 The visual diff in the editor uses GET preview plus the live draft; there is no separate diff endpoint.
 
+### Preview links
+
+A link shows drafts to somebody without an account. The address is in the answer that makes it and nowhere else: Gesso keeps a hash.
+
+| Method | Path | Body / notes |
+| --- | --- | --- |
+| `GET`/`POST` | `/pages/{id}/preview-links`, `/items/{id}/preview-links` | Needs `edit`. A link to this one draft. GET `{ "links": [Link], "hasPage", "maySite" }`, those of the whole site included. POST `{ "days", "password"?, "comments"?, "note"? }` → **201** Link with `url`. `days`: 1 to 90. `password`: 8 to 200 characters. `note`: who it is for, up to 80. **409** when the draft has no address, such as the design of items. |
+| `GET`/`POST` | `/sites/{site}/preview-links` | A link to the whole draft site. GET needs `edit` and lists every link; one to a draft has `about: { "type", "id", "title" }` and `hidden`, true while the draft has no address, for example in the trash. POST needs `publish`; the body is the same. |
+| `DELETE` | `/preview-links/{id}` | Withdraw it. Your own, or any with `publish`. `?comments=true` also deletes the conversations that guests began with it, and needs `publish`. **204** |
+
+Link: `id`, `whole`, `password` and `comments` (booleans), `note`, `talks` (how many conversations guests began with it), `by`, `createdAt`, `expiresAt` (milliseconds), `works`, `mayWithdraw`, `mayDeleteTalks`. `works` turns false when the link runs out, or when its maker loses the permission to make it. A site has up to 200 links that work; ended ones go after 30 days.
+
+What guests open is under `/_preview/{secret}/`. It is HTML for people, not an API, and can change.
+
 ### Comments, inbox, notifications
 
 | Method | Path | Body / notes |
@@ -552,16 +586,17 @@ The visual diff in the editor uses GET preview plus the live draft; there is no 
 | `GET`/`POST` | `/pages/{page}/comments`, `/items/{item}/comments` | On an item, `nodeId` is the key of a field. GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **200** Thread. |
 | `POST` | `/pages/{page}/comments/{thread}/replies` | `{ "body" }` |
 | `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
+| `DELETE` | `/pages/{page}/comments/{thread}` | Needs `publish`. Deletes a thread that a guest began, with every answer. **409** for one of the team. **204** |
 | `GET` | `/sites/{site}/inbox` | Needs `comment`. `{ "comments", "reviews", "requests" }`. A review has `by` and `at`: who sent it or asked for changes, and when. |
 | `GET` | `/people` | Needs `comment`. `{ "people": [{ "id", "name" }] }`, for mentions. `@Name` in a comment notifies that person. |
-| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "createdAt", "readAt" }] }` max 100 |
-| `POST` | `/notifications/{id}/read` | **204** (viewers allowed) |
-| `POST` | `/notifications/read-all` | **204** |
+| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "itemId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "guest", "count", "createdAt", "readAt" }], "seen": { "at", "guests" } }`. Up to 100 about the team and 20 with `guest`, unread ones first; `unreadCount` counts all. One with `guest` stands for all comments of guests on a draft: `count` says how many are new, and the rest is about the last one. Its `actorName` is what somebody with a preview link entered. |
+| `POST` | `/notifications/{id}/read?at=&guests=` | `at` and `guests` are the `seen` of the list that somebody read. What came later stays unread. Without them, it is read up to now. **204** (viewers allowed) |
+| `POST` | `/notifications/read-all?at=&guests=` | The same for all of them. **204** |
 | `GET`/`PUT` | `/notifications/preferences` | Any signed-in user. PUT `{ "mentions", "comments", "reviews", "schedules", "forms" }` (booleans). Response `{ "preferences", "email", "mailEnabled", "canReceiveForms" }` |
 | `GET`/`PUT` | `/sites/{site}/mail` | **Owner.** PUT any of `{ "enabled", "from", "smtpHost", "smtpPort", "smtpUsername", "smtpPassword", "resendApiKey", "clearSmtpPassword", "clearResendApiKey" }`. GET never returns secrets: `{ "enabled", "from", "resendConfigured", "smtpHost", "smtpPort", "smtpUsername", "smtpConfigured", "waiting", "failures" }` |
 | `POST` | `/sites/{site}/mail/test` | **Owner.** Sends one mail to you. `{ "sent", "to", "error"? }` |
 
-Thread JSON uses camelCase: `id`, `pageId` or `itemId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`.
+Thread JSON uses camelCase: `id`, `pageId` or `itemId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`. `shared` is true while guests of a preview link can read the thread. A message has `id`, `authorName`, `guest`, `body` and `createdAt`; with `guest`, nobody checked the name.
 
 ### Approval policy
 
@@ -614,6 +649,21 @@ A `change_keep` entry without `detail` stands for all draft saves of one sitting
 | `GET`/`POST` | `/sites/{site}/pages/{page}/ai/prompts` | POST `{ "prompt", "selection"? }` → **201** `{ "prompt", "change" }` with `source: "ai"`, `status: "proposed"`. 75 s timeout. |
 
 Keep or undo via the change-log routes above.
+
+### AI apps
+
+What the screen **AI apps** uses. The interface for the apps themselves is `/mcp`; see [AI apps](@/ai-apps.md).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/connect` | `{ "address", "levels": [{ "level", "allowed", "tools" }], "connections": [{ "id", "kind", "name", "host", "source", "level", "may", "mine", "stopped", "person", "createdAt", "lastUsedAt", "endsAt" }], "next", "limits" }`. `host` is where the app signed in, `source` the host of its description. `stopped` is true while the role of the person needs two-step sign-in and this was connected without. `level` is `look`, `suggest` or `publish`. Your own come first and complete. People who may manage the team also get those of others, 100 at a time; `next` is `null` or where the list goes on. `limits` is `null` without the right to change settings. |
+| `GET` | `/connect/others?after=` | The next part: `{ "connections", "next" }`. `after` is `next` from before. Needs the right to manage the team. |
+| `POST` | `/connect/request` | `{ "query" }`, what an app put into its link. `{ "app", "from", "returnTo", "local", "site", "person", "levels", "same", "full" }`. `same` is `null` or `{ "count", "createdAt", "lastUsedAt" }` of your connections with this app. For a request that cannot be granted: `{ "app", "from", "returnTo", "local", "problem", "back" }`, where `back` takes the error to the app if the person wants that. |
+| `POST` | `/connect/decision` | `{ "query", "level"?, "replace"? }` → `{ "redirect" }`. Without `level` the answer is no. `replace` ends the connections in `same` when the app picks up the new one. **422** when you have 50. |
+| `POST` | `/connect/check` | Asks the public address once whether it answers. `{ "reach": "ok" \| "computer" \| "network" \| "notHttps" \| "dns" \| "tls" \| "silent" \| "other" }` |
+| `POST` | `/connect/keys` | `{ "name", "level", "days": 30 \| 90 \| 365 \| null }` → **201** `{ "id", "key" }`. The key is shown once. |
+| `PUT` | `/connect/limits` | `{ "perMinute", "perDay", "kilobytes" }`. Needs the right to change settings. |
+| `DELETE` | `/connect/{id}` | **204**. Your own, or any with the right to manage the team. |
 
 ### Extensions
 
@@ -700,9 +750,9 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, h
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create. POST `{ "url", "events", "secret"?, "enabled"? }` → **201** with `secret`, shown once. Up to 50. |
+| `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create. POST `{ "url", "events", "format"?, "secret"?, "enabled"? }` → **201** with `secret`, shown once. `format` is `gesso` (default), `slack` or `discord`. Up to 50. |
 | `GET` | `/api/editor/webhooks/events` | **owner** | `{ "events": [name, …] }` |
-| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. `url` is returned shortened, as `https://host/…1a2b`; sending that text back keeps the address. |
+| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "format"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. `url` is returned shortened, as `https://host/…1a2b`; sending that text back keeps the address. |
 | `POST` | `/api/editor/webhooks/{id}/test` | **owner** | Sends `webhook.test` now and returns the delivery. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries` | **owner** | `{ "deliveries": [{ "id", "event", "status", "responseCode", "error", "attempts", "createdAt", "completedAt", "nextAttemptAt", "canRedeliver", "redeliveryOf" }] }`. `status`: `pending`, `success`, `failed`. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries/{delivery}` | **owner** | The same with `payload`. |

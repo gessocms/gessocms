@@ -9,8 +9,6 @@ use axum::http::header::{self, HeaderMap};
 
 /// `__Host-` pins the cookie to this exact host: Secure, Path=/, no Domain.
 pub const COOKIE: &str = "__Host-gesso_session";
-/// Absolute lifetime. No sliding renewal, so the hot path never writes.
-pub const TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const TOKEN_LEN: usize = 43;
 
 pub fn new_token() -> Result<String, getrandom::Error> {
@@ -25,12 +23,17 @@ pub fn hash_token(token: &str) -> [u8; 32] {
 
 /// The raw token from the Cookie header, if it has the right shape.
 pub fn token_from_headers(headers: &HeaderMap) -> Option<&str> {
+    cookie(headers, COOKIE)
+}
+
+/// The value of the cookie `name`, if it is one of our tokens.
+pub fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     for value in headers.get_all(header::COOKIE) {
         let Ok(s) = value.to_str() else { continue };
         for part in s.split(';') {
             if let Some(v) = part
                 .trim()
-                .strip_prefix(COOKIE)
+                .strip_prefix(name)
                 .and_then(|r| r.strip_prefix('='))
             {
                 let ok = v.len() == TOKEN_LEN
@@ -43,10 +46,11 @@ pub fn token_from_headers(headers: &HeaderMap) -> Option<&str> {
     None
 }
 
-pub fn set_cookie(token: &str) -> String {
+/// The browser forgets it when the session ends at the latest.
+pub fn set_cookie(token: &str, lifetime_ms: i64) -> String {
     format!(
         "{COOKIE}={token}; Path=/; Max-Age={}; Secure; HttpOnly; SameSite=Lax",
-        TTL_MS / 1000
+        lifetime_ms / 1000
     )
 }
 
@@ -85,9 +89,15 @@ mod tests {
 
     #[test]
     fn cookie_attributes() {
-        let c = set_cookie("t");
+        let c = set_cookie("t", 3_600_000);
         assert!(c.starts_with("__Host-gesso_session=t;"));
-        for attr in ["Secure", "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age="] {
+        for attr in [
+            "Secure",
+            "HttpOnly",
+            "SameSite=Lax",
+            "Path=/",
+            "Max-Age=3600",
+        ] {
             assert!(c.contains(attr), "{attr}");
         }
         assert!(!c.contains("Domain"));

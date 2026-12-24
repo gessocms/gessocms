@@ -8,6 +8,8 @@ interface View {
   email: string | null;
   mailEnabled: boolean;
   canReceiveForms: boolean;
+  /** Set in the demo, which sends nothing. */
+  demo?: string;
 }
 
 const TOPICS: [Topic, string][] = [
@@ -56,7 +58,7 @@ export function Preferences({ back }: { back: () => void }) {
       {view && (
         <>
           <p>
-            {!view.mailEnabled
+            {view.demo ? view.demo : !view.mailEnabled
               ? t('pages.Preferences.this_site_does_not_send')
               : view.email
                 ? t('pages.Preferences.sent_to') + view.email + '.'
@@ -67,7 +69,7 @@ export function Preferences({ back }: { back: () => void }) {
               <input
                 type="checkbox"
                 checked={view.preferences[topic]}
-                disabled={busy}
+                disabled={busy || !!view.demo}
                 onChange={(event) => void choose(topic, event.currentTarget.checked)}
               />
               {label}

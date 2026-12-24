@@ -1068,6 +1068,54 @@ async fn custom_local_endpoint_can_be_tested_when_opted_in() {
 }
 
 #[tokio::test]
+async fn names_that_hang_do_not_hold_up_other_people() {
+    use std::time::{Duration, Instant};
+    let env = env_with(None).await;
+    let test = async |person: &Client, provider: &str, host: &str| {
+        let mut body = json!({ "provider": provider, "model": "m", "key": KEY });
+        if provider == "custom" {
+            body["base_url"] = json!(format!("https://{host}.ai.waits.test"));
+        }
+        let reply = person.post("/api/editor/ai/key/test", body).await;
+        reply.body["message"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let (ann, ben) = (
+        env.authed(Role::Editor).await,
+        env.authed(Role::Editor).await,
+    );
+    let cleo = env.authed(Role::Editor).await;
+    let healthy = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let began = Instant::now();
+        // No test looks up a real provider.
+        let known = test(&cleo, "openai", "").await;
+        assert!(known.contains("lookup failed"), "{known}");
+        let own = test(&cleo, "custom", "here").await;
+        assert!(own.contains("This address is blocked"), "{own}");
+        assert!(began.elapsed() < Duration::from_secs(1));
+    };
+    let two = async |person: &Client, one: &str, more: &str| {
+        let both = tokio::join!(test(person, "custom", one), test(person, "custom", more));
+        let mut told = [both.0, both.1];
+        told.sort_unstable();
+        told
+    };
+    let (ann, ben, ()) = tokio::join!(
+        two(&ann, "long1", "long2"),
+        two(&ben, "long3", "long4"),
+        healthy
+    );
+    // Only an address that was looked up is called slow.
+    for told in [ann, ben] {
+        assert!(told[0].contains("timed out"), "{told:?}");
+        assert!(told[1].contains("still looking up"), "{told:?}");
+    }
+}
+
+#[tokio::test]
 async fn blank_key_is_not_reused_when_custom_base_url_changes() {
     let (new_base, hits, request) = mock_recording("200 OK", &model_body("ok")).await;
     let pool = crate::http::test_pool().await;

@@ -101,7 +101,10 @@ interface Part {
 /** The parts of Settings, each with the screens in it. */
 export const SETTINGS: Part[] = [
   { label: t('pages.menu.site'), screens: [tab('Site settings')] },
-  ...['Team', 'AI settings', 'Marketplace'].map((id) => ({ label: tabLabel(id), screens: [tab(id)] })),
+  // Those who may look in: the team, and guests with a link.
+  { label: tabLabel('Team'), screens: ['Team', 'Preview links'].map((id) => tab(id)) },
+  { label: t('pages.menu.ai'), screens: ['AI settings', 'AI apps'].map((id) => tab(id)) },
+  { label: tabLabel('Marketplace'), screens: [tab('Marketplace')] },
   { label: t('pages.menu.connections'), screens: ['Webhooks', 'Integrations', 'Mail'].map((id) => tab(id)) },
   ...['Import', 'Backups'].map((id) => ({ label: tabLabel(id), screens: [tab(id)] })),
   { label: tabLabel('Activity'), screens: ['Activity', 'Audit log'].map((id) => tab(id)) },
@@ -146,5 +149,7 @@ export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: s
   if (DESIGN.some(({ id }) => id === screen) && has('design')) return 'design';
   if (partOf(screen) && has('settings')) return 'settings';
   if (screen === 'Collections') return has('More') ? 'More' : '';
+  // Everybody has apps of their own, and the way there from their account.
+  if (screen === 'AI apps') return 'Account';
   return screen;
 }

@@ -47,7 +47,7 @@ async fn event(
             let item = items::get_any_in(conn, &target.id)
                 .await?
                 .ok_or(DbError::NotFound)?;
-            live::event(action, &item, &about.site, Vec::new())
+            live::event(action, &item, &about.title, &about.site, Vec::new())
         }
     })
 }
@@ -113,7 +113,7 @@ pub(crate) async fn trash(
     Query(query): Query<TrashQuery>,
 ) -> Res<StatusCode> {
     let user = allowed(user, Permission::Delete)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     super::parts::check_unused(&mut tx, &target).await?;
     let (_, about) = Facts::draft(&mut tx, &target).await?;
     crate::publish::seen::plan_known(&mut tx, &about, query.plan.as_deref()).await?;
@@ -162,7 +162,7 @@ pub(crate) async fn restore(
     Subject(target): Subject,
 ) -> Res<Json<Value>> {
     let user = allowed(user, Permission::Delete)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     take_out(&mut tx, actor, &target).await?;
@@ -204,7 +204,7 @@ pub(crate) async fn purge(
     Subject(target): Subject,
 ) -> Res<StatusCode> {
     let user = allowed(user, Permission::Purge)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     delete_for_good(&mut tx, actor, &target).await?;

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO password_resets\n             (token_hash, user_id, remove_two_factor, created_at, expires_at, created_by)\n         VALUES (?, ?, ?, ?, ?, ?)\n         ON CONFLICT (user_id) DO UPDATE\n         SET token_hash = excluded.token_hash, created_at = excluded.created_at,\n             remove_two_factor = excluded.remove_two_factor, expires_at = excluded.expires_at,\n             created_by = excluded.created_by",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "d69f48c2648b26b87217ae4ae14e11856f93cd314fb1ad997b36ca19b88e9028"
+}

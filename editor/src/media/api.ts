@@ -133,8 +133,6 @@ async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
   if (isRecord(body) && typeof body.message === 'string') return new Error(body.message);
   const byStatus: Record<number, string> = {
-    401: t('media.api.sign_in_again_to_continue'),
-    403: t('media.api.you_dont_have_permission_to'),
     409: t('media.api.this_file_is_still_used'),
     413: t('media.api.that_file_is_too_large'),
     415: t('media.api.the_library_does_not_take'),

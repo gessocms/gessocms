@@ -18,6 +18,7 @@ export const SITE_TABS: Record<string, string> = {
   Templates: t('pages.settingsTabs.templates'),
   Marketplace: t('pages.settingsTabs.marketplace'),
   Integrations: t('pages.settingsTabs.integrations'),
+  'AI apps': t('pages.settingsTabs.ai_apps'),
   'AI settings': t('pages.settingsTabs.ai_settings'),
   Team: t('pages.settingsTabs.team'),
   Activity: t('pages.settingsTabs.activity'),
@@ -29,6 +30,7 @@ export const SETTINGS_TABS: Record<string, string> = {
   'Site settings': t('pages.settingsTabs.site_settings'),
   Mail: t('pages.settingsTabs.mail'),
   Webhooks: t('pages.settingsTabs.webhooks'),
+  'Preview links': t('pages.settingsTabs.preview_links'),
   'Audit log': t('pages.settingsTabs.audit_log'),
   Backups: t('pages.settingsTabs.backups'),
 } satisfies Record<(typeof SETTINGS_SCREENS)[number], string>;

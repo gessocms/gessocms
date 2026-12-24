@@ -15,7 +15,7 @@
   border: 1px solid var(--line-strong); border-radius: 9px; padding: 12px 14px; margin-top: 8px;
 }
 .first-site { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 24px; }
-.first-site .ring { background: none; }
+.first-site .brush { background: none; }
 .dashboard fieldset { margin: 32px 0; padding: 0; border: none; min-width: 0; }
 .starters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
 .starter {
@@ -69,6 +69,7 @@
 .team-view > div { grid-column: 1; grid-row: 1; }
 .member + h2 { margin-top: 32px; }
 .member small, .invite-box small { display: block; margin-top: 4px; }
+.member .open-reset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .g-dialog input[readonly] { width: 100%; margin-bottom: 16px; }
 .dashboard .access-policy { padding: 0 0 24px; border-bottom: 1px solid var(--line); }
 .access-policy legend { font-weight: var(--medium); }

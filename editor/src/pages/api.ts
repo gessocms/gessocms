@@ -12,9 +12,6 @@ async function failure(res: Response): Promise<Error> {
     const text = (key: string) => (typeof body[key] === 'string' ? body[key] : '');
     return new RequestError(body.message, res.status, text('error'), text('field'), body);
   }
-  if (res.status === 401) return new Error(t('pages.api.sign_in_again_to_continue'));
-  if (res.status === 403) return new Error(t('pages.api.you_dont_have_permission_to'));
-  if (res.status === 409) return new Error(t('pages.api.a_page_with_this_slug'));
   return new Error(t('pages.api.the_server_answered', { status: res.status }));
 }
 

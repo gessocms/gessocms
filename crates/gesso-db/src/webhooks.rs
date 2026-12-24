@@ -5,9 +5,11 @@
 //! log entry. Claiming a row takes a lease, so a crash in the middle of a send
 //! only delays it.
 
+use crate::sessions::Asked;
 use crate::{audit, begin_immediate, now_ms, DbError};
 use gesso_core::content::{new_id, Target};
-use sqlx::{SqliteConnection, SqlitePool};
+use serde::{Deserialize, Serialize};
+use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 /// Hard cap so a compromised editor cannot register an unbounded fan-out.
 pub const MAX_WEBHOOKS: i64 = 50;
@@ -16,6 +18,36 @@ pub const MAX_DELIVERIES: i64 = 100;
 /// Most deliveries that may wait for one webhook. Later events are logged as
 /// failed, and can be sent again by hand.
 pub const MAX_PENDING: i64 = 5000;
+
+/// What a webhook sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    /// The event as JSON, for programs.
+    #[default]
+    Gesso,
+    /// A message that an incoming webhook of Slack takes.
+    Slack,
+    Discord,
+}
+
+impl Format {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Gesso => "gesso",
+            Self::Slack => "slack",
+            Self::Discord => "discord",
+        }
+    }
+
+    fn parse(text: &str) -> Self {
+        match text {
+            "slack" => Self::Slack,
+            "discord" => Self::Discord,
+            _ => Self::Gesso,
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Webhook {
@@ -26,6 +58,7 @@ pub struct Webhook {
     /// row of an older version; `url` is the whole address then.
     pub address: Option<String>,
     pub events: String,
+    pub format: Format,
     pub nonce: Vec<u8>,
     pub ciphertext: Vec<u8>,
     pub enabled: bool,
@@ -69,6 +102,7 @@ pub struct NewWebhook<'a> {
     pub url: &'a str,
     pub address: &'a str,
     pub events: &'a str,
+    pub format: Format,
     pub nonce: &'a [u8],
     pub ciphertext: &'a [u8],
     pub enabled: bool,
@@ -80,6 +114,7 @@ pub struct PatchWebhook<'a> {
     /// What to show, and the whole address encrypted.
     pub address: Option<(&'a str, &'a str)>,
     pub events: Option<&'a str>,
+    pub format: Option<Format>,
     pub nonce: Option<&'a [u8]>,
     pub ciphertext: Option<&'a [u8]>,
     pub enabled: Option<bool>,
@@ -92,6 +127,7 @@ struct WebhookRow {
     url: String,
     address: Option<String>,
     events: String,
+    format: String,
     nonce: Vec<u8>,
     ciphertext: Vec<u8>,
     enabled: i64,
@@ -105,6 +141,7 @@ fn to_webhook(row: WebhookRow) -> Webhook {
         url: row.url,
         address: row.address,
         events: row.events,
+        format: Format::parse(&row.format),
         nonce: row.nonce,
         ciphertext: row.ciphertext,
         enabled: row.enabled != 0,
@@ -117,7 +154,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Webhook>, DbError> {
     let rows = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", address, events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!", format AS "format!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -134,7 +171,7 @@ pub async fn list_enabled(pool: &SqlitePool) -> Result<Vec<Webhook>, DbError> {
     let rows = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", address, events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!", format AS "format!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -152,7 +189,7 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Webhook>, DbError
     let row = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", address, events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!", format AS "format!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -173,8 +210,12 @@ pub async fn count(pool: &SqlitePool) -> Result<i64, DbError> {
     Ok(n)
 }
 
-pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+pub async fn insert(
+    pool: &SqlitePool,
+    asked: Asked<'_>,
+    new: NewWebhook<'_>,
+) -> Result<Webhook, DbError> {
+    let mut tx = asked.begin(pool).await?;
     let n = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM webhooks"#)
         .fetch_one(&mut *tx)
         .await?;
@@ -183,16 +224,18 @@ pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, D
     }
     let now = now_ms();
     let enabled = i64::from(new.enabled);
+    let format = new.format.as_str();
     sqlx::query!(
         r#"
         INSERT INTO webhooks
-            (id, url, address, events, nonce, ciphertext, enabled, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, url, address, events, format, nonce, ciphertext, enabled, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
         new.id,
         new.url,
         new.address,
         new.events,
+        format,
         new.nonce,
         new.ciphertext,
         enabled,
@@ -216,6 +259,7 @@ pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, D
         url: new.url.to_owned(),
         address: Some(new.address.to_owned()),
         events: new.events.to_owned(),
+        format: new.format,
         nonce: new.nonce.to_vec(),
         ciphertext: new.ciphertext.to_vec(),
         enabled: new.enabled,
@@ -226,14 +270,15 @@ pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, D
 
 pub async fn update(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     id: &str,
     patch: PatchWebhook<'_>,
 ) -> Result<Webhook, DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     let row = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", address, events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!", format AS "format!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -254,6 +299,9 @@ pub async fn update(
     if let Some(events) = patch.events {
         hook.events = events.to_owned();
     }
+    if let Some(format) = patch.format {
+        hook.format = format;
+    }
     if let Some(nonce) = patch.nonce {
         hook.nonce = nonce.to_vec();
     }
@@ -266,15 +314,18 @@ pub async fn update(
     let now = now_ms();
     hook.updated_at = now;
     let enabled = i64::from(hook.enabled);
+    let format = hook.format.as_str();
     sqlx::query!(
         r#"
         UPDATE webhooks
-        SET url = ?, address = ?, events = ?, nonce = ?, ciphertext = ?, enabled = ?, updated_at = ?
+        SET url = ?, address = ?, events = ?, format = ?, nonce = ?, ciphertext = ?, enabled = ?,
+            updated_at = ?
         WHERE id = ?
         "#,
         hook.url,
         hook.address,
         hook.events,
+        format,
         hook.nonce,
         hook.ciphertext,
         enabled,
@@ -287,6 +338,7 @@ pub async fn update(
     let mut detail = vec![audit::changes(&[
         ("address", &before.url, &hook.url),
         ("state", state(before.enabled), state(hook.enabled)),
+        ("format", before.format.as_str(), hook.format.as_str()),
     ])];
     // The part of an address that is not shown may have changed.
     let hidden = patch.address.is_some() && before.url == hook.url;
@@ -315,11 +367,12 @@ pub async fn update(
 
 pub async fn delete(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     id: &str,
     actor: Option<&str>,
     ip: Option<&str>,
 ) -> Result<(), DbError> {
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     audit::record(&mut *tx, "webhook.delete", actor, Some(id), ip, None).await?;
     let res = sqlx::query!("DELETE FROM webhooks WHERE id = ?", id)
         .execute(&mut *tx)
@@ -331,17 +384,28 @@ pub async fn delete(
     Ok(())
 }
 
+/// An enabled webhook and the names of the events it wants.
+pub struct Subscription {
+    pub id: String,
+    pub format: Format,
+    pub events: Vec<String>,
+}
+
 /// Ids and subscriptions of the hooks that receive events now.
-pub async fn subscriptions(
-    conn: &mut SqliteConnection,
-) -> Result<Vec<(String, Vec<String>)>, DbError> {
-    let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, events FROM webhooks WHERE enabled = 1 ORDER BY created_at, id")
-            .fetch_all(conn)
-            .await?;
-    rows.into_iter()
-        .map(|(id, events)| Ok((id, serde_json::from_str(&events)?)))
-        .collect()
+pub async fn subscriptions(conn: &mut SqliteConnection) -> Result<Vec<Subscription>, DbError> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT id, format, events FROM webhooks WHERE enabled = 1 ORDER BY created_at, id",
+    )
+    .fetch_all(conn)
+    .await?;
+    let subscription = |(id, format, events): (_, String, String)| {
+        Ok(Subscription {
+            id,
+            format: Format::parse(&format),
+            events: serde_json::from_str(&events)?,
+        })
+    };
+    rows.into_iter().map(subscription).collect()
 }
 
 /// One delivery to add to the queue.
@@ -451,6 +515,22 @@ pub async fn claim(
     claim_one(pool, &id, now, lease).await
 }
 
+/// When the next delivery is due that [`claim`] would take.
+pub async fn next_due(
+    db: impl SqliteExecutor<'_>,
+    busy: &[String],
+) -> Result<Option<i64>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT d.next_attempt_at FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
+         WHERE d.status = 'pending' AND w.enabled = 1
+           AND d.webhook_id NOT IN (SELECT value FROM json_each(?))
+         ORDER BY d.next_attempt_at LIMIT 1",
+    )
+    .bind(serde_json::to_string(busy)?)
+    .fetch_optional(db)
+    .await?)
+}
+
 /// Take one delivery if it is still pending and due.
 pub async fn claim_one(
     pool: &SqlitePool,
@@ -511,6 +591,22 @@ pub async fn finish(
     Ok(())
 }
 
+/// Give back a claimed delivery that was not sent, as if it had never been
+/// claimed. It is due `again`, or forgotten when nobody wants it later.
+pub async fn not_tried(pool: &SqlitePool, id: &str, again: Option<i64>) -> Result<(), DbError> {
+    let query = match again {
+        Some(at) => sqlx::query(
+            "UPDATE webhook_deliveries SET attempts = attempts - 1, next_attempt_at = ?
+             WHERE id = ? AND status = 'pending'",
+        )
+        .bind(at),
+        None => sqlx::query("DELETE FROM webhook_deliveries WHERE id = ? AND status = 'pending'"),
+    };
+    let mut turn = crate::turn(pool).await?;
+    query.bind(id).execute(&mut *turn).await?;
+    Ok(())
+}
+
 /// Newest first, waiting ones included.
 pub async fn list_deliveries(
     pool: &SqlitePool,
@@ -544,6 +640,7 @@ pub async fn delivery(
 /// body is gone, [`DbError::Conflict`] while the original still waits.
 pub async fn redeliver(
     pool: &SqlitePool,
+    asked: Asked<'_>,
     webhook_id: &str,
     id: &str,
     actor: &str,
@@ -557,7 +654,7 @@ pub async fn redeliver(
     }
     let payload = original.payload.as_deref().ok_or(DbError::NotFound)?;
     let fresh = new_id();
-    let mut tx = begin_immediate(pool).await?;
+    let mut tx = asked.begin(pool).await?;
     enqueue(
         &mut tx,
         NewDelivery {
@@ -620,11 +717,13 @@ mod tests {
         let (nonce, ct) = blobs();
         insert(
             pool,
+            Asked::Here,
             NewWebhook {
                 id,
                 url: "https://hooks.example/\u{2026}",
                 address: "sealed",
                 events: r#"["page.published"]"#,
+                format: Format::Gesso,
                 nonce: &nonce,
                 ciphertext: &ct,
                 enabled: true,
@@ -671,7 +770,9 @@ mod tests {
         assert_eq!(logs[0].response_code, Some(200));
         assert_eq!(logs[0].status, "success");
         assert_eq!(logs[0].attempts, 1);
-        delete(&pool, &hook.id, None, None).await.unwrap();
+        delete(&pool, Asked::Here, &hook.id, None, None)
+            .await
+            .unwrap();
         assert!(get(&pool, &hook.id).await.unwrap().is_none());
         assert!(list_deliveries(&pool, &hook.id).await.unwrap().is_empty());
     }
@@ -717,19 +818,21 @@ mod tests {
         hook(&pool, "h").await;
         queue(&pool, "h", "d", "page.published", r#"{"id":"d"}"#).await;
         assert!(matches!(
-            redeliver(&pool, "h", "d", "u", None).await,
+            redeliver(&pool, Asked::Here, "h", "d", "u", None).await,
             Err(DbError::Conflict)
         ));
         let taken = claim(&pool, &[], 100, 60).await.unwrap().unwrap();
         finish(&pool, &taken, Outcome::GaveUp, None, Some("down"))
             .await
             .unwrap();
-        let again = redeliver(&pool, "h", "d", "u", None).await.unwrap();
+        let again = redeliver(&pool, Asked::Here, "h", "d", "u", None)
+            .await
+            .unwrap();
         assert_eq!(again.payload.as_deref(), Some(r#"{"id":"d"}"#));
         assert_eq!(again.redelivery_of.as_deref(), Some("d"));
         assert_eq!(again.status, "pending");
         assert!(matches!(
-            redeliver(&pool, "other", "d", "u", None).await,
+            redeliver(&pool, Asked::Here, "other", "d", "u", None).await,
             Err(DbError::NotFound)
         ));
 

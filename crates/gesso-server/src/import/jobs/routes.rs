@@ -137,11 +137,10 @@ async fn room(state: &AppState, site: &str) -> Res<()> {
     }
 }
 
-async fn create(state: &AppState, job: &NewJob<'_>) -> Res<Json<Value>> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+async fn create(state: &AppState, user: &AuthUser, job: &NewJob<'_>) -> Res<Json<Value>> {
+    let mut tx = user.begin(&state.pool).await?;
     imports::create_in(&mut tx, job).await?;
     tx.commit().await.map_err(DbError::from)?;
-    state.imports.read.notify_one();
     let job = imports::get(&state.pool, job.id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -188,7 +187,7 @@ async fn start_feed(
         is_feed: true,
         site_url: site_url.as_deref(),
     };
-    Ok((StatusCode::CREATED, create(&state, &job).await?))
+    Ok((StatusCode::CREATED, create(&state, &user, &job).await?))
 }
 
 fn multipart_err(e: &MultipartError) -> Fail {
@@ -307,7 +306,7 @@ async fn upload(
         is_feed: false,
         site_url: site_url.as_deref(),
     };
-    let created = create(&state, &job).await?;
+    let created = create(&state, &user, &job).await?;
     draft.dir = None;
     Ok((StatusCode::CREATED, created))
 }
@@ -574,7 +573,7 @@ async fn choose(
         tracing::debug!(person = %unknown, "import choice names nobody");
         return Err(Fail::field("people", "This person has no account here."));
     }
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let job = imports::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -615,13 +614,12 @@ async fn start(
     }
     let ip = ip.to_string();
     let parts = (&*made.bundle, &made.plan, &made.current, &made.choices);
-    if !run::begin(&state, &job, (&user.0.user_id, &ip), parts, &made.rights).await? {
+    if !run::begin(&state, &job, (&user, &ip), parts, &made.rights).await? {
         return Err(ApiError::conflict(
             "This import has started already, or another one is at work on this site.",
         )
         .into());
     }
-    state.imports.write.notify_one();
     let job = find(&state, &user, &id).await?;
     Ok(Json(view(&state, &job).await?))
 }
@@ -634,7 +632,7 @@ async fn change(
     (from, to): (&[State], State),
     event: Option<&str>,
 ) -> Res<Json<Value>> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     move_on(&mut tx, job, from, to).await?;
     if let Some(event) = event {
         let who = Some(user.0.user_id.as_str());
@@ -649,7 +647,7 @@ async fn change(
         .await?;
     }
     tx.commit().await.map_err(DbError::from)?;
-    at_work(state, &job.id).await
+    answer(state, &job.id).await
 }
 
 async fn move_on(conn: &mut SqliteConnection, job: &Job, from: &[State], to: State) -> Res<()> {
@@ -659,10 +657,8 @@ async fn move_on(conn: &mut SqliteConnection, job: &Job, from: &[State], to: Sta
     }
 }
 
-/// Wake the workers and answer with the job as it is now.
-async fn at_work(state: &AppState, id: &str) -> Res<Json<Value>> {
-    state.imports.read.notify_one();
-    state.imports.write.notify_one();
+/// Answer with the job as it is now.
+async fn answer(state: &AppState, id: &str) -> Res<Json<Value>> {
     let job = imports::get(&state.pool, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -710,7 +706,7 @@ async fn resume(
         (_, Some(_)) => State::Running,
         _ => State::Reading,
     };
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     if to != State::Reading {
         alone(&mut tx, &job).await?;
     }
@@ -721,7 +717,7 @@ async fn resume(
     // The rest is made with the rights of whoever goes on with it.
     imports::set_user(&mut tx, &id, &user.0.user_id).await?;
     tx.commit().await.map_err(DbError::from)?;
-    at_work(&state, &id).await
+    answer(&state, &id).await
 }
 
 /// Ask the old site once more for the files that failed, and put them in.
@@ -766,7 +762,7 @@ async fn again(
         )
         .into());
     }
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     alone(&mut tx, job).await?;
     let n = match what {
         Again::Files => imports::fetch_again_in(&mut tx, &job.id).await?,
@@ -803,7 +799,7 @@ async fn again(
     )
     .await?;
     tx.commit().await.map_err(DbError::from)?;
-    at_work(state, &job.id).await
+    answer(state, &job.id).await
 }
 
 async fn take_back(
@@ -819,7 +815,7 @@ async fn take_back(
         return Err(ApiError::conflict("There is nothing to take back.").into());
     }
     let entries = imports::entries(&state.pool, &id).await?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     alone(&mut tx, &job).await?;
     let found = undo::blockers(&mut tx, &job, &entries).await?;
     if !found.is_empty() {
@@ -854,7 +850,6 @@ async fn take_back(
     )
     .await?;
     tx.commit().await.map_err(DbError::from)?;
-    state.imports.write.notify_one();
     let job = find(&state, &user, &id).await?;
     Ok(Json(view(&state, &job).await?))
 }
@@ -939,7 +934,7 @@ async fn remove(
     Path(id): Path<String>,
 ) -> Res<StatusCode> {
     find(&state, &user, &id).await?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let job = imports::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;

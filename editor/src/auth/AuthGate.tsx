@@ -4,10 +4,10 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { PasswordField } from './PasswordField';
 import { RecoveryKey } from './RecoveryKey';
-import type { Live } from './ring';
+import type { Live } from './brush';
+import { isSecret, overhear } from './brushEvents';
+import { BrushPanel } from './BrushPanel';
 import { passwordProblem } from './passwordRule';
-import { isSecret, overhear } from './ringEvents';
-import { RingPanel } from './RingPanel';
 import { acceptInvite, call, createOwner, Explained, fetchStatus, login, passwordLogin, type Status } from './api';
 import { t } from '../words';
 
@@ -55,7 +55,20 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [RecoverForm, setRecoverForm] = useState<typeof import('./Password').Password | null>(null);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
 
-  const ring = useRef<Live | null>(null);
+  const [Sso, setSso] = useState<typeof import('./Sso').SsoPanel | null>(null);
+  // With a required provider the other ways in are behind a button.
+  const [other, setOther] = useState(false);
+  const offer = status && !status.setupRequired ? status.sso : undefined;
+  useEffect(() => {
+    if (!offer) return;
+    const url = './sso.js';
+    void (import.meta.env.DEV ? import('./Sso') : import(/* @vite-ignore */ url)).then(
+      (m) => setSso(() => m.SsoPanel),
+      () => { setOther(true); setError(t('auth.AuthGate.couldnt_load_every_way_to')); },
+    );
+  }, [!!offer]);
+
+  const brush = useRef<Live | null>(null);
   const [secret, hide] = useState(false);
   // The page as it was when the sign-in succeeded: it stays for the last
   // animation, on top of the workspace, which is loading already.
@@ -67,7 +80,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   useLayoutEffect(() => {
     if (!entered) return;
     scrollTo(0, 0);
-    if (!ring.current) return setLeaving('gone');
+    if (!brush.current) return setLeaving('gone');
     let timer = 0;
     const gone = () => setLeaving('gone');
     const fade = () => {
@@ -77,7 +90,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     };
     // Frames can be late or stop. Nobody waits longer than this.
     timer = window.setTimeout(gone, 600);
-    ring.current.done(workspaceOpen, fade);
+    brush.current.done(workspaceOpen, fade);
     return () => clearTimeout(timer);
   }, [entered]);
 
@@ -111,12 +124,12 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     );
   }, [mustEnrol]);
 
-  const refused = () => ring.current?.refused();
-  const feel = (e: Event) => overhear(e, ring.current, hide, busy);
+  const refused = () => brush.current?.refused();
+  const feel = (e: Event) => overhear(e, brush.current, hide, busy);
   const signin = () => (
     <main class={`signin ${entered ? 'leaving ' + leaving : ''}`} inert={entered}
       style={entered ? { top: `${top.current}px` } : undefined} onFocusIn={feel} onFocusOut={feel} onInput={feel}>
-      <RingPanel live={ring} code={status?.ring} secret={secret} wait={!status && !error} />
+      <BrushPanel live={brush} code={status?.brush} secret={secret} wait={!status && !error} />
       {page.current}
     </main>
   );
@@ -151,9 +164,26 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     <>
       <section>
         <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
-        {TwoStep ? <TwoStep done={refresh} refused={refused} /> : <p role="status">{t('auth.AuthGate.loading')}</p>}
+        {TwoStep ? <TwoStep done={refresh} refused={refused} ways={status.twoFactorSetup} /> : <p role="status">{t('auth.AuthGate.loading')}</p>}
+        {offer && Sso && status.twoFactorSetup?.provider && <Sso again offer={{ ...offer, required: true }} invite={null} resetKey="" refused={refused} />}
         {error && <p role="alert">{error}</p>}
         <button class="secondary" onClick={() => void call('/logout', {}).then(refresh, () => setError(t('auth.AuthGate.couldnt_sign_out_try_again')))}>{t('auth.AuthGate.sign_out')}</button>
+      </section>
+    </>
+  );
+
+  // A key typed by hand is for a new password.
+  const sso = offer && Sso && (create || !recover || resetKey) && (
+    <Sso key={String(other)} offer={{ ...offer, required: offer.required && !other }} invite={invite} resetKey={resetKey} refused={refused}
+      other={offer.required && !invite && !other ? () => setOther(true) : undefined} />
+  );
+  if (offer?.required && (invite || !other)) return show(
+    <>
+      <section>
+        <span class="wordmark" aria-label={t('auth.AuthGate.gesso')}>{t('auth.AuthGate.gesso_2')}<i /></span>
+        <h1>{invite ? t('auth.AuthGate.join_this_site') : t('auth.AuthGate.welcome_back')}</h1>
+        {sso || <p role="status">{t('auth.AuthGate.loading')}</p>}
+        {error && <p role="alert">{error}</p>}
       </section>
     </>
   );
@@ -188,7 +218,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>{t('auth.AuthGate.use_email_and_password')}</button>
           </>
         ) : RecoverForm ? (
-          <RecoverForm mode="recover" resetKey={resetKey} refused={refused} back={(as) => {
+          <RecoverForm mode="recover" resetKey={resetKey} instead={sso} refused={refused} back={(as) => {
             setRecover(false);
             setResetKey('');
             setError('');
@@ -242,8 +272,6 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       refused();
       if (err instanceof Explained) {
         errors.fail(err);
-      } else if (err instanceof Error && err.message === '429') {
-        errors.fail(Error(t('auth.AuthGate.too_many_attempts_wait_a')));
       } else if (invite) {
         errors.fail(Error(t('auth.AuthGate.couldnt_join_try_again_or')));
       } else if (setup) {
@@ -269,6 +297,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
           : invite ? t('auth.AuthGate.choose_a_name_email_and')
           : code !== undefined ? t('auth.AuthGate.enter_the_six_digits_your')
           : t('auth.AuthGate.sign_in_with_the_email')}</p>
+        {code === undefined && sso}
         {code !== undefined ? <label>
           {t('auth.AuthGate.code')}
           <input key="code" autoComplete="one-time-code" autoCapitalize="none" spellcheck={false} value={code} maxLength={64} required autoFocus

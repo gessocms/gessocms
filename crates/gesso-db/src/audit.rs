@@ -115,6 +115,75 @@ pub async fn record_edit(
     Ok(())
 }
 
+/// Different addresses whose failures get a row of their own within
+/// [`SITTING_MS`]. Those of all others share one.
+const MOST_ADDRESSES: i64 = 200;
+
+/// Record something that went wrong for somebody who is not signed in. Anybody
+/// can cause these as often as they like, so what repeats is one row that
+/// counts, and there are only so many rows.
+pub async fn record_failure(
+    pool: &SqlitePool,
+    event: &str,
+    subject: Option<&str>,
+    ip: &str,
+    detail: &str,
+) -> Result<(), DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let now = now_ms();
+    if grow(&mut tx, event, subject, Some(ip), detail, now).await? {
+        return Ok(tx.commit().await?);
+    }
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM (SELECT at FROM audit_log WHERE event = ?1 AND actor IS NULL
+             ORDER BY id DESC LIMIT ?3) WHERE at > ?2",
+    )
+    .bind(event)
+    .bind(now - SITTING_MS)
+    .bind(MOST_ADDRESSES)
+    .fetch_one(&mut *tx)
+    .await?;
+    if rows < MOST_ADDRESSES {
+        record(&mut *tx, event, None, subject, Some(ip), Some(detail)).await?;
+    } else if !grow(&mut tx, event, None, None, MANY, now).await? {
+        record(&mut *tx, event, None, None, None, Some(MANY)).await?;
+    }
+    Ok(tx.commit().await?)
+}
+
+const MANY: &str = "from many addresses";
+
+/// Count one more in the row there is, and move it to the end of the log.
+async fn grow(
+    conn: &mut SqliteConnection,
+    event: &str,
+    subject: Option<&str>,
+    ip: Option<&str>,
+    detail: &str,
+    now: i64,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query(
+        "UPDATE audit_log
+         SET id = (SELECT max(id) + 1 FROM audit_log), since = COALESCE(since, at), at = ?1,
+             edits = edits + 1
+         WHERE id = (SELECT id FROM (SELECT * FROM audit_log
+                 WHERE event = ?2 AND actor IS NULL ORDER BY id DESC LIMIT 2 * ?7)
+             WHERE subject IS ?3 AND ip IS ?4 AND detail IS ?5 AND at > ?1 - ?6
+             ORDER BY id DESC LIMIT 1)",
+    )
+    .bind(now)
+    .bind(event)
+    .bind(subject)
+    .bind(ip)
+    .bind(detail)
+    .bind(SITTING_MS)
+    .bind(MOST_ADDRESSES)
+    .execute(conn)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
 /// `3 pages`, `1 page`.
 pub fn counted(count: usize, one: &str) -> String {
     format!("{count} {one}{}", if count == 1 { "" } else { "s" })
@@ -221,6 +290,49 @@ pub async fn recent(pool: &SqlitePool, limit: i64) -> Result<Vec<AuditEntry>, Db
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn failures_of_strangers_do_not_flood_the_log() {
+        let pool = crate::test_pool().await;
+        record(&pool, "login", Some("u"), None, None, None)
+            .await
+            .unwrap();
+        for n in 0..MOST_ADDRESSES + 60 {
+            let ip = format!("2001:db8:0:{n:x}::");
+            for _ in 0..2 {
+                record_failure(&pool, "login_failed", None, &ip, "password")
+                    .await
+                    .unwrap();
+            }
+        }
+        record_failure(&pool, "login_failed", None, "2001:db8:0:1::", "code")
+            .await
+            .unwrap();
+        let rows: Vec<(i64, i64, Option<String>)> = sqlx::query_as(
+            "SELECT count(*), sum(edits), max(iif(ip IS NULL, detail, NULL)) FROM audit_log
+             WHERE event = 'login_failed'",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let said = Some(MANY.to_owned());
+        assert_eq!(
+            rows,
+            [(MOST_ADDRESSES + 1, 2 * (MOST_ADDRESSES + 60) + 1, said)]
+        );
+        let last = &recent(&pool, 1).await.unwrap()[0];
+        assert_eq!((last.edits, last.ip.as_deref()), (121, None));
+        // The next day starts anew.
+        sqlx::query("UPDATE audit_log SET at = at - 86400000")
+            .execute(&pool)
+            .await
+            .unwrap();
+        record_failure(&pool, "login_failed", None, "::1", "password")
+            .await
+            .unwrap();
+        let last = &recent(&pool, 1).await.unwrap()[0];
+        assert_eq!((last.edits, last.ip.as_deref()), (1, Some("::1")));
+    }
 
     #[tokio::test]
     async fn records_and_lists_newest_first() {
@@ -383,9 +495,14 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
-        crate::users::remove(&pool, "u", crate::users::Audit::default())
-            .await
-            .unwrap();
+        crate::users::remove(
+            &pool,
+            crate::sessions::Asked::Here,
+            "u",
+            crate::users::Audit::default(),
+        )
+        .await
+        .unwrap();
         let rows = recent(&pool, 1).await.unwrap();
         assert_eq!(rows[0].event, "user_removed");
         assert_eq!(rows[0].label.as_deref(), Some("Dana"));

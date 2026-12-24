@@ -1,0 +1,48 @@
+name: Bug
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Is it a security problem? Please [report it privately](https://github.com/gessocms/gessocms/security/advisories/new) instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: And what you expected instead. A screenshot often says it faster.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. Open a page
+        2. Click ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `gesso --version` prints, or the commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: runs
+    attributes:
+      label: How you run it
+      options:
+        - Program from a release
+        - Docker image
+        - Built from source
+        - A hosting service (name it below)
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Browser, system, and lines from the log
+      description: Take out addresses, names and tokens. The log of the first start holds the setup token.
+      render: text
