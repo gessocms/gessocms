@@ -280,6 +280,7 @@ fn signed_in_router() -> Router<AppState> {
     Router::new()
         .merge(crate::collaboration::notification_routes())
         .merge(crate::collaboration::routes())
+        .merge(crate::home::router())
         .merge(crate::content::view_routes())
         .merge(crate::render::bound::router())
         .merge(crate::publish::review_routes())

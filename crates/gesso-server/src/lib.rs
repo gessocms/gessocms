@@ -25,6 +25,7 @@ mod forms;
 #[cfg(test)]
 mod governance_tests;
 pub mod graphql;
+mod home;
 pub mod http;
 pub mod import;
 mod mail;
