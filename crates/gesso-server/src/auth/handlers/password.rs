@@ -367,8 +367,12 @@ pub(super) async fn recover(
 ) -> Res<Response> {
     let hash = session::hash_token(&body.key);
     if !passwords::key_works(&state.pool, &hash, now()).await? {
-        let from = (ip, &Caller::address(ip));
-        return Err(refuse(&state, from, None, "recovery_failed", "invalid_key").await);
+        let who = Caller::address(ip);
+        // Fewer of these are free than the address has in all.
+        let wrong = ("recovery".to_owned(), who.clone());
+        let counted = state.auth.account_lock.attempt(wrong, now_u64());
+        counted.map(drop).map_err(Reply::Locked)?;
+        return Err(refuse(&state, (ip, &who), None, "recovery_failed", "invalid_key").await);
     }
     // Before the link is used up: a password would open nothing.
     if gesso_db::sso::is_no_use(&state.pool, &hash, now()).await? {
