@@ -10,10 +10,13 @@ button.d-names:hover { background: var(--wash); color: var(--ink); }
 }
 .d-named small, .d-look small { color: var(--muted); font-size: var(--text-caption); }
 .d-dot { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 1px solid var(--line-strong); border-radius: 50%; vertical-align: -2px; }
+/* The colours in a field are samples, not text fields. */
+.d .d-color input[type=color] { flex: none; width: 28px; height: 28px; min-height: 0; padding: 2px; }
+.d-about { margin: 0 0 8px; color: var(--muted); font-size: var(--text-caption); }
 .d-look { margin: 4px 0 8px; }
 .d-look a { color: var(--accent); }
 .d-states { display: flex; gap: 2px; margin: 0 0 8px; padding: 2px; border-radius: 6px; background: var(--wash); }
-.d-states button { flex: 1; min-height: 28px; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: var(--muted); font: inherit; font-size: var(--text-caption); cursor: pointer; }
+.d-states button { flex: auto; white-space: nowrap; min-height: 28px; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: var(--muted); font: inherit; font-size: var(--text-caption); cursor: pointer; }
 .d-states button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-control); }
 .d-weak { margin: 0 0 8px; padding: 8px; border-radius: 6px; background: var(--warn-wash); color: var(--warn); font-size: var(--text-caption); }
 @media (max-width: 640px) {

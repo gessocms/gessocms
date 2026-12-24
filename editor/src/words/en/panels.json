@@ -160,7 +160,7 @@
   "design.DesignPanel.font": "Font",
   "design.DesignPanel.font_size": "Font size",
   "design.DesignPanel.gap": "Gap",
-  "design.DesignPanel.hard_to_read_contrast_or": "Hard to read: contrast {value}. {needed} or more can be read by most people.",
+  "design.DesignPanel.hard_to_read_contrast_or": "Hard to read. Its contrast is {value}. Most people can read {needed} or more.",
   "design.DesignPanel.height": "Height",
   "design.DesignPanel.inherit": "Inherit",
   "design.DesignPanel.inset": "Inset",

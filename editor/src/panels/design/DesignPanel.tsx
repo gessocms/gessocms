@@ -252,7 +252,7 @@ export function DesignPanel() {
       )}
       {state ? (
         <section class="d-sec">
-          <p class="d-hint">{state === 'hover:' ? t('panels.design.DesignPanel.what_changes_while_a_visitor') : t('panels.design.DesignPanel.what_changes_when_a_visitor')}</p>
+          <p class="d-about">{state === 'hover:' ? t('panels.design.DesignPanel.what_changes_while_a_visitor') : t('panels.design.DesignPanel.what_changes_when_a_visitor')}</p>
           {colorInState(t('panels.design.DesignPanel.text_color'), 'color')}
           {colorInState(t('panels.design.DesignPanel.fill'), 'background-color')}
           {colorInState(t('panels.design.DesignPanel.border_color'), 'border-color')}

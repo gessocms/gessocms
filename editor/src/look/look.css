@@ -40,7 +40,6 @@ button.look-style-name { display: grid; grid-template-columns: 104px minmax(0, 1
 .look .d :is(input:not([type=color]), select) { min-height: 32px; }
 .appearance .look-style .d-row { display: grid; gap: var(--space-2); margin: 0 0 var(--space-1); }
 .look .d-row .d-len select { flex-basis: 72px; width: 72px; padding-left: var(--space-2); }
-.look .d-color input[type=color] { flex: none; width: 36px; height: 32px; min-height: 0; padding: 2px; }
 
 .look-preview { position: sticky; top: var(--space-4); display: grid; gap: var(--space-3); min-width: 0; }
 .look-preview-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); }
