@@ -128,7 +128,11 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
 
 /// Work that runs beside the server until it stops.
 async fn background(state: AppState) {
-    tokio::join!(work_inside(state.clone()), mail::run(state));
+    tokio::join!(
+        work_inside(state.clone()),
+        mail::run(state.clone()),
+        deploy::run(state)
+    );
 }
 
 /// The part of it that needs nobody else, which is all a demo does.

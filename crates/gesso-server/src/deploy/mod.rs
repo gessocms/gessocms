@@ -13,6 +13,7 @@ mod s3;
 mod tests;
 
 use self::client::Progress;
+use crate::alarm::Alarm;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
@@ -31,7 +32,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const BODY: usize = 8 * 1024;
@@ -59,9 +59,6 @@ pub fn router() -> Router<AppState> {
 #[derive(Default)]
 pub struct Deploys {
     running: Mutex<HashMap<String, Running>>,
-    /// When the next waiting one is due, 0 without any. Says without a look
-    /// into the database that there is nothing to do.
-    due: AtomicI64,
 }
 
 #[derive(Default)]
@@ -73,11 +70,6 @@ struct Running {
 impl Deploys {
     fn running(&self) -> MutexGuard<'_, HashMap<String, Running>> {
         self.running.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// Automatic deploys wait until `at`.
-    pub(crate) fn wait_until(&self, at: i64) {
-        self.due.store(at, Ordering::Relaxed);
     }
 
     /// `None` when one is already running; it will then run once more.
@@ -141,20 +133,31 @@ pub fn auto_deploy(state: &AppState, changed: bool) {
     });
 }
 
-/// Start the deploys that waited for a publish to stand, once their time has
-/// come.
-pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> {
-    let due = state.deploys.due.load(Ordering::Relaxed);
-    if due == 0 || due > now {
-        return Ok(());
+/// Start each deploy that waits for a publish to stand when its time comes.
+pub(crate) async fn run(state: AppState) {
+    let alarm = Alarm::new(&state.pool, &["deploy_targets"]);
+    loop {
+        match fire_due(&state, gesso_db::now_ms()).await {
+            Ok(next) => alarm.wait(next).await,
+            Err(error) => {
+                tracing::error!(%error, "a waiting deploy could not be started");
+                alarm.rest().await;
+            }
+        }
+    }
+}
+
+/// Start the deploys whose wait is over at `now`. Returns when the next one is
+/// due.
+pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<Option<i64>, DbError> {
+    let next = deploy::next_due(&state.pool).await?;
+    if next.is_none_or(|due| due > now) {
+        return Ok(next);
     }
     for kind in deploy::take_due(&state.pool, now).await? {
         launch(state, &kind);
     }
-    // One that was asked for in the meantime may wait longer.
-    let next = deploy::next_due(&state.pool).await?.unwrap_or(0);
-    let _ = (state.deploys.due).compare_exchange(due, next, Ordering::Relaxed, Ordering::Relaxed);
-    Ok(())
+    deploy::next_due(&state.pool).await
 }
 
 /// Run a deploy in the background, or once more after the running one.
@@ -178,10 +181,6 @@ fn launch(state: &AppState, kind: &str) {
 pub async fn recover(state: &AppState) {
     if let Err(error) = deploy::fail_interrupted(&state.pool).await {
         tracing::error!(%error, "could not reset interrupted deploys");
-    }
-    match deploy::next_due(&state.pool).await {
-        Ok(due) => state.deploys.wait_until(due.unwrap_or(0)),
-        Err(error) => tracing::error!(%error, "could not read waiting deploys"),
     }
 }
 

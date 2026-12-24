@@ -157,7 +157,11 @@ async fn a_host_gets_the_site_once_the_wait_is_over_also_after_a_restart() {
         .await
         .unwrap();
     assert_eq!(waits, None);
-    // It has no address, so it fails, but it was tried.
+    was_tried(&desk).await;
+}
+
+/// It has no address, so it fails, but it was tried.
+async fn was_tried(desk: &Desk) {
     let tried = async {
         loop {
             let status: Option<String> =
@@ -173,6 +177,25 @@ async fn a_host_gets_the_site_once_the_wait_is_over_also_after_a_restart() {
     };
     let limit = std::time::Duration::from_secs(10);
     tokio::time::timeout(limit, tried).await.unwrap();
+}
+
+#[tokio::test]
+async fn the_wait_of_a_host_ends_by_itself() {
+    let desk = Desk::new().await;
+    desk.say("Coffee €14").await;
+    // It sleeps before there is anything to wait for.
+    let worker = tokio::spawn(crate::deploy::run(desk.app.state.clone()));
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    desk.publish().await;
+    let mut turn = gesso_db::turn(&desk.app.pool).await.unwrap();
+    sqlx::query("UPDATE deploy_targets SET due_at = ?")
+        .bind(gesso_db::now_ms() + 300)
+        .execute(&mut *turn)
+        .await
+        .unwrap();
+    drop(turn);
+    was_tried(&desk).await;
+    worker.abort();
 }
 
 #[tokio::test]

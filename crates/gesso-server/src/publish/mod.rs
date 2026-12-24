@@ -468,9 +468,6 @@ async fn publish(
     let live = version.is_some() || body.menu || !body.with.is_empty();
     let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
-    if host {
-        state.deploys.wait_until(until);
-    }
     crate::webhooks::wake(&state);
     let (exported, error) = owed.pay_and_tell().await;
     let missing = media::missing_images(&state, &draft).await?;

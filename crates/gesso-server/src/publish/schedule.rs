@@ -324,9 +324,6 @@ pub(crate) async fn run(state: AppState) {
                 alarm.rest().await;
             }
         }
-        if let Err(error) = crate::deploy::fire_due(&state, gesso_db::now_ms()).await {
-            tracing::error!(%error, "a waiting deploy could not be started");
-        }
     }
 }
 

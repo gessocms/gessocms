@@ -590,7 +590,7 @@ mod tests {
     #[test]
     fn every_worker_has_a_decision() {
         const RUNS: &[&str] = &["forms/mod.rs", "import/jobs/mod.rs", "publish/schedule.rs"];
-        const RESTS: &[&str] = &["mail.rs", "webhooks/deliver.rs"];
+        const RESTS: &[&str] = &["deploy/mod.rs", "mail.rs", "webhooks/deliver.rs"];
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut folders = vec![src.clone()];
         let mut found = BTreeSet::new();
