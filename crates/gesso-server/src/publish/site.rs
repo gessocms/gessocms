@@ -68,6 +68,19 @@ impl Row {
         })
     }
 
+    /// Another page of the site of a draft. Only its addresses are looked at.
+    pub(super) fn beside(row: PublishedRow) -> Result<Self, PublishError> {
+        let seo: Map<String, Value> = serde_json::from_str(&row.seo_json).map_err(DbError::from)?;
+        Ok(Self {
+            hash: String::new(),
+            uses: Uses {
+                aliases: redirects::aliases(&row.slug, &seo)?,
+                ..Uses::default()
+            },
+            row,
+        })
+    }
+
     pub(super) fn hash_of(row: &PublishedRow) -> String {
         hash([
             row.id.as_bytes(),
@@ -77,6 +90,23 @@ impl Row {
             row.seo_json.as_bytes(),
             row.tree_json.as_bytes(),
         ])
+    }
+}
+
+/// The addresses of a site that are read whole. A request that puts it together
+/// more than once reads them once.
+pub(super) struct Known {
+    /// Path of the page of every item, and whether visitors can open it.
+    pub items: Vec<(String, bool)>,
+    moved: Vec<gesso_db::redirects::Redirect>,
+}
+
+impl Known {
+    pub(super) async fn load(pool: &sqlx::SqlitePool, site: &str) -> Result<Self, DbError> {
+        Ok(Self {
+            items: gesso_db::addresses::item_paths(pool, site).await?,
+            moved: gesso_db::redirects::list_for_site(pool, site).await?,
+        })
     }
 }
 
@@ -106,6 +136,8 @@ pub(super) struct Ask<'a> {
     pub stand_ins: bool,
     /// Next to this folder, long texts can wait on the disk.
     pub out: Option<&'a Path>,
+    /// Read when it is not at hand.
+    pub known: Option<&'a Known>,
 }
 
 /// An item as it is read, and its rich text.
@@ -277,17 +309,25 @@ impl Site {
         if let Some((font, dir)) = head.font.as_ref().zip(ask.media_dir) {
             media.add(dir, crate::site::font_names(font, dir)?);
         }
-        let hops = gesso_db::redirects::list_for_site(pool, &site_id).await?;
+        let read;
+        let known = match ask.known {
+            Some(known) => known,
+            None => {
+                read = Known::load(pool, &site_id).await?;
+                &read
+            }
+        };
         let old_paths = rows
             .iter()
             .map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
-        let paged = schema.iter().any(|s| s.collection.route.is_some());
-        let known = match paged {
-            true => gesso_db::addresses::item_paths(pool, &site_id).await?,
-            false => Vec::new(),
-        };
         let mut paths: HashSet<&str> = rows.iter().map(|r| r.row.slug.as_str()).collect();
-        paths.extend(known.iter().filter(|(_, live)| *live).map(|(p, _)| &**p));
+        paths.extend(
+            known
+                .items
+                .iter()
+                .filter(|(_, live)| *live)
+                .map(|(p, _)| &**p),
+        );
         paths.extend(new_paths.iter().map(String::as_str));
         let base_url = origin::public_url(&found, ask.base_url, ask.default_url);
         let feeds: Vec<FeedLink> = match base_url.is_empty() {
@@ -303,8 +343,12 @@ impl Site {
         };
         let feed_files: Vec<String> = feeds.iter().flat_map(FeedLink::files).collect();
         paths.extend(feed_files.iter().map(String::as_str));
-        let redirects = redirects::resolve(old_paths, &hops, &paths)?;
-        let hidden = known.iter().filter(|(_, live)| !live).map(|(p, _)| &**p);
+        let redirects = redirects::resolve(old_paths, &known.moved, &paths)?;
+        let hidden = known
+            .items
+            .iter()
+            .filter(|(_, live)| !live)
+            .map(|(p, _)| &**p);
         let offline = offline(pool, &site_id, hidden, &paths, &redirects).await?;
         let menu_drafts = appearance.hidden_links(&offline);
         let titles = rows

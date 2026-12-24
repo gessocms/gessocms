@@ -738,13 +738,14 @@ pub async fn choices_in(
     site_id: &str,
     ids: &[String],
 ) -> Result<Vec<Choice>, DbError> {
+    // CROSS JOIN: the ids first. SQLite would go through all items of the site.
     let mut qb = QueryBuilder::<Sqlite>::new(concat!(
         "SELECT i.id, i.collection_id, i.slug, ",
         item_title!(),
         " AS title, "
     ));
     qb.push(STATE)
-        .push(" AS state FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.site_id = ")
+        .push(" AS state FROM items i CROSS JOIN collections c ON c.id = i.collection_id WHERE c.site_id = ")
         .push_bind(site_id)
         .push(" AND i.id IN (SELECT value FROM json_each(")
         .push_bind(serde_json::to_string(ids)?)

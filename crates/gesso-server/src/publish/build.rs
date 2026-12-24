@@ -139,6 +139,7 @@ pub async fn publish_site(
         drafts: Vec::new(),
         stand_ins: false,
         out: Some(&root),
+        known: None,
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     super::blocking(move || {

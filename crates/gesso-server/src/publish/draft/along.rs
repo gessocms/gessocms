@@ -95,12 +95,12 @@ impl Batch {
     }
 }
 
-/// Say in each of `offers` what to look at. `rows` are the live pages, when
-/// they are at hand.
+/// Say in each of `offers` what to look at. `live` are the live pages and the
+/// addresses, when they are at hand.
 pub(super) async fn look(
     state: &AppState,
     going: Going<'_>,
-    rows: Option<Vec<Row>>,
+    live: Option<(Vec<Row>, Known)>,
     offers: &mut [Offer],
 ) -> Res<()> {
     if offers.is_empty() {
@@ -123,19 +123,20 @@ pub(super) async fn look(
         read.found.extend(deleted_files(state, &read.doc).await?);
     }
 
-    let live = match &rows {
-        Some(_) => Vec::new(),
-        None => published::list_rows(pool, going.site).await?,
-    };
     let mut designs = published::template_rows(pool, going.site).await?;
     designs.retain(|(id, _)| items.iter().any(|(collection, _)| collection == id));
-    let (rows, designs) = blocking(move || {
-        let read = rows_of(&live)?;
-        Ok((rows.unwrap_or(read), designs_of(designs)?))
-    })
-    .await
-    .map_err(broken)?;
-    let paths = Paths::load(state, going.site, &rows, None).await?;
+    let (rows, known) = match live {
+        Some(live) => live,
+        None => {
+            let rows = published::list_rows(pool, going.site).await?;
+            let rows = beside(rows).map_err(broken)?;
+            (rows, Known::load(pool, going.site).await?)
+        }
+    };
+    let designs = blocking(move || designs_of(designs))
+        .await
+        .map_err(broken)?;
+    let paths = Paths::load(state, going.site, &known, &rows, None).await?;
     let drafts: BTreeSet<String> = items.iter().map(|(_, item)| item.id.clone()).collect();
     let only: Vec<&Uses> = (uses.iter())
         .chain(designs.iter().map(|(_, row)| &row.uses))
@@ -149,6 +150,7 @@ pub(super) async fn look(
         drafts: items,
         stand_ins: false,
         out: None,
+        known: Some(&known),
     };
     let site = Site::load(pool, site, &rows, &designs, ask)
         .await

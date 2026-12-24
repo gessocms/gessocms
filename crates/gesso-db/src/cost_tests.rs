@@ -5,7 +5,8 @@ use crate::items::tests::{field, posts, Posts};
 use crate::pages::sample_tree;
 use crate::revisions::Author;
 use crate::{
-    addresses, collections, imports, items, pages, published, redirects, schedules, DbError,
+    addresses, collections, imports, items, listing, pages, published, redirects, schedules,
+    webhooks, DbError,
 };
 use futures_util::future::BoxFuture;
 use gesso_core::content::{new_id, FieldType, Item, ItemStatus, Page, Target};
@@ -69,6 +70,14 @@ async fn site(n: usize) -> Site {
              SELECT 'page', 'page' || i, 'u', '2099-01-01T00:00:00.000Z', 4070908800000 + i, 1
              FROM n"
         ),
+        "INSERT INTO webhooks (id, url, nonce, ciphertext, enabled, created_at, updated_at)
+         VALUES ('hook', 'https://a.test', zeroblob(12), zeroblob(40), 1, 0, 0)"
+            .into(),
+        format!(
+            "{count} INSERT INTO webhook_deliveries (id, webhook_id, event, payload, status, attempts,
+                 created_at, next_attempt_at)
+             SELECT 'd' || i, 'hook', 'item.published', '{{}}', 'pending', 0, i, 1000 + i FROM n"
+        ),
     ] {
         sqlx::query(AssertSqlSafe(sql))
             .execute(&posts.pool)
@@ -110,7 +119,7 @@ async fn steps(site: &Site, job: Job) -> usize {
 
 #[tokio::test]
 async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
-    let jobs: [(&str, Job); 17] = [
+    let jobs: [(&str, Job); 21] = [
         ("create an item", |conn, site| {
             Box::pin(async move {
                 let item = Item {
@@ -231,6 +240,34 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
         }),
         ("delete an item", |conn, site| {
             Box::pin(async move { items::delete_in(conn, &site.item.id).await })
+        }),
+        ("name items", |conn, site| {
+            Box::pin(async move {
+                let ids = ["item1".to_owned()];
+                let named = listing::choices_in(conn, &site.page.site_id, &ids).await?;
+                assert_eq!(named.len(), 1);
+                Ok(())
+            })
+        }),
+        ("read live items that another one names", |conn, site| {
+            Box::pin(async move {
+                let (id, mut left) = (&site.posts.collection.id, 1 << 20);
+                let read = published::items_by_id(conn, id, &["item1"], &mut left).await?;
+                assert_eq!(read.map(|read| read.len()), Some(1));
+                Ok(())
+            })
+        }),
+        ("when the next schedule is due", |conn, _| {
+            Box::pin(async move {
+                assert!(schedules::next_due(conn).await?.is_some());
+                Ok(())
+            })
+        }),
+        ("when the next delivery is due", |conn, _| {
+            Box::pin(async move {
+                assert!(webhooks::next_due(conn, &[]).await?.is_some());
+                Ok(())
+            })
         }),
     ];
     let (small, large) = (site(30).await, site(1500).await);

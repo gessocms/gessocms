@@ -7,7 +7,7 @@
 
 use crate::{audit, begin_immediate, now_ms, DbError};
 use gesso_core::content::new_id;
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 /// Hard cap so a compromised editor cannot register an unbounded fan-out.
 pub const MAX_WEBHOOKS: i64 = 50;
@@ -409,7 +409,10 @@ pub async fn claim(
 }
 
 /// When the next delivery is due that [`claim`] would take.
-pub async fn next_due(pool: &SqlitePool, busy: &[String]) -> Result<Option<i64>, DbError> {
+pub async fn next_due(
+    db: impl SqliteExecutor<'_>,
+    busy: &[String],
+) -> Result<Option<i64>, DbError> {
     Ok(sqlx::query_scalar(
         "SELECT d.next_attempt_at FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
          WHERE d.status = 'pending' AND w.enabled = 1
@@ -417,7 +420,7 @@ pub async fn next_due(pool: &SqlitePool, busy: &[String]) -> Result<Option<i64>,
          ORDER BY d.next_attempt_at LIMIT 1",
     )
     .bind(serde_json::to_string(busy)?)
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await?)
 }
 
