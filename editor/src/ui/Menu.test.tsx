@@ -26,3 +26,23 @@ it('goes to its first entry, unless somebody is in the list already', () => {
   frame();
   expect(document.activeElement).toBe(two);
 });
+
+it('leaves out an entry that is hidden at this width', () => {
+  const frames: (() => void)[] = [];
+  vi.stubGlobal('requestAnimationFrame', (then: () => void) => frames.push(then));
+  act(() => render(<Menu label="More"><button type="button" class="narrow-only">Comments</button><button type="button">History</button><button type="button">Copy</button></Menu>, host));
+  const menu = host.querySelector('.menu')!;
+  menu.removeAttribute('popover');
+  // jsdom has no layout.
+  HTMLElement.prototype.checkVisibility = function () { return !this.classList.contains('narrow-only'); };
+  try {
+    act(() => { menu.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' })); });
+    frames.splice(0).forEach((then) => then());
+    const [, , history, copy] = host.querySelectorAll('button');
+    expect(document.activeElement).toBe(history);
+    act(() => { history.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); });
+    expect(document.activeElement).toBe(copy);
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, 'checkVisibility');
+  }
+});

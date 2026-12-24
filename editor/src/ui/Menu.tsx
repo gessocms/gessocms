@@ -25,8 +25,10 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  // Some entries show only on a phone. Older browsers cannot tell, and keep them all.
   const inside = () =>
-    Array.from(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select, textarea') ?? []);
+    Array.from(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select, textarea') ?? [])
+      .filter((entry) => entry.checkVisibility?.() ?? true);
 
   function place() {
     const [from, to] = [trigger.current!.getBoundingClientRect(), box.current!];
