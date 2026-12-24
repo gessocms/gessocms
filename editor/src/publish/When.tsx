@@ -11,10 +11,12 @@ export interface Time {
 }
 
 /** Now, or a day somebody chooses. */
-export function When({ time, set, plan, disabled, errors, children }: {
+export function When({ time, set, plan, due, disabled, errors, children }: {
   time: Time;
   set: (next: Time) => void;
   plan: Plan | null;
+  /** The publication date decides. */
+  due?: string;
   disabled: boolean;
   errors: { at: (field: string) => object; note: (field: string) => ComponentChildren };
   children?: ComponentChildren;
@@ -36,6 +38,7 @@ export function When({ time, set, plan, disabled, errors, children }: {
         <p class="attention" role="status">{when.stopped} {plannedText(plan.publish_at, true)}.{plan.reason && ` ${plan.reason}`}</p>
       )}
       {children}
+      {due ? <p>{when.due(plannedText(due, true))} {when.until} {when.running}</p> : <>
       <label><input type="radio" name="when" checked={!time.day} onChange={() => set({ ...time, day: false })} /> {when.now}</label>
       <label><input type="radio" name="when" checked={time.day} onChange={() => set({ ...time, day: true })} /> {when.day}</label>
       {time.day && (
@@ -48,6 +51,7 @@ export function When({ time, set, plan, disabled, errors, children }: {
           <small>{when.until} {when.running}</small>
         </div>
       )}
+      </>}
     </fieldset>
   );
 }

@@ -7,6 +7,7 @@ import { begin } from '../publish/begin';
 import type { Checks } from '../publish/checks';
 import { besideIt, stateLine, tone, waits } from '../publish/standing';
 import { plannedText } from '../publish/siteZone';
+import { knowZone } from '../publish/siteZone';
 import type { Mending, Subject } from '../publish/subject';
 import { tell } from '../publish/went';
 import { history as past } from '../words/history';
@@ -37,6 +38,9 @@ import { propName } from './words';
 import './item.css';
 
 export { stuck, sweepItems };
+
+/** A date this close counts as now, for the server too: no two clocks agree. */
+const CLOCKS = 300_000;
 
 type Panels = typeof import('./ItemPanels');
 const loadPanels = (): Promise<Panels> => {
@@ -172,7 +176,10 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     document.title = `${called} · ${collection.name} · gesso.`;
   }, [called]);
   useEffect(() => {
-    void readSite(siteId).then((s) => setSite({ name: s.name, url: s.effectiveUrl ?? s.publicUrl }), () => {});
+    void readSite(siteId).then((s) => {
+      knowZone(s.timeZone);
+      setSite({ name: s.name, url: s.effectiveUrl ?? s.publicUrl });
+    }, () => {});
   }, [siteId]);
   // Its address had to say which collection it goes into. Now the item says so itself.
   useEffect(() => {
@@ -227,7 +234,10 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     box?.querySelector<HTMLElement>('input, textarea, select, [contenteditable=true], button')?.focus({ preventScroll: true });
   }
 
+  const due = typeof content.seo.published_at === 'string' && Date.parse(content.seo.published_at) > Date.now() + CLOCKS
+    ? content.seo.published_at : undefined;
   const subject: Subject = {
+    due,
     kind: 'item', id: item.id, one, name: called, siteId,
     flush: () => item.flush(),
     async refresh() {
@@ -332,7 +342,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
   const look = () => show({ what: 'publish' });
   const main = item.gone ? null
-    : publisher && ready ? { label: busy ? words.checking : clean ? words.done : words.button, run: () => void publish(), off: clean }
+    : publisher && ready ? { label: busy ? words.checking : clean ? words.done : due ? words.schedule : words.button, run: () => void publish(), off: clean }
     : deciding ? { label: asked.look, run: look, off: false }
     : sends ? { label: asked.send, run: () => void send(), off: busy }
     : approval && approval.status !== 'unenrolled' && !clean ? { label: asked.state[approval.status], run: look, off: false }

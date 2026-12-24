@@ -76,6 +76,7 @@ export const publish = {
     now: 'Now',
     day: 'On a day you choose',
     zone: (place: string) => `Day and time, ${place}`,
+    due: (when: string) => `Its publication date is ${when}, so it goes online then. Change the date to publish it earlier.`,
     past: 'Choose a time that is still to come.',
     until: 'What you change until then goes online too.',
     planned: (when: string) => `It is planned for ${when}.`,

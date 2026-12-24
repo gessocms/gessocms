@@ -50,9 +50,10 @@ const isZone = (zone: string) => {
     return false;
   }
 };
-export function usualZone(): string {
+/** The one somebody chose last in a date field, or else the one of the site. */
+export function usualZone(site: string): string {
   const zone = stored(KEY);
-  return typeof zone === 'string' && isZone(zone) ? zone : HERE;
+  return typeof zone === 'string' && isZone(zone) ? zone : site;
 }
 export const rememberZone = (zone: string) => keep(KEY, zone);
 

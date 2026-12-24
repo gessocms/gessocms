@@ -35,12 +35,18 @@ export interface Subject {
   /** What it lays out, when it is a design and no page of its own. */
   lays?: string;
   siteId?: string;
+  /** Its publication date, while that is still to come: publishing puts it online then. */
+  due?: string;
   /** Wait until the server has every edit. */
   flush(): Promise<void>;
   /** Take over what the server has now. */
   refresh(): Promise<void>;
   publish(what: With, headers?: Record<string, string>): Promise<Done>;
 }
+
+/** When it goes online by itself, if publishing planned it instead. */
+export const plannedFor = ({ standing }: Done): string | undefined =>
+  standing?.pending === 'planned' ? standing.goesLiveAt ?? undefined : undefined;
 
 /** Ways to mend a finding without leaving. */
 export interface Mending {

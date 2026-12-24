@@ -9,5 +9,5 @@ export const zoneWords = {
   utc: 'Keep UTC',
   busy: 'Updating your site…',
   failed: 'Couldn’t change the time zone.',
-  search: 'Another one: type a city',
+  unset: 'UTC, until you choose one',
 };

@@ -13,7 +13,7 @@ import { AlsoDrafts } from './AlsoDrafts';
 import { checksOf, chosenAtFirst, rememberLeft, sorted, worstOf, type Checks, type Finding, type Others } from './checks';
 import { loadZone, plannedText, siteZone } from './siteZone';
 import { waits } from './standing';
-import type { Mending, Subject, With } from './subject';
+import { plannedFor, type Mending, type Subject, type With } from './subject';
 import { tell } from './went';
 import { When, type Time } from './When';
 import './panel.css';
@@ -103,9 +103,11 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     const done = await subject.publish(taken(), headers);
     rememberLeft(found!.checks.drafts, chosen);
     close();
+    const at = plannedFor(done);
+    if (at) tell({ what: 'planned', subject, at });
     // A list that nothing leads to is found by nobody.
     const list = kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && chosen.has(draft.id)) : undefined;
-    tell({ what: 'online', subject, done, list: list?.title });
+    if (!at) tell({ what: 'online', subject, done, list: list?.title });
     changed?.();
   });
   const schedule = () => run('go', async () => {
@@ -167,7 +169,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       publish={publisher && open && !stopped ? (headers) => void publish(headers) : undefined}
     />
   );
-  const when = time.day && time.local ? plannedText(toUtc(time.local, siteZone())) : '';
+  const when = subject.due ? plannedText(subject.due) : time.day && time.local ? plannedText(toUtc(time.local, siteZone())) : '';
   const title = !publisher || !open ? words.panel.look(one) : standing.public ? words.panel.changes(one) : words.panel.first(one);
 
   return (
@@ -190,7 +192,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         </label>
       )}
       {ready && open && (
-        <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} disabled={!!busy} errors={errors}>
+        <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} due={subject.due} disabled={!!busy} errors={errors}>
           {stopped_plan && <Button disabled={!!busy} onClick={() => void keep(stopped_plan)}>{words.when.keep}</Button>}
           {planned && <div class="panel-off">
             <Button disabled={!!busy} onClick={() => void callOff(false)}>{words.when.off}</Button>
@@ -203,9 +205,9 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       {errors.rest()}
       <footer>
         <Button disabled={!!busy} onClick={leave}>{ready && open ? words.panel.notYet : words.panel.close}</Button>
-        {ready && open && (time.day
+        {ready && open && (time.day && !subject.due
           ? <Button variant="primary" disabled={!!busy || stopped || !time.local} onClick={() => void schedule()}>{busy === 'go' ? words.scheduling : words.schedule}</Button>
-          : <Button variant="primary" disabled={!!busy || stopped} onClick={() => void publish()}>{busy === 'go' ? words.publishing : words.button}</Button>)}
+          : <Button variant="primary" disabled={!!busy || stopped} onClick={() => void publish()}>{busy === 'go' ? (subject.due ? words.scheduling : words.publishing) : subject.due ? words.schedule : words.button}</Button>)}
       </footer>
     </Dialog>
   );

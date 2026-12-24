@@ -1,12 +1,13 @@
 import { useState } from 'preact/hooks';
 import { Button } from '../ui/controls';
 import { FieldControl, type FormContext } from './FieldControl';
-import { momentText, type SubField, type Value } from './model';
+import { plannedText } from '../publish/siteZone';
+import { published as words } from '../words/published';
+import type { SubField, Value } from './model';
 import { PUBLISHED_AT } from './wire';
 
 const FIELD: SubField = {
-  key: PUBLISHED_AT, name: 'Publication date', type: 'datetime', required: false,
-  help: 'Lists, feeds and search engines use this date. Visitors see it once you publish.',
+  key: PUBLISHED_AT, name: words.title, type: 'datetime', required: false, help: words.help,
 };
 
 /** The date that visitors see. It is chosen here only when it is not the day the item first went live. */
@@ -23,16 +24,18 @@ export function PublishedOn({ value, first, live, change, form }: {
   const [open, setOpen] = useState(false);
   const wrong = form.problem(PUBLISHED_AT);
   const shown = value ?? (first === undefined ? undefined : new Date(first).toISOString().slice(0, 19) + 'Z');
+  const ahead = Date.parse(String(shown)) > Date.now();
   if (change && (open || wrong)) return <FieldControl field={FIELD} path={PUBLISHED_AT} value={shown} onChange={change} form={form} />;
   if (!change && shown === undefined) return null;
   return (
     <div class="item-field published-on" data-field={PUBLISHED_AT}>
-      <span class="field-name">Publication date</span>
+      <span class="field-name">{words.title}</span>
       <span>
-        {shown === undefined ? 'The moment you publish' : momentText(String(shown))}
-        {change && <Button variant="ghost" aria-label="Change the publication date" onClick={() => setOpen(true)}>Change</Button>}
+        {shown === undefined ? words.now : plannedText(String(shown), ahead)}
+        {change && <Button variant="ghost" aria-label={words.changeIt} onClick={() => setOpen(true)}>{words.change}</Button>}
       </span>
-      {!live && value === undefined && first !== undefined && <small class="field-help">The day it first went live. It keeps it when you publish it again.</small>}
+      {ahead && <small class="field-help">{words.ahead}</small>}
+      {!live && value === undefined && first !== undefined && <small class="field-help">{words.kept}</small>}
     </div>
   );
 }

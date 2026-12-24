@@ -4,6 +4,7 @@ import { call, createInvite, Explained } from './api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from './roles';
 import type { AccountInfo } from './Devices';
 import { can } from '../state/role';
+import { designWords } from '../words/design';
 import { SHOWN_ONCE, useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import { isRecord } from './webauthn';
 
@@ -26,6 +27,7 @@ export function Account({ close }: { close: () => void }) {
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
   const [user, setUser] = useState<AccountInfo | null>(null);
   const [role, setRole] = useState<InviteRole>('viewer');
+  const [design, setDesign] = useState(false);
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   useUnsaved(!!link && !copied, SHOWN_ONCE);
@@ -123,7 +125,10 @@ export function Account({ close }: { close: () => void }) {
                 {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label} · {r.detail}</option>)}
               </select>
             </label>
-            <button disabled={busy} onClick={() => run(async () => setLink(await createInvite(role)),
+            {role === 'editor' && <label class="may-design">
+              <input type="checkbox" checked={design} disabled={busy} onChange={e => setDesign(e.currentTarget.checked)} /> {designWords.may}
+            </label>}
+            <button disabled={busy} onClick={() => run(async () => setLink(await createInvite(role, design)),
               'Couldn’t create an invitation. Try again.')}>Create invite link</button>
           </>}
           {location.hostname === 'localhost' && <p>Local site · Open the link on this computer in a signed-out browser profile.</p>}

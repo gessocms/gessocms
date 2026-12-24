@@ -259,3 +259,21 @@ it('does not cut the list of other drafts: the dialog around it scrolls', async 
   expect(css).toContain('.named-drafts');
   expect(css).not.toMatch(/max-height|overflow:\s*(auto|scroll)/);
 });
+
+it('schedules a post whose publication date is still to come, and says so', async () => {
+  const due = '2099-05-07T07:00:00Z';
+  const planned: Done = { ...done, standing: { ...NEW, pending: 'planned', goesLiveAt: due } };
+  const dated: Subject = { ...subject, due, publish: vi.fn(async () => planned) };
+  await show(checks(), { subject: dated });
+  expect(host.querySelector('.panel-when')!.textContent).toContain('Its publication date is');
+  expect(host.querySelector('input[type=radio]')).toBeNull();
+  const said = vi.spyOn(went, 'tell');
+  await click(button('Schedule'));
+  await vi.waitFor(() => expect(said).toHaveBeenCalledWith({ what: 'planned', subject: dated, at: due }));
+  expect(said).toHaveBeenCalledTimes(1);
+
+  // Also when there was nothing to decide.
+  answer = checks([], [], { standing: LIVE, atOnce: true });
+  expect(await begin(dated, vi.fn())).toBeNull();
+  expect(said).toHaveBeenLastCalledWith({ what: 'planned', subject: dated, at: due });
+});
