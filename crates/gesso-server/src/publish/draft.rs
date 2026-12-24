@@ -591,7 +591,7 @@ impl Offers {
         };
         let mut ids: Vec<(String, bool)> = sqlx::query_as(
             "SELECT id, sample FROM items WHERE collection_id = ? AND deleted_at IS NULL
-             ORDER BY updated_at DESC LIMIT ?",
+             ORDER BY updated_at DESC, slug LIMIT ?",
         )
         .bind(&shape.collection.id)
         .bind(MAX_LISTED + 1)
