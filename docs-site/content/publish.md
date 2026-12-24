@@ -41,7 +41,7 @@ Right after publishing a change, **Put the old version back online** makes visit
 
 When you publish one page or item at once, the messages to webhooks and to a connected host wait for 30 seconds. The card says so: "Your host gets it in 30 seconds." Put the old version back within that time, and nobody outside hears of the new one. After that, messages may have left, and Gesso says so. What somebody has already read, or a feed reader has fetched, cannot be called back.
 
-**Back to what is live** goes the other way: it makes the *draft* the same as what visitors see. It is in the menu of the page and beside the list of changes. What you had is kept in the [history](@/editor.md#history).
+**Back to what is live** goes the other way: it makes the *draft* the same as what visitors see. It is in the menu of the page and beside the list of changes. **Undo** brings it back right after, and it is kept in the [history](@/editor.md#history).
 
 Only pages that changed are rendered again, together with the pages that show a changed collection, theme or navigation. Everything else is kept as it is. The new version replaces the old one in one step, so visitors never see half an update. Next to the public directory Gesso keeps `.public.gesso-cache` (what each page was made from) and, for sites with many files, `.public.gesso-spare` (the previous version, reused for the next update). Both are safe to delete while the server is stopped. The next publish is then a full one.
 

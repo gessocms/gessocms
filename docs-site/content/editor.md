@@ -99,7 +99,7 @@ A shared part is a section that is stored once and stands on several pages.
 
 The list of shared parts says how much of the site shows each one, such as **Used on 4 pages** or **At the bottom of every page**. Open that line to see the part and the places, each with a link. **Delete** lists the places too: a part that something still shows cannot be deleted. **Rename** changes only the name you see here. The list of shared parts, new ones, and what stands around every page are for people who [may change the design](@/governance.md#may-change-the-design).
 
-A part has the same states, [history](#history) and way back as a page: **Put the old version back online** and **Back to what is live** work on every page that shows it, at once. The publish panel says how many pages that is. A shared part cannot hold another one.
+A part has the same states, [history](#history) and way back as a page: **Put the old version back online** and **Back to what is live** work on every page that shows it, at once. The publish panel says how many pages that is, and offers the pages whose draft shows the part and that visitors do not have yet. They are not ticked: until one is published, the part is online but nobody sees it. A shared part cannot hold another one.
 
 **Ready-made sections** are something else: a finished section, which becomes an ordinary part of your page. See [below](#ready-made-sections).
 
