@@ -92,12 +92,7 @@ pub async fn headers(req: Request, next: Next) -> Response {
 pub async fn known_host(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let page = path == "/editor" || path.starts_with("/editor/");
-    let guarded = page
-        || path.starts_with("/api/editor/")
-        || path.starts_with("/api/auth/")
-        || path == "/api/editor"
-        || path == "/api/auth";
-    if !guarded || host_allowed(&req, &state.origin) {
+    if !of_the_editor(path) || host_allowed(&req, &state.origin) {
         return next.run(req).await;
     }
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -113,6 +108,32 @@ pub async fn known_host(State(state): State<AppState>, req: Request, next: Next)
     } else {
         ApiError::misdirected(message).into_response()
     }
+}
+
+/// The editor, its API and sign-in.
+fn of_the_editor(path: &str) -> bool {
+    ["/editor", "/api/editor", "/api/auth"].iter().any(|base| {
+        path.strip_prefix(base)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
+}
+
+/// Something another website loads or sends in the browser of its visitor,
+/// such as a picture or a frame. Following a link here is not: the visitor
+/// sees where that goes, and it is how people return from an identity
+/// provider. The canvas is a site of its own, and loads scripts and styles.
+/// Browsers say where a request comes from, and no page can change that.
+pub(super) fn from_another_site(req: &Request) -> bool {
+    let path = req.uri().path();
+    if !of_the_editor(path) || path.starts_with("/editor/assets/") {
+        return false;
+    }
+    let says = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok());
+    let elsewhere = matches!(says("sec-fetch-site"), Some("cross-site" | "same-site"));
+    let link = req.method().is_safe()
+        && says("sec-fetch-mode") == Some("navigate")
+        && says("sec-fetch-dest") == Some("document");
+    elsewhere && !link
 }
 
 /// HTTP/2 puts the name in the URI and HTTP/1 in `Host`. A request with

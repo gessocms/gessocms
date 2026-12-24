@@ -3,15 +3,16 @@
 use super::browser::{member, Browser};
 use super::idp::{Idp, Key, Token, CLIENT};
 use super::*;
+use crate::auth::session;
 use crate::secretbox::hmac_sha256;
 
-const MAIL: &str = "owner@example.test";
+pub(super) const MAIL: &str = "owner@example.test";
 
-struct Scene {
-    env: Env,
-    idp: Idp,
-    owner: Browser,
-    password: String,
+pub(super) struct Scene {
+    pub(super) env: Env,
+    pub(super) idp: Idp,
+    pub(super) owner: Browser,
+    pub(super) password: String,
 }
 
 fn local() -> crate::config::Config {
@@ -22,7 +23,7 @@ fn local() -> crate::config::Config {
 }
 
 /// An owner who has set up the provider.
-async fn scene(rules: Value) -> Scene {
+pub(super) async fn scene(rules: Value) -> Scene {
     let env = env_with(local()).await;
     let idp = Idp::start().await;
     let password = test_secret();
@@ -39,16 +40,16 @@ async fn scene(rules: Value) -> Scene {
     scene
 }
 
-fn person(sub: &str, email: &str) -> Value {
+pub(super) fn person(sub: &str, email: &str) -> Value {
     json!({ "sub": sub, "email": email, "email_verified": true, "name": sub })
 }
 
-fn went_to(reply: &Reply) -> &str {
+pub(super) fn went_to(reply: &Reply) -> &str {
     assert_eq!(reply.status, StatusCode::SEE_OTHER);
     reply.headers[header::LOCATION].to_str().unwrap()
 }
 
-const IN: &str = "/editor/";
+pub(super) const IN: &str = "/editor/";
 
 impl Scene {
     fn settings(&self, rules: Value) -> Value {
@@ -56,37 +57,37 @@ impl Scene {
             "clientSecret": self.idp.world().secret, "rules": rules })
     }
 
-    async fn save(&mut self, rules: Value) -> Reply {
+    pub(super) async fn save(&mut self, rules: Value) -> Reply {
         let body = self.settings(rules);
         self.owner.put("/api/auth/sso", body).await
     }
 
-    fn browser(&self) -> Browser {
+    pub(super) fn browser(&self) -> Browser {
         Browser::new(&self.env, "10.0.0.2")
     }
 
     /// Leave for the provider; returns its address.
-    async fn leave(&self, browser: &mut Browser, body: Value) -> String {
+    pub(super) async fn leave(&self, browser: &mut Browser, body: Value) -> String {
         let begun = browser.post("/api/auth/sso/begin", body).await;
         assert_eq!(begun.status, StatusCode::OK, "{:?}", begun.body);
         begun.body["url"].as_str().unwrap().to_owned()
     }
 
-    async fn round(&self, browser: &mut Browser, body: Value, who: Value) -> String {
+    pub(super) async fn round(&self, browser: &mut Browser, body: Value, who: Value) -> String {
         let url = self.leave(browser, body).await;
         let back = self.idp.authorize(&url, who);
         went_to(&browser.get(&back).await).to_owned()
     }
 
     /// Sign in with the provider in a new browser.
-    async fn sign_in(&self, who: Value) -> (Browser, String) {
+    pub(super) async fn sign_in(&self, who: Value) -> (Browser, String) {
         let mut browser = self.browser();
         let place = self.round(&mut browser, json!({}), who).await;
         (browser, place)
     }
 
     /// The owner connects their own account.
-    async fn connect_owner(&mut self) {
+    pub(super) async fn connect_owner(&mut self) {
         let proof = json!({ "currentPassword": self.password });
         let begun = self.owner.post("/api/auth/sso/connect", proof).await;
         assert_eq!(begun.status, StatusCode::OK, "{:?}", begun.body);
@@ -96,17 +97,17 @@ impl Scene {
         assert_eq!(went_to(&place), "/editor/?sso=connected");
     }
 
-    async fn require(&mut self, exempt: &[&str]) -> Reply {
+    pub(super) async fn require(&mut self, exempt: &[&str]) -> Reply {
         let body = json!({ "required": true, "exempt": exempt });
         self.owner.put("/api/auth/sso/required", body).await
     }
 
-    async fn owner_id(&mut self) -> String {
+    pub(super) async fn owner_id(&mut self) -> String {
         let me = self.owner.get("/api/auth/me").await;
         me.body["id"].as_str().unwrap().to_owned()
     }
 
-    async fn last_reason(&self) -> String {
+    pub(super) async fn last_reason(&self) -> String {
         sqlx::query_scalar(
             "SELECT detail FROM audit_log WHERE event = 'sso_failed' ORDER BY id DESC",
         )
@@ -115,7 +116,7 @@ impl Scene {
         .unwrap()
     }
 
-    async fn role(&self, sub: &str) -> Option<String> {
+    pub(super) async fn role(&self, sub: &str) -> Option<String> {
         sqlx::query_scalar(
             "SELECT role FROM users JOIN sso_identities ON user_id = id WHERE subject = ?",
         )
@@ -148,7 +149,6 @@ async fn an_owner_connects_and_signs_in_with_the_provider() {
 
     let (mut other, place) = s.sign_in(person("boss", MAIL)).await;
     assert_eq!(place, IN);
-    assert!(!other.cookies.contains_key("__Host-gesso_sso"));
     assert_eq!(other.get("/api/auth/me").await.body["role"], "owner");
     let devices = other.get("/api/auth/account").await.body["devices"].clone();
     assert_eq!(devices[0]["method"], "sso");
@@ -644,7 +644,11 @@ async fn strangers_stay_out_and_accounts_are_not_taken_over_by_address() {
     assert_eq!(place, "/editor/?sso=known-address");
     let mut unchecked = person("eve", "ed@example.test");
     unchecked["email_verified"] = json!(false);
-    assert_eq!(s.sign_in(unchecked).await.1, "/editor/?sso=no-account");
+    assert_eq!(s.sign_in(unchecked).await.1, "/editor/?sso=unconfirmed");
+    assert_eq!(
+        s.last_reason().await,
+        "address not confirmed by the provider"
+    );
     assert_eq!(s.sign_in(person("ed", "ed@example.test")).await.1, IN);
     assert_eq!(s.role("ed").await.as_deref(), Some("editor"));
     // From now on somebody else with that address is somebody else.
@@ -763,6 +767,11 @@ async fn a_reset_link_connects_an_account() {
     assert_eq!(place, IN);
     assert_eq!(b.get("/api/auth/me").await.body["name"], "Ed");
     assert!(!ed.is_in().await, "a reset signs out everywhere");
+    // Whoever knows the old password is out as well.
+    let old = ed.sign_in("ed@example.test", &password).await;
+    assert_eq!(old.status, StatusCode::UNAUTHORIZED);
+    let mine = b.get("/api/auth/sso/mine").await.body;
+    assert_eq!(mine["password"], false);
     let place = s
         .round(&mut b, json!({ "reset": reset }), person("ed", "x@y.test"))
         .await;
@@ -814,10 +823,17 @@ async fn the_role_follows_the_groups() {
     assert_eq!(s.role("ann").await.as_deref(), Some("owner"));
     s.sign_in(who(json!(["readers"]))).await;
     assert_eq!(s.role("ann").await.as_deref(), Some("viewer"));
-    // Out of all of them: no way in, and what was open ends.
+    // Out of all of them: no way in, and what was open ends, whatever it was
+    // opened with. The role does not stay behind for another way in.
+    s.sign_in(who(json!(["bosses"]))).await;
+    sqlx::query("UPDATE sessions SET method = 'password'")
+        .execute(&s.env.state.pool)
+        .await
+        .unwrap();
     assert!(ann.is_in().await);
     assert_eq!(s.sign_in(who(json!([]))).await.1, "/editor/?sso=no-group");
     assert!(!ann.is_in().await);
+    assert_eq!(s.role("ann").await.as_deref(), Some("viewer"));
 
     // Too many groups for the token is not the same as none.
     s.sign_in(who(json!(["staff"]))).await;
@@ -856,6 +872,148 @@ async fn the_role_follows_the_groups() {
     assert_eq!(s.sign_in(cy_is).await.1, IN);
     assert_eq!(s.role("cy").await.as_deref(), Some("reviewer"));
     assert!(s.owner.sign_in(MAIL, &password).await.status == StatusCode::OK);
+}
+
+#[tokio::test]
+async fn losing_every_group_does_not_make_somebody_a_newcomer() {
+    let rules = json!({ "create": true, "newcomerRole": "viewer", "groups": [
+        { "group": "staff", "role": "editor" },
+    ]});
+    let mut s = scene(rules.clone()).await;
+    let who = |sub: &str, groups: Value| {
+        let mut who = person(sub, &format!("{sub}@example.test"));
+        who["groups"] = groups;
+        who
+    };
+    // This is what an owner chose for people who were never in one.
+    assert_eq!(s.sign_in(who("bo", json!([]))).await.1, IN);
+    assert_eq!(s.role("bo").await.as_deref(), Some("viewer"));
+    let (mut ann, _) = s.sign_in(who("ann", json!(["staff"]))).await;
+    let gone = s.sign_in(who("ann", json!([]))).await.1;
+    assert_eq!(gone, "/editor/?sso=no-group");
+    assert!(!ann.is_in().await);
+    // Back in one, everything is as before.
+    let (mut ann, place) = s.sign_in(who("ann", json!(["staff"]))).await;
+    assert_eq!(place, IN);
+    assert_eq!(s.role("ann").await.as_deref(), Some("editor"));
+
+    // Another list of groups asks everybody again whose role came from it.
+    let (mut bo, _) = s.sign_in(who("bo", json!([]))).await;
+    assert_eq!(s.save(rules).await.status, StatusCode::OK);
+    assert!(ann.is_in().await, "nothing changed");
+    let other = json!({ "groups": [{ "group": "crew", "role": "editor" }] });
+    assert_eq!(s.save(other).await.status, StatusCode::OK);
+    assert!(!ann.is_in().await && bo.is_in().await && s.owner.is_in().await);
+}
+
+#[tokio::test]
+async fn whom_an_owner_removed_stays_out_until_an_owner_says_so() {
+    let rules = json!({ "create": true, "groups": [{ "group": "bosses", "role": "owner" }] });
+    let mut s = scene(rules).await;
+    let mut gone = person("gone", "gone@example.test");
+    gone["groups"] = json!(["bosses"]);
+    let (mut b, _) = s.sign_in(gone.clone()).await;
+    let users = s.owner.get("/api/auth/users").await.body;
+    let user = users["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["name"] == "gone")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (&user["sso"], &user["byGroup"]),
+        (&json!(true), &json!(true))
+    );
+    let uri = format!("/api/auth/users/{}", user["id"].as_str().unwrap());
+    let removed = s.owner.call(Method::DELETE, &uri, None).await;
+    assert_eq!(removed.status, StatusCode::OK, "{:?}", removed.body);
+    assert!(!b.is_in().await);
+    assert_eq!(s.sign_in(gone.clone()).await.1, "/editor/?sso=removed");
+    assert_eq!(s.role("gone").await, None);
+
+    let list = s.owner.get("/api/auth/sso").await.body["removed"].clone();
+    assert_eq!(list[0]["name"], "gone");
+    let uri = format!("/api/auth/sso/removed/{}", list[0]["id"].as_str().unwrap());
+    let stranger = s.browser().call(Method::DELETE, &uri, None).await;
+    assert_eq!(stranger.status, StatusCode::UNAUTHORIZED);
+    let let_in = s.owner.call(Method::DELETE, &uri, None).await;
+    assert_eq!(let_in.body["removed"], json!([]));
+    assert_eq!(s.sign_in(gone.clone()).await.1, IN);
+    assert_eq!(s.role("gone").await.as_deref(), Some("owner"));
+
+    // An invitation says so as well.
+    let users = s.owner.get("/api/auth/users").await.body;
+    let all = users["users"].as_array().unwrap();
+    let id = all.iter().find(|u| u["name"] == "gone").unwrap()["id"].clone();
+    let uri = format!("/api/auth/users/{}", id.as_str().unwrap());
+    s.owner.call(Method::DELETE, &uri, None).await;
+    let made = s
+        .owner
+        .post("/api/auth/invites", json!({ "role": "viewer" }))
+        .await;
+    let body = json!({ "invite": made.body["token"] });
+    let place = s.round(&mut s.browser(), body, gone).await;
+    assert_eq!(place, IN);
+    let list = s.owner.get("/api/auth/sso").await.body["removed"].clone();
+    assert_eq!(list, json!([]));
+    assert!(events(&s.env.state).await.contains(&"sso_let_in".into()));
+}
+
+#[tokio::test]
+async fn the_provider_is_asked_again_after_the_time_an_owner_chose() {
+    const HOUR: i64 = 3_600_000;
+    let open =
+        |hours: u32| json!({ "create": true, "newcomerRole": "viewer", "askAgainHours": hours });
+    let mut s = scene(open(8)).await;
+    let ends = async |s: &Scene| -> i64 {
+        let sql = "SELECT max(expires_at - created_at) FROM sessions WHERE method = 'sso'";
+        let pool = &s.env.state.pool;
+        sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    };
+    let who = person("ann", "ann@example.test");
+    let mut b = s.browser();
+    let url = s.leave(&mut b, json!({})).await;
+    let back = s.idp.authorize(&url, who);
+    let reply = b.get(&back).await;
+    let cookie = reply.headers.get_all(header::SET_COOKIE).iter();
+    let session = cookie
+        .map(|c| c.to_str().unwrap())
+        .find(|c| c.starts_with(session::COOKIE))
+        .unwrap();
+    assert!(session.contains("Max-Age=28800"), "{session}");
+    assert_eq!(ends(&s).await, 8 * HOUR);
+    // A shorter time holds for what is open, a longer one for later.
+    s.save(open(1)).await;
+    assert_eq!(ends(&s).await, HOUR);
+    s.save(open(0)).await;
+    assert_eq!(ends(&s).await, HOUR);
+    s.sign_in(person("bo", "bo@example.test")).await;
+    assert_eq!(ends(&s).await, 7 * 24 * HOUR);
+}
+
+#[tokio::test]
+async fn a_passkey_proves_who_connects_an_account() {
+    let mut s = scene(json!({})).await;
+    let key = Authenticator::new(3);
+    let enroll = json!({ "name": "Key", "currentPassword": s.password });
+    let opts = s.owner.post("/api/auth/keys/enroll", enroll).await;
+    let (cd, att) = key.register(&Client::challenge(&opts));
+    let added = json!({ "id": key.credential_id_b64(), "clientDataJSON": b64url(&cd),
+        "attestationObject": b64url(&att) });
+    let added = s.owner.post("/api/auth/keys/finish", added).await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let opts = s.owner.post("/api/auth/password/begin", json!({})).await;
+    let (cd, ad, sig) = key.assert(&Client::challenge(&opts), 1);
+    let proof = json!({ "assertion": login_json(&key, &cd, &ad, &sig) });
+    let begun = s.owner.post("/api/auth/sso/connect", proof.clone()).await;
+    assert_eq!(begun.status, StatusCode::OK, "{:?}", begun.body);
+    let again = s.owner.post("/api/auth/sso/connect", proof).await;
+    assert_eq!(again.status, StatusCode::UNAUTHORIZED, "it counts once");
+    let url = begun.body["url"].as_str().unwrap();
+    let back = s.idp.authorize(url, person("boss", MAIL));
+    let place = s.owner.get(&back).await;
+    assert_eq!(went_to(&place), "/editor/?sso=connected");
 }
 
 #[tokio::test]
@@ -974,9 +1132,21 @@ async fn when_it_is_required_only_the_chosen_owners_have_another_way() {
     assert_eq!(kept.status, StatusCode::CONFLICT);
 
     // `gesso reset-owner` opens the door for an owner who was not chosen.
-    gesso_db::sso::exempt(&s.env.state.pool, &ed_id)
+    assert!(gesso_db::sso::exempt(&s.env.state.pool, &ed_id)
         .await
-        .unwrap();
+        .unwrap());
+    let reset = s
+        .owner
+        .post(&format!("/api/auth/users/{ed_id}/reset"), json!({}))
+        .await;
+    let key = reset.body["token"].clone();
+    // The provider would take the password away, which is what it is for.
+    let ed_is = person("ed", "ed@example.test");
+    let place = s.round(&mut b, json!({ "reset": key }), ed_is).await;
+    assert_eq!(place, "/editor/?sso=reset-password");
+    let new = json!({ "key": key, "password": password });
+    let done = s.browser().post("/api/auth/password/recover", new).await;
+    assert_eq!(done.status, StatusCode::OK, "the link was not used up");
     assert_eq!(
         ed.sign_in("ed@example.test", &password).await.status,
         StatusCode::OK

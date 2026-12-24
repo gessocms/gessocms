@@ -233,6 +233,10 @@ pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> R
     if path == "/healthz" || path == "/metrics" || crate::api_rest::is_public_path(path) {
         return next.run(req).await;
     }
+    // Before anything is counted: the visitor did not ask for this.
+    if super::security::from_another_site(&req) {
+        return ApiError::forbidden("cross-site request blocked").into_response();
+    }
     let ip = client_ip(peer, req.headers(), state.trusted_proxy.as_ref());
     let budget = budget(req.method(), path);
     let limiter = match budget {

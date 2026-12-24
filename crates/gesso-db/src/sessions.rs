@@ -171,15 +171,20 @@ pub async fn purge_expired(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
 /// Limits on pending (unexpired) challenges.
 #[derive(Debug, Clone, Copy)]
 pub struct ChallengeCaps {
-    /// Most one client address may hold; past it the request is refused.
+    /// Most one caller may hold; past it the request is refused.
     pub per_ip: i64,
     /// Most the table may hold; past it the oldest are evicted, so a flood
-    /// from one client cannot stop everyone else from signing in.
+    /// from one client cannot stop everyone else from signing in. Those of
+    /// callers that are [`KNOWN`] go last.
     pub global: i64,
 }
 
-/// Store a challenge for client address `ip`. Returns `false` (stored
-/// nothing) if that address already holds `caps.per_ip` unexpired
+/// How the names of callers begin that are more than an address: a browser an
+/// account signed in with before, or a link made for one person.
+pub const KNOWN: &str = "known:";
+
+/// Store a challenge for the caller `ip`. Returns `false` (stored
+/// nothing) if that one already holds `caps.per_ip` unexpired
 /// challenges. If the table then exceeds `caps.global`, the oldest
 /// challenges are dropped. All of it runs in one transaction.
 #[allow(clippy::too_many_arguments)]
@@ -217,7 +222,7 @@ pub async fn put_challenge(
     sqlx::query!(
         "DELETE FROM challenges WHERE challenge_hash IN (
              SELECT challenge_hash FROM challenges
-             ORDER BY expires_at, rowid
+             ORDER BY ip LIKE 'known:%', expires_at, rowid
              LIMIT MAX(0, (SELECT COUNT(*) FROM challenges) - ?))",
         caps.global
     )

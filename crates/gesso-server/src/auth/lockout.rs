@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Mutex, MutexGuard};
 
-/// Back-off settings for one kind of key (account or IP).
+/// Back-off settings for one kind of key (account or caller).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
     /// Failures tolerated before any delay.
@@ -27,11 +27,19 @@ impl Policy {
         max_ms: 15 * 60_000,
         decay_ms: 30 * 60_000,
     };
-    pub const IP: Policy = Policy {
+    pub const CALLER: Policy = Policy {
         free_attempts: 20,
         base_ms: 1_000,
         max_ms: 15 * 60_000,
         decay_ms: 30 * 60_000,
+    };
+
+    /// Nothing can be guessed there, so this only spares the provider.
+    pub const ANSWER: Policy = Policy {
+        free_attempts: 5,
+        base_ms: 1_000,
+        max_ms: 60_000,
+        decay_ms: 10 * 60_000,
     };
 
     /// Lock duration after `failures` consecutive failures.

@@ -27,7 +27,7 @@ pub(in crate::auth) struct GroupRole {
 }
 
 /// What an owner decided about people who come from the provider.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub(in crate::auth) struct Rules {
     /// Asked for besides `openid email profile`.
@@ -36,7 +36,9 @@ pub(in crate::auth) struct Rules {
     pub groups: Vec<GroupRole>,
     /// Make an account for somebody who has none.
     pub create: bool,
-    /// Their role when no group gives one. Without it they stay out.
+    /// Their role when no group gives one. Without it they stay out. Not for
+    /// people whose role came from a group: when they are in none any more,
+    /// they are out.
     pub newcomer_role: Option<Role>,
     /// Only people of these email domains count as newcomers.
     pub domains: Vec<String>,
@@ -44,7 +46,30 @@ pub(in crate::auth) struct Rules {
     pub match_email: bool,
     /// The provider asks everybody for a second step.
     pub second_step: bool,
+    /// Sessions the provider started end after so many hours, because that is
+    /// when it is asked again. 0: they last as long as others.
+    pub ask_again_hours: u32,
 }
+
+impl Default for Rules {
+    /// Somebody who left the team in the morning is out by the evening.
+    fn default() -> Self {
+        Self {
+            scopes: String::new(),
+            groups_claim: "groups".into(),
+            groups: vec![],
+            create: false,
+            newcomer_role: None,
+            domains: vec![],
+            match_email: false,
+            second_step: false,
+            ask_again_hours: 12,
+        }
+    }
+}
+
+const HOUR_MS: i64 = 3_600_000;
+const MAX_HOURS: u32 = 90 * 24;
 
 /// The field that is wrong, and what to do about it.
 pub(in crate::auth) type Wrong = (&'static str, &'static str);
@@ -106,6 +131,9 @@ impl Rules {
                 "Anybody can have an account at this provider. Enter the domains your team uses.",
             ));
         }
+        if self.ask_again_hours > MAX_HOURS {
+            return Err(("askAgainHours", "Choose at most 90 days."));
+        }
         if self.newcomer_role == Some(Role::Owner) {
             return Err((
                 "newcomerRole",
@@ -115,6 +143,21 @@ impl Rules {
         Ok(self)
     }
 
+    /// How long a session lasts that the provider starts, when others last
+    /// `longest`.
+    pub(in crate::auth) fn lifetime(&self, longest: i64) -> i64 {
+        match self.ask_again_hours {
+            0 => longest,
+            hours => longest.min(i64::from(hours) * HOUR_MS),
+        }
+    }
+
+    /// Whether the groups give the same roles as they do under `other`.
+    pub(in crate::auth) fn same_groups(&self, other: &Self) -> bool {
+        self.groups == other.groups
+            && (self.groups.is_empty() || self.groups_claim == other.groups_claim)
+    }
+
     /// The `scope` parameter.
     pub(in crate::auth) fn scope(&self) -> String {
         format!("openid email profile {}", self.scopes)
@@ -122,20 +165,26 @@ impl Rules {
             .to_owned()
     }
 
+    fn has_domain(&self, email: &str) -> bool {
+        let domain = email.rsplit_once('@').map(|(_, domain)| domain);
+        domain.is_some_and(|domain| self.is_our_domain(domain))
+    }
+
+    fn is_our_domain(&self, domain: &str) -> bool {
+        self.domains.iter().any(|d| d.eq_ignore_ascii_case(domain))
+    }
+
     /// Whether this person belongs to the team, as far as the domains say.
     fn is_ours(&self, issuer: &str, claims: &Map<String, Value>, email: Option<&str>) -> bool {
         if self.domains.is_empty() {
             return !is_public(issuer);
         }
-        let ours = |domain: &str| self.domains.iter().any(|d| d.eq_ignore_ascii_case(domain));
         // Google names the organisation an account belongs to. A private
         // account can have a company address too, long after its owner left.
         match text(claims, "hd") {
-            Some(domain) => ours(domain),
+            Some(domain) => self.is_our_domain(domain),
             None if issuer == GOOGLE => false,
-            None => email
-                .and_then(|e| e.rsplit_once('@'))
-                .is_some_and(|(_, domain)| ours(domain)),
+            None => email.is_some_and(|e| self.has_domain(e)),
         }
     }
 
@@ -172,13 +221,18 @@ impl Rules {
         let email = shown.clone().filter(|_| checked);
         let ours = self.is_ours(issuer, claims, email.as_deref());
         let by_group = self.by_group(claims);
-        let fallback = self.newcomer_role.filter(|_| ours);
-        let newcomer = match by_group {
+        let newcomer = |ours: bool| match by_group {
             _ if !self.create => None,
             ByGroup::Role(role) if ours || self.domains.is_empty() => Some(role),
             ByGroup::Role(_) => None,
-            ByGroup::Nothing | ByGroup::Unused => fallback,
+            ByGroup::Nothing | ByGroup::Unused => self.newcomer_role.filter(|_| ours),
         };
+        // Not known to be theirs, and that alone keeps them out.
+        let unconfirmed = email.is_none()
+            && issuer != GOOGLE
+            && text(claims, "hd").is_none()
+            && (self.domains.is_empty() || shown.as_deref().is_none_or(|e| self.has_domain(e)))
+            && (self.match_email || (!self.domains.is_empty() && newcomer(true).is_some()));
         let name = ["name", "preferred_username"]
             .into_iter()
             .filter_map(|claim| text(claims, claim))
@@ -196,8 +250,8 @@ impl Rules {
             shown,
             name,
             by_group,
-            newcomer,
-            fallback,
+            newcomer: newcomer(ours),
+            unconfirmed,
         }
     }
 }
@@ -211,7 +265,9 @@ pub(in crate::auth) struct Answer {
     pub name: String,
     pub by_group: ByGroup,
     pub newcomer: Option<Role>,
-    pub fallback: Option<Role>,
+    /// The provider did not say whether it checked the address, and that
+    /// would decide.
+    pub unconfirmed: bool,
     pub match_email: bool,
     pub second_step: bool,
 }
@@ -365,6 +421,43 @@ mod tests {
         assert_eq!(newcomer(team("team.test"), &unchecked), None);
         let grouped = json!({ "create": true, "domains": ["x.test"], "groups": [{ "group": "g", "role": "editor" }] });
         assert_eq!(newcomer(grouped, &who), None, "domains hold for groups too");
+    }
+
+    #[test]
+    fn an_address_nobody_confirmed_is_a_reason_of_its_own() {
+        let open = json!({ "create": true, "newcomerRole": "viewer", "domains": ["team.test"] });
+        let read = |r: &Value, who: Value| {
+            let a = rules(r.clone()).read(HERE, &claims(who));
+            (a.newcomer, a.unconfirmed)
+        };
+        let mut who = json!({ "sub": "1", "email": "a@team.test" });
+        assert_eq!(read(&open, who.clone()), (None, true));
+        assert_eq!(read(&open, json!({ "sub": "1" })), (None, true));
+        who["email_verified"] = json!(true);
+        assert_eq!(read(&open, who.clone()), (Some(Role::Viewer), false));
+        // Somebody of another domain is not told to have it confirmed, and
+        // neither is anybody whom the address would not let in.
+        let other = json!({ "sub": "1", "email": "a@other.test" });
+        assert_eq!(read(&open, other.clone()), (None, false));
+        assert_eq!(read(&json!({}), other.clone()), (None, false));
+        assert_eq!(read(&json!({ "matchEmail": true }), other), (None, true));
+        let grouped = json!({ "create": true, "domains": ["team.test"],
+            "groups": [{ "group": "g", "role": "editor" }] });
+        let mut who = json!({ "sub": "1", "email": "a@team.test", "groups": [] });
+        assert_eq!(read(&grouped, who.clone()), (None, false));
+        who["groups"] = json!(["g"]);
+        assert_eq!(read(&grouped, who), (None, true));
+    }
+
+    #[test]
+    fn sessions_from_the_provider_end_sooner_but_never_later() {
+        const HOUR: i64 = 3_600_000;
+        let life = |r: Value| rules(r).lifetime(100 * HOUR);
+        assert_eq!(life(json!({})), 12 * HOUR);
+        assert_eq!(life(json!({ "askAgainHours": 0 })), 100 * HOUR);
+        assert_eq!(life(json!({ "askAgainHours": 168 })), 100 * HOUR);
+        let long: Rules = serde_json::from_value(json!({ "askAgainHours": 2161 })).unwrap();
+        assert_eq!(long.check(HERE).unwrap_err().0, "askAgainHours");
     }
 
     #[test]

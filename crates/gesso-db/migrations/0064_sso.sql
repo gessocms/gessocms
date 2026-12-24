@@ -34,6 +34,18 @@ CREATE TABLE sso_identities (
     UNIQUE (user_id, issuer)
 );
 
+-- People an owner removed. They do not get a new account until an owner lets
+-- them in again.
+CREATE TABLE sso_removed (
+    id          TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    issuer      TEXT NOT NULL,
+    subject     TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    email       TEXT,
+    removed_at  INTEGER NOT NULL,
+    UNIQUE (issuer, subject)
+);
+
 -- Owners who can always sign in with their password or passkey.
 CREATE TABLE sso_exempt (
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
@@ -48,7 +60,8 @@ CREATE TABLE sso_attempts (
     purpose      TEXT NOT NULL CHECK (purpose IN ('login', 'invite', 'link', 'reset')),
     user_id      TEXT REFERENCES users(id) ON DELETE CASCADE,
     proof        BLOB,
-    ip           TEXT NOT NULL,
+    -- Who left, for limits: an address, or a browser or link that is known.
+    caller       TEXT NOT NULL,
     expires_at   INTEGER NOT NULL
 );
 CREATE INDEX sso_attempts_expiry ON sso_attempts(expires_at);

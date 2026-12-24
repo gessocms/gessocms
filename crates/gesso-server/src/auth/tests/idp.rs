@@ -93,6 +93,8 @@ pub(super) struct World {
     /// What only the profile address tells.
     pub(super) profile: Value,
     pub(super) down: bool,
+    /// How long the answer for a code takes.
+    pub(super) slow: std::time::Duration,
     codes: HashMap<String, Asked>,
     /// Every code somebody tried to redeem.
     pub(super) redeemed: Vec<String>,
@@ -121,6 +123,7 @@ impl Idp {
             about: json!({}),
             profile: json!({}),
             down: false,
+            slow: std::time::Duration::ZERO,
             codes: HashMap::new(),
             redeemed: vec![],
         })));
@@ -223,6 +226,8 @@ async fn token(
     headers: HeaderMap,
     Form(form): Form<HashMap<String, String>>,
 ) -> Response {
+    let slow = idp.world().slow;
+    tokio::time::sleep(slow).await;
     let mut world = idp.world();
     let refuse =
         |status: StatusCode, error: &str| (status, Json(json!({ "error": error }))).into_response();

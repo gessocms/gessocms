@@ -13,7 +13,7 @@ use gesso_db::lifetimes::Lifetimes;
 use gesso_db::DbError;
 use std::net::IpAddr;
 
-const BROWSER: &str = "__Host-gesso_browser";
+pub(super) const BROWSER: &str = "__Host-gesso_browser";
 
 /// How a session was started. Stored with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

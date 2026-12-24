@@ -19,6 +19,7 @@ async fn ok() -> &'static str {
 }
 
 mod browser;
+mod crowd;
 mod idp;
 mod sessions;
 mod shared_browser;
@@ -47,6 +48,7 @@ async fn env_with(cfg: crate::config::Config) -> Env {
             ));
     let app = Router::new()
         .nest("/api/auth", super::router(state.clone()))
+        .nest("/api/auth", super::callback_router())
         .nest("/api/editor", editor)
         .with_state(state.clone());
     Env { app, state }
@@ -822,7 +824,7 @@ async fn global_challenge_cap_evicts_oldest_instead_of_refusing() {
 }
 
 #[tokio::test]
-async fn ip_lockout_after_repeated_failures() {
+async fn callers_are_locked_after_repeated_failures() {
     let env = env().await;
     let mut c = Client::new(&env);
     let junk =

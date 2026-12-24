@@ -16,7 +16,6 @@ use axum::extract::RawQuery;
 use axum::http::HeaderMap;
 use gesso_db::sso::{self as db, Purpose, Refusal, Requirement, Saved};
 use std::time::Duration;
-use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
 const BROWSER: &str = "__Host-gesso_sso";
@@ -24,10 +23,10 @@ const BROWSER: &str = "__Host-gesso_sso";
 const AWAY_MS: i64 = 10 * 60_000;
 /// How old the provider's description may be when somebody leaves for it.
 const DAY_MS: i64 = 24 * 60 * 60_000;
-/// Everything that happens when somebody comes back.
+/// Everything that happens once it is somebody's turn after coming back.
 const PATIENCE: Duration = Duration::from_secs(25);
-/// People who come back at once. The others wait.
-static SLOTS: Semaphore = Semaphore::const_new(4);
+/// Waiting for the turn, and the turn itself, with room for the answer.
+pub(super) const CALLBACK_TIMEOUT: Duration = Duration::from_secs(40);
 
 const CALLBACK: &str = "/api/auth/sso/callback";
 
@@ -93,15 +92,29 @@ impl WireBody for Begin {
 pub(super) async fn begin(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Wire(body): Wire<Begin>,
 ) -> Res<Response> {
     let hash = |token: &str| session::hash_token(token).to_vec();
-    let purpose = match (body.invite, body.reset) {
-        (Some(invite), _) => Purpose::Invite(hash(&invite)),
-        (_, Some(reset)) => Purpose::Reset(hash(&reset)),
-        _ => Purpose::Login,
+    let pool = &state.pool;
+    let (purpose, good) = match (body.invite, body.reset) {
+        (Some(invite), _) => {
+            let hash = hash(&invite);
+            let good = users::invite_is_valid(pool, &hash, now()).await?;
+            (Purpose::Invite(hash), good)
+        }
+        (_, Some(reset)) => {
+            let hash = hash(&reset);
+            let good = gesso_db::passwords::key_works(pool, &hash, now()).await?;
+            (Purpose::Reset(hash), good)
+        }
+        _ => (Purpose::Login, false),
     };
-    depart(&state, ip, purpose).await
+    let who = match &purpose {
+        Purpose::Invite(hash) | Purpose::Reset(hash) if good => Caller::with_link(hash),
+        _ => caller(&state, ip, &headers, None).await?,
+    };
+    depart(&state, &headers, &who, purpose).await
 }
 
 /// Connect the account of whoever is signed in. As for a new password, being
@@ -123,11 +136,12 @@ pub(super) async fn connect(
     )
     .await?;
     let token = session::token_from_headers(&headers).ok_or_else(ApiError::unauthorized)?;
+    let who = caller(&state, ip, &headers, Some(&user.user_id)).await?;
     let purpose = Purpose::Link {
         user: user.user_id,
         session: session::hash_token(token).to_vec(),
     };
-    depart(&state, ip, purpose).await
+    depart(&state, &headers, &who, purpose).await
 }
 
 #[derive(Deserialize)]
@@ -151,16 +165,24 @@ impl WireBody for Connect {
 
 /// The provider's address with everything it needs, and the cookie that
 /// makes the answer count in this browser only.
-async fn depart(state: &AppState, ip: IpAddr, purpose: Purpose) -> Res<Response> {
-    check_ip(state, ip)?;
+async fn depart(
+    state: &AppState,
+    headers: &HeaderMap,
+    who: &Caller,
+    purpose: Purpose,
+) -> Res<Response> {
+    let lock = &state.auth.answer_lock;
+    lock.check(who, now_u64()).map_err(Reply::Locked)?;
     let provider = db::get(&state.pool)
         .await?
         .ok_or_else(ApiError::not_found)?;
     let meta = description(state, &provider).await?;
     let rules: Rules = serde_json::from_str(&provider.rules).map_err(internal)?;
-    let nonce_and_key = [session::new_token(), session::new_token()];
-    let [Ok(answer), Ok(browser)] = nonce_and_key else {
-        return Err(ApiError::internal().into());
+    let answer = session::new_token().map_err(internal)?;
+    // The same key for a second tab, so that both can come back.
+    let browser = match session::cookie(headers, BROWSER) {
+        Some(key) => key.to_owned(),
+        None => session::new_token().map_err(internal)?,
     };
     let t = now();
     let stored = db::depart(
@@ -170,7 +192,7 @@ async fn depart(state: &AppState, ip: IpAddr, purpose: Purpose) -> Res<Response>
             browser: &session::hash_token(&browser),
             revision: provider.revision,
             purpose: &purpose,
-            ip: &ip.to_string(),
+            caller: who.as_str(),
             now: t,
             expires: t + AWAY_MS,
         },
@@ -299,10 +321,13 @@ impl From<Refusal> for Failed {
             Refusal::Changed => ("again", "settings changed meanwhile"),
             Refusal::NoAccount => ("no-account", "no account"),
             Refusal::NoGroup => ("no-group", "in no group with access"),
+            Refusal::Unconfirmed => ("unconfirmed", "address not confirmed by the provider"),
+            Refusal::Removed => ("removed", "removed by an owner"),
             Refusal::KnownAddress => ("known-address", "address of an account not connected"),
             Refusal::Invite => ("invite", "invitation not valid"),
             Refusal::Reset => ("reset", "reset link not valid"),
             Refusal::ResetKeepsApp => ("reset-app", "reset link keeps two-step sign-in"),
+            Refusal::ResetNeedsPassword => ("reset-password", "account has to keep a password"),
             Refusal::SignedOut => ("again", "signed out meanwhile"),
             Refusal::Taken => ("taken", "connected to another account"),
             Refusal::SecondStep => ("second-step", "no second step confirmed"),
@@ -313,6 +338,10 @@ impl From<Refusal> for Failed {
 
 /// The browser comes back from the provider. Whatever happens, it ends up in
 /// the editor, and the address with the code in it is gone.
+///
+/// Any website can send its visitors here, and anybody can come with an
+/// answer they made up. Neither is counted or logged, and the locks of the
+/// other ways to sign in have no part in this: there is nothing to guess.
 pub(super) async fn callback(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
@@ -324,35 +353,51 @@ pub(super) async fn callback(
         if let Ok(place) = HeaderValue::from_str(place) {
             res.headers_mut().insert(header::LOCATION, place);
         }
-        with_cookie(
-            res,
-            &format!("{BROWSER}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"),
-        )
+        res
     };
-    if check_ip(&state, ip).is_err() {
+    let answer = Answer::parse(query.as_deref().unwrap_or_default());
+    let known = async {
+        let given = answer.state.as_deref().filter(|s| s.len() <= 64)?;
+        let state_hash = session::hash_token(given);
+        let browser = session::hash_token(session::cookie(&headers, BROWSER)?);
+        let left = db::who_left(&state.pool, &state_hash, &browser, now()).await;
+        left.ok().flatten().map(Caller::stored)
+    };
+    let Some(who) = known.await else {
+        return to("/editor/?sso=again");
+    };
+    let lock = &state.auth.answer_lock;
+    if lock.check(&who, now_u64()).is_err() {
         return to("/editor/?sso=wait");
     }
-    let answer = Answer::parse(query.as_deref().unwrap_or_default());
+    let Some(_place) = state.auth.answers.take(&who).await else {
+        return to("/editor/?sso=wait");
+    };
     match tokio::time::timeout(PATIENCE, come_back(&state, ip, &headers, answer)).await {
-        Ok(Ok(Some(cookies))) => cookies.set(to("/editor/")),
-        Ok(Ok(None)) => to("/editor/?sso=connected"),
-        Ok(Err(Reason::Unknown)) => {
-            // Guessing, or an old tab. Counts like a wrong password.
-            fail_sign_in(&state, ip, None, "sso_failed", "answer to no question").await;
-            to("/editor/?sso=again")
+        Ok(Ok(cookies)) => {
+            lock.record_success(&who);
+            match cookies {
+                Some(cookies) => cookies.set(to("/editor/")),
+                None => to("/editor/?sso=connected"),
+            }
         }
+        Ok(Err(Reason::Unknown)) => to("/editor/?sso=again"),
         Ok(Err(Reason::Failed(failed))) => {
-            audit_event(&state, "sso_failed", None, ip, Some(failed.logged)).await;
+            if failed.logged == Problem::Code.as_str() {
+                lock.record_failure(&who, now_u64());
+            }
+            log_failure(&state, "sso_failed", None, ip, failed.logged).await;
             to(&format!("/editor/?sso={}", failed.shown))
         }
         Err(_) => {
-            audit_event(&state, "sso_failed", None, ip, Some("took too long")).await;
+            log_failure(&state, "sso_failed", None, ip, "took too long").await;
             to("/editor/?sso=unreachable")
         }
     }
 }
 
 enum Reason {
+    /// Not an answer to a question from this browser, or not any more.
     Unknown,
     Failed(Failed),
 }
@@ -413,10 +458,6 @@ async fn come_back(
     let rules: Rules = serde_json::from_str(&provider.rules)
         .map_err(|_| Failed::setup("stored rules not readable"))?;
 
-    let _slot = SLOTS
-        .acquire()
-        .await
-        .map_err(|_| Failed::setup("stopped"))?;
     let local = state.config.allow_local_sso;
     let ask = Redeem {
         client_id: &provider.client_id,
@@ -467,7 +508,8 @@ async fn come_back(
 
     let who = rules.read(&provider.issuer, &claims);
     let token = session::new_token().map_err(|_| Failed::setup("no random numbers"))?;
-    let limits = gesso_db::lifetimes::get(&state.pool).await?;
+    let mut limits = gesso_db::lifetimes::get(&state.pool).await?;
+    limits.longest = rules.lifetime(limits.longest);
     let t = now();
     sessions::purge_expired(&state.pool, t).await?;
     let entered = db::enter(
@@ -482,8 +524,8 @@ async fn come_back(
             name: &who.name,
             by_group: who.by_group,
             newcomer: who.newcomer,
-            fallback: who.fallback,
             match_email: who.match_email,
+            unconfirmed: who.unconfirmed,
             second_step: who.second_step,
         },
         &db::Session {
@@ -579,6 +621,11 @@ async fn settings_json(state: &AppState) -> Res<Value> {
             })
         })
         .collect();
+    let removed: Vec<Value> = db::removed(&state.pool)
+        .await?
+        .iter()
+        .map(|r| json!({ "id": r.id, "name": r.name, "email": r.email, "at": r.removed_at }))
+        .collect();
     let provider = match db::get(&state.pool).await? {
         None => Value::Null,
         Some(p) => json!({
@@ -595,6 +642,7 @@ async fn settings_json(state: &AppState) -> Res<Value> {
     Ok(json!({
         "provider": provider,
         "owners": owners,
+        "removed": removed,
         "redirectUri": redirect_uri(state),
     }))
 }
@@ -632,6 +680,7 @@ pub(super) async fn save(
     State(state): State<AppState>,
     Extension(AuthUser(me)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Wire(body): Wire<Settings>,
 ) -> Res<Response> {
     let label = body.label.trim();
@@ -682,6 +731,12 @@ pub(super) async fn save(
         }
     };
     let metadata = serde_json::to_string(&meta).map_err(internal)?;
+    let before = old
+        .as_ref()
+        .and_then(|o| serde_json::from_str::<Rules>(&o.rules).ok());
+    let regrouped = !before.is_some_and(|before| before.same_groups(&rules));
+    let longest = rules.lifetime(gesso_db::lifetimes::get(&state.pool).await?.longest);
+    let current = session::token_from_headers(&headers).ok_or_else(ApiError::unauthorized)?;
     let rules = serde_json::to_string(&rules).map_err(internal)?;
     let secret = sealed
         .as_ref()
@@ -693,6 +748,9 @@ pub(super) async fn save(
         secret,
         metadata: &metadata,
         rules: &rules,
+        longest,
+        regrouped,
+        current: &session::hash_token(current),
     };
     let by = db::By {
         user: &me.user_id,
@@ -724,6 +782,24 @@ pub(super) async fn remove(
     };
     if !db::remove(&state.pool, by).await? && db::offer(&state.pool).await?.is_some() {
         return Err(first_optional());
+    }
+    Ok(Json(settings_json(&state).await?))
+}
+
+/// Somebody an owner removed may come back with the provider.
+pub(super) async fn let_in_again(
+    State(state): State<AppState>,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let by = db::By {
+        user: &me.user_id,
+        ip: &ip.to_string(),
+        now: now(),
+    };
+    if !db::let_in_again(&state.pool, &id, by).await? {
+        return Err(ApiError::not_found().into());
     }
     Ok(Json(settings_json(&state).await?))
 }

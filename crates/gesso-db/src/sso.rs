@@ -53,6 +53,12 @@ pub struct Settings<'a> {
     pub secret: Option<Option<(&'a [u8], &'a [u8])>>,
     pub metadata: &'a str,
     pub rules: &'a str,
+    /// How long a session lasts that the provider started.
+    pub longest: i64,
+    /// Which group gives which role is not what it was.
+    pub regrouped: bool,
+    /// The session that asks. It stays.
+    pub current: &'a [u8],
 }
 
 /// Who changes something, from where and when.
@@ -121,6 +127,26 @@ pub async fn save(pool: &SqlitePool, s: &Settings<'_>, by: By<'_>) -> Result<Sav
     .bind(other || s.secret.is_some())
     .execute(&mut *tx)
     .await?;
+    sqlx::query(
+        "UPDATE sessions SET expires_at = min(expires_at,
+             iif(token_hash = ?1, ?2, created_at) + ?3) WHERE method = 'sso'",
+    )
+    .bind(s.current)
+    .bind(by.now)
+    .bind(s.longest)
+    .execute(&mut *tx)
+    .await?;
+    if s.regrouped {
+        // They come back with the role they have now, or not at all.
+        sqlx::query(
+            "DELETE FROM sessions WHERE method = 'sso' AND token_hash <> ?
+             AND user_id IN (SELECT user_id FROM sso_identities WHERE by_group = 1)
+             AND user_id NOT IN (SELECT user_id FROM sso_exempt)",
+        )
+        .bind(s.current)
+        .execute(&mut *tx)
+        .await?;
+    }
     let detail = format!("{} ({})", s.label, s.issuer);
     by.note(&mut tx, "sso_saved", Some(&detail)).await?;
     tx.commit().await?;
@@ -229,13 +255,75 @@ pub async fn is_no_use(pool: &SqlitePool, key: &[u8], now: i64) -> Result<bool, 
     .await?)
 }
 
-/// Let an owner in with a password whatever is required. For `reset-owner`.
-pub async fn exempt(pool: &SqlitePool, user: &str) -> Result<(), DbError> {
-    sqlx::query("INSERT OR IGNORE INTO sso_exempt (user_id) VALUES (?)")
-        .bind(user)
-        .execute(&mut *crate::turn(pool).await?)
-        .await?;
+/// Let an owner in with a password although the provider is required. For
+/// `reset-owner`. Whether that was needed.
+pub async fn exempt(pool: &SqlitePool, user: &str) -> Result<bool, DbError> {
+    Ok(sqlx::query(
+        "INSERT OR IGNORE INTO sso_exempt (user_id)
+         SELECT ? WHERE EXISTS (SELECT 1 FROM sso WHERE required = 1)",
+    )
+    .bind(user)
+    .execute(&mut *crate::turn(pool).await?)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Keep a person who is being removed from coming back by themselves.
+pub(crate) async fn keep_out(
+    conn: &mut SqliteConnection,
+    user: &str,
+    now: i64,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO sso_removed (issuer, subject, name, email, removed_at)
+         SELECT i.issuer, i.subject, COALESCE(u.display_name, u.name),
+             COALESCE(i.email, u.email), ?2
+         FROM sso_identities i JOIN users u ON u.id = i.user_id WHERE u.id = ?1
+         ON CONFLICT (issuer, subject) DO UPDATE SET removed_at = ?2, name = excluded.name,
+             email = excluded.email",
+    )
+    .bind(user)
+    .bind(now)
+    .execute(conn)
+    .await?;
     Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Removed {
+    pub id: String,
+    pub name: String,
+    pub email: Option<String>,
+    pub removed_at: i64,
+}
+
+/// Whom the provider that is set up would let in, had an owner not removed
+/// them. The last 100.
+pub async fn removed(pool: &SqlitePool) -> Result<Vec<Removed>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT r.id, r.name, r.email, r.removed_at
+         FROM sso_removed r JOIN sso s ON s.issuer = r.issuer
+         ORDER BY r.removed_at DESC, r.id LIMIT 100",
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Somebody who was removed may get an account again. `false` when nobody
+/// with this id is kept out.
+pub async fn let_in_again(pool: &SqlitePool, id: &str, by: By<'_>) -> Result<bool, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let name: Option<String> =
+        sqlx::query_scalar("DELETE FROM sso_removed WHERE id = ? RETURNING name")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if let Some(name) = &name {
+        by.note(&mut tx, "sso_let_in", Some(name)).await?;
+        tx.commit().await?;
+    }
+    Ok(name.is_some())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
@@ -263,10 +351,11 @@ pub async fn owners(pool: &SqlitePool) -> Result<Vec<Owner>, DbError> {
     .await?)
 }
 
-/// People connected to the provider that is set up.
-pub async fn connected(pool: &SqlitePool) -> Result<Vec<String>, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT i.user_id FROM sso_identities i JOIN sso s ON s.issuer = i.issuer",
+/// People connected to the provider that is set up, and whether their role
+/// came from a group there.
+pub async fn connected(pool: &SqlitePool) -> Result<Vec<(String, bool)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT i.user_id, i.by_group FROM sso_identities i JOIN sso s ON s.issuer = i.issuer",
     )
     .fetch_all(pool)
     .await?)
@@ -361,6 +450,9 @@ pub async fn stop_requiring(pool: &SqlitePool, by: By<'_>) -> Result<(), DbError
         .execute(&mut *tx)
         .await?;
     if was.rows_affected() == 1 {
+        sqlx::query("DELETE FROM sso_exempt")
+            .execute(&mut *tx)
+            .await?;
         by.note(&mut tx, "sso_optional", None).await?;
     }
     tx.commit().await?;
@@ -416,13 +508,14 @@ pub struct Attempt<'a> {
     pub browser: &'a [u8],
     pub revision: i64,
     pub purpose: &'a Purpose,
-    pub ip: &'a str,
+    pub caller: &'a str,
     pub now: i64,
     pub expires: i64,
 }
 
-/// Note that somebody left for the provider. `false` when `ip` has `per_ip`
-/// of them open already. Past `global` the oldest are dropped.
+/// Note that somebody left for the provider. `false` when `caller` has `per_ip`
+/// of them open already. Past `global` the oldest are dropped, those of
+/// strangers first.
 pub async fn depart(
     pool: &SqlitePool,
     a: &Attempt<'_>,
@@ -441,9 +534,9 @@ pub async fn depart(
     };
     let stored = sqlx::query(
         "INSERT INTO sso_attempts
-             (state_hash, browser_hash, revision, purpose, user_id, proof, ip, expires_at)
+             (state_hash, browser_hash, revision, purpose, user_id, proof, caller, expires_at)
          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
-         WHERE (SELECT count(*) FROM sso_attempts WHERE ip = ?7) < ?9",
+         WHERE (SELECT count(*) FROM sso_attempts WHERE caller = ?7) < ?9",
     )
     .bind(a.state)
     .bind(a.browser)
@@ -451,7 +544,7 @@ pub async fn depart(
     .bind(purpose)
     .bind(user)
     .bind(proof)
-    .bind(a.ip)
+    .bind(a.caller)
     .bind(a.expires)
     .bind(caps.per_ip)
     .execute(&mut *tx)
@@ -461,7 +554,8 @@ pub async fn depart(
     if stored {
         sqlx::query(
             "DELETE FROM sso_attempts WHERE state_hash IN (
-                 SELECT state_hash FROM sso_attempts ORDER BY expires_at DESC, rowid DESC
+                 SELECT state_hash FROM sso_attempts
+                 ORDER BY caller LIKE 'known:%' DESC, expires_at DESC, rowid DESC
                  LIMIT -1 OFFSET ?)",
         )
         .bind(caps.global)
@@ -470,6 +564,25 @@ pub async fn depart(
         tx.commit().await?;
     }
     Ok(stored)
+}
+
+/// Who left with this state in this browser, as [`Attempt::caller`] has it.
+/// The attempt stays.
+pub async fn who_left(
+    pool: &SqlitePool,
+    state: &[u8],
+    browser: &[u8],
+    now: i64,
+) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT caller FROM sso_attempts
+         WHERE state_hash = ? AND browser_hash = ? AND expires_at > ?",
+    )
+    .bind(state)
+    .bind(browser)
+    .bind(now)
+    .fetch_optional(pool)
+    .await?)
 }
 
 /// Purpose, user, proof, revision.
@@ -526,10 +639,10 @@ pub struct Person<'a> {
     pub by_group: ByGroup,
     /// What somebody gets who has no account and no invitation.
     pub newcomer: Option<Role>,
-    /// What somebody gets who has left every group that gave a role.
-    pub fallback: Option<Role>,
     /// Connect an account with the same address the first time.
     pub match_email: bool,
+    /// Nobody knows whether the address is theirs, and it would decide.
+    pub unconfirmed: bool,
     /// The provider asked for a second step.
     pub second_step: bool,
 }
@@ -547,12 +660,19 @@ pub enum Refusal {
     Changed,
     NoAccount,
     NoGroup,
+    /// The address would let them in, and the provider does not say that it
+    /// has checked it.
+    Unconfirmed,
+    /// An owner removed this person.
+    Removed,
     /// Another account has this address.
     KnownAddress,
     Invite,
     Reset,
     /// The account has an authenticator app, and the reset link keeps it.
     ResetKeepsApp,
+    /// The account has to keep a password: it is a way in without the provider.
+    ResetNeedsPassword,
     /// The session that asked to connect has ended.
     SignedOut,
     /// Somebody else is connected as this person.
@@ -600,15 +720,11 @@ pub async fn enter(
     let link = matches!(purpose, Purpose::Link { .. });
     if !link {
         if let Err(refusal) = e.settle_role(&user).await? {
-            // Out of every group that let them in: what is open ends too.
             // Undo the rest, such as an invitation that was used.
             let Entry { tx, .. } = e;
             tx.rollback().await?;
             if refusal == Refusal::NoGroup {
-                sqlx::query("DELETE FROM sessions WHERE user_id = ? AND method = 'sso'")
-                    .bind(&user)
-                    .execute(&mut *crate::turn(pool).await?)
-                    .await?;
+                out_of_every_group(pool, &user, p, ip, now).await?;
             }
             return Ok(Err(refusal));
         }
@@ -657,6 +773,42 @@ pub async fn enter(
         user,
         session: !link,
     }))
+}
+
+/// Somebody whose role came from a group is in none any more. The role goes,
+/// and so does everything that is open. Another way in they may have, such as
+/// a password, opens no more than the least role does.
+async fn out_of_every_group(
+    pool: &SqlitePool,
+    user: &str,
+    person: &Person<'_>,
+    ip: &str,
+    now: i64,
+) -> Result<(), DbError> {
+    let mut e = Entry {
+        tx: begin_immediate(pool).await?,
+        person,
+        ip,
+        now,
+    };
+    let still: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM sso_identities
+         WHERE user_id = ? AND issuer = ? AND subject = ? AND by_group = 1",
+    )
+    .bind(user)
+    .bind(person.issuer)
+    .bind(person.subject)
+    .fetch_optional(&mut *e.tx)
+    .await?;
+    if still.is_some() {
+        e.give_role(user, Role::Viewer).await?;
+        sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+            .bind(user)
+            .execute(&mut *e.tx)
+            .await?;
+        e.tx.commit().await?;
+    }
+    Ok(())
 }
 
 struct Entry<'a> {
@@ -737,7 +889,15 @@ impl Entry<'_> {
             }
             return Ok(Err(Refusal::KnownAddress));
         }
+        let removed: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM sso_removed WHERE issuer = ? AND subject = ?")
+                .bind(self.person.issuer)
+                .bind(self.person.subject)
+                .fetch_optional(&mut *self.tx)
+                .await?;
         match (self.person.newcomer, self.person.by_group) {
+            _ if removed.is_some() => Ok(Err(Refusal::Removed)),
+            _ if self.person.unconfirmed => Ok(Err(Refusal::Unconfirmed)),
             (Some(role), _) => self.create(role, "user_joined").await.map(Ok),
             (None, ByGroup::Nothing) => Ok(Err(Refusal::NoGroup)),
             (None, _) => Ok(Err(Refusal::NoAccount)),
@@ -780,6 +940,12 @@ impl Entry<'_> {
         .bind(self.now)
         .execute(&mut *self.tx)
         .await?;
+        // An owner let them in, or there would be nothing to connect.
+        sqlx::query("DELETE FROM sso_removed WHERE issuer = ? AND subject = ?")
+            .bind(self.person.issuer)
+            .bind(self.person.subject)
+            .execute(&mut *self.tx)
+            .await?;
         Ok(Ok(user.to_owned()))
     }
 
@@ -805,6 +971,18 @@ impl Entry<'_> {
         }
         let connected = self.connect(&user, known).await?;
         if connected.is_ok() {
+            // The link is used because the password is lost, or because
+            // somebody else has it. It must not outlive the link.
+            let ways = ways_in(&mut self.tx).await?;
+            let had_password = sqlx::query("DELETE FROM passwords WHERE user_id = ?")
+                .bind(&user)
+                .execute(&mut *self.tx)
+                .await?
+                .rows_affected()
+                > 0;
+            if self.is_exempt(&user).await? || keep_a_way_in(&mut self.tx, ways).await.is_err() {
+                return Ok(Err(Refusal::ResetNeedsPassword));
+            }
             for sql in [
                 "DELETE FROM password_resets WHERE user_id = ?",
                 "DELETE FROM sessions WHERE user_id = ?",
@@ -817,8 +995,12 @@ impl Entry<'_> {
                     .execute(&mut *self.tx)
                     .await?;
             }
-            self.note("sso_connected", &user, Some("one-time key"))
-                .await?;
+            let detail = if had_password {
+                "one-time key, password removed"
+            } else {
+                "one-time key"
+            };
+            self.note("sso_connected", &user, Some(detail)).await?;
         }
         Ok(connected)
     }
@@ -864,42 +1046,17 @@ impl Entry<'_> {
         .bind(self.person.issuer)
         .fetch_one(&mut *self.tx)
         .await?;
-        let kept: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sso_exempt WHERE user_id = ?)")
-                .bind(user)
-                .fetch_one(&mut *self.tx)
-                .await?;
+        let kept = self.is_exempt(user).await?;
         let to = match self.person.by_group {
             _ if kept => return Ok(Ok(())),
             ByGroup::Unused => return Ok(Ok(())),
             // Invited, or given a role by hand: the groups never decided.
             ByGroup::Nothing if !from => return Ok(Ok(())),
-            ByGroup::Nothing => match self.person.fallback {
-                Some(role) => role,
-                None => return Ok(Err(Refusal::NoGroup)),
-            },
+            ByGroup::Nothing => return Ok(Err(Refusal::NoGroup)),
             ByGroup::Role(role) => role,
         };
-        let is = self.role(user).await?;
-        if is != to {
-            if is == Role::Owner {
-                let ways = ways_in(&mut self.tx).await?;
-                let owners: i64 =
-                    sqlx::query_scalar("SELECT count(*) FROM users WHERE role = 'owner'")
-                        .fetch_one(&mut *self.tx)
-                        .await?;
-                self.set_role(user, to).await?;
-                if owners <= 1 || keep_a_way_in(&mut self.tx, ways).await.is_err() {
-                    self.set_role(user, is).await?;
-                    return Ok(Ok(()));
-                }
-                revoke_pending_invites(&mut self.tx, user).await?;
-            } else {
-                self.set_role(user, to).await?;
-            }
-            let detail = audit::changes(&[("role", role_str(is), role_str(to))]);
-            self.note("role_changed", user, Some(&format!("{detail}, by group")))
-                .await?;
+        if !self.give_role(user, to).await? {
+            return Ok(Ok(()));
         }
         sqlx::query("UPDATE sso_identities SET by_group = 1 WHERE user_id = ? AND issuer = ?")
             .bind(user)
@@ -907,6 +1064,39 @@ impl Entry<'_> {
             .execute(&mut *self.tx)
             .await?;
         Ok(Ok(()))
+    }
+
+    /// `false` when it cannot be: nobody else could let people in any more.
+    async fn give_role(&mut self, user: &str, to: Role) -> Result<bool, DbError> {
+        let is = self.role(user).await?;
+        if is == to {
+            return Ok(true);
+        }
+        self.set_role(user, to).await?;
+        if is == Role::Owner {
+            let owners: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE role = 'owner'")
+                .fetch_one(&mut *self.tx)
+                .await?;
+            // There was a way in before, so there has to be one now.
+            if owners == 0 || ways_in(&mut self.tx).await? == 0 {
+                self.set_role(user, is).await?;
+                return Ok(false);
+            }
+            revoke_pending_invites(&mut self.tx, user).await?;
+        }
+        let detail = audit::changes(&[("role", role_str(is), role_str(to))]);
+        self.note("role_changed", user, Some(&format!("{detail}, by group")))
+            .await?;
+        Ok(true)
+    }
+
+    async fn is_exempt(&mut self, user: &str) -> Result<bool, DbError> {
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sso_exempt WHERE user_id = ?)")
+                .bind(user)
+                .fetch_one(&mut *self.tx)
+                .await?,
+        )
     }
 
     async fn set_role(&mut self, user: &str, role: Role) -> Result<(), DbError> {

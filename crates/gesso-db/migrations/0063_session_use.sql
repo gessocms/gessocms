@@ -16,5 +16,6 @@ CREATE TABLE browsers (
     open      INTEGER NOT NULL DEFAULT 0 CHECK (open IN (0, 1)),
     UNIQUE (user_id, key_hash)
 );
+CREATE INDEX browsers_key ON browsers(key_hash);
 ALTER TABLE sessions ADD COLUMN browser_id TEXT REFERENCES browsers(id) ON DELETE SET NULL;
 CREATE INDEX sessions_browser ON sessions(browser_id) WHERE browser_id IS NOT NULL;

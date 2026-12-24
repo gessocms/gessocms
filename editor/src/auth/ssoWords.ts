@@ -9,10 +9,13 @@ const REASONS: Record<string, (it: string) => string> = {
   failed: (it) => `Gesso couldn’t accept the answer from ${it}. An owner finds the reason under Audit log.`,
   'no-account': (it) => `There’s no account here for you yet. Ask an owner of this site for an invitation, then choose ${it} in it.`,
   'no-group': (it) => `None of your groups at ${it} has access to this site. Ask the person who manages them.`,
+  unconfirmed: (it) => `${it} didn’t say that your email address is yours, so it can’t be used to let you in. Confirm it there, or ask an owner of this site for an invitation.`,
+  removed: () => 'An owner of this site removed your access. Ask an owner to let you in again.',
   'known-address': (it) => `An account with your email address exists already. Sign in the way you did before, then connect ${it} in your account settings.`,
   invite: () => 'This invitation was used already or has expired. Ask the owner for a new one.',
   reset: () => 'This reset link was used already or has expired. Ask an owner for a new one.',
   'reset-app': () => 'This account uses an authenticator app. Ask an owner for a reset link that also turns off two-step sign-in.',
+  'reset-password': () => 'This account has to keep a password, so that somebody can always get in. Open the link again and choose a new password.',
   taken: (it) => `This ${it} account is connected to somebody else here. Sign out there first, or choose another account.`,
   'second-step': (it) => `Your role needs a second step, and ${it} didn’t confirm one. Turn it on there and try again.`,
 };

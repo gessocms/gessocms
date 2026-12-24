@@ -173,8 +173,8 @@ async fn come_in(pool: &SqlitePool, who: &str, purpose: Purpose, by_group: ByGro
         name: who,
         by_group,
         newcomer: None,
-        fallback: None,
         match_email: false,
+        unconfirmed: false,
         second_step: true,
     };
     let session = Session {
@@ -205,6 +205,9 @@ async fn take(pool: &SqlitePool, step: Step) {
                 secret: new_secret.then_some(None),
                 metadata: "{}",
                 rules: "{}",
+                longest: LATER,
+                regrouped: new_secret,
+                current: &hash("ann"),
             };
             sso::save(pool, &settings, by("x")).await.unwrap();
         }

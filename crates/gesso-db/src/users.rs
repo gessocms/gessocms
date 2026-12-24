@@ -449,6 +449,7 @@ pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), Db
     revoke_pending_invites(&mut tx, id).await?;
     // Before the delete, so the row keeps the name.
     audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, None).await?;
+    sso::keep_out(&mut tx, id, crate::now_ms()).await?;
     sqlx::query!("DELETE FROM users WHERE id = ?", id)
         .execute(&mut *tx)
         .await?;

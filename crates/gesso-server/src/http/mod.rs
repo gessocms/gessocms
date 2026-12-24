@@ -209,6 +209,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         )
         .fallback(crate::site::fallback)
         .layer(request_timeout(DEFAULT_REQUEST_TIMEOUT));
+    let callback = Router::new().nest("/api/auth", crate::auth::callback_router());
     let prompts = Router::new()
         .nest(
             "/api/editor",
@@ -231,6 +232,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         )
         .layer(request_timeout(UPLOAD_TIMEOUT));
     quick
+        .merge(callback)
         .merge(prompts)
         .merge(uploads)
         .merge(backups)
@@ -743,6 +745,49 @@ mod tests {
         let editor = get("/api/auth/status").await;
         assert_eq!(editor.status(), StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(editor.headers()[header::CONTENT_TYPE], "application/json");
+    }
+
+    #[tokio::test]
+    async fn what_another_website_loads_does_not_use_up_the_limit() {
+        let app = app_with_burst(4).await;
+        let get = |path: &str, site: &str, mode: &str, dest: &str| {
+            let req = Request::get(path)
+                .header("sec-fetch-site", site)
+                .header("sec-fetch-mode", mode)
+                .header("sec-fetch-dest", dest);
+            send(app.clone(), req.body(Body::empty()).unwrap())
+        };
+        for _ in 0..5 {
+            for path in [
+                "/api/auth/status",
+                "/api/auth/sso/callback?state=x",
+                "/editor/",
+            ] {
+                for (site, mode, dest) in [
+                    ("cross-site", "no-cors", "image"),
+                    ("same-site", "no-cors", "empty"),
+                    ("cross-site", "navigate", "iframe"),
+                ] {
+                    let res = get(path, site, mode, dest).await;
+                    assert_eq!(res.status(), StatusCode::FORBIDDEN, "{path} {dest}");
+                }
+            }
+        }
+        // The canvas is a site of its own, and people follow links.
+        for _ in 0..6 {
+            let res = get("/editor/assets/x.js", "cross-site", "cors", "script").await;
+            assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        }
+        let res = get("/editor/", "cross-site", "navigate", "document").await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let back = "/api/auth/sso/callback?state=x";
+        let res = get(back, "cross-site", "navigate", "document").await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        let res = get("/api/auth/status", "same-origin", "cors", "empty").await;
+        assert_eq!(res.status(), StatusCode::OK);
+        // A published page may be shown and linked anywhere.
+        let res = get("/no-such-page", "cross-site", "no-cors", "image").await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

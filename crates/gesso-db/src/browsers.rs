@@ -78,6 +78,22 @@ pub async fn arrive(pool: &SqlitePool, a: &Arrival<'_>) -> Result<bool, DbError>
     Ok(new)
 }
 
+/// Whether somebody signed in with this browser before: `user`, or anybody.
+pub async fn is_known(
+    pool: &SqlitePool,
+    browser: &[u8],
+    user: Option<&str>,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM browsers
+             WHERE key_hash = ?1 AND (?2 IS NULL OR user_id = ?2))",
+    )
+    .bind(browser)
+    .bind(user)
+    .fetch_one(pool)
+    .await?)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Stranger {
     pub id: String,

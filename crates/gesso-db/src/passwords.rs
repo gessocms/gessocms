@@ -174,6 +174,18 @@ pub async fn create_reset(
     Ok(())
 }
 
+/// Whether [`recover`] would take this key.
+pub async fn key_works(pool: &SqlitePool, key: &[u8], now: i64) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM passwords WHERE recovery_hash = ?1)
+             OR EXISTS (SELECT 1 FROM password_resets WHERE token_hash = ?1 AND expires_at > ?2)",
+    )
+    .bind(key)
+    .bind(now)
+    .fetch_one(pool)
+    .await?)
+}
+
 /// What a recovery did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recovered {
