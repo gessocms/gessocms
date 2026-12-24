@@ -171,9 +171,11 @@ pub async fn inspect(file: &Path) -> Result<Schema, DbError> {
     Ok(schema)
 }
 
-/// Delete every session, reset link, open invite and started passkey sign-in
-/// from a database file nobody else uses, of this or an older version. What
-/// was ended since the file was written would otherwise work again.
+/// Delete every session, reset link, open invite, preview link and started
+/// passkey sign-in from a database file nobody else uses, of this or an older
+/// version. What was ended since the file was written would otherwise work
+/// again. For the same reason nothing goes live now whose time has passed:
+/// somebody may have called it off, and whoever planned it is told.
 pub async fn end_access(file: &Path) -> Result<(), DbError> {
     let mut conn = SqliteConnectOptions::new()
         .filename(file)
@@ -185,6 +187,12 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
         ("password_resets", "DELETE FROM password_resets"),
         ("invites", "DELETE FROM invites WHERE used_at IS NULL"),
         ("challenges", "DELETE FROM challenges"),
+        ("preview_links", "DELETE FROM preview_links"),
+        (
+            "schedules",
+            "UPDATE schedules SET status = 'stale', reason = 'a backup was restored after that time'
+             WHERE status = 'pending' AND due_at <= unixepoch() * 1000",
+        ),
     ] {
         let known: Option<i64> =
             sqlx::query_scalar("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")

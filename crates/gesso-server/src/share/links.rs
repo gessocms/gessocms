@@ -5,12 +5,13 @@ use crate::auth::{hash_for_link, hash_secret, new_secret, AuthUser};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::subject::Subject;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, Target, TargetKind};
+use gesso_core::names;
 use gesso_core::roles::Permission;
 use gesso_db::links::{self, Link, NewLink};
 use gesso_db::{drafts, now_ms, DbError};
@@ -31,18 +32,22 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/preview-links/{link}", delete(withdraw))
 }
 
-/// Never holds the address: nobody can read it again after it was made.
-fn view(link: &Link, user: &AuthUser) -> Value {
+/// Never holds the address: nobody can read it again after it was made. `talks`
+/// is how many conversations guests began through it.
+fn view(link: &Link, talks: i64, user: &AuthUser) -> Value {
     json!({
         "id": link.id,
         "whole": link.target.is_none(),
         "password": link.password_hash.is_some(),
         "comments": link.comments,
+        "talks": talks,
+        "note": link.note,
         "by": link.creator,
         "createdAt": link.created_at,
         "expiresAt": link.expires_at,
         "works": link.works(now_ms()),
         "mayWithdraw": may_withdraw(link, user),
+        "mayDeleteTalks": user.can(Permission::Publish),
     })
 }
 
@@ -59,10 +64,11 @@ async fn of_target(
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let facts = crate::subject::Facts::of(&mut conn, &target).await?;
     let shows = drafts::path_of(&mut conn, &target).await?.is_some();
-    let all = links::list_in(&mut conn, &facts.site).await?;
     // Those of the whole site show this draft too.
-    let of = |link: &&Link| link.target.as_ref().is_none_or(|t| *t == target);
-    let all: Vec<Value> = all.iter().filter(of).map(|l| view(l, &user)).collect();
+    let all = links::list_in(&mut conn, &facts.site, Some(&target)).await?;
+    let talks = links::talks_by_link(&mut conn, &facts.site).await?;
+    let talks = |link: &Link| talks.get(&link.id).copied().unwrap_or_default();
+    let all: Vec<Value> = all.iter().map(|l| view(l, talks(l), &user)).collect();
     Ok(Json(json!({
         "links": all,
         "hasPage": shows,
@@ -77,12 +83,18 @@ async fn of_site(
 ) -> Res<Json<Value>> {
     user.require(Permission::Edit)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let all = links::list_in(&mut conn, &site).await?;
+    let all = links::list_in(&mut conn, &site, None).await?;
+    let talks = links::talks_by_link(&mut conn, &site).await?;
     let mut out = Vec::with_capacity(all.len());
     for link in &all {
-        let mut link_view = view(link, &user);
+        let talks = talks.get(&link.id).copied().unwrap_or_default();
+        let mut link_view = view(link, talks, &user);
         if let Some(target) = &link.target {
             let about = crate::subject::Facts::of(&mut conn, target).await?;
+            // In the trash, or its collection has no pages any more. It works
+            // again when the draft has an address again.
+            let hidden = drafts::path_of(&mut conn, target).await?.is_none();
+            link_view["hidden"] = json!(hidden);
             link_view["about"] = json!({
                 "type": target.kind.as_str(), "id": target.id, "title": about.title,
             });
@@ -103,6 +115,16 @@ struct Wish {
     password: Option<String>,
     #[serde(default)]
     comments: bool,
+    /// Who it is for.
+    note: Option<String>,
+}
+
+const MAX_NOTE: usize = 80;
+
+impl Wish {
+    fn note(&self) -> Option<String> {
+        names::clean(self.note.as_deref()?)
+    }
 }
 
 impl WireBody for Wish {
@@ -121,6 +143,12 @@ impl WireBody for Wish {
             return Err(Fail::field(
                 "password",
                 format!("Use a password of {least} to {most} characters."),
+            ));
+        }
+        if self.note().is_some_and(|n| n.chars().count() > MAX_NOTE) {
+            return Err(Fail::field(
+                "note",
+                format!("Use {MAX_NOTE} characters at most."),
             ));
         }
         Ok(())
@@ -165,23 +193,28 @@ async fn make(
     };
     let allowed = user.require(links::needs(target));
     allowed.map_err(IntoResponse::into_response)?;
+    let note = wish.note();
     // Before the database is taken: this is slow on purpose.
     let password_hash = match wish.password {
         Some(password) => Some(hash_for_link(password).await?),
         None => None,
     };
-    let made = store(
-        state,
-        user,
-        ip,
-        &shows,
+    let new = New {
         password_hash,
-        wish.days,
-        wish.comments,
-    )
-    .await;
+        days: wish.days,
+        comments: wish.comments,
+        note,
+    };
+    let made = store(state, user, ip, &shows, new).await;
     made.map(IntoResponse::into_response)
         .map_err(IntoResponse::into_response)
+}
+
+struct New {
+    password_hash: Option<String>,
+    days: i64,
+    comments: bool,
+    note: Option<String>,
 }
 
 async fn store(
@@ -189,9 +222,7 @@ async fn store(
     user: &AuthUser,
     ip: std::net::IpAddr,
     shows: &Shows,
-    password_hash: Option<String>,
-    days: i64,
-    comments: bool,
+    new: New,
 ) -> Res<(StatusCode, Json<Value>)> {
     let secret = new_secret().map_err(|_| ApiError::internal())?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
@@ -224,10 +255,11 @@ async fn store(
             token_hash: &hash,
             site_id: &site,
             target,
-            password_hash: password_hash.as_deref(),
-            comments,
+            password_hash: new.password_hash.as_deref(),
+            comments: new.comments,
+            note: new.note.as_deref(),
             created_by: &user.0.user_id,
-            expires_at: now_ms() + days * DAY_MS,
+            expires_at: now_ms() + new.days * DAY_MS,
             ip: Some(&ip),
         },
     );
@@ -239,9 +271,16 @@ async fn store(
         made => made?,
     };
     tx.commit().await.map_err(DbError::from)?;
-    let mut answer = view(&link, user);
+    let mut answer = view(&link, 0, user);
     answer["url"] = json!(format!("{}{ROOT}/{secret}/", state.origin));
     Ok((StatusCode::CREATED, Json(answer)))
+}
+
+#[derive(Deserialize)]
+struct Along {
+    /// Also delete the conversations that guests began through it.
+    #[serde(default)]
+    comments: bool,
 }
 
 async fn withdraw(
@@ -249,6 +288,7 @@ async fn withdraw(
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
+    Query(along): Query<Along>,
 ) -> Res<StatusCode> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let link = links::get_in(&mut tx, &id).await?;
@@ -256,8 +296,11 @@ async fn withdraw(
     if !may_withdraw(&link, &user) {
         return Err(ApiError::forbidden("not allowed").into());
     }
+    if along.comments {
+        user.require(Permission::Publish)?;
+    }
     let ip = ip.to_string();
-    links::delete_in(&mut tx, &link, &user.0.user_id, Some(&ip)).await?;
+    links::delete_in(&mut tx, &link, along.comments, &user.0.user_id, Some(&ip)).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -2,6 +2,7 @@
 //! when the site has a mail server and the person wants it.
 
 use crate::http::AppState;
+use crate::mail::Cause;
 use crate::subject::Facts;
 use gesso_core::content::Target;
 use gesso_core::roles::{Permission, Role};
@@ -207,11 +208,107 @@ pub(crate) async fn send(
     .bind(&recipients)
     .execute(&mut *conn)
     .await?;
+    mail(conn, state, notice, &recipients, "").await?;
+    Ok(())
+}
 
-    let topic = notice.kind.topic();
-    let addresses = wanting_mail(conn, notice.site, topic, &recipients).await?;
-    if addresses.is_empty() {
+/// Mails about what guests of one link write go out this often at most.
+const GUEST_MAIL_EVERY_MS: i64 = 3_600_000;
+const GUEST_MAIL_NOTE: &str = "\nNews about this link are mailed once an hour at most. \
+    The editor shows every comment.\n";
+
+/// Like [`send`], for something that a guest wrote through a link. Each person
+/// has one notice for the link and the draft until it is read, which counts:
+/// whoever has the link must not bury the other news or fill mailboxes.
+pub(crate) async fn send_from_guest(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    notice: &Notice<'_>,
+    link: &str,
+) -> Result<(), DbError> {
+    let About::Draft { target, thread } = notice.about else {
         return Ok(());
+    };
+    let team: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM users WHERE role IN (SELECT value FROM json_each(?))")
+            .bind(json!(Role::with(Permission::Comment)).to_string())
+            .fetch_all(&mut *conn)
+            .await?;
+    let team = json!(team).to_string();
+    sqlx::query(
+        "UPDATE editorial_notifications
+         SET count = count + 1, kind = ?, thread_id = ?, detail = ?,
+             created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE link_id = ? AND target_id = ? AND read_at IS NULL
+           AND recipient_id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(notice.kind.as_str())
+    .bind(thread)
+    .bind(notice.detail)
+    .bind(link)
+    .bind(&target.id)
+    .bind(&team)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO editorial_notifications
+            (recipient_id, kind, target_kind, target_id, thread_id, detail, link_id)
+         SELECT value, ?1, ?2, ?3, ?4, ?5, ?6 FROM json_each(?7)
+         WHERE NOT EXISTS (SELECT 1 FROM editorial_notifications n
+                           WHERE n.link_id = ?6 AND n.target_id = ?3 AND n.read_at IS NULL
+                             AND n.recipient_id = value)",
+    )
+    .bind(notice.kind.as_str())
+    .bind(target.kind.as_str())
+    .bind(&target.id)
+    .bind(thread)
+    .bind(notice.detail)
+    .bind(link)
+    .bind(&team)
+    .execute(&mut *conn)
+    .await?;
+
+    let now = gesso_db::now_ms();
+    let due: Vec<String> = sqlx::query_scalar(
+        "SELECT value FROM json_each(?)
+         WHERE NOT EXISTS (SELECT 1 FROM editorial_notifications n
+                           WHERE n.link_id = ? AND n.recipient_id = value AND n.mailed_at > ?)",
+    )
+    .bind(&team)
+    .bind(link)
+    .bind(now - GUEST_MAIL_EVERY_MS)
+    .fetch_all(&mut *conn)
+    .await?;
+    let due = json!(due).to_string();
+    if mail(conn, state, notice, &due, GUEST_MAIL_NOTE).await? {
+        sqlx::query(
+            "UPDATE editorial_notifications SET mailed_at = ?
+             WHERE link_id = ? AND target_id = ? AND read_at IS NULL
+               AND recipient_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(now)
+        .bind(link)
+        .bind(&target.id)
+        .bind(&due)
+        .execute(conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Queue the mail about `notice` to those of `recipients`, a JSON list of ids,
+/// who want it. Says whether anybody does. `after` goes below the text.
+async fn mail(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    notice: &Notice<'_>,
+    recipients: &str,
+    after: &str,
+) -> Result<bool, DbError> {
+    let topic = notice.kind.topic();
+    let addresses = wanting_mail(conn, notice.site, topic, recipients).await?;
+    if addresses.is_empty() {
+        return Ok(false);
     }
     let guest = notice.guest();
     let who = match notice.actor {
@@ -241,7 +338,14 @@ pub(crate) async fn send(
             body.push_str(&format!("> {line}\n"));
         }
     }
-    queue(conn, state, notice.site, &addresses, &subject, &body, &link).await
+    body.push_str(after);
+    let cause = match guest {
+        Some(_) => Cause::Outside,
+        None => Cause::Team,
+    };
+    let mail = (subject.as_str(), body.as_str(), link.as_str());
+    queue(conn, state, notice.site, &addresses, mail, cause).await?;
+    Ok(true)
 }
 
 /// Mail the owners who asked to hear about form responses. The answers stay
@@ -261,16 +365,8 @@ pub(crate) async fn form_response(
     let addresses = wanting_mail(conn, site, Topic::Forms, &owners).await?;
     let subject = format!("New response to \"{title}\"");
     let body = format!("{subject}.\n");
-    queue(
-        conn,
-        state,
-        site,
-        &addresses,
-        &subject,
-        &body,
-        "?panel=forms",
-    )
-    .await
+    let mail = (subject.as_str(), body.as_str(), "?panel=forms");
+    queue(conn, state, site, &addresses, mail, Cause::Outside).await
 }
 
 async fn wanting_mail(
@@ -298,9 +394,8 @@ async fn queue(
     state: &AppState,
     site: &str,
     addresses: &[String],
-    subject: &str,
-    body: &str,
-    link: &str,
+    (subject, body, link): (&str, &str, &str),
+    cause: Cause,
 ) -> Result<(), DbError> {
     let body = format!(
         "{body}\nOpen it in the editor:\n{}/editor/{link}\n\n\
@@ -308,7 +403,7 @@ async fn queue(
         state.origin
     );
     for address in addresses {
-        crate::mail::queue_in(conn, site, address, subject, &body).await?;
+        crate::mail::queue_in(conn, site, address, subject, &body, cause).await?;
     }
     Ok(())
 }

@@ -473,6 +473,7 @@ async fn live_event(
         return Ok(live::event(
             ItemAction::Published,
             &item,
+            &about.title,
             &about.site,
             changed,
         ));
@@ -558,7 +559,8 @@ pub(crate) async fn take_down(
             let item = items::get_in(conn, &target.id)
                 .await?
                 .ok_or(DbError::NotFound)?;
-            live::event(ItemAction::Unpublished, &item, &about.site, Vec::new())
+            let (title, site) = (&about.title, &about.site);
+            live::event(ItemAction::Unpublished, &item, title, site, Vec::new())
         }
     };
     crate::webhooks::queue_in(conn, &event).await

@@ -6,7 +6,7 @@ use crate::content::presence::{save_fail, valid_token};
 use crate::content::{draft_body, live};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
-use crate::subject::{Named, Subject};
+use crate::subject::{Facts, Named, Subject};
 use crate::webhooks::{Event, ItemAction};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -565,7 +565,8 @@ async fn tell(state: &AppState, before: &Doc, target: &Target) -> Res<()> {
             if changed.is_empty() {
                 return Ok(());
             }
-            live::event(ItemAction::Updated, &after, site_id, changed)
+            let about = Facts::of(&mut conn, target).await?;
+            live::event(ItemAction::Updated, &after, &about.title, site_id, changed)
         }
     };
     crate::webhooks::emit(state, event);

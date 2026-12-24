@@ -899,6 +899,35 @@ mod queue {
     }
 
     #[tokio::test]
+    async fn an_item_that_is_gone_keeps_its_title_in_the_message() {
+        let (app, owner) = app().await;
+        let wish = json!({ "url": "http://127.0.0.1:9/", "format": "slack",
+            "events": ["item.trashed", "item.deleted"] });
+        owner.post("/webhooks", wish).await.expect(201);
+        let posts = owner.post("/sites/s/collections", json!({ "name": "Posts" }));
+        let posts = posts.await.expect(201).json();
+        let path = format!("/collections/{}/items", posts["id"].as_str().unwrap());
+        let post = json!({ "data": { "title": "Dog days" } });
+        let post = owner.post(&path, post).await.expect(201).json();
+        let path = format!("/items/{}", post["id"].as_str().unwrap());
+        owner.delete(&path).await.expect(204);
+        owner.delete(&format!("{path}/permanent")).await.expect(204);
+        let sent: Vec<String> = sqlx::query_scalar(
+            "SELECT payload ->> 'text' FROM webhook_deliveries ORDER BY created_at, rowid",
+        )
+        .fetch_all(&app.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            sent,
+            [
+                "“Dog days” was moved to the trash.",
+                "“Dog days” was deleted."
+            ]
+        );
+    }
+
+    #[tokio::test]
     async fn a_chat_room_gets_a_message_instead_of_the_event() {
         let (app, owner) = app().await;
         let (url, seen) = receiver(vec![]).await;
@@ -955,6 +984,7 @@ mod queue {
             collection_id: "c".into(),
             site_id: "s".into(),
             slug: "post".into(),
+            title: "Post".into(),
             status: "published".into(),
             changed: vec![],
         };

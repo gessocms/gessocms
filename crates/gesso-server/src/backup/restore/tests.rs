@@ -145,6 +145,7 @@ async fn sign_ins(dir: &Path) -> Vec<i64> {
         "SELECT COUNT(*) FROM sessions",
         "SELECT COUNT(*) FROM password_resets",
         "SELECT COUNT(*) FROM challenges",
+        "SELECT COUNT(*) FROM preview_links",
         "SELECT COUNT(*) FROM invites WHERE used_at IS NULL",
         "SELECT COUNT(*) FROM invites WHERE used_at IS NOT NULL",
     ] {
@@ -170,13 +171,15 @@ async fn a_restore_ends_the_sign_ins_and_links_in_the_backup() {
          VALUES (zeroblob(32), 'gone', 1, 9e15)",
         "INSERT INTO challenges (challenge_hash, kind, ip, expires_at)
          VALUES (zeroblob(32), 'login', '127.0.0.1', 9e15)",
+        "INSERT INTO preview_links (id, token_hash, site_id, comments, created_by, created_at, expires_at)
+         SELECT 'link', zeroblob(32), id, 0, 'gone', 1, 9e15 FROM sites LIMIT 1",
         "INSERT INTO invites (token_hash, role, created_at, expires_at, used_at)
          VALUES (zeroblob(32), 'editor', 1, 9e15, NULL), (randomblob(32), 'editor', 1, 9e15, 2)",
     ] {
         sqlx::query(query).execute(&pool).await.unwrap();
     }
     pool.close().await;
-    assert_eq!(sign_ins(&data).await, [1, 1, 1, 1, 1]);
+    assert_eq!(sign_ins(&data).await, [1, 1, 1, 1, 1, 1]);
 
     let archive = tmp.path().join("snap.tar.gz");
     backup(&cfg_for(&data), &archive).await.unwrap();
@@ -191,10 +194,10 @@ async fn a_restore_ends_the_sign_ins_and_links_in_the_backup() {
         for extra in ["gesso.db-wal", "gesso.db-shm"] {
             assert!(!fresh.join(extra).exists(), "{name} left {extra}");
         }
-        assert_eq!(sign_ins(&fresh).await, [0, 0, 0, 0, 1], "{name}");
+        assert_eq!(sign_ins(&fresh).await, [0, 0, 0, 0, 0, 1], "{name}");
     }
     // The backup itself is only read.
-    assert_eq!(sign_ins(&data).await, [1, 1, 1, 1, 1]);
+    assert_eq!(sign_ins(&data).await, [1, 1, 1, 1, 1, 1]);
 }
 
 #[tokio::test]

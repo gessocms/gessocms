@@ -126,7 +126,7 @@ impl Source {
         if source.text().len() > MAX_SOURCE_LEN {
             return Err("this address is too long");
         }
-        let odd = |c: char| c.is_control() || c == '\\' || is_bidi(c);
+        let odd = |c: char| c.is_control() || c == '\\' || crate::names::turns_text(c);
         let segments = || source.path.split('/');
         if source
             .path
@@ -203,10 +203,6 @@ impl Source {
         }
         out
     }
-}
-
-fn is_bidi(c: char) -> bool {
-    matches!(c, '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 /// Decode `%xx`. `None` when the result is not UTF-8. A lone `%` stays.

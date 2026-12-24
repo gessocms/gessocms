@@ -6,6 +6,8 @@ use axum::http::{header, Method, Request};
 use gesso_core::content::new_id;
 use serde_json::{json, Value};
 
+mod strangers;
+
 struct Desk {
     app: App,
     owner: Person,

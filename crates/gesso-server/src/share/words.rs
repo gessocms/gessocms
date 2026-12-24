@@ -19,6 +19,7 @@ pub(super) const SCRIPT: &[(&str, &str)] = &[
     ("resolved", "Resolved"),
     ("none", "No comments on this page yet."),
     ("sent", "Comment sent."),
+    ("often", TOO_FAST),
     (
         "failed",
         "That did not work. Check your connection and try again.",
@@ -44,7 +45,17 @@ pub(super) const MISSING_WHY: &str = "It may have moved or been deleted since.";
 pub(super) const BACK: &str = "Back to the draft";
 pub(super) const FAILED: &str = "The draft cannot be shown right now";
 pub(super) const FAILED_WHY: &str = "Try again in a moment.";
+pub(super) const BUSY: &str = "Many people are opening this preview";
+pub(super) const BUSY_WHY: &str = "Wait a few seconds and try again.";
+pub(super) const AGAIN: &str = "Try again";
 
+// In the comments, below the form or instead of the list.
+pub(super) const ENDED_HERE: &str = "This link does not work any more. It has run out or was \
+    withdrawn. Ask the person who sent it to you for a new one.";
+pub(super) const LOCKED_HERE: &str = "Load this page again to enter the password.";
+pub(super) const NOT_HERE: &str = "This page takes no comments.";
+pub(super) const FAILED_HERE: &str = "That did not work. Try again in a moment.";
+pub(super) const TOO_FAST: &str = "That was a lot at once. Wait a few minutes and send it again.";
 pub(super) const NAME_LENGTH: &str = "Enter a name of 1 to 60 characters.";
 pub(super) const BODY_LENGTH: &str = "Enter a comment of 1 to 2000 characters.";
 pub(super) const NO_COMMENTS: &str = "This link does not take comments.";

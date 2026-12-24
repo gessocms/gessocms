@@ -80,7 +80,10 @@
       const query = options ? '' : '?path=' + encodeURIComponent(path);
       const answer = await fetch(root + '/_comments' + query, options);
       const body = await answer.json().catch(() => ({}));
-      if (!answer.ok) throw Object.assign(new Error(body.message || words.failed), { field: body.field });
+      if (!answer.ok) {
+        const why = answer.status === 429 ? words.often : answer.status < 500 && body.message;
+        throw Object.assign(new Error(why || words.failed), { field: body.field });
+      }
       return body;
     }
 
@@ -93,7 +96,10 @@
       const box = make('article', '', { className: resolved ? 'thread resolved' : 'thread' });
       for (const message of messages) {
         const by = make('p', '', { className: 'by' });
-        by.append(make('strong', message.name ?? words.former));
+        const who = make('strong');
+        // Whoever wrote chose the name. It must not turn the words after it.
+        who.append(make('bdi', message.name ?? words.former));
+        by.append(who);
         if (message.guest) by.append(' (' + words.guest + ')');
         const at = make('time', new Date(message.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }));
         at.dateTime = message.createdAt;
@@ -180,8 +186,7 @@
           if (mine === asked) draw(answer);
         } catch (problem) {
           if (mine !== asked) return;
-          // Nothing is here to talk about, or the link has ended.
-          list.replaceChildren(make('p', problem instanceof TypeError ? words.failed : words.none, { className: 'hint' }));
+          list.replaceChildren(make('p', problem instanceof TypeError ? words.failed : problem.message, { className: 'hint' }));
           form.hidden = true;
         }
       },

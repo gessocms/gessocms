@@ -2,7 +2,7 @@
 
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
 use crate::subject::{Facts, Subject};
 use crate::webhooks::Event;
@@ -13,7 +13,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Node, Target, TargetKind};
 use gesso_core::roles::{Permission, Role};
 use gesso_db::targets::{Doc, TARGETS};
-use gesso_db::{collections, DbError};
+use gesso_db::{audit, collections, links, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
@@ -24,7 +24,10 @@ use std::collections::HashMap;
 pub(crate) fn routes() -> Router<AppState> {
     let threads = Router::new()
         .route("/{target}/comments", get(comments).post(create))
-        .route("/{target}/comments/{thread}", post(set_status))
+        .route(
+            "/{target}/comments/{thread}",
+            post(set_status).delete(remove),
+        )
         .route("/{target}/comments/{thread}/replies", post(reply));
     Router::new()
         .nest("/pages", threads.clone())
@@ -250,6 +253,7 @@ pub(crate) async fn guest_wrote(
     conn: &mut SqliteConnection,
     state: &AppState,
     about: &Facts,
+    link: &str,
     thread: &str,
     (name, body): (&str, &str),
     is_reply: bool,
@@ -266,7 +270,7 @@ pub(crate) async fn guest_wrote(
         detail: name,
         quote: body,
     };
-    notify::send(conn, state, &notice, To::Holding(Permission::Comment, &[])).await?;
+    notify::send_from_guest(conn, state, &notice, link).await?;
     let data = json!({ "threadId": thread, "by": name, "guest": true, "body": body });
     let data = about.data_with(data);
     let name = "comment.created";
@@ -481,6 +485,36 @@ async fn set_status(
     Ok(Json(result))
 }
 
+/// Delete a conversation that a guest began. Strangers can write anything there,
+/// so it has to go for good. What the team says to each other stays.
+async fn remove(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Subject(target): Subject,
+    Path(InThread { thread }): Path<InThread>,
+) -> Res<StatusCode> {
+    user.require(Permission::Publish)?;
+    check_id(&thread)?;
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let gone = links::delete_talk_in(&mut tx, &target, &thread).await;
+    let name = gone.map_err(|err| match err {
+        DbError::Conflict => ApiError::conflict("Only comments of guests can be deleted.").into(),
+        err => Fail::from(err),
+    })?;
+    audit::record(
+        &mut *tx,
+        "comment.delete",
+        Some(&user.0.user_id),
+        Some(&target.id),
+        Some(&ip.to_string()),
+        Some(&format!("{name} (guest)")),
+    )
+    .await?;
+    tx.commit().await.map_err(DbError::from)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Columns that say which page or item a row is about, with `p` as the target.
 const NAMED: &str = "iif(p.kind = 'page', p.id, NULL) AS page_id,
     iif(p.kind = 'item', p.id, NULL) AS item_id, p.collection_id, p.title AS page_title";
@@ -600,9 +634,15 @@ struct Notification {
     actor_name: Option<String>,
     /// The name is one that a guest gave.
     guest: bool,
+    /// How many messages of guests it stands for. The name is that of the last.
+    count: i64,
     created_at: String,
     read_at: Option<String>,
 }
+
+/// Of the newest notices, so many can be from guests. However many drafts they
+/// write about, the news of the team stay in the list.
+const MAX_FROM_GUESTS: i64 = 20;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -630,14 +670,16 @@ async fn notifications(
           p.collection_id, coalesce(p.title, r.title) AS page_title,
           n.thread_id, n.review_id, iif(g.name IS NULL, n.detail, '') AS detail,
           coalesce(u.display_name, u.name, g.name) AS actor_name, g.name IS NOT NULL AS guest,
-          n.created_at, n.read_at
+          n.count, n.created_at, n.read_at
          FROM editorial_notifications n LEFT JOIN targets p ON p.id = n.target_id
          LEFT JOIN review_requests r ON r.id = n.review_id
          LEFT JOIN users u ON u.id = n.actor_id
          LEFT JOIN (SELECT id, detail AS name FROM editorial_notifications
                     WHERE recipient_id = ?1 AND actor_id IS NULL AND detail <> ''
-                      AND kind IN ('comment', 'reply')) g ON g.id = n.id
-         WHERE n.recipient_id = ?1
+                      AND kind IN ('comment', 'reply')
+                    ORDER BY created_at DESC, rowid DESC LIMIT {MAX_FROM_GUESTS}) g ON g.id = n.id
+         WHERE n.recipient_id = ?1 AND (g.id IS NOT NULL OR n.actor_id IS NOT NULL OR n.detail = ''
+                                      OR n.kind NOT IN ('comment', 'reply'))
          ORDER BY n.created_at DESC, n.rowid DESC LIMIT 100"
     )))
     .bind(&user.0.user_id)

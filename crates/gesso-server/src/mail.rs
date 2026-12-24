@@ -27,6 +27,16 @@ const RETRY_AFTER_SECS: [i64; 5] = [60, 300, 1800, 7200, 21_600];
 const KEEP_FAILED_MS: i64 = 30 * 86_400_000;
 /// Most mails that may wait for one site.
 const MAX_WAITING: i64 = 2000;
+/// As many of them because of what visitors and guests sent. The rest stays
+/// free, so that nobody from outside can keep the team's own mail from going out.
+const MAX_FROM_OUTSIDE: i64 = MAX_WAITING / 2;
+
+/// Who caused a mail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Cause {
+    Team,
+    Outside,
+}
 
 /// Site settings, under the editor guard.
 pub(crate) fn router() -> Router<AppState> {
@@ -269,9 +279,17 @@ pub(crate) async fn queue_in(
     to: &str,
     subject: &str,
     body: &str,
+    cause: Cause,
 ) -> Result<(), DbError> {
+    let most = match cause {
+        Cause::Team => MAX_WAITING,
+        Cause::Outside => MAX_FROM_OUTSIDE,
+    };
     let now = gesso_db::now_ms();
-    let subject: String = subject.chars().filter(|c| !c.is_control()).collect();
+    let subject: String = gesso_core::names::plain(subject)
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
     sqlx::query(
         "INSERT INTO mail_outbox (site_id, recipient, subject, body, next_attempt_at, created_at)
          SELECT ?1, ?2, ?3, ?4, ?5, ?5
@@ -282,7 +300,7 @@ pub(crate) async fn queue_in(
     .bind(subject.chars().take(200).collect::<String>())
     .bind(body)
     .bind(now)
-    .bind(MAX_WAITING)
+    .bind(most)
     .execute(conn)
     .await?;
     Ok(())

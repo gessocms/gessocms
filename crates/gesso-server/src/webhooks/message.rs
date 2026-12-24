@@ -7,6 +7,7 @@
 use super::Event;
 use gesso_core::content::address::url_path;
 use gesso_core::content::Target;
+use gesso_core::names;
 use gesso_db::webhooks::Format;
 use gesso_db::{drafts, targets, DbError};
 use serde_json::{json, Value};
@@ -184,7 +185,8 @@ fn say(name: &str, about: &About, safe: &dyn Fn(&str) -> String) -> String {
 
 /// Text of a person, without a meaning of its own in the chat.
 fn quote(format: Format, text: &str) -> String {
-    let text = cut(text, MAX_PART);
+    // Nor may it turn the words around it, or pass for one of them.
+    let text = cut(&names::plain(text), MAX_PART);
     match format {
         // The three characters that Slack asks to write like this. With them
         // gone there is no `<!channel>`, `<@U1>` or `<https://…|text>`.
@@ -266,5 +268,8 @@ mod tests {
         );
         assert_eq!(quote(Format::Slack, "a & <b|c>"), "a &amp; &lt;b|c&gt;");
         assert_eq!(cut("ééé", 2), "éé…");
+        for format in [Format::Slack, Format::Discord] {
+            assert_eq!(quote(format, "\u{202E}nnA\u{2066}"), "nnA");
+        }
     }
 }

@@ -12,6 +12,7 @@ use axum::http::{header, HeaderMap, HeaderName};
 use axum::response::IntoResponse;
 use axum::Json;
 use gesso_core::content::Target;
+use gesso_core::names;
 use gesso_db::links::{self, Link};
 use gesso_db::DbError;
 use serde::Deserialize;
@@ -21,9 +22,9 @@ use sqlx::SqliteConnection;
 impl From<Refused> for Fail {
     fn from(why: Refused) -> Self {
         match why {
-            Refused::Ended => ApiError::not_found().into(),
-            Refused::Locked => ApiError::unauthorized().into(),
-            Refused::Failed => ApiError::internal().into(),
+            Refused::Ended => ApiError::missing(words::ENDED_HERE).into(),
+            Refused::Locked => ApiError::locked(words::LOCKED_HERE).into(),
+            Refused::Failed => ApiError::unavailable(words::FAILED_HERE).into(),
         }
     }
 }
@@ -51,8 +52,8 @@ async fn about(
         return Err(ApiError::forbidden(words::NO_COMMENTS).into());
     }
     let spot = spot(conn, &link, path).await?;
-    let target = spot.ok_or_else(ApiError::not_found)?.target;
-    Ok((link, target))
+    let spot = spot.ok_or_else(|| ApiError::missing(words::NOT_HERE))?;
+    Ok((link, spot.target))
 }
 
 async fn threads(conn: &mut SqliteConnection, link: &Link, target: &Target) -> Res<Value> {
@@ -101,15 +102,19 @@ impl WireBody for Said {
     const MAX_BYTES: usize = 24 * 1024;
 
     fn validate(&self) -> Res<()> {
-        let name = self.name.trim();
-        if !(1..=60).contains(&name.chars().count()) || name.chars().any(char::is_control) {
-            return Err(Fail::field("name", words::NAME_LENGTH));
-        }
+        self.name()?;
         let body = self.body.trim();
         if !(1..=2000).contains(&body.chars().count()) || body.contains('\0') {
             return Err(Fail::field("body", words::BODY_LENGTH));
         }
         Ok(())
+    }
+}
+
+impl Said {
+    fn name(&self) -> Res<String> {
+        let name = names::clean(&self.name).filter(|name| name.chars().count() <= 60);
+        name.ok_or_else(|| Fail::field("name", words::NAME_LENGTH))
     }
 }
 
@@ -120,13 +125,23 @@ pub(super) async fn write(
     headers: HeaderMap,
     Wire(said): Wire<Said>,
 ) -> Res<impl IntoResponse> {
+    // Looked at first, so that whoever has no link or sends too much never
+    // stands in the line of those who write.
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let (link, _) = about(&mut conn, &token, &headers, &said.path).await?;
+    let slow_down = || Err(ApiError::too_many(words::TOO_FAST).into());
+    if !state.form_limiter.allow(ip, &link.id) || links::is_flooded(&mut conn, &link.id).await? {
+        return slow_down();
+    }
+    drop(conn);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let (link, target) = about(&mut tx, &token, &headers, &said.path).await?;
-    if !state.form_limiter.allow(ip, &link.id) {
-        return Err(ApiError::rate_limited().into());
+    if links::is_flooded(&mut tx, &link.id).await? {
+        return slow_down();
     }
     let facts = Facts::of(&mut tx, &target).await?;
-    let (name, body) = (said.name.trim(), said.body.trim());
+    let (name, body) = (said.name()?, said.body.trim());
+    let name = name.as_str();
     let thread = said.thread.as_deref();
     let written = links::say_in(&mut tx, &link.id, &target, thread, name, body).await;
     let id = written.map_err(|err| match err {
@@ -134,7 +149,9 @@ pub(super) async fn write(
         DbError::Conflict => ApiError::conflict(words::FULL).into(),
         err => Fail::from(err),
     })?;
-    guest_wrote(&mut tx, &state, &facts, &id, (name, body), thread.is_some()).await?;
+    let said = (name, body);
+    let is_reply = thread.is_some();
+    guest_wrote(&mut tx, &state, &facts, &link.id, &id, said, is_reply).await?;
     let all = threads(&mut tx, &link, &target).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);

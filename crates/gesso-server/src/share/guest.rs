@@ -10,7 +10,7 @@ use axum::extract::{Path, State};
 use axum::http::header::{self, HeaderName, HeaderValue};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::get;
 use axum::Router;
 use gesso_core::content::Target;
 use gesso_db::links::{self, Link};
@@ -37,7 +37,7 @@ pub(crate) fn public_router() -> Router<AppState> {
         .route("/{token}/_page", get(front_page))
         .route("/{token}/_page/", get(front_page))
         .route("/{token}/_page/{*path}", get(page))
-        .route("/{token}/_open", post(unlock))
+        .route("/{token}/_open", get(back).post(unlock))
         .route("/{token}/_comments", get(talk::read).post(talk::write));
     Router::new()
         .route(&format!("{ROOT}/_guest.js"), get(script))
@@ -190,11 +190,7 @@ async fn show_around(
     let site = gesso_db::sites::get_in(&mut conn, &link.site_id).await;
     let site = site.map_err(|err| refused(err.into()))?;
     let site = site.map(|site| site.name).unwrap_or_default();
-    let mut frame = format!("{ROOT}/{token}/_page/");
-    for part in first.split('/').filter(|part| !part.is_empty()) {
-        frame.extend(url::form_urlencoded::byte_serialize(part.as_bytes()));
-        frame.push('/');
-    }
+    let frame = address(&format!("{ROOT}/{token}/_page"), &first);
     let comments = if link.comments {
         comment_panel()
     } else {
@@ -229,6 +225,16 @@ async fn show_around(
     Ok(document(StatusCode::OK, &title, "around", &body, AROUND))
 }
 
+/// `path` below `root`, with a slash at the end.
+fn address(root: &str, path: &str) -> String {
+    let mut out = format!("{root}/");
+    for part in path.split('/').filter(|part| !part.is_empty()) {
+        out.extend(url::form_urlencoded::byte_serialize(part.as_bytes()));
+        out.push('/');
+    }
+    out
+}
+
 fn comment_panel() -> String {
     format!(
         r#"<section id="comments" aria-label="{comments}" hidden><div class="head"><h2 id="about" tabindex="-1">{comments}</h2><button type="button" id="close">{close}</button></div>
@@ -259,6 +265,41 @@ async fn page(
     show_page(state, &token, &path, &headers).await
 }
 
+/// Requests for drafts of one link that run or wait. A team that opens a link
+/// at the same time fits, and the last of them waits for seconds, not minutes.
+const MAX_WAITING: usize = 20;
+
+/// The link as it is at this moment, and the draft at `path` behind it.
+async fn found(
+    state: &AppState,
+    token: &str,
+    path: &str,
+    headers: &HeaderMap,
+) -> Result<(Link, Spot), Response> {
+    let refused = |why| refusal(why, token);
+    let mut conn = (state.pool.acquire().await).map_err(|err| refused(err.into()))?;
+    let link = open(&mut conn, token, headers).await.map_err(refused)?;
+    let spot = spot(&mut conn, &link, path).await;
+    match spot.map_err(|err| refused(err.into()))? {
+        Some(spot) => Ok((link, spot)),
+        None => Err(nothing_at(&link, token)),
+    }
+}
+
+fn nothing_at(link: &Link, token: &str) -> Response {
+    let (title, why) = match link.target {
+        Some(_) => (words::ELSEWHERE, words::ELSEWHERE_WHY),
+        None => (words::MISSING, words::MISSING_WHY),
+    };
+    let start = format!("{ROOT}/{token}/");
+    note(
+        StatusCode::NOT_FOUND,
+        title,
+        why,
+        Some((&start, words::BACK)),
+    )
+}
+
 /// The draft at `path` itself, for the frame.
 async fn show_page(
     State(state): State<AppState>,
@@ -267,38 +308,29 @@ async fn show_page(
     headers: &HeaderMap,
 ) -> Result<Response, Response> {
     let refused = |why| refusal(why, token);
-    let mut conn = (state.pool.acquire().await).map_err(|err| refused(err.into()))?;
-    let link = open(&mut conn, token, headers).await.map_err(refused)?;
-    let spot = spot(&mut conn, &link, path).await;
-    let spot = spot.map_err(|err| refused(err.into()))?;
-    drop(conn);
-    let back = format!("{ROOT}/{token}/");
-    let nothing = || match link.target {
-        Some(_) => note(
-            StatusCode::NOT_FOUND,
-            words::ELSEWHERE,
-            words::ELSEWHERE_WHY,
-            Some(&back),
-        ),
-        None => note(
-            StatusCode::NOT_FOUND,
-            words::MISSING,
-            words::MISSING_WHY,
-            Some(&back),
-        ),
-    };
-    let Some(spot) = spot else {
-        return Err(nothing());
-    };
-    let whole = link.target.is_none();
+    let (link, _) = found(&state, token, path, headers).await?;
     // Reads the whole site, so it stands in line. Only somebody who has a link
     // gets here, and all who share one have one place.
-    let _turn = state.heavy.turn(&format!("link:{}", link.id)).await;
+    let line = format!("link:{}", link.id);
+    let Some(_turn) = state.heavy.shared_turn(&line, MAX_WAITING).await else {
+        let mut busy = note(
+            StatusCode::SERVICE_UNAVAILABLE,
+            words::BUSY,
+            words::BUSY_WHY,
+            Some((&address(&format!("{ROOT}/{token}"), path), words::AGAIN)),
+        );
+        let soon = HeaderValue::from_static("5");
+        busy.headers_mut().insert(header::RETRY_AFTER, soon);
+        return Err(busy);
+    };
+    // The link may have ended while this request waited, and the draft moved.
+    let (link, spot) = found(&state, token, path, headers).await?;
+    let whole = link.target.is_none();
     let root = format!("{ROOT}/{token}/_page");
     let shown = publish::shown(&state, &spot.target, whole, spot.number, root).await;
     let shown = match shown {
         Ok(Some(shown)) => shown,
-        Ok(None) => return Err(nothing()),
+        Ok(None) => return Err(nothing_at(&link, token)),
         Err(_) => return Err(refused(Refused::Failed)),
     };
     let mut answer = (StatusCode::OK, shown.html).into_response();
@@ -352,18 +384,15 @@ fn document(
     answer
 }
 
-/// A page with one thing to say. `back` leads to the start of the preview.
-fn note(status: StatusCode, title: &str, why: &str, back: Option<&str>) -> Response {
-    let back = back.map(|to| {
-        format!(
-            r#"<p><a href="{}" target="_top">{}</a></p>"#,
-            escape(to),
-            words::BACK
-        )
+/// A page with one thing to say, and where to go from there.
+fn note(status: StatusCode, title: &str, why: &str, next: Option<(&str, &str)>) -> Response {
+    let next = next.map(|(to, text)| {
+        let to = escape(to);
+        format!(r#"<p><a href="{to}" target="_top">{text}</a></p>"#)
     });
     let body = format!(
         "<main><h1>{title}</h1><p>{why}</p>{}</main>",
-        back.unwrap_or_default()
+        next.unwrap_or_default()
     );
     document(status, title, "note", &body, PLAIN)
 }
@@ -401,6 +430,20 @@ fn ask(status: StatusCode, token: &str, problem: Option<&str>) -> Response {
     document(status, words::LOCKED, "note", &body, PLAIN)
 }
 
+/// After a wrong password this address stays in the browser, and people load it
+/// again or pass it on.
+async fn back(Path(token): Path<String>) -> impl IntoResponse {
+    to_start(&token)
+}
+
+fn to_start(token: &str) -> (StatusCode, [(HeaderName, String); 2]) {
+    let headers = [
+        (header::LOCATION, address(ROOT, token)),
+        (header::CACHE_CONTROL, "no-store".to_owned()),
+    ];
+    (StatusCode::SEE_OTHER, headers)
+}
+
 async fn unlock(
     State(state): State<AppState>,
     Path(token): Path<String>,
@@ -411,13 +454,8 @@ async fn unlock(
     let link = find(&mut conn, &token).await;
     let link = link.map_err(|why| refusal(why, &token))?;
     drop(conn);
-    let home = format!("{ROOT}/{token}/");
-    let headers = [
-        (header::LOCATION, home.clone()),
-        (header::CACHE_CONTROL, "no-store".to_owned()),
-    ];
     let Some(hash) = &link.password_hash else {
-        return Ok((StatusCode::SEE_OTHER, headers).into_response());
+        return Ok(to_start(&token).into_response());
     };
     let body = to_bytes(body, 4 * 1024).await;
     let body = body.map_err(|_| ApiError::payload_too_large().into_response())?;
@@ -446,7 +484,7 @@ async fn unlock(
         key(&link, &token, hash),
         (link.expires_at - now_ms()).max(0) / 1000,
     );
-    let mut answer = (StatusCode::SEE_OTHER, headers).into_response();
+    let mut answer = to_start(&token).into_response();
     if let Ok(cookie) = HeaderValue::from_str(&cookie) {
         answer.headers_mut().insert(header::SET_COOKIE, cookie);
     }

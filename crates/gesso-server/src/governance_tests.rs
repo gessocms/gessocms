@@ -1114,9 +1114,16 @@ async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
     });
     owner.put("/sites/s/mail", mail).await.expect(200);
     let mut conn = app.pool.acquire().await.unwrap();
-    crate::mail::queue_in(&mut conn, SITE, "a@studio.test", "Hi\r\nBcc: x@y.z", "Text")
-        .await
-        .unwrap();
+    crate::mail::queue_in(
+        &mut conn,
+        SITE,
+        "a@studio.test",
+        "Hi\r\nBcc: x@y.z",
+        "Text",
+        crate::mail::Cause::Team,
+    )
+    .await
+    .unwrap();
     drop(conn);
     assert_eq!(outbox(&app).await[0].1, "HiBcc: x@y.z", "one header only");
     let mut now = gesso_db::now_ms();

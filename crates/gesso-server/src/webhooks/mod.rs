@@ -121,6 +121,7 @@ pub enum Event {
         collection_id: String,
         site_id: String,
         slug: String,
+        title: String,
         status: String,
         /// Names of the changed fields, plus `slug` and `status`.
         changed: Vec<String>,
@@ -229,6 +230,7 @@ impl Event {
                 collection_id,
                 site_id,
                 slug,
+                title,
                 status,
                 changed,
             } => json!({
@@ -238,6 +240,7 @@ impl Event {
                 "collectionId": collection_id,
                 "siteId": site_id,
                 "slug": slug,
+                "title": title,
                 "status": status,
                 "changed": changed,
             }),

@@ -88,6 +88,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "item.approval.*",
             "review.*",
             "approval.*",
+            "comment.*",
         ],
     ),
     (

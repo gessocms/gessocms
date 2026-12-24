@@ -8,11 +8,15 @@ use crate::{audit, now_ms, DbError};
 use gesso_core::content::{new_id, Target, TargetKind};
 use gesso_core::roles::{Permission, Role};
 use sqlx::SqliteConnection;
+use std::collections::HashMap;
 
 /// Links of one site that work at the same time.
 pub const MAX_LINKS: i64 = 200;
-/// Messages that guests can leave through one link. The team hears of each.
-pub const MAX_MESSAGES: i64 = 500;
+/// Messages that guests can leave through one link.
+pub const MAX_MESSAGES: i64 = 200;
+/// As many of them in ten minutes, from everybody who has the link together.
+/// Enough for a client who goes through a page, and far less than a flood.
+pub const MAX_IN_A_WHILE: i64 = 30;
 /// How long a link that has ended stays in the list.
 const KEEP_MS: i64 = 30 * 86_400_000;
 
@@ -24,6 +28,8 @@ pub struct Link {
     pub target: Option<Target>,
     pub password_hash: Option<String>,
     pub comments: bool,
+    /// Who it is for, in the words of its maker.
+    pub note: Option<String>,
     pub created_by: String,
     /// What others see its maker as.
     pub creator: String,
@@ -60,6 +66,7 @@ struct Row {
     target_id: Option<String>,
     password_hash: Option<String>,
     comments: bool,
+    note: Option<String>,
     created_by: String,
     creator: String,
     role: String,
@@ -79,6 +86,7 @@ impl From<Row> for Link {
             target: row.target_id.map(|id| Target { kind, id }),
             password_hash: row.password_hash,
             comments: row.comments,
+            note: row.note,
             created_by: row.created_by,
             creator: row.creator,
             // A role this version does not know may do nothing.
@@ -93,7 +101,7 @@ macro_rules! links {
     ($rest:literal) => {
         concat!(
             "SELECT l.id, l.site_id, l.target_kind, l.target_id, l.password_hash, l.comments,
-                    l.created_by, coalesce(u.display_name, u.name) AS creator, u.role,
+                    l.note, l.created_by, coalesce(u.display_name, u.name) AS creator, u.role,
                     l.created_at, l.expires_at
              FROM preview_links l JOIN users u ON u.id = l.created_by ",
             $rest
@@ -121,13 +129,20 @@ pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Link
     Ok(row.map(Link::from))
 }
 
-/// Every link of a site, the newest first.
-pub async fn list_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<Link>, DbError> {
+/// Every link of a site, the newest first. With `target` only those that show it.
+pub async fn list_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: Option<&Target>,
+) -> Result<Vec<Link>, DbError> {
     let rows: Vec<Row> = sqlx::query_as(links!(
-        "WHERE l.site_id = ? AND l.expires_at > ? ORDER BY l.created_at DESC, l.id DESC"
+        "WHERE l.site_id = ?1 AND l.expires_at > ?2
+           AND (?3 IS NULL OR l.target_id IS NULL OR l.target_id = ?3)
+         ORDER BY l.created_at DESC, l.id DESC"
     ))
     .bind(site_id)
     .bind(now_ms() - KEEP_MS)
+    .bind(target.map(|t| &t.id))
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(Link::from).collect())
@@ -139,6 +154,7 @@ pub struct NewLink<'a> {
     pub target: Option<&'a Target>,
     pub password_hash: Option<&'a str>,
     pub comments: bool,
+    pub note: Option<&'a str>,
     pub created_by: &'a str,
     pub expires_at: i64,
     pub ip: Option<&'a str>,
@@ -166,8 +182,8 @@ pub async fn create_in(conn: &mut SqliteConnection, new: NewLink<'_>) -> Result<
     let id = new_id();
     sqlx::query(
         "INSERT INTO preview_links (id, token_hash, site_id, target_kind, target_id, password_hash,
-                                    comments, created_by, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                    comments, note, created_by, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(new.token_hash)
@@ -176,6 +192,7 @@ pub async fn create_in(conn: &mut SqliteConnection, new: NewLink<'_>) -> Result<
     .bind(new.target.map(|t| &t.id))
     .bind(new.password_hash)
     .bind(new.comments)
+    .bind(new.note)
     .bind(new.created_by)
     .bind(now)
     .bind(new.expires_at)
@@ -189,33 +206,67 @@ pub async fn create_in(conn: &mut SqliteConnection, new: NewLink<'_>) -> Result<
         actor,
         Some(subject),
         ip,
-        None,
+        new.note,
     )
     .await?;
     get_in(conn, &id).await?.ok_or(DbError::NotFound)
 }
 
-/// Withdraw a link: from now on it shows nothing. What guests wrote stays.
+/// Withdraw a link: from now on it shows nothing. What guests wrote stays,
+/// unless `comments` takes the conversations that they began along.
 pub async fn delete_in(
     conn: &mut SqliteConnection,
     link: &Link,
+    comments: bool,
     actor: &str,
     ip: Option<&str>,
 ) -> Result<(), DbError> {
+    let gone = match comments {
+        true => sqlx::query("DELETE FROM comment_threads WHERE link_id = ?")
+            .bind(&link.id)
+            .execute(&mut *conn)
+            .await?
+            .rows_affected(),
+        false => 0,
+    };
     sqlx::query("DELETE FROM preview_links WHERE id = ?")
         .bind(&link.id)
         .execute(&mut *conn)
         .await?;
     let subject = link.target.as_ref().map_or(&link.site_id, |t| &t.id);
+    let gone = match gone {
+        0 => None,
+        1 => Some("1 conversation deleted".to_owned()),
+        n => Some(format!("{n} conversations deleted")),
+    };
+    let detail = match (&link.note, gone) {
+        (Some(note), Some(gone)) => Some(format!("{note}; {gone}")),
+        (note, gone) => note.clone().or(gone),
+    };
     audit::record(
         conn,
         "preview_link.delete",
         Some(actor),
         Some(subject),
         ip,
-        None,
+        detail.as_deref(),
     )
     .await
+}
+
+/// How many conversations guests of each link of a site began, by its id.
+pub async fn talks_by_link(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+) -> Result<HashMap<String, i64>, DbError> {
+    let all: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT t.link_id, count(*) FROM comment_threads t JOIN preview_links l ON l.id = t.link_id
+         WHERE l.site_id = ? GROUP BY t.link_id",
+    )
+    .bind(site_id)
+    .fetch_all(conn)
+    .await?;
+    Ok(all.into_iter().collect())
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -252,10 +303,24 @@ pub async fn talks_in(
     .await?)
 }
 
+/// Whether guests of this link wrote [`MAX_IN_A_WHILE`] messages just now. Counted
+/// for the link: whoever has it can come from many addresses.
+pub async fn is_flooded(conn: &mut SqliteConnection, link_id: &str) -> Result<bool, DbError> {
+    let lately: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
+         WHERE t.link_id = ? AND m.guest_name IS NOT NULL
+           AND m.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 minutes')",
+    )
+    .bind(link_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(lately >= MAX_IN_A_WHILE)
+}
+
 /// Store what a guest wrote, and say in which thread. `thread` is one to answer
 /// in; without it a new one begins. [`DbError::NotFound`] for a thread that this
 /// link does not show or that is resolved, [`DbError::Conflict`] after
-/// [`MAX_MESSAGES`].
+/// [`MAX_MESSAGES`]. Whether it is too soon is [`is_flooded`].
 pub async fn say_in(
     conn: &mut SqliteConnection,
     link_id: &str,
@@ -317,4 +382,82 @@ pub async fn say_in(
     .execute(conn)
     .await?;
     Ok(thread)
+}
+
+/// Delete a conversation that a guest began, with the answers in it, and say
+/// what that guest is called. [`DbError::NotFound`] when `target` has no such
+/// thread, [`DbError::Conflict`] for one of the team.
+pub async fn delete_talk_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    thread: &str,
+) -> Result<String, DbError> {
+    let first: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT t.link_id, m.guest_name
+         FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
+         WHERE t.id = ? AND t.target_kind = ? AND t.target_id = ?
+         ORDER BY m.sequence LIMIT 1",
+    )
+    .bind(thread)
+    .bind(target.kind.as_str())
+    .bind(&target.id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let (link, name) = first.ok_or(DbError::NotFound)?;
+    let name = name.ok_or(DbError::Conflict)?;
+    if let Some(link) = link {
+        leave_out(conn, &link, target, thread).await?;
+    }
+    sqlx::query("DELETE FROM comment_threads WHERE id = ?")
+        .bind(thread)
+        .execute(conn)
+        .await?;
+    Ok(name)
+}
+
+/// Take a thread out of the unread news about a link and a draft. Without this
+/// the news about other guests would go with it. News that stand for `n`
+/// messages are about the last `n` of them.
+async fn leave_out(
+    conn: &mut SqliteConnection,
+    link_id: &str,
+    target: &Target,
+    thread: &str,
+) -> Result<(), DbError> {
+    let written: Vec<(String, String)> = sqlx::query_as(
+        "SELECT t.id, m.guest_name FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
+         WHERE t.link_id = ? AND t.target_id = ? AND m.guest_name IS NOT NULL
+         ORDER BY m.sequence DESC",
+    )
+    .bind(link_id)
+    .bind(&target.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let news: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT id, count FROM editorial_notifications
+         WHERE link_id = ? AND target_id = ? AND read_at IS NULL",
+    )
+    .bind(link_id)
+    .bind(&target.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (id, count) in news {
+        let about = usize::try_from(count).unwrap_or(usize::MAX);
+        let stay = written.iter().take(about).filter(|(id, _)| id != thread);
+        let stay: Vec<_> = stay.collect();
+        // Without any, the notice goes with the thread.
+        let Some((last, name)) = stay.first() else {
+            continue;
+        };
+        sqlx::query(
+            "UPDATE editorial_notifications SET count = ?, thread_id = ?, detail = ? WHERE id = ?",
+        )
+        .bind(i64::try_from(stay.len()).unwrap_or(i64::MAX))
+        .bind(last)
+        .bind(name)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }

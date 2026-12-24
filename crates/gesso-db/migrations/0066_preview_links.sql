@@ -9,6 +9,8 @@ CREATE TABLE preview_links (
     target_id     TEXT,
     password_hash TEXT,
     comments      INTEGER NOT NULL CHECK (comments IN (0, 1)),
+    -- Who it is for, so that the team can tell links apart. Guests never see it.
+    note          TEXT CHECK (note IS NULL OR length(note) BETWEEN 1 AND 80),
     -- The link shows no more than this person may share, so it goes with them.
     created_by    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at    INTEGER NOT NULL,
@@ -35,3 +37,15 @@ CREATE INDEX comment_threads_link ON comment_threads (link_id) WHERE link_id IS 
 -- What a guest called themselves. Nobody has checked it.
 ALTER TABLE comment_messages ADD COLUMN guest_name TEXT
     CHECK (guest_name IS NULL OR length(guest_name) BETWEEN 1 AND 60);
+
+-- News from guests: one row for each link, draft and person until it is read,
+-- however much they write.
+ALTER TABLE editorial_notifications ADD COLUMN link_id TEXT
+    REFERENCES preview_links(id) ON DELETE SET NULL;
+-- How many messages it stands for.
+ALTER TABLE editorial_notifications ADD COLUMN count INTEGER NOT NULL DEFAULT 1
+    CHECK (count >= 1);
+-- When a mail went out for it.
+ALTER TABLE editorial_notifications ADD COLUMN mailed_at INTEGER;
+CREATE INDEX editorial_notifications_link ON editorial_notifications (link_id)
+    WHERE link_id IS NOT NULL;
