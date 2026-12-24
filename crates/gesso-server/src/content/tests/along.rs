@@ -196,6 +196,42 @@ async fn every_draft_that_goes_along_is_looked_at_too() {
     );
 }
 
+/// Each draft is told what its own page shows, also when one without a page of
+/// its own stands before it in the list.
+#[tokio::test]
+async fn a_shared_part_before_a_page_does_not_take_its_findings() {
+    let desk = Desk::new().await;
+    desk.collection("People", json!([])).await;
+    let words = node("text", json!({ "text": "Open from 8" }));
+    let part = json!({ "name": "Hours", "node": words });
+    let part = id(&desk
+        .owner
+        .post("/sites/s/parts", part)
+        .await
+        .expect(201)
+        .json());
+    let team = page(&desk, "team", "Team", vec![list("people")]).await;
+    let home = page(
+        &desk,
+        "",
+        "Home",
+        vec![
+            node("part", json!({ "part": part })),
+            node("button", json!({ "label": "Team", "href": "/team" })),
+        ],
+    )
+    .await;
+    let checks = desk.owner.get(&format!("/pages/{home}/checks")).await;
+    let drafts = checks.expect(200).json()["drafts"].clone();
+    let ids: Vec<_> = (drafts.as_array().unwrap().iter())
+        .map(|draft| draft["id"].clone())
+        .collect();
+    assert_eq!(ids, [part, team.clone()]);
+    let codes = |offer| said(offer).into_iter().map(|(code, ..)| code.to_owned());
+    let codes: Vec<_> = codes(offer(&drafts, &team)).collect();
+    assert!(codes.iter().any(|code| code == "list_drafts"), "{drafts}");
+}
+
 #[tokio::test]
 async fn a_relative_link_is_followed_before_publishing() {
     let desk = Desk::new().await;
