@@ -2,6 +2,7 @@
 //! after the link has ended.
 
 use super::*;
+use gesso_db::links;
 use std::time::Duration;
 
 fn may_comment() -> Value {
@@ -151,4 +152,216 @@ async fn the_address_after_a_wrong_password_leads_back() {
     let (link, _) = desk.link(&desk.owner, &of, wish).await;
     let back = desk.guest(&format!("{link}/_open")).await.expect(303);
     assert_eq!(back.headers[header::LOCATION], format!("{link}/"));
+}
+
+#[tokio::test]
+async fn a_full_line_is_said_at_once() {
+    let desk = Desk::new().await;
+    let (link, id, _) = desk.open_to_comments().await;
+    let line = format!("link:{id}");
+    let heavy = &desk.app.state.heavy;
+    let _turn = heavy.turn(&line).await;
+    let mut waiting: Vec<_> = (0..19).map(|_| Box::pin(heavy.turn(&line))).collect();
+    for one in &mut waiting {
+        let soon = tokio::time::timeout(Duration::from_millis(1), one);
+        assert!(soon.await.is_err());
+    }
+    let page = format!("{link}/_page/news/");
+    let busy = desk.guest(&page).await.expect(503);
+    assert!(busy.headers.contains_key(header::RETRY_AFTER));
+    assert!(busy.text.contains("Many people are opening"));
+    assert!(busy.text.contains(&format!("href=\"{link}/news/\"")));
+    drop((_turn, waiting));
+    desk.guest(&page).await.expect(200);
+}
+
+#[tokio::test]
+async fn one_link_takes_so_many_comments_in_a_while() {
+    let desk = Desk::new().await;
+    let (link, id, page) = desk.open_to_comments().await;
+    // From as many addresses, so that no limit of one address matters.
+    for n in 0..30 {
+        let mut conn = desk.app.pool.acquire().await.unwrap();
+        let target = gesso_core::content::Target::page(&page);
+        let said = format!("Number {n}");
+        links::say_in(&mut conn, &id, &target, None, "Gus", &said)
+            .await
+            .unwrap();
+    }
+    let refused = desk.say(&link, said("Gus", "One more")).await.expect(429);
+    assert!(refused.text.contains("Wait a few minutes"));
+    let earlier = "UPDATE comment_messages SET created_at = '2026-01-01T00:00:00.000Z'";
+    sqlx::query(earlier).execute(&desk.app.pool).await.unwrap();
+    desk.say(&link, said("Gus", "One more")).await.expect(200);
+}
+
+#[tokio::test]
+async fn strangers_without_a_link_never_wait_for_those_who_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let desk = Desk::over(App::on_disk(dir.path(), |_| {}).await).await;
+    let _writing = gesso_db::begin_immediate(&desk.app.pool).await.unwrap();
+    let nobody = format!("/_preview/{}", "A".repeat(43));
+    let answer = desk.say(&nobody, said("Gus", "Hello"));
+    let answer = tokio::time::timeout(Duration::from_secs(2), answer).await;
+    answer.expect("answered at once").expect(404);
+}
+
+#[tokio::test]
+async fn news_of_the_team_stay_among_those_of_guests() {
+    let desk = Desk::new().await;
+    let ed = desk.app.person("ed", "editor").await;
+    let (_, link, page) = desk.open_to_comments().await;
+    let comment = json!({ "body": "@olga please look", "nodeId": null });
+    let path = format!("/pages/{page}/comments");
+    ed.post(&path, comment).await.expect(200);
+    sqlx::query(
+        "WITH n(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < 150)
+         INSERT INTO editorial_notifications
+             (recipient_id, kind, target_kind, target_id, detail, link_id, created_at)
+         SELECT ?, 'comment', 'page', ?, 'Gus', ?, '2099-01-01T00:00:00.000Z' FROM n",
+    )
+    .bind(&desk.owner.id)
+    .bind(&page)
+    .bind(&link)
+    .execute(&desk.app.pool)
+    .await
+    .unwrap();
+    let news = desk.owner.get("/notifications").await.expect(200).json();
+    let news = news["notifications"].as_array().unwrap();
+    assert_eq!(news.len(), 21);
+    assert_eq!(news[20]["actorName"], "ed");
+}
+
+#[tokio::test]
+async fn comments_of_guests_can_be_deleted_one_by_one() {
+    let desk = Desk::new().await;
+    let ed = desk.app.person("ed", "editor").await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let (link, _, page) = desk.open_to_comments().await;
+    let comments = format!("/pages/{page}/comments");
+    let mine = json!({ "body": "Ours", "nodeId": null });
+    ed.post(&comments, mine).await.expect(200);
+    for (name, body) in [("Gus", "Fine"), ("Max", "Cheap watches"), ("Max", "More")] {
+        desk.say(&link, said(name, body)).await.expect(200);
+    }
+    let threads = |body: Value| -> Vec<(String, String)> {
+        let threads = body["threads"].as_array().unwrap().clone();
+        let of = |t: &Value| {
+            let first = &t["messages"][0]["body"];
+            (id(t), first.as_str().unwrap().to_owned())
+        };
+        threads.iter().map(of).collect()
+    };
+    let all = threads(ed.get(&comments).await.expect(200).json());
+    let find = |body: &str| all.iter().find(|t| t.1 == body).unwrap().0.clone();
+    let ours = find("Ours");
+    let last = format!("{comments}/{}", find("More"));
+    cora.delete(&last).await.expect(403);
+    ed.delete(&format!("{comments}/{ours}")).await.expect(409);
+    ed.delete(&last).await.expect(204);
+    ed.delete(&last).await.expect(404);
+
+    // The notice goes on to stand for those that are left.
+    let bell = |news: Value| -> Vec<(Value, Value)> {
+        let news = news["notifications"].as_array().unwrap().clone();
+        let news = news.iter().filter(|n| n["guest"] == true);
+        news.map(|n| (n["count"].clone(), n["threadId"].clone()))
+            .collect()
+    };
+    let seen = desk.owner.get("/notifications").await.json();
+    assert_eq!(bell(seen), [(json!(2), json!(find("Cheap watches")))]);
+    ed.delete(&format!("{comments}/{}", find("Cheap watches")))
+        .await
+        .expect(204);
+    ed.delete(&format!("{comments}/{}", find("Fine")))
+        .await
+        .expect(204);
+    let seen = desk.owner.get("/notifications").await.json();
+    assert_eq!(bell(seen), []);
+    let left = threads(ed.get(&comments).await.expect(200).json());
+    assert_eq!(left, [(ours, "Ours".to_owned())]);
+    let log = desk.app.audit("comment.delete").await;
+    assert_eq!(log.len(), 3);
+    assert!(log.iter().any(|l| l.2.as_deref() == Some("Gus (guest)")));
+}
+
+#[tokio::test]
+async fn a_link_can_take_its_comments_along() {
+    let desk = Desk::new().await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let page = desk.page("news", json!([])).await;
+    let of = format!("/pages/{page}");
+    let mut links = Vec::new();
+    for body in ["Kept", "Gone"] {
+        let (link, id) = desk.link(&cora, &of, may_comment()).await;
+        desk.say(&link, said("Gus", body)).await.expect(200);
+        links.push(id);
+    }
+    let list = cora.get(&format!("{of}/preview-links")).await.json();
+    assert_eq!(list["links"][0]["talks"], 1);
+    let with = format!("/preview-links/{}?comments=true", links[1]);
+    cora.delete(&with).await.expect(403);
+    desk.owner.delete(&with).await.expect(204);
+    cora.delete(&format!("/preview-links/{}", links[0]))
+        .await
+        .expect(204);
+    let left = desk.owner.get(&format!("{of}/comments")).await.json();
+    let left = left["threads"].as_array().unwrap().clone();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0]["messages"][0]["body"], "Kept");
+}
+
+#[tokio::test]
+async fn a_note_says_who_a_link_is_for() {
+    let desk = Desk::new().await;
+    let page = desk.page("news", json!([text("Words")])).await;
+    let of = format!("/pages/{page}");
+    let wish = json!({ "days": 7, "note": " Anna,\u{202E} \n Studio Nord " });
+    let (link, _) = desk.link(&desk.owner, &of, wish).await;
+    let long = json!({ "days": 7, "note": "x".repeat(81) });
+    let refused = desk.owner.post(&format!("{of}/preview-links"), long).await;
+    assert_eq!(refused.expect(422).json()["field"], "note");
+    let empty = json!({ "days": 7, "note": "  " });
+    desk.link(&desk.owner, &of, empty).await;
+    let list = desk.owner.get("/sites/s/preview-links").await.json();
+    assert_eq!(list["links"][0]["note"], Value::Null);
+    assert_eq!(list["links"][1]["note"], "Anna, Studio Nord");
+    let shown = desk.guest(&format!("{link}/")).await.expect(200);
+    assert!(!shown.text.contains("Anna"), "for the team only");
+
+    // Whoever looks after the site sees which links lead nowhere.
+    assert_eq!(list["links"][1]["hidden"], false);
+    desk.owner.delete(&of).await.expect(204);
+    let list = desk.owner.get("/sites/s/preview-links").await.json();
+    assert_eq!(list["links"][1]["hidden"], true);
+}
+
+#[tokio::test]
+async fn a_request_that_waited_ends_with_the_sign_in() {
+    let desk = Desk::new().await;
+    let ed = desk.app.person("ed", "editor").await;
+    for (change, status) in [
+        ("UPDATE users SET role = 'viewer' WHERE id = ?", 403),
+        ("DELETE FROM sessions WHERE user_id = ?", 401),
+    ] {
+        let turn = desk.app.state.heavy.turn(&ed.id).await;
+        let ended = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let change = sqlx::query(change).bind(&ed.id);
+            change.execute(&desk.app.pool).await.unwrap();
+            drop(turn);
+        };
+        let (reply, ()) = tokio::join!(ed.get("/dashboard/activity"), ended);
+        reply.expect(status);
+    }
+}
+
+#[tokio::test]
+async fn a_member_cannot_take_a_name_that_turns_text() {
+    let desk = Desk::new().await;
+    let name = json!({ "name": "\u{202E}aglo" });
+    desk.owner.post("/api/auth/account", name).await.expect(200);
+    let me = desk.owner.get("/api/auth/account").await.expect(200);
+    assert!(me.text.contains("aglo"));
+    assert!(!me.text.contains('\u{202E}'), "{}", me.text);
 }

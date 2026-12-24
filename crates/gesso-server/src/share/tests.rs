@@ -21,7 +21,10 @@ fn id(body: &Value) -> String {
 impl Desk {
     /// A site with posts at `/blog/`.
     async fn new() -> Self {
-        let app = App::new().await;
+        Self::over(App::new().await).await
+    }
+
+    async fn over(app: App) -> Self {
         let owner = app.person("olga", "owner").await;
         let posts = owner.post("/sites/s/collections", json!({ "name": "Posts" }));
         let posts = id(&posts.await.expect(201).json());

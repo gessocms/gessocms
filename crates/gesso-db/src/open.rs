@@ -193,6 +193,12 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
             "UPDATE schedules SET status = 'stale', reason = 'a backup was restored after that time'
              WHERE status = 'pending' AND due_at <= unixepoch() * 1000",
         ),
+        // Its name up to version 33 of the schema.
+        (
+            "page_schedules",
+            "UPDATE page_schedules SET status = 'stale'
+             WHERE status = 'pending' AND due_at <= unixepoch() * 1000",
+        ),
     ] {
         let known: Option<i64> =
             sqlx::query_scalar("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")

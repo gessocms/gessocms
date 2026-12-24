@@ -1105,6 +1105,31 @@ async fn mail_follows_the_site_setting_and_each_persons_choice() {
 }
 
 #[tokio::test]
+async fn visitors_cannot_fill_the_mail_queue_for_the_team() {
+    use crate::mail::{queue_in, Cause};
+    let app = App::new().await;
+    sqlx::query(
+        "WITH n(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < 1001)
+         INSERT INTO mail_outbox (site_id, recipient, subject, body, next_attempt_at, created_at)
+         SELECT ?, 'a@studio.test', 'New response', '', 9e15, 1 FROM n",
+    )
+    .bind(SITE)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let mut conn = app.pool.acquire().await.unwrap();
+    for (subject, cause) in [("Response", Cause::Outside), ("Review", Cause::Team)] {
+        queue_in(&mut conn, SITE, "a@studio.test", subject, "", cause)
+            .await
+            .unwrap();
+    }
+    drop(conn);
+    let sent = outbox(&app).await;
+    assert_eq!(sent.len(), 1002);
+    assert_eq!(sent[1001].1, "Review");
+}
+
+#[tokio::test]
 async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;

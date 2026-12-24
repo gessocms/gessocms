@@ -173,6 +173,8 @@ async fn a_restore_ends_the_sign_ins_and_links_in_the_backup() {
          VALUES (zeroblob(32), 'login', '127.0.0.1', 9e15)",
         "INSERT INTO preview_links (id, token_hash, site_id, comments, created_by, created_at, expires_at)
          SELECT 'link', zeroblob(32), id, 0, 'gone', 1, 9e15 FROM sites LIMIT 1",
+        "INSERT INTO schedules (target_kind, target_id, publish_at, due_at)
+         VALUES ('page', 'due', '', 1), ('page', 'later', '', 9e15)",
         "INSERT INTO invites (token_hash, role, created_at, expires_at, used_at)
          VALUES (zeroblob(32), 'editor', 1, 9e15, NULL), (randomblob(32), 'editor', 1, 9e15, 2)",
     ] {
@@ -195,6 +197,17 @@ async fn a_restore_ends_the_sign_ins_and_links_in_the_backup() {
             assert!(!fresh.join(extra).exists(), "{name} left {extra}");
         }
         assert_eq!(sign_ins(&fresh).await, [0, 0, 0, 0, 0, 1], "{name}");
+        let pool = gesso_db::connect(&cfg_for(&fresh).database_url())
+            .await
+            .unwrap();
+        let plans: Vec<(String, bool)> =
+            sqlx::query_as("SELECT status, reason IS NOT NULL FROM schedules ORDER BY target_id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        pool.close().await;
+        let kept = [("stale".to_owned(), true), ("pending".to_owned(), false)];
+        assert_eq!(plans, kept, "{name}");
     }
     // The backup itself is only read.
     assert_eq!(sign_ins(&data).await, [1, 1, 1, 1, 1, 1]);
