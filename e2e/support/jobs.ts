@@ -169,7 +169,10 @@ async function goOnline({ base, editor, visitor }: Site, by: Hands) {
   await by.write('+49 221 555 0142', start.getByLabel('Phone'));
   await by.write('Monday to Friday, 8:00 to 17:00', start.getByLabel('Opening hours'));
   await by.write('7 Market Lane, Cologne', start.getByLabel('Address', { exact: true }));
-  await by.press(start.getByRole('button', { name: /^Put \d pages online$/ }));
+  // The words and pictures are still those of the example. A page that has some goes out only when somebody ticks it.
+  await by.press(start.getByRole('checkbox', { name: 'Home' }));
+  await by.press(start.getByRole('checkbox', { name: 'Contact' }));
+  await by.press(start.getByRole('button', { name: 'Put 2 pages online' }));
   await editor.getByRole('heading', { name: 'Your site is online' }).waitFor();
   // Every page that a visitor can get to.
   const pages = new Map<string, string>([['/', '']]);
