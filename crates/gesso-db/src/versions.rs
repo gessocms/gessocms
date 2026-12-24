@@ -625,6 +625,7 @@ pub async fn preview(pool: &SqlitePool, mut doc: Doc, version_id: &str) -> Resul
 /// Write a stored snapshot back onto the draft after checking it again.
 /// This replaces everything, so it is refused when someone else has written
 /// after the state in `base`.
+#[allow(clippy::too_many_arguments)]
 pub async fn restore(
     pool: &SqlitePool,
     asked: Asked<'_>,
