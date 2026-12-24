@@ -103,7 +103,7 @@ export function planAhead(browser: Browser, bin: string) {
   });
 }
 
-/** An editor without the design writes, publishes and changes the menu. An owner gives and brings back the rest. */
+/** An editor without the design writes, publishes and changes the menu. An owner gives the rest. */
 export function withoutDesign(browser: Browser, bin: string) {
   return withSite(browser, bin, 'blog', async (site) => {
     const { base, editor: owner, pages } = site;
@@ -121,7 +121,6 @@ export function withoutDesign(browser: Browser, bin: string) {
 
       await ed.goto(`${base}/editor/?tab=Navigation`);
       const label = ed.getByLabel('Link label').first();
-      const was = await label.inputValue();
       await label.fill('Stories');
       await button(ed, 'Publish changes').click();
       await ed.getByText('Published. Visitors see it now.').waitFor();
@@ -131,21 +130,21 @@ export function withoutDesign(browser: Browser, bin: string) {
       await says(ed, 'Draft');
       const build = await button(ed, 'Build').count();
 
-      // The owner brings the old menu back.
+      // The menu is no part of the look, so there is only the one the site began with.
       await owner.goto(`${base}/editor/?tab=Navigation`);
+      await owner.getByLabel('Link label').first().waitFor();
+      const kept = (await owner.getByLabel('Link label').first().inputValue()) === 'Stories';
       await button(owner, 'History').click();
       const looks = owner.getByRole('dialog', { name: 'History of the look' });
-      await looks.getByRole('option').nth(1).click();
-      await button(looks, 'Bring this look back').click();
-      await owner.getByText('This look is online again.').waitFor();
-      const menu = (await owner.getByLabel('Link label').first().inputValue()) === was;
+      await looks.getByRole('option').first().waitFor();
+      const versions = await looks.getByRole('option').count();
 
       await owner.goto(`${base}/editor/?tab=Team`);
       await owner.locator('.member').getByLabel('May change the design').click();
       await owner.getByText('may change the design from now on').waitFor();
       await ed.reload();
       await button(ed, 'Build').waitFor();
-      return { screens, build, menu };
+      return { screens, build, kept, versions };
     } finally {
       await ed.context().close();
     }
