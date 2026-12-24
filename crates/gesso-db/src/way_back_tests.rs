@@ -9,7 +9,7 @@ use crate::revisions::{Author, Base};
 use crate::standing::{self, Pending, Standing};
 use crate::targets::Doc;
 use crate::versions::{self, NewNamed, MAX_PER_TARGET, MAX_PUBLISHED, MAX_SAFETY};
-use crate::{begin_immediate, pages, sites, test_pool, DbError};
+use crate::{appearances, begin_immediate, pages, sites, test_pool, DbError};
 use gesso_core::changes::{ChangeSource, Op, Patch};
 use gesso_core::content::{
     new_id, FieldType, ItemStatus, Node, Page, Site, Target, ValidationError, VersionKind,
@@ -404,6 +404,63 @@ async fn the_old_version_goes_back_online_and_forth() {
     };
     assert_eq!(found.id, Some(other.id));
     assert_eq!(desk.live(&target).await, second, "nothing half done");
+}
+
+/// Dark values, states, classes and variants come in later releases. What is
+/// kept here takes them as they are, so none of it has to be rewritten then.
+#[tokio::test]
+async fn what_later_releases_write_goes_back_and_forth_too() {
+    let desk = Desk::new().await;
+    let mut page = desk.page("hours").await;
+    let target = Target::page(&page.id);
+    let price = page.tree.children[1].id.clone();
+    let later = json!({
+        "color": "#111", "dark:color": "#eee", "hover:color": "#c30",
+        "mobile:hover:color": "#a20", "animation": "rise 0.4s",
+    });
+    page.tree.children[1].style = later.as_object().unwrap().clone();
+    let props = json!({ "classes": ["card"], "variant": "wide", "values": { "title": "Hi" } });
+    page.seo["import"]["nodes"][&price] = props;
+    // As a later release writes it: the rules of this one do not know the names.
+    let write = async |page: &Page| {
+        sqlx::query("UPDATE pages SET tree_json = ?, seo_json = ?, updated_at = ? WHERE id = ?")
+            .bind(serde_json::to_string(&page.tree).unwrap())
+            .bind(serde_json::to_string(&page.seo).unwrap())
+            .bind(crate::now_ms())
+            .bind(&page.id)
+            .execute(&desk.pool)
+            .await
+            .unwrap();
+    };
+    write(&page).await;
+    desk.publish(&target, ANA).await;
+    let first = desk.live(&target).await;
+    for key in ["dark:color", "mobile:hover:color", "animation", "variant"] {
+        assert!(first.contains(key), "{key} is published as it was written");
+    }
+    let style = &mut page.tree.children[1].style;
+    style.insert("dark:color".into(), json!("#ddd"));
+    write(&page).await;
+    assert_eq!(desk.standing(&target).await.pending, Pending::Changes);
+    desk.publish(&target, ANA).await;
+    let second = desk.live(&target).await;
+    assert_ne!(second, first);
+    desk.put_back(&target).await.unwrap();
+    assert_eq!(desk.live(&target).await, first);
+    desk.put_back(&target).await.unwrap();
+    assert_eq!(desk.live(&target).await, second);
+    assert_eq!(desk.standing(&target).await.pending, Pending::None);
+
+    let look = r##"{"revision":4,"dark":{"ink":"#fff"},"classes":[{"name":"card"}]}"##;
+    let mut conn = desk.pool.acquire().await.unwrap();
+    appearances::keep_in(&mut conn, &desk.site, VersionKind::Published, look, None)
+        .await
+        .unwrap();
+    drop(conn);
+    let id = &appearances::list(&desk.pool, &desk.site).await.unwrap()[0].id;
+    let mut conn = desk.pool.acquire().await.unwrap();
+    let stored = appearances::document(&mut conn, &desk.site, id).await;
+    assert_eq!(stored.unwrap().unwrap(), look);
 }
 
 #[tokio::test]

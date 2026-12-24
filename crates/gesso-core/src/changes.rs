@@ -1332,6 +1332,10 @@ pub fn patch_to(from: &Node, to: &Node) -> Patch {
         let (id, binding) = (id.clone(), to.binding.clone());
         patch.push(Op::SetBinding { id, binding });
     }
+    if from.content != to.content {
+        let (id, content) = (id.clone(), to.content.clone());
+        patch.push(Op::SetContent { id, content });
+    }
     let stays = |child: &&Node| to.children.contains(child);
     let (stay, go): (Vec<&Node>, Vec<&Node>) = from.children.iter().partition(stays);
     patch.extend(go.iter().map(|child| Op::Remove {
@@ -2606,6 +2610,35 @@ mod tests {
             }
             assert_eq!(cur, start);
         }
+    }
+
+    /// Going back to what is live: whatever was done since, one patch makes the
+    /// draft the older page again, and undoing that patch brings the draft back.
+    #[test]
+    fn a_patch_to_an_older_page_arrives_there_and_can_be_undone() {
+        let mut rng = Lcg(0xBACC);
+        let mut patched = 0;
+        for _ in 0..400 {
+            let live = editor_page_tree(
+                "page",
+                &to_content_tree(&random_tree(&mut rng, 10)),
+                &Map::new(),
+            );
+            let mut draft = live.clone();
+            for _ in 0..rng.pick(6) {
+                let edit = random_patch(&mut rng, &draft);
+                apply_mut(&mut draft, &edit).unwrap();
+            }
+            let patch = patch_to(&draft, &live);
+            assert_eq!(patch.is_empty(), draft == live);
+            patched += usize::from(!patch.is_empty());
+            let mut back = draft.clone();
+            let undo = apply_mut(&mut back, &patch).unwrap();
+            assert_eq!(back, live, "patch={patch:?}");
+            apply_mut(&mut back, &undo).unwrap();
+            assert_eq!(back, draft, "undo={undo:?}");
+        }
+        assert!(patched > 200, "only {patched} of them were edited");
     }
 
     /// The same property through the stored shape: text, extras, styles and
