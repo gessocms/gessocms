@@ -84,7 +84,7 @@ export function firstPost(browser: Browser, bin: string) {
 
     await button(editor, 'Publish').click();
     // The writer, the page that lists the posts, the front page and what that links to are drafts.
-    // They go out with it.
+    // They go out with it, except pages that still say what the starter made up.
     const ask = editor.getByRole('dialog', { name: 'Put this post online' });
     const all = button(ask, 'Publish');
     await all.waitFor();

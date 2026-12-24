@@ -79,6 +79,7 @@
                   {
                     "id": "opening-facts",
                     "kind": "container",
+                    "props": { "repeats": "detail" },
                     "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
                     "children": [
                       {
@@ -682,6 +683,7 @@
                       {
                         "id": "contact-facts",
                         "kind": "container",
+                        "props": { "repeats": "detail" },
                         "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
                         "children": [
                           {

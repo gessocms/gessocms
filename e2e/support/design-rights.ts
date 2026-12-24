@@ -20,7 +20,8 @@ export function writeWithoutDesign(browser: Browser, bin: string, shot: Shot = a
 
       // Only plain blocks and sections that Gesso knows are offered.
       await button(list, '+ Add').click();
-      const sheet = list.getByRole('dialog', { name: 'Add content' });
+      const sheet = writer.getByRole('dialog', { name: 'Add content' });
+      await sheet.waitFor();
       const offered = await sheet.locator('p ~ .quick-row').evaluateAll((all) => all.map((row) => row.querySelector('strong')!.textContent));
       await shot(writer, 'add');
       await sheet.getByRole('button', { name: /^Text/ }).first().click();
@@ -47,6 +48,62 @@ export function writeWithoutDesign(browser: Browser, bin: string, shot: Shot = a
       await kept;
       const after = await stored();
       return { offered, added, mine, refused, goesOn: after.includes('a bigger shop'), kept: !after.includes('#ff0000') };
+    } finally {
+      await writer.context().close();
+    }
+  });
+}
+
+/** Every tool that the canvas offers somebody who may not design, tried on every block of a page and taken back. */
+export function tryEveryTool(browser: Browser, bin: string, starter = 'local-business') {
+  return withSite(browser, bin, starter, async (site) => {
+    const { base, editor, pages } = site;
+    const writer = await join(browser, site, 'contributor', 'Cora Writer');
+    const refused: string[] = [];
+    const used: Record<string, number> = {};
+    type Store = { select(id: string): void; undo(): void; getState(): { page: { root: Block } | null } };
+    const inside = <T, A>(act: (store: Store, flush: () => Promise<unknown>, given: A) => T | Promise<T>, given: A) =>
+      writer.evaluate(
+        ([act, given]) => {
+          const gesso = (globalThis as unknown as { __gesso: { store: Store; flushPersist(): Promise<unknown> } }).__gesso;
+          return (new Function(`return ${act as string}`)() as (...args: unknown[]) => T)(gesso.store, () => gesso.flushPersist(), given);
+        },
+        [String(act), given] as const,
+      );
+    const save = () => inside((_, flush) => flush().then(() => '', (cause: Error) => cause.message), null);
+    try {
+      await button(writer, 'I’ve saved my key').click();
+      for (const page of pages) {
+        const before = JSON.stringify((await call<{ root: Block }>(editor, 'GET', `/api/editor/pages/${page.id}`)).root);
+        await writer.goto(`${base}/editor/?page=${page.id}`);
+        await writer.locator('.shell .quick-row').first().waitFor();
+        const canvas = writer.frameLocator('.canvas-frame');
+        const bar = canvas.locator('#hands .bar');
+        const all = await inside((store) => {
+          const below = (block: Block): string[] => block.children.flatMap((child) => [child.id, ...below(child)]);
+          return below(store.getState().page!.root);
+        }, null);
+        for (const id of all) {
+          await inside((store, _, id: string) => store.select(id), id);
+          await writer.waitForTimeout(30);
+          const names = await bar.isVisible().then((shown) => (shown ? bar.getByRole('button').evaluateAll((all) => all.map((each) => each.getAttribute('aria-label')!)) : []));
+          for (const name of names.filter((name) => /^(Move (up|down|left|right)|Add another .+|Remove)$/.test(name))) {
+            const now = await inside((store) => JSON.stringify(store.getState().page!.root), null);
+            await bar.getByRole('button', { name, exact: true }).evaluate((tool: HTMLElement) => tool.click(), undefined, { timeout: 2000 });
+            // The first tool of all is loaded now.
+            await writer.waitForFunction((was) => JSON.stringify((globalThis as unknown as Editor).__gesso.store.getState().page!.root) !== was, now);
+            used[name] = (used[name] ?? 0) + 1;
+            const said = await save();
+            if (said) refused.push(`${page.slug} ${id} ${name}: ${said}`);
+            await inside((store, _, id: string) => (store.undo(), store.select(id)), id);
+            await save();
+            await writer.waitForTimeout(30);
+          }
+        }
+        const after = JSON.stringify((await call<{ root: Block }>(editor, 'GET', `/api/editor/pages/${page.id}`)).root);
+        if (after !== before) refused.push(`${page.slug} is not as it was`);
+      }
+      return { used, refused };
     } finally {
       await writer.context().close();
     }

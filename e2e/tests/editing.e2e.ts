@@ -26,7 +26,7 @@ test('a block added in Edit mode is in view, and one after a list is not part of
   await app.open('/healthz');
   const { seen, order, warned } = await addInEditMode(browser(), BIN);
   expect(seen).toEqual([true, true]);
-  expect(order).toEqual(['heading', 'collection-list', 'heading', 'text']);
+  expect(order).toEqual(['heading', 'text', 'collection-list', 'heading', 'text']);
   expect(warned).toContain('1 list does not say what it shows yet');
 });
 

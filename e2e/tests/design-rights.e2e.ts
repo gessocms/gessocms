@@ -2,7 +2,7 @@
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { writeWithoutDesign } from '../support/design-rights.ts';
+import { tryEveryTool, writeWithoutDesign } from '../support/design-rights.ts';
 import { engine } from '../support/engine.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -14,11 +14,21 @@ test('somebody who may not design adds words, and a look is refused without stop
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
   expect(await writeWithoutDesign(browser, BIN)).toEqual({
-    offered: ['Heading', 'Text', 'Button', 'Picture', 'Opening'],
+    offered: ['Heading', 'Text', 'Formatted text', 'Button', 'Picture', 'Icon', 'Video', 'Dividing line', 'Fold-out text', 'Form', 'Add a section'],
     added: true,
     mine: 1,
     refused: 'The server refused this edit: Only people who may change the design can change how this looks: Section “Who writes here”.',
     goesOn: true,
     kept: true,
   });
+});
+
+test('no tool on the canvas ends in a refusal for somebody who may not design', { timeout: 180_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  const { used, refused } = await tryEveryTool(browser, BIN);
+  expect(refused).toEqual([]);
+  const wanted = ['Move up', 'Move right', 'Remove', 'Add another price', 'Add another question', 'Add another detail'];
+  expect(wanted.filter((name) => !used[name])).toEqual([]);
 });
