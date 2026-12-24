@@ -401,6 +401,24 @@ impl Appearance {
             && self.design.is_empty()
     }
 
+    /// What people wrote above and below every page, and where it leads.
+    pub(crate) fn own_words(&mut self) -> Vec<&mut String> {
+        let button = self.header.iter_mut().flat_map(|header| &mut header.button);
+        let button = button.flat_map(|button| [&mut button.label, &mut button.href]);
+        let text = self.footer.iter_mut().map(|footer| &mut footer.text);
+        button.chain(text).collect()
+    }
+
+    /// The shared parts that stand above and below every page.
+    pub(crate) fn parts_around(&self) -> Vec<String> {
+        let around = self.around.iter();
+        around
+            .flat_map(|around| [&around.header, &around.footer])
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
     pub(crate) fn revision(&self) -> u32 {
         self.revision
     }

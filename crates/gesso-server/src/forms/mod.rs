@@ -18,6 +18,7 @@ use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Form, Json, Router};
+pub(crate) use fields::valid_email;
 use fields::{validate_answers, Field, Problems, MAX_FIELDS};
 use gesso_core::{content::new_id, roles::Permission};
 use gesso_db::{audit, DbError};

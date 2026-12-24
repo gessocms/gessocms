@@ -124,6 +124,16 @@ function Statistics({ siteId }: { siteId: string }) {
   );
 }
 
+/** The way of a new site to its first visitors. It stays to say that they can see it now. */
+function Online({ siteId, url, changed }: { siteId: string; url: string | null; changed: () => void }) {
+  const { screen, failed } = useScreen<typeof import('./Start')>(() => {
+    const url = './start.js';
+    return import.meta.env.DEV ? import('./Start') : import(/* @vite-ignore */ url);
+  });
+  if (failed) return <p role="alert">{t('pages.start.failed')} <a href="">{t('pages.home.reload')}</a></p>;
+  return screen ? <screen.Start siteId={siteId} url={url} changed={changed} /> : <Skeleton label={t('pages.start.loading')} lines={5} />;
+}
+
 /** The request that a link in a mail or in the list names. */
 function Asked({ id, decided }: { id: string; decided: () => void }) {
   const { screen, failed } = useScreen<typeof import('./Requests')>(() => {
@@ -163,6 +173,10 @@ export function Home({ siteId, name, main, collections, state, asked, newPage }:
     return () => wait.abort();
   }, [siteId]);
   const waits = desk?.waiting.length ?? 0;
+  const [starting, start] = useState(false);
+  useEffect(() => {
+    if (desk && !desk.url && can('publish')) start(true);
+  }, [desk]);
   return (
     <section class="home">
       <header class="home-head">
@@ -172,13 +186,14 @@ export function Home({ siteId, name, main, collections, state, asked, newPage }:
         </div>
         {writer && (
           <div class="home-new">
-            <Button variant={main ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>
-            {main && <Button variant="primary" onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
+            <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>
+            {main && <Button variant={starting && !desk?.url ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
           </div>
         )}
       </header>
       {asked && <Asked key={asked} id={asked} decided={reload} />}
-      {Offer && <Offer siteId={siteId} answered={() => offerZone(undefined)} />}
+      {starting && <Online siteId={siteId} url={desk?.url ?? null} changed={reload} />}
+      {Offer && (desk?.url || !starting) && <Offer siteId={siteId} answered={() => offerZone(undefined)} />}
       {site && desk?.url && site.effectiveUrl === null && (
         <p class="home-hint">{t('pages.home.no_address')} <a href={tabUrl('Site settings')} onClick={follow}>{t('pages.home.add_address')}</a></p>
       )}

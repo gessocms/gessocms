@@ -389,12 +389,24 @@
       "means": "Visitors see it."
     },
     {
+      "label": "Put pages online",
+      "means": "Publish the ticked pages together."
+    },
+    {
       "label": "Put the old version back online",
       "means": "Undo the last publish: visitors see what they saw before."
     },
     {
+      "label": "Put them in",
+      "means": "Put the own details everywhere the made-up ones appear."
+    },
+    {
       "label": "Put under the entry above",
       "means": "Make a link in the menu belong to the one above it."
+    },
+    {
+      "label": "Put your site online",
+      "means": "The steps of a new site to its first visitors."
     },
     {
       "label": "Putting it back",
@@ -505,6 +517,10 @@
       "means": "A paragraph, or several."
     },
     {
+      "label": "The pages visitors will see",
+      "means": "Which pages go online together."
+    },
+    {
       "label": "Trash",
       "means": "What was taken away and can come back."
     },
@@ -587,6 +603,14 @@
     {
       "label": "Your drafts",
       "means": "What this person edited and did not publish."
+    },
+    {
+      "label": "Your own details",
+      "means": "One's own phone number, address and hours in place of the made-up ones."
+    },
+    {
+      "label": "Your site is online",
+      "means": "Visitors can see the site from now on."
     }
   ],
   "retired": [

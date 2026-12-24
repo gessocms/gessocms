@@ -1419,5 +1419,65 @@
   "waiting.no_earlier": "Nothing came earlier.",
   "waiting.decided": "Decided",
   "Templates.none_yet": "Every kind of content that you add gets a layout here. There is none yet.",
-  "Forms.answers_are_for_owners": "Owners can read the answers."
+  "Forms.answers_are_for_owners": "Owners can read the answers.",
+  "start.done": "Your site is online",
+  "start.done_hint": "Visitors can see it now.",
+  "start.failed": "Couldn't load the way to put your site online.",
+  "start.loading": "Loading what is left to do",
+  "start.title": "Put your site online",
+  "start.facts": "Your own details",
+  "start.facts_hint": "The example has made-up ones. Yours take their place everywhere they appear.",
+  "start.instead_of": "{name} instead of “{text}”",
+  "start.example": "Made up: {text}",
+  "start.fill": "Put them in",
+  "start.filled": {
+    "one": "Your details stand in one place now.",
+    "other": "Your details stand in {count} places now."
+  },
+  "start.undo": "Undo",
+  "start.undone": "The example is back.",
+  "start.undone_but": {
+    "one": "The example is back, except in one place that was edited since.",
+    "other": "The example is back, except in {count} places that were edited since."
+  },
+  "start.pages": "The pages visitors will see",
+  "start.still": "Still made up: {list}",
+  "start.ready": "No made-up details found",
+  "start.open_place": "Show the place",
+  "start.open_page": "Open the page",
+  "start.open_home": "Open the home page",
+  "start.more": "Your site has more pages than these. Publish the others from Pages.",
+  "start.examples": {
+    "one": "One example post stays hidden until somebody publishes it.",
+    "other": "{count} example posts stay hidden until somebody publishes them."
+  },
+  "start.publish": {
+    "one": "Put 1 page online",
+    "other": "Put {count} pages online"
+  },
+  "start.busy": "Working…",
+  "start.choose": "Choose at least one page.",
+  "start.no_home": "Visitors find nothing at the web address of your site until its home page is online.",
+  "start.later_one": "You can add {title} later.",
+  "start.later": "You can add the others later.",
+  "start.phone": "Phone",
+  "start.hours": "Opening hours",
+  "start.address": "Address",
+  "start.mail": "Mail address",
+  "start.the_phone": "the phone number",
+  "start.the_hours": "the opening hours",
+  "start.the_address": "the address",
+  "start.the_mail": "the mail address",
+  "start.prices": {
+    "one": "1 price",
+    "other": "{count} prices"
+  },
+  "start.claims": {
+    "one": "1 promise",
+    "other": "{count} promises"
+  },
+  "start.links": {
+    "one": "1 web address",
+    "other": "{count} web addresses"
+  }
 }

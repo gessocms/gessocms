@@ -91,6 +91,16 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     const thread = url.get('comment');
     if (thread && url.get('page') === page.id) void openComments(thread);
   }, [page?.id, dashboard]);
+  // A link to one place on the page, from a list of what is left to do.
+  useEffect(() => {
+    if (dashboard || !page) return;
+    const url = new URL(location.href);
+    const block = url.searchParams.get('block');
+    if (!block || url.searchParams.get('page') !== page.id) return;
+    url.searchParams.delete('block');
+    history.replaceState(history.state, '', url);
+    if (findNode(page.root, block)) h.store.select(block);
+  }, [page?.id, dashboard]);
   async function look(start?: 'day' | 'changes', known?: Checks) {
     if (!page) return;
     try {

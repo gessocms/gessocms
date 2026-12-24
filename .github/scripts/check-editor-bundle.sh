@@ -105,6 +105,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-17920}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
+  # The way of a new site to its first visitors: own facts, pages, one button. Loads only
+  # until the site is online. 4 KB are its own.
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-13312}"
   # The list behind the bell, with what came before and what was decided. Its own part is
   # 1 KB, the rest is shared with the first screen and with requests.js.
   ["${DIST}/assets/bell.js"]="${BELL_BUDGET_BYTES:-15872}"

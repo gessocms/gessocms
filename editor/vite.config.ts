@@ -30,6 +30,7 @@ const ENTRIES = {
   schema: 'src/collections/Schema.tsx',
   palette: 'src/collections/Palette.tsx',
   home: 'src/pages/Home.tsx',
+  start: 'src/pages/Start.tsx',
   publish: 'src/publish/PagePanel.tsx',
   readable: 'src/pages/readable.ts',
   metadata: 'src/pages/Google.tsx',

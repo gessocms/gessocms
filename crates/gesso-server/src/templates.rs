@@ -14,6 +14,7 @@
 use crate::appearance::{StarterLook, SITE_NAME};
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState};
+use crate::samples::Sample;
 use axum::extract::{Path, Query};
 use axum::http::{header, HeaderName};
 use axum::response::Html;
@@ -48,6 +49,9 @@ pub struct Template {
     #[serde(default)]
     pub description: String,
     pub look: StarterLook,
+    /// What is made up in its texts, as it is written there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<Sample>,
     #[serde(default)]
     pub collections: Vec<TemplateCollection>,
     pub pages: Vec<TemplatePage>,

@@ -314,28 +314,28 @@ pub const BEFORE_RESTORE: &str = "Before a restore";
 pub const BEFORE_SUGGESTION: &str = "Before a suggestion was kept";
 pub const BEFORE_LIVE: &str = "Before going back to what is live";
 
-/// Keep the draft as it is now, before something replaces it. Nothing is added
-/// when the newest version holds the same.
+/// Keep the draft as it is now, before something replaces it, and return the
+/// version that holds it. Nothing is added when the newest one holds the same.
 pub async fn safety_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     target: &Target,
     author_id: Option<&str>,
     name: &str,
-) -> Result<(), DbError> {
+) -> Result<String, DbError> {
     let doc = Doc::get_in_site(conn, site_id, target)
         .await?
         .ok_or(DbError::NotFound)?;
     let snapshot = doc.snapshot();
-    let last: Option<(String, i64)> = sqlx::query_as(
-        "SELECT snapshot_json, created_at FROM versions WHERE target_id = ?
+    let last: Option<(String, i64, String)> = sqlx::query_as(
+        "SELECT snapshot_json, created_at, id FROM versions WHERE target_id = ?
          ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(&target.id)
     .fetch_optional(&mut *conn)
     .await?;
-    if (last.as_ref()).is_some_and(|(last, _)| same(last, &snapshot)) {
-        return Ok(());
+    if let Some((_, _, id)) = (last.as_ref()).filter(|(last, ..)| same(last, &snapshot)) {
+        return Ok(id.clone());
     }
     let version = Version {
         id: new_id(),
@@ -346,11 +346,12 @@ pub async fn safety_in(
         name: name.to_owned(),
         snapshot,
         author_id: author_id.map(str::to_owned),
-        created_at: now_ms().max(last.map_or(0, |(_, at)| at + 1)),
+        created_at: now_ms().max(last.map_or(0, |(_, at, _)| at + 1)),
     };
     version.validate()?;
     insert(conn, &version).await?;
-    thin_out(conn, target, VersionKind::Safety, MAX_SAFETY).await
+    thin_out(conn, target, VersionKind::Safety, MAX_SAFETY).await?;
+    Ok(version.id)
 }
 
 /// [`safety_in`] before a suggestion is kept: one copy for all that are kept in
@@ -376,7 +377,8 @@ pub(crate) async fn before_suggestion_in(
     if still {
         return Ok(());
     }
-    safety_in(conn, site_id, target, author_id, BEFORE_SUGGESTION).await
+    safety_in(conn, site_id, target, author_id, BEFORE_SUGGESTION).await?;
+    Ok(())
 }
 
 fn same(stored: &str, snapshot: &Value) -> bool {
