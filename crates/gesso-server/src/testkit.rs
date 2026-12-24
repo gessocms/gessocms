@@ -9,6 +9,8 @@ use gesso_core::content::new_id;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 use tower::ServiceExt;
@@ -21,6 +23,29 @@ pub struct App {
     pub state: AppState,
     router: Router,
     csrf: String,
+}
+
+/// Steps of SQLite on all connections of an application, in units of [`EVERY`].
+/// They are the same on every machine, unlike time.
+#[derive(Clone, Default)]
+pub struct Steps(Arc<AtomicUsize>);
+
+const EVERY: i32 = 5;
+
+impl Steps {
+    async fn count(self, conn: &mut sqlx::SqliteConnection) -> Result<(), sqlx::Error> {
+        let mut handle = conn.lock_handle().await?;
+        handle.set_progress_handler(EVERY, move || {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            true
+        });
+        Ok(())
+    }
+
+    /// Those since the last call.
+    pub fn take(&self) -> usize {
+        self.0.swap(0, Ordering::Relaxed)
+    }
 }
 
 /// One signed-in person.
@@ -67,6 +92,26 @@ impl App {
     ) -> Self {
         let url = format!("sqlite://{}?mode=rwc", dir.join("gesso.db").display());
         Self::over(gesso_db::connect(&url).await.unwrap(), change).await
+    }
+
+    /// Over a database in a file, with the work that SQLite does for it.
+    pub async fn counted(dir: &std::path::Path) -> (Self, Steps) {
+        let url = format!("sqlite://{}?mode=rwc", dir.join("gesso.db").display());
+        gesso_db::connect(&url).await.unwrap().close().await;
+        let steps = Steps::default();
+        let [first, again] = [steps.clone(), steps.clone()];
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(5)
+            .after_connect(move |conn, _| Box::pin(first.clone().count(conn)))
+            // A query that can be stopped takes the handler for itself.
+            .before_acquire(move |conn, _| {
+                let steps = again.clone();
+                Box::pin(async move { steps.count(conn).await.map(|()| true) })
+            })
+            .connect(&url)
+            .await
+            .unwrap();
+        (Self::over(pool, |_| {}).await, steps)
     }
 
     async fn over(pool: sqlx::SqlitePool, change: impl FnOnce(&mut crate::config::Config)) -> Self {
@@ -137,6 +182,13 @@ impl App {
 
     /// What visitors get is what building the whole site again would give.
     pub async fn same_as_a_full_build(&self) {
+        let astray = "SELECT count(*) FROM (SELECT * FROM live_items
+                      EXCEPT SELECT * FROM live_items_now)";
+        let astray: i64 = sqlx::query_scalar(astray)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+        assert_eq!(astray, 0, "a list would show what an item no longer says");
         let out = tempfile::tempdir().unwrap();
         let to = out.path().join("site");
         let request = crate::publish::PublishRequest {

@@ -2,8 +2,10 @@
 use crate::audit::{self, SITTING_MS};
 use crate::listing::Counts;
 use crate::sessions::Asked;
-use crate::standing::{item_changed, page_changed, standing_columns, standing_joins, Standing};
-use crate::targets::{item_title, TARGETS};
+use crate::standing::{
+    changed_items, changed_pages, page_changed, standing_columns, standing_joins, Standing,
+};
+use crate::targets::{item_title, targets};
 use crate::users::Audit;
 use crate::DbError;
 use sqlx::{AssertSqlSafe, FromRow, Row, SqlitePool};
@@ -76,8 +78,10 @@ macro_rules! summary {
             ".published_at IS NOT NULL AS public, ",
             $t,
             ".id IN planned AS planned, ",
+            $t,
+            ".id IN (",
             $changed,
-            " AS changed FROM ",
+            ") AS changed FROM ",
             $from,
             " WHERE deleted_at IS NULL)"
         )
@@ -89,13 +93,13 @@ pub async fn summary(pool: &SqlitePool) -> Result<(Counts, Counts), DbError> {
     let pages = summary!(
         "(SELECT * FROM pages WHERE page_kind = 'page') p",
         "p",
-        page_changed!()
+        changed_pages!()
     );
-    // The index has the times, so only what was edited since is compared.
+    // Both lists come from an index, so no item is read for this.
     let items = summary!(
         "items i INDEXED BY items_standing_idx",
         "i",
-        item_changed!()
+        changed_items!()
     );
     let pages = sqlx::query_as(pages).fetch_one(pool).await?;
     Ok((pages, sqlx::query_as(items).fetch_one(pool).await?))
@@ -264,11 +268,12 @@ pub async fn due(
     end: i64,
 ) -> Result<Vec<Due>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+        "WITH targets AS ({targets})
          SELECT {kind}, t.id, t.collection_id, t.title, s.due_at, s.status
          FROM schedules s JOIN targets t ON t.kind = s.target_kind AND t.id = s.target_id
-         WHERE t.site_id = ? AND t.deleted_at IS NULL AND s.due_at >= ? AND s.due_at < ?
+         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND s.due_at >= ?2 AND s.due_at < ?3
          ORDER BY s.due_at, t.id",
+        targets = targets("SELECT target_id FROM schedules WHERE due_at >= ?2 AND due_at < ?3"),
         kind = kind!()
     )))
     .bind(site_id)
@@ -281,11 +286,15 @@ pub async fn due(
 /// What waits for a review, by title.
 pub async fn in_review(pool: &SqlitePool, site_id: &str) -> Result<Vec<Entered>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+        "WITH targets AS ({targets})
          SELECT {kind}, t.id, t.collection_id, t.title
          FROM approvals a JOIN targets t ON t.kind = a.target_kind AND t.id = a.target_id
          WHERE t.site_id = ? AND t.deleted_at IS NULL AND a.status = 'in_review'
          ORDER BY t.title COLLATE NOCASE, t.id",
+        // As the index of what waits has it.
+        targets = targets(
+            "SELECT target_id FROM approvals WHERE status IN ('in_review', 'changes_requested')"
+        ),
         kind = kind!()
     )))
     .bind(site_id)

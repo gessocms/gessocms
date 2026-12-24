@@ -22,7 +22,7 @@ use crate::http::AppState;
 use crate::notify::{self, Kind, Topic};
 use crate::subject::Facts;
 use gesso_core::roles::Permission;
-use gesso_db::targets::TARGETS;
+use gesso_db::targets::targets;
 use gesso_db::{now_ms, DbError};
 use sqlx::SqliteConnection;
 
@@ -44,6 +44,9 @@ macro_rules! written {
         )
     };
 }
+
+/// The drafts that [`ENTRIES`] are about, which it reads from `targets`.
+pub(crate) const ABOUT: &str = "SELECT target_id FROM guest_news WHERE user_id = ?1";
 
 /// Entries for the bell of the member `?1`, with the columns of a notification.
 pub(crate) const ENTRIES: &str = concat!(
@@ -177,7 +180,7 @@ pub(crate) async fn letter(
         return Ok(None);
     };
     let new: Vec<Message> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+        "WITH targets AS ({targets})
          SELECT p.kind, p.id AS target, p.title, t.id AS thread, m.guest_name AS name, m.body,
           m.sequence > (SELECT min(sequence) FROM comment_messages WHERE thread_id = t.id)
             AS is_reply,
@@ -186,9 +189,10 @@ pub(crate) async fn letter(
          FROM guest_news g JOIN targets p ON p.id = g.target_id
          JOIN comment_threads t ON t.target_id = g.target_id
          JOIN comment_messages m ON m.thread_id = t.id
-         WHERE g.user_id = ? AND p.site_id = ? AND m.guest_name IS NOT NULL
-           AND p.deleted_at IS NULL AND m.sequence > g.seen AND m.sequence > ?
-         ORDER BY m.sequence LIMIT {MAX_QUOTES}"
+         WHERE g.user_id = ?1 AND p.site_id = ?2 AND m.guest_name IS NOT NULL
+           AND p.deleted_at IS NULL AND m.sequence > g.seen AND m.sequence > ?3
+         ORDER BY m.sequence LIMIT {MAX_QUOTES}",
+        targets = targets(ABOUT)
     )))
     .bind(member)
     .bind(site)

@@ -13,7 +13,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Node, Target, TargetKind};
 use gesso_core::roles::{Permission, Role};
-use gesso_db::targets::{Doc, TARGETS};
+use gesso_db::targets::{targets, Doc};
 use gesso_db::{audit, collections, connections, links, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -543,8 +543,24 @@ async fn inbox(
     if !exists {
         return Err(ApiError::not_found().into());
     }
-    let comments = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+    let comments = open_comments(&mut tx, &site).await?;
+    let reviews = open_reviews(&mut tx, &site).await?;
+    let requests =
+        crate::reviews::list_in(&mut tx, &site, crate::reviews::Status::Pending, None).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    Ok(Json(Inbox {
+        comments,
+        reviews,
+        requests,
+    }))
+}
+
+async fn open_comments(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<Vec<InboxComment>, DbError> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH targets AS ({targets})
          SELECT t.id, {NAMED}, t.node_id, t.created_at,
           m.body, coalesce(m.guest_name, u.display_name, u.name) AS author_name,
           m.guest_name IS NOT NULL AS guest
@@ -554,37 +570,35 @@ async fn inbox(
          )
          LEFT JOIN users u ON u.id = m.author_id
          WHERE p.site_id = ? AND p.deleted_at IS NULL AND t.resolved_at IS NULL
-         ORDER BY t.created_at DESC, t.id DESC"
+         ORDER BY t.created_at DESC, t.id DESC",
+        targets = targets("SELECT target_id FROM comment_threads WHERE resolved_at IS NULL")
     )))
-    .bind(&site)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
-    let reviews = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
+    .bind(site)
+    .fetch_all(conn)
+    .await?)
+}
+
+async fn open_reviews(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<Vec<InboxReview>, DbError> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH open AS (SELECT * FROM approvals WHERE status IN ('in_review', 'changes_requested')),
+          targets AS ({targets})
          SELECT {NAMED}, a.status, a.note, coalesce(u.display_name, u.name) AS by, h.at
-         FROM approvals a JOIN targets p ON p.id = a.target_id
+         FROM open a JOIN targets p ON p.id = a.target_id
          LEFT JOIN review_history h ON h.id = (
              SELECT max(id) FROM review_history WHERE target_id = a.target_id
              AND action = CASE a.status WHEN 'in_review' THEN 'submitted' ELSE a.status END
          )
          LEFT JOIN users u ON u.id = CASE a.status WHEN 'in_review' THEN a.submitted_by ELSE a.reviewed_by END
          WHERE p.site_id = ? AND p.deleted_at IS NULL
-           AND a.status IN ('in_review', 'changes_requested')
-         ORDER BY coalesce(h.at, p.updated_at) DESC, p.id DESC"
+         ORDER BY coalesce(h.at, p.updated_at) DESC, p.id DESC",
+        targets = targets("SELECT target_id FROM open")
     )))
-    .bind(&site)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
-    let requests =
-        crate::reviews::list_in(&mut tx, &site, crate::reviews::Status::Pending, None).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    Ok(Json(Inbox {
-        comments,
-        reviews,
-        requests,
-    }))
+    .bind(site)
+    .fetch_all(conn)
+    .await?)
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -702,31 +716,7 @@ async fn notifications(
         + connections::unread(&mut tx, member).await?;
     let apps = connections::notices(&mut tx, member).await?;
     let seen = Seen::now(&mut tx, member, &apps).await?;
-    // Unread ones first, so that those left out move up as others are read.
-    let mut notifications: Vec<Notification> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH targets AS ({TARGETS})
-         SELECT * FROM (
-             SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id,
-              iif(p.kind = 'page', p.id, NULL) AS page_id,
-              iif(p.kind = 'item', p.id, NULL) AS item_id,
-              p.collection_id, coalesce(p.title, r.title) AS page_title,
-              n.thread_id, n.review_id, n.detail, coalesce(u.display_name, u.name) AS actor_name,
-              0 AS guest, 0 AS count, n.created_at, n.read_at
-             FROM editorial_notifications n LEFT JOIN targets p ON p.id = n.target_id
-             LEFT JOIN review_requests r ON r.id = n.review_id
-             LEFT JOIN users u ON u.id = n.actor_id
-             WHERE n.recipient_id = ?1
-             ORDER BY n.read_at IS NOT NULL, n.created_at DESC, n.rowid DESC LIMIT {MAX_FROM_TEAM})
-         UNION ALL
-         SELECT * FROM ({} LIMIT {})
-         ORDER BY created_at DESC",
-        news::ENTRIES,
-        news::MAX_ENTRIES
-    )))
-    .bind(member)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
+    let mut notifications = listed(&mut tx, member).await?;
     tx.commit().await.map_err(DbError::from)?;
     notifications.extend(apps.into_iter().map(Notification::from));
     notifications.sort_by(|a, b| b.created_at.cmp(&a.created_at));
@@ -735,6 +725,49 @@ async fn notifications(
         notifications,
         seen,
     }))
+}
+
+/// The news of the team and of guests that the bell lists. Unread ones first,
+/// so that those left out move up as others are read.
+async fn listed(conn: &mut SqliteConnection, member: &str) -> Result<Vec<Notification>, DbError> {
+    let latest = |read: &str| {
+        format!(
+            "SELECT * FROM (SELECT rowid AS number, * FROM editorial_notifications
+             WHERE recipient_id = ?1 AND read_at {read}
+             ORDER BY created_at DESC, rowid DESC LIMIT {MAX_FROM_TEAM})"
+        )
+    };
+    let news = format!(
+        "SELECT * FROM ({} UNION ALL {})
+         ORDER BY read_at IS NOT NULL, created_at DESC, number DESC LIMIT {MAX_FROM_TEAM}",
+        latest("IS NULL"),
+        latest("IS NOT NULL")
+    );
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH news AS ({news}), targets AS ({targets})
+         SELECT * FROM (
+             SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id,
+              iif(p.kind = 'page', p.id, NULL) AS page_id,
+              iif(p.kind = 'item', p.id, NULL) AS item_id,
+              p.collection_id, coalesce(p.title, r.title) AS page_title,
+              n.thread_id, n.review_id, n.detail, coalesce(u.display_name, u.name) AS actor_name,
+              0 AS guest, 0 AS count, n.created_at, n.read_at
+             FROM news n LEFT JOIN targets p ON p.id = n.target_id
+             LEFT JOIN review_requests r ON r.id = n.review_id
+             LEFT JOIN users u ON u.id = n.actor_id)
+         UNION ALL
+         SELECT * FROM ({} LIMIT {})
+         ORDER BY created_at DESC",
+        news::ENTRIES,
+        news::MAX_ENTRIES,
+        targets = targets(&format!(
+            "SELECT target_id FROM news UNION ALL {}",
+            news::ABOUT
+        ))
+    )))
+    .bind(member)
+    .fetch_all(conn)
+    .await?)
 }
 
 async fn read_one(
