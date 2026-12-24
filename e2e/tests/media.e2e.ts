@@ -55,8 +55,9 @@ test('filter unused images and replace a saved draft image from the media librar
   await expect(picker).toBeVisible();
 
   await browser.locator('input[type="file"]').setInputFiles(pngFile(1200, 600));
-  await screen.getByLabel('Describe the picture').fill('A red door');
+  await screen.getByLabel('Describe the picture of red-door.png').fill('A red door');
   await screen.getByRole('button', 'Save the name and the description').tap();
+  await expect(picker).toContainText('Saved red-door.png.');
 
   // Listed, shown through its 480px variant, with the right name.
   await expect(picker).toContainText('red-door.png');
@@ -66,8 +67,9 @@ test('filter unused images and replace a saved draft image from the media librar
   const replacementFile = pngFile(1000, 500, 'replacement.png');
   const replacementHash = createHash('sha256').update(readFileSync(replacementFile)).digest('hex');
   await browser.locator('input[type="file"]').setInputFiles(replacementFile);
-  await screen.getByLabel('Describe the picture').fill('Replacement image');
+  await screen.getByLabel('Describe the picture of replacement.png').fill('Replacement image');
   await screen.getByRole('button', 'Save the name and the description').tap();
+  await expect(picker).toContainText('Saved replacement.png.');
   const replacement = browser.locator('.media-grid button[aria-label="replacement.png"]');
   await expect(replacement).toBeVisible();
   await screen.getByLabel('Search files').fill('door');
