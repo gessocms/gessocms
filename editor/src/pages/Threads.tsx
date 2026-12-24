@@ -8,6 +8,8 @@ import './comments.css';
 interface Message {
   id: string;
   authorName: string | null;
+  /** Written through a preview link, under a name that nobody checked. */
+  guest?: boolean;
   body: string;
   createdAt: string;
 }
@@ -16,10 +18,16 @@ interface Thread {
   id: string;
   nodeId: string | null;
   status: 'open' | 'resolved';
+  /** Guests of the preview link it came from read it too. */
+  shared?: boolean;
   messages: Message[];
 }
 
 const MAX_BODY_LENGTH = 2000;
+const SHARED_REPLY = 'Reply. Guests with the preview link can read it.';
+
+export const authorOf = (message?: Pick<Message, 'authorName' | 'guest'>) =>
+  (message?.authorName || 'Former member') + (message?.guest ? ' (guest)' : '');
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 async function request<T>(url: string, body?: object, signal?: AbortSignal): Promise<T> {
@@ -316,7 +324,7 @@ export function Threads({
             active.messages.map((message) => (
               <article class="comment-message" key={message.id}>
                 <div class="comment-author">
-                  <b>{message.authorName || 'Former member'}</b>
+                  <b>{authorOf(message)}</b>
                   <time dateTime={message.createdAt}>{date.format(new Date(message.createdAt))}</time>
                 </div>
                 <p>{message.body}</p>
@@ -339,7 +347,7 @@ export function Threads({
                     {thread.nodeId ? about.labelOf(thread.nodeId)?.slice(0, 40) ?? sentence(part) : sentence(noun)} · {thread.messages.length}{' '}
                     {thread.messages.length === 1 ? 'message' : 'messages'}
                   </span>
-                  <strong>{first?.authorName || 'Former member'}</strong>
+                  <strong>{authorOf(first)}</strong>
                   <span class="comment-excerpt">{first?.body}</span>
                 </button>
               );
@@ -362,7 +370,7 @@ export function Threads({
           }}
         >
           <label>
-            {composer ? 'Comment' : 'Reply'}
+            {composer ? 'Comment' : active?.shared ? SHARED_REPLY : 'Reply'}
             <textarea
               value={draft}
               maxLength={MAX_BODY_LENGTH}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fieldProblem, problemOf } from './fieldErrors';
 import { differs } from './unsaved';
 
-const sources = import.meta.glob<string>('../{auth,media,pages,panels/ai}/**/*.tsx', {
+const sources = import.meta.glob<string>('../{auth,media,pages,panels/ai,share}/**/*.tsx', {
   query: '?raw', import: 'default', eager: true,
 });
 /** Parts of Appearance.tsx, which keeps their input and asks. */

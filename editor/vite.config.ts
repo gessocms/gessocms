@@ -80,6 +80,7 @@ const ENTRIES = {
   twofactor: 'src/auth/TwoFactor.tsx',
   ringPanel: 'src/auth/RingPanel.tsx',
   ring: 'src/auth/ring.ts',
+  share: 'src/share/ShareDialog.tsx',
   site: 'src/pages/Site.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;

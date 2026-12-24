@@ -106,6 +106,7 @@ it('labels and links notifications', () => {
   const notice = { pageId: 'p 1', threadId: null, reviewId: null };
   expect(noticeLabel({ kind: 'schedule_failed', actorName: null })).toBe('Scheduled publishing failed');
   expect(noticeLabel({ kind: 'mention', actorName: 'Ann' })).toBe('Ann mentioned you');
+  expect(noticeLabel({ kind: 'reply', actorName: 'Cleo', guest: true })).toBe('Cleo (guest) replied to a comment');
   expect(noticeLabel({ kind: 'mention', actorName: null })).toBe('A team member mentioned you');
   expect(noticeLink({ ...notice, kind: 'comment' })).toContain('page=p%201');
   expect(noticeLink({ ...notice, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');

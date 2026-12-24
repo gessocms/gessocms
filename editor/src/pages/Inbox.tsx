@@ -10,6 +10,8 @@ type CommentTask = About & {
   pageTitle: string;
   body: string;
   authorName: string | null;
+  /** Written through a preview link. */
+  guest?: boolean;
   createdAt: string;
 };
 
@@ -185,7 +187,7 @@ export function Inbox({ siteId }: { siteId: string }) {
           {comments.map((comment) => (
             <li key={comment.id}>
               <div>
-                <small>Comment · {comment.authorName || 'Former member'}</small>
+                <small>Comment · {comment.authorName || 'Former member'}{comment.guest && ' (guest)'}</small>
                 <a href={draftLink(comment, comment.id)}>{comment.pageTitle}</a>
                 <p>{comment.body}</p>
               </div>
@@ -230,14 +232,16 @@ type Notice = About & {
   reviewId: string | null;
   detail: string;
   actorName: string | null;
+  /** Wrote through a preview link. */
+  guest?: boolean;
   createdAt: string;
   readAt: string | null;
 };
 /** What happened, for the line above the title. */
-export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName'>): string {
+export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName' | 'guest'>): string {
   return (
     eventLabels[notice.kind] ??
-    (notice.actorName || 'A team member') + ' ' + (notificationLabels[notice.kind] ?? 'updated')
+    (notice.actorName || 'A team member') + (notice.guest ? ' (guest) ' : ' ') + (notificationLabels[notice.kind] ?? 'updated')
   );
 }
 
