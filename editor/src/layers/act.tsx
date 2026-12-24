@@ -293,7 +293,7 @@ function paste(html: string, at: string | null): void {
   if (near && near.parent.children.some((other) => alike(other, node))) {
     op = { op: 'insert', parent: near.parent.id, index: near.index + 1, node };
   } else if (can('design')) {
-    op = node.kind === 'section' ? { op: 'insert', parent: root.id, index: sectionAfter(root, at), node } : place(node, at);
+    op = place(node, at);
   } else if (blockOf(node.kind)?.plain) {
     op = place(asNew(node), at);
   }
@@ -301,11 +301,6 @@ function paste(html: string, at: string | null): void {
   store.apply([op]);
   store.select(op.node.id);
 }
-
-const sectionAfter = (root: Node, at: string | null) => {
-  const i = root.children.findIndex((child) => child.id === at || !!placeOf(child, at));
-  return i < 0 ? root.children.length : i + 1;
-};
 
 async function leave(to: string): Promise<void> {
   try {

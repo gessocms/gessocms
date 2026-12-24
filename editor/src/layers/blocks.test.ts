@@ -60,6 +60,7 @@ describe('insertOp / removeOp', () => {
     const b = makeBlock('section', 'NEWSECTIONBLOCK00000000001');
     const end = insertOp(root, null, b);
     expect(end).toMatchObject({ op: 'insert', parent: 'root', index: 2 });
+    for (const at of ['hero', 'hero-title']) expect(insertOp(root, at, b)).toMatchObject({ parent: 'root', index: 1 });
     const p = makeBlock('text', 'NEWTEXTBLOCK00000000000002');
     expect(insertOp(root, null, p)).toMatchObject({ op: 'insert', parent: 'footer', index: 1 });
     expect(insertOp(root, 'root', p)).toMatchObject({ op: 'insert', parent: 'footer', index: 1 });

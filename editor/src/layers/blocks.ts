@@ -65,6 +65,11 @@ function placeOp(root: Node, selection: NodeId | null, node: Node, after: boolea
   if (selected.kind === 'page') {
     return insertAtPage(root, node, bare);
   }
+  if (node.kind === 'section' && root.kind === 'page') {
+    // A section is a part of the page, and not of the section somebody is in.
+    const index = root.children.findIndex((child) => child.id === selection || !!parentOf(child, selection)) + 1;
+    return { op: 'insert', parent: root.id, index, node };
+  }
   if (!after && blockOf(selected.kind)?.box) {
     return { op: 'insert', parent: selection, index: selected.children.length, node };
   }

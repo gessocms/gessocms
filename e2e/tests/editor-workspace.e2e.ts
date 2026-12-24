@@ -101,7 +101,7 @@ test('versions open from the keyboard, say when and by whom, and give focus back
   const before = await shownName();
   await choose('History');
   const dialog = page.getByRole('dialog', { name: 'History' });
-  await dialog.getByText('No earlier versions yet.').waitFor();
+  await dialog.getByText('No versions yet').waitFor();
   await dialog.getByLabel('Keep the draft as it is now').focus();
   await page.keyboard.type('Before launch');
   await page.keyboard.press('Enter');
