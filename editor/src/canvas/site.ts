@@ -1,6 +1,9 @@
 /** The same without what stands around a part of a page: header, menu, footer and plugin output. */
 export function onlyPart(site: Record<string, unknown> | null): Record<string, unknown> | null {
-  return site && { ...site, before: [], after: [], extras: null };
+  if (!site) return null;
+  // Its styles stay: they hold the names, and the text and button styles of the site.
+  const { css } = (site.extras ?? {}) as { css?: string };
+  return { ...site, before: [], after: [], extras: css ? { css } : null };
 }
 
 /**
