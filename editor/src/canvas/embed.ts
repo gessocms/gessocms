@@ -27,7 +27,7 @@ export function embedOf(value: unknown): { provider: string; title: string } | n
     (host === 'player.vimeo.com' && parts[0] === 'video' && /^\d{1,12}$/.test(parts[1] ?? ''))) {
     return { provider: 'vimeo', title: t('canvas.embed.vimeo_video') };
   }
-  if ((host === 'maps.google.com' && q('output') === 'embed' && /^[\w ,.+-]{1,200}$/.test(q('q'))) ||
+  if ((host === 'maps.google.com' && q('output') === 'embed' && /^[\p{L}\p{M}\p{N} ,.\-_+'’&\/#()]{1,200}$/u.test(q('q'))) ||
     (/^google\.(com|co\.uk|de)$/.test(host) && /^\/maps\/embed(\/|$)/.test(u.pathname) && /^[\w!.*()~-]{1,2048}$/.test(q('pb')))) {
     return { provider: 'maps', title: t('canvas.embed.google_map') };
   }

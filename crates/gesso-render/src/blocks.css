@@ -1,0 +1,26 @@
+/* gesso-icon */
+:where(.gesso-icon){display:inline-flex;color:inherit}
+:where(a.gesso-icon){padding:.25em;margin:-.25em}
+:where(.gesso-icon svg){width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:where(.gesso-icon .gesso-mark){fill:currentColor;stroke:none}
+/* gesso-video */
+:where(.gesso-video){display:block;width:100%;height:auto;background:#111}
+/* gesso-line */
+:where(.gesso-line){width:100%;margin:0;border:0;border-top:1px solid var(--site-line)}
+/* gesso-fold */
+:where(.gesso-fold){width:100%;border-bottom:1px solid var(--site-line)}
+:where(.gesso-fold>summary){display:flex;justify-content:space-between;align-items:center;gap:1em;padding:1em 0;font-weight:600;line-height:1.4;cursor:pointer;list-style:none}
+:where(.gesso-fold>summary)::-webkit-details-marker{display:none}
+:where(.gesso-fold>summary)::after{content:"";flex:none;width:.5em;height:.5em;margin:0 .25em .25em;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}
+:where(.gesso-fold[open]>summary)::after{margin:.25em .25em 0;transform:rotate(225deg)}
+:where(.gesso-fold>summary+*){margin-top:0}
+:where(.gesso-fold>:last-child:not(summary)){margin-bottom:1.25em}
+/* gesso-logo */
+:where(.gesso-logo){display:inline-block;color:inherit;text-decoration:none}
+:where(.gesso-logo img){display:block;width:auto;height:2.25em}
+/* gesso-menu */
+:where(.gesso-menu ul){display:flex;flex-wrap:wrap;gap:.75em 1.5em;margin:0;padding:0;list-style:none}
+:where(.gesso-menu.gesso-stack>ul,.gesso-menu ul ul){flex-direction:column;gap:.5em}
+:where(.gesso-menu ul ul){margin:.5em 0 0}
+:where(.gesso-menu a){color:inherit;text-decoration:none}
+:where(.gesso-menu a:is(:hover,[aria-current])){text-decoration:underline;text-underline-offset:.25em}

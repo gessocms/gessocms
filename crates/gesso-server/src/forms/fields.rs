@@ -7,7 +7,7 @@ use url::Url;
 pub const MAX_FIELDS: usize = 30;
 pub const MAX_SELECT_OPTIONS: usize = 30;
 
-#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Text,
@@ -35,7 +35,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Field {
     pub label: String,

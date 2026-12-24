@@ -1,0 +1,18 @@
+.section-chooser { width: min(1040px, 94vw); height: min(860px, 90dvh); max-height: none; padding: 0; border: 0; border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+.section-chooser::backdrop { background: var(--scrim); }
+.section-chooser header { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 16px; padding: 18px 24px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.section-chooser h2 { margin: 0; font-size: 20px; }
+.section-chooser header button { width: 40px; height: 40px; border: 0; background: none; color: inherit; font-size: 24px; cursor: pointer; }
+.section-chooser header input { grid-column: 1 / -1; width: 100%; min-height: 40px; }
+.section-chooser header p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--text-ui); }
+.section-chooser > p { margin: 24px; }
+.section-chooser ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 24px 20px; margin: 0; padding: 20px 24px 32px; list-style: none; }
+.section-chooser li { min-width: 0; }
+.section-chooser li button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.section-chooser li button:disabled { cursor: default; opacity: .55; }
+.section-chooser li strong { display: block; margin-top: 10px; font-weight: 600; }
+.section-chooser li small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--text-ui); line-height: 1.4; }
+/* As wide as a tablet on its side, so that the words can be read. */
+.section-shown { display: block; position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--wash); }
+.section-shown iframe { position: absolute; inset: 0 auto auto 0; width: 300%; height: 300%; border: 0; transform: scale(.333334); transform-origin: 0 0; pointer-events: none; }
+.section-chooser li button:hover .section-shown, .section-chooser li button:focus-visible .section-shown { border-color: var(--ink); }

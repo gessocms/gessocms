@@ -3,7 +3,8 @@
 //! real item, which may be a draft.
 //!
 //! The canvas draws a node itself and takes only its text, address or image
-//! from here, so that it shows what the published page will.
+//! from here, so that it shows what the published page will. Blocks such as a
+//! form or an icon come from here whole.
 
 use super::canvas::as_published;
 use super::MediaSource;
@@ -22,8 +23,8 @@ use gesso_core::zone::Zone;
 use gesso_db::published::{self, PublishedItem};
 use gesso_db::{bindings, items, parts, DbError};
 use gesso_render::{
-    page_links, sanitize_rich_text, At, Bound, CollectionItem, Current, FileAsset, ImageAsset,
-    PageLinks, Resolver, View,
+    draw_block, page_links, sanitize_rich_text, At, Bound, CollectionItem, Current, FileAsset,
+    ImageAsset, PageLinks, RenderNode, RenderNodeKind, Resolver, Special, View,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -74,6 +75,9 @@ impl WireBody for Unsaved {
 
 /// Node id → what it shows.
 type Nodes = BTreeMap<String, View>;
+/// Node id → the HTML of a block that the canvas does not draw itself, without
+/// the classes of its style. Those with nothing to show are not here.
+pub(super) type Drawn = BTreeMap<String, String>;
 
 #[derive(Serialize)]
 struct Shown {
@@ -83,6 +87,8 @@ struct Shown {
     /// Nodes without a binding are not here, and neither are nodes of a
     /// template without an item.
     nodes: Nodes,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    drawn: Drawn,
     /// Node id → why its binding shows nothing, for example because the field
     /// was deleted.
     problems: BTreeMap<String, String>,
@@ -166,8 +172,11 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     let current = template.zip(sample);
     let shelf = Shelf::fill(&mut conn, &schema, &page.site_id, &[&tree], current).await?;
     drop(conn);
-    let done = shelf.show(state, &[&tree], ask.values, ask.page).await?;
-    let nodes = done.nodes.into_iter().next().unwrap_or_default();
+    let around = (page.site_id.as_str(), page.slug.as_str());
+    let done = shelf
+        .show(state, &[&tree], ask.values, ask.page, around)
+        .await?;
+    let (nodes, drawn) = done.shown.into_iter().next().unwrap_or_default();
     let path = done.item.as_ref().and_then(|item| item.path.as_deref());
     let path = path.map_or(page.slug.as_str(), |path| path.trim_matches('/'));
     let links = |view| pager(&shelf.lang, path, view);
@@ -177,6 +186,7 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     Ok(Json(Shown {
         item: done.item,
         nodes,
+        drawn,
         problems,
         pager,
         drafts: shelf.drafts,
@@ -203,17 +213,45 @@ fn pager(lang: &str, slug: &str, view: &View) -> Option<Pager> {
     })
 }
 
-/// What the header, the footer and other trees around a page show.
+/// What the header, the footer and other trees around the page at `slug` show.
 pub(super) async fn around(
     state: &AppState,
     site_id: &str,
+    slug: &str,
     trees: &[&Value],
-) -> Result<Vec<Nodes>, ApiError> {
+) -> Result<Vec<(Nodes, Drawn)>, ApiError> {
     let schema = published::site_schema(&state.pool, site_id).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let shelf = Shelf::fill(&mut conn, &schema, site_id, trees, None).await?;
     drop(conn);
-    Ok(shelf.show(state, trees, None, None).await?.nodes)
+    let done = shelf.show(state, trees, None, None, (site_id, slug));
+    Ok(done.await?.shown)
+}
+
+/// Whether the server writes the HTML of this block, also for the canvas.
+pub(super) fn is_drawn(kind: RenderNodeKind) -> bool {
+    matches!(
+        kind,
+        RenderNodeKind::Icon
+            | RenderNodeKind::Video
+            | RenderNodeKind::Form
+            | RenderNodeKind::Logo
+            | RenderNodeKind::Menu
+    )
+}
+
+/// The blocks of `tree` that the server draws, without what is inside them.
+fn drawn_in(tree: &mut RenderNode, out: &mut Vec<RenderNode>) {
+    if is_drawn(tree.kind) {
+        out.push(std::mem::replace(
+            tree,
+            RenderNode::new("", RenderNodeKind::Unknown),
+        ));
+        return;
+    }
+    for child in &mut tree.children {
+        drawn_in(child, out);
+    }
 }
 
 /// A collection that is read, and its live items; its drafts while it has none.
@@ -231,7 +269,7 @@ struct Shelf<'s> {
 
 struct Done {
     /// One for each tree.
-    nodes: Vec<Nodes>,
+    shown: Vec<(Nodes, Drawn)>,
     item: Option<Sample>,
 }
 
@@ -306,6 +344,7 @@ impl<'s> Shelf<'s> {
         trees: &[&Value],
         values: Option<Extreme>,
         page: Option<u32>,
+        (site_id, slug): (&str, &str),
     ) -> Result<Done, ApiError> {
         let current = self.stretched(values);
         // People still know the item by the title it really has.
@@ -322,9 +361,15 @@ impl<'s> Shelf<'s> {
             let item = std::slice::from_ref(item);
             super::media_field_values(&shape.fields, item, is_file, &mut files);
         }
-        let media = Later {
+        let mut media = Later {
             files: MediaFiles::load(&state.pool, &state.media_dir, &[], &files).await?,
         };
+        let mut forms = Vec::new();
+        for tree in trees {
+            super::forms(tree, &mut forms);
+        }
+        let forms = forms.into_iter().collect();
+        media.files.forms = crate::forms::embedded(&state.pool, site_id, &self.lang, forms).await?;
         let collections: Vec<_> = (self.stock.iter())
             .map(|(shape, items)| super::collection(shape, items, &media))
             .collect();
@@ -339,10 +384,14 @@ impl<'s> Shelf<'s> {
             page: page.unwrap_or(1),
         };
         let mut nodes = Vec::with_capacity(trees.len());
+        let mut blocks = Vec::with_capacity(trees.len());
         for tree in trees {
-            let root = super::node(tree, &media, 0, &mut super::MAX_NODES.clone())
+            let mut root = super::node(tree, &media, 0, &mut super::MAX_NODES.clone())
                 .ok_or_else(|| ApiError::bad_request("invalid tree"))?;
             nodes.push(resolver.view(&root, at));
+            let mut drawn = Vec::new();
+            drawn_in(&mut root, &mut drawn);
+            blocks.push(drawn);
         }
 
         // Only now is it known which few images are on the page.
@@ -353,6 +402,9 @@ impl<'s> Shelf<'s> {
                 srcs.extend(bound.image.iter().chain(text).map(|i| i.src.clone()));
             });
         }
+        for block in blocks.iter_mut().flatten() {
+            srcs.extend(files_of(block).map(|image| image.src.clone()));
+        }
         let ids: Vec<String> = srcs
             .iter()
             .filter_map(|s| later(s))
@@ -362,6 +414,35 @@ impl<'s> Shelf<'s> {
         for nodes in &mut nodes {
             each(nodes, &mut |bound| finish(bound, &media));
         }
+        let mut drawn = vec![Drawn::new(); trees.len()];
+        if blocks.iter().any(|blocks| !blocks.is_empty()) {
+            let site = super::canvas::site_of(state, site_id).await?;
+            let runtime = crate::extensions::runtime_for_site(&state.pool, site_id).await?;
+            let own = current
+                .as_ref()
+                .map(|(shape, item, _)| shape.collection.path_of(&item.slug));
+            let slug = own.flatten().unwrap_or_else(|| slug.to_owned());
+            for (blocks, drawn) in blocks.iter_mut().zip(&mut drawn) {
+                for block in blocks {
+                    for image in files_of(block) {
+                        if let Some(found) = media.resolve(&image.src) {
+                            let alt = std::mem::take(&mut image.alt);
+                            *image = found;
+                            if !alt.is_empty() {
+                                image.alt = alt;
+                            }
+                        } else if media.deleted(&image.src) {
+                            image.src.clear();
+                        }
+                    }
+                    let html = draw_block(&site, &slug, block, &runtime);
+                    if !html.is_empty() {
+                        drawn.insert(std::mem::take(&mut block.id), html);
+                    }
+                }
+            }
+        }
+        let shown = nodes.into_iter().zip(drawn).collect();
         let item = current.map(|(shape, item, live)| Sample {
             path: shape
                 .collection
@@ -372,7 +453,7 @@ impl<'s> Shelf<'s> {
             slug: item.slug,
             live,
         });
-        Ok(Done { nodes, item })
+        Ok(Done { shown, item })
     }
 }
 
@@ -531,6 +612,15 @@ pub(crate) async fn sample(
     Ok(Some((draft, live)))
 }
 
+/// The files that a block shows.
+fn files_of(block: &mut RenderNode) -> impl Iterator<Item = &mut ImageAsset> {
+    let film = match &mut block.special {
+        Some(Special::Film(film)) => Some(&mut **film),
+        _ => None,
+    };
+    block.image.iter_mut().chain(film)
+}
+
 const LATER: &str = "/media/";
 
 /// Stands for the media library until it is known which images are shown: a
@@ -550,6 +640,10 @@ impl MediaSource for Later {
 
     fn file(&self, id: &str) -> Option<FileAsset> {
         self.files.file(id)
+    }
+
+    fn form(&self, id: &str) -> Option<String> {
+        self.files.form(id)
     }
 }
 

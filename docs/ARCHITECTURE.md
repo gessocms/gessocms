@@ -23,7 +23,7 @@ gessocms/
     gesso-server/   the 'gesso' binary. HTTP, auth, API, publishing, media.
   editor/           editor UI (Preact + TypeScript + Vite)
   e2e/              browser tests
-  templates/        starter page trees (JSON)
+  templates/        starter page trees (JSON), their pictures and their made-up facts
   assets/brand/     logo files
   docs/
   docs-site/        public documentation (Zola → docs.gessocms.com)
@@ -51,7 +51,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `changes`: the patch format used by undo, versions, and AI proposals.
 - `blocks`: the blocks a page is made of, from `blocks.json`: names, properties, what counts as content and what an agent may set. `css`: the styles a block can have, from `styles.json`, and the prefixes for screens and states. `design`: the names for the look of a site, from `design.json`. The editor reads the same files, so a block, a style or a name is described once.
 - `guard`: which change of a page needs the permission for the design. It compares the page as stored with the page as it would be, by hash and in one pass, and never trusts the names of the edits.
-- `parts`: shared parts, and how their blocks take the place of the block that stands for them. `sections`: the ready-made sections in `sections.json` and `insert_section`, the edit that names one. Both are tested with the same cases as their copies in the editor.
+- `parts`: shared parts, and how their blocks take the place of the block that stands for them. `sections`: the ready-made sections in `sections.json` and `insert_section`, the edit that names one. Both are tested with the same cases as their copies in the editor. `icons`: the drawings of the icon block, with their licences in `icons.LICENSE`.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
 - `suggest`: whether a suggestion still fits the draft, which may have changed since. `zone`: the clock of a site, read from the time zone data in the binary (`jiff-tzdb`), so no system files are needed.
 
@@ -77,7 +77,7 @@ Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS i
 
 Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 
-`src/base.css` and `src/embed.css` are the only defaults a published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. `src/theme.rs` works out the `--site-*` colors from the theme, with a contrast of at least 4.5:1 for text; `editor/src/pages/themeColors.ts` repeats the sum for previews and both are tested against the same values. `src/shell.rs` draws the site header, footer and menu with `src/shell.css`, for published pages, the 404 page and the canvas. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last.
+`src/base.css` and `src/embed.css` are the only defaults every published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. `src/blocks.css` has the rules of icons, videos, lines, fold-out texts, logos and menus; a page gets those of the blocks it has. `src/theme.rs` works out the `--site-*` colors from the theme, with a contrast of at least 4.5:1 for text; `editor/src/pages/themeColors.ts` repeats the sum for previews and both are tested against the same values. `src/shell.rs` draws the site header, footer and menu with `src/shell.css`, for published pages, the 404 page and the canvas. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last.
 
 ### `gesso-server`
 

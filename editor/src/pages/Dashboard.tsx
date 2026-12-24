@@ -14,6 +14,7 @@ import { t } from '../words';
 
 /** The files in `templates/`, in the order people choose from. */
 export const starters = [
+  { id: 'local-business', name: t('pages.Dashboard.local_business'), detail: t('pages.Dashboard.a_shop_a_cafe_or') },
   { id: 'north-studio', name: t('pages.Dashboard.north_studio'), detail: t('pages.Dashboard.architecture_or_design_practice_selected') },
   { id: 'product-launch', name: t('pages.Dashboard.product_launch'), detail: t('pages.Dashboard.one_page_for_a_product') },
   { id: 'blog', name: t('pages.Dashboard.blog'), detail: t('pages.Dashboard.posts_with_authors_and_tags') },

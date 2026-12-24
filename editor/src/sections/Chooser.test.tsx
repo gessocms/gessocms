@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { fixturePage } from '../api/fixtures';
+import type { Node } from '../state';
+import { createStore } from '../state/edits';
+import { Chooser } from './Chooser';
+
+const s = createStore();
+let box: HTMLElement;
+const own = { texts: { contact: { form: 'F' } }, missing: ['latest'] };
+
+beforeEach(async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => own }));
+  box = document.body.appendChild(document.createElement('div'));
+  s.load(structuredClone(fixturePage));
+  globalThis.__gesso = { store: s } as unknown as typeof globalThis.__gesso;
+});
+afterEach(() => {
+  render(null, box);
+  box.remove();
+  vi.unstubAllGlobals();
+});
+
+const root = () => s.getState().page!.root;
+const card = (name: string) => [...box.querySelectorAll<HTMLButtonElement>('li button')].find((b) => b.textContent === name);
+async function open(close = vi.fn(), added = vi.fn()) {
+  await act(() => render(<Chooser root={root()} selection={null} site="site" onAdded={added} close={close} />, box));
+  await vi.waitFor(() => expect(card('Latest posts')!.disabled).toBe(true));
+  return { close, added };
+}
+
+it('shows every section as it would look on this site', async () => {
+  await open();
+  const shown = [...box.querySelectorAll('iframe')];
+  expect(shown).toHaveLength(15);
+  expect(shown[0].getAttribute('src')).toBe('/api/editor/sites/site/sections/opening/preview');
+  // Only those in sight are asked for, and nobody gets into them with the keyboard.
+  expect(shown.every((frame) => frame.getAttribute('loading') === 'lazy' && frame.tabIndex === -1)).toBe(true);
+  expect(box.textContent).toContain('You need a list of posts for this one.');
+});
+
+it('finds a section by other words than its name', async () => {
+  await open();
+  const type = (value: string) => act(() => {
+    const search = box.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = value;
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await type('testimonials');
+  expect([...box.querySelectorAll('li strong')].map((n) => n.textContent)).toEqual(['Words from customers']);
+  await type('spaceship');
+  expect(box.querySelector('[role=status]')!.textContent).toBe('No section fits these words.');
+});
+
+it('adds the section with what the site has for it, and goes to its first words', async () => {
+  const { close, added } = await open();
+  await act(() => card('Contact with form')!.click());
+  const section = root().children.at(-1)!;
+  const all = (node: Node): Node[] => [node, ...node.children.flatMap(all)];
+  expect(all(section).find((n) => n.kind === 'form')!.props).toEqual({ form: 'F' });
+  const title = all(section).find((n) => n.kind === 'heading')!;
+  expect(added).toHaveBeenCalledWith(title.id);
+  expect(s.getState().selection).toBe(title.id);
+  expect(close).toHaveBeenCalled();
+});
+
+it('leaves the whole section selected for whoever builds with it', async () => {
+  await act(() => render(<Chooser root={root()} selection={null} site="site" close={() => {}} />, box));
+  await act(() => card('Prices')!.click());
+  expect(s.getState().selection).toBe(root().children.at(-1)!.id);
+});

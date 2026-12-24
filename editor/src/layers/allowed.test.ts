@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { content as CONTENT } from 'virtual:blocks/start';
 import blocks from '../../../crates/gesso-core/src/blocks.json';
 import cases from '../../../crates/gesso-core/src/removal.cases.json';
 import type { Node } from '../state/types';
-import { CONTENT, mayRemove } from './allowed';
+import { mayRemove } from './allowed';
 
 describe('what somebody may take away who may not change the design', () => {
   const found = new Map<string, [Node, Node]>();

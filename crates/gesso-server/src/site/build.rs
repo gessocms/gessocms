@@ -2,7 +2,7 @@
 //! fonts, the page-view script, and the security policy.
 
 use super::fonts;
-use super::info::{Export, Info, FILE};
+use super::info::{Export, Info, FILE, GESSO};
 use crate::appearance::Appearance;
 use gesso_render::{ExtensionRuntime, HeadAssets, MetricsTag, PageMeta, RenderSite, SitePolicy};
 use sha2::{Digest, Sha256};
@@ -56,16 +56,24 @@ pub(crate) fn files(
 ) -> Result<Vec<(String, Vec<u8>)>, serde_json::Error> {
     let mut files = Vec::new();
     let policy = SitePolicy::for_site(site, pages, extensions);
-    let mut export = None;
     if let Some(tag) = &site.head.metrics {
         if let Some(script) = crate::editor_assets::metrics_script() {
             files.push((tag.src.trim_start_matches('/').to_owned(), script));
         }
-        export = Some(Export {
-            tag: tag.html(),
-            headers: headers_file(&policy.exported()),
-        });
     }
+    let tag = site.head.metrics.as_ref().map(MetricsTag::html);
+    let forms = pages.iter().any(|page| page.outside.form);
+    let export = (tag.is_some() || forms).then(|| {
+        let policy = match forms {
+            true => policy.clone().with_form_host(GESSO),
+            false => policy.clone(),
+        };
+        Export {
+            tag: tag.unwrap_or_default(),
+            headers: headers_file(&policy.exported()),
+            forms,
+        }
+    });
     files.push((HEADERS.into(), headers_file(&policy.hosted()).into_bytes()));
     let info = serde_json::to_vec_pretty(&Info::new(policy.served(), export))?;
     files.push((FILE.into(), info));

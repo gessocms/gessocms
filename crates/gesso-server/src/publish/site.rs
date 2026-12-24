@@ -5,7 +5,7 @@ use super::media::MediaFiles;
 use super::texts::Texts;
 use super::{origin, parallel, redirects, PublishError};
 use crate::forms::page::{Frame, FILE as FORM_PAGE};
-use crate::render::{self, LongText, Subject, Template};
+use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
@@ -34,6 +34,8 @@ pub(super) struct Uses {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
 }
 
@@ -47,7 +49,18 @@ impl Uses {
         };
         render::listed_collections(&tree, &mut uses.collections);
         render::image_srcs(&tree, &mut uses.images);
+        render::forms(&tree, &mut uses.forms);
         Ok(uses)
+    }
+
+    /// What `media` has for them, to notice when it changes.
+    fn found(&self, media: &MediaFiles) -> Vec<String> {
+        let images = self.images.iter();
+        let images = images.flat_map(|src| [src.clone(), media.describe(src)]);
+        let forms = self.forms.iter();
+        images
+            .chain(forms.filter_map(|id| media.form(id)))
+            .collect()
     }
 }
 
@@ -198,6 +211,7 @@ impl Site {
         let mut shared_uses = Uses::default();
         for tree in globals.0.iter().chain(&globals.1) {
             render::image_srcs(tree, &mut shared_uses.images);
+            render::forms(tree, &mut shared_uses.forms);
             render::listed_collections(tree, &mut shared_uses.collections);
         }
         let all: Vec<&Uses> = match ask.only {
@@ -273,6 +287,9 @@ impl Site {
             Some(dir) => MediaFiles::load(pool, dir, srcs, &media_ids).await?,
             None => MediaFiles::default(),
         };
+        let forms = all.iter().flat_map(|u| &u.forms).cloned().collect();
+        let lang = origin::language(&found);
+        media.forms = crate::forms::embedded(pool, &site_id, &lang, forms).await?;
         let head = crate::site::head(pool, &site_id, &appearance, ask.media_dir).await?;
         if let Some((font, dir)) = head.font.as_ref().zip(ask.media_dir) {
             media.add(dir, crate::site::font_names(font, dir)?);
@@ -317,8 +334,8 @@ impl Site {
         let made: Vec<(String, String, gesso_db::published::PublishedPage)> = templates
             .iter()
             .map(|(id, row)| {
-                let images = row.uses.images.iter().map(|src| media.describe(src));
-                let parts: Vec<String> = images.chain([row.hash.clone()]).collect();
+                let mut parts = row.uses.found(&media);
+                parts.push(row.hash.clone());
                 let key = hash(parts.iter().map(String::as_bytes));
                 Ok((id.clone(), key, row.row.parse()?))
             })
@@ -333,7 +350,7 @@ impl Site {
                 feeds,
                 search: origin::searchable(&found),
                 base_url,
-                lang: origin::language(&found),
+                lang,
                 zone: found.time_zone(),
                 name: found.name,
                 pages: Vec::new(),
@@ -386,6 +403,16 @@ impl Site {
         .await
     }
 
+    /// Without a menu, a header and a footer, to show a piece of a page.
+    pub(super) fn without_shell(mut self) -> Self {
+        let shell = &mut self.render.shell;
+        shell.menu.clear();
+        shell.header = None;
+        shell.footer = None;
+        self.globals = <_>::default();
+        self
+    }
+
     /// Hash what every page shares, without the collections.
     fn fingerprint(&mut self, globals: &Uses) -> Result<(), PublishError> {
         let json = |v: Result<Vec<u8>, serde_json::Error>| v.map_err(DbError::from);
@@ -397,9 +424,8 @@ impl Site {
             format!("{:?}", self.opts).into_bytes(),
             format!("{:?}", self.extensions).into_bytes(),
         ];
-        for src in &globals.images {
-            parts.push(self.media.describe(src).into_bytes());
-        }
+        let found = globals.found(&self.media).into_iter();
+        parts.extend(found.map(String::into_bytes));
         self.shared = hash(parts.iter().map(Vec::as_slice));
         Ok(())
     }
@@ -486,10 +512,7 @@ impl Site {
 
     fn page_key(&self, row: &Row) -> String {
         let mut parts = vec![self.shared.clone(), row.hash.clone()];
-        for src in &row.uses.images {
-            parts.push(src.clone());
-            parts.push(self.media.describe(src));
-        }
+        parts.extend(row.uses.found(&self.media));
         parts.push(self.crumbs_key(&self.crumbs(&row.row.slug)));
         hash(parts.iter().map(String::as_bytes))
     }

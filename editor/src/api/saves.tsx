@@ -11,7 +11,7 @@ import { canEdit } from '../state/role';
 import { treeStamp } from '../state/history';
 import { applyPatch } from '../state/patch';
 import type { Page, Patch, Standing } from '../state/types';
-import { clipUtf8 } from '../layers/blocks';
+import { clipUtf8 } from '../layers/basics';
 import { textEditPatch } from '../layers/inlineEdit';
 import { copyText, sideOf } from './pageEdits';
 import { JOURNAL, overlay, readJournals, SaveQueue, type Journal } from './persist';

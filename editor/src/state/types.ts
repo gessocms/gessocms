@@ -122,6 +122,17 @@ export type Node =
   | NodeBase<'button', { label: string; href?: string; format?: Format; look?: string }>
   | NodeBase<'link', { href?: string; text?: string; format?: Format; look?: string }>
   | NodeBase<'embed', { href?: string; text?: string }>
+  | NodeBase<'video', { src?: string; poster?: string; text?: string }>
+  | NodeBase<'icon', { icon: string; text?: string; href?: string }>
+  | NodeBase<'divider', {}>
+  | NodeBase<'accordion', { text: string; open?: boolean; look?: string }>
+  | NodeBase<'form', { form?: string }>
+  | NodeBase<'logo', { src?: string; look?: string }>
+  | NodeBase<'menu', { stacked?: boolean }>
+  | NodeBase<'columns', { anchor?: string; repeats?: string }>
+  | NodeBase<'button-group', { anchor?: string; repeats?: string }>
+  | NodeBase<'gallery', { anchor?: string; repeats?: string }>
+  | NodeBase<'social-links', { anchor?: string; repeats?: string }>
   | NodeBase<'collection-list', {}>
   | NodeBase<'part', { part: string; own?: OwnWords }>;
 

@@ -1,6 +1,6 @@
 import { sanitizeInline } from '../canvas/sanitize';
 import type { Node, Patch } from '../state/types';
-import { clipUtf8 } from './blocks';
+import { clipUtf8 } from './basics';
 
 /** Text for a block without markup, which is shown as it is and not as HTML. */
 const plain = (html: string) =>

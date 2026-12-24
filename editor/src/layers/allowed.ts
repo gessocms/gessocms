@@ -1,8 +1,6 @@
-import { blockOf } from '../blocks/registry';
+import { content as CONTENT, start as STARTS } from 'virtual:blocks/start';
+import { blockOf, type BlockKind } from '../blocks/registry';
 import type { Node } from '../state/types';
-
-/** What a block says, as `content` in crates/gesso-core/src/blocks.json. The rest is design. */
-export const CONTENT = ['text', 'label', 'href', 'src', 'alt', 'rich', 'own'];
 
 const listed = (of: object | undefined) => JSON.stringify(Object.entries(of ?? {}).sort());
 
@@ -12,8 +10,8 @@ function design(node: Node): Record<string, unknown> {
 
 /** It looks as every new one of its kind does. */
 function isFresh(node: Node): boolean {
-  const { start, plain } = blockOf(node.kind) ?? {};
-  if (!plain || node.binding || 'anchor' in node.props) return false;
+  const start = STARTS[node.kind as BlockKind];
+  if (!blockOf(node.kind)?.plain || node.binding || 'anchor' in node.props) return false;
   const { margin: _, ...style } = node.style ?? {};
   return (
     Object.entries(design(node)).every(([name, value]) => start?.props?.[name] === value) &&

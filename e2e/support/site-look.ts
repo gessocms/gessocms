@@ -114,7 +114,7 @@ export function nameTheLook(browser: Browser, bin: string) {
     await name.fill('Warm sand');
     await name.press('Enter');
     await editor.getByLabel('Warm sand, value', { exact: true }).fill('#c2410c');
-    await editor.getByRole('tab', { name: 'Buttons' }).click();
+    await editor.getByRole('tab', { name: 'Button styles' }).click();
     await press('Main');
     await press('Pointed at');
     await press('Choose a name for Background');

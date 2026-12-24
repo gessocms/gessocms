@@ -32,6 +32,9 @@
 # assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls, with
 # assets/partFields.js for what a page says itself in a shared part,
+# assets/sections.js to choose a ready-made section,
+# assets/ownFields.js for icons, videos, forms and the like, with
+# assets/iconPicker.js to choose an icon,
 # assets/bind.js for the menu that connects a block to a field and
 # assets/listFields.js for the settings of a collection list; assets/edit.js, loaded by
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
@@ -136,6 +139,11 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/sharedParts.js"]="${SHARED_PARTS_BUDGET_BYTES:-13312}"
   # The words, links and pictures of a shared part on one page. Loads when one is selected.
   ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-8704}"
+  # The ready-made sections, which edit.js and quick.js had before.
+  ["${DIST}/assets/sections.js"]="${SECTIONS_BUDGET_BYTES:-11264}"
+  ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-8192}"
+  # Every icon that can be chosen comes with it (10 KB).
+  ["${DIST}/assets/iconPicker.js"]="${ICON_PICKER_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
@@ -180,12 +188,13 @@ declare -A ON_DEMAND=(
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
   # Layouts, order, filters and pages of a list. Loads when a list is selected.
-  ["${DIST}/assets/listFields.js"]="${LIST_FIELDS_BUDGET_BYTES:-13312}"
+  ["${DIST}/assets/listFields.js"]="${LIST_FIELDS_BUDGET_BYTES:-13824}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
-  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6656}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas,
   # and the ready-made sections (1 KB).
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-7168}"
+  # With 22 kinds of blocks and what each starts with.
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-8704}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
@@ -443,7 +452,7 @@ done
 # Says which part of the page visitors do not get while a list has nothing (0.2 KB).
 # Draws shared parts in place, and what links and buttons look like under the pointer (0.4 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-14080}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-14592}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

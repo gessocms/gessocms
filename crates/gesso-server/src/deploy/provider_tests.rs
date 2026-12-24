@@ -100,7 +100,7 @@ impl Site {
     }
 
     async fn snapshot(&self) -> Snapshot {
-        archive::snapshot(&self.0.path().join("public"))
+        archive::snapshot(&self.0.path().join("public"), "https://cms.example")
             .await
             .unwrap()
     }
@@ -186,19 +186,23 @@ impl Provider for Cloudflare {
 async fn hosts_get_their_own_policy_and_nothing_only_gesso_can_use() {
     let tag = r#"<script type="module" src="/media/gesso/metrics-ab.js"></script>"#;
     let site = Site::new(PAGES);
-    site.write("index.html", &format!("<p>home</p>{tag}"));
+    let form = r#"<form method="post" action="/forms/01F">"#;
+    site.write("index.html", &format!("<p>home</p>{form}{tag}"));
     site.write("index.html.br", "copy");
     site.write("index.html.gz", "copy");
     site.write("media/gesso/metrics-ab.js", "count()");
     site.write("_headers", "/*\n  X-Policy: served\n");
     let info = json!({ "csp": "default-src 'self'",
-        "export": { "tag": tag, "headers": "/*\n  X-Policy: exported\n" } });
+        "export": { "tag": tag, "headers": "/*\n  X-Policy: exported https://gesso.invalid\n", "forms": true } });
     site.write(".gesso-site.json", &info.to_string());
 
     let snapshot = site.snapshot().await;
     let home = snapshot.files.iter().find(|f| f.rel == "index.html");
     let home = std::fs::read_to_string(&home.unwrap().path).unwrap();
-    assert_eq!(home, "<p>home</p>");
+    assert_eq!(
+        home,
+        r#"<p>home</p><form method="post" action="https://cms.example/forms/01F">"#
+    );
 
     let client = client(Cloudflare::default());
     to_cloudflare(&client, &snapshot).await.unwrap();
@@ -211,7 +215,10 @@ async fn hosts_get_their_own_policy_and_nothing_only_gesso_can_use() {
             "{form}"
         );
     }
-    assert!(form.contains("X-Policy: exported"), "{form}");
+    assert!(
+        form.contains("X-Policy: exported https://cms.example"),
+        "{form}"
+    );
     assert!(
         !form.contains("metrics-ab") && !form.contains("index.html."),
         "{form}"

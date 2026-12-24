@@ -199,7 +199,9 @@ pub(super) async fn look(
     }
     for read in all {
         let offer = &mut offers[read.at];
-        let keeps = |f: &Finding| f.level == Level::Stop || f.code == "sample_address";
+        let keeps = |f: &Finding| {
+            f.level == Level::Stop || matches!(&*f.code, "sample_address" | "sample_fact")
+        };
         let target = read.doc.target();
         offer.unread_by = gesso_db::pending::unread_in(&mut conn, &target).await?;
         offer.waiting = others_in(&mut conn, &user.0.user_id, &target).await?;
@@ -262,6 +264,7 @@ impl Desk<'_> {
         quality(&subject, read.path.is_some(), &mut found);
         let samples = sample_values(&subject.shape.fields, &item.data);
         found.extend(sample_note(samples));
+        found.extend(made_up(&item.data));
         let Some(path) = &read.path else {
             return Ok((found, Dead::default()));
         };
@@ -518,6 +521,23 @@ pub(super) fn written(
         );
         add(Level::Warn, "embed", "Embeds", message, marks.bad_embed);
     }
+    if !marks.no_video.is_empty() {
+        let message = one(
+            &marks.no_video,
+            "video has no file yet, so visitors do not see it.",
+            "videos have no file yet, so visitors do not see them.",
+        );
+        let title = "Videos";
+        add(Level::Warn, "video_missing", title, message, marks.no_video);
+    }
+    if !marks.no_form.is_empty() {
+        let message = one(
+            &marks.no_form,
+            "place for a form has no form yet, so visitors do not see it.",
+            "places for a form have no form yet, so visitors do not see them.",
+        );
+        add(Level::Warn, "form_unset", "Forms", message, marks.no_form);
+    }
     let holds = |text: &str| !samples(std::iter::once(text)).is_empty();
     let mut nodes: Vec<String> = Vec::new();
     for (id, _) in marks.words.iter().filter(|(_, text)| holds(text)) {
@@ -527,6 +547,18 @@ pub(super) fn written(
     }
     let texts = marks.words.iter().map(|(_, text)| text.as_str());
     out.extend(sample_note(samples(texts)).map(|found| found.nodes(nodes)));
+    let words = marks.words.iter().map(|(id, text)| (&**id, &**text));
+    let (found, nodes) = samples::find(words);
+    out.extend(found.map(|found| found.nodes(nodes)));
+}
+
+/// What a starter made up in the fields of an item.
+pub(super) fn made_up(data: &Map<String, Value>) -> Option<Finding> {
+    let texts = data
+        .iter()
+        .filter_map(|(key, value)| Some((&**key, value.as_str()?)));
+    let (found, keys) = samples::find(texts);
+    found.map(|found| found.fields(keys))
 }
 
 /// Addresses in `texts` that came with a starter, once each.

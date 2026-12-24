@@ -29,12 +29,18 @@ pub struct Outside {
     frames: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     images: bool,
+    /// Whether it has a form that Gesso receives.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub form: bool,
 }
 
 impl Outside {
     /// `tree` has no bindings left.
     pub(crate) fn of(tree: &RenderNode) -> Self {
-        let mut out = Self::default();
+        let mut out = Self {
+            form: crate::shell::has(tree, crate::RenderNodeKind::Form),
+            ..Self::default()
+        };
         each_shown(tree, &mut |shown| match shown {
             Shown::Embed(url) => out.frame(crate::parse_embed(url).map(|e| e.provider)),
             Shown::Rich(html) => out.frame(crate::rich_text_embeds(html)),
@@ -123,6 +129,13 @@ impl SitePolicy {
         for sources in [&mut self.script, &mut self.frame, &mut self.connect] {
             sources.insert(host.into());
         }
+        self
+    }
+
+    /// The same for a copy whose forms are sent to `origin`.
+    #[must_use]
+    pub fn with_form_host(mut self, origin: &str) -> Self {
+        self.form.insert(origin.to_owned());
         self
     }
 

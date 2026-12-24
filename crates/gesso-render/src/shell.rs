@@ -226,6 +226,23 @@ fn write_menu(out: &mut String, site: &RenderSite, slug: Option<&str>, ext: &Ext
     out.push_str("</ul>");
 }
 
+/// The menu on its own, wherever a page has it.
+pub(crate) fn write_links(
+    out: &mut String,
+    site: &RenderSite,
+    slug: Option<&str>,
+    class: &str,
+    ext: &ExtensionRuntime,
+) {
+    if site.shell.menu.is_empty() {
+        return;
+    }
+    let label = words(site).menu;
+    let _ = write!(out, "<nav class=\"{class}\" aria-label=\"{label}\">");
+    write_menu(out, site, slug, ext);
+    out.push_str("</nav>");
+}
+
 /// `slug` is the page around the header, or `None` on the 404 page.
 pub(crate) fn write_header(
     out: &mut String,
@@ -309,7 +326,8 @@ pub fn draw_shell(site: &RenderSite, slug: &str, ext: &ExtensionRuntime) -> Draw
     let shell = &site.shell;
     let mut out = DrawnShell {
         css: crate::css::all_looks(&shell.design)
-            + &stylesheet(site, shell.header.is_some(), shell.footer.is_some(), None),
+            + &stylesheet(site, shell.header.is_some(), shell.footer.is_some(), None)
+            + &crate::blocks::whole_stylesheet(),
         ..DrawnShell::default()
     };
     write_header(&mut out.header, site, Some(slug), ext);

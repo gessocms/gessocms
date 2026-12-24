@@ -1,0 +1,759 @@
+{
+  "id": "local-business",
+  "name": "Local business",
+  "description": "A shop, a café or a salon that people visit: what you sell, prices, opening hours, and where you are.",
+  "look": {
+    "theme": { "font": "grotesque", "ink": "#1d2a24", "paper": "#ffffff", "accent": "#1f4d3a" },
+    "links": [{ "label": "Prices", "href": "/prices" }, { "label": "Contact", "href": "/contact" }],
+    "header": { "line": true },
+    "footer": { "text": "Flowers for every day.", "menu": true }
+  },
+  "samples": [
+    { "text": "0555 0100", "what": "phone" },
+    { "text": "12 Garden Street", "what": "address" },
+    { "text": "Tuesday to Saturday, 9:00 to 18:00", "what": "hours" },
+    { "text": "€14", "what": "price" },
+    { "text": "€18", "what": "price" },
+    { "text": "€32", "what": "price" },
+    { "text": "Yes, in town, on the day you choose.", "what": "claim" }
+  ],
+  "pictures": [
+    { "name": "shop", "alt": "A flower shop with a red and white awning, and flowers in pots in front of it." },
+    { "name": "roses", "alt": "Ten red and pink roses, wrapped in paper with a red bow." },
+    { "name": "market", "alt": "A mixed bunch of tulips, daisies and a rose in a blue vase." },
+    { "name": "large", "alt": "A large bouquet in a green vase on a table." }
+  ],
+  "forms": [
+    {
+      "id": "contact",
+      "title": "Contact",
+      "fields": [
+        { "label": "Your name", "kind": "text", "required": true },
+        { "label": "Email or telephone", "kind": "text", "required": true },
+        { "label": "What do you need, and when?", "kind": "textarea", "required": true }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "seo": { "description": "{site}: flowers for the kitchen table, for weddings and for saying goodbye." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "opening",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xxl) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+              "display": "grid",
+              "grid-template-columns": "minmax(0, 6fr) minmax(0, 7fr)",
+              "tablet:grid-template-columns": "minmax(0, 1fr)",
+              "align-items": "center",
+              "gap": "var(--site-space-xxl)",
+              "tablet:gap": "var(--site-space-xl)"
+            },
+            "children": [
+              {
+                "id": "opening-words",
+                "kind": "container",
+                "style": { "display": "flex", "flex-direction": "column", "align-items": "flex-start", "gap": "var(--site-space-l)" },
+                "children": [
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "Flowers from the shop around the corner",
+                    "props": { "level": 1, "look": "title" },
+                    "style": { "margin": "0" }
+                  },
+                  {
+                    "id": "lead",
+                    "kind": "text",
+                    "text": "For the kitchen table, for weddings and for saying goodbye.",
+                    "props": { "look": "lead" },
+                    "style": { "margin": "0", "max-width": "26em" }
+                  },
+                  {
+                    "id": "opening-facts",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                    "children": [
+                      {
+                        "id": "opening-phone",
+                        "kind": "container",
+                        "style": { "display": "flex", "align-items": "center", "gap": "var(--site-space-m)" },
+                        "children": [
+                          {
+                            "id": "opening-phone-icon",
+                            "kind": "icon",
+                            "props": { "icon": "phone" },
+                            "style": { "font-size": "22px", "color": "var(--site-accent)", "flex-shrink": "0" }
+                          },
+                          { "id": "opening-phone-text", "kind": "link", "text": "0555 0100", "props": { "look": "body", "href": "tel:05550100" } }
+                        ]
+                      },
+                      {
+                        "id": "opening-place",
+                        "kind": "container",
+                        "style": { "display": "flex", "align-items": "center", "gap": "var(--site-space-m)" },
+                        "children": [
+                          {
+                            "id": "opening-place-icon",
+                            "kind": "icon",
+                            "props": { "icon": "map-pin" },
+                            "style": { "font-size": "22px", "color": "var(--site-accent)", "flex-shrink": "0" }
+                          },
+                          {
+                            "id": "opening-place-text",
+                            "kind": "text",
+                            "text": "12 Garden Street",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0" }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "opening-hours",
+                        "kind": "container",
+                        "style": { "display": "flex", "align-items": "center", "gap": "var(--site-space-m)" },
+                        "children": [
+                          {
+                            "id": "opening-hours-icon",
+                            "kind": "icon",
+                            "props": { "icon": "clock" },
+                            "style": { "font-size": "22px", "color": "var(--site-accent)", "flex-shrink": "0" }
+                          },
+                          {
+                            "id": "opening-hours-text",
+                            "kind": "text",
+                            "text": "Tuesday to Saturday, 9:00 to 18:00",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0" }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "opening-buttons",
+                    "kind": "button-group",
+                    "props": { "repeats": "button" },
+                    "style": { "display": "flex", "flex-wrap": "wrap", "gap": "var(--site-space-s)", "margin": "var(--site-space-s) 0 0" },
+                    "children": [
+                      { "id": "to-prices", "kind": "button", "text": "See the prices", "props": { "look": "main", "href": "/prices" } },
+                      { "id": "to-contact", "kind": "button", "text": "Write to us", "props": { "look": "second", "href": "/contact" } }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "shop",
+                "kind": "image",
+                "props": { "src": "picture:shop", "alt": "A flower shop with a red and white awning, and flowers in pots in front of it." },
+                "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "6 / 5", "border-radius": "var(--site-radius-l)" }
+              }
+            ]
+          },
+          {
+            "id": "make",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xxl) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-l)",
+              "background-color": "var(--site-surface)"
+            },
+            "children": [
+              {
+                "id": "make-title",
+                "kind": "heading",
+                "text": "What we make",
+                "props": { "level": 2, "look": "heading" },
+                "style": { "margin": "0" }
+              },
+              {
+                "id": "make-list",
+                "kind": "columns",
+                "props": { "repeats": "occasion" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "repeat(3, minmax(0, 1fr))",
+                  "mobile:grid-template-columns": "minmax(0, 1fr)",
+                  "gap": "var(--site-space-l)",
+                  "tablet:gap": "var(--site-space-m)"
+                },
+                "children": [
+                  {
+                    "id": "table",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                    "children": [
+                      {
+                        "id": "table-picture",
+                        "kind": "image",
+                        "props": { "src": "picture:market", "alt": "A mixed bunch of tulips, daisies and a rose in a blue vase." },
+                        "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 3", "border-radius": "var(--site-radius-m)" }
+                      },
+                      {
+                        "id": "table-words",
+                        "kind": "container",
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                        "children": [
+                          {
+                            "id": "table-name",
+                            "kind": "heading",
+                            "text": "For the table",
+                            "props": { "level": 3, "look": "subheading" },
+                            "style": { "margin": "0", "tablet:font-size": "var(--site-text-lead)" }
+                          },
+                          {
+                            "id": "table-about",
+                            "kind": "text",
+                            "text": "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)" }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "gift",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                    "children": [
+                      {
+                        "id": "gift-picture",
+                        "kind": "image",
+                        "props": { "src": "picture:roses", "alt": "Ten red and pink roses, wrapped in paper with a red bow." },
+                        "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 3", "border-radius": "var(--site-radius-m)" }
+                      },
+                      {
+                        "id": "gift-words",
+                        "kind": "container",
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                        "children": [
+                          {
+                            "id": "gift-name",
+                            "kind": "heading",
+                            "text": "To give away",
+                            "props": { "level": 3, "look": "subheading" },
+                            "style": { "margin": "0", "tablet:font-size": "var(--site-text-lead)" }
+                          },
+                          {
+                            "id": "gift-about",
+                            "kind": "text",
+                            "text": "Say who it is for and what you would like to spend, and we put it together with you.",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)" }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "feast",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                    "children": [
+                      {
+                        "id": "feast-picture",
+                        "kind": "image",
+                        "props": { "src": "picture:large", "alt": "A large bouquet in a green vase on a table." },
+                        "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 3", "border-radius": "var(--site-radius-m)" }
+                      },
+                      {
+                        "id": "feast-words",
+                        "kind": "container",
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-xs)" },
+                        "children": [
+                          {
+                            "id": "feast-name",
+                            "kind": "heading",
+                            "text": "For an occasion",
+                            "props": { "level": 3, "look": "subheading" },
+                            "style": { "margin": "0", "tablet:font-size": "var(--site-text-lead)" }
+                          },
+                          {
+                            "id": "feast-about",
+                            "kind": "text",
+                            "text": "Weddings, birthdays and funerals. Come by with the date, and we go through it table by table.",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)" }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "ask",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xxl) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+              "display": "flex",
+              "flex-wrap": "wrap",
+              "align-items": "center",
+              "justify-content": "space-between",
+              "gap": "var(--site-space-l) var(--site-space-xl)",
+              "background-color": "var(--site-accent)",
+              "color": "var(--site-on-accent)"
+            },
+            "children": [
+              {
+                "id": "ask-words",
+                "kind": "container",
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-s)", "flex": "1 1 20rem", "max-width": "40rem" },
+                "children": [
+                  {
+                    "id": "ask-title",
+                    "kind": "heading",
+                    "text": "Flowers for a certain day?",
+                    "props": { "level": 2, "look": "heading" },
+                    "style": { "margin": "0" }
+                  },
+                  {
+                    "id": "ask-text",
+                    "kind": "text",
+                    "text": "Tell us the date and the colours.",
+                    "props": { "look": "body" },
+                    "style": { "margin": "0" }
+                  }
+                ]
+              },
+              {
+                "id": "ask-button",
+                "kind": "button",
+                "text": "Write to us",
+                "props": { "look": "main", "href": "/contact" },
+                "style": { "background-color": "var(--site-on-accent)", "color": "var(--site-accent)", "align-self": "center" }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "prices",
+      "title": "Prices",
+      "seo": { "description": "What flowers cost at {site}." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "prices",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xxl) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xl)"
+            },
+            "children": [
+              {
+                "id": "prices-words",
+                "kind": "container",
+                "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                "children": [
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "What our flowers cost",
+                    "props": { "level": 1, "look": "title" },
+                    "style": { "margin": "0" }
+                  },
+                  {
+                    "id": "lead",
+                    "kind": "text",
+                    "text": "Tied in the shop, wrapped in paper.",
+                    "props": { "look": "lead" },
+                    "style": { "margin": "0" }
+                  }
+                ]
+              },
+              {
+                "id": "prices-list",
+                "kind": "columns",
+                "props": { "repeats": "price" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "repeat(3, minmax(0, 1fr))",
+                  "mobile:grid-template-columns": "minmax(0, 1fr)",
+                  "gap": "var(--site-space-l)",
+                  "tablet:gap": "var(--site-space-m)"
+                },
+                "children": [
+                  {
+                    "id": "roses",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "background-color": "var(--site-surface)",
+                      "border-radius": "var(--site-radius-l)",
+                      "overflow": "hidden"
+                    },
+                    "children": [
+                      {
+                        "id": "roses-picture",
+                        "kind": "image",
+                        "props": { "src": "picture:roses", "alt": "Ten red and pink roses, wrapped in paper with a red bow." },
+                        "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 3" }
+                      },
+                      {
+                        "id": "roses-words",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "gap": "var(--site-space-xs)",
+                          "padding": "var(--site-space-l)",
+                          "tablet:padding": "var(--site-space-m)",
+                          "mobile:padding": "var(--site-space-l)"
+                        },
+                        "children": [
+                          {
+                            "id": "roses-name",
+                            "kind": "heading",
+                            "text": "Ten roses",
+                            "props": { "level": 2, "look": "subheading" },
+                            "style": { "margin": "0", "tablet:font-size": "var(--site-text-lead)" }
+                          },
+                          {
+                            "id": "roses-about",
+                            "kind": "text",
+                            "text": "Red, white or mixed",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)" }
+                          },
+                          {
+                            "id": "roses-price",
+                            "kind": "text",
+                            "text": "€14",
+                            "props": { "look": "subheading" },
+                            "style": { "margin": "var(--site-space-s) 0 0", "font-weight": "700", "color": "var(--site-accent)" }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "market",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "background-color": "var(--site-surface)",
+                      "border-radius": "var(--site-radius-l)",
+                      "overflow": "hidden"
+                    },
+                    "children": [
+                      {
+                        "id": "market-picture",
+                        "kind": "image",
+                        "props": { "src": "picture:market", "alt": "A mixed bunch of tulips, daisies and a rose in a blue vase." },
+                        "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 3" }
+                      },
+                      {
+                        "id": "market-words",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "gap": "var(--site-space-xs)",
+                          "padding": "var(--site-space-l)",
+                          "tablet:padding": "var(--site-space-m)",
+                          "mobile:padding": "var(--site-space-l)"
+                        },
+                        "children": [
+                          {
+                            "id": "market-name",
+                            "kind": "heading",
+                            "text": "Market bouquet",
+                            "props": { "level": 2, "look": "subheading" },
+                            "style": { "margin": "0", "tablet:font-size": "var(--site-text-lead)" }
+                          },
+                          {
+                            "id": "market-about",
+                            "kind": "text",
+                            "text": "What the season gives",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)" }
+                          },
+                          {
+                            "id": "market-price",
+                            "kind": "text",
+                            "text": "€18",
+                            "props": { "look": "subheading" },
+                            "style": { "margin": "var(--site-space-s) 0 0", "font-weight": "700", "color": "var(--site-accent)" }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "large",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "background-color": "var(--site-surface)",
+                      "border-radius": "var(--site-radius-l)",
+                      "overflow": "hidden"
+                    },
+                    "children": [
+                      {
+                        "id": "large-picture",
+                        "kind": "image",
+                        "props": { "src": "picture:large", "alt": "A large bouquet in a green vase on a table." },
+                        "style": { "width": "100%", "object-fit": "cover", "aspect-ratio": "4 / 3" }
+                      },
+                      {
+                        "id": "large-words",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "gap": "var(--site-space-xs)",
+                          "padding": "var(--site-space-l)",
+                          "tablet:padding": "var(--site-space-m)",
+                          "mobile:padding": "var(--site-space-l)"
+                        },
+                        "children": [
+                          {
+                            "id": "large-name",
+                            "kind": "heading",
+                            "text": "Large bouquet",
+                            "props": { "level": 2, "look": "subheading" },
+                            "style": { "margin": "0", "tablet:font-size": "var(--site-text-lead)" }
+                          },
+                          {
+                            "id": "large-about",
+                            "kind": "text",
+                            "text": "For the big table",
+                            "props": { "look": "body" },
+                            "style": { "margin": "0", "color": "var(--site-muted)" }
+                          },
+                          {
+                            "id": "large-price",
+                            "kind": "text",
+                            "text": "€32",
+                            "props": { "look": "subheading" },
+                            "style": { "margin": "var(--site-space-s) 0 0", "font-weight": "700", "color": "var(--site-accent)" }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "questions",
+            "kind": "section",
+            "style": {
+              "padding": "0 var(--site-gutter) var(--site-space-xxl)",
+              "mobile:padding": "0 var(--site-gutter) var(--site-space-xl)",
+              "display": "grid",
+              "grid-template-columns": "minmax(0, 4fr) minmax(0, 7fr)",
+              "tablet:grid-template-columns": "minmax(0, 1fr)",
+              "align-items": "start",
+              "gap": "var(--site-space-xxl)",
+              "tablet:gap": "var(--site-space-m)"
+            },
+            "children": [
+              {
+                "id": "questions-title",
+                "kind": "heading",
+                "text": "Good to know",
+                "props": { "level": 2, "look": "heading" },
+                "style": { "margin": "0" }
+              },
+              {
+                "id": "questions-list",
+                "kind": "container",
+                "props": { "repeats": "question" },
+                "style": { "display": "flex", "flex-direction": "column" },
+                "children": [
+                  {
+                    "id": "keep",
+                    "kind": "accordion",
+                    "text": "How do I keep them fresh?",
+                    "children": [
+                      {
+                        "id": "keep-answer",
+                        "kind": "text",
+                        "text": "Cut the stems at an angle, give them new water every second day, and keep them out of the sun.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "max-width": "36em" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "colours",
+                    "kind": "accordion",
+                    "text": "Can I choose the colours?",
+                    "children": [
+                      {
+                        "id": "colours-answer",
+                        "kind": "text",
+                        "text": "Yes. Tell us in the shop, on the telephone, or with the form.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "max-width": "36em" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "deliver",
+                    "kind": "accordion",
+                    "text": "Do you deliver?",
+                    "children": [
+                      {
+                        "id": "deliver-answer",
+                        "kind": "text",
+                        "text": "Yes, in town, on the day you choose.",
+                        "props": { "look": "body" },
+                        "style": { "margin": "0", "max-width": "36em" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "Contact",
+      "seo": { "description": "Where to find {site}, when it is open, and how to order." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "contact",
+            "kind": "section",
+            "style": {
+              "padding": "var(--site-space-xxl) var(--site-gutter)",
+              "mobile:padding": "var(--site-space-xl) var(--site-gutter)",
+              "display": "flex",
+              "flex-direction": "column",
+              "gap": "var(--site-space-xl)"
+            },
+            "children": [
+              {
+                "id": "title",
+                "kind": "heading",
+                "text": "Come by, call or write",
+                "props": { "level": 1, "look": "title" },
+                "style": { "margin": "0" }
+              },
+              {
+                "id": "contact-both",
+                "kind": "columns",
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "minmax(0, 1fr) minmax(0, 1fr)",
+                  "tablet:grid-template-columns": "minmax(0, 1fr)",
+                  "align-items": "start",
+                  "gap": "var(--site-space-xxl)",
+                  "tablet:gap": "var(--site-space-xl)"
+                },
+                "children": [
+                  {
+                    "id": "contact-words",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
+                    "children": [
+                      {
+                        "id": "contact-facts",
+                        "kind": "container",
+                        "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
+                        "children": [
+                          {
+                            "id": "contact-phone",
+                            "kind": "container",
+                            "style": { "display": "flex", "align-items": "center", "gap": "var(--site-space-m)" },
+                            "children": [
+                              {
+                                "id": "contact-phone-icon",
+                                "kind": "icon",
+                                "props": { "icon": "phone" },
+                                "style": { "font-size": "22px", "color": "var(--site-accent)", "flex-shrink": "0" }
+                              },
+                              { "id": "contact-phone-text", "kind": "link", "text": "0555 0100", "props": { "look": "body", "href": "tel:05550100" } }
+                            ]
+                          },
+                          {
+                            "id": "contact-place",
+                            "kind": "container",
+                            "style": { "display": "flex", "align-items": "center", "gap": "var(--site-space-m)" },
+                            "children": [
+                              {
+                                "id": "contact-place-icon",
+                                "kind": "icon",
+                                "props": { "icon": "map-pin" },
+                                "style": { "font-size": "22px", "color": "var(--site-accent)", "flex-shrink": "0" }
+                              },
+                              {
+                                "id": "contact-place-text",
+                                "kind": "text",
+                                "text": "12 Garden Street",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0" }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "contact-hours",
+                            "kind": "container",
+                            "style": { "display": "flex", "align-items": "center", "gap": "var(--site-space-m)" },
+                            "children": [
+                              {
+                                "id": "contact-hours-icon",
+                                "kind": "icon",
+                                "props": { "icon": "clock" },
+                                "style": { "font-size": "22px", "color": "var(--site-accent)", "flex-shrink": "0" }
+                              },
+                              {
+                                "id": "contact-hours-text",
+                                "kind": "text",
+                                "text": "Tuesday to Saturday, 9:00 to 18:00",
+                                "props": { "look": "body" },
+                                "style": { "margin": "0" }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "contact-map",
+                        "kind": "embed",
+                        "style": { "aspect-ratio": "4 / 3", "border-radius": "var(--site-radius-m)", "margin": "var(--site-space-s) 0 0" }
+                      }
+                    ]
+                  },
+                  { "id": "contact-form", "kind": "form", "props": { "form": "form:contact" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

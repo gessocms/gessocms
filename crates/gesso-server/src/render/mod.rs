@@ -32,14 +32,16 @@ pub(crate) use canvas::editor_blocks;
 use gesso_core::content::Binding;
 use gesso_core::css::{normalize_prop, style_prop, Key};
 use gesso_db::published::PublishedPage;
-use gesso_render::{FileAsset, ImageAsset, RenderNode, RenderNodeKind, RenderPage, Seo, Style};
+use gesso_render::{
+    player_of, FileAsset, ImageAsset, RenderNode, RenderNodeKind, RenderPage, Seo, Special, Style,
+};
 use items::rich_images;
 use serde_json::{Map, Value};
 
 pub(crate) use item_page::{Subject, Template};
 pub(crate) use items::{
-    collection, hrefs, image_field_values, image_srcs, item, item_with, listed_collections, marks,
-    media_field_values, media_values, reached, read_keys, take_texts, LongText,
+    collection, forms, hrefs, image_field_values, image_srcs, item, item_with, listed_collections,
+    marks, media_field_values, media_values, reached, read_keys, take_texts, LongText,
 };
 
 /// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).
@@ -59,6 +61,11 @@ pub trait MediaSource: Send + Sync {
     /// get no image then instead of a broken one.
     fn deleted(&self, _src: &str) -> bool {
         false
+    }
+
+    /// The fields of the form with this id, as HTML.
+    fn form(&self, _id: &str) -> Option<String> {
+        None
     }
 }
 
@@ -162,7 +169,9 @@ fn attr_str<'a>(n: &'a Value, key: &str) -> Option<&'a str> {
 fn kind_of(n: &Value) -> RenderNodeKind {
     match n.get("kind").and_then(Value::as_str).unwrap_or("") {
         "section" => RenderNodeKind::Section,
-        "container" => RenderNodeKind::Container,
+        "container" | "columns" | "button-group" | "gallery" | "social-links" => {
+            RenderNodeKind::Container
+        }
         "heading" => RenderNodeKind::Heading,
         "text" | "rich-text" => RenderNodeKind::Text,
         "image" => RenderNodeKind::Image,
@@ -170,6 +179,13 @@ fn kind_of(n: &Value) -> RenderNodeKind {
         "link" => RenderNodeKind::Link,
         "collection-list" => RenderNodeKind::CollectionList,
         "embed" => RenderNodeKind::Embed,
+        "icon" => RenderNodeKind::Icon,
+        "video" => RenderNodeKind::Video,
+        "divider" => RenderNodeKind::Divider,
+        "accordion" => RenderNodeKind::Accordion,
+        "form" => RenderNodeKind::Form,
+        "logo" => RenderNodeKind::Logo,
+        "menu" => RenderNodeKind::Menu,
         // `page` (editor) and `root` (core) render as a div, like the canvas.
         _ => RenderNodeKind::Unknown,
     }
@@ -224,6 +240,31 @@ fn leads_to_gone(href: &str, media: &dyn MediaSource) -> bool {
     })
 }
 
+/// The picture that attribute `key` names, unless its file was deleted.
+fn picture(n: &Value, key: &str, media: &dyn MediaSource) -> Option<ImageAsset> {
+    let src = attr_str(n, key).filter(|src| !media.deleted(src))?;
+    let found = media.resolve(src);
+    Some(found.unwrap_or_else(|| ImageAsset::new(src, "")))
+}
+
+/// What only this kind of block has.
+fn special(n: &Value, kind: RenderNodeKind, media: &dyn MediaSource) -> Option<Special> {
+    let on = |key: &str| (attr(n, key) == Some(&Value::Bool(true))).then_some(Special::On);
+    match kind {
+        RenderNodeKind::Icon => Some(Special::Icon(attr_str(n, "icon")?.to_owned())),
+        RenderNodeKind::Video => {
+            // Only films of the library: others can disappear, and the policy
+            // of the site does not let them load.
+            attr_str(n, "src").filter(|src| player_of(src) == Some("video"))?;
+            Some(Special::Film(Box::new(picture(n, "src", media)?)))
+        }
+        RenderNodeKind::Form => media.form(attr_str(n, "form")?).map(Special::Form),
+        RenderNodeKind::Accordion => on("open"),
+        RenderNodeKind::Menu => on("stacked"),
+        _ => None,
+    }
+}
+
 pub(crate) fn node(
     n: &Value,
     media: &dyn MediaSource,
@@ -268,15 +309,9 @@ pub(crate) fn node(
             out.href = href.map(str::to_owned);
         }
         RenderNodeKind::Image => {
-            if let Some(src) = attr_str(n, "src").filter(|src| !media.deleted(src)) {
-                let alt = attr_str(n, "alt");
-                let mut img = media
-                    .resolve(src)
-                    .unwrap_or_else(|| ImageAsset::new(src, ""));
-                if let Some(alt) = alt {
-                    img.alt = alt.to_owned();
-                }
-                out.image = Some(img);
+            out.image = picture(n, "src", media);
+            if let Some((img, alt)) = out.image.as_mut().zip(attr_str(n, "alt")) {
+                img.alt = alt.to_owned();
             }
         }
         RenderNodeKind::CollectionList => {
@@ -286,12 +321,18 @@ pub(crate) fn node(
                 return Some(out);
             }
         }
-        RenderNodeKind::Embed => {
+        RenderNodeKind::Embed | RenderNodeKind::Icon => {
             out.href = href.map(str::to_owned);
+            out.text = text.map(str::to_owned);
+        }
+        RenderNodeKind::Logo => out.image = picture(n, "src", media),
+        RenderNodeKind::Video => {
+            out.image = picture(n, "poster", media);
             out.text = text.map(str::to_owned);
         }
         _ => out.text = text.map(str::to_owned),
     }
+    out.special = special(n, kind, media);
     if kind != RenderNodeKind::CollectionList {
         out.binding = binding(n);
         out.format = attr_str(n, "format").map(str::to_owned);
@@ -388,5 +429,7 @@ pub fn iso_date(ms: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+#[cfg(test)]
+mod block_tests;
 #[cfg(test)]
 mod tests;

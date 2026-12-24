@@ -692,6 +692,7 @@ impl<'a> Pass<'_, 'a> {
             level: node.level,
             image: node.image.clone(),
             text_images: node.text_images.clone(),
+            special: node.special.clone(),
             children: Vec::with_capacity(node.children.len()),
         };
         if list {

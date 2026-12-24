@@ -198,9 +198,10 @@ pub(crate) fn heading_place(own: &RenderNode) -> Option<&RenderNode> {
     match own.kind {
         RenderNodeKind::Heading => return Some(own),
         // Those of its items are not headings of the page.
-        RenderNodeKind::CollectionList | RenderNodeKind::Image | RenderNodeKind::Embed => {
-            return None
-        }
+        RenderNodeKind::CollectionList
+        | RenderNodeKind::Accordion
+        | RenderNodeKind::Image
+        | RenderNodeKind::Embed => return None,
         _ => {}
     }
     let found = own.children.iter().find_map(heading_place)?;

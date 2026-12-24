@@ -8,6 +8,11 @@
     "header": { "line": true },
     "footer": { "text": "Release notes, newest first.", "menu": true }
   },
+  "samples": [
+    { "text": "Download it for your system, or install it with the package manager you already use.", "what": "claim" },
+    { "text": "example install", "what": "claim" },
+    { "text": "example new my-project\ncd my-project\nexample run", "what": "claim" }
+  ],
   "collections": [
     {
       "name": "Releases",
@@ -196,7 +201,7 @@
                   {
                     "id": "lead",
                     "kind": "text",
-                    "text": "Every release, in plain words. New here? The guide takes about five minutes.",
+                    "text": "Every release, in plain words. New here? Begin with these few steps.",
                     "style": {
                       "margin": "0",
                       "max-width": "34em",
@@ -351,7 +356,7 @@
               {
                 "id": "title",
                 "kind": "heading",
-                "text": "Up and running in five minutes",
+                "text": "Up and running",
                 "props": { "level": 1 },
                 "style": {
                   "margin": "0 0 20px",

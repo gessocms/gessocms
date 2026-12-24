@@ -1,35 +1,23 @@
+import { start as STARTS } from 'virtual:blocks/start';
+import type { Start } from '../blocks/menu';
 import { blockOf, type BlockKind } from '../blocks/registry';
 import type { Node, NodeId, Op } from '../state/types';
+import { newNodeId } from './basics';
 
-const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export { clipUtf8, newNodeId } from './basics';
 
-/** Browsers keep headings and paragraphs apart, and a section has its padding. These would touch. */
-const TIGHT: readonly string[] = ['button', 'link', 'image', 'embed', 'container', 'collection-list'];
-
-/** 26-character Crockford id, same alphabet as server ULIDs. */
-export function newNodeId(): string {
-  const bytes = new Uint8Array(26);
-  crypto.getRandomValues(bytes);
-  let s = '';
-  for (const b of bytes) s += ALPHA[b & 31];
-  return s;
-}
+/** Browsers keep headings and paragraphs apart, and a section has its padding. Others would touch. */
+const LOOSE: readonly string[] = ['heading', 'text', 'section', 'part'];
 
 /** A new block carries the look it starts with, so the canvas and the published page agree on it. */
-export function makeBlock(kind: BlockKind, id = newNodeId()): Node {
-  const { props = {}, style } = blockOf(kind)?.start ?? {};
-  return { id, kind, props: { ...props }, ...(style && { style: { ...style } }), children: [] } as unknown as Node;
-}
-
-const MAX_TEXT_BYTES = 32 * 1024;
-
-/** Truncate to the server string cap without splitting a UTF-8 character. */
-export function clipUtf8(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  if (bytes.length <= MAX_TEXT_BYTES) return text;
-  let n = MAX_TEXT_BYTES;
-  while (n > 0 && (bytes[n] & 0xc0) === 0x80) n -= 1;
-  return new TextDecoder().decode(bytes.subarray(0, n));
+export function makeBlock(kind: BlockKind, id = newNodeId(), { props, style, children = [] }: Start = STARTS[kind] ?? {}): Node {
+  return {
+    id,
+    kind,
+    props: { ...props },
+    ...(style && { style: { ...style } }),
+    children: children.map((child) => makeBlock(child.kind, newNodeId(), child)),
+  } as unknown as Node;
 }
 
 type Insert = Extract<Op, { op: 'insert' }>;
@@ -49,7 +37,7 @@ export function insertOp(root: Node, selection: NodeId | null, node: Node, after
 function spaced(parent: Node, index: number, node: Node): Node {
   const around = parent.style ?? {};
   const own = Object.keys(node.style ?? {}).some((key) => key.includes('margin'));
-  if (own || !TIGHT.includes(node.kind) || 'gap' in around || 'gap' in parent.props) return node;
+  if (own || LOOSE.includes(node.kind) || 'gap' in around || 'gap' in parent.props) return node;
   const before = index > 0;
   const after = index < parent.children.length;
   if (!before && !after) return node;

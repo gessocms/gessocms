@@ -63,7 +63,36 @@ The list of shared parts says how much of the site shows each one, such as **Use
 
 A part has the same states, [history](#history) and way back as a page: **Put the old version back online** and **Back to what is live** work on every page that shows it, at once. The publish panel says how many pages that is. A shared part cannot hold another one.
 
-**Ready-made sections** are something else: a finished section with its look, which becomes an ordinary part of your page. They are in the same menu, and below the blocks when you choose **+ Add** in **Edit**.
+**Ready-made sections** are something else: a finished section, which becomes an ordinary part of your page. See [below](#ready-made-sections).
+
+## Ready-made sections
+
+**Add a section**, in **Edit** and in **Build**, shows fifteen of them in the colors and type of your site: openings, services, prices, opening hours, team, questions, words from customers, a contact form, pictures, latest posts, logos, a call to action and an address with a map. Type a word to find one, for example `faq` or `parking`.
+
+- The words in a section say what belongs there. Until you replace them, the check before publishing [names them](@/publish.md).
+- **Latest posts** needs a list of posts. **Contact with form** takes the first of your forms that is open.
+- Pictures, the map and a form that you have not chosen yet are only visible in the editor.
+
+## Blocks
+
+**Add** in **Build** and **+ Add** in **Edit** offer them by name. The files behind them, and what each may hold, are in `crates/gesso-core/src/blocks.json`.
+
+| Block | What to know |
+| --- | --- |
+| Heading, Text, Formatted text, Link, Picture | Formatted text has headings, lists, tables and links in one block. |
+| Button, Buttons | **Buttons** keeps several in a row, and wraps on a phone. |
+| Columns, Box, Section, Gallery | Columns and a gallery go below each other or closer together on a phone. |
+| Icon, Social links | Choose the drawing by name. Say what it means when no words stand beside it: people who cannot see it hear that. |
+| Video | A film from your library. It loads when a visitor plays it. |
+| Map | Write street and town under **Place**, or paste a link from Google Maps. Short links such as `maps.app.goo.gl` do not name a place, so write it instead. Google learns who opens the page. |
+| YouTube or Vimeo, Booking calendar | The address of the film or the calendar. |
+| Fold-out text | A line that opens on a click, for questions and answers. Search in the browser finds the text inside. |
+| Form | One of your [forms](@/first-site.md#collect-responses). What visitors send arrives in **Messages**. When you close the form, every page that shows it says so. |
+| Logo, Menu | The name or picture of the site, and the links of its menu. Both follow the site. |
+| Dividing line | |
+| List of posts | Shows posts by themselves. |
+
+None of them adds a script to the published page. A form with the bot check asks its question on the page after **Send**.
 
 ## New page
 
@@ -139,7 +168,7 @@ A note appears under the color when the text is hard to read against what is beh
 
 - **Colours** are those of the theme, and your own under a name.
 - **Sizes** are the sizes of text, the spaces and the corners to choose from.
-- **Text styles** and **Buttons** change every block that uses the style, on all pages. A style can differ on tablets and phones, while pointed at, and with the keyboard focus.
+- **Text styles** and **Button styles** change every block that uses the style, on all pages. A style can differ on tablets and phones, while pointed at, and with the keyboard focus.
 - **Icon and web font** holds the rest: the site icon, the web font and custom head HTML.
 
 A name you made cannot be taken out while a page, layout, shared part or style uses it: Gesso says where. **Put back** gives a built-in name or style its first value again. A warning names the colors and styles that are hard to read, including while pointed at. A page looks as before until you give its blocks a name or a style.

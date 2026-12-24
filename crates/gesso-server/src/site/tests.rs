@@ -371,7 +371,9 @@ async fn one_switch_measures_the_served_site() {
     assert_eq!(env.send(view).await.status, StatusCode::NO_CONTENT);
 
     // A static host has nothing that could count, so its copy has no script.
-    let copy = archive::snapshot(&env.state.public_dir).await.unwrap();
+    let copy = archive::snapshot(&env.state.public_dir, "https://cms.example")
+        .await
+        .unwrap();
     let names: Vec<&str> = copy.files.iter().map(|f| f.rel.as_str()).collect();
     assert_eq!(
         names,

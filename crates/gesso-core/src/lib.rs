@@ -12,6 +12,7 @@ pub mod css;
 pub mod design;
 pub mod find;
 pub mod guard;
+pub mod icons;
 pub mod merge;
 pub mod parts;
 pub mod ring;

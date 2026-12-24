@@ -353,6 +353,9 @@ pub(crate) struct Marks {
     pub no_embed: Vec<String>,
     /// Lists of nothing.
     pub no_list: Vec<String>,
+    pub no_video: Vec<String>,
+    /// Forms that name no form.
+    pub no_form: Vec<String>,
     /// Embeds of an address that is not shown.
     pub bad_embed: Vec<String>,
     /// Every text in the blocks, addresses included.
@@ -394,6 +397,15 @@ pub(crate) fn marks(tree: &Value) -> Marks {
                 Some(href) if gesso_render::parse_embed(href).is_none() => out.bad_embed.push(id()),
                 Some(_) => {}
             },
+            RenderNodeKind::Video if !filled("src") => out.no_video.push(id()),
+            RenderNodeKind::Form if !filled("form") => out.no_form.push(id()),
+            // The mark of another site says that it leads there.
+            RenderNodeKind::Icon if !filled("href") => {
+                let icon = attr_str(n, "icon").and_then(gesso_core::icons::icon);
+                if icon.is_some_and(|icon| !icon.sites.is_empty()) {
+                    out.no_link.push(id());
+                }
+            }
             RenderNodeKind::Link | RenderNodeKind::Button if bound.prop("href").is_none() => {
                 if matches!(attr_str(n, "href").map_or("", str::trim), "" | "#") {
                     out.no_link.push(id());
@@ -409,6 +421,17 @@ pub(crate) fn marks(tree: &Value) -> Marks {
     out
 }
 
+/// The forms that `tree` shows, by id.
+pub(crate) fn forms(tree: &Value, out: &mut Vec<String>) {
+    walk(tree, 0, &mut |n| {
+        if super::kind_of(n) == RenderNodeKind::Form {
+            if let Some(form) = attr_str(n, "form") {
+                push_new(out, form);
+            }
+        }
+    });
+}
+
 /// The address of every library file `tree` shows or links to, those in rich
 /// text included.
 pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
@@ -418,10 +441,13 @@ pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
                 push_new(out, src);
             }
         }
-        if super::kind_of(n) == RenderNodeKind::Image {
-            if let Some(src) = attr_str(n, "src") {
-                push_new(out, src);
-            }
+        let shows: &[&str] = match super::kind_of(n) {
+            RenderNodeKind::Image | RenderNodeKind::Logo => &["src"],
+            RenderNodeKind::Video => &["src", "poster"],
+            _ => &[],
+        };
+        for src in shows.iter().filter_map(|key| attr_str(n, key)) {
+            push_new(out, src);
         }
         if let Some(html) = super::text_of(n).filter(|_| is_rich(n)) {
             for file in gesso_render::rich_text_media(html) {

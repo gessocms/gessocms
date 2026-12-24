@@ -219,11 +219,11 @@ it('says under each ticked draft what its own check says', async () => {
   expect(under()).toEqual([['About image_alt.'], ['About link_missing.']]);
 });
 
-it('leaves a page with contact data of the starter to somebody, and says why', async () => {
-  const about = { ...home, ready: false, findings: [finding('sample_address', 'warn'), finding('description', 'note')] };
+it.each(['sample_address', 'sample_fact'])('leaves a page with a %s of the starter to somebody, and says why', async (code) => {
+  const about = { ...home, ready: false, findings: [finding(code, 'warn'), finding('description', 'note')] };
   await show(checks([], [about]));
   expect(host.querySelector<HTMLInputElement>('.named-drafts input')!.checked).toBe(false);
-  expect(host.querySelector('.named-drafts li')!.textContent).toBe('About sample_address.');
+  expect(host.querySelector('.named-drafts li')!.textContent).toBe(`About ${code}.`);
   await click(button('Publish'));
   // It is asked about once more when it is ready.
   expect(goesAtOnce(checks([], [about], { atOnce: true }))).toBe(true);

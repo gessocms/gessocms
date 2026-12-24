@@ -36,7 +36,10 @@ export function labels() {
       const message = books[key.slice(0, dot)]?.[key.slice(dot + 1)];
       if (message !== undefined) found.set(key, typeof message === 'string' ? message : message.other);
     }
-  for (const [kind, { name }] of Object.entries(blocks)) found.set(`blocks.${kind}`, name);
+  for (const [kind, { name, choices = [] }] of Object.entries(blocks)) {
+    found.set(`blocks.${kind}`, name);
+    for (const choice of choices) found.set(`blocks.${kind}.${choice.id}`, choice.name);
+  }
   for (const [id, { name }] of Object.entries(sections)) found.set(`sections.${id}`, name);
   return found;
 }

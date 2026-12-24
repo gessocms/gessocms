@@ -23,12 +23,20 @@ pub(crate) struct Info {
     pub(super) export: Option<Export>,
 }
 
+/// Stands for the address of Gesso in [`Export::headers`]. It is written only
+/// when a copy is made, so that a new address needs no new publish.
+pub(super) const GESSO: &str = "https://gesso.invalid";
+/// How the forms in a page start their address, see `forms::page`.
+const FORM: &str = "action=\"/forms/";
+
 /// Page views are counted by Gesso, so a copy on a static host leaves the
-/// script out instead of failing on every page.
+/// script out instead of failing on every page. Forms there are sent to Gesso.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Export {
     pub(super) tag: String,
     pub(super) headers: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) forms: bool,
 }
 
 impl Export {
@@ -43,13 +51,18 @@ impl Export {
     }
 
     /// What a static host gets in place of the file at `rel`, or `None` when
-    /// it gets the same.
-    pub(crate) fn replaces(&self, root: &Path, rel: &str) -> std::io::Result<Option<Vec<u8>>> {
+    /// it gets the same. Gesso itself is at `origin`.
+    pub(crate) fn replaces(
+        &self,
+        root: &Path,
+        rel: &str,
+        origin: &str,
+    ) -> std::io::Result<Option<Vec<u8>>> {
         if rel == super::HEADERS {
             // The rules for downloads come after the ones that are replaced.
             let own = self.headers.lines().count();
             let hosted = fs::read_to_string(root.join(rel))?;
-            let mut headers = self.headers.clone();
+            let mut headers = self.headers.replace(GESSO, origin);
             for line in hosted.lines().skip(own) {
                 headers.push_str(line);
                 headers.push('\n');
@@ -60,8 +73,14 @@ impl Export {
             return Ok(None);
         }
         let html = fs::read_to_string(root.join(rel))?;
-        let without = html.replace(&self.tag, "");
-        Ok((without.len() != html.len()).then(|| without.into_bytes()))
+        let mut out = html.clone();
+        if !self.tag.is_empty() {
+            out = out.replace(&self.tag, "");
+        }
+        if self.forms {
+            out = out.replace(FORM, &FORM.replace("\"/", &format!("\"{origin}/")));
+        }
+        Ok((out != html).then(|| out.into_bytes()))
     }
 }
 

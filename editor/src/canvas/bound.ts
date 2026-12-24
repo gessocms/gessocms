@@ -1,4 +1,5 @@
 import { csrfFromCookie } from '../api/csrf';
+import { blockOf } from '../blocks/registry';
 import type { Binding, Node, Page } from '../state/types';
 
 /** What one node shows from an item, as the published page will. */
@@ -30,6 +31,8 @@ export interface Bound {
   /** What an item template is shown for. Null on a page, and while there are no items. */
   item: Sample | null;
   nodes: Values;
+  /** Node id → the HTML of a block that the canvas does not draw itself. */
+  drawn?: { [node: string]: string | undefined };
   /** Node id → why its binding shows nothing. */
   problems: { [node: string]: string | undefined };
   /** Collections with nothing on the site yet. Their drafts stand in for it. */
@@ -66,15 +69,16 @@ export function canPlug(page: Pick<Page, 'root' | 'kind'>, node: Node): boolean 
 
 type Slim = { id: string; kind: string; props: Record<string, unknown>; binding?: Binding; children: Slim[] };
 
-/** The bound nodes of a page and what decides their values, so that typing asks for nothing new. */
+/** The blocks of a page that the server has a say in, and what decides how they look, so that typing asks for nothing new. */
 export function boundTree(root: Node): Slim | null {
   const slim = (node: Node, whole: boolean): Slim | null => {
     const { id, kind, binding } = node;
     const children = node.children.flatMap((child) => slim(child, !!binding) ?? []);
     // The blocks of a shared part may show something too, which the server knows.
     if (kind === 'part') return { id, kind, props: node.props, children };
-    if (!binding && !children.length && !whole) return null;
     const own = node.props as Record<string, unknown>;
+    if (blockOf(kind)?.drawn) return { id, kind, props: own, children: [] };
+    if (!binding && !children.length && !whole) return null;
     const props: Record<string, unknown> = {};
     if (binding) for (const key of ['format', 'rich', 'href', 'src', 'alt']) if (key in own) props[key] = own[key];
     return { id, kind, props, ...(binding && { binding }), children };

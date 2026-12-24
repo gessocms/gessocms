@@ -189,9 +189,9 @@ fn maps_pb_char(c: char) -> bool {
 
 fn maps_query_ok(q: &str) -> bool {
     !q.is_empty()
-        && q.len() <= 200
+        && q.chars().count() <= 200
         && q.chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | ',' | '.' | '-' | '_' | '+'))
+            .all(|c| c.is_alphanumeric() || " ,.-_+'’&/#()".contains(c))
 }
 
 fn urlencoding_query(q: &str) -> String {
@@ -273,6 +273,25 @@ mod tests {
         let a = parse_embed("https://www.google.com/maps/embed?pb=!1m18!1m12ok").unwrap();
         assert_eq!(a.provider, EmbedProvider::GoogleMaps);
         assert!(a.src.starts_with("https://www.google.com/maps/embed?pb="));
+    }
+
+    /// People write the address of their shop, not only in English.
+    #[test]
+    fn a_map_can_show_an_address() {
+        let of = |q: &str| {
+            let url = url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>();
+            parse_embed(&format!(
+                "https://maps.google.com/maps?q={url}&output=embed"
+            ))
+        };
+        assert_eq!(
+            of("Gartenstraße 12, Köln").unwrap().src,
+            "https://www.google.com/maps?q=Gartenstra%C3%9Fe+12%2C+K%C3%B6ln&output=embed"
+        );
+        assert!(of("Rosa’s Flowers & Co, 12/4 High Street").is_some());
+        for bad in ["", "<script>", "a\"b", &"x".repeat(201)] {
+            assert!(of(bad).is_none(), "{bad}");
+        }
     }
 
     #[test]

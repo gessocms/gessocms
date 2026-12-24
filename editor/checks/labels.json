@@ -25,8 +25,16 @@
       "means": "Make one more look for buttons."
     },
     {
+      "label": "Add a section",
+      "means": "Opens the ready-made sections"
+    },
+    {
       "label": "Add a text style",
       "means": "Make one more look for texts."
+    },
+    {
+      "label": "Address with map",
+      "means": "A ready-made section: where the place is"
     },
     {
       "label": "AI",
@@ -69,6 +77,10 @@
       "means": "Kept by itself before something large was changed."
     },
     {
+      "label": "Booking calendar",
+      "means": "Where visitors choose a time."
+    },
+    {
       "label": "Box",
       "means": "Holds blocks together, beside or below one another."
     },
@@ -81,12 +93,20 @@
       "means": "A link that looks like a button."
     },
     {
+      "label": "Button styles",
+      "means": "The looks for buttons of the site."
+    },
+    {
       "label": "Buttons",
-      "means": "The button styles of the site."
+      "means": "Two or more buttons in a row, as one block."
     },
     {
       "label": "Calendar",
       "means": "What goes live when."
+    },
+    {
+      "label": "Call to action",
+      "means": "A ready-made section: one sentence and one button"
     },
     {
       "label": "Cancel",
@@ -125,12 +145,20 @@
       "means": "The screen for the look of the whole site."
     },
     {
+      "label": "Columns",
+      "means": "Boxes next to each other."
+    },
+    {
       "label": "Comments",
       "means": "What people on the team said about it."
     },
     {
       "label": "Computer",
       "means": "Show the page as wide as on a computer."
+    },
+    {
+      "label": "Contact with form",
+      "means": "A ready-made section: how to reach the owner, and a form"
     },
     {
       "label": "Continue",
@@ -165,6 +193,10 @@
       "means": "Throw a suggestion away."
     },
     {
+      "label": "Dividing line",
+      "means": "A thin line between two things."
+    },
+    {
       "label": "Done",
       "means": "Finished here. Everything is saved already."
     },
@@ -177,8 +209,24 @@
       "means": "Change what is there: texts, links and pictures."
     },
     {
+      "label": "Fold-out text",
+      "means": "A line that opens to show more, such as a question."
+    },
+    {
+      "label": "Form",
+      "means": "The fields of a form, on the page."
+    },
+    {
+      "label": "Formatted text",
+      "means": "Text with headings, lists, links and tables."
+    },
+    {
       "label": "Forms",
       "means": "The forms of the site and what people sent with them."
+    },
+    {
+      "label": "Gallery",
+      "means": "Several pictures in a grid."
     },
     {
       "label": "Google and sharing",
@@ -203,6 +251,10 @@
     {
       "label": "History",
       "means": "What was changed, by whom and when."
+    },
+    {
+      "label": "Icon",
+      "means": "A small drawing, such as a telephone."
     },
     {
       "label": "Icon and web font",
@@ -237,6 +289,10 @@
       "means": "What somebody worked on last."
     },
     {
+      "label": "Latest posts",
+      "means": "A ready-made section: the newest posts"
+    },
+    {
       "label": "Layers",
       "means": "The blocks of a page as a tree."
     },
@@ -261,8 +317,20 @@
       "means": "A filter: what visitors can open now, whether or not its draft is newer."
     },
     {
+      "label": "Logo",
+      "means": "The name or the picture of the site, which leads to the home page."
+    },
+    {
+      "label": "Logos",
+      "means": "A ready-made section: marks of customers and partners"
+    },
+    {
       "label": "Make a shared part",
       "means": "Turn this section into one that can stand on several pages."
+    },
+    {
+      "label": "Map",
+      "means": "A place on Google Maps."
     },
     {
       "label": "Map or video",
@@ -341,6 +409,14 @@
       "means": "The section at the top of a page: what you do, and what to do next."
     },
     {
+      "label": "Opening hours",
+      "means": "A ready-made section: days and times"
+    },
+    {
+      "label": "Opening with picture",
+      "means": "A ready-made section: title next to a picture"
+    },
+    {
       "label": "Page content",
       "means": "The words and pictures of a page as a list."
     },
@@ -355,6 +431,10 @@
     {
       "label": "Preview",
       "means": "See it as visitors will, before it is live."
+    },
+    {
+      "label": "Prices",
+      "means": "A ready-made section: what things cost"
     },
     {
       "label": "Publish",
@@ -401,8 +481,8 @@
       "means": "The old version is on its way back online."
     },
     {
-      "label": "Ready-made sections",
-      "means": "Whole sections to put on a page, with their look."
+      "label": "Questions",
+      "means": "A ready-made section: questions with answers"
     },
     {
       "label": "Redo",
@@ -489,6 +569,10 @@
       "means": "Text sizes, spaces and corners, by name."
     },
     {
+      "label": "Social links",
+      "means": "Icons that lead to pages on other sites."
+    },
+    {
       "label": "Take all off the schedule",
       "means": "None of what was planned together goes live by itself."
     },
@@ -507,6 +591,10 @@
     {
       "label": "Text",
       "means": "A paragraph, or several."
+    },
+    {
+      "label": "Text and picture",
+      "means": "A ready-made section: picture next to paragraphs"
     },
     {
       "label": "Text styles",
@@ -561,6 +649,10 @@
       "means": "Take back what this page says itself."
     },
     {
+      "label": "Video",
+      "means": "A film from the library."
+    },
+    {
       "label": "View live page",
       "means": "See what visitors see now."
     },
@@ -597,6 +689,10 @@
       "means": "The pages that show it."
     },
     {
+      "label": "Words from customers",
+      "means": "A ready-made section: quotes"
+    },
+    {
       "label": "Worked out from them",
       "means": "The title above the colours that follow from those three."
     },
@@ -607,6 +703,10 @@
     {
       "label": "Yes, keep the days",
       "means": "Imported dates name a day and no time, so they stay that day in the time zone of the site."
+    },
+    {
+      "label": "YouTube or Vimeo",
+      "means": "A film that plays from there."
     }
   ],
   "retired": [
@@ -948,7 +1048,6 @@
     "Folder in the bucket",
     "Footer",
     "For readers and programs",
-    "Formatted text",
     "From a feed",
     "From a file",
     "Full width",

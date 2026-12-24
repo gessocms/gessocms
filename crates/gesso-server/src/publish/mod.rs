@@ -24,6 +24,7 @@ mod out_dir;
 mod precompress;
 mod redirects;
 pub(crate) mod schedule;
+mod sections;
 pub(crate) mod seen;
 mod site;
 #[cfg(test)]
@@ -283,6 +284,7 @@ pub fn editor_routes() -> Router<AppState> {
         .nest("/pages", either.clone())
         .nest("/items", either)
         .route("/pages/{id}/home", post(make_home))
+        .merge(sections::routes())
         .merge(archive::routes())
         .merge(jobs::routes())
         .merge(schedule::routes())

@@ -54,12 +54,12 @@ impl Drop for Snapshot {
 }
 
 /// Freeze the site at `public_dir`. [`PublishError::NoSite`] before the first
-/// publish.
-pub(crate) async fn snapshot(public_dir: &Path) -> Result<Snapshot, PublishError> {
+/// publish. Forms in it are sent to Gesso at `origin`.
+pub(crate) async fn snapshot(public_dir: &Path, origin: &str) -> Result<Snapshot, PublishError> {
     let deadline = Instant::now() + LOCK_WAIT;
     loop {
-        let dir = public_dir.to_path_buf();
-        let taken = tokio::task::spawn_blocking(move || take(&dir))
+        let (dir, origin) = (public_dir.to_path_buf(), origin.to_owned());
+        let taken = tokio::task::spawn_blocking(move || take(&dir, &origin))
             .await
             .map_err(|e| std::io::Error::other(format!("copying the site failed: {e}")))?;
         match taken {
@@ -71,7 +71,7 @@ pub(crate) async fn snapshot(public_dir: &Path) -> Result<Snapshot, PublishError
     }
 }
 
-fn take(public_dir: &Path) -> Result<Snapshot, PublishError> {
+fn take(public_dir: &Path, origin: &str) -> Result<Snapshot, PublishError> {
     if !crate::site::has_published_site(public_dir) {
         return Err(PublishError::NoSite);
     }
@@ -97,7 +97,9 @@ fn take(public_dir: &Path) -> Result<Snapshot, PublishError> {
     }
     let linked = super::parallel(&found, |(rel, len)| {
         let (from, to) = (root.join(rel), snapshot.dir.join(rel));
-        let other = export.as_ref().map(|export| export.replaces(&root, rel));
+        let other = export
+            .as_ref()
+            .map(|export| export.replaces(&root, rel, origin));
         if let Some(bytes) = other.transpose()?.flatten() {
             // A new file: writing through a link would change the live site.
             fs::write(&to, &bytes)?;
@@ -156,16 +158,18 @@ async fn download(
     let held = held.ok_or(ApiError::too_many(
         "Your last download of the site is still running. Wait until it is finished.",
     ))?;
-    let site = snapshot(&state.public_dir).await.map_err(|e| match e {
-        PublishError::NoSite => ApiError::not_found(),
-        PublishError::Busy(_) => {
-            ApiError::unavailable("The site is being updated. Try again in a moment.")
-        }
-        e => {
-            tracing::error!(error = %e, "site download failed");
-            ApiError::internal()
-        }
-    })?;
+    let site = snapshot(&state.public_dir, &state.config.origin)
+        .await
+        .map_err(|e| match e {
+            PublishError::NoSite => ApiError::not_found(),
+            PublishError::Busy(_) => {
+                ApiError::unavailable("The site is being updated. Try again in a moment.")
+            }
+            e => {
+                tracing::error!(error = %e, "site download failed");
+                ApiError::internal()
+            }
+        })?;
     let actor = Some(user.0.user_id.as_str());
     gesso_db::audit::record(
         &mut *gesso_db::turn(&state.pool).await?,

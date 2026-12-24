@@ -11,6 +11,10 @@
     "header": { "line": true },
     "footer": { "text": "Repairs, habits and honest advice.", "menu": true }
   },
+  "samples": [
+    { "text": "hello@example.com", "what": "mail" },
+    { "text": "We are not professionals. We repair our own things, make mistakes, and write down what worked so that you can skip the mistakes.", "what": "claim" }
+  ],
   "collections": [
     {
       "name": "Authors",

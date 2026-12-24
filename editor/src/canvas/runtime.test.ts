@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Place, Writing } from '../richtext/inPlace';
+import { BLOCK_KINDS, blockOf } from '../blocks/registry';
 import { FRAME_HTML } from './frame';
 
 type Message = Record<string, unknown> & { type: string };
@@ -381,5 +382,71 @@ describe('an earlier version', () => {
     title = `Hello ${CAME}new${END}`;
     draw(null, { dyed: true });
     expect(at('h').querySelector('ins')).toBeNull();
+  });
+});
+
+describe('blocks that the server draws', () => {
+  const one = (block: object, drawn: object = {}, selection: string | null = null, more: object = {}) =>
+    draw(selection, { tree: node('page', 'section', {}, [block]), bound: { nodes: {}, problems: {}, drawn }, ...more });
+
+  it('are the ones of the registry', () => {
+    const drawn = BLOCK_KINDS.filter((kind) => blockOf(kind)?.drawn);
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const kind of drawn) {
+      one(node('b', kind, {}), { b: '<i class="own">drawn</i>' });
+      expect(at('b').outerHTML.replace(' style=""', ''), kind).toBe('<i class="own" data-node-id="b">drawn</i>');
+    }
+  });
+
+  it('stand on the canvas as published, with their own style', () => {
+    one({ ...node('b', 'icon', { icon: 'phone' }), style: { color: 'red' } }, { b: '<a class="gesso-icon" href="tel:1" aria-label="Call"><svg></svg></a>' });
+    expect(at('b').localName).toBe('a');
+    expect(at('b').getAttribute('aria-label')).toBe('Call');
+    expect(at('b').style.color).toBe('red');
+  });
+
+  it('name what is still to be chosen, and only while somebody edits', () => {
+    one(node('b', 'form', {}));
+    expect(at('b').dataset.empty).toBe('Choose a form');
+    one(node('b', 'form', { form: 'x' }));
+    expect(at('b').dataset.empty).toBe('form');
+    one(node('b', 'form', {}), {}, null, { preview: true });
+    expect(at('b')).toBeNull();
+  });
+
+  it('do not play when they are clicked', () => {
+    one(node('b', 'video', { src: '/media/a.mp4' }), { b: '<video class="gesso-video" src="/media/a.mp4" controls></video>' });
+    expect(at('b').hasAttribute('controls')).toBe(false);
+  });
+});
+
+describe('text that folds out', () => {
+  const fold = () => node('page', 'section', {}, [node('q', 'accordion', { text: 'Do you deliver?', look: 'lead' }, [node('a', 'text', { text: 'Yes.' })])]);
+  const show = (selection: string | null, more: object = {}) => draw(selection, { tree: fold(), ...more });
+
+  it('is open while somebody works on it', () => {
+    show(null);
+    expect(at('q').outerHTML.replaceAll(' style=""', '')).toBe(
+      '<details data-node-id="q" class="gesso-fold"><summary data-node-id="q" class="t-lead" data-text="">Do you deliver?</summary><p data-node-id="a" data-text="">Yes.</p></details>',
+    );
+    for (const id of ['q', 'a']) {
+      tell({ type: 'gesso:sel', id, picks: before.picks });
+      expect(at('q').hasAttribute('open'), id).toBe(true);
+      tell({ type: 'gesso:sel', id: null, picks: before.picks });
+      expect(at('q').hasAttribute('open'), id).toBe(false);
+    }
+    show('a', { preview: true });
+    expect(at('q').hasAttribute('open')).toBe(false);
+  });
+
+  it('is written in place', () => {
+    show('q');
+    const line = document.querySelector<HTMLElement>('summary')!;
+    double(line);
+    expect(line.isContentEditable || line.hasAttribute('contenteditable')).toBe(true);
+    line.textContent = 'Do you ship?';
+    line.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    expect(said('gesso:edit').at(-1)).toMatchObject({ id: 'q', text: 'Do you ship?' });
+    expect(document.querySelectorAll('[data-twin]')).toHaveLength(0);
   });
 });

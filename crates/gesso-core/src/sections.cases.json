@@ -5,6 +5,7 @@
     "texts": {
       "title": { "name": "Title", "default": "Questions" },
       "more": { "name": "Link", "default": "" },
+      "list": { "name": "Which list of posts", "default": "posts" },
       "questions": {
         "name": "Questions",
         "default": [{ "question": "A question?", "answer": "Its answer." }, { "question": "Another?", "answer": "Yes." }]
@@ -26,7 +27,8 @@
             ] }
           ]
         },
-        { "kind": "link", "props": { "text": "More" }, "says": { "href": "more" } }
+        { "kind": "link", "props": { "text": "More" }, "says": { "href": "more" } },
+        { "kind": "collection-list", "binding": { "collection": "{list}", "list": { "limit": 3 } } }
       ]
     }
   },
@@ -42,12 +44,13 @@
               { "id": "n6", "kind": "text", "props": { "text": "Its answer." }, "children": [] }
             ] }
           ] },
-          { "id": "n7", "kind": "link", "props": { "text": "More" }, "children": [] }
+          { "id": "n7", "kind": "link", "props": { "text": "More" }, "children": [] },
+          { "id": "n8", "kind": "collection-list", "binding": { "collection": "posts", "list": { "limit": 3 } }, "children": [] }
         ]
       }
     },
     {
-      "texts": { "more": "/questions" },
+      "texts": { "more": "/questions", "list": "news" },
       "tree": {
         "id": "n1", "kind": "section", "style": { "gap": "8px" }, "children": [
           { "id": "n2", "kind": "heading", "props": { "level": 2, "text": "Questions" }, "children": [] },
@@ -61,7 +64,8 @@
               { "id": "n9", "kind": "text", "props": { "text": "Yes." }, "children": [] }
             ] }
           ] },
-          { "id": "n10", "kind": "link", "props": { "text": "More", "href": "/questions" }, "children": [] }
+          { "id": "n10", "kind": "link", "props": { "text": "More", "href": "/questions" }, "children": [] },
+          { "id": "n11", "kind": "collection-list", "binding": { "collection": "news", "list": { "limit": 3 } }, "children": [] }
         ]
       }
     }

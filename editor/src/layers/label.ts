@@ -28,6 +28,9 @@ export function extraText(node: Node): string {
     case 'text':
       return clip(ownString(node.props, 'text'), node.props.rich);
     case 'link':
+    case 'accordion':
+    case 'icon':
+    case 'video':
       return clip(ownString(node.props, 'text'));
     case 'button':
       return clip(ownString(node.props, 'label'));
@@ -38,6 +41,14 @@ export function extraText(node: Node): string {
     case 'page':
     case 'section':
     case 'container':
+    case 'columns':
+    case 'button-group':
+    case 'gallery':
+    case 'social-links':
+    case 'divider':
+    case 'form':
+    case 'logo':
+    case 'menu':
     case 'part':
       return '';
     default: {

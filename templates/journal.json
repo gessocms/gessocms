@@ -8,6 +8,11 @@
     "header": { "center": true, "line": true },
     "footer": { "text": "Essays and notes, published when they are ready.", "menu": true }
   },
+  "samples": [
+    { "text": "hello@example.com", "what": "mail" },
+    { "text": "{site} is a place for pieces that needed more than an afternoon. There is no schedule. Something appears when it is finished, and stays where it is.", "what": "claim" },
+    { "text": "It is written at a kitchen table, mostly before breakfast. Everything here has been read aloud at least once, and shortened afterwards.", "what": "claim" }
+  ],
   "collections": [
     {
       "name": "Posts",

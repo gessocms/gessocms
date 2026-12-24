@@ -37,6 +37,7 @@
 .quick-item fieldset button { padding: 8px 6px; border-radius: var(--radius-sm); font-size: var(--text-caption); color: var(--ink); background: var(--wash); }
 .quick-order { display: flex; gap: 5px; margin-top: 12px; }
 .quick-order button:last-child { color: var(--bad); background: var(--bad-wash); margin-left: auto; }
+.quick .quick-section { width: 100%; min-height: 44px; margin: 16px 0; border: 1px solid var(--line); border-radius: var(--radius-control); font-weight: var(--medium); }
 .insert-sheet { width: min(420px,92vw); padding: 22px; border-radius: var(--radius-control); border: 0; color: var(--ink); max-height: 88dvh; }
 .insert-sheet::backdrop { background: var(--scrim); }
 .insert-sheet header button { font-size: 24px; width: 36px; }

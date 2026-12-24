@@ -8,6 +8,7 @@ use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::media::Ingested;
 use crate::publish::check_page_path;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -138,7 +139,59 @@ fn settings_with(zone: Option<Zone>) -> Map<String, Value> {
         .collect()
 }
 
+/// Create the page, with what its starter brings along. The files of its
+/// pictures are written first, and taken away again when nothing came of it.
 async fn insert(
+    state: &AppState,
+    (actor, user): (Actor<'_>, &AuthUser),
+    title: String,
+    slug: Option<String>,
+    site_id: Option<String>,
+    from: (Option<String>, Option<Layout>),
+    zone: Option<Zone>,
+) -> Res<Page> {
+    let mut files = Vec::new();
+    if let Some(starter) = &from.0 {
+        if gesso_db::sites::first_id_in(
+            &mut *state
+                .pool
+                .acquire()
+                .await
+                .map_err(gesso_db::DbError::from)?,
+        )
+        .await?
+        .is_some()
+        {
+            return Err(ApiError::conflict("a site already exists").into());
+        }
+        for picture in crate::templates::pictures(starter)
+            .map_err(|_| Fail::field("starter", "invalid template"))?
+        {
+            let kept = crate::media::ingest_bytes(
+                state,
+                &picture.bytes,
+                &picture.name,
+                &picture.alt,
+                actor.user,
+            );
+            match kept.await {
+                Ok(file) => files.push(file),
+                Err(e) => {
+                    crate::media::rollback_ingested(state, files).await;
+                    return Err(e.into());
+                }
+            }
+        }
+    }
+    let made = write(state, (actor, user), title, slug, site_id, from, zone, &files).await;
+    if made.is_err() {
+        crate::media::rollback_ingested(state, files).await;
+    }
+    made
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn write(
     state: &AppState,
     (actor, user): (Actor<'_>, &AuthUser),
     title: String,
@@ -146,6 +199,7 @@ async fn insert(
     site_id: Option<String>,
     (starter, layout): (Option<String>, Option<Layout>),
     zone: Option<Zone>,
+    files: &[Ingested<'_>],
 ) -> Res<Page> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let mut new_site = false;
@@ -212,6 +266,12 @@ async fn insert(
     }
     if starter.is_some() {
         crate::templates::insert_collections(&mut tx, &instance, user.design()).await?;
+        for file in files.iter().filter_map(Ingested::new_row) {
+            gesso_db::media::insert_in(&mut tx, &file).await?;
+        }
+        for form in &instance.forms {
+            crate::forms::create_sample(&mut tx, actor, &site_id, form).await?;
+        }
         let mut home = None;
         for (i, mut page) in instance.pages.into_iter().enumerate() {
             if i == home_i {
