@@ -99,7 +99,7 @@ export function correctWords(browser: Browser, bin: string) {
       await ed.goto(`${base}/editor/?page=${home.id}`);
       const canvas = ed.frameLocator('iframe').first();
       await canvas.getByText('Open until six').click();
-      await canvas.getByRole('button', { name: 'Edit the shared part' }).click();
+      await canvas.getByRole('button', { name: 'Edit the header' }).click();
       await ed.waitForURL(`**/editor/?page=${part.id}#edit`);
       // The page around it shows the part too, as visitors have it.
       const words = canvas.getByText('Open until six').nth(1);
