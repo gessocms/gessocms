@@ -7,18 +7,18 @@ This page covers search metadata, the media library, hosted forms, and privacy-f
 
 ## Draft SEO metadata
 
-Choose **SEO** in the page editor (or **Menu → Page SEO**). Set:
+Choose **Google and sharing** in the page editor, or the same entry in its **Menu**. Set:
 
 | Field | Stored as | Limits |
 | --- | --- | --- |
-| SEO title | `title` | Optional. Empty uses the page title. Max 160 characters. |
-| Description | `description` | Max 500 characters. Emitted as `<meta name="description">`. |
-| Canonical URL | `canonical` | Absolute `http://` or `https://`, no credentials, no fragment. Empty uses the public page URL. |
-| Exclude from search | `noindex` | Emits `noindex,nofollow`. The page stays reachable. |
+| Name in search results | `title` | Optional. Empty uses the page title. Max 160 characters. |
+| Short description | `description` | Max 500 characters. Emitted as `<meta name="description">`. |
+| Original address | `canonical` | Absolute `http://` or `https://`, no credentials, no fragment. Empty uses the public page URL. |
+| Keep this page out of search results | `noindex` | Emits `noindex,nofollow`. The page stays reachable. |
 | Social title / description | `social_title`, `social_description` | Fall back to the search fields. |
 | Social image | `social_image` | Absolute HTTP(S) URL. Export writes Open Graph and Twitter card tags. |
 
-Choose **Save SEO draft** before leaving. Saving metadata does not publish. On a live page, a metadata change makes **Publish changes** available even if the canvas is untouched.
+Choose **Save** before leaving. Visitors and search engines see the change once you publish the page: until then a live page says **Changes not published**.
 
 The editor previews approximate search and social cards. External image URLs are shown by hostname so the editor does not fetch third-party bytes.
 
@@ -26,15 +26,15 @@ The editor previews approximate search and social cards. External image URLs are
 
 ## Canonicals, sitemaps, redirects
 
-Leave **Canonical URL** blank to use the public address of the site plus the path of the page. The address comes from **Settings → Public address**, else from `GESSO_SITE_URL`, else from the domain of the site. `gesso publish --base-url` overrides all three. Without an address, pages carry no canonical link and there is no `sitemap.xml`.
+Leave **Original address** blank to use the public address of the site plus the path of the page. The address comes from **Settings → Public address**, else from `GESSO_SITE_URL`, else from the domain of the site. `gesso publish --base-url` overrides all three. Without an address, pages carry no canonical link and there is no `sitemap.xml`.
 
 Every publish brings `sitemap.xml` up to date with the **published** pages and items. Those with `noindex` or a canonical that points at another URL are left out, and so are the later pages of a list. A site with very many pages gets an index with several sitemaps. `robots.txt` points at that sitemap.
 
-Renaming a published page redirects its old address by itself. You can also enter up to 25 addresses the page had before, for example on another system, under **Old addresses**, one per line. Gesso answers with a 301. Exports and deploys carry `_redirects` (forced 301s for Cloudflare Pages and Netlify) and a script-free HTML refresh in each old folder. Other hosts need a 301 at the CDN. See [Publish](@/publish.md#redirect-old-links).
+Renaming a published page redirects its old address by itself. You can also enter up to 25 addresses the page had before, for example on another system, under **Old web addresses**, one per line. Gesso answers with a 301. Exports and deploys carry `_redirects` (forced 301s for Cloudflare Pages and Netlify) and a script-free HTML refresh in each old folder. Other hosts need a 301 at the CDN. See [Publish](@/publish.md#redirect-old-links).
 
 ## Pre-publish link checks
 
-**Publish** and **Publish changes** open a checklist. Gesso waits for pending saves, then checks the title, description, indexing preference, main heading, images, and empty or placeholder links. For paths such as `/`, `/about` and `/docs/setup` it compares the page being published, live pages, and redirects. Missing pages and draft-only destinations are flagged separately. External URLs and nested paths are skipped. **Edit SEO** returns to metadata; **Cancel** returns to the canvas. **Publish anyway** is available when you intend to ship with warnings (for example a deliberately excluded page).
+Before a page goes online, Gesso checks it, and [asks when something is new](@/publish.md#check-before-you-publish). It waits for pending saves, then checks the title, description, indexing preference, main heading, images, and empty or placeholder links. For paths such as `/`, `/about` and `/docs/setup` it compares the page being published, live pages, and redirects. Missing pages and draft-only destinations are flagged separately. External URLs and nested paths are skipped. Problems can be solved from the panel. Those that are only a warning, such as a page that is deliberately kept out of search results, do not hold up publishing.
 
 ## Media library
 

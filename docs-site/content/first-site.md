@@ -21,7 +21,7 @@ Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
 2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the single-use recovery key Gesso shows once.
 3. On the dashboard, enter your site name. The starters show it as you type. Gesso puts it in the header and footer of every page. The ring beside the form [takes its shape](#the-ring) from this name.
-4. Choose a starter (**North Studio**, **Product launch**, **Blog**, **Journal**, **Portfolio**, **Changelog**, or **Blank**) and select **Create site**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Addresses such as `hello@example.com` are samples too; the checklist before publishing points out any that are left. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
+4. Choose a starter (**North Studio**, **Product launch**, **Blog**, **Journal**, **Portfolio**, **Changelog**, or **Blank**) and select **Create site**. Each one sets a theme and a menu. North Studio, Blog, Journal and Changelog also bring collections with sample items to replace. The samples are drafts until you publish them. The posts and releases of the last three have pages of their own and a feed. Addresses such as `hello@example.com` are samples too; Gesso points out any that are left before you publish. To move a site you have, name it and choose **import your content** instead. See [Import](@/import.md).
 5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
 
 Use **Menu → Sign out** in the top right to end your session. To return, sign in with your email and password. Add a passkey later under **Account → Security** if you want device sign-in.
@@ -34,7 +34,7 @@ Gesso is the white primer that painters lay on a canvas in many thin coats befor
 
 Choose **New page**, give it a title and path, then pick **Blank**, **Article**, or **Landing**. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
 
-**Overview** shows recent page activity, the latest drafts across the workspace and page counts by publishing status. Once something is published, it also reminds you as long as the site has no public address, which feeds and search engines need. Select an activity or draft to open its page. Use **Search pages** or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
+**Overview** shows recent page activity, the latest drafts across the workspace and page counts by where they stand. Once something is published, it also reminds you as long as the site has no public address, which feeds and search engines need. Select an activity or draft to open its page. Use **Search pages** or press Command+K or Control+K to find any page or item, start a new one, or go to another screen.
 
 Owners and editors can enter a prompt in **Ask Gesso** and select a page. Review the prompt in the AI panel, configure a provider if needed, then choose **Send**. Selecting a page alone never sends the prompt to a provider.
 
@@ -42,15 +42,15 @@ Use the left sidebar to switch tools. On smaller screens, open **Workspace**. Ch
 
 **Marketplace** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, name the collection, then select **Install kit** and open it to add items. Installation creates an empty collection, the design of its items and a page that lists them. Visitors see that page once you publish the first item. The catalog does not download third-party code or support purchases.
 
-Under **Pages**, search by title or path and filter by publication status. **Unpublished changes** means the draft has changed since the last publish. **Preview** shows the latest draft, including those changes. On larger screens, switch to **Phone** to check narrow layouts.
+Under **Pages**, search by title or path and filter by [where a page stands](@/publish.md#where-it-stands). **Changes not published** means that visitors see an older version. **Preview** shows the latest draft, including those changes. On larger screens, switch to **Phone** to check narrow layouts.
 
 Choose **History** on a page to see who edited or published it. **Activity** shows changes across pages. Owners can use **Team** to manage roles, invite collaborators, and revoke unused invitations.
 
 ## Reuse content and style your site
 
-Use **Collections** for content that repeats, such as articles or products: see [Collections](@/collections.md). Use **Components** for parts of a page that you need again, such as a call to action. Choose a page and one of its sections, look at the preview, give the component a name, and save your changes. Sections are named by their first heading. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
+Use **Collections** for content that repeats, such as articles or products: see [Collections](@/collections.md). Use **Components** for parts of a page that you need again, such as a call to action. Choose a page and one of its sections, look at the preview, give the component a name, and choose **Publish changes**. Sections are named by their first heading. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
 
-To share a component across pages, assign it to the global header or footer. Check the contents before saving, since a section taken from a draft can appear on every exported page. Under **Navigation**, **Add link** lists your pages, items and files: type part of a name and choose one, or **Type an address** for another website. Drag or use the arrows to reorder links, and choose **Nest** for a child link.
+To share a component across pages, assign it to the global header or footer. Check the contents before you publish them, since a section taken from a draft can appear on every exported page. Under **Navigation**, **Add an entry** lists your pages, items and files: type part of a name and choose one, or **Type an address** for another website. Drag or use the arrows to reorder links, and choose **Put under the entry above** for a child link.
 
 ### Header, footer and menu
 
@@ -62,9 +62,9 @@ A site made with an earlier version keeps its plain list of links. Choose **Use 
 
 **Themes** sets the font, the text, paper and button colors, and the space around pages. Gesso works out the other shades, such as the color of small notes, so that they stay readable, and warns you when text and paper are too close. In the page editor, color fields offer the colors of the theme by name (**Theme accent**, **Theme muted text**). A block that uses one changes with the theme.
 
-A page with a font or colors of its own hides the theme. **Themes** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts, after saving a version of each page called *Before following the site theme*. A single text with a color of its own keeps it. Gesso names the ones that are hard to read in the theme, there and in the checklist before publishing. Your live site changes when you publish the pages.
+A page with a font or colors of its own hides the theme. **Themes** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts. Each page keeps a copy from before in its **History**. A single text with a color of its own keeps it. Gesso names the ones that are hard to read in the theme, there and before you publish a page. Your live site changes when you publish the pages.
 
-Choose **Save changes** before leaving each screen. Global components, navigation, themes and plugins go live on your published pages right away. A folder you made with `gesso publish --out` changes when you [export again](@/publish.md).
+Choose **Publish changes** before leaving these screens. Components, menu, header, footer and colors have no draft: they are on your published pages right away. **History** beside the button shows the last 20 looks, and **Bring this look back** puts one online again. A folder you made with `gesso publish --out` changes when you [export again](@/publish.md).
 
 ## Collect responses
 
@@ -116,7 +116,7 @@ For a second step after the password, open **Menu → Account → Two-step sign-
 
 ## Invite a teammate
 
-As the owner, open **Team** on the dashboard. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.
+As the owner, open **Team** on the dashboard. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. For an editor, tick **May change the design** if they should also see the screens for colors, layouts and collections. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.
 
 Open the link in a signed-out browser profile, enter a name, email, and password. A localhost link only works on the computer running Gesso. To invite someone on another computer, host the editor at a shared HTTPS address and configure its origin.
 
@@ -126,7 +126,7 @@ Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `media/`, `bac
 
 ## What you get
 
-The editor shell: canvas, layers, and the Design / Pages / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a checklist. Confirm publication to update the live snapshot. **Menu → Versions** saves and restores a named snapshot.
+The editor shell: canvas, layers, and the Design / Pages / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a panel that says what visitors will see. **Menu → History** shows earlier versions and brings them back.
 
 The binary ships its starters (`north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `changelog`, plus `blank`) as JSON: a theme, menu, pages and collections with sample items. `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
 

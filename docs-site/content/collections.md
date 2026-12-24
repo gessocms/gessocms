@@ -69,7 +69,7 @@ The title and the text are in the middle. Everything else is at the side, or bel
 - **References.** Type to search. An author or a tag that does not exist yet can be made right there.
 - **Pictures.** Choose from the library, upload, or drop files on the field. Drag a picture to another place in its gallery, or focus its handle and press the arrow keys. **Add alt text** describes it for people who cannot see it.
 - **Files.** A file field takes everything the library does: documents, audio, video and pictures.
-- **Publication date.** The moment the item first goes live, unless you choose another, for an article that appeared elsewhere before. Lists, feeds, search engines and the public API use it. To publish later, [schedule](#publish-later) the item instead. A date in the future is refused. An item that you take off the site and publish again keeps its first date.
+- **Publication date.** The moment the item first goes live, unless you choose another, for an article that appeared elsewhere before. Lists, feeds, search engines and the public API use it. A date that is still to come turns **Publish** into **Schedule**: the item goes online then. The time is that of the [time zone of the site](@/publish.md#time-zone). An item that you take off the site and publish again keeps its first date.
 - **Search and social.** Shows how the item looks in search results and when it is shared.
 - **Comments.** For the item or for one field.
 - **Preview.** The draft as visitors will see it, wide or as on a phone, in the design of the collection or, without one, in the built-in layout.
@@ -82,21 +82,21 @@ Two people can work on one item. Different fields are combined. When both change
 
 An item has a draft and a live version, like a page. **Publish** puts the draft on the site and into every list that shows it. What is missing is marked at its field.
 
-When a visitor would notice something, such as a picture without alt text or a broken link, Gesso says so first. **Go there** opens the field. Drafts that visitors would miss are ticked under **Publish these too** and go online in the same step: what the item names, such as its author, its design, the page that lists it, the front page, and what those pages link to. Other pages of the menu are offered without a tick. A draft that you leave out stays on the list without a tick from then on. When there is nothing to say, **Publish** publishes at once.
+When a visitor would notice something, such as a picture without alt text or a broken link, Gesso says so first. **Go there** opens the field. Drafts that visitors would miss are ticked under **Also publish** and go online in the same step: what the item names, such as its author, its design, the page that lists it, the front page, and what those pages link to. Other pages of the menu are offered without a tick. A draft that you leave out stays on the list without a tick from then on. An item that is live already is published at once when [nothing is new to look at](@/publish.md#check-before-you-publish).
 
-After that, edits wait in the draft until you choose **Publish changes**.
+After that, edits wait in the draft until you choose **Publish** again. **Put the old version back online** in the card that follows is [the way back](@/publish.md#put-the-old-version-back).
 
-**⋯ → What changed** compares the draft with the site, field by field. There you can also ask for a review, or approve one, by the [same rules](@/editor.md#editorial-review) as for a page. Contributors see **Send for review** instead of **Publish**.
+**⋯ → What changed** compares the draft with the site, field by field. **Back to what is live** drops the changes. There you can also ask for a review, or approve one, by the [same rules](@/editor.md#editorial-review) as for a page. Contributors see **Send for review** instead of **Publish**.
 
 The sample items of a starter are drafts. They go online when you publish them or a page that lists them, and Gesso names them first. A site whose first post is your own starts without them.
 
 ### Publish later
 
-Open the arrow beside **Publish** and choose **Schedule…**. Pick a time, and the drafts that have to go out with the item. The item is then **Scheduled**: a line above its text says when it goes live, and **Change** moves or cancels the time. Drafts that were planned together move together, and are called off together if you want. The [rules for edits](@/editor.md#publishing-calendar) are those of a page.
+Open the arrow beside **Publish** and choose **On a day you choose…**. Pick a time, and the drafts that have to go out with the item. The item is then **Scheduled**: a line above its text says when it goes live, and **Change** moves or cancels the time. Drafts that were planned together move together, and are called off together if you want. The [rules for edits](@/editor.md#calendar) are those of a page.
 
 ### History
 
-**⋯ → History** lists the versions that were kept: one for each time the item was published, by hand or on a schedule, and those you keep under a name yourself. Choose one to see what has changed since, and **Restore** to bring it back as the draft. The site does not change until you publish. Before a restore, the draft is kept as a version called *Before a restore*. An item has room for 50 versions. The ones Gesso keeps are the latest 20, and they make room for yours.
+**⋯ → History** lists the versions that were kept: one for each time the item was published, by hand or on a schedule, and those you keep under a name yourself. Choose one to see what was new in it or what has changed since, and **Restore this version** to bring it back as the draft. The site does not change until you publish. Before a restore, the draft is kept as a version called *Before a restore*. Gesso keeps the latest 20 published versions and the latest 10 copies from before a restore, an import or a change to many items, and room for 50 with a name of yours.
 
 ### Trash
 
@@ -106,7 +106,7 @@ Open the arrow beside **Publish** and choose **Schedule…**. Pick a time, and t
 
 A list stays quick with ten thousand items. Rows load as you scroll.
 
-- **Tabs** show drafts, scheduled items with their time, live items with changes that wait, published items and the trash.
+- **Tabs** show drafts, live items, live items with changes that wait, everything that is planned, and the trash. They [overlap](@/publish.md#where-it-stands).
 - **Search** looks through all the text of an item.
 - **Filter** combines up to five conditions, such as *Author is Ada* and *Published after 1 May*.
 - **Tick** items to publish, unpublish or change them together. Drafts that they need are offered, as for a single one.

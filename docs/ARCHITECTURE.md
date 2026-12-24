@@ -47,9 +47,10 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 
 - `content`: sites, pages, the layout tree (nodes), collections, fields, collection items. `Target` names a page or an item; everything a draft goes through (changes, versions, approvals, schedules, comments) works on a `Target`, never on a page alone.
 - `content::address`: every rule for paths, routes, reserved names and old addresses, and how a slug is made of a title. `content::value`: field values, their checks and the conversions between types. `content::binding`: how a node takes its content from a collection, and which connections are allowed.
-- `roles`: named permissions and the roles that hold them (owner, editor, contributor, reviewer, viewer). Handlers call `user.require(Permission::…)`; nothing compares roles.
-- `changes`: the patch format used by undo, named versions, and AI proposals.
+- `roles`: named permissions and the roles that hold them (owner, editor, contributor, reviewer, viewer). Handlers call `user.require(Permission::…)`; nothing compares roles. An editor has `Design` when an owner allows it (`users.may_design`).
+- `changes`: the patch format used by undo, versions, and AI proposals.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
+- `suggest`: whether a suggestion still fits the draft, which may have changed since. `zone`: the clock of a site, read from the time zone data in the binary (`jiff-tzdb`), so no system files are needed.
 
 ### `gesso-db`
 
@@ -59,6 +60,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, `revisions`, `redirects`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`, `approvals`, `webhooks`.
 - `usage` answers where a media file or a collection is used: pages, live copies, saved versions, items, appearance, forms, plugins and waiting reviews. Deletion checks, the "used in" list and the "unused" filter all ask it. A new column that can hold such a reference belongs in its `DOCUMENTS`.
 - `targets` reads and writes a draft whatever it is (`Doc::Page` or `Doc::Item`), and names it for lists and messages. `addresses` answers whether an address is free, and if not, what is there. `bindings` checks connections against the collections of the site. `listing` is the table of items: search, filter, sort, pages of results.
+- `standing` is the only place that decides what visitors see of a page or an item and what waits. Lists, the bar, the overview and the calendar all send its answer. `pending` knows whose changes a draft holds since it was last published, and which drafts of an agent nobody has read. `versions` keeps what was published (20), copies from before a big change (10) and what people named (50), and never drops what is live or the one before it. `published::put_back_in` and `changes` lead back.
 - sqlx macros with checked-in `.sqlx/` offline data.
 - Rule: **one migration file per issue**, numbered so files never collide.
 
@@ -96,12 +98,12 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`.
 - `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook) that send only files the host is missing. `deploy_files` remembers what a bucket received.
 - `ai`: bring-your-own-key proposals. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
-- `versions`: change log and named versions (including GET preview).
+- `versions`: change log, versions (including GET preview) and the way back to what is live.
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `import::migrate`: exports of other systems (WordPress, Ghost, Webflow, CSV, JSON, Markdown folders, RSS/Atom). `parse` streams a file into an `ImportBundle`, `plan` compares it with a `SiteSnapshot` and touches nothing, `fetch` downloads approved media through the guarded egress.
 - `import::jobs`: imports as jobs, in the tables `import_jobs` and `import_entries`. An upload only stores the file; one loop reads files, one writes to sites. `entries` lists what a plan makes before `run` begins, and each batch of work commits together with the entries it settles, so a job goes on after a restart and `undo` knows what to delete. Background work begins once the server accepts connections. A job that was cut off by a crash is started once more, after 20 seconds, and then ends as failed; a normal stop does not count. `layout` makes the templates and lists of new collections, `look` the menu and header. The files of a job are in `{data_dir}/imports/{id}`; they stay up to 30 days while files are missing or public entries are still drafts, so that `run` can go another round and `run/fill.rs` can put late files in. A removed import that was carried out is only hidden: its entries tell the next plan what is here already.
 - `editor_assets`: `/editor`.
-- `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it.
+- `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it. What a person publishes at once waits 30 seconds, here and in `deploy`, so that it can still be called off.
 - `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`. Restore keeps what it replaces and finishes after a crash from a journal.
 - `datadir`: the lock that keeps one process per data directory, file modes, and flushing.
 - `startup`: opens and upgrades the database (with a copy first), and turns startup errors into one line of advice.
@@ -113,6 +115,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
+- `src/publish`: the publish panel, loaded with the first **Publish** that needs a look, and what is said after it. `src/words`: what the screens around publishing, history and states say, one file for each. Change the words there.
 - `src/collections`: the content workspace, one entry for each screen. `desk.ts` holds an open item: what is typed goes into a save queue of its own before the server knows the item, by an id the editor makes up. `rows.ts` loads a list in blocks around what is on screen. `src/ui/route.ts` keeps screens, searches and filters in the address.
 - `src/imports`: the import screens, loaded with the first visit to **Import**. The server works out every plan; `Review.tsx`, loaded as `assets/importReview.js` once there is a plan, sends one change of the choices at a time and shows the plan that comes back.
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.

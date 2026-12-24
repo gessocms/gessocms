@@ -13,7 +13,7 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 
 ## What it does
 
-- **Visual editor.** Click an element. Design, Pages, and AI tabs sit on the right. Layers, undo, named versions, and a visual version comparison sit in the chrome. A dashboard holds pages, a publishing calendar, forms, analytics, and team settings.
+- **Visual editor.** Click an element. Design, Pages, and AI tabs sit on the right. Layers, undo and a history with the changes marked sit in the chrome. A dashboard holds pages, a publishing calendar, forms, analytics, and team settings.
 - **Email and password accounts.** Owner, editor, contributor, reviewer, and viewer roles. Sign up and sign in with email and password. Two-step sign-in that owners can require per role, optional WebAuthn passkeys, account recovery, and multi-device session management. Owners invite teammates.
 - **Review before publishing.** A site can require that a second person approves every change to the live site. Reviews, scheduled releases and mentions reach people in the dashboard and by email, and owners get an audit log.
 - **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no plugin store.

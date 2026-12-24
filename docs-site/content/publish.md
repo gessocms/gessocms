@@ -5,19 +5,43 @@ description = "Publish a page in the editor, then write a static folder with ges
 
 Publishing a page copies its current draft (slug, title, tree, SEO) into a snapshot. Later edits stay on the draft until you publish again. Visitors and the public API only see the snapshot. Unpublishing clears it. The draft is kept.
 
-In the editor, select **Publish**, review the checklist and confirm publication for the open page. Owners and editors can use it. Contributors see **Check and send** instead, which opens the same checklist with **Send for review**, and viewers see it disabled. If the site [requires approval](@/governance.md#require-approval-before-publishing), the draft must be approved first. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page keeps **Publish changes** (publish the draft again). **Menu** has **View live page** and **Unpublish**.
+In the editor, select **Publish**. The first time, a panel says in one sentence what will happen and at which address, and asks once more. Later, [a change that raises no question](#check-before-you-publish) goes online at once. Owners and editors can publish. Contributors see **Send for review** instead. If the site [requires approval](@/governance.md#require-approval-before-publishing), the draft must be approved first. The button waits until pending saves have finished, and it refuses to publish while the last save failed. **Menu** has **View live page** and **Unpublish**.
 
 Publishing a page also rebuilds the managed public directory (`{data_dir}/public`, or `--public-dir`). So do due scheduled publishes, unpublishing, and changes to collections, themes, navigation and settings that visitors can see. That also holds for a change to many items or an import that stops halfway: what went live by then is on the site. Gesso serves that folder at `/` while `/editor/` and `/api/` stay available. Until a page is published, `/` redirects to `/editor/`. Owners and editors can download the same files as **Download static site (.zip)** under **Settings**. The zip is streamed, so its size does not matter, and publishing can go on while you download.
+
+## Where it stands
+
+Pages and items say the same thing in the same words, in the editor, in lists, on the overview and in the calendar:
+
+| | What visitors see | What waits |
+| --- | --- | --- |
+| **Draft** | nothing | |
+| **Scheduled: May 7, 2027, 9:00 AM** | nothing yet | it goes online then |
+| **Live** | what is in the draft | |
+| **Live. Changes not published** | an earlier version | your changes |
+| **Live. Changes go online May 7, 2027, 9:00 AM** | an earlier version | your changes, planned |
+
+Gesso compares the draft with what visitors see. Undo your edits, and the page says **Live** again. A review is a second label beside these, never in their place: a page can be live and wait for a review of its changes.
+
+The filters overlap for the same reason. A live page with a planned change is under **Live**, **Changes not published** and **Scheduled**. Under **Drafts** are only those that visitors cannot see and that nobody has planned.
 
 ## Is it live?
 
 After publishing, a card in the corner says what happened to the live site:
 
-- **Is live.** Visitors see the new version. The card has the link, **Copy link** and **View page**.
+- **Published.** Visitors see the new version. The card has **View**, **Copy link** and, when there was an earlier version, **Put the old version back online**.
 - **Updating the live site.** The server is still writing files. You can keep working or close the tab: the update belongs to the server, not to the browser.
 - **The live site was not updated.** The card gives the reason, for example a full disk. Your changes are saved, visitors still see the previous version, and **Try again** repeats the update.
 
 The same card appears when an update in the background takes long or fails, and shows the progress of a deploy. If a host such as Netlify does not have the latest version, the card says so. **Settings → Live site** shows the current state at any time.
+
+## Put the old version back
+
+Right after publishing a change, **Put the old version back online** makes visitors see what they saw before. Your draft stays as it is and says **Changes not published**. If another page has taken the old address in the meantime, Gesso says which one and changes nothing. If somebody published again after you, it says that too.
+
+When you publish one page or item at once, the messages to webhooks and to a connected host wait for 30 seconds. The card says so: "Your host gets it in 30 seconds." Put the old version back within that time, and nobody outside hears of the new one. After that, messages may have left, and Gesso says so. What somebody has already read, or a feed reader has fetched, cannot be called back.
+
+**Back to what is live** goes the other way: it makes the *draft* the same as what visitors see. It is in the menu of the page and beside the list of changes. What you had is kept in the [history](@/editor.md#history).
 
 Only pages that changed are rendered again, together with the pages that show a changed collection, theme or navigation. Everything else is kept as it is. The new version replaces the old one in one step, so visitors never see half an update. Next to the public directory Gesso keeps `.public.gesso-cache` (what each page was made from) and, for sites with many files, `.public.gesso-spare` (the previous version, reused for the next update). Both are safe to delete while the server is stopped. The next publish is then a full one.
 
@@ -33,17 +57,37 @@ A site can have thousands of long articles. Beyond 16 MB, their text waits in a 
 
 ## Check before you publish
 
-Visitors only see what is published. When a list on the page would be empty, a link would lead nowhere, or the site has no front page yet, the drafts that are missing are named under **Publish these too**. Those with a tick go out in the same step, and nothing goes out that is not named there.
+A change goes online at once when all of this is true:
 
-The checklist looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **Preview the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
+- visitors see the page or the item already,
+- nothing keeps it from being published, and your change brought no new problem,
+- it brings no other drafts along,
+- it needs no review,
+- the draft holds only changes that you made or kept.
 
-**Publish these too** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A page that still has contact data of a starter, such as `hello@example.com`, is on the list but not ticked: tick it when it is ready. Colors that make a text hard to read are only checked on the page you have open.
+Problems that visitors saw before are not asked about again. The card says "1 older problem on this page" and leads to it.
+
+Otherwise the publish panel opens. From top to bottom it has one sentence about what will happen, changes by others that go online with yours (**Also goes online: 3 changes by Ana**), the problems, each with the button that solves it, the drafts that can go out in the same step, **Show in the menu** for a page that the menu does not lead to, and **When**: now or on a day you choose. The button says **Publish** or **Schedule**.
+
+Drafts that an agent such as Claude made, and that nobody has read, say so in the panel and in the lists. They are never ticked for you.
+
+Visitors only see what is published. When a list on the page would be empty, a link would lead nowhere, or the site has no front page yet, the drafts that are missing are named under **Also publish**. Those with a tick go out in the same step, and nothing goes out that is not named there.
+
+Gesso looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. A dead link of the menu or of the item template is named as such, because it is the same on every page. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **See the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
+
+**Also publish** lists drafts that visitors would miss, each with what its own check says. What another ticked draft settles is left out. A page that still has contact data of a starter, such as `hello@example.com`, is on the list but not ticked: tick it when it is ready. Colors that make a text hard to read are only checked on the page you have open.
 
 ## Public address and language
 
-Set the **Public address** of the site under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The checklist and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
+Set the **Public address** of the site under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The card after publishing and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
 
 **Language** sets the `lang` attribute of every page, and `dir="rtl"` for languages written from right to left.
+
+## Time zone
+
+**Settings → Time zone** is the time zone of the site. Every date and time that visitors read is in it, and so are the days and times you plan. Wherever you plan something, Gesso names the zone. A new site gets the zone of the browser it was made in.
+
+A site from before Gesso had this setting keeps UTC, so nothing on it changes by itself. Owners are asked once on the overview whether to use the zone of their browser. When you choose a zone, or another one, the pages that show a date are written again. The public API and feeds name exact moments, so they do not depend on it.
 
 ## Home page
 
@@ -67,9 +111,9 @@ To send the site to Cloudflare Pages, Netlify, S3/R2 or a webhook, use **Deploy*
 
 ## Search and social previews
 
-Choose **SEO** in the page editor, or open **Analytics → SEO** and choose a page. Set an SEO title to change the browser title without renaming the page. Leave it blank to use the page title. The social title and description fall back to the search fields. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
+Choose **Google and sharing** in the page editor, or open **Analytics → SEO** and choose a page. Set a **Name in search results** to change the browser title without renaming the page. Leave it blank to use the page title. The name and description for sharing fall back to those for search. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
 
-Choose **Save SEO draft** before leaving the panel. **Edit page** opens the page for publishing. Publish the draft to put the settings live. Saving these settings alone leaves the last published version intact.
+Choose **Save** before leaving the panel. **Edit page** opens the page for publishing. Publish the draft to put the settings live. Saving these settings alone leaves the last published version intact.
 
 ## Items in search results
 
@@ -87,12 +131,12 @@ Turn on the feed in the settings of a collection to publish `/blog/feed.xml` (RS
 
 ## Canonicals and the sitemap
 
-Leave **Canonical URL** blank to use the page's public URL. The preview uses the site settings. If you override the origin with `--base-url`, check the final HTML using that origin. Enter an absolute HTTP or HTTPS URL to identify another preferred copy. Each export rebuilds `sitemap.xml` from the published snapshots, skipping pages that point to another canonical URL and pages marked **Ask search engines to exclude this page**. The exclusion option emits `noindex,nofollow`. The page remains publicly accessible.
+Leave **Original address** blank to use the page's public URL. The preview uses the site settings. If you override the origin with `--base-url`, check the final HTML using that origin. Enter an absolute HTTP or HTTPS URL to identify another preferred copy. Each export rebuilds `sitemap.xml` from the published snapshots, skipping pages that point to another canonical URL and pages marked **Keep this page out of search results**. The exclusion option emits `noindex,nofollow`. The page remains publicly accessible.
 
 ## Redirect old links
 
 When you change the address of a published page and publish it again, the old address keeps working: it leads to the new one. The same goes for an item with an address of its own, and for all items when you change the address of their collection. Rename it several times and every old address goes straight to the current one. If a page takes an address that was a redirect, the page wins. In the trash a page or an item keeps its old addresses, but they lead nowhere. They work again once it is restored and published, except those that something else has taken since.
 
-You can also enter up to 25 addresses under **Old addresses** in the SEO settings of the destination page, one per line. For example, enter `/old-studio` to send visitors from `/old-studio/` to the current page. An old address may look different from the addresses Gesso makes, because it often comes from another system: `/2019/03/My_Post.html` and `/?p=12` are fine. It can be up to 512 characters long, with one query. If two match, the one with the query wins, then the same spelling, then the same words in other capitals. An old address never hides a page, a file of the site or a reserved name such as `/media`. Gesso says what is in the way.
+You can also enter up to 25 addresses under **Old web addresses** in **Google and sharing** of the destination page, one per line. For example, enter `/old-studio` to send visitors from `/old-studio/` to the current page. An old address may look different from the addresses Gesso makes, because it often comes from another system: `/2019/03/My_Post.html` and `/?p=12` are fine. It can be up to 512 characters long, with one query. If two match, the one with the query wins, then the same spelling, then the same words in other capitals. An old address never hides a page, a file of the site or a reserved name such as `/media`. Gesso says what is in the way.
 
-Gesso itself answers with HTTP 301. An export and a deploy carry the same rules in `_redirects`, which Cloudflare Pages and Netlify apply, and a script-free HTML refresh with a link in each old folder for every other host. If you want a real 301 there, configure the server or CDN. Hosts cannot tell queries apart, so an address such as `/?p=12` works only where Gesso itself serves the site. The checklist before publishing names the old addresses that a connected host cannot forward. Verify the deployed response with `curl -I https://example.com/old-studio/`. To remove a redirect, delete the address and publish the destination again.
+Gesso itself answers with HTTP 301. An export and a deploy carry the same rules in `_redirects`, which Cloudflare Pages and Netlify apply, and a script-free HTML refresh with a link in each old folder for every other host. If you want a real 301 there, configure the server or CDN. Hosts cannot tell queries apart, so an address such as `/?p=12` works only where Gesso itself serves the site. The publish panel names the old addresses that a connected host cannot forward. Verify the deployed response with `curl -I https://example.com/old-studio/`. To remove a redirect, delete the address and publish the destination again.
