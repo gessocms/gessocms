@@ -119,7 +119,7 @@ If Gesso cannot start, it prints one line that begins with `gesso:` and exits wi
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
 | `--public-concurrency` | 2 | Public DB slots. Editor keeps the rest of the pool (max 5 connections). |
 | `--media-max-uploads` | 4 | Concurrent uploads. |
-| `--media-memory-mib` | 512, or half of the memory when that is less | Decode budget. A 24 MP image reserves 367 MiB, a 12 MP one 184 MiB. |
+| `--media-memory-mib` | 512, or half of the memory when that is less | Decode budget. An image reserves 13 bytes for each pixel and 6 for each byte of its file: a 12 MP JPEG of 4 MB takes 172 MiB, a 24 MP one of 10 MB 355 MiB, and a 4 MP cut-out saved as a PNG of 11 MB 114 MiB. |
 | Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |
 | SQLite | WAL, 5 connections | Fine for a single editor team. Postgres is <span class="planned">planned</span>. |
 
@@ -127,9 +127,10 @@ If Gesso cannot start, it prints one line that begins with `gesso:` and exits wi
 
 One core and 512 MB of memory are enough for a site with thousands of posts, and need no settings:
 
-- Nothing runs while nothing is due. A worker sleeps until the next schedule, mail or webhook, and looks once a minute in case the clock was set or a script wrote to the database.
+- Nothing runs while nothing is due. A worker sleeps until the next schedule, mail or webhook, and looks once a minute in case the clock was set or a script wrote to the database. Form responses past their retention period are deleted once an hour.
 - Publishing, imports and pictures use as many threads as there are cores.
-- Pictures are decoded one after the other when the memory for them is short. To keep more of it for other programs, lower `--media-max-pixels` first and then `--media-memory-mib`: a picture that does not fit is refused. 12000000 and 184 accept photos of 12 megapixels.
+- Pictures are decoded one after the other when the memory for them is short, and one that needs more than the budget is decoded alone. The largest, 24 megapixels in a file of 25 MB, reserves 448 MiB. To keep more memory for other programs, lower `--media-max-pixels` and `--media-max-bytes`: with 12000000 and 10485760 no picture takes more than 210 MiB.
+- If you set `--media-memory-mib` yourself, a picture that does not fit in it is refused. Gesso logs a warning at start when the two limits above allow such pictures.
 - `--media-max-uploads 1` takes one upload at a time.
 
 Put a cache in front of `/api/v1` and `/media` if you expose them. The public site from `gesso publish` should be files on a CDN; that path does not use these knobs.
@@ -166,7 +167,7 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | Static export missing pages | Only **published** snapshots are written. Publish in the editor first. |
 | Public API 404 | No site matches `GESSO_PUBLIC_SITE` / `Host`, or several sites exist and none match. |
 | GraphQL `__schema` empty errors | Introspection is off unless `--graphql-introspection`. |
-| Image 422 | Over `--media-max-bytes`, `--media-max-pixels`, or the memory budget. |
+| Image 422 | Over `--media-max-bytes`, `--media-max-pixels`, or a memory budget that you set. |
 | Forms collect nothing on the CDN | Hosted forms POST to the Gesso process, not the static folder. |
 
 Logs use `tracing`. Set `RUST_LOG=gesso_server=debug` or `--log-level debug`. Secrets are redacted from `Debug`.

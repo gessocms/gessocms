@@ -217,7 +217,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         media_max_av_bytes: 10 * 1024 * 1024,
         media_max_pixels: 24_000_000,
         media_max_uploads: 8,
-        media_memory_mib: 512,
+        media_memory_mib: Some(512),
         public_api: PublicApiConfig {
             public_rate_limit_burst: 100_000,
             public_rate_limit_refill_per_sec: 100_000,

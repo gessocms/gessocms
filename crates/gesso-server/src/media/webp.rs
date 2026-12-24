@@ -3,7 +3,7 @@
 //! how far it got.
 
 use super::store::{self, FileName};
-use super::{pixel_cost, raster, sniff::Kind, upload};
+use super::{decode_cost, raster, sniff::Kind, upload};
 use crate::http::AppState;
 
 /// Give every listed image its WebP versions. Returns how many got one.
@@ -50,16 +50,15 @@ async fn convert(state: &AppState, id: &str) -> Result<bool, Error> {
     let (data, cost, cpu) = tokio::task::spawn_blocking(move || {
         let data = std::fs::read(path)?;
         let pixels = raster::pixels(kind, &data, &limits).map_err(|e| format!("{e:?}"))?;
-        Ok::<_, Error>((data, pixel_cost(pixels), cpu))
+        let cost = decode_cost(pixels, data.len() as u64);
+        Ok::<_, Error>((data, cost, cpu))
     })
     .await??;
-    if cost > media.memory_total {
-        return Err("too large to convert".into());
-    }
-    let memory = media.memory.clone().acquire_many_owned(cost).await?;
+    let share = media.share(cost).ok_or("too large to convert")?;
+    let memory = media.memory.clone().acquire_many_owned(share).await?;
     let files = tokio::task::spawn_blocking(move || {
         let _held = (cpu, memory);
-        upload::transform(kind, &data, &limits).map(upload::Decoded::into_webp)
+        upload::transform(kind, data, &limits).map(upload::Decoded::into_webp)
     })
     .await?
     .map_err(|e| format!("{e:?}"))?;

@@ -11,13 +11,13 @@ use super::sniff::Kind;
 use super::{Limits, MediaError, VARIANT_WIDTHS};
 use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
-use image::codecs::png::{CompressionType, FilterType as PngFilterType, PngEncoder};
 use image::codecs::webp::{WebPDecoder, WebPEncoder};
 use image::metadata::Orientation;
 use image::{
     AnimationDecoder, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageEncoder,
     ImageError,
 };
+use png::{ColorType, Compression, Filter};
 use std::borrow::Cow;
 use std::io::{self, Cursor, Write};
 
@@ -145,30 +145,25 @@ fn gif_frame_count(data: &[u8], cap: usize) -> Result<usize, MediaError> {
     Ok(frames)
 }
 
-pub fn process(kind: Kind, data: &[u8], limits: &Limits) -> Result<Processed, MediaError> {
-    let cur = Cursor::new(data);
-    let img = match kind {
-        Kind::Jpeg => read(JpegDecoder::new(cur).map_err(bad)?, limits)?,
-        Kind::Png => read(png_decoder(cur, limits)?, limits)?,
-        Kind::Webp => {
-            let d = WebPDecoder::new(cur).map_err(bad)?;
-            if d.has_animation() {
-                return Err(MediaError::Invalid("animated WebP is not supported"));
-            }
-            read(d, limits)?
+/// `data` goes as soon as its pixels are read, when it is given away.
+pub fn process<'a>(
+    kind: Kind,
+    data: impl Into<Cow<'a, [u8]>>,
+    limits: &Limits,
+) -> Result<Processed, MediaError> {
+    let data = data.into();
+    let read = decode(kind, &data, limits)?;
+    drop(data);
+    let img = match read {
+        Read::Still(img) => img,
+        // Resizing keeps only the first frame, so animated GIFs get no
+        // variants: the original (all frames) is what gets served.
+        Read::Animated(frames, w, h) => {
+            return Ok(Processed {
+                original: encode_gif_frames(frames, w, h)?,
+                variants: Vec::new(),
+            });
         }
-        Kind::Gif => match read_gif(cur, limits)? {
-            Gif::Still(img) => img,
-            // Resizing keeps only the first frame, so animated GIFs get no
-            // variants: the original (all frames) is what gets served.
-            Gif::Animated(frames, w, h) => {
-                return Ok(Processed {
-                    original: encode_gif_frames(frames, w, h)?,
-                    variants: Vec::new(),
-                });
-            }
-        },
-        _ => return Err(MediaError::Internal),
     };
     let (src_w, src_h) = (img.width(), img.height());
     let mut widths = widths_for(src_w);
@@ -186,6 +181,30 @@ pub fn process(kind: Kind, data: &[u8], limits: &Limits) -> Result<Processed, Me
     }
     variants.reverse();
     Ok(Processed { original, variants })
+}
+
+enum Read {
+    Still(DynamicImage),
+    /// Every frame, and the canvas size.
+    Animated(Vec<Frame>, u32, u32),
+}
+
+fn decode(kind: Kind, data: &[u8], limits: &Limits) -> Result<Read, MediaError> {
+    let cur = Cursor::new(data);
+    let img = match kind {
+        Kind::Jpeg => read(JpegDecoder::new(cur).map_err(bad)?, limits)?,
+        Kind::Png => read(png_decoder(cur, limits)?, limits)?,
+        Kind::Webp => {
+            let d = WebPDecoder::new(cur).map_err(bad)?;
+            if d.has_animation() {
+                return Err(MediaError::Invalid("animated WebP is not supported"));
+            }
+            read(d, limits)?
+        }
+        Kind::Gif => return read_gif(cur, limits),
+        _ => return Err(MediaError::Internal),
+    };
+    Ok(Read::Still(img))
 }
 
 fn bad(e: ImageError) -> MediaError {
@@ -261,13 +280,7 @@ fn eight_bits(img: DynamicImage) -> DynamicImage {
     }
 }
 
-enum Gif {
-    Still(DynamicImage),
-    /// Every frame, and the canvas size.
-    Animated(Vec<Frame>, u32, u32),
-}
-
-fn read_gif(cur: Cursor<&[u8]>, limits: &Limits) -> Result<Gif, MediaError> {
+fn read_gif(cur: Cursor<&[u8]>, limits: &Limits) -> Result<Read, MediaError> {
     gif_frame_count(cur.get_ref(), limits.max_gif_frames)?;
     let mut d = GifDecoder::new(cur).map_err(bad)?;
     let (w, h) = d.dimensions();
@@ -288,9 +301,9 @@ fn read_gif(cur: Cursor<&[u8]>, limits: &Limits) -> Result<Gif, MediaError> {
         0 => Err(MediaError::Invalid("the image has no frames")),
         1 => {
             let only = frames.remove(0);
-            Ok(Gif::Still(DynamicImage::ImageRgba8(only.into_buffer())))
+            Ok(Read::Still(DynamicImage::ImageRgba8(only.into_buffer())))
         }
-        _ => Ok(Gif::Animated(frames, w, h)),
+        _ => Ok(Read::Animated(frames, w, h)),
     }
 }
 
@@ -321,9 +334,9 @@ fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
         }
         Kind::Png => {
             out = if img.color().has_alpha() {
-                encode_png(&rgba(img), width, height, ExtendedColorType::Rgba8)?
+                encode_png(&rgba(img), width, height, ColorType::Rgba)?
             } else {
-                encode_png(&rgb(img), width, height, ExtendedColorType::Rgb8)?
+                encode_png(&rgb(img), width, height, ColorType::Rgb)?
             };
         }
         Kind::Webp => {
@@ -357,55 +370,83 @@ fn encode_png(
     pixels: &[u8],
     width: u32,
     height: u32,
-    color: ExtendedColorType,
+    color: ColorType,
 ) -> Result<Vec<u8>, MediaError> {
-    let mut fast = Vec::new();
-    PngEncoder::new(&mut fast)
-        .write_image(pixels, width, height, color)
-        .map_err(|_| MediaError::Internal)?;
-
-    // Large encodes already use the full-size compressor and pixel buffers.
-    // Bound the additional CPU and output allocation of the optional pass.
+    let write = |how, most| write_png(pixels, (width, height), color, how, most);
+    // What cannot be compressed gets longer by it. As it is, each row has one
+    // byte more, each block five, and the rest of the file 63.
+    let rows = pixels.len() + height as usize;
+    let as_it_is = rows + (rows / 32_768 + 1) * 5 + 63;
+    let fast = match write(Compression::Fast, as_it_is)? {
+        Some(fast) => fast,
+        None => write(Compression::NoCompression, usize::MAX)?.ok_or(MediaError::Internal)?,
+    };
+    // Bound the additional CPU of the optional pass.
     if u64::from(width) * u64::from(height) > 4_000_000 || fast.len() > 4 * 1024 * 1024 {
-        // It grew by doubling, and stays while the other sizes are made.
-        fast.shrink_to_fit();
         return Ok(fast);
     }
+    Ok(write(Compression::Balanced, fast.len() - 1)?.unwrap_or(fast))
+}
 
-    let mut compressed = SmallerPng {
+/// `None` as soon as it gets longer than `most`. It goes into the file while it
+/// is made, since the encoder would hold all of it a second time.
+fn write_png(
+    pixels: &[u8],
+    (width, height): (u32, u32),
+    color: ColorType,
+    how: Compression,
+    most: usize,
+) -> Result<Option<Vec<u8>>, MediaError> {
+    const CHUNK: usize = 256 * 1024;
+    let mut out = Capped {
         bytes: Vec::new(),
-        max_len: fast.len() - 1,
+        most,
         exceeded: false,
     };
-    if PngEncoder::new_with_quality(
-        &mut compressed,
-        CompressionType::Default,
-        PngFilterType::Adaptive,
-    )
-    .write_image(pixels, width, height, color)
-    .is_ok()
-        // The PNG writer can emit its final IEND chunk during drop.
-        && !compressed.exceeded
-    {
-        Ok(compressed.bytes)
-    } else {
-        Ok(fast)
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(color);
+    encoder.set_compression(how);
+    encoder.set_filter(Filter::Adaptive);
+    let written = (|| {
+        let mut writer = encoder.write_header()?;
+        if pixels.len() > CHUNK {
+            let mut stream = writer.stream_writer_with_size(CHUNK)?;
+            stream.write_all(pixels)?;
+            stream.finish()?;
+        } else {
+            writer.write_image_data(pixels)?;
+        }
+        writer.finish()
+    })();
+    match written {
+        _ if out.exceeded => Ok(None),
+        Ok(()) => {
+            // It stays while the other sizes are made.
+            out.bytes.shrink_to_fit();
+            Ok(Some(out.bytes))
+        }
+        Err(_) => Err(MediaError::Internal),
     }
 }
 
-struct SmallerPng {
+/// Grows by a quarter. By doubling, a large picture would take three times its
+/// own size for a moment.
+struct Capped {
     bytes: Vec<u8>,
-    max_len: usize,
+    most: usize,
     exceeded: bool,
 }
 
-impl Write for SmallerPng {
+impl Write for Capped {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if buf.len() > self.max_len - self.bytes.len() {
+        let len = self.bytes.len() + buf.len();
+        if self.exceeded || len > self.most {
             self.exceeded = true;
-            return Err(io::Error::other(
-                "PNG encoding exceeded the size of the fallback",
-            ));
+            return Err(io::Error::other("the picture is longer than it may be"));
+        }
+        if len > self.bytes.capacity() {
+            let more = buf.len().max(self.bytes.len() / 4);
+            self.bytes.reserve_exact(more);
         }
         self.bytes.extend_from_slice(buf);
         Ok(buf.len())
@@ -566,6 +607,7 @@ mod tests {
     use super::super::memtest;
     use super::testkit::*;
     use super::*;
+    use image::codecs::png::PngEncoder;
     use image::imageops::FilterType::Triangle;
 
     #[test]
@@ -672,7 +714,7 @@ mod tests {
     fn photos_get_a_much_smaller_webp_at_every_size() {
         let img = photo(1800, 900);
         for kind in [Kind::Jpeg, Kind::Png] {
-            let p = process(kind, &encode_as(kind, &img), &limits()).unwrap();
+            let p = process(kind, encode_as(kind, &img), &limits()).unwrap();
             for v in std::iter::once(&p.original).chain(&p.variants) {
                 let webp = v.webp.as_ref().expect("a photo always gains");
                 assert_eq!(super::super::sniff::sniff(webp), Some(Kind::Webp));
@@ -699,10 +741,69 @@ mod tests {
         }
     }
 
+    /// Detail of so many bits in each sample, over a wave. With transparency, a
+    /// part is cut out, and with all eight bits it is nothing but noise.
+    fn grain((w, h): (u32, u32), bits: u32, transparent: bool) -> DynamicImage {
+        let mut n = 1u32;
+        let mut noise = || {
+            n ^= n << 13;
+            n ^= n >> 17;
+            n ^= n << 5;
+            (n >> 8) as u8 & ((1u16 << bits) - 1) as u8
+        };
+        let mut raw = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let wave = ((x / 9 + y / 7) % 160) as u8;
+                raw.extend([(); 3].map(|()| wave.wrapping_add(noise())));
+                raw.push(if bits == 8 {
+                    noise()
+                } else {
+                    u8::from(x > w / 5) * 255
+                });
+            }
+        }
+        let img = DynamicImage::ImageRgba8(image::RgbaImage::from_raw(w, h, raw).unwrap());
+        match transparent {
+            true => img,
+            false => img.into_rgb8().into(),
+        }
+    }
+
+    /// The server lets pictures in side by side by what this says they take.
+    #[test]
+    fn a_picture_takes_no_more_than_is_reserved_for_it() {
+        // Just wider than the largest variant, which is held beside it.
+        let size = (1610, 620);
+        for (kind, bits, transparent) in [
+            (Kind::Jpeg, 0, false),
+            (Kind::Jpeg, 8, false),
+            (Kind::Png, 0, true),
+            (Kind::Png, 5, false),
+            (Kind::Png, 5, true),
+            (Kind::Png, 8, true),
+            (Kind::Webp, 0, true),
+            (Kind::Webp, 8, true),
+            (Kind::Gif, 5, true),
+        ] {
+            let data = encode_as(kind, &grain(size, bits, transparent));
+            let pixels = pixels(kind, &data, &limits()).unwrap();
+            let cost = u64::from(super::super::decode_cost(pixels, data.len() as u64)) << 20;
+            let (_, peak) = memtest::thread_peak_of(|| process(kind, &data, &limits()).unwrap());
+            let each = |bytes: u64| bytes as f64 / pixels as f64;
+            println!(
+                "{kind:?} {bits} bits: {:.1} of {:.1} bytes per pixel",
+                each(peak as u64),
+                each(cost)
+            );
+            assert!(peak as u64 <= cost, "{kind:?} {bits} bits");
+        }
+    }
+
     #[test]
     fn a_photo_takes_little_more_than_its_pixels_and_the_encoder() {
         let (w, h) = (2400, 1600);
-        for (kind, most) in [(Kind::Jpeg, 11.0), (Kind::Png, 15.5)] {
+        for (kind, most) in [(Kind::Jpeg, 11.0), (Kind::Png, 13.5)] {
             let data = encode_as(kind, &photo(w, h));
             let peak = memtest::thread_peak_of(|| process(kind, &data, &limits()).unwrap()).1;
             let per_pixel = peak as f64 / f64::from(w * h);
@@ -719,7 +820,7 @@ mod tests {
         }));
         let flat = DynamicImage::ImageRgb8(logo.to_rgb8());
         for img in [logo, flat] {
-            let p = process(Kind::Png, &encode_as(Kind::Png, &img), &limits()).unwrap();
+            let p = process(Kind::Png, encode_as(Kind::Png, &img), &limits()).unwrap();
             let webp = p.original.webp.as_ref().unwrap();
             let decoded = image::load_from_memory(webp).unwrap();
             assert_eq!(decoded.to_rgba8(), img.to_rgba8());
@@ -730,7 +831,7 @@ mod tests {
     fn a_webp_that_is_not_smaller_is_dropped() {
         let p = process(
             Kind::Jpeg,
-            &encode_as(Kind::Jpeg, &gradient(1000, 500)),
+            encode_as(Kind::Jpeg, &gradient(1000, 500)),
             &limits(),
         )
         .unwrap();
@@ -788,10 +889,10 @@ mod tests {
     #[test]
     fn pixel_bomb_is_rejected_from_the_header_alone() {
         // A tiny PNG whose header claims 60000 x 60000: must fail without decoding.
-        let err = process(Kind::Png, &png_claiming(60_000, 60_000), &limits()).unwrap_err();
+        let err = process(Kind::Png, png_claiming(60_000, 60_000), &limits()).unwrap_err();
         assert_eq!(err, MediaError::TooManyPixels);
         // Within the side limit but over the pixel budget.
-        let err = process(Kind::Png, &png_claiming(8000, 8000), &limits()).unwrap_err();
+        let err = process(Kind::Png, png_claiming(8000, 8000), &limits()).unwrap_err();
         assert_eq!(err, MediaError::TooManyPixels);
     }
 
@@ -839,7 +940,7 @@ mod tests {
             }
             out
         };
-        let p = process(Kind::Gif, &frames(5), &limits()).unwrap();
+        let p = process(Kind::Gif, frames(5), &limits()).unwrap();
         let n = GifDecoder::new(Cursor::new(&p.original.bytes[..]))
             .unwrap()
             .into_frames()
@@ -850,7 +951,7 @@ mod tests {
             ..limits()
         };
         assert_eq!(
-            process(Kind::Gif, &frames(5), &capped).unwrap_err(),
+            process(Kind::Gif, frames(5), &capped).unwrap_err(),
             MediaError::TooManyPixels
         );
         // Total pixels across frames count against the pixel budget.
@@ -858,7 +959,7 @@ mod tests {
             max_pixels: 64 * 3,
             ..limits()
         };
-        assert!(process(Kind::Gif, &frames(5), &budget).is_err());
+        assert!(process(Kind::Gif, frames(5), &budget).is_err());
     }
 
     #[test]

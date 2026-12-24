@@ -20,17 +20,17 @@
 //! touched; only the CPU-bounded decode step of an image loads the file into
 //! memory. Other files are checked by seeking in the temp file.
 //!
-//! Decoding memory depends on the pixel count, not the file size (a 16 KB GIF
-//! can inflate to hundreds of MB). So a decode first reads the header
-//! dimensions, then takes `w * h * BYTES_PER_PIXEL / 1 MiB` permits from a
-//! memory-budget semaphore (`--media-memory-mib`), and holds them
-//! together with its CPU permit and upload slot until the blocking job really
-//! ends, even if the request is cancelled. `BYTES_PER_PIXEL` comes from
-//! measuring `raster::process` with a counting allocator (`memtest.rs`):
-//! the worst case is a 16-bit RGBA PNG at about 13.4 B/pixel, so 16 B/pixel are
-//! reserved (a 24 MP image takes 366 of the 512 MiB). Peak memory is
-//! therefore bounded by the budget plus the file bytes (at most `cpu` x
-//! `max_bytes`) that jobs hold while waiting for it, not by a job count.
+//! Decoding memory depends on the pixel count and on how much detail there is,
+//! which the size of the file tells (a 16 KB GIF can inflate to hundreds of MB,
+//! and a small photo saved as PNG is held in several copies). So a decode first
+//! reads the header, then takes [`decode_cost`] permits of 1 MiB from a
+//! memory-budget semaphore (`--media-memory-mib`), and holds them together with
+//! its CPU permit and upload slot until the blocking job really ends, even if
+//! the request is cancelled. The file itself is freed as soon as its pixels are
+//! read. Peak memory is therefore bounded by the budget plus the file bytes (at
+//! most `cpu` x `max_bytes`) that jobs hold while waiting for it, not by a job
+//! count. A picture that costs more than a budget that nobody chose takes all of
+//! it and is worked on alone.
 
 pub(crate) mod handlers;
 pub(crate) mod inspect;
@@ -294,10 +294,12 @@ pub struct Media {
     pub(crate) uploads: Arc<Semaphore>,
     /// The same for bodies larger than any image, which take longer.
     pub(crate) large_uploads: Arc<Semaphore>,
-    /// Decode memory budget in MiB; see [`pixel_cost`].
+    /// Decode memory budget in MiB; see [`decode_cost`].
     pub(crate) memory: Arc<Semaphore>,
-    /// Size of `memory`, to refuse images that could never fit.
+    /// Size of `memory`.
     pub(crate) memory_total: u32,
+    /// Whether somebody chose that size, and so what does not fit is refused.
+    is_memory_chosen: bool,
     /// Per-hash locks around writing, cleaning up and deleting files.
     pub(crate) locks: HashLocks,
     /// Test hook: lets a test hold decode jobs open.
@@ -312,32 +314,54 @@ pub(crate) const UPLOAD_WAIT: std::time::Duration = std::time::Duration::from_se
 
 impl Media {
     pub fn new(config: &Config) -> Self {
-        let memory_total = config.media_memory_mib.max(1);
+        let limits = Limits::from_config(config);
+        let largest = decode_cost(limits.max_pixels, limits.max_bytes as u64);
+        let chosen = config.media_memory_mib.map(|mib| mib.max(1));
+        if let Some(chosen) = chosen.filter(|chosen| *chosen < largest) {
+            tracing::warn!(
+                chosen,
+                needed = largest,
+                "--media-memory-mib is too little for the largest images that --media-max-pixels and --media-max-bytes allow: those are refused"
+            );
+        }
+        let memory_total = chosen.unwrap_or_else(crate::room::for_pictures);
         let cores = std::thread::available_parallelism().map_or(2, usize::from);
         Self {
             dir: config.media_dir(),
-            limits: Limits::from_config(config),
+            limits,
             cpu: Arc::new(Semaphore::new(cores.clamp(1, 4))),
             uploads: Arc::new(Semaphore::new(config.media_max_uploads.max(1))),
             large_uploads: Arc::new(Semaphore::new(config.media_max_uploads.max(1))),
             memory: Arc::new(Semaphore::new(memory_total as usize)),
             memory_total,
+            is_memory_chosen: chosen.is_some(),
             locks: HashLocks::default(),
             #[cfg(test)]
             gate: Arc::default(),
             spool_dir: config.uploads_dir(),
         }
     }
+
+    /// The permits of `memory` for a decode of this [`decode_cost`]. `None` when
+    /// it is refused.
+    pub(crate) fn share(&self, cost: u32) -> Option<u32> {
+        (cost <= self.memory_total || !self.is_memory_chosen).then(|| cost.min(self.memory_total))
+    }
 }
 
-/// Peak decode memory per pixel, in bytes, measured on `raster::process`
-/// (see `memtest.rs`). A large JPEG takes 8.5, a 16-bit RGBA PNG 12, and a
-/// small photo saved as PNG 15; this is above all of them.
-pub(crate) const BYTES_PER_PIXEL: u64 = 16;
+/// What a picture takes at most while it is decoded and written in all sizes, in
+/// bytes for each of its pixels and once more for each byte of its file. What is
+/// written is about as long as the file and held several times. Measured on the
+/// whole server: 12 bytes for each pixel of a JPEG, 16 to 25 of a photo or a
+/// cut-out saved as PNG, and 33 to 40 of noise.
+const PER_PIXEL: u64 = 13;
+const PER_FILE_BYTE: u64 = 6;
 
-/// Memory-budget permits (MiB) a decode holding `pixels` pixels takes.
-pub(crate) fn pixel_cost(pixels: u64) -> u32 {
-    let bytes = pixels.saturating_mul(BYTES_PER_PIXEL);
+/// Memory-budget permits (MiB) that a picture of so many pixels takes, when its
+/// file has so many bytes.
+pub(crate) fn decode_cost(pixels: u64, file: u64) -> u32 {
+    let own = pixels.saturating_mul(PER_PIXEL);
+    let bytes = own.saturating_add(file.saturating_mul(PER_FILE_BYTE));
     u32::try_from(bytes.div_ceil(1024 * 1024))
         .unwrap_or(u32::MAX)
         .max(1)

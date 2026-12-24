@@ -1370,11 +1370,12 @@ async fn cancelled_upload_keeps_its_cpu_permit_until_the_decode_ends() {
 
 #[tokio::test]
 async fn memory_budget_is_weighted_by_pixels_and_held_by_the_job() {
-    // 1000x1000 costs 12 permits; the budget fits exactly one such decode.
-    let cost = super::pixel_cost(1000 * 1000);
-    let env = env_with(|c| c.media_memory_mib = cost + 1).await;
+    // The budget fits exactly one such decode.
+    let large = png(1000, 1000);
+    let cost = super::decode_cost(1000 * 1000, large.len() as u64);
+    let env = env_with(|c| c.media_memory_mib = Some(cost + 1)).await;
     env.media.gate.close();
-    let first = spawn_upload(&env, "a.png", &png(1000, 1000));
+    let first = spawn_upload(&env, "a.png", &large);
     wait_for("the decode to start", || env.media.gate.started() == 1).await;
     first.abort();
     let _ = first.await;
@@ -1394,8 +1395,8 @@ async fn memory_budget_is_weighted_by_pixels_and_held_by_the_job() {
 
 #[tokio::test]
 async fn an_image_larger_than_the_whole_memory_budget_is_refused() {
-    let env = env_with(|c| c.media_memory_mib = 4).await;
-    // 1000x1000 would need 12 MiB of the 4 MiB budget: never fits, no waiting.
+    let env = env_with(|c| c.media_memory_mib = Some(4)).await;
+    // 1000x1000 would need more than the 4 MiB budget: never fits, no waiting.
     let r = upload(&env, &env.owner, "big.png", &png(1000, 1000)).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(media_rows(&env).await, 0);
@@ -1407,11 +1408,46 @@ async fn an_image_larger_than_the_whole_memory_budget_is_refused() {
 }
 
 #[test]
-fn pixel_cost_scales_with_pixels_and_is_clamped() {
-    assert_eq!(super::pixel_cost(1), 1);
-    assert_eq!(super::pixel_cost(1_000_000), 16);
-    assert!(super::pixel_cost(24_000_000) > super::pixel_cost(16_000_000));
-    assert_eq!(super::pixel_cost(u64::MAX), u32::MAX);
+fn the_cost_grows_with_the_pixels_and_the_file_and_is_clamped() {
+    use super::decode_cost;
+    assert_eq!(decode_cost(1, 1), 1);
+    assert!(decode_cost(24_000_000, 1) > decode_cost(16_000_000, 1));
+    assert!(decode_cost(4_000_000, 12_000_000) > decode_cost(4_000_000, 1_000_000));
+    assert_eq!(decode_cost(u64::MAX, u64::MAX), u32::MAX);
+}
+
+/// A small server takes what a large one does, one after the other.
+#[tokio::test]
+async fn an_image_larger_than_a_budget_nobody_chose_is_decoded_alone() {
+    let mut config = crate::config::test_config();
+    config.media_memory_mib = None;
+    config.media_max_pixels = 200_000_000;
+    let media = super::Media::new(&config);
+    let total = media.memory_total;
+    assert_eq!(media.share(total + 1), Some(total));
+    assert_eq!(media.share(1), Some(1));
+    config.media_memory_mib = Some(total);
+    assert_eq!(super::Media::new(&config).share(total + 1), None);
+
+    let env = env_custom(
+        |c| c.media_memory_mib = None,
+        |m| {
+            m.memory_total = 4;
+            m.memory = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
+        },
+    )
+    .await;
+    env.media.gate.close();
+    let large = spawn_upload(&env, "large.png", &png(1000, 1000));
+    wait_for("the decode to start", || env.media.gate.started() == 1).await;
+    let small = spawn_upload(&env, "small.png", &png(40, 40));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(env.media.gate.started(), 1, "it has all of the memory");
+    env.media.gate.open();
+    for upload in [large, small] {
+        assert_eq!(upload.await.unwrap().status, StatusCode::CREATED);
+    }
+    assert_eq!(env.media.memory.available_permits(), 4);
 }
 
 // ------------------------------------------------------------ animated GIFs
@@ -1615,7 +1651,8 @@ fn decoded(data: &[u8]) -> (upload::UploadMeta, upload::Stored) {
         name: "x.png".into(),
         alt: String::new(),
     };
-    let image = upload::transform(Kind::Png, data, &super::raster::testkit::limits()).unwrap();
+    let image =
+        upload::transform(Kind::Png, data.to_vec(), &super::raster::testkit::limits()).unwrap();
     (meta, upload::Stored::image(Kind::Png, image))
 }
 

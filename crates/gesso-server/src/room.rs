@@ -1,20 +1,18 @@
 //! How much memory there is, to choose what fits a small server.
 
-use crate::media::pixel_cost;
 use std::fs::read_to_string;
 
 /// MiB for decoding pictures when nobody chose: half of the memory, so that
-/// visitors are served meanwhile, but always enough for the largest picture.
+/// visitors are served meanwhile.
 pub(crate) fn for_pictures() -> u32 {
     share(total_mib())
 }
 
 const MOST: u32 = 512;
-const LARGEST_PICTURE: u64 = 24_000_000;
 
 fn share(total: Option<u64>) -> u32 {
     let half = total.map_or(MOST, |mib| u32::try_from(mib / 2).unwrap_or(MOST));
-    half.clamp(pixel_cost(LARGEST_PICTURE), MOST)
+    half.clamp(1, MOST)
 }
 
 /// Of the container, else of the computer. `None` where neither is known, which
@@ -49,11 +47,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pictures_get_half_of_a_small_server_and_the_largest_always_fits() {
+    fn pictures_get_half_of_a_small_server() {
         assert_eq!(share(None), 512);
         assert_eq!(share(Some(64_000)), 512);
         assert_eq!(share(Some(800)), 400);
-        assert_eq!(share(Some(256)), pixel_cost(24_000_000));
+        assert_eq!(share(Some(0)), 1);
 
         let meminfo = "MemTotal:        2014520 kB\nMemFree:  100 kB\n";
         let of = |limits: &[&str]| {
