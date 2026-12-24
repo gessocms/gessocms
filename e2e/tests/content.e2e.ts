@@ -27,10 +27,9 @@ test('a first post goes from an empty site to published', { timeout: 120_000 }, 
       'Ada Smith, Authors',
       'Posts, Page at /blog/',
       'Home, Front page',
-      'Studio, Page at /studio/ (left out)',
+      'Studio, Page at /studio/',
       'Work, Page at /work/',
     ],
-    left: 1,
     found: 1,
     again: 'Crème brûlée at home',
   });
@@ -68,9 +67,9 @@ test('writing survives no network, a closed tab and another writer', { timeout: 
   });
 });
 
-test('a planned post keeps its time through an edit, or gets it back with one press', { timeout: 120_000 }, async ({ app }) => {
+test('a planned post goes online as its planner saw it, and takes the text of others along once seen', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  expect(await keepPlan(browser(), BIN)).toEqual({ mine: 'pending', hers: 'stale', kept: 'pending', same: true });
+  expect(await keepPlan(browser(), BIN)).toEqual({ mine: ['pending', true], hers: ['pending', false], again: ['pending', true], same: true });
 });
 
 test('the cursor stays in view in a long text', { timeout: 120_000 }, async ({ app }) => {

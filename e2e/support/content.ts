@@ -85,7 +85,7 @@ export function firstPost(browser: Browser, bin: string) {
 
     await button(editor, 'Publish').click();
     // The writer, the page that lists the posts, the front page and what that links to are drafts.
-    // They go out with it, except the page that still has the sample address.
+    // They go out with it.
     const ask = editor.getByRole('dialog', { name: 'Put this post online' });
     const all = button(ask, 'Publish');
     await all.waitFor();
@@ -93,7 +93,6 @@ export function firstPost(browser: Browser, bin: string) {
     const together = await Promise.all(
       offered.map(async (each) => `${(await each.innerText()).replace('\n', ', ')}${(await each.locator('input').isChecked()) ? '' : ' (left out)'}`),
     );
-    const left = await ask.locator('li').filter({ hasText: 'hello@example.com' }).count();
     await all.click();
     await editor.locator('.live-card').getByText('Published.').waitFor();
     const live = await read(editor, id);
@@ -114,7 +113,6 @@ export function firstPost(browser: Browser, bin: string) {
       state: [written.state, live.state],
       author: typeof live.data.author,
       together,
-      left,
       found,
       again,
     };
@@ -197,32 +195,39 @@ export function keepPlan(browser: Browser, bin: string) {
     const { base, editor } = site;
     const posts = await makePosts(site);
     const { id } = await call<Item>(editor, 'POST', `/api/editor/collections/${posts.id}/items`, { data: { title: 'Tides' } });
-    const plan = () => call<{ publish_at: string; status: string }>(editor, 'GET', `/api/editor/items/${id}/schedule`);
+    type Plan = { publish_at: string; status: string; current: boolean };
+    const plan = async () => {
+      const { publish_at, status, current } = await call<Plan>(editor, 'GET', `/api/editor/items/${id}/schedule`);
+      return { at: Date.parse(publish_at), state: [status, current] };
+    };
     const { revision } = await call<{ revision: string }>(editor, 'GET', `/api/editor/items/${id}/approval`);
     const publish_at = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 86_400_000).toISOString();
     await call(editor, 'POST', `/api/editor/items/${id}/schedule`, { revision, publish_at });
     const cora = await join(browser, site, 'contributor', 'Cora Writer');
+    const note = editor.locator('.item-note');
     try {
       await open(editor, base, id);
-      await editor.locator('.item-note').getByText('What you change until then goes online too.').waitFor();
+      await note.getByText('What you change until then goes online too.').waitFor();
       await titleOf(editor).fill('Tides of March');
       await saved(editor);
-      const mine = (await plan()).status;
+      const mine = (await plan()).state;
 
       await cora.locator('.dashboard, .recovery-key').first().waitFor();
       await open(cora, base, id);
       await titleOf(cora).fill('Tides of April');
       await saved(cora);
-      const hers = (await plan()).status;
+      const hers = (await plan()).state;
 
+      // What was planned goes online as it was, until the planner has seen the rest.
       await editor.reload();
-      await editor.locator('.item-note').getByText('It was changed, so it does not go online').waitFor();
-      await button(editor, 'Keep the time').focus();
-      await editor.keyboard.press('Enter');
-      await editor.locator('.item-note').getByText('What you change until then goes online too.').waitFor();
-      await editor.locator('.item-note button:focus').waitFor();
-      const kept = await plan();
-      return { mine, hers, kept: kept.status, same: Date.parse(kept.publish_at) === Date.parse(publish_at) };
+      await note.getByText('It goes online as it was when it was planned.').waitFor();
+      await button(note, 'Change').click();
+      const panel = editor.locator('.publish-panel');
+      await panel.getByText('Cora Writer').first().waitFor();
+      await button(panel, 'Schedule').click();
+      await note.getByText('What you change until then goes online too.').waitFor();
+      const again = await plan();
+      return { mine, hers, again: again.state, same: again.at === Date.parse(publish_at) };
     } finally {
       await cora.context().close();
     }
