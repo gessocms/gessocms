@@ -14,7 +14,8 @@ import { isMoved, type Checks, type Finding } from '../publish/checks';
 import { loadZone } from '../publish/siteZone';
 import { besideIt, stateLine, tone, waits } from '../publish/standing';
 import type { Done, Mending, Subject, With } from '../publish/subject';
-import { tell } from '../publish/went';
+import { putBack, tell, useOlder, type Went } from '../publish/went';
+import { entryOf, repeats } from '../layers/acts';
 import { emptyText } from '../layers/empty';
 import { findNode } from '../state/find';
 import { NEW } from '../state/standing';
@@ -65,7 +66,6 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const [panel, show] = useState<{ id: string; View: typeof import('../publish/PagePanel').PagePanel; known?: Checks; start?: 'day' | 'changes' }>();
   const [google, setGoogle] = useState<{ id: string; View: typeof import('./Google').Google }>();
   const [comments, setComments] = useState<{ id: string; thread?: string; View: typeof import('./Comments').Comments }>();
-  const commentsButton = useRef<HTMLButtonElement>(null);
   function toggleComments() {
     if (comments?.id !== page?.id) void openComments();
     else if (mayLeave()) setComments(undefined);
@@ -92,7 +92,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     const thread = url.get('comment');
     if (thread && url.get('page') === page.id) void openComments(thread);
   }, [page?.id, dashboard]);
-  // A link to one place on the page, from a list of what is left to do.
+  // A link to one place on the page, from the search or a list of what is left to do.
   useEffect(() => {
     if (dashboard || !page) return;
     const url = new URL(location.href);
@@ -131,15 +131,6 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     history.replaceState(history.state, '', url);
     void look();
   }, [page?.id, dashboard, writer]);
-  // The search leads to the block that has the words.
-  useEffect(() => {
-    const url = new URL(location.href);
-    const block = url.searchParams.get('block');
-    if (dashboard || !page || !block || url.searchParams.get('page') !== page.id) return;
-    url.searchParams.delete('block');
-    history.replaceState(history.state, '', url);
-    if (findNode(page.root, block)) h.store.select(block);
-  }, [page?.id, dashboard]);
   // A day that is planned is told on the clock of the site.
   const [, zoned] = useState(false);
   useEffect(() => {
@@ -201,6 +192,25 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       setSigningOut(false);
     }
   };
+  const older = useOlder(page?.id);
+  const putOld = async (went: Went) => {
+    setNote('back');
+    try {
+      await putBack(went);
+      setNote('');
+    } catch (e) {
+      setNote(messageOf(e));
+    }
+  };
+  /** While somebody writes, a phone shows what goes with it in place of the panels. */
+  const [writing, setWriting] = useState(false);
+  useEffect(() => {
+    const written = (event: Event) => setWriting(!!(event as CustomEvent).detail);
+    addEventListener('gesso:writing', written);
+    return () => removeEventListener('gesso:writing', written);
+  }, []);
+  const selection = h.useDoc((s) => s.selection);
+  const box = writing && page && selection ? entryOf(page.root, selection)?.parent : undefined;
   const [note, setNote] = useState('');
   const [creating, setCreating] = useState(false);
   useEffect(() => {
@@ -281,13 +291,6 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   return (
     <>
       {!dashboard && <>
-        <button class="focus-toggle" aria-pressed={focus} title={focus ? t('pages.entry.show_panels_esc') : t('pages.entry.hide_panels')}
-          onClick={() => setFocus(!focus)}>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d={focus ? 'M1 5h4V1M11 1v4h4M15 11h-4v4M5 15v-4H1' : 'M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4'} />
-          </svg>
-          {focus ? t('pages.entry.exit_focus') : t('pages.entry.focus')}
-        </button>
         <div class="editor-mode" role="group" aria-label={t('pages.entry.editing_mode')}>
           {(['edit', designer ? 'build' : 'ai'] as const).map(mode => (
             <button key={mode} aria-pressed={build === (mode !== 'edit')} title={MODES[mode].hint}
@@ -295,7 +298,10 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           ))}
         </div>
         <nav class="editor-switch" aria-label={t('pages.entry.editor_panels')}>
-          {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(name => (
+          {!build && writing ? <>
+            {box && <button type="button" class="switch-more" onClick={() => h.act?.({ what: 'again', id: box.children.at(-1)!.id })}>{t('canvas.hands.add_another', { word: repeats(box) })}</button>}
+            <button type="button" class="switch-done" onClick={() => dispatchEvent(new Event('gesso:done'))}>{t('pages.entry.done')}</button>
+          </> : (build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(name => (
             <button type="button" key={name} data-panel={name} aria-pressed={section === name}
               onClick={() => { setSection(name); setTools(false); }}>{name === 'Layers' && !designer ? PANELS['Page content'] : name === 'Inspector' && !designer ? t('pages.design.modes.ai.name') : PANELS[name]}</button>
           ))}
@@ -304,20 +310,11 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           <span class={'state ' + tone(standing)}>{stateLine(standing)}</span>
           {besideIt(standing).map(label => <span class="state beside" key={label}>{label}</span>)}
         </span>}
+        {/* Whoever hid the panels finds the way back where it cannot be missed. */}
+        {focus && <button type="button" class="focus-toggle" title={t('pages.entry.show_panels_esc')} onClick={() => setFocus(false)}>{t('pages.entry.show_panels')}</button>}
       </>}
-      {!dashboard && page && !placeless && (
-        <button class="text-btn seo-trigger" disabled={busy} onClick={() => void openGoogle()}>{t('publish.google')}</button>
-      )}
-      {!dashboard && page && <button type="button" class="comments-trigger" ref={commentsButton}
-        aria-label={t('pages.entry.comments')} title={t('pages.entry.comments')} aria-expanded={comments?.id === page.id}
-        onClick={() => toggleComments()}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-          <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
-          <path d="M7 9h10M7 12h7" />
-        </svg>
-      </button>}
       {comments && page?.id === comments.id && <comments.View key={page.id} pageId={page.id}
-        initialThread={comments.thread} onClose={() => { setComments(undefined); if (commentsButton.current?.offsetParent) commentsButton.current.focus(); else toMenu(); }}
+        initialThread={comments.thread} onClose={() => { setComments(undefined); toMenu(); }}
         onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
         <panel.View
@@ -330,18 +327,18 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       {google && page?.id === google.id && (
         <google.View id={page.id} writer={writer} saved={() => void h.pullPage?.()} close={() => setGoogle(undefined)} />
       )}
-      {page && (open || publisher) && (
+      {!dashboard && page && !placeless && <ViewPage id={page.id} live={standing.public ? live : undefined} pending={standing.pending} class="view-page" />}
+      {page && open && (publisher || writer || approver) && (
         <button
           type="button"
           class="publish"
-          disabled={!open || !(writer || approver)}
           aria-busy={publishing}
           aria-disabled={busy || undefined}
           data-err={err ? '1' : undefined}
           title={err || undefined}
           onClick={() => void go()}
         >
-          {publishing ? t('publish.publishing') : open ? verb : t('publish.done')}
+          {publishing ? t('publish.publishing') : verb}
         </button>
       )}
       {err && (
@@ -370,18 +367,21 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
                 <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d={d.d} /></svg>
               </button>)}
             </div>
-            <button disabled={!writer} onClick={() => setCreating(true)}>{t('pages.entry.new_page')}</button>
+            {!focus && <button type="button" class="focus-menu" onClick={() => { setSection('Canvas'); setFocus(true); }}>{t('pages.entry.hide_panels')}</button>}
+            {page && <button type="button" class="mode-menu" onClick={() => { setSection('Canvas'); switchMode(build ? 'edit' : designer ? 'build' : 'ai'); }}>{MODES[build ? 'edit' : designer ? 'build' : 'ai'].name}</button>}
+            <hr />
+            {page && !placeless && <ViewPage id={page.id} live={standing.public ? live : undefined} pending={standing.pending} class="view-menu" />}
+            {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}
+            {page && !placeless && <button type="button" onClick={() => void openGoogle()}>{t('publish.google')}</button>}
+            <VersionsButton />
+            <hr />
             {page && open && publisher && <button type="button" onClick={() => void look('day')}>{t('publish.later')}</button>}
             {page && standing.public && open && <button type="button" onClick={() => void look('changes')}>{t('publish.others.own')}</button>}
             {page && standing.public && open && writer && <button type="button" disabled={busy} onClick={() => void backToLive()}>{t('publish.bar.back')}</button>}
-            {page && !placeless && <button class="seo-menu" onClick={() => void openGoogle()}>{t('publish.google')}</button>}
+            {older && publisher && <button type="button" disabled={busy} onClick={() => void putOld(older)}>{t('publish.said.back')}</button>}
             {page && writer && <button type="button" onClick={() => void readdress(false)}>{placeless ? t('pages.entry.rename') : t('pages.entry.rename_or_change_address')}</button>}
             {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>{t('pages.entry.make_home_page')}</button>}
-            {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}
-            <MediaButton />
-            <VersionsButton />
           </>}
-          {standing.public && live && !placeless && <live.ViewLive key={page!.id + standing.pending} id={page!.id} />}
           {standing.public && (
             <button
               type="button"
@@ -393,6 +393,12 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
               {unpublishing ? t('pages.entry.unpublishing') : t('pages.entry.unpublish')}
             </button>
           )}
+          {!dashboard && <>
+            <hr />
+            {writer && <button type="button" onClick={() => setCreating(true)}>{t('pages.entry.new_page')}</button>}
+            <MediaButton />
+            <hr />
+          </>}
           <button type="button" class="account-trigger" onClick={openAccount} aria-haspopup="dialog">
             {failed ? t('pages.entry.retry_account') : t('pages.entry.account')}
           </button>
@@ -405,6 +411,28 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       {Account && <Account close={() => setAccount(null)} />}
       {creating && <NewPageDialog dashboard={dashboard} onClose={() => setCreating(false)} />}
     </>
+  );
+}
+
+/** The page in a new window: as visitors see it, or how it will look before anybody can. */
+function ViewPage({ id, live, pending, class: look }: { id: string; live?: typeof import('./Live'); pending: string; class: string }) {
+  const [address, setAddress] = useState<string | null>();
+  useEffect(() => {
+    let gone = false;
+    setAddress(undefined);
+    void live?.livePage(id).then((page) => gone || setAddress(page.url ?? page.path), () => {});
+    return () => void (gone = true);
+  }, [id, live, pending]);
+  const show = async () => {
+    // What was typed a moment ago is on it.
+    if (!address) await host().flushPersist().catch(() => {});
+    open(address || `/api/editor/pages/${encodeURIComponent(id)}/preview`, '_blank', 'noopener');
+  };
+  return (
+    <button type="button" class={look} title={address ? t('pages.entry.view_live') : t('pages.entry.view_draft')} onClick={() => void show()}>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5" /></svg>
+      {t('pages.entry.view')}
+    </button>
   );
 }
 

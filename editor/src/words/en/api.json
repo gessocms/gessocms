@@ -24,7 +24,6 @@
   "SaveStatus.untitled": "Untitled {noun}",
   "SaveStatus.use_theirs": "Use theirs",
   "SaveStatus.you_both_edited_the_same": "You both edited the same thing, so nothing was overwritten.",
-  "SaveStatus.you_in_another_tab": "You, in another tab",
   "SaveStatus.your_edits_are_kept_on": "Your edits are kept on this device until you decide.",
   "SaveStatus.your_edits_are_kept_on_2": "Your edits are kept on this device. Select to try again now.",
   "SaveStatus.your_edits_are_older_than": "Your edits are older than the changes Gesso can compare them with, so nothing was overwritten.",

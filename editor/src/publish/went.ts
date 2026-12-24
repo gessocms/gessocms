@@ -23,23 +23,30 @@ export interface Went {
 }
 
 let current: Went | undefined;
+/** What went online last. The way back stays in the menu of the page after the card is gone. */
+let last: Went | undefined;
 const watchers = new Set<() => void>();
 
 export function tell(went: Went | undefined): void {
   current = went;
+  if (went) last = went.what === 'online' && went.done?.canPutBack ? went : undefined;
   watchers.forEach((watcher) => watcher());
 }
 
-export function useWent(): Went | undefined {
-  const [went, set] = useState(current);
+function useNews<T>(read: () => T): T {
+  const [, draw] = useState(0);
   useEffect(() => {
-    const update = () => set(current);
+    const update = () => draw((n) => n + 1);
     watchers.add(update);
     update();
     return () => void watchers.delete(update);
   }, []);
-  return went;
+  return read();
 }
+
+export const useWent = (): Went | undefined => useNews(() => current);
+/** What can be put back on this page or post. */
+export const useOlder = (id?: string): Went | undefined => useNews(() => (last?.subject.id === id ? last : undefined));
 
 /** Put the version from before this one back online. The draft stays as it is. */
 export async function putBack({ subject, done }: Went): Promise<void> {

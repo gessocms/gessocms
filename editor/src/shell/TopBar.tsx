@@ -1,15 +1,12 @@
 import { messageOf } from '../api/request';
 import { useEffect, useState } from 'preact/hooks';
-import { DEVICES, store, useDoc } from '../state';
+import { store, useDoc } from '../state';
 import { loadPages } from './lazyPages';
 import { t } from '../words';
 
 type Actions = typeof import('../pages/entry');
 
-/**
- * New and Publish live in assets/pages.js. This only mounts that entry.
- * Until it loads, the bar keeps the same disabled Publish button as before.
- */
+/** What goes on with the page lives in assets/pages.js. Until it is there, its room stays free, so nothing moves. */
 function PageActions() {
   const [View, setView] = useState<Actions['PageActions'] | null>(null);
   useEffect(() => {
@@ -24,20 +21,22 @@ function PageActions() {
       live = false;
     };
   }, []);
-  return View ? <View /> : <button type="button" class="publish" disabled>{t('shell.TopBar.publish')}</button>;
+  return View ? <View /> : <i class="actions-soon" />;
 }
 
 export function TopBar({ pageName }: { pageName: string }) {
-  const device = useDoc((s) => s.device);
   useDoc((s) => s.page);
+  /** The page that led to this shared part. */
+  const from = new URLSearchParams(location.search).get('from');
+  const back = from ? t('shell.TopBar.back_to_the_page') : t('shell.TopBar.dashboard');
   const canUndo = store.canUndo();
   const canRedo = store.canRedo();
   return (
     <header class="topbar">
-      <button class="home-link" aria-label={t('shell.TopBar.dashboard')} title={t('shell.TopBar.dashboard')} onClick={async () => {
+      <button class="home-link" aria-label={back} title={back} onClick={async () => {
         try {
           await globalThis.__gesso?.flushPersist();
-          location.assign(location.pathname);
+          location.assign(location.pathname + (from ? '?page=' + encodeURIComponent(from) : ''));
         } catch (e) {
           alert(messageOf(e));
         }
@@ -76,23 +75,6 @@ export function TopBar({ pageName }: { pageName: string }) {
             <path d="M9.5 4.5 12 7 9.5 9.5" />
           </svg>
         </button>
-      </div>
-      <div class="devices" role="group" aria-label={t('shell.TopBar.canvas_width')}>
-        {DEVICES.map((d) => (
-          <button
-            key={d.id}
-            type="button"
-            class="icon-btn"
-            aria-label={`${d.label} (${d.w}px)`}
-            aria-pressed={device === d.id}
-            title={`${d.label} ${d.w}px`}
-            onClick={() => store.setDevice(d.id)}
-          >
-            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
-              <path d={d.d} />
-            </svg>
-          </button>
-        ))}
       </div>
       <PageActions />
     </header>

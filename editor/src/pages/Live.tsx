@@ -175,15 +175,7 @@ export function Live() {
   </div>;
 }
 
-/** Opens the published page, at the address visitors use now. */
-export function ViewLive({ id }: { id: string }) {
-  const [page, setPage] = useState<LivePage>();
-  useEffect(() => {
-    void livePage(id).then(setPage, () => {});
-  }, [id]);
-  const link = page?.url ?? page?.path;
-  return link ? <button type="button" onClick={() => open(link, '_blank', 'noopener')}>{t('pages.Live.view_live_page')}</button> : null;
-}
+export { livePage } from './liveApi';
 
 type Action = 'unpublish' | 'trash';
 /** Go on, and end this plan. */
