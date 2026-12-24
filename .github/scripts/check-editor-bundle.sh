@@ -15,6 +15,8 @@
 # designs of item pages, and assets/templateBar.js, loaded with such a design to
 # choose the item it is shown with;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
+# assets/connect.js, loaded by AI apps: how to connect one, and the list;
+# assets/consent.js, loaded when an app asks a person to connect it;
 # assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
 # assets/devices.js, loaded for profile, passkey and device settings;
@@ -102,7 +104,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-7680}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
-  ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
+  # Shares the few words about AI apps that other screens need (0.4 KB) with devices, password and twofactor.
+  ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4480}"
   # One review request with everything it would change, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6144}"
   # Shown when a change needs somebody's approval first.
@@ -141,7 +144,7 @@ declare -A ON_DEMAND=(
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4608}"
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4864}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   # The Marketplace lists its kits from the server and opens what it made.
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6656}"
@@ -160,8 +163,15 @@ declare -A ON_DEMAND=(
   # The first screen also leads to an import, for people who move a site.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14848}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5632}"
+  # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
+  # asks for consent shares a chunk with it, for the words and the levels.
+  ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-11520}"
+  # Explains a request that cannot be answered, a full list, and what the app has already.
+  ["${DIST}/assets/consent.js"]="${CONSENT_BUDGET_BYTES:-7808}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
-  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
+  # Devices, password and two-step sign-in offer to end AI apps with other sessions, and say which
+  # of them wait for two-step sign-in (0.6 KB, shared).
+  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7936}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
   # Says at the field when an address cannot be embedded, and what each part of a
@@ -200,7 +210,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-12288}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
   ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10240}"
-  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-7168}"
+  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-8064}"
   # Publishing asks for approval or a reason, and says when the draft changed.
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
   # Renaming a page, a new address, and the choice of the home page.
@@ -220,7 +230,7 @@ declare -A ON_DEMAND=(
   # brush on its way to the pointer and at sharp turns, paint that reaches its tip and
   # a brush nothing shines through took 0.15 KB. Decoration: it should not grow further.
   ["${DIST}/assets/brush.js"]="${BRUSH_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6656}"
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6656}"
 )

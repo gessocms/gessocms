@@ -13,6 +13,7 @@ function isAccount(data: unknown): data is AccountInfo {
     typeof data.role === 'string' && Array.isArray(data.keys) && Array.isArray(data.devices) &&
     (data.email === null || data.email === undefined || typeof data.email === 'string') &&
     (data.passwordEnabled === undefined || typeof data.passwordEnabled === 'boolean') &&
+    [data.connections, data.stoppedConnections].every(n => n === undefined || typeof n === 'number') &&
     data.keys.every(k => item(k) && (k.used === null || typeof k.used === 'number')) &&
     data.devices.every(d => item(d) && typeof d.current === 'boolean' && typeof d.expires === 'number');
 }

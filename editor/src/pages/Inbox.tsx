@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { headers } from './api';
 import type { RequestSummary } from './requestLogic';
+import { APP_CONNECTED, KEY_MADE } from '../connect/notice';
 
 /** What a task is about: a page, or an item of a collection. */
 type About = { pageId: string | null; itemId?: string | null };
@@ -215,6 +216,8 @@ const notificationLabels: Record<string, string> = {
 };
 /** News that nobody in particular caused. */
 const eventLabels: Record<string, string> = {
+  app_connected: APP_CONNECTED,
+  key_made: KEY_MADE,
   request_stale: 'Your request is out of date',
   schedule_published: 'Published on schedule',
   schedule_stale: 'Schedule stopped',
@@ -242,6 +245,7 @@ export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName'>): string 
 }
 
 export function noticeLink(notice: Pick<Notice, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'>): string {
+  if (notice.kind === 'app_connected' || notice.kind === 'key_made') return '?tab=AI%20apps';
   if (notice.reviewId) return '?request=' + encodeURIComponent(notice.reviewId);
   return notice.pageId || notice.itemId ? draftLink(notice, notice.threadId) : '?';
 }

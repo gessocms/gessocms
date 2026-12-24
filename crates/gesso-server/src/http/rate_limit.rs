@@ -216,7 +216,11 @@ fn budget(method: &Method, path: &str) -> Budget {
 }
 
 fn private(path: &str) -> bool {
-    path == "/editor" || path.starts_with("/editor/") || path == "/api" || path.starts_with("/api/")
+    path == "/editor"
+        || path.starts_with("/editor/")
+        || path == "/api"
+        || path.starts_with("/api/")
+        || crate::connect::is_path(path)
 }
 
 pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> Response {

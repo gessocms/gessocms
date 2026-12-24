@@ -411,6 +411,7 @@ async fn test_key(
     let mut prepared = prepare_save(&state, &user.user_id, &body, true).await?;
     body.key.zeroize();
     let result = provider::ping(Call {
+        person: &user.user_id,
         provider: prepared.provider,
         key: &prepared.key,
         model: &prepared.model,
@@ -525,6 +526,7 @@ async fn create_prompt(
         return Err(ApiError::unprocessable(PROPOSAL_CAP_MESSAGE).into());
     }
     let model_text = match provider::complete(Call {
+        person: &user.user_id,
         provider,
         key: &key,
         model: &stored.model,
@@ -604,6 +606,7 @@ fn provider_fail(err: provider::ProviderError) -> Fail {
         | provider::ProviderError::Blocked => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Timeout => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Dns => ApiError::unprocessable(err.message()).into(),
+        provider::ProviderError::Busy => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Failed => ApiError::bad_gateway().into(),
     }
 }

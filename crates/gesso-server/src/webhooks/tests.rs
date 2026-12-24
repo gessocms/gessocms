@@ -650,6 +650,8 @@ async fn undo_and_restore_emit_content_updated() {
 
 mod queue {
     use super::*;
+    use crate::ai::egress::Feature;
+    use crate::ai::names::waits;
     use crate::testkit::{App, Person};
     use std::sync::{Arc, Mutex};
 
@@ -867,6 +869,62 @@ mod queue {
             .collect();
         assert_eq!(pages, ["one", "two", "three"], "in the order they happened");
         log(&owner, &alive, |row| row["status"] == "success").await;
+    }
+
+    #[tokio::test]
+    async fn names_that_hang_do_not_hold_up_a_healthy_webhook() {
+        let (app, owner) = app().await;
+        for n in 0..6 {
+            let url = format!("http://long{n}.hooks.waits.test/");
+            hook(&owner, &url, &["page.published"]).await;
+        }
+        let (url, seen) = receiver(vec![]).await;
+        let url = url.replace("127.0.0.1", "here.hooks.waits.test");
+        let (alive, _) = hook(&owner, &url, &["page.published"]).await;
+        queue(&app, published("home")).await;
+        wake(&app.state);
+        let began = std::time::Instant::now();
+        let rows = log(&owner, &alive, |row| row["status"] == "success").await;
+        assert_eq!(rows[0]["attempts"], 1);
+        let tested = owner
+            .post(&format!("/webhooks/{alive}/test"), json!({}))
+            .await
+            .expect(200)
+            .json();
+        assert_eq!(tested["status"], "success", "{tested}");
+        assert!(
+            began.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            began.elapsed()
+        );
+        assert_eq!(seen.lock().unwrap().len(), 2);
+
+        // Without a free place it is put back, and that was no attempt.
+        waits::fill(Feature::Webhooks, None, "full", 8).await;
+        queue(&app, published("next")).await;
+        wake(&app.state);
+        let rows = log(&owner, &alive, |row| {
+            let due = row["nextAttemptAt"].as_i64().unwrap_or_default();
+            row["attempts"] == 0 && due > row["createdAt"].as_i64().unwrap() + 1_000
+        })
+        .await;
+        assert_eq!(
+            (&rows[0]["status"], &rows[0]["error"]),
+            (&json!("pending"), &Value::Null)
+        );
+        // A test by hand says so, and is not listed as failed.
+        waits::fill(Feature::Webhooks, Some("somebody"), "hand", 1).await;
+        let told = owner
+            .post(&format!("/webhooks/{alive}/test"), json!({}))
+            .await
+            .expect(503)
+            .json();
+        assert_eq!(told["message"], crate::ai::names::BUSY);
+        assert_eq!(log(&owner, &alive, |_| true).await.len(), rows.len());
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let rows = log(&owner, &alive, |row| row["status"] == "success").await;
+        assert_eq!(rows[0]["attempts"], 1);
+        assert_eq!(seen.lock().unwrap().len(), 3);
     }
 
     #[tokio::test]

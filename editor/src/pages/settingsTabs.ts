@@ -9,7 +9,7 @@ export const SETTINGS_TABS = [
 
 export const SITE_TABS = [
   'Overview', 'Inbox', 'Analytics', 'Pages', 'Collections', 'Calendar', 'Forms', 'Import', 'Themes', 'Components', 'Navigation',
-  'Marketplace', 'Plugins', 'Integrations', 'AI settings', 'Team', 'Activity', 'Account',
+  'Marketplace', 'Plugins', 'Integrations', 'AI apps', 'AI settings', 'Team', 'Activity', 'Account',
 ];
 
 /** The dashboard screen that an address names. `request`, `item` and `panel` are links in notification mail too. */

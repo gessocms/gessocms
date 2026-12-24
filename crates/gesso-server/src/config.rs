@@ -211,6 +211,10 @@ pub struct Config {
     #[arg(long, env = "GESSO_IMPORT_TEST_ALLOW_LOOPBACK", hide = true)]
     pub import_test_allow_loopback: bool,
 
+    /// Allow AI apps to describe themselves on loopback. Test-only.
+    #[arg(long, env = "GESSO_CONNECT_TEST_ALLOW_LOOPBACK", hide = true)]
+    pub connect_test_allow_loopback: bool,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -236,6 +240,9 @@ pub enum Command {
     /// Print a one-time link that lets an owner choose a new password. Works
     /// while Gesso is running.
     ResetOwner(crate::auth::ResetOwnerArgs),
+    /// Connect a desktop AI app on this computer to the running Gesso, over
+    /// standard input and output.
+    Mcp(crate::connect::McpArgs),
 }
 
 /// One IP or CIDR that may set `X-Forwarded-For`.
@@ -499,6 +506,7 @@ pub(crate) fn test_config() -> Config {
         allow_local_ai: false,
         webhook_test_allow_loopback: false,
         import_test_allow_loopback: false,
+        connect_test_allow_loopback: false,
     }
 }
 

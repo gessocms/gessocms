@@ -238,6 +238,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         allow_local_ai: false,
         webhook_test_allow_loopback: false,
         import_test_allow_loopback: false,
+        connect_test_allow_loopback: false,
     }
 }
 

@@ -10,7 +10,7 @@
 use super::bundle::{ImportBundle, MediaSource};
 use super::plan::ImportPlan;
 use super::Limits;
-use crate::ai::egress::{Dest, Resolve, SystemResolver};
+use crate::ai::egress::{broken, Dest, Feature, Resolve, ResolverFor};
 use crate::import::zip::Index;
 use crate::media::sniff::{family, Family, Group, SNIFF_LEN};
 use crate::webhooks::ssrf::{self, SsrfError};
@@ -37,6 +37,8 @@ use url::Url;
 const CONNECT: Duration = Duration::from_secs(10);
 const MAX_HOPS: usize = 5;
 const MAX_WORKERS: usize = 16;
+/// Unless somebody asks for another number.
+pub(crate) const DOWNLOADS: usize = 4;
 const MAX_WAIT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
@@ -91,7 +93,7 @@ impl Default for FetchOptions {
         Self {
             hosts: BTreeSet::new(),
             allow_loopback: false,
-            concurrency: 4,
+            concurrency: DOWNLOADS,
             max_file: MaxFile {
                 image: 25 * MB,
                 document: 50 * MB,
@@ -153,6 +155,8 @@ pub enum FetchError {
     Archive,
     /// This machine could not write the file.
     Disk(String),
+    /// The host was not asked.
+    Busy,
 }
 
 impl std::fmt::Display for FetchError {
@@ -176,6 +180,7 @@ impl std::fmt::Display for FetchError {
             Self::Type => f.write_str("The media library does not take this kind of file."),
             Self::Archive => f.write_str("The file is missing or damaged in the archive."),
             Self::Disk(e) => write!(f, "The file could not be saved: {e}."),
+            Self::Busy => f.write_str(crate::ai::names::BUSY),
         }
     }
 }
@@ -197,6 +202,7 @@ impl From<SsrfError> for FetchError {
             SsrfError::Blocked | SsrfError::Host => Self::Private,
             SsrfError::Dns => Self::Dns,
             SsrfError::Timeout => Self::Timeout,
+            SsrfError::Busy => Self::Busy,
             SsrfError::Scheme | SsrfError::Userinfo => Self::Address,
         }
     }
@@ -248,7 +254,8 @@ pub async fn fetch(
     options: FetchOptions,
     on_progress: Arc<OnProgress>,
 ) -> io::Result<Vec<FileResult>> {
-    fetch_with(files, dir, options, on_progress, SystemResolver).await
+    let resolver = ResolverFor::feature(Feature::Imports);
+    fetch_with(files, dir, options, on_progress, resolver).await
 }
 
 /// Download one document from any public host, following it where it moved to.
@@ -277,7 +284,7 @@ pub async fn fetch_document(
         dir,
         options,
         Arc::new(|_| {}),
-        SystemResolver,
+        ResolverFor::feature(Feature::Imports),
         true,
     );
     run.file(&run.files[0], &mut None).await.map(|s| s.path)
@@ -503,6 +510,10 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
             };
             // Whatever is left on it belongs to the failed answer.
             *connection = None;
+            // Not an attempt, and no silence of the host. The lookup has waited.
+            if error == FetchError::Busy {
+                continue;
+            }
             let is_silent = matches!(
                 error,
                 FetchError::Connection | FetchError::Timeout | FetchError::Dns
@@ -719,7 +730,10 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
 async fn dial(dest: &Dest) -> Result<SendRequest<String>, FetchError> {
     let stream = TcpStream::connect(SocketAddr::new(dest.ip, dest.port))
         .await
-        .map_err(|_| FetchError::Connection)?;
+        .map_err(|e| {
+            broken(e);
+            FetchError::Connection
+        })?;
     let _ = stream.set_nodelay(true);
     if !dest.tls {
         return handshake(TokioIo::new(stream)).await;

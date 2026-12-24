@@ -28,6 +28,7 @@ describe('audit log', () => {
     expect(eventName('collection.order')).toBe('Collection order changed');
     expect(eventName('ai_key_save')).toBe('AI key saved');
     expect(eventName('extension.uninstall')).toBe('Extension removed');
+    expect(eventName('connection.replace')).toBe('AI app replaced');
     expect(eventName('logout')).toBe('Signed out');
     expect(eventName('appearance.follow_theme')).toBe('Pages set to follow the theme');
     expect(eventName('backup.download')).toBe('Backup downloaded');
@@ -109,6 +110,10 @@ it('labels and links notifications', () => {
   expect(noticeLabel({ kind: 'mention', actorName: null })).toBe('A team member mentioned you');
   expect(noticeLink({ ...notice, kind: 'comment' })).toContain('page=p%201');
   expect(noticeLink({ ...notice, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');
+  expect(noticeLink({ ...notice, kind: 'app_connected' })).toBe('?tab=AI%20apps');
+  expect(noticeLabel({ kind: 'app_connected', actorName: null })).toBe('New app connected to your account');
+  expect(noticeLink({ ...notice, kind: 'key_made' })).toBe('?tab=AI%20apps');
+  expect(noticeLabel({ kind: 'key_made', actorName: null })).toBe('New key for an AI app or script on your account');
   expect(noticeLink({ ...notice, kind: 'request_approved', reviewId: 'r/1' })).toBe('?request=r%2F1');
 });
 

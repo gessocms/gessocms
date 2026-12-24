@@ -1,7 +1,8 @@
 //! SSRF-safe HTTP for deploy adapters. Private, loopback, link-local, and
 //! metadata addresses are refused both as literals and after DNS.
 
-use crate::ai::egress::{is_blocked_ip, Dest, Dial, EgressError, HttpReply, Resolve};
+use crate::ai::egress::{broken, is_blocked_ip, Dest, Dial, EgressError, HttpReply, Resolve};
+use crate::ai::names;
 use crate::webhooks::ssrf::{self, SsrfError};
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -17,6 +18,9 @@ const MIN_BYTES_PER_SEC: usize = 16 * 1024;
 /// A listing of every file of a large site has to fit.
 const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 const MAX_HEADER: usize = 16 * 1024;
+pub(super) const CLOUDFLARE: &str = "api.cloudflare.com";
+pub(super) const NETLIFY: &str = "api.netlify.com";
+pub(crate) const PROVIDERS: &[&str] = &[CLOUDFLARE, NETLIFY];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostPolicy<'a> {
@@ -31,6 +35,8 @@ pub enum HttpError {
     Ssrf(SsrfError),
     Egress(EgressError),
     Timeout,
+    /// The host was not asked.
+    Busy,
 }
 
 impl std::fmt::Display for HttpError {
@@ -39,13 +45,17 @@ impl std::fmt::Display for HttpError {
             Self::Ssrf(e) => write!(f, "{e}"),
             Self::Egress(e) => write!(f, "{e}"),
             Self::Timeout => f.write_str("deploy request timed out"),
+            Self::Busy => f.write_str(names::BUSY),
         }
     }
 }
 
 impl From<SsrfError> for HttpError {
     fn from(e: SsrfError) -> Self {
-        Self::Ssrf(e)
+        match e {
+            SsrfError::Busy => Self::Busy,
+            other => Self::Ssrf(other),
+        }
     }
 }
 
@@ -53,6 +63,7 @@ impl From<EgressError> for HttpError {
     fn from(e: EgressError) -> Self {
         match e {
             EgressError::Timeout => Self::Timeout,
+            EgressError::Busy => Self::Busy,
             other => Self::Egress(other),
         }
     }
@@ -71,7 +82,7 @@ impl Dial for DeployDial {
         let stream = tokio::time::timeout(CONNECT, TcpStream::connect(addr))
             .await
             .map_err(|_| EgressError::Timeout)?
-            .map_err(|_| EgressError::Io)?;
+            .map_err(broken)?;
         let _ = stream.set_nodelay(true);
         if dest.tls {
             let name = rustls::pki_types::ServerName::try_from(dest.host.clone())
@@ -94,11 +105,8 @@ where
     S: AsyncReadExt + AsyncWriteExt + Unpin,
 {
     tokio::time::timeout(write_budget(request.len()), async {
-        stream
-            .write_all(request)
-            .await
-            .map_err(|_| EgressError::Io)?;
-        stream.flush().await.map_err(|_| EgressError::Io)?;
+        stream.write_all(request).await.map_err(broken)?;
+        stream.flush().await.map_err(broken)?;
         Ok::<(), EgressError>(())
     })
     .await
@@ -126,7 +134,7 @@ where
         if buf.len() >= MAX_HEADER + MAX_RESPONSE {
             return Err(EgressError::TooLarge);
         }
-        let n = stream.read(&mut tmp).await.map_err(|_| EgressError::Io)?;
+        let n = stream.read(&mut tmp).await.map_err(broken)?;
         if n == 0 {
             return parse_http(&buf, true)?.ok_or(EgressError::Io);
         }

@@ -104,6 +104,18 @@ impl App {
         }
     }
 
+    /// The same application with something else in its shared state.
+    pub fn changed(mut self, change: impl FnOnce(&mut AppState)) -> Self {
+        change(&mut self.state);
+        self.router = crate::http::app_for_test(self.state.clone());
+        self
+    }
+
+    /// Send a request as it is.
+    pub async fn send(&self, request: Request<Body>) -> Reply {
+        reply(&self.router, request).await
+    }
+
     /// A second server over the same database, as after a restart.
     pub fn restart(&self) -> AppState {
         AppState::new(&self.state.config, self.pool.clone())

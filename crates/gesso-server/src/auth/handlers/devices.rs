@@ -52,10 +52,11 @@ pub(super) async fn list(
     let email = db::email(&state.pool, id).await?;
     let password = gesso_db::passwords::enabled(&state.pool, id).await?;
     let keys = db::keys(&state.pool, id).await?;
+    let connections = connections(&state, id).await?;
     let devices = db::devices(&state.pool, id, &current(&headers)?).await?;
     Ok(Json(json!({
         "name":user.name,"displayName":name,"email":email,"role":user.role,
-        "passwordEnabled":password,
+        "passwordEnabled":password,"connections":connections.working,"stoppedConnections":connections.stopped,
         "keys":keys.iter().map(|k|json!({"id":k.id,"label":k.label,"created":k.created,"used":k.used})).collect::<Vec<_>>(),
         "devices":devices.iter().map(|d|json!({"id":d.id,"label":d.device,"created":d.created,"expires":d.expires,"current":d.current==1})).collect::<Vec<_>>()
     })))
@@ -92,9 +93,17 @@ pub(super) async fn revoke(
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    Wire(body): Wire<Target>,
+    Wire(body): Wire<Drop>,
 ) -> Res<Json<Value>> {
-    if !db::revoke(&state.pool, &user.user_id, &body.id, &current(&headers)?).await? {
+    let ended = db::revoke(
+        &state.pool,
+        &user.user_id,
+        &body.id,
+        &current(&headers)?,
+        apps(body.end_connections, &ip.to_string()),
+    )
+    .await?;
+    if !ended {
         return Err(ApiError::not_found().into());
     }
     audit_event(&state, "session_revoked", Some(&user.user_id), ip, None).await;
@@ -163,6 +172,8 @@ pub(super) struct Change {
     id: String,
     name: String,
     assertion: LoginBody,
+    #[serde(default, rename = "endConnections")]
+    end_connections: bool,
 }
 impl WireBody for Change {
     const MAX_BYTES: usize = BODY_LIMIT;
@@ -241,20 +252,41 @@ pub(super) async fn enroll(
     Ok(Json(opts))
 }
 
+/// A session or a passkey that goes.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Drop {
+    id: String,
+    #[serde(default)]
+    end_connections: bool,
+}
+impl WireBody for Drop {
+    const MAX_BYTES: usize = 2048;
+    fn validate(&self) -> Res<()> {
+        check_len(&self.id, CRED_ID_MAX)
+    }
+}
+
 /// Drop the last passkey when password sign-in remains available.
 pub(super) async fn drop_key(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    Wire(body): Wire<Target>,
+    Wire(body): Wire<Drop>,
 ) -> Res<Json<Value>> {
     if body.id.is_empty() {
         return Err(bad_request());
     }
-    if !db::remove_last_with_password(&state.pool, &user.user_id, &current(&headers)?, &body.id)
-        .await?
-    {
+    let removed = db::remove_last_with_password(
+        &state.pool,
+        &user.user_id,
+        &current(&headers)?,
+        &body.id,
+        apps(body.end_connections, &ip.to_string()),
+    )
+    .await?;
+    if !removed {
         return Err(bad_request());
     }
     audit_event(&state, "passkey_removed", Some(&user.user_id), ip, None).await;
@@ -280,6 +312,7 @@ pub(super) async fn change(
             &current(&headers)?,
             &proof,
             &body.id,
+            apps(body.end_connections, &ip.to_string()),
         )
         .await?;
         if !removed {

@@ -563,6 +563,31 @@ struct Notification {
     read_at: Option<String>,
 }
 
+/// An app was connected with the person's account, or a key made. See
+/// `connect::notice`.
+impl From<gesso_db::connections::Notice> for Notification {
+    fn from(app: gesso_db::connections::Notice) -> Self {
+        Self {
+            id: app.id,
+            kind: match app.kind.as_str() {
+                "key" => "key_made".into(),
+                _ => "app_connected".into(),
+            },
+            site_id: app.site_id,
+            page_id: None,
+            item_id: None,
+            collection_id: None,
+            page_title: app.name,
+            thread_id: None,
+            review_id: None,
+            detail: app.host,
+            actor_name: None,
+            created_at: app.created_at,
+            read_at: app.noticed_at,
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Notifications {
@@ -575,14 +600,14 @@ async fn notifications(
     Extension(user): Extension<AuthUser>,
 ) -> Res<Json<Notifications>> {
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    let unread_count = sqlx::query_scalar(
+    let unread_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM editorial_notifications WHERE recipient_id = ? AND read_at IS NULL",
     )
     .bind(&user.0.user_id)
     .fetch_one(&mut *tx)
     .await
     .map_err(DbError::from)?;
-    let notifications = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let mut notifications: Vec<Notification> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH targets AS ({TARGETS})
          SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id,
           iif(p.kind = 'page', p.id, NULL) AS page_id, iif(p.kind = 'item', p.id, NULL) AS item_id,
@@ -600,8 +625,12 @@ async fn notifications(
     .await
     .map_err(DbError::from)?;
     tx.commit().await.map_err(DbError::from)?;
+    let apps = crate::connect::notice::notices(&state.pool, &user.0.user_id).await?;
+    let unread_apps = apps.iter().filter(|one| one.noticed_at.is_none()).count() as i64;
+    notifications.extend(apps.into_iter().map(Notification::from));
+    notifications.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     Ok(Json(Notifications {
-        unread_count,
+        unread_count: unread_count + unread_apps,
         notifications,
     }))
 }
@@ -615,8 +644,10 @@ async fn read_one(
         "UPDATE editorial_notifications SET read_at = coalesce(read_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          WHERE recipient_id = ? AND id = ?",
     )
-    .bind(&user.0.user_id).bind(id).execute(&mut *gesso_db::turn(&state.pool).await?).await.map_err(DbError::from)?;
-    if result.rows_affected() == 0 {
+    .bind(&user.0.user_id).bind(&id).execute(&mut *gesso_db::turn(&state.pool).await?).await.map_err(DbError::from)?;
+    if result.rows_affected() == 0
+        && !crate::connect::notice::read(&state, &user.0.user_id, Some(&id)).await?
+    {
         return Err(ApiError::not_found().into());
     }
     Ok(StatusCode::NO_CONTENT)
@@ -634,5 +665,6 @@ async fn read_all(
     .execute(&mut *gesso_db::turn(&state.pool).await?)
     .await
     .map_err(DbError::from)?;
+    crate::connect::notice::read(&state, &user.0.user_id, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }

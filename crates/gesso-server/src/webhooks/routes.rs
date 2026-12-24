@@ -5,6 +5,7 @@ use super::address::{self, Address};
 use super::crypto::{self, Sealed};
 use super::ssrf;
 use super::EVENTS;
+use crate::ai::names::BUSY;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -436,7 +437,7 @@ async fn test_delivery(
     let hook = webhooks::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let row = super::deliver::deliver_test(&state, &hook)
+    let row = super::deliver::deliver_test(&state, &user.0.user_id, &hook)
         .await
         .map_err(|err| {
             tracing::warn!(error = %err, webhook_id = %id, "webhook test delivery failed");
@@ -446,6 +447,7 @@ async fn test_delivery(
                     ApiError::unavailable("server secret is not configured").into()
                 }
                 super::deliver::DeliverError::Busy => ApiError::database_busy().into(),
+                super::deliver::DeliverError::NotAsked => ApiError::unavailable(BUSY).into(),
                 _ => ApiError::bad_gateway().into(),
             }
         })?;

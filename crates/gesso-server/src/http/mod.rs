@@ -95,6 +95,7 @@ pub struct AppState {
     /// Coalesces concurrent managed static rebuilds.
     pub(crate) rebuild: std::sync::Arc<crate::publish::Rebuild>,
     pub(crate) deploys: Arc<crate::deploy::Deploys>,
+    pub(crate) connect: Arc<crate::connect::Connect>,
 }
 
 impl AppState {
@@ -149,6 +150,7 @@ impl AppState {
             media_dir: config.media_dir(),
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
             deploys: Arc::default(),
+            connect: Arc::new(crate::connect::Connect::new()),
         };
         crate::webhooks::spawn_worker(&this);
         this
@@ -189,6 +191,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .merge(crate::media::public_router())
         .merge(crate::forms::public_router())
         .merge(crate::metrics::public_router())
+        .merge(crate::connect::public_router())
         .merge(
             crate::api_rest::router(state.public.clone())
                 .layer(middleware::from_fn(encoding::compress_public_api)),
@@ -285,6 +288,7 @@ fn signed_in_router() -> Router<AppState> {
         .merge(crate::publish::review_routes())
         .merge(crate::reviews::routes())
         .merge(crate::mail::preference_routes())
+        .merge(crate::connect::router())
 }
 
 async fn healthz() -> &'static str {

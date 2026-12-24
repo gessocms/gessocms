@@ -57,8 +57,10 @@ pub async fn begin(
 }
 
 /// Turn it on after the first code at time step `step`. The session that did
-/// it counts as strong from here on, and every other one is signed out.
+/// it counts as strong from here on, and every other one is signed out. The
+/// connections of apps that stay count as strong as well.
 /// `false` when there is nothing to confirm or `nonce` was replaced meanwhile.
+#[allow(clippy::too_many_arguments)]
 pub async fn enable(
     pool: &SqlitePool,
     user: &str,
@@ -66,6 +68,7 @@ pub async fn enable(
     session: &[u8],
     step: i64,
     codes: &[[u8; 32]],
+    apps: crate::connections::Apps<'_>,
     now: i64,
 ) -> Result<bool, DbError> {
     let mut tx = begin_immediate(pool).await?;
@@ -99,6 +102,9 @@ pub async fn enable(
     )
     .execute(&mut *tx)
     .await?;
+    // Whatever stays was confirmed with the second step just now.
+    apps.apply_in(&mut tx, user).await?;
+    crate::connections::confirm_in(&mut tx, user).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -242,6 +248,7 @@ pub async fn set_required_roles(pool: &SqlitePool, roles: &[Role]) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connections::Apps;
     use crate::sessions;
     use crate::users::{create_password_owner_if_empty, NewPasswordAccount};
 
@@ -275,12 +282,16 @@ mod tests {
         assert!(!use_step(&pool, "u1", 9).await.unwrap(), "not enabled yet");
         let codes = [[7u8; 32], [8u8; 32]];
         // The first secret was replaced, so it cannot be confirmed any more.
-        assert!(!enable(&pool, "u1", &[1; 12], &[1; 32], 5, &codes, 3)
-            .await
-            .unwrap());
-        assert!(enable(&pool, "u1", &[2; 12], &[1; 32], 5, &codes, 3)
-            .await
-            .unwrap());
+        assert!(
+            !enable(&pool, "u1", &[1; 12], &[1; 32], 5, &codes, Apps::Stay, 3)
+                .await
+                .unwrap()
+        );
+        assert!(
+            enable(&pool, "u1", &[2; 12], &[1; 32], 5, &codes, Apps::Stay, 3)
+                .await
+                .unwrap()
+        );
         assert!(!begin(&pool, "u1", &[3; 12], &[0; 40], 4).await.unwrap());
 
         set_required_roles(&pool, &[Role::Owner]).await.unwrap();

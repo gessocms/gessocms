@@ -468,6 +468,22 @@ pub async fn finish(
     Ok(())
 }
 
+/// Give back a claimed delivery that was not sent, as if it had never been
+/// claimed. It is due `again`, or forgotten when nobody wants it later.
+pub async fn not_tried(pool: &SqlitePool, id: &str, again: Option<i64>) -> Result<(), DbError> {
+    let query = match again {
+        Some(at) => sqlx::query(
+            "UPDATE webhook_deliveries SET attempts = attempts - 1, next_attempt_at = ?
+             WHERE id = ? AND status = 'pending'",
+        )
+        .bind(at),
+        None => sqlx::query("DELETE FROM webhook_deliveries WHERE id = ? AND status = 'pending'"),
+    };
+    let mut turn = crate::turn(pool).await?;
+    query.bind(id).execute(&mut *turn).await?;
+    Ok(())
+}
+
 /// Newest first, waiting ones included.
 pub async fn list_deliveries(
     pool: &SqlitePool,

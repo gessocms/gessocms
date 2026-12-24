@@ -81,6 +81,8 @@ const ENTRIES = {
   brushPanel: 'src/auth/BrushPanel.tsx',
   brush: 'src/auth/brush.ts',
   site: 'src/pages/Site.tsx',
+  connect: 'src/connect/Connect.tsx',
+  consent: 'src/connect/Consent.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;
 

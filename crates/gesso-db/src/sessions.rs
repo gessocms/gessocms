@@ -68,14 +68,22 @@ pub async fn lookup(
     }))
 }
 
-pub async fn revoke_others(pool: &SqlitePool, id: &str, current: &[u8]) -> Result<(), DbError> {
+pub async fn revoke_others(
+    pool: &SqlitePool,
+    id: &str,
+    current: &[u8],
+    apps: crate::connections::Apps<'_>,
+) -> Result<(), DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
     sqlx::query!(
         "DELETE FROM sessions WHERE user_id=? AND token_hash<>?",
         id,
         current
     )
-    .execute(&mut *crate::turn(pool).await?)
+    .execute(&mut *tx)
     .await?;
+    apps.apply_in(&mut tx, id).await?;
+    tx.commit().await?;
     Ok(())
 }
 

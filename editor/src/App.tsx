@@ -14,6 +14,12 @@ export function App() {
     const fail = () => setError("Couldn't load the page.");
     const open = async (initial: boolean) => {
       setError(null);
+      if (new URLSearchParams(location.search).has('connect')) {
+        const url = './consent.js';
+        const mod = import.meta.env.DEV ? await import('./connect/Consent') : await import(/* @vite-ignore */ url);
+        setDashboard(() => mod.Consent);
+        return;
+      }
       const id = pageId();
       if (!id && !(import.meta.env.DEV && (await import('./api/client')).useMockApi())) {
         const url = './dashboard.js?v=2';

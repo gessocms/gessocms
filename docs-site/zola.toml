@@ -51,6 +51,7 @@ links = [
   { title = "Collections", path = "/collections/" },
   { title = "SEO, media & forms", path = "/seo/" },
   { title = "AI", path = "/ai/" },
+  { title = "AI apps", path = "/ai-apps/" },
   { title = "Integrations", path = "/integrations/" },
   { title = "Publish", path = "/publish/" },
 ]

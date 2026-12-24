@@ -12,6 +12,7 @@ pub mod audit;
 pub mod bindings;
 pub mod changes;
 pub mod collections;
+pub mod connections;
 #[cfg(test)]
 mod cost_tests;
 pub mod dashboard;

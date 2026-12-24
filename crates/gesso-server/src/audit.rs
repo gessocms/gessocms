@@ -33,6 +33,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "reset_*",
             "two_factor_*",
             "bootstrap*",
+            "connection.*",
         ],
     ),
     (

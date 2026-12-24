@@ -92,6 +92,7 @@ pub async fn configure(
     id: &str,
     current: &[u8],
     credentials: Option<(&str, &[u8])>,
+    apps: crate::connections::Apps<'_>,
 ) -> Result<bool, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
     let now = crate::now_ms();
@@ -130,6 +131,7 @@ pub async fn configure(
     )
     .execute(&mut *tx)
     .await?;
+    apps.apply_in(&mut tx, id).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -223,6 +225,7 @@ pub async fn recover(
     sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
         .execute(&mut *tx)
         .await?;
+    crate::connections::end_all_in(&mut tx, &user_id).await?;
     let two_factor_removed = remove
         && sqlx::query!("DELETE FROM two_factor WHERE user_id = ?", user_id)
             .execute(&mut *tx)
@@ -247,6 +250,7 @@ pub async fn recover(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connections::Apps;
     use crate::users::{create_owner_if_empty, NewAccount};
     use crate::{sessions, two_factor};
     use gesso_core::roles::Role;
@@ -313,7 +317,7 @@ mod tests {
         two_factor::begin(&pool, "u1", &[1; 12], &[0; 40], 1)
             .await
             .unwrap();
-        two_factor::enable(&pool, "u1", &[1; 12], &[0; 32], 1, &[], 1)
+        two_factor::enable(&pool, "u1", &[1; 12], &[0; 32], 1, &[], Apps::Stay, 1)
             .await
             .unwrap();
         for (key, remove) in [(1u8, false), (2, true)] {

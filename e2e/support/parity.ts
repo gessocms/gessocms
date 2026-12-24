@@ -359,12 +359,12 @@ export interface Site {
 }
 
 /** Run `use` against a new site on a server of its own, which is gone afterwards. */
-export async function withSite<T>(browser: Browser, bin: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {
+export async function withSite<T>(browser: Browser, bin: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>, more: string[] = []): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'gesso-parity-'));
   const port = await freePort();
   const base = `http://localhost:${port}`;
   const limits = ['--rate-limit-burst', '5000', '--rate-limit-refill', '1000'];
-  const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits], { stdio: 'ignore' });
+  const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits, ...more], { stdio: 'ignore' });
   const inside = await browser.newContext({ viewport: { width: 2000, height: 1000 } });
   // The published files are compared as any host would serve them. The canvas keeps its own policy.
   const outside = await browser.newContext({ bypassCSP: true });

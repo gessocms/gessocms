@@ -18,6 +18,7 @@ async fn ok() -> &'static str {
     "ok"
 }
 
+mod connections;
 mod shared_browser;
 mod two_factor;
 

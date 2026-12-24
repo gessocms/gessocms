@@ -96,9 +96,14 @@ pub async fn known_host(State(state): State<AppState>, req: Request, next: Next)
         || path.starts_with("/api/editor/")
         || path.starts_with("/api/auth/")
         || path == "/api/editor"
-        || path == "/api/auth";
+        || path == "/api/auth"
+        || crate::connect::is_path(path);
     if !guarded || host_allowed(&req, &state.origin) {
         return next.run(req).await;
+    }
+    if req.method().is_safe() && crate::connect::could_be_page(path) {
+        // The site can have a page there, and nothing of the editor answers.
+        return crate::site::fallback(State(state), req).await;
     }
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -203,7 +208,7 @@ pub async fn csrf(req: Request, next: Next) -> Response {
 /// Public mutating routes opt out here. Keep the list explicit.
 fn csrf_exempt(path: &str) -> bool {
     // Anonymous, read-only, never reads cookies: no ambient authority to forge.
-    path == "/graphql"
+    path == "/graphql" || crate::connect::without_cookies(path)
 }
 
 fn origin_allowed(headers: &HeaderMap) -> bool {
