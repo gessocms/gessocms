@@ -2,7 +2,7 @@ import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { building } from '../pages/mode';
 import { canvasWidth } from '../state/device';
-import { canEdit } from '../state/role';
+import { can, canEdit } from '../state/role';
 import type { GessoHost, Node } from '../state';
 import { boundTree, canPlug, loadBound, type Bound, type Trial } from './bound';
 import { openFrame } from './document';
@@ -256,7 +256,7 @@ export function Canvas() {
       const marks = preview?.marks ?? [];
       const node = page && selection ? findNode(page.root, selection) : undefined;
       const plug =
-        page && node && canEdit() && !preview && canPlug(page, node) ? sourceName(mainSource(node)) || t('canvas.Canvas.connect') : '';
+        page && node && can('design') && !preview && canPlug(page, node) ? sourceName(mainSource(node)) || t('canvas.Canvas.connect') : '';
       if (page?.siteId && trial !== lastTrial) {
         lastTrial = trial;
         try {

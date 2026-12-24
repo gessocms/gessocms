@@ -22,7 +22,7 @@ async function start() {
     const { useMockApi } = await import('./api/client');
     if (useMockApi()) {
       const host = globalThis.__gesso;
-      if (host) host.permissions = ['edit', 'comment', 'publish', 'approve', 'manageSchema', 'manageAppearance', 'delete'];
+      if (host) host.permissions = ['edit', 'comment', 'publish', 'approve', 'manageSchema', 'manageAppearance', 'delete', 'design'];
       render(app, root);
       return;
     }

@@ -15,7 +15,7 @@ use axum::{
 use gesso_core::content::{validate_id, Node, Page, Target};
 use gesso_core::roles::Permission;
 use gesso_db::revisions::Author;
-use gesso_db::versions::{self, NewNamed};
+use gesso_db::versions;
 use gesso_db::{pages, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -422,29 +422,15 @@ async fn follow_theme(
         .into());
     }
     let mut changed = 0;
-    for (i, page_id) in ask.pages.iter().enumerate() {
+    for page_id in &ask.pages {
         let mut page = pages::get_in_site(&mut tx, &id, page_id)
             .await?
             .ok_or_else(ApiError::not_found)?;
         if !follow(&mut page.tree, parts) {
             continue;
         }
-        let version = NewNamed {
-            site_id: &id,
-            target: &Target::page(page_id),
-            name: VERSION_NAME,
-            author_id: Some(actor),
-            ip: Some(&ip),
-        };
-        versions::save_named_in(&mut tx, version)
-            .await
-            .map_err(|err| match err {
-                DbError::Validation(_) => Fail::field(
-                    format!("pages.{i}"),
-                    "A page has no room for another saved version. Delete one of its versions first.",
-                ),
-                other => other.into(),
-            })?;
+        let target = Target::page(page_id);
+        versions::safety_in(&mut tx, &id, &target, Some(actor), VERSION_NAME).await?;
         pages::update_by(&mut tx, &page, &Author::user(actor)).await?;
         changed += 1;
     }

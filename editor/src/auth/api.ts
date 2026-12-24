@@ -100,8 +100,9 @@ export async function login(): Promise<void> {
 
 export const logoutOthers = () => call('/logout/others', {});
 
-export async function createInvite(role: InviteRole): Promise<string> {
-  const data = await call('/invites', { role });
+/** `design`: an editor who may change how the site looks. */
+export async function createInvite(role: InviteRole, design = false): Promise<string> {
+  const data = await call('/invites', { role, design: role === 'editor' && design });
   if (!isRecord(data) || typeof data.token !== 'string' || !data.token || data.role !== role) {
     throw new Error(t('auth.api.unexpected_invite'));
   }

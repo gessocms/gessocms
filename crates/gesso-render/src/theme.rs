@@ -187,6 +187,12 @@ pub fn theme_colors(theme: &SiteTheme, design: &Design) -> Vec<(&'static str, St
         .collect()
 }
 
+/// WCAG contrast of two colours, `#rrggbb` or `#rgb`.
+#[must_use]
+pub fn contrast_between(a: &str, b: &str) -> Option<f64> {
+    Some(contrast(read(a)?, read(b)?))
+}
+
 /// `:root{…}` with the colours, and those of the other names that `css` uses.
 /// All of them without `css`.
 pub(crate) fn tokens(theme: &SiteTheme, design: &Design, css: Option<&[&str]>) -> String {

@@ -63,7 +63,7 @@ export function addInEditMode(browser: Browser, bin: string): Promise<Record<str
       return find(gesso.store.getState().page!.root as unknown as Block).children.map((block) => block.kind);
     });
     await openPage(editor, base, id, '&review=1');
-    steps.warned = await editor.getByRole('dialog').locator('li').filter({ hasText: 'Collection lists' }).innerText();
+    steps.warned = await editor.getByRole('dialog').locator('li').filter({ hasText: 'list does not say' }).innerText();
     return steps;
   });
 }
@@ -144,10 +144,10 @@ export function approveDraft(browser: Browser, bin: string): Promise<Record<stri
     await button(reviewer, 'I’ve saved my key').click();
     await openPage(reviewer, base, pages.find((page) => page.slug === 'studio')!.id, '&review=1');
     const dialog = reviewer.getByRole('dialog');
-    await button(dialog, 'Approve draft').click();
-    const said = dialog.getByText('You approved this draft.');
+    await button(dialog, 'Approve').click();
+    const said = dialog.getByText('You approved it.');
     await said.waitFor();
-    const footer = await dialog.locator('footer').getByRole('button').allInnerTexts();
+    const footer = await dialog.locator('.panel-foot').getByRole('button').allInnerTexts();
     const steps = { focused: await focused(said), seen: await inView(said), footer };
     await reviewer.context().close();
     return steps;
@@ -162,19 +162,18 @@ export function answerRefusals(browser: Browser, bin: string): Promise<Record<st
     const home = pages.find((page) => !page.slug)!;
     await openPage(editor, base, home.id);
     await button(editor, 'Menu').click();
-    await button(editor, 'Versions').click();
-    const versions = editor.getByRole('dialog', { name: 'Versions' });
-    await versions.getByRole('textbox').first().fill('Before launch');
-    await versions.getByRole('button', { name: /^Save/ }).click();
-    const remove = button(versions, 'Delete');
-    const ask = editor.getByRole('dialog', { name: 'Delete this version?' });
+    await button(editor, 'History').click();
+    const versions = editor.getByRole('dialog', { name: 'History' });
+    await versions.getByLabel('Keep the draft as it is now').fill('Before launch');
+    await button(versions, 'Keep this version').click();
+    const remove = button(versions, 'Delete this version');
     await remove.click();
-    await button(ask, 'Keep version').click();
-    await ask.waitFor({ state: 'detached' });
+    await button(versions, 'Keep it').click();
+    await remove.waitFor();
     steps.kept = await remove.count();
     await remove.click();
-    await button(ask, 'Delete version').click();
-    await remove.waitFor({ state: 'detached' });
+    await button(versions, 'Delete').click();
+    await versions.getByText('Before launch').waitFor({ state: 'detached' });
     await versions.getByRole('button', { name: /close/i }).first().click();
 
     // Somebody else signs in in another tab of this browser.
@@ -182,7 +181,7 @@ export function answerRefusals(browser: Browser, bin: string): Promise<Record<st
     await other.goto(`${base}/healthz`);
     const signIn = (email: string, password: string) => call(other, 'POST', '/api/auth/password/login', { email, password });
     const { token } = await call<{ token: string }>(editor, 'POST', '/api/auth/invites', { role: 'editor' });
-    await button(editor, 'SEO').click();
+    await button(editor, 'Google and sharing').click();
     const seo = editor.getByRole('dialog');
     const description = seo.locator('textarea').first();
     await description.fill('Written by the owner');
@@ -195,7 +194,7 @@ export function answerRefusals(browser: Browser, bin: string): Promise<Record<st
     const save = async () => {
       const [reply] = await Promise.all([
         editor.waitForResponse((r) => r.url().endsWith('/seo') && r.request().method() === 'PUT'),
-        button(seo, 'Save SEO draft').click(),
+        button(seo, 'Save').click(),
       ]);
       return reply.status();
     };
@@ -203,7 +202,7 @@ export function answerRefusals(browser: Browser, bin: string): Promise<Record<st
     await seo.getByText('Another account is signed in').waitFor();
     const typed = await description.inputValue();
     const discard = await seo.getByRole('button', { name: /^Discard/ }).count();
-    await button(themes, 'Save changes').click();
+    await button(themes, 'Publish changes').click();
     await themes.getByText('Another account is signed in').waitFor();
     const theme = await ink.inputValue();
     await signIn('owner@gesso.test', 'e2e-owner-password');
@@ -230,18 +229,18 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     const steps: Record<string, unknown> = {};
     const { answers } = questions(editor);
     await editor.goto(`${base}/editor/?tab=Navigation`);
-    await button(editor, 'Add link').click();
+    await button(editor, 'Add an entry').click();
     const picker = editor.getByRole('dialog', { name: 'Link to a page, an item or a file' });
     await picker.getByRole('button', { name: /home page/ }).waitFor();
     await editor.keyboard.type('home');
     await editor.keyboard.press('ArrowDown');
     await editor.keyboard.press('Enter');
     await picker.waitFor({ state: 'detached' });
-    const row = editor.locator('.ap-row').filter({ hasText: 'Nest' }).last();
+    const row = editor.locator('.ap-row').filter({ has: editor.getByLabel('Link label') }).last();
     steps.chosen = await row.getByRole('textbox').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
-    await button(editor, 'Add link').click();
+    await button(editor, 'Add an entry').click();
     await button(editor, 'Type an address').click();
-    const link = editor.locator('.ap-row').filter({ hasText: 'Nest' }).last();
+    const link = editor.locator('.ap-row').filter({ has: editor.getByLabel('Link label') }).last();
     const [label, address] = [link.getByRole('textbox').first(), link.getByRole('textbox').last()];
     await label.fill('Nowhere');
     await address.fill('/nope');
@@ -293,7 +292,7 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     await editor.getByRole('button', { name: /^Use the theme on/ }).click();
     steps.lost = await editor.getByText(/^On Old, /).innerText();
     await openPage(editor, base, page.id, '&review=1');
-    steps.checklist = await editor.getByRole('dialog').locator('li').filter({ hasText: 'Readable text' }).locator('p').innerText();
+    steps.checklist = await editor.getByRole('dialog').locator('li').filter({ hasText: 'hard to read' }).locator('span').innerText();
     return steps;
   });
 }

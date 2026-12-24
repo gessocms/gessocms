@@ -1408,3 +1408,49 @@ async fn the_audit_log_reads_as_what_somebody_did() {
         assert!(!words.any(|word| word.len() >= 26), "{event}: {text}");
     }
 }
+
+/// Without the switch an editor writes, publishes and changes the menu, but
+/// not colours, structure or anything else of the design.
+#[tokio::test]
+async fn the_design_is_a_switch_on_an_editor() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let ed = app.person("ed", "editor").await;
+    let look = "/sites/s/appearance";
+    let doc = owner.get(look).await.expect(200).json();
+    let doc = ed.put(look, doc).await.expect(200).json();
+
+    let path = format!("/api/auth/users/{}", ed.id);
+    let auth = |body: Value| owner.call(Method::PATCH, &path, body);
+    auth(json!({ "role": "editor", "design": false }))
+        .await
+        .expect(200);
+    let me = ed.get("/api/auth/me").await.expect(200).json();
+    let can = json!(["edit", "comment", "publish", "approve", "delete"]);
+    assert_eq!(me["permissions"], can, "{me}");
+    ed.put(look, doc).await.expect(403);
+    let posts = json!({ "name": "Posts" });
+    ed.post("/sites/s/collections", posts).await.expect(403);
+    let menu = json!({ "revision": 1, "links": [{ "label": "Home", "href": "/", "depth": 0 }] });
+    ed.put("/sites/s/menu", menu).await.expect(200);
+    let page = app.page("hours").await;
+    let publish = format!("/pages/{page}/publish");
+    ed.post(&publish, json!({})).await.expect(200);
+
+    // A change of role alone leaves the switch as it is.
+    auth(json!({ "role": "editor" })).await.expect(200);
+    let users = owner.get("/api/auth/users").await.expect(200).json();
+    let of = |name: &str| {
+        let mut users = users["users"].as_array().unwrap().iter();
+        users.find(|user| user["name"] == name).unwrap()["design"].clone()
+    };
+    assert_eq!((of("ed"), of("olga")), (json!(false), json!(true)));
+    let entry = app.audit("role_changed").await;
+    let said = "may change the design from \"yes\" to \"no\"";
+    assert_eq!(entry[0].2.as_deref(), Some(said));
+
+    // New invitations start without it.
+    let invite = "/api/auth/invites";
+    let made = owner.post(invite, json!({ "role": "editor" })).await;
+    assert_eq!(made.expect(200).json()["design"], false);
+}

@@ -120,12 +120,12 @@ test('edit, undo, redo, save, compare and restore a named version', async ({ app
   await expect(size).toHaveValue('32');
 
   await screen.getByRole('button', 'Menu').tap();
-  await screen.getByRole('button', 'Versions').tap();
-  const dialog = screen.getByRole('dialog', 'Versions');
+  await screen.getByRole('button', 'History').tap();
+  const dialog = screen.getByRole('dialog', 'History');
   await expect(dialog).toBeVisible();
-  await screen.getByLabel('Version name').fill('Before the type change');
-  await screen.getByRole('button', 'Save version').tap();
-  await expect(screen.getByRole('button', 'Restore')).toBeVisible();
+  await screen.getByLabel('Keep the draft as it is now').fill('Before the type change');
+  await screen.getByRole('button', 'Keep this version').tap();
+  await expect(screen.getByRole('button', 'Restore this version')).toBeVisible();
   await expect(dialog).toContainText('Before the type change');
 
   await screen.getByRole('button', 'Close dialog').tap();
@@ -140,19 +140,12 @@ test('edit, undo, redo, save, compare and restore a named version', async ({ app
   await expect(sizeAfterReload).toHaveValue('48');
 
   await screen.getByRole('button', 'Menu').tap();
-  await screen.getByRole('button', 'Versions').tap();
-  const compare = screen.getByRole('button', 'Compare');
-  await compare.tap();
-  await expect(dialog).toContainText('1 edited');
-  for (const [title, fontSize] of [['Saved version preview', '32px'], ['Current draft preview', '48px']]) {
-    const previewHeading = live.page().frameLocator(`iframe[title="${title}"]`)
-      .getByRole('heading', { name: 'Make something quiet.' });
-    await previewHeading.waitFor({ state: 'visible' });
-    expect(await previewHeading.evaluate((element) => getComputedStyle(element).fontSize)).toBe(fontSize);
-  }
-  await compare.tap();
-  await expect(browser.locator('iframe[title="Saved version preview"]')).not.toBeVisible();
-  await screen.getByRole('button', 'Restore').tap();
+  await screen.getByRole('button', 'History').tap();
+  // The words are the same, so the page itself is shown as it was.
+  const kept = live.page().getByRole('dialog', { name: 'History' }).frameLocator('iframe').getByRole('heading', { name: 'Make something quiet.' });
+  await kept.first().waitFor({ state: 'visible' });
+  expect(await kept.first().evaluate((element) => getComputedStyle(element).fontSize)).toBe('32px');
+  await screen.getByRole('button', 'Restore this version').tap();
   await expect(dialog).not.toBeVisible();
   await headingAfterReload.tap();
   await expect(sizeAfterReload).toHaveValue('32');

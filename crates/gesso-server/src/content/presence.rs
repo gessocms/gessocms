@@ -179,6 +179,16 @@ async fn stale(pool: &sqlx::SqlitePool, target: &Target, user_id: &str, clash: C
         Some(name) => format!("{name} changed this {what}."),
         None => format!("Someone else changed this {what}."),
     };
+    let who = if clash.differences.is_empty() {
+        who
+    } else {
+        let by = match &clash.by {
+            _ if you => "You",
+            Some(name) => name,
+            None => "Somebody",
+        };
+        format!("{by} changed this after it was suggested. Compare both before you keep it.")
+    };
     let mut body = json!({
         "error": "conflict",
         "message": who,
@@ -186,6 +196,9 @@ async fn stale(pool: &sqlx::SqlitePool, target: &Target, user_id: &str, clash: C
         "revision": now["revision"],
         "overlaps": clash.overlaps,
     });
+    if !clash.differences.is_empty() {
+        body["differences"] = json!(clash.differences);
+    }
     body[what] = now;
     Fail::Body(StatusCode::CONFLICT, Box::new(body))
 }

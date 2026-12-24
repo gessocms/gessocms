@@ -2,7 +2,7 @@ import type { Bound, Trial } from '../canvas/bound';
 import type { Parts } from '../parts/parts';
 import { canvasWidth, type DeviceId } from './device';
 import { findNode } from './find';
-import type { NodeId, Page, Patch } from './types';
+import type { NodeId, Page, Patch, Standing } from './types';
 
 export interface DocState {
   page: Page | null;
@@ -35,8 +35,8 @@ export interface DocStore {
   redo(): void;
   canUndo(): boolean;
   canRedo(): boolean;
-  /** Records publish state for `id` without touching undo or the draft tree. */
-  setPublished(id: string, at: number | null): void;
+  /** What the server says about where `id` stands. Touches neither undo nor the draft. */
+  setStanding(id: string, standing: Standing): void;
 }
 
 const off = () => {};
@@ -74,9 +74,9 @@ export function createDoc(): DocStore {
     redo: off,
     canUndo: no,
     canRedo: no,
-    setPublished(id, at) {
+    setStanding(id, standing) {
       if (state.page?.id !== id) return;
-      doc.set({ page: { ...state.page, publishedAt: at, hasUnpublishedEdits: false } });
+      doc.set({ page: { ...state.page, standing } });
     },
   };
   return doc;

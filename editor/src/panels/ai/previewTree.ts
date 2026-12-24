@@ -1,8 +1,4 @@
 import type { Node, Patch } from '../../state/types';
-import { t } from '../../words';
-
-export const PROPOSAL_CONFLICT =
-  t('panels.ai.previewTree.the_page_changed_and_this');
 
 /** Apply a proposal to a copy of the current page, so later edits stay in the preview. */
 export function previewTree(
@@ -13,14 +9,9 @@ export function previewTree(
   return apply(structuredClone(root), patch);
 }
 
-export type PreviewOutcome = { ok: true; root: Node } | { ok: false; message: string };
+export type PreviewOutcome = { ok: true; root: Node } | { ok: false };
 
-/** Keep is refused once the open proposal no longer applies. Undo stays available. */
-export function proposalChoice(conflict: boolean): { keep: boolean; undo: boolean } {
-  return { keep: !conflict, undo: true };
-}
-
-/** A patch that no longer applies is a conflict, not an empty preview. */
+/** A patch that no longer applies has no preview. Keep asks the server, which knows why. */
 export function previewOutcome(
   root: Node,
   patch: Patch,
@@ -29,6 +20,6 @@ export function previewOutcome(
   try {
     return { ok: true, root: previewTree(root, patch, apply) };
   } catch {
-    return { ok: false, message: PROPOSAL_CONFLICT };
+    return { ok: false };
   }
 }

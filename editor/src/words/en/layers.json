@@ -47,5 +47,6 @@
   "move.drop_after": "Drop after ",
   "move.drop_before": "Drop before ",
   "move.drop_inside": "Drop inside ",
-  "move.moved": "Moved"
+  "move.moved": "Moved",
+  "EditTools.components": "Components"
 }

@@ -10,7 +10,9 @@ export type Permission =
   | 'purge'
   | 'manageTeam'
   | 'manageSettings'
-  | 'bypassApproval';
+  | 'bypassApproval'
+  /** Change how the site looks and how its content is built. Decided for each editor. */
+  | 'design';
 
 /** Ask for a permission, never for a role. Unknown accounts may do nothing. */
 export function can(permission: Permission): boolean {

@@ -12,7 +12,8 @@ use gesso_core::content::{Collection, Item, ItemStatus, OnSite, Shape, Target};
 use gesso_db::changes::{self, NewChange, SaveError, Saved};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
-use gesso_db::{audit, collections, items, targets, usage, DbError};
+use gesso_db::versions::Went;
+use gesso_db::{approvals, audit, collections, items, targets, usage, DbError};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 
@@ -97,12 +98,22 @@ pub(crate) async fn site_of(
         .ok_or(DbError::NotFound)
 }
 
+/// The caller has checked that this person may publish an item that comes
+/// published.
 pub(crate) async fn create_item(
     conn: &mut SqliteConnection,
+    state: &AppState,
     actor: Actor<'_>,
     mut item: Item,
 ) -> Result<Item, DbError> {
     item.created_by.get_or_insert_with(|| actor.user.to_owned());
+    // Published on a day that is still to come: it is planned for that day.
+    let later = item
+        .planned_date()
+        .filter(|_| item.status == ItemStatus::Published);
+    if later.is_some() {
+        item.status = ItemStatus::Draft;
+    }
     let item = items::create_in(conn, item).await?;
     audit::record(
         &mut *conn,
@@ -116,10 +127,24 @@ pub(crate) async fn create_item(
     let site_id = site_of(conn, &item.collection_id).await?;
     if item.status == ItemStatus::Published {
         let target = Target::item(&item.id);
-        gesso_db::versions::keep_in(conn, &site_id, &target, Some(actor.user), "").await?;
+        let went = Went {
+            by: Some(actor.user),
+            now: true,
+            ..Went::default()
+        };
+        gesso_db::versions::keep_live_in(conn, &site_id, &target, went).await?;
     }
     let event = event(ItemAction::Created, &item, &site_id, changed(None, &item));
     queue_in(conn, &event).await?;
+    if let Some(day) = later {
+        let target = Target::item(&item.id);
+        let approval = match approvals::check(conn, &target).await {
+            Ok(()) => Approval::Required,
+            Err(DbError::ApprovalRequired) => Approval::Bypassed,
+            Err(err) => return Err(err),
+        };
+        crate::publish::plan_in(conn, state, actor, &target, approval, day).await?;
+    }
     Ok(item)
 }
 

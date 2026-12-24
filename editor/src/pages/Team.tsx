@@ -1,26 +1,41 @@
 import { Button, Dialog, Input, Select } from '../ui/controls';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { designWords } from '../words/design';
 import { ResetLink, TwoStepPolicy } from './TeamAccess';
 import { t } from '../words';
 
-interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number }
-interface Invite { id: string; role: string; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
+interface Member { id: string; name: string; role: string; design: boolean; createdAt: number; twoFactor: boolean; passkeys: number }
+interface Invite { id: string; role: string; design: boolean; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-async function request(path: string, method = 'GET', role?: string) {
+async function request(path: string, method = 'GET', body?: { role: string; design?: boolean }) {
   const res = await fetch('/api/auth/' + path, {
     method, headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
-    body: role ? JSON.stringify({ role }) : undefined,
+    body: body && JSON.stringify(body),
   });
   if (!res.ok) throw await refusal(res);
   return res.json();
 }
 
 const INVITED = { accepted: t('pages.Team.accepted'), expired: t('pages.Team.expired'), pending: t('pages.Team.pending') };
+
+/** Whether an editor sees the screens for the look of the site. */
+export function MayDesign({ on, set, busy, who }: { on: boolean; set: (on: boolean) => void; busy: boolean; who?: string }) {
+  const id = useId();
+  return <label class="access-choice may-design">
+    <input type="checkbox" checked={on} disabled={busy} aria-describedby={who ? 'may-design-hint' : id} aria-label={who && `${designWords.may}: ${who}`} onChange={e => {
+      const next = e.currentTarget.checked;
+      // The server decides; show its answer, not the click.
+      if (who) e.currentTarget.checked = on;
+      set(next);
+    }} />
+    <span>{designWords.may}{!who && <small id={id}>{designWords.mayHint}</small>}</span>
+  </label>;
+}
 
 export function Team() {
   const [pending, setPending] = useState<{
@@ -32,6 +47,7 @@ export function Team() {
   const [more, setMore] = useState(false);
   const [me, setMe] = useState('');
   const [role, setRole] = useState<InviteRole>('viewer');
+  const [design, setDesign] = useState(false);
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState('');
   const { mayClose } = useUnsaved(!!link && link !== copied, SHOWN_ONCE);
@@ -91,7 +107,8 @@ export function Team() {
           onChange={e => { if (isInviteRole(e.currentTarget.value)) setRole(e.currentTarget.value); }}>
           {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label} · {r.detail}</option>)}
         </Select>
-        <Button variant="primary" disabled={busy} onClick={() => run(async () => setLink(await createInvite(role)))}>{t('pages.Team.create_invite_link')}</Button>
+        {role === 'editor' && <MayDesign on={design} set={setDesign} busy={busy} />}
+        <Button variant="primary" disabled={busy} onClick={() => run(async () => setLink(await createInvite(role, design)))}>{t('pages.Team.create_invite_link')}</Button>
       </>}
       {location.hostname === 'localhost' && <small>{t('pages.Team.local_links_work_on_this')}</small>}
       {notice && <p role="status">{notice}</p>}
@@ -99,6 +116,7 @@ export function Team() {
     <div>
       {error && <p role="alert">{error} <Button onClick={() => run(refresh, '', false)}>{t('pages.Team.refresh')}</Button></p>}
       <h2>{t('pages.Team.members', { count: members.length })}</h2>
+      {members.some(m => m.role === 'editor') && <p id="may-design-hint" class="muted">{designWords.may}: {designWords.mayHint}</p>}
       {members.map(m => <div class="member" key={m.id}>
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
         <span><strong>{m.name}{m.id === me && t('pages.Team.you')}</strong><small>{t('pages.Team.joined', { value: new Date(m.createdAt).toLocaleDateString() })}
@@ -112,11 +130,14 @@ export function Team() {
               message: t('pages.Team.change') + m.name + ' to ' + roleLabel(next).toLowerCase() + '? ' + (next === 'owner'
                 ? t('pages.Team.owners_have_full_administrative_access')
                 : INVITE_ROLES.find(r => r.role === next)?.detail + '.'),
-              action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', next), t('pages.Team.role_updated')),
+              action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', { role: next }), t('pages.Team.role_updated')),
             });
           }}>
             {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label}</option>)}<option value="owner">{t('pages.Team.owner')}</option>
           </Select>
+          {m.role === 'editor' && <MayDesign on={m.design} busy={busy} who={m.name} set={on => void run(
+            () => request('users/' + encodeURIComponent(m.id), 'PATCH', { role: m.role, design: on }),
+            on ? designWords.given(m.name) : designWords.taken(m.name))} />}
           <Button disabled={busy} aria-label={t('pages.Team.reset_sign_in_for') + m.name} onClick={() => setReset(m)}>{t('pages.Team.reset_sign_in')}</Button>
           <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
@@ -134,7 +155,7 @@ export function Team() {
       {invites.map(i => {
         const state = i.usedAt ? 'accepted' : i.expiresAt <= Date.now() ? 'expired' : 'pending';
         return <div class="member" key={i.id}>
-          <span><strong>{t('pages.Team.invitation', { role: roleLabel(i.role) })}</strong>
+          <span><strong>{t('pages.Team.invitation', { role: roleLabel(i.role) })}{i.design && `, ${designWords.short}`}</strong>
             <small>{t('pages.Team.created_by', { sender: i.sender || t('pages.Team.former_member'), createdAt: date(i.createdAt) })}</small>
             <small>{i.usedAt ? t('pages.Team.accepted_2') + date(i.usedAt) : (state === 'expired' ? t('pages.Team.expired_2') : t('pages.Team.expires')) + date(i.expiresAt)}</small>
           </span>

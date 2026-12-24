@@ -22,7 +22,7 @@ export function EditTools() {
   const selection = h.useDoc((s) => s.selection);
   const writer = can('edit');
   const [kind, setKind] = useState('');
-  const build = useBuildMode();
+  const build = useBuildMode() && can('design');
   const [parts, setParts] = useState<SharedPart[]>([]);
   const [asking, ask] = useState(false);
   const site = page?.siteId;

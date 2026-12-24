@@ -497,7 +497,7 @@ fn apply_op(
     }
 }
 
-fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
+pub(crate) fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
     match op {
         Op::Insert { node, .. } => {
             check_id(&node.id)?;
@@ -1124,7 +1124,7 @@ fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Nod
     }
 }
 
-fn node_text(node: &Node) -> Option<String> {
+pub(crate) fn node_text(node: &Node) -> Option<String> {
     let key = blocks::text_prop(&node.kind);
     [key, "text", "label"]
         .iter()
@@ -1235,6 +1235,89 @@ pub fn editor_page_tree(
     wrap_editor_root(page_id, from_content_tree_ex(node, &extras_from_seo(seo)))
 }
 
+/// Whether two stored forms of a page show and hold the same. An edit rewrites
+/// some of it on the way: the name of a style, where a level is kept. Undoing
+/// the edit does not bring the old spelling back.
+pub fn same_page(
+    page_id: &str,
+    a: (&crate::content::Node, &Map<String, Value>),
+    b: (&crate::content::Node, &Map<String, Value>),
+) -> bool {
+    fn settings(seo: &Map<String, Value>) -> Map<String, Value> {
+        let mut seo = seo.clone();
+        extras_into_seo(&mut seo, &NodeExtras::new());
+        seo
+    }
+    settings(a.1) == settings(b.1)
+        && editor_page_tree(page_id, a.0, a.1) == editor_page_tree(page_id, b.0, b.1)
+}
+
+/// The patch that turns the blocks of `from` into those of `to`: every block at
+/// the top that differs is put in whole, so its size does not depend on how
+/// much was written since.
+pub fn patch_to(from: &Node, to: &Node) -> Patch {
+    let mut patch = Patch::new();
+    let id = &from.id;
+    for (key, value) in &to.props {
+        if from.props.get(key) != Some(value) {
+            let (id, prop, value) = (id.clone(), key.clone(), value.clone());
+            patch.push(Op::Set { id, prop, value });
+        }
+    }
+    for key in from.props.keys().filter(|key| !to.props.contains_key(*key)) {
+        let (id, prop) = (id.clone(), key.clone());
+        patch.push(Op::Unset { id, prop });
+    }
+    for (key, value) in &to.style {
+        if from.style.get(key) != Some(value) {
+            let (id, prop, value) = (id.clone(), key.clone(), value.clone());
+            patch.push(Op::SetStyle { id, prop, value });
+        }
+    }
+    for key in from.style.keys().filter(|key| !to.style.contains_key(*key)) {
+        let (id, prop) = (id.clone(), key.clone());
+        patch.push(Op::UnsetStyle { id, prop });
+    }
+    if from.binding != to.binding {
+        let (id, binding) = (id.clone(), to.binding.clone());
+        patch.push(Op::SetBinding { id, binding });
+    }
+    if from.content != to.content {
+        let (id, content) = (id.clone(), to.content.clone());
+        patch.push(Op::SetContent { id, content });
+    }
+    let stays = |child: &&Node| to.children.contains(child);
+    let (stay, go): (Vec<&Node>, Vec<&Node>) = from.children.iter().partition(stays);
+    patch.extend(go.iter().map(|child| Op::Remove {
+        id: child.id.clone(),
+    }));
+    let mut there: Vec<&str> = stay.iter().map(|child| child.id.as_str()).collect();
+    for (at, child) in to.children.iter().enumerate() {
+        let (parent, index) = (id.clone(), at as u32);
+        match there.iter().position(|id| *id == child.id) {
+            Some(was) if was == at => {}
+            Some(was) => {
+                let moved = there.remove(was);
+                there.insert(at, moved);
+                patch.push(Op::Move {
+                    id: child.id.clone(),
+                    parent,
+                    index,
+                });
+            }
+            None => {
+                there.insert(at, &child.id);
+                patch.push(Op::Insert {
+                    parent,
+                    index,
+                    node: child.clone(),
+                });
+            }
+        }
+    }
+    patch
+}
+
 fn wrap_editor_root(page_id: &str, mut inner: Node) -> Node {
     if inner.kind == "page" {
         // Imports used to give the root an id of its own.
@@ -1271,7 +1354,7 @@ fn stored_editor_tree<'a>(page_id: Option<&str>, apply_tree: &'a Node) -> &'a No
 
 /// A stored page keeps literal content as text, so an op on it has to say so
 /// or its inverse could not find the old value.
-fn stored_op(op: &Op) -> Op {
+pub(crate) fn stored_op(op: &Op) -> Op {
     match op {
         Op::SetContent {
             id,
@@ -2574,6 +2657,35 @@ mod tests {
             }
             assert_eq!(cur, start);
         }
+    }
+
+    /// Going back to what is live: whatever was done since, one patch makes the
+    /// draft the older page again, and undoing that patch brings the draft back.
+    #[test]
+    fn a_patch_to_an_older_page_arrives_there_and_can_be_undone() {
+        let mut rng = Lcg(0xBACC);
+        let mut patched = 0;
+        for _ in 0..400 {
+            let live = editor_page_tree(
+                "page",
+                &to_content_tree(&random_tree(&mut rng, 10)),
+                &Map::new(),
+            );
+            let mut draft = live.clone();
+            for _ in 0..rng.pick(6) {
+                let edit = random_patch(&mut rng, &draft);
+                apply_mut(&mut draft, &edit).unwrap();
+            }
+            let patch = patch_to(&draft, &live);
+            assert_eq!(patch.is_empty(), draft == live);
+            patched += usize::from(!patch.is_empty());
+            let mut back = draft.clone();
+            let undo = apply_mut(&mut back, &patch).unwrap();
+            assert_eq!(back, live, "patch={patch:?}");
+            apply_mut(&mut back, &undo).unwrap();
+            assert_eq!(back, draft, "undo={undo:?}");
+        }
+        assert!(patched > 200, "only {patched} of them were edited");
     }
 
     /// The same property through the stored shape: text, extras, styles and

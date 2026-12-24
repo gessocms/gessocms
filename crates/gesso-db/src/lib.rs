@@ -8,6 +8,7 @@
 pub mod account;
 pub mod addresses;
 pub mod ai;
+pub mod appearances;
 pub mod approvals;
 pub mod audit;
 pub mod bindings;
@@ -27,12 +28,14 @@ pub mod open;
 pub mod pages;
 pub mod parts;
 pub mod passwords;
+pub mod pending;
 pub mod published;
 pub mod redirects;
 pub mod revisions;
 pub mod schedules;
 pub mod sessions;
 pub mod sites;
+pub mod standing;
 mod stop;
 pub mod targets;
 pub mod turn;
@@ -41,6 +44,8 @@ pub mod usage;
 pub mod users;
 pub mod versions;
 pub mod views;
+#[cfg(test)]
+mod way_back_tests;
 pub mod webhooks;
 
 pub use open::Database;
@@ -86,6 +91,12 @@ pub enum DbError {
     Loss(Box<collections::Conversion>),
     #[error("approval required")]
     ApprovalRequired,
+    /// Visitors do not see it, so there is nothing to go back to.
+    #[error("nothing of this is on the site")]
+    NotPublic,
+    /// It was published only once.
+    #[error("there is no earlier version")]
+    NoEarlier,
     #[error("foreign key constraint violated")]
     ForeignKey,
     #[error("cannot demote or remove the last owner")]

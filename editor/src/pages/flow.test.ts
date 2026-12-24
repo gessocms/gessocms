@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { isNode } from '../state';
 import type { Node, Page } from '../state/types';
 import { postCreate, postPublish } from './api';
-import { createAndSwitch, publishAfterFlush, runPatchPage, runPublish, runTrashPage, showPublishButton, slugError, titleError } from './flow';
+import { createAndSwitch, publishAfterFlush, runPatchPage, runPublish, runTrashPage, slugError, titleError } from './flow';
 import { slugify } from '../slug';
+import { NEW } from '../state/standing';
+
+const LIVE = { ...NEW, public: true };
 
 const sticky = 'The server refused this edit.';
 
@@ -21,58 +24,51 @@ const root: Node = {
   ],
 };
 
-const created: Page = { id: 'page', name: 'About', siteId: 'site', root, publishedAt: null };
+const created: Page = { id: 'page', name: 'About', siteId: 'site', root, standing: NEW };
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
 describe('publish button', () => {
-  it('hides republish when a live page has no unpublished edits', () => {
-    expect(showPublishButton({ publishedAt: null })).toBe(true);
-    expect(showPublishButton({ publishedAt: 1, hasUnpublishedEdits: false })).toBe(false);
-    expect(showPublishButton({ publishedAt: 1, hasUnpublishedEdits: true })).toBe(true);
-    expect(showPublishButton(null)).toBe(false);
-  });
-
-  it('flushes persist before publishing and records the published time', async () => {
+  it('flushes persist before publishing and records what visitors see now', async () => {
     const order: string[] = [];
-    let at: number | null = null;
+    let at: unknown;
     const post = vi.fn(async () => {
       order.push('post');
-      return json({ id: 'p', publishedAt: 42 });
+      return json({ id: 'p', publishedAt: 42, standing: LIVE });
     });
     await runPublish({
       allowed: true,
       action: 'publish',
-      page: { id: 'p', publishedAt: null },
+      page: { id: 'p' },
       flush: async () => {
         order.push('flush');
       },
       sticky: () => null,
       cookie: 'gesso_csrf=tok',
       post,
-      setPublished: (_id, next) => {
+      setStanding: (_id, next) => {
         order.push('set');
         at = next;
       },
     });
     expect(order).toEqual(['flush', 'post', 'set']);
-    expect(at).toBe(42);
+    expect(at).toEqual(LIVE);
     expect(post).toHaveBeenCalledWith('/api/editor/pages/p/publish', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-csrf-token': 'tok' },
     });
   });
 
-  it('sends the drafts that go out in the same step', async () => {
-    const post = vi.fn(async () => json({ id: 'p', publishedAt: 42 }));
+  it('sends the drafts that go out in the same step, and the place in the menu', async () => {
+    const post = vi.fn(async () => json({ id: 'p', publishedAt: 42, standing: LIVE }));
     const also = ['blog', 'ada'];
     await runPublish({
-      allowed: true, action: 'publish', page: { id: 'p' }, flush: async () => {}, sticky: () => null, cookie: '', post, also,
-      setPublished: () => {}, revision: () => 3,
+      allowed: true, action: 'publish', page: { id: 'p' }, flush: async () => {}, sticky: () => null, cookie: '', post, also, menu: true,
+      setStanding: () => {}, revision: () => 3,
     });
-    expect(JSON.parse((post.mock.calls as unknown as [string, RequestInit][])[0][1].body as string)).toEqual({ revision: 3, with: also });
+    expect(JSON.parse((post.mock.calls as unknown as [string, RequestInit][])[0][1].body as string)).toEqual({ revision: 3, with: also, menu: true });
   });
 
   const stale = (you: boolean) =>
@@ -90,7 +86,7 @@ describe('publish button', () => {
       sticky: () => null,
       cookie: '',
       post,
-      setPublished: () => {},
+      setStanding: () => {},
       revision: () => revision,
       pull: async () => {
         revision = 9;
@@ -113,7 +109,7 @@ describe('publish button', () => {
 
   it('does not ask twice when only this user changed something off the canvas', async () => {
     const post = vi
-      .fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json({ id: 'p', publishedAt: 3 }))
+      .fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json({ id: 'p', publishedAt: 42, standing: LIVE }))
       .mockImplementationOnce(async () => stale(true));
     await publishAt(post, true);
     expect(bodies(post)).toEqual([{ revision: 7 }, { revision: 9 }]);
@@ -142,44 +138,44 @@ describe('publish button', () => {
         sticky: () => null,
         cookie: '',
         post,
-        setPublished: () => {},
+        setStanding: () => {},
       }),
     ).rejects.toThrow(/permission/);
     expect(post).not.toHaveBeenCalled();
   });
 
   it('unpublishes a live page after the flush', async () => {
-    const setPublished = vi.fn();
-    const post = vi.fn(async () => json({ id: 'p', publishedAt: null }));
+    const setStanding = vi.fn();
+    const post = vi.fn(async () => json({ id: 'p', standing: NEW }));
     await runPublish({
       allowed: true,
       action: 'unpublish',
-      page: { id: 'p', publishedAt: 9 },
+      page: { id: 'p' },
       flush: async () => {},
       sticky: () => null,
       cookie: 'gesso_csrf=tok',
       post,
-      setPublished,
+      setStanding,
     });
     expect(post).toHaveBeenCalledWith('/api/editor/pages/p/unpublish', expect.anything());
-    expect(setPublished).toHaveBeenCalledWith('p', null);
+    expect(setStanding).toHaveBeenCalledWith('p', NEW);
   });
 
   it('republishes a live page without unpublishing first', async () => {
-    const setPublished = vi.fn();
-    const post = vi.fn(async () => json({ id: 'p', publishedAt: 11 }));
+    const setStanding = vi.fn();
+    const post = vi.fn(async () => json({ id: 'p', publishedAt: 42, standing: LIVE }));
     await runPublish({
       allowed: true,
       action: 'publish',
-      page: { id: 'p', publishedAt: 9 },
+      page: { id: 'p' },
       flush: async () => {},
       sticky: () => null,
       cookie: 'gesso_csrf=tok',
       post,
-      setPublished,
+      setStanding,
     });
     expect(post).toHaveBeenCalledWith('/api/editor/pages/p/publish', expect.anything());
-    expect(setPublished).toHaveBeenCalledWith('p', 11);
+    expect(setStanding).toHaveBeenCalledWith('p', LIVE);
   });
 
   it('does not republish when a sticky save error is active', async () => {
@@ -188,12 +184,12 @@ describe('publish button', () => {
       runPublish({
         allowed: true,
         action: 'publish',
-        page: { id: 'p', publishedAt: 9 },
+        page: { id: 'p' },
         flush: async () => {},
         sticky: () => sticky,
         cookie: 'gesso_csrf=tok',
         post,
-        setPublished: () => {},
+        setStanding: () => {},
       }),
     ).rejects.toThrow(sticky);
     expect(post).not.toHaveBeenCalled();

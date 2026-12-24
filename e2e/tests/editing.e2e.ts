@@ -27,7 +27,7 @@ test('a block added in Edit mode is in view, and one after a list is not part of
   const { seen, order, warned } = await addInEditMode(browser(), BIN);
   expect(seen).toEqual([true, true]);
   expect(order).toEqual(['heading', 'collection-list', 'heading', 'text']);
-  expect(warned).toContain('Choose a collection');
+  expect(warned).toContain('1 list does not say what it shows yet');
 });
 
 test('a new image is in view once it has loaded', { timeout: 120_000 }, async ({ app }) => {

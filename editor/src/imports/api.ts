@@ -1,4 +1,4 @@
-import type { Checks } from '../collections/checks';
+import type { Checks } from '../publish/checks';
 import { request, RequestError } from '../api/request';
 import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';

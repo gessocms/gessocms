@@ -76,6 +76,10 @@
 .member + h2 { margin-top: 32px; }
 .member small, .invite-box small { display: block; margin-top: 4px; }
 .dashboard .access-choice { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; font-size: var(--text-body); }
+.dashboard .may-design { align-items: flex-start; }
+.dashboard .may-design input { flex: none; margin-top: 3px; }
+.dashboard .member .may-design input { margin: 0; }
+.dashboard .member .may-design { align-items: center; margin: 0; font-size: var(--text-ui); }
 .dashboard .access-choice input { width: 16px; height: 16px; min-height: 0; margin: 0; }
 .g-dialog input[readonly] { width: 100%; margin-bottom: 16px; }
 .dashboard .access-policy { padding: 0 0 24px; border-bottom: 1px solid var(--line); }

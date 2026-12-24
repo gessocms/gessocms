@@ -72,6 +72,7 @@ pub fn site_with(pages: Vec<RenderPage>) -> RenderSite {
         name: "bench".into(),
         base_url: "https://example.com".into(),
         lang: "en".into(),
+        zone: Default::default(),
         pages,
         collections: vec![],
         favicon: None,

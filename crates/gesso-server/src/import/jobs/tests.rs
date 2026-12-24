@@ -1300,6 +1300,34 @@ async fn a_spreadsheet_comes_in_as_a_person_explains_it() {
     assert!(served(&app, "shop/oak-stool").contains("49.5"));
 }
 
+/// An export that names only a day means the day at the place of the site.
+#[tokio::test]
+async fn a_day_without_a_time_begins_where_the_site_is() {
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let zone = json!({ "timeZone": "America/Sao_Paulo" });
+    owner.patch("/sites/s", zone).await.expect(200);
+    let csv =
+        "title,date,doors\nA,2023-05-04,2023-05-04\nB,2023-08-19T10:00:00Z,2023-08-19T10:00:00Z\n";
+    let id = upload(&app, &owner, "simple.csv", csv.as_bytes()).await;
+    choose(&owner, &id, |c| {
+        c["public"] = json!(["simple"]);
+        c["kinds"] = json!({ "simple": { "doors": "datetime" } });
+    })
+    .await;
+    go(&app, &owner, &id).await;
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT datetime(first_published_at / 1000, 'unixepoch'),
+                json_extract(published_data_json, '$.doors') FROM items ORDER BY slug",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let row = |day: &str, doors: &str| (day.to_owned(), doors.to_owned());
+    assert_eq!(rows[0], row("2023-05-04 03:00:00", "2023-05-04T03:00:00Z"));
+    assert_eq!(rows[1], row("2023-08-19 10:00:00", "2023-08-19T10:00:00Z"));
+}
+
 /// Entries go online in a collection whose own list is still a draft.
 #[tokio::test]
 async fn pages_that_visitors_cannot_find_are_named() {

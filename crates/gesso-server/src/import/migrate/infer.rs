@@ -150,7 +150,7 @@ pub fn value(raw: &str, guess: Guess, assets: &mut Assets) -> Option<FieldValue>
             }
             None => dates::iso_day(dates::parse(s)?.ms),
         }),
-        FieldKind::DateTime => FieldValue::DateTime(dates::parse(s)?.ms),
+        FieldKind::DateTime => FieldValue::DateTime(dates::millis(s)?),
         FieldKind::Image | FieldKind::File => FieldValue::Media(assets.media_ref(s, "")?),
         FieldKind::RichText => FieldValue::RichText(rich(s, assets)?),
         FieldKind::Gallery | FieldKind::Ref | FieldKind::MultiRef | FieldKind::Json => return None,

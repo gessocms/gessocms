@@ -1606,5 +1606,21 @@
   "webhooksApi.sign_in_again_to_continue": "Sign in again to continue.",
   "webhooksApi.test_ping": "Test ping",
   "webhooksApi.unexpected_response_from_the_server": "Unexpected response from the server.",
-  "webhooksApi.will_retry": "Will retry"
+  "webhooksApi.will_retry": "Will retry",
+  "Appearance.give_this_component_a_name": "Give this component a name of up to 60 characters.",
+  "Appearance.could_not_load_components_reload": "Could not load components. Reload to try again.",
+  "Appearance.check_component_names_colors_and": "Check component names, colors and links. Use /paths or https:// addresses.",
+  "Appearance.loading_components": "Loading components…",
+  "Live.is_off_the_site": "“{name}” is off the site",
+  "Live.copy_it_from_the_page": "Copy it from the page",
+  "Overview.pages_that_visitors_see": "Pages that visitors see",
+  "ThemeLook.now_the_theme_publish_to_2": "{done} now {value} the theme. Publish {value2} to update your site. To go back, open the page and choose History.",
+  "activity.took_offline": "took offline",
+  "activity.put_the_old_version_back": "put the old version back online of",
+  "activity.went_back_to_what_is": "went back to what is live on",
+  "activity.kept_a_version_of": "kept a version of",
+  "auditLogic.draft_set_back_to_what": "Draft set back to what is live",
+  "auditLogic.access_changed": "Access changed",
+  "auditLogic.page_put_back_to_the": "Page put back to the version before",
+  "auditLogic.site_address_language_or_time": "Site address, language or time zone changed"
 }

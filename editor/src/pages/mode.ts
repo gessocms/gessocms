@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
+import { can } from '../state/role';
 
 // Existing links to an inspector tab should open the complete workspace.
-export const building = () => ['#design', '#ai', '#content'].includes(location.hash);
+// Without the permission, only what suggests changes opens beside the page.
+export const building = () => (can('design') ? ['#design', '#ai', '#content'] : ['#ai']).includes(location.hash);
 export function useBuildMode() {
   const [build, setBuild] = useState(building);
   useEffect(() => {
@@ -13,7 +15,7 @@ export function useBuildMode() {
   return build;
 }
 
-export function switchMode(build: boolean) {
-  history.replaceState(null, '', build ? '#design' : '#edit');
+export function switchMode(mode: 'edit' | 'build' | 'ai') {
+  history.replaceState(null, '', mode === 'build' ? '#design' : '#' + mode);
   dispatchEvent(new Event('hashchange'));
 }

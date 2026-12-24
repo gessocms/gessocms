@@ -353,6 +353,30 @@ pub struct NewDelivery<'a> {
     /// Not before this time.
     pub due: i64,
     pub redelivery_of: Option<&'a str>,
+    /// The published version it tells about, while [`call_off_in`] may still
+    /// take it back.
+    pub held_for: Option<&'a str>,
+}
+
+/// Drop what was to be told about a published version and has not left yet.
+/// Returns how many deliveries were called off and how many had left.
+pub async fn call_off_in(
+    conn: &mut SqliteConnection,
+    version: &str,
+) -> Result<(u64, i64), DbError> {
+    let dropped = sqlx::query(
+        "DELETE FROM webhook_deliveries
+         WHERE held_for = ? AND status = 'pending' AND attempts = 0",
+    )
+    .bind(version)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    let left = sqlx::query_scalar("SELECT count(*) FROM webhook_deliveries WHERE held_for = ?")
+        .bind(version)
+        .fetch_one(conn)
+        .await?;
+    Ok((dropped, left))
 }
 
 pub async fn enqueue(conn: &mut SqliteConnection, new: NewDelivery<'_>) -> Result<(), DbError> {
@@ -367,8 +391,8 @@ pub async fn enqueue(conn: &mut SqliteConnection, new: NewDelivery<'_>) -> Resul
     sqlx::query(
         "INSERT INTO webhook_deliveries
             (id, webhook_id, event, payload, status, error, attempts, created_at, completed_at,
-             next_attempt_at, redelivery_of)
-         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+             next_attempt_at, redelivery_of, held_for)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
     )
     .bind(new.id)
     .bind(new.webhook_id)
@@ -380,6 +404,7 @@ pub async fn enqueue(conn: &mut SqliteConnection, new: NewDelivery<'_>) -> Resul
     .bind(full.then_some(now))
     .bind((!full).then_some(new.due))
     .bind(new.redelivery_of)
+    .bind(new.held_for)
     .execute(conn)
     .await?;
     Ok(())
@@ -524,6 +549,7 @@ pub async fn redeliver(
             payload,
             due: now_ms(),
             redelivery_of: Some(original.redelivery_of.as_deref().unwrap_or(id)),
+            held_for: None,
         },
     )
     .await?;
@@ -603,6 +629,7 @@ mod tests {
                 payload,
                 due: 100,
                 redelivery_of: None,
+                held_for: None,
             },
         )
         .await

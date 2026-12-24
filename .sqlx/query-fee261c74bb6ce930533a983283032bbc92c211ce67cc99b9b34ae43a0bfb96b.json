@@ -1,0 +1,93 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT i.public_id AS \"id!\", i.role AS \"role!\", i.may_design AS \"design!: bool\", i.created_at AS \"created!\",\n               i.expires_at AS \"expires!\", i.used_at AS \"used?\",\n               coalesce(u.display_name,u.name) AS \"sender?: String\"\n        FROM invites i LEFT JOIN users u ON u.id=i.created_by\n        ORDER BY i.created_at DESC, i.public_id DESC LIMIT 21 OFFSET ?\n    ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "public_id"
+          }
+        }
+      },
+      {
+        "name": "role!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "name": "design!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "may_design"
+          }
+        }
+      },
+      {
+        "name": "created!",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "expires!",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "name": "used?",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "used_at"
+          }
+        }
+      },
+      {
+        "name": "sender?: String",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "fee261c74bb6ce930533a983283032bbc92c211ce67cc99b9b34ae43a0bfb96b"
+}

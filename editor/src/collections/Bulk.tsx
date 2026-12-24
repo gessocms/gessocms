@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { Button, Dialog, Select } from '../ui/controls';
-import { AlsoDrafts } from './AlsoDrafts';
+import { AlsoDrafts } from '../publish/AlsoDrafts';
 import { bulk, draftsFor } from './api';
-import { chosenAtFirst, rememberLeft, type NamedDraft } from './checks';
+import { chosenAtFirst, rememberLeft, type NamedDraft } from '../publish/checks';
 import { FieldControl } from './FieldControl';
 import { countText, isEmpty, itemUrl, type Choice, type Collection, type Data, type Value } from './model';
 import type { MediaItem } from '../media/api';

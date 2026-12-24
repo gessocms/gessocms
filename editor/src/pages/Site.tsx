@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
+import { HERE, zoneName, zones } from '../collections/zones';
+import { knowZone } from '../publish/siteZone';
 import { can } from '../state/role';
+import { zoneWords } from '../words/zones';
 import { Button, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
@@ -25,6 +28,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   const [url, setUrl] = useState(site.publicUrl ?? '');
   const [lang, setLang] = useState(site.lang);
   const [search, setSearch] = useState(site.search);
+  const [zone, setZone] = useState(site.timeZone ?? '');
   const [other, custom] = useState(false);
   const [busy, wait] = useState(false);
   const [notice, note] = useState('');
@@ -36,6 +40,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     ...(url.trim() !== (site.publicUrl ?? '') && { publicUrl: url.trim() }),
     ...(lang.trim() !== site.lang && { lang: lang.trim() }),
     ...(search !== site.search && { search }),
+    ...(zone !== (site.timeZone ?? '') && { timeZone: zone }),
   };
   const changed = Object.keys(change).length > 0;
   useUnsaved(changed);
@@ -62,6 +67,8 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       setUrl(next.publicUrl ?? '');
       setLang(next.lang);
       setSearch(next.search);
+      setZone(next.timeZone ?? '');
+      knowZone(next.timeZone);
       custom(false);
       saved(next);
       note(t('pages.Site.settings_saved'));
@@ -102,6 +109,14 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       <Input required value={lang} disabled={busy} placeholder={t('pages.Site.for_example_ca_or_sr')} onInput={edit(setLang)} {...errors.at('lang')} />
       {errors.note('lang')}
     </label>}
+    <label>{zoneWords.title}
+      <Select value={zone} disabled={busy} onChange={edit(setZone)} {...errors.at('timeZone', 'zone-help')}>
+        {!site.timeZone && <option value="">{zoneWords.unset}</option>}
+        {zones(zone || 'UTC').map(each => <option key={each} value={each}>{each === zone || each === HERE ? zoneName(each) : each.replace(/_/g, ' ')}</option>)}
+      </Select>
+      {errors.note('timeZone')}
+      <small id="zone-help">{zoneWords.hint}</small>
+    </label>
     <label class="check"><input type="checkbox" checked={search} disabled={busy} aria-describedby="search-help"
       onChange={e => { note(''); setSearch(e.currentTarget.checked); }} /> {t('pages.Site.publish_a_search_file')}</label>
     <p id="search-help">{t('pages.Site.puts_the_titles_and_texts', { code: <code>/search.json</code> })}</p>

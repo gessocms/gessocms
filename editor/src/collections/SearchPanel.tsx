@@ -3,6 +3,7 @@ import { thumbnail } from '../media/api';
 import { Input } from '../ui/controls';
 import { TextArea } from './FieldControl';
 import { titleField, valueText, type Collection, type Content, type Names, type Value } from './model';
+import { google as words } from '../words/google';
 import { SEO } from './wire';
 import { t } from '../words';
 
@@ -112,8 +113,8 @@ export function SearchPanel({ content, collection, names, site, path, set, disab
   return (
     <div class="search-panel">
       <figure class="search-result">
-        <figcaption>{t('collections.SearchPanel.in_a_search')}</figcaption>
-        {hidden ? <p class="muted">{t('collections.SearchPanel.search_engines_are_asked_to')}</p> : (
+        <figcaption>{words.search}</figcaption>
+        {hidden ? <p class="muted">{words.hidden}</p> : (
           <>
             <small>{host}{path.replace(/\/$/, '').replace(/\//g, ' › ')}</small>
             <strong>{cut(shown.title, LIMIT.title) || t('collections.SearchPanel.untitled')}</strong>
@@ -122,7 +123,7 @@ export function SearchPanel({ content, collection, names, site, path, set, disab
         )}
       </figure>
       <figure class="social-card">
-        <figcaption>{t('collections.SearchPanel.when_somebody_shares_it')}</figcaption>
+        <figcaption>{words.sharing}</figcaption>
         <div>
           {shown.image ? <img src={thumbnail(shown.image)} alt="" />
             : <span class="social-blank">{shown.otherImage ? t('collections.SearchPanel.your_own_image') : t('collections.SearchPanel.no_image')}</span>}
@@ -131,20 +132,20 @@ export function SearchPanel({ content, collection, names, site, path, set, disab
           {shown.socialDescription && <span>{cut(shown.socialDescription, 120)}</span>}
         </div>
       </figure>
-      {field('title', t('collections.SearchPanel.search_title'), usual.title, LIMIT.title, t('collections.SearchPanel.empty_is_used', { name: usual.titleField?.name ?? t('collections.SearchPanel.the_title') }))}
-      {field('description', t('collections.SearchPanel.search_description'), usual.description, LIMIT.description,
+      {field('title', words.title, usual.title, LIMIT.title, t('collections.SearchPanel.empty_is_used', { name: usual.titleField?.name ?? t('collections.SearchPanel.the_title') }))}
+      {field('description', words.description, usual.description, LIMIT.description,
         usual.descriptionField ? t('collections.SearchPanel.empty_is_used', { name: usual.descriptionField.name }) : t('collections.SearchPanel.one_or_two_sentences_that'))}
       <label class="check">
         <input type="checkbox" disabled={disabled} checked={hidden} onChange={(e) => set('noindex', e.currentTarget.checked || undefined)} />
-        <span>{t('collections.SearchPanel.hide_from_search_engines')}<small>{t('collections.SearchPanel.people_with_the_address_can')}</small></span>
+        <span>{words.hide}<small>{t('collections.SearchPanel.people_with_the_address_can')}</small></span>
       </label>
       <details class="more-fields">
         <summary>{t('collections.SearchPanel.social_networks_and_original_address')}</summary>
-        {field('social_title', t('collections.SearchPanel.social_title'), shown.title, undefined, t('collections.SearchPanel.empty_the_search_title_is'))}
-        {field('social_description', t('collections.SearchPanel.social_description'), shown.description, undefined, t('collections.SearchPanel.empty_the_search_description_is'))}
-        <WebAddress id="social_image" name={t('collections.SearchPanel.social_image')} value={text('social_image')} disabled={disabled} set={(value) => set('social_image', value)}
+        {field('social_title', words.socialTitle, shown.title, undefined, t('collections.SearchPanel.empty_the_name_in_search'))}
+        {field('social_description', words.socialDescription, shown.description, undefined, t('collections.SearchPanel.empty_the_short_description_is'))}
+        <WebAddress id="social_image" name={words.socialImage} value={text('social_image')} disabled={disabled} set={(value) => set('social_image', value)}
           help={usual.imageField ? t('collections.SearchPanel.empty_is_used_or_the', { name: usual.imageField.name }) : t('collections.SearchPanel.the_full_address_of_an')} />
-        <WebAddress id="canonical" name={t('collections.SearchPanel.original_address')} value={text('canonical')} disabled={disabled} set={(value) => set('canonical', value)}
+        <WebAddress id="canonical" name={words.canonical} value={text('canonical')} disabled={disabled} set={(value) => set('canonical', value)}
           help={t('collections.SearchPanel.only_if_the_same_text')} />
       </details>
     </div>

@@ -7,6 +7,7 @@ import { ChosenItem, ItemSearch } from './ItemPicker';
 import { MediaField } from './MediaField';
 import { isEmpty, lower, rowText, same, type Choice, type Data, type Names, type SubField, type Value } from './model';
 import { announce } from '../ui/notice';
+import { siteZone } from '../publish/siteZone';
 import { rememberZone, toLocal, toUtc, usualZone, zoneName, zones } from './zones';
 import { useFocusNext } from '../ui/sortable';
 import './fields.css';
@@ -298,7 +299,7 @@ function DateInput({ change, value, type, ...props }: Plain<string> & { type: 'd
 }
 
 function Moment({ change, value, name, ...props }: Plain<string> & { name: string }) {
-  const [zone, setZone] = useState(usualZone);
+  const [zone, setZone] = useState(() => usualZone(siteZone()));
   const [switched, turn] = useState(false);
   const at = value ? Date.parse(value) : Date.now();
   return (

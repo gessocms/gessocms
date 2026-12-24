@@ -1,3 +1,4 @@
+import { edited } from './standing';
 import { applyPatch, findNode } from './patch';
 import {
   invertPatch,
@@ -48,7 +49,7 @@ export function enableEditing(doc: DocStore, options: EditOptions = {}): DocStor
     doc.set({ page, selection: selection && findNode(page.root, selection) ? selection : null });
   const applyTree = (root: Node, selection: NodeId | null) => {
     const page = { ...doc.getState().page!, root };
-    if (page.publishedAt != null) page.hasUnpublishedEdits = true;
+    if (page.standing) page.standing = edited(page.standing);
     show(page, selection);
     later(remember);
   };

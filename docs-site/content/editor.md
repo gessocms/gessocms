@@ -1,9 +1,9 @@
 +++
 title = "Editor"
-description = "The canvas, Design and Pages tabs, new pages, publish, versions, and media."
+description = "The canvas, Design and Pages tabs, new pages, publish, history, and media."
 +++
 
-Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashboard plus the visual editor. This page is the editor itself: canvas, layers, Design, Pages, versions, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
+Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashboard plus the visual editor. This page is the editor itself: canvas, layers, Design, Pages, history, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
 
 Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter to finish, or Escape to go back to the text you started with. On a phone, choose **Page content** to use the same fields in a list.
 
@@ -75,39 +75,41 @@ The first page on an empty database also creates a site named Site with domain `
 
 ## Publish
 
-Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Review the search and social previews, set the canonical URL and indexing preference, and manage redirects. Choose **Save SEO draft** before leaving. On a published page, a metadata change makes **Publish changes** available even if you leave the page content untouched.
+Choose **Google and sharing** in the top bar or in the **Menu** on a narrow screen. See how the page looks in search results and when it is shared, set the name, the short description and the original address, and manage old web addresses. Choose **Save** before leaving. On a live page such a change waits like any other until you publish.
 
-**Publish** and **Publish changes** open the pre-publish checklist. Gesso waits for pending edits and checks the title, description, indexing preference, main heading, images and empty or placeholder link destinations. For links such as `/` and `/about`, Gesso checks the page being published, live pages and redirects. It flags missing pages and draft-only destinations separately. It skips external URLs and nested paths. Use **Edit SEO** to fix metadata, save the draft and choose **Back to checklist**. Use **Cancel** to return to the canvas.
+The top bar says [where the page stands](@/publish.md#where-it-stands). **Publish** puts the draft online, at once when [nothing is new to look at](@/publish.md#check-before-you-publish) and through a panel otherwise. Gesso waits for pending edits and checks the name, the description, the main heading, pictures, links and lists. A link to `/` or `/about` is compared with the page being published, live pages and redirects. **Go there** closes the panel and shows the block. A picture without words is described right in the panel.
 
-The checklist also lists what the draft changes on the live page: each block that was added, removed, moved or edited, with its text, link, image and styles before and after, and the page settings such as the title, address and description. **Show both pages** puts the live page beside the draft. Everyone who opens the checklist or a review sees this list.
+**What changed** in the panel lists what the draft changes on the live page: each block that was added, removed, moved or edited, with its text, link, picture and styles before and after, and the page settings such as the title, address and description. **Show both side by side** puts the live page beside the draft, and **Back to what is live** drops the changes. Everyone who opens the panel or a review sees this list.
 
 ### Comments and inbox
 
 Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone, and press Enter or Tab to take the highlighted suggestion. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
-On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. A review shows who sent it, or who asked for changes, and when. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
+On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or the review. A review shows who sent it, or who asked for changes, and when. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
 
 The dashboard bell shows your latest 100 notifications. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
 
 ### Editorial review
 
-Open **Request editorial review** in the checklist, add context and select **Send for review**. This enrolls the page in review and stops any pending release. Someone else with the approve permission can **Approve draft** or **Request changes** with a note. A person who edited the draft since it was last approved cannot approve it. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Once the approved draft is published, the review is over and the next change can be published directly again, unless the site asks for approval every time. Before that, only an owner can choose **Remove requirement**. If you work alone, leave review off. To require approval for the whole site, see [Roles & review](@/governance.md#require-approval-before-publishing).
+Open **Ask somebody to look at it first** in the publish panel, add a note and select **Send for review**. From then on the page needs an approval, and a planned release stops. Someone else with the approve permission can **Approve** or **Ask for changes** with a note. A person who edited the draft since it was last approved cannot approve it. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Once the approved draft is published, the review is over and the next change can be published directly again, unless the site asks for approval every time. Before that, only an owner can choose **Publish without a review**. If you work alone, leave review off. To require approval for the whole site, see [Roles & review](@/governance.md#require-approval-before-publishing).
 
-### Publishing calendar
+### Calendar
 
-Open **Calendar** in the dashboard to see scheduled releases in your local time zone. Select a day to see its pages. The **Awaiting review** queue covers the site across all dates. Select a title there to open the review checklist. You can close the checklist to inspect the page and reopen it with **Publish** or **Publish changes**.
+Open **Calendar** in the dashboard to see the pages and items that go online by themselves, in the [time zone of the site](@/publish.md#time-zone). Select a day to see them. The **Waiting for review** list covers the site across all dates. Select a title there to open the review.
 
-For a future release, choose **Schedule…** in the checklist, pick a date and time in the displayed time zone, and the drafts that go out with the page, and select **Schedule**. You can close the checklist. Reopen it and choose **Manage schedule** to change the time or cancel. **Pages** and the overview have a **Scheduled** status, and collections have a **Scheduled** tab. Publishing immediately clears the schedule.
+To publish later, choose **On a day you choose** in the publish panel, pick the day and time and the drafts that go out with the page, and select **Schedule**. Open the panel again to change the time or choose **Take it off the schedule**. **Pages** and the overview have a **Scheduled** filter, and collections have a **Scheduled** tab. Publishing now clears the schedule.
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. The draft goes live as it is then, so a person who can publish may go on editing it. Two kinds of change stop the schedule: any edit while the page needs approval, and an edit by a person who cannot publish. The person who scheduled the page is told why. Read the new draft and choose **Keep the time**, or another time. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
-**Publish now** updates the live snapshot and the static HTML at `/`, then tells you whether visitors see it and where. See [Publish](@/publish.md#is-it-live). The checklist also names collection lists that have no collection or nothing to show, texts that are hard to read on the color behind them, and sample addresses left from a starter. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** removes the published snapshot while keeping the draft. For the home page it first offers another page for the front of the site. Only editors and owners can publish; contributors see **Check and send** instead. Set the public address and language, download a zip or configure deploys under **Settings**.
+After publishing, Gesso tells you whether visitors see it and where, and offers [the way back](@/publish.md#put-the-old-version-back). Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** takes it off the site and keeps the draft. For the home page it first offers another page for the front of the site. Set the public address, language and time zone, download a zip or configure deploys under **Settings**.
 
-## Versions
+## History
 
-In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Select **Compare** again to close it. Each version shows its name, when it was saved, and by whom.
+**Menu → History** shows the page as it was. Choose a version in the list, with the mouse or the arrow keys: new words are marked, words that went are crossed out, and dashed lines show what changed in another way. **What was new in it** compares a version with the one before, **What changed since** with your draft. This covers the page canvas. It does not compare the search settings or recover earlier copies of shared assets.
 
-**Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it after asking. Restore and save also wait for pending edits, and they refuse to run while edits cannot be saved. If someone else changed the page since you loaded it, Restore shows their version first. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
+Gesso keeps a version each time the page is published, the latest 20, and a copy before a big change: a restore, a change to many pages, a suggestion you keep, going back to what is live. Of those it keeps the latest 10. The live version and the one before it are never dropped. Under **Keep the draft as it is now** you can keep up to 50 of your own under a name.
+
+**Restore this version** makes it the draft again. Visitors see it once you publish. Restoring waits for pending edits, and refuses to run while edits cannot be saved. If someone else changed the page since you loaded it, Gesso shows their version first. For single steps, use undo and redo in the top bar.
 
 ## Design
 
@@ -152,7 +154,7 @@ One design, an item template, gives every item of a collection its page.
 
 The bar above the canvas says which item the template is shown with. Choose another, drafts included, or step through them with **‹** and **›**. **Long**, **Short** and **Empty** fill the same item with extreme values, so you see whether the design holds. **Real** goes back. None of this changes the item. To change its words, choose **Edit post**.
 
-A template has no address, menu entry or SEO of its own. Versions, comments, review and scheduling work as for pages. **Duplicate** in the library copies a design. A collection uses one at a time.
+A template has no address, menu entry or SEO of its own. History, comments, review and scheduling work as for pages. **Duplicate** in the library copies a design. A collection uses one at a time.
 
 ### Connect a block to a field
 
@@ -251,6 +253,6 @@ For new PNG uploads and imports, Gesso tries a second lossless compression pass 
 
 Files live under `{data_dir}/media/`. Public URLs look like `/media/<hash>.png`. The picker is loaded the first time you click Media, so it is not in the initial editor script.
 
-Deleting a file that something still uses asks first and names the places. After **Delete anyway** visitors get those pages without the image, a link to it becomes plain text, and the publish checklist says which pages and items still name a deleted file. An image inside an article goes with its caption. Uploading the same file again brings it back everywhere.
+Deleting a file that something still uses asks first and names the places. After **Delete anyway** visitors get those pages without the image, a link to it becomes plain text, and the publish panel says which pages and items still name a deleted file. An image inside an article goes with its caption. Uploading the same file again brings it back everywhere.
 
 The limits are settings of the server, see [Deploy](@/deploy.md#environment-variables). Viewers can list media; they cannot upload or delete.

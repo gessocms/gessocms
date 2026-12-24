@@ -75,6 +75,7 @@ pub(super) async fn load(
     }
     let snapshot = SiteSnapshot {
         at: gesso_db::now_ms(),
+        zone: gesso_db::sites::zone_in(conn, site).await?,
         yielding: taken.yielding.into_iter().collect(),
         known: entries,
         pages: taken.pages.into_iter().collect(),

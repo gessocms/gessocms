@@ -4,6 +4,8 @@ import { canEdit } from '../state/role';
 import { postCreate } from './api';
 import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
+import { knowZone } from '../publish/siteZone';
+import { HERE } from '../collections/zones';
 import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
@@ -62,7 +64,7 @@ function FirstSite() {
     setBusy(true);
     errors.clear();
     try {
-      const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected);
+      const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, moving ? 'blank' : selected, undefined, HERE);
       unsaved.done();
       location.assign(moving ? tabUrl('Import') : '?page=' + encodeURIComponent(page.id));
     } catch (err) {
@@ -136,6 +138,8 @@ export function Dashboard() {
       if (!res.ok) throw new Error();
       const body = await res.json();
       if (!Array.isArray(body.sites)) throw new Error();
+      // Whatever is planned is told on the clock of the site.
+      knowZone(body.sites[0]?.timeZone ?? null);
       const name = body.sites[0]?.name ?? '';
       if (name || !canEdit()) {
         const mod = import.meta.env.DEV ? await import('./Library') : await import(/* @vite-ignore */ url);

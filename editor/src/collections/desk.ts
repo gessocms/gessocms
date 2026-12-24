@@ -10,6 +10,8 @@ import { newId, OTHER_ACCOUNT, type Problem } from '../api/queue';
 import type { Person, Side } from '../api/SaveStatus';
 import { abandoned, HIDDEN_POLL_MS, hold, storage } from '../api/tabs';
 import { isRecord } from '../state/guards';
+import { edited, NEW } from '../state/standing';
+import type { Standing } from '../state/types';
 import { collectionsChanged, getCollection, getItem } from './api';
 import type { MediaItem } from '../media/api';
 import { same, startValues, type Choice, type Collection, type Content, type ItemDoc, type Value } from './model';
@@ -86,6 +88,11 @@ export class OpenItem {
   /** The server does not know of this item yet. */
   get fresh(): boolean {
     return !!this.queue.target.fresh;
+  }
+
+  /** What visitors see, and what waits, with the edits that are not saved yet. */
+  get standing(): Standing {
+    return this.queue.idle ? this.doc.standing : edited(this.doc.standing);
   }
 
   /** Nothing was typed into this new item. */
@@ -324,6 +331,7 @@ export function blank(collection: Collection, id: string): ItemDoc {
     created_at: Date.now(),
     created_by: me(),
     updated_at: Date.now(),
+    standing: NEW,
     live: null,
     path: null,
     problems: [],

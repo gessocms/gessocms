@@ -59,6 +59,8 @@ export function bootCanvas(
   /** Selected in the editor and to be kept in view while images load, until somebody scrolls or clicks. */
   let follow = false;
   let marks: string[] = [];
+  /** The words carry marks of what came and went. */
+  let dyed = false;
   let direct = false;
   let preview = false;
   let editable = false;
@@ -493,6 +495,25 @@ export function bootCanvas(
     if (v.as === 'raw') node.innerHTML = v.text;
     else if (v.as === 'rich') fillRich(node, v.text);
     else node.textContent = v.text;
+    if (dyed) dye(node);
+  }
+
+  /** Turn the marks around words that came and went into elements. See versions/dye.ts. */
+  function dye(node: HTMLElement): void {
+    const walk = document.createTreeWalker(node, 4);
+    const texts: Text[] = [];
+    while (walk.nextNode()) if (/[\uE000\uE001]/.test((walk.currentNode as Text).data)) texts.push(walk.currentNode as Text);
+    for (const text of texts) {
+      const parts = document.createDocumentFragment();
+      text.data.split(/([\uE000\uE001][^\uE002]*\uE002)/).forEach((words, i) => {
+        if (!(i % 2)) return parts.append(words);
+        const mark = document.createElement(words[0] === '\uE000' ? 'ins' : 'del');
+        mark.setAttribute('data-dye', '');
+        mark.textContent = words.slice(1, -1);
+        parts.append(mark);
+      });
+      text.replaceWith(parts);
+    }
   }
 
   function morph(parent: Element, views: View[]): void {
@@ -858,9 +879,10 @@ export function bootCanvas(
     }
     if (type === 'gesso:tree') {
       const msg = d as {
-        tree?: unknown; selection?: unknown; marks?: unknown; editable?: unknown; preview?: boolean; bound?: unknown; plug?: unknown;
+        tree?: unknown; selection?: unknown; marks?: unknown; editable?: unknown; preview?: boolean; bound?: unknown; plug?: unknown; dyed?: unknown;
       };
       preview = msg.preview === true;
+      dyed = preview && msg.dyed === true;
       heard = num(d.heard) ?? 0;
       echo = d.echo === true;
       const values = rec(msg.bound);

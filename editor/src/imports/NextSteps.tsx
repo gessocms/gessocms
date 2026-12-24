@@ -2,8 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { AddressPrompt } from '../pages/Address';
-import { AlsoDrafts } from '../collections/AlsoDrafts';
-import { asks, chosenAtFirst, rememberLeft, worstOf, type NamedDraft } from '../collections/checks';
+import { AlsoDrafts } from '../publish/AlsoDrafts';
+import { asks, chosenAtFirst, rememberLeft, worstOf, type NamedDraft } from '../publish/checks';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { follow } from '../ui/route';
@@ -28,7 +28,7 @@ function Together({ page, drafts, publish, close }: { page: Hidden; drafts: Name
       <Button variant="primary" disabled={worstOf(drafts, also) === 'stop'} onClick={() => {
         rememberLeft(drafts, also);
         publish([...also]);
-      }}>{also.size ? t('imports.NextSteps.publish_all', { value: also.size + 1 }) : t('imports.NextSteps.publish_2')}</Button>
+      }}>{t('imports.NextSteps.publish_2')}</Button>
     </div>
   </Dialog>;
 }
@@ -104,12 +104,12 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
   }
   if (menu) {
     const names = menu.links.filter((link) => !link.depth).map((link) => link.label);
-    steps.push(<Row key="menu" title={t('imports.NextSteps.look_at_the_menu')} action={<a href="?tab=Navigation" onClick={follow}>{t('imports.NextSteps.open_navigation')}</a>}>
+    steps.push(<Row key="menu" title={t('imports.NextSteps.look_at_the_menu')} action={<a href="?tab=Navigation" onClick={follow}>{t('imports.NextSteps.open_the_menu')}</a>}>
       {t('imports.NextSteps.it_leads_to', { value: listOf(names.length > 6 ? [...names.slice(0, 5), t('imports.NextSteps.more', { value: names.length - 5 })] : names) })}
       {menu.left_out.length > 0 && t('imports.NextSteps.nowhere_here_so_not_in', { left_out: listOf(menu.left_out.slice(0, 5)), value: menu.left_out.length === 1 ? t('imports.NextSteps.leads') : t('imports.NextSteps.lead'), value2: menu.left_out.length === 1 ? t('imports.NextSteps.it_is') : t('imports.NextSteps.they_are') })}
     </Row>);
   } else if (!next.has_menu) {
-    steps.push(<Row key="menu" title={t('imports.NextSteps.add_a_menu')} action={<a href="?tab=Navigation" onClick={follow}>{t('imports.NextSteps.open_navigation')}</a>}>{t('imports.NextSteps.visitors_have_no_way_yet')}</Row>);
+    steps.push(<Row key="menu" title={t('imports.NextSteps.add_a_menu')} action={<a href="?tab=Navigation" onClick={follow}>{t('imports.NextSteps.open_the_menu')}</a>}>{t('imports.NextSteps.visitors_have_no_way_yet')}</Row>);
   }
   if (!steps.length) return null;
   return <section class="settings-section" aria-labelledby="import-next">

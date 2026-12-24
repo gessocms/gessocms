@@ -10,7 +10,7 @@ import { findNode } from '../state/find';
 import { canEdit } from '../state/role';
 import { treeStamp } from '../state/history';
 import { applyPatch } from '../state/patch';
-import type { Page, Patch } from '../state/types';
+import type { Page, Patch, Standing } from '../state/types';
 import { clipUtf8 } from '../layers/blocks';
 import { textEditPatch } from '../layers/inlineEdit';
 import { copyText, sideOf } from './pageEdits';
@@ -266,9 +266,19 @@ function start(host: GessoHost): Saves {
 
   const user = () => host.user ?? '';
   const make = (page: Pick<Page, 'id' | 'name'>, site: string, left?: ConstructorParameters<typeof SaveQueue>[2]) => {
+    // While more waits, the draft is ahead of what the server speaks of.
+    const stands = ({ standing }: Record<string, unknown>) => {
+      if (q === queue && !q.waiting.length && host.isRecord(standing)) store.setStanding(page.id, standing as unknown as Standing);
+    };
     const q: SaveQueue = new SaveQueue(
       { site, page: page.id, name: page.name, user: user() },
-      { storage: storage(), changed: draw, behind: () => void (q === queue && pull()) },
+      {
+        storage: storage(),
+        changed: draw,
+        behind: () => void (q === queue && pull()),
+        saved: stands,
+        kept: stands,
+      },
       left,
     );
     hold(q.client);

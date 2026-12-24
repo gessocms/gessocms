@@ -1,3 +1,7 @@
+import { HERE } from '../collections/zones';
+import { besideIt, stateLine } from '../publish/standing';
+import type { Standing } from '../state/types';
+import { states } from '../words/states';
 import { Button, Dialog } from '../ui/controls';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -9,15 +13,15 @@ import { activityLine } from './activity';
 import './overview.css';
 import { t } from '../words';
 
-type Page = { id: string; name: string; status: string; updatedAt: number };
-type Draft = Page & { kind?: 'item'; note: string };
+type Page = { id: string; name: string; standing: Standing; updatedAt: number };
+type Draft = Omit<Page, 'standing'> & { kind?: 'item'; note: string };
 type Collection = { id: string; name: string; singular_name: string; items: number; live: number };
-type Found = { id: string; collectionId: string; title: string; state: string; updatedAt: number };
+type Found = { id: string; collectionId: string; title: string; standing: Standing; updatedAt: number };
 type Batch = { pages: Page[]; more: boolean };
 type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
-type Counts = { total: number; live: number; draft: number; published: number; changed: number; scheduled: number };
+type Counts = { total: number; live: number; draft: number; changed: number; scheduled: number };
 type Summary = Counts & { items: Counts };
-const STATUS = [['published', t('pages.Overview.published')], ['changed', t('pages.Overview.unpublished_changes')], ['scheduled', t('pages.Overview.scheduled')], ['draft', t('pages.Overview.drafts')]] as const;
+const STATUS = ['live', 'changed', 'scheduled', 'draft'] as const;
 const href = (id: string, kind = 'page') => `?${kind}=` + encodeURIComponent(id);
 
 /** Nobody counts back more than a month, so that gets its date. */
@@ -60,7 +64,7 @@ function ChoosePage({ prompt, close }: { prompt: string; close: () => void }) {
     <div class="overview-chooser">
       <p>{t('pages.Overview.review_your_prompt_in_the')}</p>
       {error && <p role="alert">{error}</p>}
-      {batch?.pages.map(p => <Button variant="ghost" key={p.id} onClick={() => open(p.id)}>{p.name}<span>{p.status}</span></Button>)}
+      {batch?.pages.map(p => <Button variant="ghost" key={p.id} onClick={() => open(p.id)}>{p.name}<span>{stateLine(p.standing)}</span></Button>)}
       {batch && !batch.pages.length && <p>{t('pages.Overview.create_a_page_first_to')}</p>}
       {offset > 0 && <Button variant="ghost" onClick={() => move(offset - 12)}>{t('pages.Overview.previous')}</Button>}
       {batch?.more && <Button variant="ghost" onClick={() => move(offset + 12)}>{t('pages.Overview.next')}</Button>}
@@ -97,9 +101,9 @@ function Composer() {
 function draftsOf(pages: Page[], items: Found[], collections: Collection[]): Draft[] {
   const names = new Map(collections.map(c => [c.id, c.name]));
   return [
-    ...pages.map(p => ({ ...p, note: t('pages.Overview.page') })),
-    ...items.filter(i => i.state === 'draft').map(i => ({
-      id: i.id, name: i.title, status: i.state, updatedAt: i.updatedAt, kind: 'item' as const, note: names.get(i.collectionId) ?? t('pages.Overview.item'),
+    ...pages.map(p => ({ ...p, note: [t('pages.Overview.page'), ...besideIt(p.standing)].join(' · ') })),
+    ...items.filter(i => !i.standing.public && i.standing.pending !== 'planned').map(i => ({
+      id: i.id, name: i.title, updatedAt: i.updatedAt, kind: 'item' as const, note: [names.get(i.collectionId) ?? t('pages.Overview.item'), ...besideIt(i.standing)].join(' · '),
     })),
   ].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
 }
@@ -120,6 +124,7 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
   const [data, setData] = useState<{ events: Change[]; drafts: Draft[]; summary: Summary; collections: Collection[]; homeless: boolean }>();
   const [recent, showRecent] = useState(true);
   const [error, fail] = useState(false);
+  const [Offer, offerZone] = useState<typeof import('../publish/ZoneOffer').ZoneOffer>();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -130,9 +135,13 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
       read<Summary>('summary', signal),
       siteId ? read<{ collections: Collection[] }>('collections', signal, site) : { collections: [] },
       siteId ? read<{ items: Found[] }>('find?q=&limit=50', signal, site) : { items: [] },
-      can('manageSettings') ? read<{ sites: { effectiveUrl: string | null }[] }>('sites', signal, '') : { sites: [] },
+      can('manageSettings') ? read<{ sites: { effectiveUrl: string | null; timeZone: string | null }[] }>('sites', signal, '') : { sites: [] },
     ]).then(([activity, drafts, summary, { collections }, { items }, { sites }]) => {
       setData({ events: activity.events.slice(0, 6), drafts: draftsOf(drafts.pages, items, collections), summary, collections, homeless: sites[0]?.effectiveUrl === null });
+      if (sites[0]?.timeZone !== null || HERE === 'UTC') return;
+      const url = './zoneOffer.js';
+      // Nobody misses it: the settings have the same choice.
+      void (import.meta.env.DEV ? import('../publish/ZoneOffer') : import(/* @vite-ignore */ url)).then(mod => offerZone(() => mod.ZoneOffer), () => {});
     }).catch(() => { if (!signal.aborted) fail(true); });
     return () => controller.abort();
   }, [siteId]);
@@ -148,6 +157,7 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
     {error ? <p role="alert">{t('pages.Overview.couldnt_load_the_overview')} <a href="">{t('pages.Overview.reload')}</a></p> :
       !data || !counts ? <p role="status">{t('pages.Overview.loading_site_activity')}</p> :
       <div class="overview-grid">
+        {Offer && <Offer siteId={siteId} answered={() => offerZone(undefined)} />}
         <section class="overview-card">
           <header><h2>{t('pages.Overview.recent_activity')}</h2><button onClick={() => select(recent ? 'Activity' : 'Pages')}>{t('pages.Overview.view_all')}</button></header>
           <nav class="overview-tabs">
@@ -173,12 +183,12 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
           {data.homeless && counts.live + counts.items.live > 0 && <p>{t('pages.Overview.search_engines_feeds_and_shared')} <button onClick={() => select('Site settings')}>{t('pages.Overview.add_it')}</button></p>}
           <div class="overview-muted">{t('pages.Overview.total_pages')}</div>
           <strong class="overview-count">{counts.total}</strong>
-          <progress aria-label={t('pages.Overview.published_pages_including_pending_change')} value={counts.live} max={counts.total || 1} />
+          <progress aria-label={t('pages.Overview.pages_that_visitors_see')} value={counts.live} max={counts.total || 1} />
           <div class="overview-rule" />
           <table class="status-totals">
             <thead><tr><th scope="col">{t('pages.Overview.publishing_status')}</th><th scope="col">{t('pages.Overview.pages')}</th>{counts.items.total > 0 && <th scope="col">{t('pages.Overview.items_2')}</th>}</tr></thead>
-            <tbody>{STATUS.map(([key, label]) => <tr key={key} class={`status-total ${key}`}>
-              <th scope="row">{label}</th><td>{counts[key].toLocaleString()}</td>{counts.items.total > 0 && <td>{counts.items[key].toLocaleString()}</td>}
+            <tbody>{STATUS.map(key => <tr key={key} class={`status-total ${key}`}>
+              <th scope="row">{states.filters[key]}</th><td>{counts[key].toLocaleString()}</td>{counts.items.total > 0 && <td>{counts.items[key].toLocaleString()}</td>}
             </tr>)}</tbody>
           </table>
         </section>

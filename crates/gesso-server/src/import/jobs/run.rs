@@ -92,7 +92,7 @@ pub(super) fn problems(plan: &ImportPlan, snapshot: &SiteSnapshot) -> Vec<String
     if plan.counts.items + plan.counts.pages == 0 {
         out.push(match plan.known {
             Some(known) => {
-                let day = day_and_time(known.at);
+                let day = day_and_time(known.at, &snapshot.zone);
                 let day = day.split(',').next().unwrap_or_default();
                 format!(
                     "Everything in this export is on the site already, since the import of {day}."
@@ -754,6 +754,7 @@ impl<'a> Run<'a> {
             files,
             items: &self.items,
             public_url: &self.public_url,
+            zone: self.site.time_zone(),
         }
     }
 
@@ -859,8 +860,17 @@ impl<'a> Run<'a> {
     fn dates_of(&self, e: &Entry, item: &BundleItem) -> Dates {
         let pairs = self.plan.collections.iter().zip(&self.bundle.collections);
         let mut own = pairs.filter(|(plan, _)| plan.source == e.collection);
-        own.next()
-            .map_or(item.dates, |(plan, source)| plan.dates(source, item))
+        let dates = own
+            .next()
+            .map_or(item.dates, |(plan, source)| plan.dates(source, item));
+        let zone = self.site.time_zone();
+        let at = |ms: Option<i64>| ms.map(|ms| migrate::dates::in_zone(ms, &zone));
+        Dates {
+            created: at(dates.created),
+            updated: at(dates.updated),
+            published: at(dates.published),
+            scheduled: at(dates.scheduled),
+        }
     }
 
     /// Store one item as a draft. The inner error is for the report.
@@ -1374,7 +1384,7 @@ impl<'a> Run<'a> {
                         e.live = Live::Yes;
                         if let Some(day) = day {
                             e.live = Live::No;
-                            let day = day_and_time(day);
+                            let day = day_and_time(day, &self.site.time_zone());
                             add_detail(
                                 &mut e,
                                 &format!("It goes online on {day}, as planned at the old site."),

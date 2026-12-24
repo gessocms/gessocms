@@ -29,6 +29,7 @@ use crate::http::AppState;
 use gesso_core::content::value::civil_from_days;
 use gesso_core::content::ValidationError;
 use gesso_core::roles::Permission;
+use gesso_core::zone::Zone;
 use gesso_db::imports::{self, Job, State};
 use gesso_db::DbError;
 use std::collections::BTreeSet;
@@ -463,11 +464,11 @@ struct Rights {
 }
 
 impl Rights {
-    fn of(role: gesso_core::roles::Role, approval: bool) -> Self {
+    fn of(access: gesso_core::roles::Access, approval: bool) -> Self {
         Self {
-            publish: role.can(Permission::Publish),
+            publish: access.can(Permission::Publish),
             approval,
-            look: role.can(Permission::ManageAppearance) && !approval,
+            look: access.can(Permission::ManageAppearance) && !approval,
         }
     }
 }
@@ -477,21 +478,21 @@ async fn rights(state: &AppState, job: &Job) -> Result<Rights, Stop> {
         Some(id) => gesso_db::users::get(&state.pool, id).await?,
         None => None,
     };
-    let role = user
-        .map(|u| u.role)
-        .filter(|role| role.can(Permission::Edit) && role.can(Permission::ManageSchema));
-    let Some(role) = role else {
+    let access = user
+        .map(|u| u.access())
+        .filter(|a| a.can(Permission::Edit) && a.can(Permission::ManageSchema));
+    let Some(access) = access else {
         return Err(Stop::problem(
             "The person who started this import may no longer change collections and content.",
         ));
     };
     let mut conn = state.pool.acquire().await?;
     let approval = gesso_db::approvals::required(&mut conn, &job.site_id).await?;
-    Ok(Rights::of(role, approval))
+    Ok(Rights::of(access, approval))
 }
 
-/// `5 January 2027, 08:00 UTC`
-fn day_and_time(ms: i64) -> String {
+/// `5 January 2027, 08:00 Lisbon time`
+fn day_and_time(ms: i64, zone: &Zone) -> String {
     const MONTHS: [&str; 12] = [
         "January",
         "February",
@@ -506,11 +507,16 @@ fn day_and_time(ms: i64) -> String {
         "November",
         "December",
     ];
-    let (year, month, day) = civil_from_days(ms.div_euclid(86_400_000));
+    let seconds = ms.div_euclid(1000);
+    let local = seconds + zone.offset(seconds);
+    let (year, month, day) = civil_from_days(local.div_euclid(86_400));
     let month = MONTHS[(month as usize + 11) % 12];
-    let minutes = ms.rem_euclid(86_400_000) / 60_000;
+    let minutes = local.rem_euclid(86_400) / 60;
     let (hour, minute) = (minutes / 60, minutes % 60);
-    format!("{day} {month} {year}, {hour:02}:{minute:02} UTC")
+    format!(
+        "{day} {month} {year}, {hour:02}:{minute:02} {}",
+        zone.label()
+    )
 }
 
 /// At most `max` bytes of a text, without cutting a character in half.

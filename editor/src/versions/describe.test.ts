@@ -85,7 +85,7 @@ describe('what a reviewer reads', () => {
     const draft = { title: 'About us', slug: 'about', metadata: { description: 'Who we are', noindex: true, redirects: ['team'] } };
     expect(describeSettings(live, draft)).toEqual([
       { what: 'Page title', before: 'About', after: 'About us' },
-      { what: 'Meta description', before: '', after: 'Who we are' },
+      { what: 'Short description', before: '', after: 'Who we are' },
       { what: 'Hidden from search engines', before: 'No', after: 'Yes' },
       { what: 'Old addresses that lead here', before: '', after: '/team' },
     ]);

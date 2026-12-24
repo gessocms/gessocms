@@ -130,6 +130,8 @@ impl Drop for Server {
     }
 }
 
+const PAGE: &str = "01MAFBXSMBHPK0093D2ET2C9RJ";
+
 async fn open(data: &Path) -> SqlitePool {
     fs::create_dir_all(data).unwrap();
     gesso_db::connect(&format!("sqlite://{}/gesso.db", data.display()))
@@ -140,20 +142,23 @@ async fn open(data: &Path) -> SqlitePool {
 /// A site with one published home page, and nothing in `public/`.
 async fn published_site(data: &Path) -> SqlitePool {
     let pool = open(data).await;
-    sqlx::query("INSERT INTO sites (id, name, domain, settings_json, created_at) VALUES ('s', 'Shop', 'shop.test', '{}', 0)")
+    sqlx::query("INSERT INTO sites (id, name, domain, settings_json, created_at) VALUES ('01MAFBXSM8Z8RPHQB0YX3WWY50', 'Shop', 'shop.test', '{}', 0)")
         .execute(&pool)
         .await
         .unwrap();
     let tree = r#"{"id":"root","kind":"section","children":[]}"#;
     sqlx::query(
         "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)
-         VALUES ('p', 's', '', 'First title', ?, '{}', 0)",
+         VALUES (?, '01MAFBXSM8Z8RPHQB0YX3WWY50', '', 'First title', ?, '{}', 0)",
     )
+    .bind(PAGE)
     .bind(tree)
     .execute(&pool)
     .await
     .unwrap();
-    gesso_db::published::publish_page(&pool, "p").await.unwrap();
+    gesso_db::published::publish_page(&pool, PAGE)
+        .await
+        .unwrap();
     pool
 }
 
@@ -164,7 +169,9 @@ async fn rename_page(data: &Path, title: &str) {
         .execute(&pool)
         .await
         .unwrap();
-    gesso_db::published::publish_page(&pool, "p").await.unwrap();
+    gesso_db::published::publish_page(&pool, PAGE)
+        .await
+        .unwrap();
     pool.close().await;
 }
 

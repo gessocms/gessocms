@@ -1,0 +1,23 @@
+import { checksOf, goesAtOnce, sorted, type Checks } from './checks';
+import { plannedFor, type Subject } from './subject';
+import { tell } from './went';
+
+/**
+ * Publish what needs no question at once. Otherwise say what there is to
+ * decide about. `null`: it is online or planned. `undefined`: nobody knows, and the panel
+ * asks again.
+ */
+export async function begin(subject: Subject, look: (checks: Checks) => void): Promise<Checks | null | undefined> {
+  await subject.flush();
+  const checks = await checksOf(subject.kind, subject.id).catch(() => undefined);
+  if (!checks || !goesAtOnce(checks)) return checks;
+  const done = await subject.publish({});
+  const at = plannedFor(done);
+  if (at) {
+    tell({ what: 'planned', subject, at });
+    return null;
+  }
+  const { older } = sorted(checks);
+  tell({ what: 'online', subject, done, older: older.length, look: () => look(checks) });
+  return null;
+}

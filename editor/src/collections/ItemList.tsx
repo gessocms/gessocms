@@ -1,3 +1,5 @@
+import { tone } from '../publish/standing';
+import { states } from '../words/states';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { messageOf, request } from '../api/request';
@@ -14,8 +16,7 @@ import { Filters } from './Filters';
 import { newItemUrl } from './Home';
 import { COLUMNS, GRIP, Icon, LEFT, MORE, PLUS, SEARCH } from './Icon';
 import { rememberList } from './lastList';
-import { shortDay } from '../ui/time';
-import { collectionUrl, countText, designUrl, itemUrl, lower, momentText, plural, singular, STATES, type Collection, type Row } from './model';
+import { collectionUrl, countText, designUrl, itemUrl, lower, momentText, plural, singular, type Collection, type Row } from './model';
 import { announce } from '../ui/notice';
 import { store, stored } from './remember';
 import { useRows, type RowSource } from './rows';
@@ -180,7 +181,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
               {can('manageSchema') && <a class="g-button g-button--ghost" href={collectionUrl(collection.id, 'fields')} onClick={follow}>{t('collections.ItemList.change_the_fields_first')}</a>}
             </>
           ) : nothing ? (
-            <p>{query.state === 'trashed' ? t('collections.ItemList.the_trash_is_empty') : t('collections.ItemList.nothing_here_no_is', { one, value: query.state === 'changed' ? t('collections.ItemList.published_with_unpublished_changes') : (STATES[query.state as Row['state']] ?? query.state).toLowerCase() })}</p>
+            <p>{query.state === 'trashed' ? t('collections.ItemList.the_trash_is_empty') : states.none[query.state as keyof typeof states.none]?.(one) ?? t('collections.ItemList.no_here', { one })}</p>
           ) : (
             <>
               <p>{t('collections.ItemList.no_matches', { one })}</p>
@@ -552,7 +553,7 @@ function Cells({ row, columns, names, narrow, pick, chosen, toggle, leave }: {
         <span class="card">
           {title}
           <span role="gridcell"><Status row={row} /></span>
-          <span role="gridcell" class="card-more">{[row.scheduled_for && t('collections.ItemList.goes_live', { scheduled_for: shortDay(row.scheduled_for) }), first && cellText(first, row, names), cellText({ key: '$updated_at' } as Column, row)].filter(Boolean).join(' · ')}</span>
+          <span role="gridcell" class="card-more">{[first && cellText(first, row, names), cellText({ key: '$updated_at' } as Column, row)].filter(Boolean).join(' · ')}</span>
         </span>
       </>
     );
@@ -567,11 +568,11 @@ function Cells({ row, columns, names, narrow, pick, chosen, toggle, leave }: {
 }
 
 function Status({ row }: { row: Row }) {
-  const [state, more] = statusOf(row);
+  const [state, ...more] = statusOf(row);
   return (
-    <span class="row-status" title={[state, more].filter(Boolean).join(', ')}>
-      <span class={`state ${row.scheduled_for ? 'scheduled' : row.state}`}>{state === STATES.changed ? t('collections.ItemList.changed') : state}</span>
-      {more && <small>{row.scheduled_for ? shortDay(row.scheduled_for) : more}</small>}
+    <span class="row-status" title={[state, ...more].join('. ')}>
+      <span class={'state ' + (row.state === 'trashed' ? 'trashed' : tone(row.standing))}>{state}</span>
+      {more.length > 0 && <small>{more.join('. ')}</small>}
     </span>
   );
 }

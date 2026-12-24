@@ -372,7 +372,10 @@ async fn the_table_searches_sorts_filters_and_pages() {
     assert_eq!(found["refs"][0]["title"], "Ann");
     assert_eq!(
         found["counts"],
-        json!({ "draft": 4, "published": 3, "changed": 0, "trashed": 0, "scheduled": 0 })
+        json!({
+            "draft": 4, "live": 3, "published": 3, "changed": 0, "trashed": 0, "scheduled": 0,
+            "total": 7,
+        })
     );
     let found = rows("state=published&sort=$title").await.expect(200).json();
     assert_eq!(
@@ -949,10 +952,6 @@ async fn a_publication_date_can_be_chosen_and_corrected() {
     };
     let choose = |date: Value, base: &Value| json!({ "seo": { "published_at": date }, "base": base, "client": "tab" });
 
-    let later = choose(json!("2999-01-01T00:00:00Z"), &old["revision"]);
-    let refused = desk.owner.patch(&path, later).await.expect(422).json();
-    assert_eq!(refused["field"], "$seo.published_at");
-
     // Only a draft until it is published, like everything else.
     let date = choose(json!("2019-05-04T09:30:00Z"), &old["revision"]);
     desk.owner.patch(&path, date).await.expect(200);
@@ -986,6 +985,47 @@ async fn a_publication_date_can_be_chosen_and_corrected() {
     author.post(&create, made.clone()).await.expect(422);
     made["seo"] = json!({ "title": "For search" });
     author.post(&create, made).await.expect(201);
+}
+
+/// A publication date that is still to come turns publishing into a plan, by
+/// whichever way it is published.
+#[tokio::test]
+async fn an_item_goes_online_on_the_day_it_names() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let day = "2999-05-07T07:00:00Z";
+    let seo = json!({ "published_at": day });
+    let made = json!({ "data": { "title": "Made" }, "seo": seo, "status": "published" });
+    let create = format!("/collections/{posts}/items");
+    let made = desk.owner.post(&create, made).await.expect(201).json();
+    let plan = json!({ "public": false, "pending": "planned",
+        "goesLiveAt": "2999-05-07T07:00:00.000Z", "review": null });
+    assert_eq!(desk.item(&id(&made)).await["standing"], plan);
+
+    let live = desk.live(&posts, json!({ "title": "Live" })).await;
+    let path = format!("/items/{}", id(&live));
+    let change = json!({ "seo": seo, "set": { "title": "New" } });
+    desk.owner.patch(&path, change).await.expect(200);
+    let done = desk.owner.post(&format!("{path}/publish"), json!({})).await;
+    let done = done.expect(200).json();
+    assert_eq!(done["standing"]["public"], true, "{done}");
+    assert_eq!(done["standing"]["pending"], "planned", "{done}");
+    assert_eq!(done["canPutBack"], false, "nothing went online");
+    let shown = desk.public("/collections/posts/items").await.expect(200);
+    assert_eq!(each(&shown.json()["data"], "slug"), ["live"]);
+    assert_eq!(shown.json()["data"][0]["data"]["title"], "Live");
+
+    // A later day moves the plan, and it never goes online before that.
+    let later = json!({ "seo": { "published_at": "2999-06-01T07:00:00Z" } });
+    desk.owner.patch(&path, later).await.expect(200);
+    let now = desk.item(&id(&live)).await;
+    assert_eq!(now["standing"]["goesLiveAt"], "2999-06-01T07:00:00.000Z");
+    let review = desk.owner.get(&format!("{path}/approval")).await;
+    let revision = review.expect(200).json()["revision"].clone();
+    let early = json!({ "revision": revision, "publish_at": "2999-05-08T07:00:00Z" });
+    let planned = desk.owner.post(&format!("{path}/schedule"), early).await;
+    let planned = planned.expect(200).json();
+    assert_eq!(planned["publish_at"], "2999-06-01T07:00:00.000Z");
 }
 
 /// Hundreds of items change at once. Somebody who saves meanwhile does not

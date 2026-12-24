@@ -58,5 +58,6 @@
   "saves.this_block_is_full_move": "This block is full. Move part of the text to another block.",
   "saves.youre_signed_out_sign_in": "You’re signed out. Sign in again to keep editing.",
   "upload.cancelled": "Cancelled",
-  "upload.the_connection_was_lost_check": "The connection was lost. Check it and try again."
+  "upload.the_connection_was_lost_check": "The connection was lost. Check it and try again.",
+  "request.couldnt_reach_the_server_check": "Couldn’t reach the server. Check your connection."
 }

@@ -5,7 +5,7 @@
 //! single writer serializes it.
 
 use crate::{audit, begin_immediate, DbError};
-use gesso_core::roles::Role;
+use gesso_core::roles::{Access, Role};
 use sqlx::{SqliteConnection, SqlitePool};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,7 +13,18 @@ pub struct User {
     pub id: String,
     pub name: String,
     pub role: Role,
+    /// An editor who may change the design.
+    pub design: bool,
     pub created_at: i64,
+}
+
+impl User {
+    pub fn access(&self) -> Access {
+        Access {
+            role: self.role,
+            design: self.design,
+        }
+    }
 }
 
 /// A stored passkey. `public_key` is a SEC1 uncompressed P-256 point, or an
@@ -58,7 +69,8 @@ pub async fn count(pool: &SqlitePool) -> Result<i64, DbError> {
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<User>, DbError> {
     let row = sqlx::query!(
-        r#"SELECT id AS "id!", name AS "name!", role AS "role!", created_at AS "created_at!"
+        r#"SELECT id AS "id!", name AS "name!", role AS "role!",
+                  may_design AS "design!: bool", created_at AS "created_at!"
            FROM users WHERE id = ?"#,
         id
     )
@@ -69,6 +81,7 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<User>, DbError> {
             id: r.id,
             name: r.name,
             role: role_from_db(&r.role)?,
+            design: r.design,
             created_at: r.created_at,
         })
     })
@@ -90,7 +103,8 @@ pub async fn shown_name_in(
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<User>, DbError> {
     let rows = sqlx::query!(
-        r#"SELECT id AS "id!", name AS "name!", role AS "role!", created_at AS "created_at!"
+        r#"SELECT id AS "id!", name AS "name!", role AS "role!",
+                  may_design AS "design!: bool", created_at AS "created_at!"
            FROM users ORDER BY created_at ASC, id ASC"#
     )
     .fetch_all(pool)
@@ -101,6 +115,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<User>, DbError> {
                 id: r.id,
                 name: r.name,
                 role: role_from_db(&r.role)?,
+                design: r.design,
                 created_at: r.created_at,
             })
         })
@@ -250,7 +265,7 @@ pub async fn create_from_invite(
     let row = sqlx::query!(
         r#"UPDATE invites SET used_at = ?
            WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
-           RETURNING role AS "role!", created_by"#,
+           RETURNING role AS "role!", may_design AS "design!: bool", created_by"#,
         account.now,
         token_hash,
         account.now
@@ -262,6 +277,14 @@ pub async fn create_from_invite(
     };
     account.role = role_from_db(&row.role)?;
     insert_account(&mut tx, &account).await?;
+    let id = account.id;
+    sqlx::query!(
+        "UPDATE users SET may_design = ? WHERE id = ?",
+        row.design,
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
     audit::record(
         &mut *tx,
         "invite_redeemed",
@@ -276,6 +299,7 @@ pub async fn create_from_invite(
         id: account.id.to_owned(),
         name: account.name.to_owned(),
         role: account.role,
+        design: row.design,
         created_at: account.now,
     })
 }
@@ -291,7 +315,7 @@ pub async fn create_from_invite_with_password(
     let row = sqlx::query!(
         r#"UPDATE invites SET used_at = ?
            WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
-           RETURNING role AS "role!", created_by"#,
+           RETURNING role AS "role!", may_design AS "design!: bool", created_by"#,
         account.now,
         token_hash,
         account.now
@@ -303,6 +327,14 @@ pub async fn create_from_invite_with_password(
     };
     account.role = role_from_db(&row.role)?;
     insert_password_account(&mut tx, &account).await?;
+    let id = account.id;
+    sqlx::query!(
+        "UPDATE users SET may_design = ? WHERE id = ?",
+        row.design,
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
     audit::record(
         &mut *tx,
         "invite_redeemed",
@@ -317,6 +349,7 @@ pub async fn create_from_invite_with_password(
         id: account.id.to_owned(),
         name: account.name.to_owned(),
         role: account.role,
+        design: row.design,
         created_at: account.now,
     })
 }
@@ -324,19 +357,20 @@ pub async fn create_from_invite_with_password(
 pub async fn create_invite(
     pool: &SqlitePool,
     token_hash: &[u8],
-    role: Role,
+    access: Access,
     created_by: &str,
     now: i64,
     expires_at: i64,
     ip: Option<&str>,
 ) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let role_s = role_str(role);
+    let role_s = role_str(access.role);
     sqlx::query!(
-        "INSERT INTO invites (token_hash, role, created_by, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO invites (token_hash, role, may_design, created_by, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?)",
         token_hash,
         role_s,
+        access.design,
         created_by,
         now,
         expires_at
@@ -392,18 +426,26 @@ async fn revoke_pending_invites(tx: &mut crate::Tx, user_id: &str) -> Result<(),
     Ok(())
 }
 
-/// Change a role. Refuses to demote the last owner ([`DbError::LastOwner`]).
+/// Change a role, and whether an editor may change the design; without
+/// `design` that stays as it is. Refuses to demote the last owner
+/// ([`DbError::LastOwner`]).
 pub async fn set_role(
     pool: &SqlitePool,
     id: &str,
     role: Role,
+    design: Option<bool>,
     by: Audit<'_>,
 ) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let current = sqlx::query!(r#"SELECT role AS "role!" FROM users WHERE id = ?"#, id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(DbError::NotFound)?;
+    let current = sqlx::query!(
+        r#"SELECT role AS "role!", may_design AS "design!: bool" FROM users WHERE id = ?"#,
+        id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(DbError::NotFound)?;
+    let was = current.design;
+    let design = design.unwrap_or(was);
     let current = role_from_db(&current.role)?;
     if current == Role::Owner && role != Role::Owner && owner_count(&mut tx).await? <= 1 {
         return Err(DbError::LastOwner);
@@ -412,10 +454,19 @@ pub async fn set_role(
         revoke_pending_invites(&mut tx, id).await?;
     }
     let role_s = role_str(role);
-    sqlx::query!("UPDATE users SET role = ? WHERE id = ?", role_s, id)
-        .execute(&mut *tx)
-        .await?;
-    let detail = audit::changes(&[("role", role_str(current), role_s)]);
+    sqlx::query!(
+        "UPDATE users SET role = ?, may_design = ? WHERE id = ?",
+        role_s,
+        design,
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
+    let yes = |on: bool| if on { "yes" } else { "no" };
+    let detail = audit::changes(&[
+        ("role", role_str(current), role_s),
+        ("may change the design", yes(was), yes(design)),
+    ]);
     audit::record(
         &mut *tx,
         "role_changed",
@@ -494,6 +545,13 @@ pub async fn advance_sign_count(
 mod tests {
     use super::*;
     use crate::test_pool;
+
+    fn plain(role: Role) -> Access {
+        Access {
+            role,
+            design: false,
+        }
+    }
 
     fn account<'a>(id: &'a str, name: &'a str, cred: &'a str) -> NewAccount<'a> {
         NewAccount {
@@ -590,7 +648,7 @@ mod tests {
             .unwrap();
         let by = Audit::default();
         assert!(matches!(
-            set_role(&pool, "u1", Role::Editor, by).await,
+            set_role(&pool, "u1", Role::Editor, None, by).await,
             Err(DbError::LastOwner)
         ));
         assert!(matches!(
@@ -603,7 +661,7 @@ mod tests {
         let mut tx = begin_immediate(&pool).await.unwrap();
         insert_account(&mut tx, &second).await.unwrap();
         tx.commit().await.unwrap();
-        set_role(&pool, "u1", Role::Viewer, by).await.unwrap();
+        set_role(&pool, "u1", Role::Viewer, None, by).await.unwrap();
         assert_eq!(get(&pool, "u1").await.unwrap().unwrap().role, Role::Viewer);
         assert!(matches!(
             remove(&pool, "u2", by).await,
@@ -618,7 +676,7 @@ mod tests {
             .await
             .unwrap();
         let hash = [7u8; 32];
-        create_invite(&pool, &hash, Role::Viewer, "u1", 1000, 5000, None)
+        create_invite(&pool, &hash, plain(Role::Viewer), "u1", 1000, 5000, None)
             .await
             .unwrap();
         assert!(invite_is_valid(&pool, &hash, 2000).await.unwrap());
@@ -654,16 +712,16 @@ mod tests {
         tx.commit().await.unwrap();
         let demoted = [8u8; 32];
         let removed = [9u8; 32];
-        create_invite(&pool, &demoted, Role::Owner, "u1", 1000, 5000, None)
+        create_invite(&pool, &demoted, plain(Role::Owner), "u1", 1000, 5000, None)
             .await
             .unwrap();
-        create_invite(&pool, &removed, Role::Owner, "u2", 1000, 5000, None)
+        create_invite(&pool, &removed, plain(Role::Owner), "u2", 1000, 5000, None)
             .await
             .unwrap();
         let by = Audit::default();
-        set_role(&pool, "u1", Role::Viewer, by).await.unwrap();
+        set_role(&pool, "u1", Role::Viewer, None, by).await.unwrap();
         // Promote u1 back so u2 is not the last owner, then remove u2.
-        set_role(&pool, "u1", Role::Owner, by).await.unwrap();
+        set_role(&pool, "u1", Role::Owner, None, by).await.unwrap();
         remove(&pool, "u2", by).await.unwrap();
         for (hash, id) in [(demoted, "u3"), (removed, "u4")] {
             assert!(!invite_is_valid(&pool, &hash, 2000).await.unwrap());

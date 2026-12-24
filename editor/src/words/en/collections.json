@@ -800,5 +800,9 @@
   "words.social_description": "Social description",
   "words.social_image": "Social image",
   "words.social_title": "Social title",
-  "words.yes": "Yes"
+  "words.yes": "Yes",
+  "ItemList.no_here": "No {one} here.",
+  "SearchPanel.empty_the_name_in_search": "Empty: the name in search results is used.",
+  "SearchPanel.empty_the_short_description_is": "Empty: the short description is used.",
+  "AlsoDrafts.planned_for_2": "planned for {scheduled_for}"
 }

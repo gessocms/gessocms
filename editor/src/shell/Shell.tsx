@@ -4,6 +4,7 @@ import { CanvasSlot } from '../canvas/CanvasSlot';
 import { LayersPanel } from '../layers/LayersPanel';
 import { useBuildMode } from '../pages/mode';
 import '../panels/design/design.css';
+import { can } from '../state/role';
 import { store, useDoc } from '../state';
 import { handleDocZ } from '../state/keys';
 import { TopBar } from './TopBar';
@@ -26,7 +27,7 @@ export function Shell({ error }: { error: string | null }) {
   return (
     <div class={build ? 'shell' : 'shell writing'}>
       <TopBar pageName={pageName} />
-      <aside class="layers" aria-label={build ? t('shell.Shell.layers') : t('shell.Shell.page_content')}>
+      <aside class="layers" aria-label={build && can('design') ? t('shell.Shell.layers') : t('shell.Shell.page_content')}>
         <LayersPanel />
       </aside>
       <main class="canvas" aria-label={t('shell.Shell.canvas')}>

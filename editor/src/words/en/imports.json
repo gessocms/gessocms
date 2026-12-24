@@ -433,5 +433,6 @@
   "parts.untitled": "Untitled",
   "parts.what_it_made_is_gone": "What it made is gone already. Its report goes too.",
   "parts.what_it_made_stays_on": "What it made stays on the site{value}. You can no longer take it back as a whole, and its report is gone.",
-  "send.the_file_could_not_be": "The file could not be sent. Please try again."
+  "send.the_file_could_not_be": "The file could not be sent. Please try again.",
+  "NextSteps.open_the_menu": "Open the menu"
 }

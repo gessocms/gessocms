@@ -33,6 +33,7 @@ use gesso_db::changes::SaveError;
 use gesso_db::listing::{self, Choice, Counts, Listed, Want};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
+use gesso_db::standing::{self, Standing};
 use gesso_db::{approvals, audit, collections, items, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -78,6 +79,8 @@ pub(crate) struct ItemOut {
     title: String,
     /// `draft`, `published`, `changed` or `trashed`.
     state: &'static str,
+    /// What visitors see, and what waits.
+    standing: Standing,
     /// Where the draft will be, when its collection has pages for its items.
     path: Option<String>,
     /// Everything that keeps the draft from being published.
@@ -107,6 +110,9 @@ pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<Ite
     Ok(ItemOut {
         title: item.title(&collection),
         state: listing::State::of(&item).as_str(),
+        standing: standing::of(conn, &Target::item(id))
+            .await?
+            .unwrap_or_default(),
         path: collection
             .path_of(&item.slug)
             .map(|path| address::url_path(&path)),
@@ -258,6 +264,7 @@ struct Row {
     scheduled_for: Option<String>,
     /// `in_review`, `changes_requested` or `approved`.
     review: Option<String>,
+    standing: Standing,
     data: Map<String, Value>,
 }
 
@@ -359,8 +366,9 @@ fn row(listed: Listed) -> Row {
         updated_at: item.updated_at,
         published_at: item.live.as_ref().map(|live| live.published_at),
         first_published_at: item.live.as_ref().map(|live| live.first_published_at),
-        scheduled_for: listed.scheduled_for,
-        review: listed.review,
+        scheduled_for: listed.standing.goes_live_at.clone(),
+        review: listed.standing.review.clone(),
+        standing: listed.standing,
         id: item.id,
         slug: item.slug,
         data: item.data,
@@ -491,8 +499,8 @@ impl CreateItem {
             .ok_or_else(ApiError::not_found)?;
         let fields = collections::list_fields_on(conn, collection_id).await?;
         let mut data = self.data;
-        let now = value::utc_from_ms(gesso_db::now_ms());
-        value::defaults(&fields, &mut data, &now);
+        let zone = gesso_db::sites::zone_in(conn, &collection.site_id).await?;
+        value::defaults(&fields, &mut data, gesso_db::now_ms(), &zone);
         let slug = match self.slug.filter(|slug| !slug.is_empty()) {
             Some(slug) => slug,
             None => {
@@ -567,7 +575,7 @@ async fn create_item(
             .await?;
     }
     let actor = Actor::of(&user, &ip);
-    let item = live::create_item(&mut tx, actor, item).await?;
+    let item = live::create_item(&mut tx, &state, actor, item).await?;
     let body = body_of(&mut tx, &item.id).await?;
     let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
@@ -943,7 +951,7 @@ async fn duplicate_item(
         ..Item::default()
     };
     let actor = Actor::of(&user, &ip);
-    let item = live::create_item(&mut tx, actor, copy).await?;
+    let item = live::create_item(&mut tx, &state, actor, copy).await?;
     let body = body_of(&mut tx, &item.id).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
@@ -1266,7 +1274,7 @@ async fn one(
                 return Ok(());
             }
             let (site, before) = (&collection.site_id, gesso_db::versions::BEFORE_BULK);
-            gesso_db::versions::keep_in(conn, site, &target, Some(actor.user), before).await?;
+            gesso_db::versions::safety_in(conn, site, &target, Some(actor.user), before).await?;
             match live::save_item(conn, actor, &item, patch, Base::default()).await {
                 Ok(_) => {}
                 Err(SaveError::Db(err)) => return Err(err.into()),

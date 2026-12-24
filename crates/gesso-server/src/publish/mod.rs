@@ -13,6 +13,7 @@
 
 mod approval;
 pub(crate) mod archive;
+mod back;
 mod build;
 mod draft;
 mod jobs;
@@ -36,14 +37,15 @@ use crate::http::wire::{parse_fail, Fail, Res};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use crate::subject::{Facts, Subject};
-use crate::webhooks::{Event, ItemAction};
+use crate::webhooks::{Event, Hold, ItemAction, HOLD_MS};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::content::{address, is_address, validate_path, Item, Site, Target, TargetKind};
+use gesso_core::content::{address, is_address, is_part_slug, validate_path, Item, Site, Target, TargetKind};
 use gesso_core::roles::Permission;
 use gesso_db::published::{self, Approval};
+use gesso_db::versions::{self, Went};
 use gesso_db::{items, revisions::Author, DbError};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -60,6 +62,7 @@ pub(crate) use origin::{
     configured, language, parse_language, public_url, searchable, LANG_KEY, SEARCH_KEY, URL_KEY,
 };
 pub(crate) use redirects::{redirect, redirects_of, Old, MAX_ALIASES};
+pub(crate) use schedule::plan_in;
 
 /// Flags for `gesso publish`.
 #[derive(Debug, Clone, clap::Args)]
@@ -270,6 +273,7 @@ pub fn editor_routes() -> Router<AppState> {
     let either = Router::new()
         .route("/{id}/publish", post(publish))
         .route("/{id}/unpublish", post(unpublish))
+        .route("/{id}/put-back", post(back::put_back))
         .route("/{id}/live", get(live_address))
         .route("/{id}/preview", get(draft::preview))
         .route("/{id}/checks", get(draft::checks));
@@ -308,6 +312,9 @@ struct PublishBody {
     /// Drafts of the same site to publish in the same step.
     #[serde(default)]
     with: Vec<String>,
+    /// Put the page at the end of the menu, unless it is there.
+    #[serde(default)]
+    menu: bool,
 }
 
 /// Most drafts that go out together with another.
@@ -401,10 +408,30 @@ async fn publish(
     for id in body.with.iter().filter(|id| **id != target.id) {
         publish_with(&mut tx, &state, &user, &bypass, actor, &about.site, id).await?;
     }
-    go_live(&mut tx, &state, actor, &target, approval).await?;
-    let at: i64 = published_at(&mut tx, &target).await?;
-    let owed = owe(&state);
+    if body.menu {
+        menu_too(&mut tx, &user, &bypass, actor, &about).await?;
+    }
+    // What was public until now can go back online with one step.
+    let before = Went::default();
+    let before = versions::keep_live_in(&mut tx, &about.site, &target, before).await?;
+    let was_public = before.is_some();
+    let until = gesso_db::now_ms() + HOLD_MS;
+    let hold = (was_public && body.with.is_empty()).then_some(until);
+    let version = go_live_held(&mut tx, &state, actor, &target, approval, hold).await?;
+    // Whoever publishes it here has it on the screen.
+    gesso_db::pending::read_in(&mut tx, &target).await?;
+    let host = match hold {
+        Some(until) if version.is_some() => gesso_db::deploy::hold_in(&mut tx, until).await?,
+        _ => false,
+    };
+    let at = published_at(&mut tx, &target).await.ok();
+    let standing = gesso_db::standing::of(&mut tx, &target).await?;
+    let live = version.is_some() || body.menu || !body.with.is_empty();
+    let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
+    if host {
+        state.deploys.wait_until(until);
+    }
     crate::webhooks::wake(&state);
     let (exported, error) = owed.pay_and_tell().await;
     let missing = media::missing_images(&state, &draft).await?;
@@ -415,6 +442,11 @@ async fn publish(
         "slug": slug,
         "title": about.title,
         "publishedAt": at,
+        "version": version,
+        "standing": standing,
+        "canPutBack": was_public && version.is_some() && version != before,
+        // When the host gets it, if somebody chose one.
+        "hostGetsItAt": host.then_some(until),
         "staticExport": exported,
         "error": error,
         "missingImages": missing,
@@ -483,6 +515,14 @@ async fn live_event(
             site_id: Some(about.site.clone()),
         });
     }
+    if is_part_slug(&about.slug) {
+        return Ok(Event::ContentUpdated {
+            kind: "part".into(),
+            id: target.id.clone(),
+            collection_id: None,
+            site_id: Some(about.site.clone()),
+        });
+    }
     Ok(Event::PagePublished {
         page_id: target.id.clone(),
         site_id: about.site.clone(),
@@ -491,7 +531,29 @@ async fn live_event(
     })
 }
 
-/// Publish a draft, end its schedule, record it and tell the webhooks.
+/// Lead to a page from the menu in the same step.
+async fn menu_too(
+    conn: &mut sqlx::SqliteConnection,
+    user: &AuthUser,
+    bypass: &Bypass,
+    actor: Actor<'_>,
+    about: &Facts,
+) -> Res<()> {
+    if about.target.kind != TargetKind::Page || !is_address(&about.slug) {
+        return Err(Fail::field("menu", "Only a page can be put into the menu."));
+    }
+    if gesso_db::approvals::required(conn, &about.site).await? {
+        bypass
+            .admit(conn, user, &about.site, "appearance.update")
+            .await?;
+    }
+    let later = published_at(conn, &about.target).await.is_err();
+    let page = (about.title.as_str(), about.slug.as_str());
+    crate::appearance::add_to_menu_in(conn, actor, &about.site, page, later).await
+}
+
+/// Publish a draft, end its schedule, record it and tell the webhooks. An item
+/// whose publication date is still to come is planned for that moment.
 pub(crate) async fn go_live(
     conn: &mut sqlx::SqliteConnection,
     state: &AppState,
@@ -499,15 +561,30 @@ pub(crate) async fn go_live(
     target: &Target,
     approval: Approval,
 ) -> Result<(), DbError> {
+    let version = go_live_held(conn, state, actor, target, approval, None);
+    version.await.map(drop)
+}
+
+/// [`go_live`], with notices that wait until `hold`. Returns the version that
+/// is live, or nothing when it is planned.
+async fn go_live_held(
+    conn: &mut sqlx::SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    target: &Target,
+    approval: Approval,
+    hold: Option<i64>,
+) -> Result<Option<String>, DbError> {
     let before = match target.kind {
         TargetKind::Page => None,
         TargetKind::Item => items::get_in(conn, &target.id).await?,
     };
-    published::publish_in(conn, target, approval).await?;
-    let about = Facts::of(conn, target).await?;
-    if target.kind == TargetKind::Item {
-        gesso_db::versions::keep_in(conn, &about.site, target, Some(actor.user), "").await?;
+    if let Some(due) = before.as_ref().and_then(Item::planned_date) {
+        plan_in(conn, state, actor, target, approval, due).await?;
+        return Ok(None);
     }
+    let version = published::publish_in(conn, target, approval, Some(actor.user)).await?;
+    let about = Facts::of(conn, target).await?;
     gesso_db::audit::record(
         &mut *conn,
         &target.event("publish"),
@@ -522,7 +599,12 @@ pub(crate) async fn go_live(
     crate::notify::schedule_cancelled(conn, state, &about, schedule, (actor.user, actor.ip), &why)
         .await?;
     let event = live_event(conn, &about, before.as_ref()).await?;
-    crate::webhooks::queue_in(conn, &event).await
+    let hold = hold.map(|until| Hold {
+        version: &version,
+        until,
+    });
+    crate::webhooks::queue_held_in(conn, &event, hold).await?;
+    Ok(Some(version))
 }
 
 /// Take a page or an item off the site, tell whoever had scheduled it, and
@@ -604,13 +686,23 @@ async fn address_of(
     let Some(path) = items::live_path_in(&mut conn, &about.target).await? else {
         return Ok((None, None));
     };
-    let site = gesso_db::sites::get_in(&mut conn, &about.site)
+    let path = address::url_path(&path);
+    let address = address_of_site(state, &mut conn, &about.site).await?;
+    let url = address.map(|address| format!("{address}{path}"));
+    Ok((Some(path), url))
+}
+
+/// The public address of a site, without a slash at its end.
+async fn address_of_site(
+    state: &AppState,
+    conn: &mut sqlx::SqliteConnection,
+    site: &str,
+) -> Result<Option<String>, ApiError> {
+    let site = gesso_db::sites::get_in(conn, site)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let path = address::url_path(&path);
     let address = public_url(&site, None, state.config.site_url.as_deref());
-    let url = (!address.is_empty()).then(|| format!("{address}{path}"));
-    Ok((Some(path), url))
+    Ok((!address.is_empty()).then_some(address))
 }
 
 /// The link to a page or an item as visitors see it now; `None` when it has no

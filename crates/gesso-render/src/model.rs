@@ -7,6 +7,7 @@
 use crate::shelf::Html;
 use gesso_core::blocks::Looks;
 use gesso_core::content::{Binding, ListConfig, SortKey};
+use gesso_core::zone::Zone;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -21,6 +22,9 @@ pub struct RenderSite {
     pub base_url: String,
     /// `html lang` value. Defaults to `"en"` when empty.
     pub lang: String,
+    /// The zone that days and times on the pages are in.
+    #[serde(default, skip_serializing_if = "Zone::is_utc")]
+    pub zone: Zone,
     pub pages: Vec<RenderPage>,
     pub collections: Vec<Collection>,
     /// `/media/<hash>.<ext>` icon, already sanitized.
@@ -58,6 +62,7 @@ impl RenderSite {
             name: self.name.clone(),
             base_url: self.base_url.clone(),
             lang: self.lang.clone(),
+            zone: self.zone.clone(),
             pages: Vec::new(),
             collections: Vec::new(),
             favicon: self.favicon.clone(),
@@ -126,6 +131,7 @@ impl RenderSite {
             name: "test".into(),
             base_url: "https://example.com".into(),
             lang: "en".into(),
+            zone: Zone::default(),
             pages: vec![page],
             collections: vec![],
             favicon: None,

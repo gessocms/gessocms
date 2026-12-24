@@ -1,0 +1,56 @@
+import { expect, it } from 'vitest';
+import type { Node } from '../state/types';
+import { CAME, dyeText, dyeTree, END, WENT } from './dye';
+
+const node = (id: string, kind: string, props: object, children: Node[] = [], style?: object) => ({ id, kind, props, children, ...(style && { style }) }) as unknown as Node;
+const page = (...children: Node[]) => node('page', 'page', {}, children);
+const text = (id: string, words: string, style?: object) => node(id, 'text', { text: words }, [], style);
+/** `[new]` and `{gone}`. */
+const plain = (words: unknown) => String(words).replaceAll(CAME, '[').replaceAll(WENT, '{').replace(/[\[{][^\uE002]*\uE002/g, (m) => m.slice(0, -1) + (m[0] === '[' ? ']' : '}'));
+const words = (root: Node): string[] => [plain((root.props as { text?: string }).text ?? ''), ...root.children.flatMap(words)].filter(Boolean);
+
+it('marks the words that came and crosses out those that went', () => {
+  expect(plain(dyeText('Coffee costs €12 today', 'Coffee costs €14 today'))).toBe('Coffee costs {€12}[€14] today');
+  expect(plain(dyeText('', 'New here'))).toBe('[New here]');
+});
+
+it('puts marks around words and never around tags', () => {
+  const dyed = dyeText('<p>Bread and <b>butter</b></p>', '<p>Bread and <b>jam</b></p><p>Milk</p>');
+  expect(plain(dyed)).toContain('<b>{butter}[jam]</b>');
+  expect(plain(dyed)).toContain('<p>[Milk]</p>');
+  expect(dyed.replace(/<[^>]*>/g, '').split(END).length - 1).toBe(3);
+  for (const tag of dyed.match(/<[^>]*>/g) ?? []) expect(tag).not.toMatch(/[\uE000-\uE002]/);
+});
+
+it('does not leave half of a tag pair behind', () => {
+  const dyed = plain(dyeText('<p>One</p><p>Two</p>', '<p>One</p>'));
+  const count = (tag: string) => dyed.split(tag).length;
+  expect(count('<p>')).toBe(count('</p>'));
+  const split = plain(dyeText('<p>One two</p>', '<p>One</p><p>two</p>'));
+  expect(split.split('<p>').length).toBe(split.split('</p>').length);
+});
+
+it('puts what is gone back where it stood', () => {
+  const before = page(text('a', 'A'), text('b', 'B'), text('c', 'C'));
+  const { root, changed } = dyeTree(before, page(text('a', 'A'), text('c', 'C'), text('d', 'D')));
+  expect(changed).toBe(true);
+  expect(words(root)).toEqual(['A', '{B}', 'C', '[D]']);
+  expect(words(dyeTree(before, page(text('b', 'B'), text('c', 'C'))).root)).toEqual(['{A}', 'B', 'C']);
+});
+
+it('takes a section that is gone with everything in it, but not what moved out', () => {
+  const before = page(node('s', 'section', {}, [text('x', 'X'), text('y', 'Y')]), text('z', 'Z'));
+  const { root } = dyeTree(before, page(text('z', 'Z'), text('y', 'Y')));
+  expect(words(root).sort()).toEqual(['Y', 'Z', '{X}']);
+  const ids: string[] = [];
+  (function visit(n: Node) { ids.push(n.id); n.children.forEach(visit); })(root);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
+it('points out what changed in another way than its words, and nothing where nothing did', () => {
+  const same = page(text('a', 'A'));
+  expect(dyeTree(same, structuredClone(same))).toMatchObject({ marks: [], changed: false });
+  expect(dyeTree(page(text('a', 'A')), page(text('a', 'A', { color: 'red' }))).marks).toEqual(['a']);
+  expect(dyeTree(page(text('a', 'A')), page(text('a', 'B', { color: 'red' }))).marks).toEqual(['a']);
+  expect(dyeTree(page(text('a', 'A')), page(text('a', 'B'))).marks).toEqual([]);
+});

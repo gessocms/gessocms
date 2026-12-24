@@ -1,7 +1,9 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
+import { besideIt, stateLine, tone } from '../publish/standing';
 import { can } from '../state/role';
+import type { Standing } from '../state/types';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { shortDay } from '../ui/time';
@@ -16,7 +18,7 @@ export interface Template {
   collection_id: string;
   title: string;
   updated_at: number;
-  published_at: number | null;
+  standing: Standing;
   /** The items of the collection are shown with this one. */
   assigned: boolean;
 }
@@ -147,7 +149,8 @@ export function Templates({ siteId, Thumbnail }: { siteId: string; Thumbnail: Co
             <a href={openHref(design.id)}>
               <Thumbnail page={design} />
               <div class="card-meta">
-                <span class={'state ' + (design.published_at ? 'published' : 'draft')}>{design.published_at ? t('pages.Templates.published') : t('pages.Templates.draft')}</span>
+                <span class={'state ' + tone(design.standing)}>{stateLine(design.standing)}</span>
+                {besideIt(design.standing).map((label) => <span class="state beside" key={label}>{label}</span>)}
                 <strong>{design.title}</strong>
                 <small>{collection.name}{design.assigned ? collection.route ? ` · /${collection.route}/…` : t('pages.Templates.no_address_yet') : t('pages.Templates.not_in_use')}</small>
               </div>

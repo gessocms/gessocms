@@ -86,16 +86,16 @@ export function firstPost(browser: Browser, bin: string) {
     await button(editor, 'Publish').click();
     // The writer, the page that lists the posts, the front page and what that links to are drafts.
     // They go out with it, except the page that still has the sample address.
-    const ask = editor.getByRole('dialog', { name: 'Publish this post?' });
-    const all = button(editor, 'Publish all 5');
+    const ask = editor.getByRole('dialog', { name: 'Put this post online' });
+    const all = button(ask, 'Publish');
     await all.waitFor();
-    const offered = await ask.getByRole('group', { name: 'Publish these too' }).locator('label').all();
+    const offered = await ask.getByRole('group', { name: 'Also publish' }).locator('label').all();
     const together = await Promise.all(
       offered.map(async (each) => `${(await each.innerText()).replace('\n', ', ')}${(await each.locator('input').isChecked()) ? '' : ' (left out)'}`),
     );
     const left = await ask.locator('li').filter({ hasText: 'hello@example.com' }).count();
     await all.click();
-    await notice(editor, 'is published.');
+    await editor.locator('.live-card').getByText('Published.').waitFor();
     const live = await read(editor, id);
     await visitor.goto(`${base}/blog/`);
     await visitor.getByRole('link', { name: 'Crème brûlée at home' }).click();
@@ -135,11 +135,11 @@ export function designFromList(browser: Browser, bin: string) {
     await editor.getByLabel('Font size').first().fill('61');
     await editor.keyboard.press('Enter');
     await button(editor, 'Publish').click();
-    const review = editor.getByRole('dialog', { name: 'Pre-publish checklist' });
-    await review.getByText('Main heading').waitFor();
-    const asked = await review.locator('li:has(.attention) strong').allInnerTexts();
-    await review.getByRole('button', { name: /^Publish/ }).click();
-    const said = (await editor.locator('.live-card', { hasText: 'is published' }).innerText()).split('\n').filter((line) => line.trim().length > 1);
+    const review = editor.getByRole('dialog', { name: /^Put this/ });
+    await review.locator('.panel-passed').waitFor();
+    const asked = await review.locator('.panel-findings strong').allInnerTexts();
+    await button(review, 'Publish').click();
+    const said = (await editor.locator('.live-card', { hasText: 'Published.' }).innerText()).split('\n').filter((line) => line.trim().length > 1);
     await visitor.goto(`${base}/blog/tides/`);
     const size = await visitor.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el).fontSize);
     return { asked, said, size };
@@ -204,7 +204,7 @@ export function keepPlan(browser: Browser, bin: string) {
     const cora = await join(browser, site, 'contributor', 'Cora Writer');
     try {
       await open(editor, base, id);
-      await editor.locator('.item-note').getByText('with what you change until then').waitFor();
+      await editor.locator('.item-note').getByText('What you change until then goes online too.').waitFor();
       await titleOf(editor).fill('Tides of March');
       await saved(editor);
       const mine = (await plan()).status;
@@ -216,10 +216,10 @@ export function keepPlan(browser: Browser, bin: string) {
       const hers = (await plan()).status;
 
       await editor.reload();
-      await editor.locator('.item-note').getByText('It was edited, so it will not go live').waitFor();
+      await editor.locator('.item-note').getByText('It was changed, so it does not go online').waitFor();
       await button(editor, 'Keep the time').focus();
       await editor.keyboard.press('Enter');
-      await editor.locator('.item-note').getByText('with what you change until then').waitFor();
+      await editor.locator('.item-note').getByText('What you change until then goes online too.').waitFor();
       await editor.locator('.item-note button:focus').waitFor();
       const kept = await plan();
       return { mine, hers, kept: kept.status, same: Date.parse(kept.publish_at) === Date.parse(publish_at) };
@@ -296,24 +296,33 @@ export function picturesAndDate(browser: Browser, bin: string) {
     await button(editor, 'Change the publication date').click();
     const date = editor.locator('[data-field="$seo.published_at"] input');
     await date.fill('2099-05-04T09:30');
-    const refused = await editor.locator('[data-field="$seo.published_at"] .field-error').innerText();
+    // A day that is still to come turns the button into the one that plans.
+    await button(editor, 'Schedule').waitFor();
+    const ahead = await editor.locator('[data-field="$seo.published_at"]').getByText('Still to come').count();
     sent = save();
     await date.fill('2019-05-04T09:30');
     await sent;
-    // The list, the front page and what that links to go out with the first of them. Later ones ask nothing.
+    // The list, the front page and what that links to go out with the first of them.
     await button(editor, 'Publish').click();
-    await button(editor, 'Publish all 4').click();
-    await notice(editor, '“Oak chair” is published');
+    await button(editor.getByRole('dialog', { name: 'Put this product online' }), 'Publish').click();
+    await editor.locator('.live-card').getByText('Published.').waitFor();
     const next = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data: { name: 'Ash stool', price: 90 } });
     await open(editor, base, next.id);
     await button(editor, 'Publish').click();
-    await notice(editor, '“Ash stool” is published. Feeds and search engines need the public address');
+    await button(editor.getByRole('dialog', { name: 'Put this product online' }), 'Publish').click();
+    await editor.locator('.live-card').getByText('Published.').waitFor();
+    // A change to what is online already asks nothing.
+    await titleOf(editor).fill('Ash bench');
+    await saved(editor);
+    await button(editor, 'Publish').click();
+    await button(editor, 'Put the old version back online').waitFor();
+    await editor.locator('.live-card').getByText('Search engines and feeds need the public address of the site.').waitFor();
 
     await visitor.goto(`${base}/products/`);
-    const listed = visitor.getByRole('link', { name: /Oak chair|Ash stool/ });
+    const listed = visitor.getByRole('link', { name: /Oak chair|Ash bench/ });
     await listed.nth(1).waitFor();
     const { live } = await call<{ live: { seo: Record<string, string> } }>(editor, 'GET', `/api/editor/items/${id}`);
-    return { byKey, held, byMouse, refused, date: live.seo.published_at.slice(0, 10), listed: await listed.allInnerTexts() };
+    return { byKey, held, byMouse, ahead, date: live.seo.published_at.slice(0, 10), listed: await listed.allInnerTexts() };
   });
 }
 
@@ -371,7 +380,7 @@ export function longList(browser: Browser, bin: string) {
     await editor.locator('.bulk-bar').getByRole('button', { name: 'Publish', exact: true }).click();
     await editor.getByRole('dialog', { name: /^Publish/ }).locator('.g-button--primary').click();
     await button(editor, 'Back to the list').click();
-    await editor.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Published 100' }).waitFor();
+    await editor.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Live 100' }).waitFor();
     return { drawn: drawn < 60, ticked, opened, place: place.replace(/\s+/g, ' ').trim(), kept: new URL(editor.url()).searchParams.get('q') };
   });
 }

@@ -258,11 +258,31 @@ impl Event {
     }
 }
 
+/// How long a publish can be taken back before anybody outside hears of it.
+pub(crate) const HOLD_MS: i64 = 30_000;
+
+/// What waits with the notices about a published version.
+#[derive(Clone, Copy)]
+pub(crate) struct Hold<'a> {
+    pub version: &'a str,
+    pub until: i64,
+}
+
 /// Queue `event` for every enabled webhook subscribed to it, in the caller's
 /// transaction: either both the change and its deliveries are stored, or
 /// neither. The worker picks them up within a second of the commit; call
 /// [`wake`] to skip the wait.
 pub async fn queue_in(conn: &mut SqliteConnection, event: &Event) -> Result<(), DbError> {
+    queue_held_in(conn, event, None).await
+}
+
+/// [`queue_in`], but nothing leaves before `hold` ends, and until then
+/// [`gesso_db::webhooks::call_off_in`] takes it back.
+pub(crate) async fn queue_held_in(
+    conn: &mut SqliteConnection,
+    event: &Event,
+    hold: Option<Hold<'_>>,
+) -> Result<(), DbError> {
     for (hook, subscribed) in gesso_db::webhooks::subscriptions(conn).await? {
         let Some(name) = event.name_for(&subscribed) else {
             continue;
@@ -280,8 +300,9 @@ pub async fn queue_in(conn: &mut SqliteConnection, event: &Event) -> Result<(), 
                 webhook_id: &hook,
                 event: name,
                 payload: &payload,
-                due: gesso_db::now_ms(),
+                due: hold.map_or_else(gesso_db::now_ms, |hold| hold.until),
                 redelivery_of: None,
+                held_for: hold.map(|hold| hold.version),
             },
         )
         .await?;

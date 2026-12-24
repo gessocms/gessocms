@@ -504,7 +504,7 @@ async fn usage_finds_draft_and_published_paths_and_caps_results() {
         json!({"pages": [
             {"id": published_id, "title": "Example", "draft": false, "published": true},
             {"id": page.id, "title": "Example", "draft": true, "published": false}
-        ], "places": [], "versions": 0, "more": false})
+        ], "places": [], "versions": 1, "more": false})
     );
     for index in 0..49 {
         page.id = new_id();

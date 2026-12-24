@@ -444,7 +444,7 @@ fn split_day(stem: &str) -> (Option<i64>, &str) {
         if y.len() != 4 || m.len() != 2 || day.len() != 2 {
             return None;
         }
-        dates::day(y.parse().ok()?, m.parse().ok()?, day.parse().ok()?)
+        dates::whole_day(y.parse().ok()?, m.parse().ok()?, day.parse().ok()?)
     });
     let rest = stem.get(10..).and_then(|r| r.strip_prefix(['-', '_']));
     match (day, rest) {

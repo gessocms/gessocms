@@ -1,16 +1,20 @@
 import type { ComponentChildren } from 'preact';
+import { designWords } from '../words/design';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PagePreview } from '../canvas/PagePreview';
-import type { Node } from '../state/types';
+import type { Node, Standing } from '../state/types';
+import { besideIt, stateLine, tone } from '../publish/standing';
+import { states } from '../words/states';
 import { activityLine } from './activity';
 import { SETTINGS_TABS, tabLabel } from './settingsTabs';
 import { follow, useSearch } from '../ui/route';
 import { readable, shortDay } from '../ui/time';
 import { t } from '../words';
 
-const states = { draft: t('pages.Library.draft'), scheduled: t('pages.Library.scheduled'), published: t('pages.Library.published'), changed: t('pages.Library.unpublished_changes') };
-type Card = { id: string; name: string; slug: string; status: keyof typeof states; scheduledFor?: string | null; updatedAt: number; live: string | null };
+const { filters } = states;
+const FILTERS = ['live', 'changed', 'scheduled', 'draft'] as const;
+type Card = { id: string; name: string; slug: string; standing: Standing; updatedAt: number; live: string | null };
 type PageActions = typeof import('./PageAddress');
 type Batch = { pages: Card[]; more: boolean };
 type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
@@ -233,10 +237,11 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const [preview, setPreview] = useState<Card>();
   const team = can('manageTeam');
   const writer = can('edit');
+  const designer = can('design');
   const groups = {
     Content: ['Pages', ...(site.id ? ['Collections', 'Calendar'] : []), 'Media', ...(site.id ? ['Forms'] : []),
       ...(site.id && writer && can('manageSchema') ? ['Import'] : [])],
-    ...(site.id ? { Appearance: ['Themes', 'Components', 'Navigation'] } : {}),
+    ...(site.id && (designer || can('publish')) ? { Appearance: [...(designer ? ['Themes', 'Components'] : []), 'Navigation'] } : {}),
     Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations'] : []), ...(writer ? ['AI settings'] : [])],
     Workspace: [...(team ? ['Team'] : []), 'Activity'],
   };
@@ -350,6 +355,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
       : <section class="inbox"><h1>{t('pages.Library.editorial_inbox')}</h1><p class="inbox-intro">{t('pages.Library.only_people_who_can_comment')}</p></section> :
     tab === 'Calendar' ? Calendar ? <Calendar siteId={site.id} /> :
       <p role="status">{calendarFailed ? t('pages.Library.couldnt_open_the_publishing_calendar') : t('pages.Library.opening_calendar')}</p> :
+    !designer && ['Themes', 'Components', 'Import'].includes(tab) ? <section><h1 class="screen-title">{designWords.locked}</h1><p>{designWords.ask}</p></section> :
     extra ? Workspace ? <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} /> :
       <p>{loadError ? t('pages.Library.couldnt_load_tools_reload_to') : t('pages.Library.loading')}</p> :
     tab === 'Activity' ? <History key={page?.id || 'all'} page={page} close={() => setPage(undefined)} /> :
@@ -371,8 +377,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
           <input type="search" aria-label={t('pages.Library.search_pages')} placeholder={t('pages.Library.search_pages')} maxLength={120} value={query}
             onInput={e => { search(e.currentTarget.value); move(0); }} />
           <select aria-label={t('pages.Library.publication_status')} value={status} onChange={e => { filter(e.currentTarget.value); move(0); }}>
-            <option value="">{t('pages.Library.all_statuses')}</option>
-            {Object.entries(states).map(([value,label]) => <option value={value} key={value}>{label}</option>)}
+            <option value="">{filters['']}</option>
+            {FILTERS.map(value => <option value={value} key={value}>{filters[value]}</option>)}
           </select>
           <div class="view-toggle">{[t('pages.Library.grid'),t('pages.Library.list')].map((label,i) =>
             <button key={label} aria-label={label} title={label} aria-pressed={compact === !!i} onClick={() => toggle(!!i)}>
@@ -387,8 +393,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
               <a href={href(p.id)}>
                 {!compact && <Thumbnail page={p} />}
                 <div class="card-meta">
-                  <span class={'state ' + (p.scheduledFor ? 'scheduled' : p.status)} title={p.scheduledFor ? t('pages.Library.goes_live') + readable(Date.parse(p.scheduledFor)) : undefined}>
-                    {p.scheduledFor ? t('pages.Library.scheduled_2') + shortDay(p.scheduledFor) : states[p.status]}</span>
+                  <span class={'state ' + tone(p.standing)}>{stateLine(p.standing)}</span>
+                  {besideIt(p.standing).map(label => <span class="state beside" key={label}>{label}</span>)}
                   <strong>{p.name}</strong><small>/{p.slug}</small>
                 </div>
               </a>

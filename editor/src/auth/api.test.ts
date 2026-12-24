@@ -73,7 +73,7 @@ describe('createInvite', () => {
     expect(await createInvite('editor')).toBe('https://cms.example/editor/?invite=abc-123');
     expect(post).toHaveBeenCalledWith('/api/auth/invites', expect.objectContaining({
       method: 'POST',
-      body: JSON.stringify({ role: 'editor' }),
+      body: JSON.stringify({ role: 'editor', design: false }),
       headers: expect.objectContaining({ 'x-csrf-token': 'test' }),
     }));
   });

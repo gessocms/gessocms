@@ -14,9 +14,10 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use gesso_core::content::{address, new_id, validate_id, Page, Site, Target, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
+use gesso_core::zone::Zone;
 use gesso_db::{approvals, audit};
 use serde::Deserialize;
-use serde_json::Map;
+use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
 
 const DEFAULT_SITE_NAME: &str = "Site";
@@ -56,6 +57,9 @@ pub(crate) struct NewPage {
     site_id: Option<String>,
     starter: Option<String>,
     layout: Option<Layout>,
+    /// Zone of the browser, for a site that is made with its first page.
+    #[serde(rename = "timeZone")]
+    time_zone: Option<String>,
 }
 
 impl WireBody for NewPage {
@@ -120,14 +124,22 @@ async fn create(tx: &mut SqliteConnection, page: Page, by: Actor<'_>) -> Res<Pag
     Ok(page)
 }
 
+/// Settings of a new site: its days begin where whoever makes it is. A browser
+/// can know a zone that this program does not, and then nobody has chosen yet.
+fn settings_with(zone: Option<Zone>) -> Map<String, Value> {
+    zone.map(|zone| (gesso_core::content::ZONE_KEY.to_owned(), zone.name().into()))
+        .into_iter()
+        .collect()
+}
+
 async fn insert(
     state: &AppState,
     actor: Actor<'_>,
     title: String,
     slug: Option<String>,
     site_id: Option<String>,
-    starter: Option<String>,
-    layout: Option<Layout>,
+    (starter, layout): (Option<String>, Option<Layout>),
+    zone: Option<Zone>,
 ) -> Res<Page> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let mut new_site = false;
@@ -154,7 +166,7 @@ async fn insert(
                             DEFAULT_SITE_NAME.into()
                         },
                         domain: DEFAULT_SITE_DOMAIN.into(),
-                        settings: Map::new(),
+                        settings: settings_with(zone),
                         created_at: 0,
                     },
                 )
@@ -288,8 +300,8 @@ pub async fn create_page(
         title,
         slug,
         site_id,
-        body.starter,
-        body.layout,
+        (body.starter, body.layout),
+        body.time_zone.as_deref().and_then(Zone::named),
     )
     .await?;
     Ok((

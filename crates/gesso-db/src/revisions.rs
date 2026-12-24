@@ -8,8 +8,9 @@
 use crate::targets::Doc;
 use crate::DbError;
 use gesso_core::changes::{Node, Patch};
-use gesso_core::content::Target;
+use gesso_core::content::{Target, ValidationError};
 use gesso_core::merge::{self, Overlap, Touched};
+use gesso_core::suggest::{self, Difference, Suggestion};
 use sqlx::{SqliteConnection, SqlitePool};
 
 /// Who is writing. `client` is one editor tab; `batch` names one save so that a
@@ -20,6 +21,10 @@ pub struct Author<'a> {
     pub client: Option<&'a str>,
     pub batch: Option<&'a str>,
     pub change: Option<&'a str>,
+    /// Name of the agent that writes by itself, for `user` or for nobody.
+    pub agent: Option<&'a str>,
+    /// The suggestion or change set that this write comes from.
+    pub suggestion: Option<&'a str>,
 }
 
 impl<'a> Author<'a> {
@@ -57,10 +62,12 @@ pub struct Head {
 }
 
 /// Why an edit could not be combined with what is stored.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Clash {
     /// Empty when the history does not reach back far enough to tell.
     pub overlaps: Vec<Overlap>,
+    /// Of a suggestion: what it was made for, what it says and what is there.
+    pub differences: Vec<Difference>,
     /// Display name of the person whose edit is in the way.
     pub by: Option<String>,
     pub by_user: Option<String>,
@@ -115,6 +122,11 @@ pub(crate) async fn sign_in(
     let revision = current_in(conn, target).await?;
     if revision == before.0 {
         return Ok(());
+    }
+    if crate::standing::settled_in(conn, target).await? {
+        crate::pending::clear_in(conn, target).await?;
+    } else {
+        crate::pending::note_in(conn, target, by).await?;
     }
     if let Some(user) = by.user {
         crate::approvals::note_editor(conn, target, user).await?;
@@ -232,6 +244,7 @@ pub(crate) async fn rebase_in(
         let head = head_in(conn, target).await?;
         return Ok(Err(Clash {
             overlaps: Vec::new(),
+            differences: Vec::new(),
             by: head.name,
             by_user: head.user,
         }));
@@ -248,6 +261,7 @@ pub(crate) async fn rebase_in(
             None => {
                 return Ok(Err(Clash {
                     overlaps: Vec::new(),
+                    differences: Vec::new(),
                     by: w.name.clone(),
                     by_user: w.user.clone(),
                 }))
@@ -264,9 +278,54 @@ pub(crate) async fn rebase_in(
                 by: culprit.and_then(|w| w.name.clone()),
                 by_user: culprit.and_then(|w| w.user.clone()),
                 overlaps,
+                differences: Vec::new(),
             }
         }),
     )
+}
+
+/// Move a suggestion that was made on revision `made_on` onto `doc` as stored
+/// now. Unlike [`rebase_in`] this does not need the log: see
+/// [`gesso_core::suggest`].
+pub(crate) async fn fit_in(
+    conn: &mut SqliteConnection,
+    doc: &Doc,
+    suggestion: Suggestion<'_>,
+    made_on: Option<i64>,
+    base: &Base<'_>,
+) -> Result<Result<Patch, Clash>, DbError> {
+    let target = &doc.target();
+    let writes = match made_on {
+        Some(revision) => others_since(conn, target, revision, None).await?,
+        None => None,
+    };
+    let log: Option<Vec<Touched>> = writes
+        .as_ref()
+        .and_then(|writes| writes.iter().map(|w| w.touched.clone()).collect());
+    let insist = base.accept.is_some() && behind_accept(conn, target, base).await?;
+    let fitted = suggest::fit(&doc.node(), suggestion, log.as_deref(), insist)
+        .map_err(|err| ValidationError::InvalidPatch(err.reason()))?;
+    let differences = match fitted {
+        Ok(patch) => return Ok(Ok(patch)),
+        Err(differences) => differences,
+    };
+    let writes = writes.unwrap_or_default();
+    let culprit = (writes.iter().rev())
+        .find(|w| differences.iter().any(|d| names(w, &d.node)))
+        .or(writes.last());
+    let (by, by_user) = match culprit {
+        Some(write) => (write.name.clone(), write.user.clone()),
+        None => {
+            let head = head_in(conn, target).await?;
+            (head.name, head.user)
+        }
+    };
+    Ok(Err(Clash {
+        overlaps: differences.iter().map(Difference::overlap).collect(),
+        differences,
+        by,
+        by_user,
+    }))
 }
 
 /// Nothing newer than what the author accepted.

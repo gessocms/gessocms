@@ -2,6 +2,7 @@ import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
+import { can } from '../state/role';
 import { Tabs } from './Tabs';
 import { t } from '../words';
 
@@ -39,5 +40,7 @@ function ContentSlot() {
 }
 
 export function BuildInspector() {
+  // Whoever may not change the design still gets suggestions here.
+  if (!can('design')) return <div class="tabpanel"><AiSlot /></div>;
   return <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiSlot /> }} />;
 }

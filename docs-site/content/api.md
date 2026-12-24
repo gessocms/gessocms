@@ -20,7 +20,7 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_session`.
 
-**Permissions.** `/api/editor/*` requires a session. Reading works for any role unless noted. Every mutation needs a named permission: `edit`, `comment`, `publish`, `approve`, `manageSchema`, `manageAppearance`, `delete`, `purge`, `manageTeam`, `manageSettings` or `bypassApproval`. [Roles & review](@/governance.md#roles-and-permissions) lists which role holds which. A missing permission is **403** `forbidden`. In the tables below, **owner** means `manageSettings` or `manageTeam`. Anyone signed in may mark their own notifications read and save their notification preferences.
+**Permissions.** `/api/editor/*` requires a session. Reading works for any role unless noted. Every mutation needs a named permission: `edit`, `comment`, `publish`, `approve`, `design`, `manageSchema`, `manageAppearance`, `delete`, `purge`, `manageTeam`, `manageSettings` or `bypassApproval`. [Roles & review](@/governance.md#roles-and-permissions) lists which role holds which. An editor holds `design`, `manageSchema` and `manageAppearance` only when an owner [allows it](@/governance.md#may-change-the-design). A missing permission is **403** `forbidden`. In the tables below, **owner** means `manageSettings` or `manageTeam`. Anyone signed in may mark their own notifications read and save their notification preferences.
 
 **Approval.** If the site requires approval, a change to live content without it is **409** `approval_required`. See [Approval policy](#approval-policy).
 
@@ -163,12 +163,12 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/two-factor/disable` | session | `{ "currentPassword", "code" }` | `{ "ok": true }`. 409 when the role requires it. |
 | `GET` | `/api/auth/two-factor/policy` | owner | — | `{ "roles" }` that must use two-step sign-in |
 | `PUT` | `/api/auth/two-factor/policy` | owner | `{ "roles" }` | `{ "roles" }`. 409 when it would lock you out. |
-| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "createdAt", "twoFactor", "passkeys" }] }` |
+| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "design", "createdAt", "twoFactor", "passkeys" }] }`. `design`: whether this person may change the design |
 | `POST` | `/api/auth/users/{id}/reset` | owner | `{ "removeTwoFactor"? }` | `{ "token", "expiresAt" }`. The link is `/editor/?reset#<token>`. Not for yourself (409). |
-| `PATCH` | `/api/auth/users/{id}` | owner | `{ "role" }` | `{ "ok": true }` |
+| `PATCH` | `/api/auth/users/{id}` | owner | `{ "role", "design"? }` | `{ "ok": true }`. `design` counts for editors. Without it, nothing changes there. |
 | `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |
 | `GET` | `/api/auth/invites` | owner | `offset` | `{ "invites", "more" }` |
-| `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, `contributor`, `reviewer`, or `viewer`. `ttl_hours` 1–336, default 72. |
+| `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"?, "design"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, `contributor`, `reviewer`, or `viewer`. `ttl_hours` 1–336, default 72. `design`: an editor may [change the design](@/governance.md#may-change-the-design), `false` when it is left out. |
 | `DELETE` | `/api/auth/invites/{id}` | owner | — | `{ "ok": true }` |
 
 Invitees open `/editor/?invite=<token>` and create an email/password account. Passkey setup/invite routes remain for optional WebAuthn.
@@ -196,21 +196,21 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 
 | Method | Path | Query | Response |
 | --- | --- | --- | --- |
-| `GET` | `/dashboard/summary` | — | `{ "draft", "published", "changed", "scheduled", "live", "total", "items" }` counts pages, and `items` holds the same counts for the items of all collections. Each is counted once by its status; `live` is how many visitors can see. The trash is not counted. |
-| `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`published`\|`changed`\|`scheduled`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "status", "live", "scheduledFor"? }], "more" }` 12/page. `live` is the link visitors use, or `null` |
+| `GET` | `/dashboard/summary` | — | `{ "draft", "live", "changed", "scheduled", "total", "items" }` counts pages, and `items` holds the same counts for the items of all collections. They overlap as the filters do: see [Standing](#standing). The trash is not counted. |
+| `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`live`\|`changed`\|`scheduled`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "standing", "live" }], "more" }` 12/page. `standing`: see [Standing](#standing). `live` is the link visitors use, or `null` |
 | `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "page", "title", "actor", "count", "open" }], "more", "next" }`. Edits by one person to one page with less than 30 minutes between them are one event; `count` is how many. `open` is false when the page is gone or in the trash. Pass `next` as `before` for older events. |
 | `GET`/`PUT` | `/sites/{site}/policy` | — | `{ "requireApproval" }`. PUT is owner-only. |
-| `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "id", "title", "at", "status" }], "approvals": [{ "id", "title" }] }` |
+| `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "kind", "id", "collectionId", "title", "standing", "at", "status" }], "approvals": [{ "kind", "id", "collectionId", "title", "standing" }] }`. `kind` is `page` or `item` |
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
 | `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at", "publicUrl", "effectiveUrl", "lang", "search" }] }`. `publicUrl` is the owner's setting or `null`. `effectiveUrl` is what pages use, or `null`. |
-| `PATCH` | `/sites/{id}` | `{ "name"?, "publicUrl"?, "lang"?, "search"? }` | site (owner only). `publicUrl: ""` removes the address. `search: true` publishes [`/search.json`](@/publish.md#search-file). 422 names the `field`. |
+| `PATCH` | `/sites/{id}` | `{ "name"?, "publicUrl"?, "lang"?, "timeZone"?, "search"? }` | site (owner only). `publicUrl: ""` removes the address. `search: true` publishes [`/search.json`](@/publish.md#search-file). `timeZone` is a name such as `Europe/Lisbon`; it is `null` until somebody chooses one, which counts as `UTC`. Another zone writes the pages again once. 422 names the `field`. |
 | `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `blog`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
 | `GET` | `/templates/{id}/preview` | — | HTML of the starter's home page. Query `name`: the site name to show. Only the editor can frame it. |
 | `GET` | `/sites/{id}/appearance` | — | appearance document |
 | `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409). Needs `manageAppearance`. `removed`: head tags left out, each `{ "tag", "reason" }` |
 | `GET` | `/sites/{id}/appearance/overrides` | — | `{ "pages": [{ "id", "title", "slug", "font", "colors" }], "home"? }`: pages with a font or colors of their own that hide the theme. `home` is a theme with the look of the home page. |
-| `POST` | `/sites/{id}/appearance/overrides` | `{ "pages": [id] }` (max 500) | Takes the font and colors off these drafts, after saving a named version of each. As `GET`, plus `changed`. Needs `manageAppearance`. 400 when the site has no theme. |
+| `POST` | `/sites/{id}/appearance/overrides` | `{ "pages": [id] }` (max 500) | Takes the font and colors off these drafts, after keeping a copy of each. As `GET`, plus `changed`. Needs `manageAppearance`. 400 when the site has no theme. |
 | `GET` | `/sites/{id}/design` | — | Names for the look of the site: `{ "revision", "colors", "type", "space", "radius", "text", "buttons", "own", "warnings" }`. A color or a measure is `{ "id", "name", "value", "css", "builtIn", "changed" }`, a text or button style has `style` instead of `value`. |
 | `PUT` | `/sites/{id}/design` | `{ "revision", "own" }` | As `GET`. `own` holds only what the site adds or changes, by group. Needs `manageAppearance`. 409 `in_use` when a name that something uses is left out. `warnings` names colors that are hard to read together. |
 | `GET` | `/sites/{id}/parts` | `blocks`: ids, separated by commas | `{ "parts": [{ "id", "name", "revision", "updatedAt", "publishedAt", "hasUnpublishedEdits", "blocks"? }] }`: [shared parts](#shared-parts) |
@@ -218,6 +218,11 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | `GET` | `/sites/{id}/parts/{part}/uses` | — | `{ "places": [{ "kind", "id", "title", "name", "draft", "live", "trashed" }] }` |
 | `GET` | `/sections` | — | Ready-made sections by id: `{ "name", "about", "search", "texts", "tree" }` |
 | `POST` | `/sites/{id}/appearance/webfont` | — | fetches the saved web font again; the saved document. Needs `manageAppearance`. |
+| `GET` | `/sites/{id}/appearance/versions` | — | `{ "versions": [{ "id", "kind", "name", "author"?, "created_at" }] }`, newest first: the last 20 looks that were online |
+| `GET` | `/sites/{id}/appearance/versions/{version}` | — | that appearance document |
+| `POST` | `/sites/{id}/appearance/versions/{version}/restore` | `{ "revision" }` | Puts that look online. The saved document. Head tags and analytics services stay as they are. 409 when `revision` is not the current one. Needs `manageAppearance`. |
+| `GET` | `/sites/{id}/menu` | — | `{ "revision", "links": [{ "label", "href", "depth" }] }` |
+| `PUT` | `/sites/{id}/menu` | the same, up to 40 links | the saved menu. Needs `publish`, so also people who may not change the rest of the appearance can use it. `revision` is that of the appearance and must match, or 409. |
 | `GET` | `/sites/{id}/analytics/providers` | — | `{ "tags": [{ "provider", "id" }], "providers": [{ "id", "label" }] }` |
 | `PUT` | `/sites/{id}/analytics/providers` | `{ "tags": [{ "provider", "id" }] }` (max 8) | As `GET`, plus `staticExport`. Needs `manageSettings`, and a bypass reason while the site requires approval. 422 names the row as `tags.N` |
 
@@ -230,7 +235,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/pages` | `{ "pages": [{ "id", "name", "slug", "updatedAt" }], "next"? }`. Query `site_id`, `after`, `limit` (default/max 200). |
-| `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`blog`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
+| `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"?, "timeZone"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`blog`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug), and so is `timeZone`. `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "kind", "name", "slug", "siteId", "root", "publishedAt", "hasUnpublishedEdits", "revision" }`. `revision` goes up by one with every draft write. `kind` is `page` or `item_template`; a template has `collectionId` and its `slug` is `null`. |
 | `PATCH` | `/pages/{id}` | `{ "title"?, "slug"? }`. Leaves the page content alone. An address in use answers [409](#addresses) and says by what. |
 | `GET` | `/pages/{id}/presence` | Query `client` (this tab), `leaving`. Any role. `{ "revision", "editedBy", "editedAt", "people", "user" }`. `people` is everyone else with the page open in the last 75 seconds, as `{ "name", "you" }`. |
@@ -239,16 +244,18 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `DELETE` | `/pages/{id}` | Move to the trash. Needs `delete`. **204** |
 | `POST` | `/pages/{id}/restore` | Take out of the trash. Needs `delete`. |
 | `DELETE` | `/pages/{id}/permanent` | Delete a trashed page for good, with its versions, comments and reviews. Owner-only. **204** |
-| `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "missingImages", "path", "url" }`. `missingImages` counts the images and linked files that visitors do not get, because they were deleted from the media library. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. `with` lists the ids of up to 100 drafts of the site to publish in the same step: items, designs or pages. `checks` offers them. Either all go live or none: a refusal has `"error": "with"` and the `id` of the draft. |
+| `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "version", "standing", "canPutBack", "hostGetsItAt", "staticExport", "error", "missingImages", "path", "url" }`. `version` is the published version this made or left online. `canPutBack`: this publish changed what visitors see, and there is something to put back. `hostGetsItAt` (Unix ms) is when a connected host gets it, or `null`; webhooks wait for the same 30 seconds. `missingImages` counts the images and linked files that visitors do not get, because they were deleted from the media library. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. `with` lists the ids of up to 100 drafts of the site to publish in the same step: items, designs or pages. `checks` offers them. Either all go live or none: a refusal has `"error": "with"` and the `id` of the draft. `menu: true` also adds the page at the end of the menu. |
+| `POST` | `/pages/{id}/put-back` | Needs `publish`, but no approval. What was public before the last publish goes online again, and the draft stays as it is. Optional body `{ "version" }`: only while this published version is live. `{ "id", "title", "version", "standing", "noticesLeft", "staticExport", "error", "path", "url" }`. `noticesLeft`: a webhook or a host already has the version that left. **409** `published_since`, `not_public`, `no_earlier`, or `address_taken` with `inTheWay` when something else has the old address by now. |
+| `POST` | `/pages/{id}/back-to-live` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }`, as for a [change](#versions-and-changes). The draft becomes what visitors see. `{ "changeId", "draft" }`: undo the change to have the edits again. |
 | `POST` | `/pages/{id}/unpublish` | Needs `publish`. `{ "id", "publishedAt": null, "staticExport", "error" }` |
 | `GET`/`POST` | `/pages/{id}/bound` | What the nodes connected to a collection show: `{ "item", "nodes", "problems", "drafts"? }`. `drafts` names collections with nothing on the site yet, whose drafts are shown instead. A template is filled with an item: `?item=` chooses it, drafts included. POST `{ "tree", "item"?, "page"?, "values"? }` does the same for a tree that is not saved. `values` (`long`, `short` or `empty`) fills the fields of the item with other values, to test a design. `problems` maps a node id to the reason its connection does not work. Texts in lists are cut to 10,000 bytes, and lists end after 4 MB: this is for a design, not for reading content. |
 | `GET` | `/pages/{id}/preview` | HTML of the draft as it would be published, for the browser. Also `/items/{id}/preview`. Query `page` for a later page of a list, and `item` for the item that fills a template. Scripts and embeds do not run in it. 409 when there is nothing to show: a collection without an address, or a template without items. |
-| `GET` | `/pages/{id}/checks` | What to look at before publishing, also `/items/{id}/checks`: `{ "path", "live", "findings": [{ "code", "level", "title", "message", "fields"?, "nodes"?, "links"? }] }`, worst first. `level` is `stop` (publishing will be refused), `warn` or `note`. `live` is the path visitors use now. `link_missing` and `link_draft` are links of the draft itself. `template_links` and `site_links` name dead links of the item template and of the menu, header or footer, which the draft cannot mend. A link without a slash in front starts at the page it is on. `drafts` lists what visitors would not find: `{ "id", "title", "kind", "path"?, "collection"?, "suggested", "ready", "sample", "in_menu", "scheduled_for"?, "findings" }`. `kind` is `item`, `template` or `page`, `collection` the name of an item's collection. Without a `suggested` one something would be missing. One that is not `ready` still has contact data of the starter, or publishing would refuse it. `findings` are those of that draft by itself, and one with `drafts` is settled when one of these ids goes out too. `sample` came with the starter and nobody changed it. `in_menu` is one that the menu, header or footer leads to. Send the ids to publish as `with`. The finding `list_drafts` is a list that visitors would find empty. |
+| `GET` | `/pages/{id}/checks` | What to look at before publishing, also `/items/{id}/checks`: `{ "path", "url", "live", "findings": [{ "code", "level", "title", "message", "fields"?, "nodes"?, "links"?, "drafts"?, "known"? }], "drafts", "standing", "waiting", "review", "menu", "atOnce" }`, worst first. `level` is `stop` (publishing will be refused), `warn` or `note`. `known`: visitors see this problem already. `live` is the path visitors use now. `waiting` lists changes by others that go out too, `{ "name", "agent", "edits", "at" }`, and `review` says whether an approval is missing. `menu`: whether the menu leads to the page, `null` when it cannot be added. `atOnce`: nothing here needs a look first. `link_missing` and `link_draft` are links of the draft itself. `template_links` and `site_links` name dead links of the item template and of the menu, header or footer, which the draft cannot mend. A link without a slash in front starts at the page it is on. `drafts` lists what visitors would not find: `{ "id", "title", "kind", "path"?, "collection"?, "suggested", "ready", "sample", "in_menu", "scheduled_for"?, "findings" }`. `kind` is `item`, `template` or `page`, `collection` the name of an item's collection. Without a `suggested` one something would be missing. One that is not `ready` still has contact data of the starter, or publishing would refuse it. `findings` are those of that draft by itself, and one with `drafts` is settled when one of these ids goes out too. `sample` came with the starter and nobody changed it. `in_menu` is one that the menu, header or footer leads to. Send the ids to publish as `with`. The finding `list_drafts` is a list that visitors would find empty. |
 | `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages", "front", "live" }`. Where visitors find the page now; `path` is `null` when it is not published. `front` is the title of the page at `/`, or `null`, and `live` counts the published pages. For the home page, `pages` lists `{ "id", "title", "slug" }` of others that could replace it. |
 | `POST` | `/pages/{id}/home` | Needs `publish`. Makes a published page the home page. The page that was there gets its earlier address back. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
 | `POST` | `/publish/rebuild` | Needs `publish`. Updates the live site again and returns the status |
 | `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory, streamed; one at a time for each person, else `429` |
-| `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason", "with"? }` or `null`. `with` names the other drafts planned for that moment, as `[{ "id", "title" }]`. POST `{ "revision", "publish_at", "with"? }` (`…Z` UTC): `with` as for publish. What was planned together before moves along. DELETE 204, with `?with=true` for all that were planned together. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. An edit by a person with `publish` keeps it `pending` while nobody has to approve the draft; every other edit makes it `stale`. |
+| `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason", "with"? }` or `null`. `with` names the other drafts planned for that moment, as `[{ "id", "title" }]`. POST `{ "revision", "publish_at", "with"?, "menu"? }` (`…Z` UTC): `with` as for publish. What was planned together before moves along. DELETE 204, with `?with=true` for all that were planned together. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. An edit by a person with `publish` keeps it `pending` while nobody has to approve the draft; every other edit makes it `stale`. |
 | `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "required", "can_submit", "can_approve", "conflict", "can_request_changes", "can_withdraw", "can_bypass", "history": [{ "action", "by", "note", "at", "current" }] }`. `conflict` is why you cannot approve: `submitted` (your own submission) or `edited` (you changed the draft since the last approval). POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. `submit` needs `edit`; `approve` and `request_changes` need `approve`; `withdraw` is owner-only. |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 [old addresses](#addresses)). Stale revision → 409. |
 | `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects", "unsupported": [{ "host", "sources" }], "missingImages" }`. `unsupported` lists the old addresses a connected host cannot redirect. |
@@ -287,9 +294,9 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 | `POST` | `/collections/{id}/fields` | `{ "name", "key"?, "type"?, "required"?, "position"?, "help"?, "options"? }` → **201** |
 | `PUT` | `/collections/{id}/fields/order` | `{ "ids" }` → the collection |
 | `PATCH`/`DELETE` | `/fields/{id}` | PATCH any of those keys. A new `key` moves the values and every connection along. A new `type` converts the values: when some would be lost it answers **409** `would_lose` with `conversion`, and does it with `"accept_loss": true`. |
-| `GET` | `/sites/{id}/templates` | `{ "templates": [{ "id", "collection_id", "title", "updated_at", "published_at", "assigned" }] }`: the item templates of all collections. |
+| `GET` | `/sites/{id}/templates` | `{ "templates": [{ "id", "collection_id", "title", "updated_at", "published_at", "assigned", "standing" }] }`: the item templates of all collections. |
 | `GET`/`POST` | `/collections/{id}/templates` | Pages that lay out one item. POST `{ "title"?, "copy_of"? }` → **201**, an editor page that starts with the fields of the collection, already connected. The first one is assigned to the collection. |
-| `GET` | `/collections/{id}/rows` | The table: `{ "rows", "total", "next", "counts", "refs" }`. Query `q`, `state` (`draft`\|`scheduled`\|`published`\|`changed`\|`trashed`; a scheduled one is only in its own list), `sort` (a field, `$title`, `$updated_at`, `$published_at`, `$created_at`, `$slug`, `$position`, `$author`; `-` in front for descending), `filter` (a JSON list of up to 5, as in a [connection](#connecting-a-node-to-a-collection)), `fields`, `after`, `limit`. |
+| `GET` | `/collections/{id}/rows` | The table: `{ "rows", "total", "next", "counts", "refs" }`. Query `q`, `state` (`draft`\|`scheduled`\|`live`\|`changed`\|`trashed`, which [overlap](#standing)), `sort` (a field, `$title`, `$updated_at`, `$published_at`, `$created_at`, `$slug`, `$position`, `$author`; `-` in front for descending), `filter` (a JSON list of up to 5, as in a [connection](#connecting-a-node-to-a-collection)), `fields`, `after`, `limit`. |
 | `GET` | `/collections/{id}/items.csv` | The same list with every field, as a file. Query `q`, `state`, `sort`, `filter`. |
 | `GET` | `/collections/{id}/place` | `?item=` and the query of the list → `{ "number", "total", "previous", "next" }`. `number` is 0 when the item is not in it. |
 | `GET` | `/collections/{id}/address` | `?text=` (a title or an address) and `item` → `{ "wanted", "problem", "slug", "path" }`. `slug` is free. |
@@ -303,12 +310,12 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 | `GET` | `/sites/{site}/items` | To choose a reference: `{ "items": [{ "id", "collectionId", "title", "slug", "state" }], "next" }`. Query `collection`, `q`, `after`, `limit`, or `ids`. |
 | `GET`/`PATCH` | `/items/{id}` | See below. |
 | `DELETE` | `/items/{id}` | To the trash, and off the site. Needs `delete`. **204**. **409** `referenced` with `referrers` when other items point at it; `?detach=true` empties those fields. |
-| `POST` | `/items/{id}/publish`, `unpublish`, `restore`, `duplicate` | As for a page. |
+| `POST` | `/items/{id}/publish`, `put-back`, `back-to-live`, `unpublish`, `restore`, `duplicate` | As for a page. |
 | `DELETE` | `/items/{id}/permanent` | From the trash for good. Owner-only. **204** |
 | `GET` | `/items/{id}/references` | `{ "referrers" }` |
 | | `/items/{id}/live`, `presence`, `schedule`, `approval`, `comments` | As for a page. |
 
-Max 100 collections per site, 64 fields per collection. `seo.published_at` is the publication date visitors see (`…Z` UTC, not in the future). Without it, that is the moment the item first went live. Changing it needs `publish`.
+Max 100 collections per site, 64 fields per collection. `seo.published_at` is the publication date visitors see (`…Z` UTC). Without it, that is the moment the item first went live. An item that was never public and has a date in the future is not published by `publish`: it is planned for that moment, and `standing` in the answer says so. Changing it needs `publish`.
 
 An item body can be up to 1 MiB, and one text or rich text value up to 512 KiB.
 
@@ -387,6 +394,21 @@ A `figure` with only a link to a `/media/…` file, and a caption if you like, i
 | `POST` | `/media/{id}/replace` | `{ "replacementId" }`, a file of the same kind → `{ "pagesUpdated", "itemsUpdated", "referencesUpdated", "pageIds", "itemIds" }` |
 | `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. Everything but photos is sent with a sandboxing CSP. PDF, audio and video open in the browser; other documents are downloads under their name in the library. SVG is compressed once published. |
 
+### Standing
+
+Wherever a page or an item is listed or opened, `standing` says what visitors see and what waits:
+
+```json
+{ "public": true, "pending": "planned", "goesLiveAt": "2027-05-07T08:00:00Z", "review": "approved" }
+```
+
+- `public`: visitors see it, in whatever version.
+- `pending`: `none`, `changes` when draft and live version differ in content, or `planned`, with `goesLiveAt`.
+- `review`: `in_review`, `changes_requested`, `approved` or `null`.
+- `unreadBy`: the name of the agent that made the draft, while no person has kept or published it.
+
+The filters follow from it: `live` is everything public, `changed` what is public and differs, planned or not, `scheduled` everything planned, and `draft` what is neither public nor planned.
+
 ### Versions and changes
 
 Prefix: `/sites/{site}/pages/{page}/`, or `/sites/{site}/items/{item}/` for an item. An item has the same history: a version or change carries `item_id` instead of `page_id`, and a restore answers with the item.
@@ -396,7 +418,7 @@ Prefix: `/sites/{site}/pages/{page}/`, or `/sites/{site}/items/{item}/` for an i
 | `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"?, "user"? }` → **201** |
 | `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }` |
 | `POST` | `changes/{id}/undo` | same |
-| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "created_by", "author", "created_at" }] }`, newest first. `author` is a display name, `null` when the account is gone. |
+| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "kind", "created_by", "author", "created_at" }] }`, newest first. `kind` is `named` (room for 50), `published` (the latest 20) or `safety` (kept before a big change, the latest 10). `author` is a display name, `null` when the account is gone. |
 | `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**, needs `delete`. |
 | `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "accept"?, "user"? }` → editor page |
 

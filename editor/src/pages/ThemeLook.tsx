@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { lookWords } from '../words/look';
 import fonts from '../../../crates/gesso-render/src/theme-fonts.json';
 import { messageOf, request } from '../api/request';
 import { Button, Input, Select } from '../ui/controls';
@@ -101,7 +102,7 @@ function PageOverrides({ siteId, theme, saved, onUse }: {
       {error && <p role="alert">{error}</p>}
       {done > 0 && (
         <p class="ap-note">
-          {t('pages.ThemeLook.now_the_theme_publish_to', { done: count(done), value: done === 1 ? t('pages.ThemeLook.follows') : t('pages.ThemeLook.follow'), value2: done === 1 ? t('pages.ThemeLook.it') : t('pages.ThemeLook.them') })}
+          {t('pages.ThemeLook.now_the_theme_publish_to_2', { done: count(done), value: done === 1 ? t('pages.ThemeLook.follows') : t('pages.ThemeLook.follow'), value2: done === 1 ? t('pages.ThemeLook.it') : t('pages.ThemeLook.them') })}
         </p>
       )}
       {lost.length > 0 && (
@@ -155,7 +156,7 @@ export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
   return (
     <>
       <h1>{t('pages.ThemeLook.theme')}</h1>
-      <p>{t('pages.ThemeLook.saved_theme_changes_go_live')}</p>
+      <p>{lookWords.themeHint}</p>
       <PageOverrides
         siteId={siteId}
         theme={draft.theme}

@@ -17,6 +17,7 @@ use gesso_core::content::binding::{Source, CURRENT, POSITION};
 use gesso_core::content::{
     validate_id, value, Dir, Filter, FilterOp, ListConfig, SortKey, MAX_LIST_ITEMS,
 };
+use gesso_core::zone::Zone;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -45,6 +46,7 @@ pub struct Resolver<'a> {
     slugs: HashMap<&'a str, usize>,
     ids: HashMap<&'a str, (usize, usize)>,
     formats: Formats,
+    zone: Zone,
     /// Items of a collection in a wanted order, by collection, sort and
     /// filter, so that pages with the same list share the work.
     orders: Mutex<HashMap<(usize, String), Order>>,
@@ -254,7 +256,10 @@ pub(crate) fn resolved<'t>(site: &RenderSite, tree: &'t RenderNode) -> Cow<'t, R
     if !tree.is_bound() {
         return Cow::Borrowed(tree);
     }
-    match Resolver::new(&site.collections, &site.lang).resolve(tree, At::default()) {
+    match Resolver::new(&site.collections, &site.lang)
+        .in_zone(&site.zone)
+        .resolve(tree, At::default())
+    {
         Ok(done) => Cow::Owned(done.tree),
         Err(_) => Cow::Borrowed(tree),
     }
@@ -288,9 +293,21 @@ impl<'a> Resolver<'a> {
             slugs,
             ids,
             formats: Formats::new(lang),
+            zone: Zone::default(),
             orders: Mutex::default(),
             pointing: Mutex::default(),
         }
+    }
+
+    pub fn zone(&self) -> &Zone {
+        &self.zone
+    }
+
+    /// Days and times as clocks in `zone` show them, instead of in UTC.
+    #[must_use]
+    pub fn in_zone(mut self, zone: &Zone) -> Self {
+        self.zone = zone.clone();
+        self
     }
 
     fn pass(&self, noted: bool) -> Pass<'_, 'a> {
@@ -976,10 +993,12 @@ impl<'a> Pass<'_, 'a> {
             }
             // A day stands for all of it.
             if value::is_date(text) {
-                return s.get(..10).is_some_and(|day| ordered(day.cmp(text)));
+                let day = self.zone.day(s);
+                let day = day.as_deref().or_else(|| s.get(..10));
+                return day.is_some_and(|day| ordered(day.cmp(text)));
             }
             value::to_utc(text).is_some_and(|at| match s.len() {
-                10 => ordered(s.cmp(&at[..10])),
+                10 => (self.zone.day(&at)).is_some_and(|day| ordered(s.cmp(&day))),
                 _ => ordered(s.cmp(&at)),
             })
         };
@@ -1192,6 +1211,8 @@ impl<'a> Pass<'_, 'a> {
 
     fn text(&self, val: Val<'_>, format: Option<&str>) -> String {
         let date = |s: &str| format.and_then(|f| self.formats.date(f, s));
+        // A day stays the day it is. Only a moment depends on where it is read.
+        let local = |s: &str| self.zone.local(s).unwrap_or_else(|| s.to_owned());
         let number = |n: f64| format.and_then(|f| self.formats.number(f, n));
         // An id of an item that is not online means nothing to a visitor.
         let name = |id: &str| match self.item(id) {
@@ -1201,12 +1222,17 @@ impl<'a> Pass<'_, 'a> {
         };
         match val {
             Val::Text(s) | Val::Address(s) => s.to_owned(),
-            Val::Time(s) => date(s).unwrap_or_else(|| s.get(..10).unwrap_or(s).to_owned()),
+            Val::Time(s) => {
+                let s = &*local(s);
+                date(s).unwrap_or_else(|| s.get(..10).unwrap_or(s).to_owned())
+            }
             Val::Count(n) => n.to_string(),
             Val::Image(image) => image.alt.clone(),
             Val::Field(value) => match value {
-                FieldValue::Date(s) | FieldValue::Time(s) => {
-                    date(s).unwrap_or_else(|| value.display())
+                FieldValue::Date(s) => date(s).unwrap_or_else(|| value.display()),
+                FieldValue::Time(s) => {
+                    let s = local(s);
+                    date(&s).unwrap_or_else(|| FieldValue::Time(s).display())
                 }
                 FieldValue::Number(n) => number(*n).unwrap_or_else(|| value.display()),
                 FieldValue::Ref(id) => name(id),

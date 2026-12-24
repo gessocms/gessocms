@@ -4,6 +4,7 @@
 use super::layout::{self, Layout};
 use super::{MediaSource, MAX_NODES};
 use gesso_core::content::{FieldType, Shape};
+use gesso_core::zone::Zone;
 use gesso_db::published::PublishedPage;
 use gesso_render::{
     excerpt, rich_text_plain, CollectionItem, FieldValue, ImageAsset, ItemInfo, Person, RenderNode,
@@ -62,7 +63,7 @@ impl<'a> Subject<'a> {
         };
         let mut page = RenderPage::new(&*self.item.id, slug, &*self.item.title, tree);
         page.updated_at = Some(self.item.updated_at.clone());
-        page.seo = self.seo();
+        page.seo = self.seo(resolver.zone());
         page.item = Some(ItemInfo {
             section: self.shape.collection.name.clone(),
             article: self.is_article(),
@@ -96,7 +97,7 @@ impl<'a> Subject<'a> {
 
     /// The item's own settings, then the fields its collection names for them.
     /// A collection that names none has its first long text and first picture.
-    pub(crate) fn seo(&self) -> Seo {
+    pub(crate) fn seo(&self, zone: &Zone) -> Seo {
         let mut seo = super::seo(self.seo);
         let fields = &self.shape.collection.settings.seo;
         let first = |types: &[FieldType]| {
@@ -107,12 +108,12 @@ impl<'a> Subject<'a> {
         let empty = |s: &Option<String>| s.as_deref().is_none_or(|s| s.trim().is_empty());
         if empty(&seo.title) {
             let key = fields.title.as_deref();
-            seo.title = key.and_then(|key| self.text(key, DESCRIPTION));
+            seo.title = key.and_then(|key| self.text(key, DESCRIPTION, zone));
         }
         if empty(&seo.description) {
             let key = fields.description.as_deref();
             let key = key.or_else(|| first(&[FieldType::LongText]));
-            seo.description = key.and_then(|key| self.text(key, DESCRIPTION));
+            seo.description = key.and_then(|key| self.text(key, DESCRIPTION, zone));
         }
         let key = fields.image.as_deref();
         let key = key.or_else(|| first(&[FieldType::Image, FieldType::Gallery]));
@@ -127,9 +128,13 @@ impl<'a> Subject<'a> {
     }
 
     /// A field in plain words, on one line.
-    fn text(&self, key: &str, max: usize) -> Option<String> {
+    fn text(&self, key: &str, max: usize, zone: &Zone) -> Option<String> {
         let text = match self.item.data.get(key)? {
             FieldValue::RichText(text) => excerpt(&rich_text_plain(&text.html.get()), max),
+            FieldValue::Time(at) => {
+                let local = zone.local(at).unwrap_or_else(|| at.clone());
+                FieldValue::Time(local).display()
+            }
             value => excerpt(&value.display(), max),
         };
         Some(text).filter(|text| !text.is_empty())
@@ -174,7 +179,7 @@ impl<'a> Subject<'a> {
         let own = seo.description.clone().filter(|d| !d.trim().is_empty());
         let first = |ty: FieldType| {
             let field = self.shape.fields.iter().find(|f| f.field_type == ty)?;
-            self.text(&field.key, SUMMARY)
+            self.text(&field.key, SUMMARY, &Zone::default())
         };
         own.or_else(|| first(FieldType::LongText))
             .or_else(|| first(FieldType::RichText))

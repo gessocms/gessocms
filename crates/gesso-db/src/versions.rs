@@ -1,24 +1,34 @@
 //! Version snapshots of pages and items. Snapshots are immutable.
+//!
+//! There are three kinds, each with a limit of its own: what somebody named,
+//! what visitors saw, and the drafts that something was about to replace. They
+//! are thinned out when one is written, never by a timer.
 
 use crate::changes::SaveError;
+use crate::pending::{self, Who};
 use crate::revisions::{self, Author, Base, Clash};
 use crate::targets::Doc;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
-use gesso_core::content::{new_id, Target, TargetKind, ValidationError, Version, VersionSummary};
-use serde_json::Value;
+use gesso_core::content::{
+    new_id, Target, TargetKind, ValidationError, Version, VersionKind, VersionSummary,
+};
+use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
-/// Named snapshots kept per page or item (unnamed #2 rows count too).
+/// Named snapshots kept per page or item.
 pub const MAX_PER_TARGET: i64 = 50;
-/// How many states of an item are kept by themselves.
-const MAX_KEPT: i64 = 20;
+/// Published states kept per page or item. The latest is what visitors see.
+pub const MAX_PUBLISHED: i64 = 20;
+/// Copies kept per page or item of what was replaced.
+pub const MAX_SAFETY: i64 = 10;
 
 struct VersionRow {
     id: String,
     site_id: String,
     target_kind: String,
     target_id: String,
+    kind: String,
     name: String,
     snapshot_json: String,
     author_id: Option<String>,
@@ -30,6 +40,7 @@ struct VersionSummaryRow {
     site_id: String,
     target_kind: String,
     target_id: String,
+    kind: String,
     name: String,
     author_id: Option<String>,
     author_name: Option<String>,
@@ -42,6 +53,7 @@ fn to_version(row: VersionRow) -> Result<Version, DbError> {
         site_id: row.site_id,
         target_kind: TargetKind::from_str(&row.target_kind)?,
         target_id: row.target_id,
+        kind: row.kind.parse()?,
         name: row.name,
         snapshot: serde_json::from_str(&row.snapshot_json)?,
         author_id: row.author_id,
@@ -55,6 +67,7 @@ fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
         site_id: row.site_id,
         target_kind: TargetKind::from_str(&row.target_kind)?,
         target_id: row.target_id,
+        kind: row.kind.parse()?,
         name: row.name,
         author_id: row.author_id,
         author_name: row.author_name,
@@ -75,16 +88,18 @@ pub async fn create(pool: &SqlitePool, mut version: Version) -> Result<Version, 
 async fn insert(conn: &mut SqliteConnection, version: &Version) -> Result<(), DbError> {
     let snapshot_json = serde_json::to_string(&version.snapshot)?;
     let target_kind = version.target_kind.as_str();
+    let kind = version.kind.as_str();
     let author_id = version.author_id.as_deref();
     sqlx::query!(
         r#"
-        INSERT INTO versions (id, site_id, target_kind, target_id, name, snapshot_json, author_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO versions (id, site_id, target_kind, target_id, kind, name, snapshot_json, author_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
         version.id,
         version.site_id,
         target_kind,
         version.target_id,
+        kind,
         version.name,
         snapshot_json,
         author_id,
@@ -105,7 +120,7 @@ async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Version>
         VersionRow,
         r#"
         SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
-               target_id AS "target_id!", name AS "name!", snapshot_json AS "snapshot_json!",
+               target_id AS "target_id!", kind AS "kind!", name AS "name!", snapshot_json AS "snapshot_json!",
                author_id, created_at AS "created_at!"
         FROM versions
         WHERE id = ?
@@ -128,7 +143,7 @@ pub async fn get_for(
         VersionRow,
         r#"
         SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
-               target_id AS "target_id!", name AS "name!", snapshot_json AS "snapshot_json!",
+               target_id AS "target_id!", kind AS "kind!", name AS "name!", snapshot_json AS "snapshot_json!",
                author_id, created_at AS "created_at!"
         FROM versions
         WHERE id = ? AND site_id = ? AND target_id = ?
@@ -155,7 +170,7 @@ pub async fn list(
         VersionSummaryRow,
         r#"
         SELECT v.id AS "id!", v.site_id AS "site_id!", v.target_kind AS "target_kind!",
-               v.target_id AS "target_id!", v.name AS "name!", v.author_id,
+               v.target_id AS "target_id!", v.kind AS "kind!", v.name AS "name!", v.author_id,
                coalesce(u.display_name, u.name) AS "author_name?: String",
                v.created_at AS "created_at!"
         FROM versions v LEFT JOIN users u ON u.id = v.author_id
@@ -185,6 +200,16 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
 }
 
 /// Delete one version. Site and target must match or this is not found.
+/// When visitors first saw a published version.
+pub async fn live_since(conn: &mut SqliteConnection, id: &str) -> Result<i64, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT coalesce(live_at, created_at) FROM versions WHERE id = ?")
+            .bind(id)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
 pub async fn delete_for(
     pool: &SqlitePool,
     site_id: &str,
@@ -197,6 +222,12 @@ pub async fn delete_for(
     let version = get_for(&mut tx, site_id, target, version_id)
         .await?
         .ok_or(DbError::NotFound)?;
+    if version.kind == VersionKind::Published && way_back(&mut tx, target, &version.id).await? {
+        return Err(DbError::Refused {
+            field: "version",
+            message: "This version is on the site, or was right before. It stays, so that there is a way back.".into(),
+        });
+    }
     sqlx::query!("DELETE FROM versions WHERE id = ?", version.id)
         .execute(&mut *tx)
         .await?;
@@ -244,14 +275,12 @@ pub async fn save_named_in(
     let doc = Doc::get_in_site(conn, new.site_id, new.target)
         .await?
         .ok_or(DbError::NotFound)?;
-    let count = sqlx::query!(
-        r#"SELECT COUNT(*) AS "n!: i64" FROM versions WHERE target_id = ?"#,
-        new.target.id
-    )
-    .fetch_one(&mut *conn)
-    .await?;
-    // What was kept by itself makes room for what somebody asks to keep.
-    if count.n >= MAX_PER_TARGET && drop_kept(conn, new.target, None).await? == 0 {
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM versions WHERE target_id = ? AND kind = 'named'")
+            .bind(&new.target.id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if count >= MAX_PER_TARGET {
         return Err(DbError::Validation(ValidationError::TooLong("versions")));
     }
     let version = Version {
@@ -259,6 +288,7 @@ pub async fn save_named_in(
         site_id: new.site_id.to_owned(),
         target_kind: new.target.kind,
         target_id: new.target.id.clone(),
+        kind: VersionKind::Named,
         name: name.to_owned(),
         snapshot: doc.snapshot(),
         author_id: new.author_id.map(str::to_owned),
@@ -278,16 +308,15 @@ pub async fn save_named_in(
     Ok(version)
 }
 
-/// Name of the versions that are kept before many items change at once.
+/// Names of safety copies. The editor shows them as they are.
 pub const BEFORE_BULK: &str = "Before a bulk change";
-/// Name of the draft of an item that a restored version took the place of.
-const BEFORE_RESTORE: &str = "Before a restore";
+pub const BEFORE_RESTORE: &str = "Before a restore";
+pub const BEFORE_SUGGESTION: &str = "Before a suggestion was kept";
+pub const BEFORE_LIVE: &str = "Before going back to what is live";
 
-/// Remember a state by itself, so that it can be compared and brought back
-/// after later edits: what was just published, without a name, or what a bulk
-/// change or a restore is about to replace. Only the latest ones stay. Nothing is added when
-/// the last version holds the same.
-pub async fn keep_in(
+/// Keep the draft as it is now, before something replaces it. Nothing is added
+/// when the newest version holds the same.
+pub async fn safety_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     target: &Target,
@@ -298,27 +327,14 @@ pub async fn keep_in(
         .await?
         .ok_or(DbError::NotFound)?;
     let snapshot = doc.snapshot();
-    let last: Option<String> = sqlx::query_scalar(
-        "SELECT snapshot_json FROM versions WHERE target_kind = ? AND target_id = ?
+    let last: Option<(String, i64)> = sqlx::query_as(
+        "SELECT snapshot_json, created_at FROM versions WHERE target_id = ?
          ORDER BY created_at DESC, id DESC LIMIT 1",
     )
-    .bind(target.kind.as_str())
     .bind(&target.id)
     .fetch_optional(&mut *conn)
     .await?;
-    if last
-        .is_some_and(|last| serde_json::from_str(&last).is_ok_and(|last: Value| last == snapshot))
-    {
-        return Ok(());
-    }
-    drop_kept(conn, target, Some(MAX_KEPT - 1)).await?;
-    let count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM versions WHERE target_kind = ? AND target_id = ?")
-            .bind(target.kind.as_str())
-            .bind(&target.id)
-            .fetch_one(&mut *conn)
-            .await?;
-    if count >= MAX_PER_TARGET {
+    if (last.as_ref()).is_some_and(|(last, _)| same(last, &snapshot)) {
         return Ok(());
     }
     let version = Version {
@@ -326,38 +342,188 @@ pub async fn keep_in(
         site_id: site_id.to_owned(),
         target_kind: target.kind,
         target_id: target.id.clone(),
+        kind: VersionKind::Safety,
         name: name.to_owned(),
         snapshot,
         author_id: author_id.map(str::to_owned),
-        created_at: now_ms(),
+        created_at: now_ms().max(last.map_or(0, |(_, at)| at + 1)),
     };
     version.validate()?;
-    insert(conn, &version).await
+    insert(conn, &version).await?;
+    thin_out(conn, target, VersionKind::Safety, MAX_SAFETY).await
 }
 
-/// Delete all but the latest `keep` versions that were kept by themselves, or
-/// only the oldest one. Returns how many went.
-async fn drop_kept(
+/// [`safety_in`] before a suggestion is kept: one copy for all that are kept in
+/// a row, as long as nobody writes in between.
+pub(crate) async fn before_suggestion_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+    author_id: Option<&str>,
+) -> Result<(), DbError> {
+    let still: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM versions v
+            WHERE v.id = (SELECT id FROM versions WHERE target_id = ?1
+                          ORDER BY created_at DESC, id DESC LIMIT 1)
+              AND v.kind = 'safety' AND v.name = ?2
+              AND NOT EXISTS (SELECT 1 FROM edits e LEFT JOIN changes c ON c.id = e.change_id
+                  WHERE e.target_id = ?1 AND e.at >= v.created_at AND c.source IS NOT 'ai'))",
+    )
+    .bind(&target.id)
+    .bind(BEFORE_SUGGESTION)
+    .fetch_one(&mut *conn)
+    .await?;
+    if still {
+        return Ok(());
+    }
+    safety_in(conn, site_id, target, author_id, BEFORE_SUGGESTION).await
+}
+
+fn same(stored: &str, snapshot: &Value) -> bool {
+    serde_json::from_str::<Value>(stored).is_ok_and(|stored| stored == *snapshot)
+}
+
+/// What visitors see of a page or an item, as a version holds it, and since
+/// when. `None` when they see nothing.
+pub(crate) async fn live_snapshot_in(
     conn: &mut SqliteConnection,
     target: &Target,
-    keep: Option<i64>,
-) -> Result<u64, DbError> {
-    let gone = sqlx::query(
-        "WITH kept AS (
-            SELECT id, created_at FROM versions
-            WHERE target_kind = 'item' AND ?1 = 'item' AND target_id = ?2 AND name IN ('', ?4, ?5))
-         DELETE FROM versions WHERE id IN (
-            SELECT id FROM kept ORDER BY created_at DESC, id DESC
-            LIMIT -1 OFFSET COALESCE(?3, MAX(0, (SELECT COUNT(*) FROM kept) - 1)))",
-    )
-    .bind(target.kind.as_str())
+) -> Result<Option<(Value, i64)>, DbError> {
+    type Row = (Option<String>, String, String, String, i64);
+    let row: Option<Row> = sqlx::query_as(match target.kind {
+        TargetKind::Page => {
+            "SELECT published_title, published_slug, published_tree_json, published_seo_json,
+                    published_at FROM pages WHERE id = ? AND published_at IS NOT NULL"
+        }
+        TargetKind::Item => {
+            "SELECT NULL, published_slug, published_data_json, published_seo_json, published_at
+             FROM items WHERE id = ? AND published_at IS NOT NULL"
+        }
+    })
     .bind(&target.id)
-    .bind(keep)
-    .bind(BEFORE_BULK)
-    .bind(BEFORE_RESTORE)
-    .execute(&mut *conn)
+    .fetch_optional(conn)
     .await?;
-    Ok(gone.rows_affected())
+    let Some((title, slug, body, seo, at)) = row else {
+        return Ok(None);
+    };
+    let body: Value = serde_json::from_str(&body)?;
+    let seo: Value = serde_json::from_str(&seo)?;
+    let snapshot = match target.kind {
+        TargetKind::Page => json!({ "title": title, "slug": slug, "tree": body, "seo": seo }),
+        TargetKind::Item => json!({ "slug": slug, "data": body, "seo": seo }),
+    };
+    Ok(Some((snapshot, at)))
+}
+
+/// What a page or an item was before the last publish, or is right now.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub(crate) struct Published {
+    pub id: String,
+    pub snapshot_json: String,
+    /// When visitors first saw it.
+    pub live_at: Option<i64>,
+    pub authors_json: Option<String>,
+    pub created_at: i64,
+}
+
+/// The latest published versions, newest first.
+pub(crate) async fn published_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    limit: i64,
+) -> Result<Vec<Published>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, snapshot_json, live_at, authors_json, created_at FROM versions
+         WHERE target_id = ? AND kind = 'published'
+         ORDER BY created_at DESC, id DESC LIMIT ?",
+    )
+    .bind(&target.id)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Whether a version is the live one or the one before.
+async fn way_back(conn: &mut SqliteConnection, target: &Target, id: &str) -> Result<bool, DbError> {
+    let latest = published_in(conn, target, 2).await?;
+    Ok(latest.iter().any(|version| version.id == id))
+}
+
+/// Who put something on the site, and whose changes went with it.
+#[derive(Debug, Default, Clone)]
+pub struct Went<'a> {
+    pub by: Option<&'a str>,
+    pub authors: Vec<Who>,
+    /// It went online just now, whatever `published_at` says.
+    pub now: bool,
+}
+
+/// Keep what visitors see as the newest published version, unless it is that
+/// already. Returns the version. Call it before the site changes, so that
+/// content from a starter, an import or an earlier release has a way back too,
+/// and after.
+pub async fn keep_live_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+    went: Went<'_>,
+) -> Result<Option<String>, DbError> {
+    let Some((snapshot, live_at)) = live_snapshot_in(conn, target).await? else {
+        return Ok(None);
+    };
+    let last = published_in(conn, target, 1).await?.into_iter().next();
+    if let Some(last) = last.as_ref().filter(|v| same(&v.snapshot_json, &snapshot)) {
+        let mut authors = pending::parse(last.authors_json.as_deref())?;
+        if pending::add(&mut authors, went.authors) {
+            sqlx::query("UPDATE versions SET authors_json = ? WHERE id = ?")
+                .bind(serde_json::to_string(&authors)?)
+                .bind(&last.id)
+                .execute(conn)
+                .await?;
+        }
+        return Ok(Some(last.id.clone()));
+    }
+    let at = if went.now { now_ms() } else { live_at };
+    let version = Version {
+        id: new_id(),
+        site_id: site_id.to_owned(),
+        target_kind: target.kind,
+        target_id: target.id.clone(),
+        kind: VersionKind::Published,
+        name: String::new(),
+        snapshot,
+        author_id: went.by.map(str::to_owned),
+        created_at: at.max(last.map_or(0, |last| last.created_at + 1)),
+    };
+    version.validate()?;
+    insert(conn, &version).await?;
+    sqlx::query("UPDATE versions SET live_at = ?, authors_json = ? WHERE id = ?")
+        .bind(live_at)
+        .bind(serde_json::to_string(&went.authors)?)
+        .bind(&version.id)
+        .execute(&mut *conn)
+        .await?;
+    thin_out(conn, target, VersionKind::Published, MAX_PUBLISHED).await?;
+    Ok(Some(version.id))
+}
+
+/// Delete all but the latest `keep` versions of one kind.
+async fn thin_out(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    kind: VersionKind,
+    keep: i64,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM versions WHERE id IN (SELECT id FROM versions
+             WHERE target_id = ? AND kind = ? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)",
+    )
+    .bind(&target.id)
+    .bind(kind.as_str())
+    .bind(keep)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// A saved version as a draft, with the checks that restoring it would make.
@@ -391,6 +557,7 @@ pub async fn restore(
         let head = revisions::head_in(&mut tx, target).await?;
         return Err(SaveError::Clash(Clash {
             overlaps: Vec::new(),
+            differences: Vec::new(),
             by: head.name,
             by_user: head.user,
         }));
@@ -401,10 +568,8 @@ pub async fn restore(
     let mut doc = Doc::get_in_site(&mut tx, site_id, target)
         .await?
         .ok_or(DbError::NotFound)?;
-    if matches!(doc, Doc::Item { .. }) {
-        // Edits that were never published are nowhere else.
-        keep_in(&mut tx, site_id, target, actor, BEFORE_RESTORE).await?;
-    }
+    // Edits that were never published are nowhere else.
+    safety_in(&mut tx, site_id, target, actor, BEFORE_RESTORE).await?;
     doc.load_in(&mut tx, version.snapshot).await?;
     let by = Author {
         user: actor,
@@ -412,7 +577,7 @@ pub async fn restore(
         ..Author::default()
     };
     let saved = doc.update_in(&mut tx, &by).await?;
-    crate::changes::supersede_open(&mut tx, site_id, target).await?;
+    crate::changes::supersede_kept(&mut tx, site_id, target).await?;
     audit::record(
         &mut *tx,
         "version_restore",
@@ -477,6 +642,7 @@ mod tests {
                 site_id: site.id.clone(),
                 target_kind: TargetKind::Page,
                 target_id: page.id.clone(),
+                kind: VersionKind::Named,
                 name: String::new(),
                 snapshot: serde_json::to_value(&page.tree).unwrap(),
                 author_id: None,
@@ -619,6 +785,7 @@ mod tests {
                 site_id: site.id.clone(),
                 target_kind: TargetKind::Page,
                 target_id: page.id.clone(),
+                kind: VersionKind::Named,
                 name: "evil".into(),
                 snapshot: serde_json::to_value(&bad).unwrap(),
                 author_id: None,

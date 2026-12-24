@@ -30,9 +30,9 @@ const ENTRIES = {
   schema: 'src/collections/Schema.tsx',
   palette: 'src/collections/Palette.tsx',
   overview: 'src/pages/Overview.tsx',
-  review: 'src/pages/Review.tsx',
+  publish: 'src/publish/PagePanel.tsx',
   readable: 'src/pages/readable.ts',
-  metadata: 'src/pages/Metadata.tsx',
+  metadata: 'src/pages/Google.tsx',
   seo: 'src/pages/Seo.tsx',
   analytics: 'src/pages/Analytics.tsx',
   services: 'src/pages/Services.tsx',
@@ -86,6 +86,8 @@ const ENTRIES = {
   ring: 'src/auth/ring.ts',
   site: 'src/pages/Site.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
+  zoneOffer: 'src/publish/ZoneOffer.tsx',
+  lookHistory: 'src/pages/LookHistory.tsx',
 } satisfies Record<string, string>;
 
 // On-demand entries are fetched by URL from the already-built assets folder.

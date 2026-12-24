@@ -156,6 +156,16 @@ export type Op =
   | { op: 'set_content'; id: NodeId; content: string | null }
   | { op: 'set_binding'; id: NodeId; binding: Binding | null };
 
+/** What visitors see of a page or an item, and what waits. The server decides it. */
+export interface Standing {
+  public: boolean;
+  pending: 'none' | 'changes' | 'planned';
+  goesLiveAt: string | null;
+  review: 'in_review' | 'changes_requested' | 'approved' | null;
+  /** The agent whose draft nobody has read yet. */
+  unreadBy: string | null;
+}
+
 export interface Page {
   id: string;
   name: string;
@@ -166,10 +176,7 @@ export interface Page {
   collectionId?: string | null;
   root: Node;
   siteId?: string;
-  /** Set when this draft has a published snapshot. */
-  publishedAt?: number | null;
-  /** True when the live snapshot is older than this draft. */
-  hasUnpublishedEdits?: boolean;
+  standing?: Standing;
   /** Draft revision on the server that `root` was read from. */
   revision?: number;
 }

@@ -1210,7 +1210,6 @@ mod tests {
     async fn contact_data_of_a_starter_does_not_go_online_by_itself() {
         for (starter, collection, slug) in [
             ("blog", "posts", "about"),
-            ("changelog", "releases", "docs"),
             ("north-studio", "projects", "studio"),
         ] {
             let app = crate::testkit::App::new().await;
@@ -1248,6 +1247,24 @@ mod tests {
         }
     }
 
+    /// The front page links to the guide right under its heading.
+    #[tokio::test]
+    async fn the_guide_of_a_changelog_goes_online_with_its_front_page() {
+        let app = crate::testkit::App::new().await;
+        sqlx::query("DELETE FROM sites")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let owner = app.person("olga", "owner").await;
+        let body = serde_json::json!({ "title": "Casa Lume", "starter": "changelog" });
+        let home = owner.post("/pages", body).await.expect(201).json();
+        let path = format!("/pages/{}/checks", home["id"].as_str().unwrap());
+        let checks = owner.get(&path).await.expect(200).json();
+        let drafts = checks["drafts"].as_array().unwrap();
+        let guide = drafts.iter().find(|d| d["path"] == "/docs/").unwrap();
+        assert_eq!(guide["ready"], true, "{guide}");
+    }
+
     /// Every binding of a starter works, and its samples are a whole site.
     #[tokio::test]
     async fn a_new_blog_has_pages_for_posts_authors_and_tags() {
@@ -1277,7 +1294,11 @@ mod tests {
                 let checks = owner.get(&format!("/pages/{page}/checks")).await;
                 let checks = checks.expect(200).json();
                 let codes: Vec<&Value> = checks["findings"].as_array().unwrap().iter().collect();
-                let bad = |f: &&&Value| f["code"] != "link_draft" && f["code"] != "list_drafts";
+                // The addresses of the starter are for its owner to replace.
+                let expected = ["link_draft", "list_drafts", "sample_address"];
+                let bad = |f: &&&Value| {
+                    f["level"] != "note" && !expected.contains(&f["code"].as_str().unwrap())
+                };
                 assert_eq!(codes.iter().find(bad), None, "{starter}");
                 // The samples of its lists are offered, with whoever wrote them.
                 let with = offered(&checks);

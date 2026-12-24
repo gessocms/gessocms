@@ -10,8 +10,10 @@ use axum::extract::{Path, Query, State};
 use axum::Json;
 use gesso_core::blocks::{self, PropType};
 use gesso_core::changes::{block_kind, extras_from_seo, NodeExtras};
+use gesso_core::content::Target;
 use gesso_core::content::{validate_id, validate_path, Binding, Node, Page};
 use gesso_core::css::{normalize_style_key, sanitize_style, Key};
+use gesso_db::standing::{self, Pending, Standing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -58,7 +60,10 @@ pub struct EditorPage {
     /// Unix milliseconds, or `null` while the page is a draft.
     #[serde(rename = "publishedAt")]
     pub published_at: Option<i64>,
-    /// True when a live snapshot exists and the draft is newer.
+    /// What visitors see, and what waits. Absent on previews of old versions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub standing: Option<Standing>,
+    /// True when it is live and the draft says something else.
     #[serde(rename = "hasUnpublishedEdits")]
     pub has_unpublished_edits: bool,
     /// Draft revision this tree belongs to. Absent on previews of old versions.
@@ -139,9 +144,11 @@ pub async fn load_editor_by_id(pool: &sqlx::SqlitePool, id: &str) -> Result<Edit
         .ok_or_else(ApiError::not_found)?;
     let mut editor = to_editor(&draft.page);
     editor.published_at = draft.published_at;
-    editor.has_unpublished_edits = draft
-        .published_at
-        .is_some_and(|at| draft.page.updated_at > at);
+    let mut conn = pool.acquire().await.map_err(gesso_db::DbError::from)?;
+    let standing = standing::of(&mut conn, &Target::page(id)).await?;
+    editor.has_unpublished_edits =
+        (standing.as_ref()).is_some_and(|now| now.public && now.pending != Pending::None);
+    editor.standing = standing;
     editor.revision = Some(draft.revision);
     editor.collection_id = draft.collection_id;
     Ok(editor)
@@ -179,6 +186,7 @@ pub fn to_editor(page: &Page) -> EditorPage {
         site_id: page.site_id.clone(),
         root,
         published_at: None,
+        standing: None,
         has_unpublished_edits: false,
         revision: None,
     }

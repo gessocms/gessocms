@@ -1,4 +1,6 @@
 /** Collections, their fields and their items, as the server describes them. */
+import type { Standing } from '../state/types';
+import { states } from '../words/states';
 import type { MediaItem } from '../media/api';
 import { shortDay } from '../ui/time';
 import { t } from '../words';
@@ -79,7 +81,6 @@ export interface Collection {
 }
 
 export type State = 'draft' | 'published' | 'changed' | 'trashed';
-export type Review = 'in_review' | 'changes_requested' | 'approved';
 
 /** An item that a reference points at, or that a search found. */
 export interface Choice {
@@ -109,8 +110,8 @@ export interface Row {
   updated_at: number;
   published_at: number | null;
   first_published_at: number | null;
-  scheduled_for: string | null;
-  review: Review | null;
+  /** What visitors see, and what waits. */
+  standing: Standing;
   data: Data;
 }
 
@@ -131,6 +132,8 @@ export interface ItemDoc extends Content {
   created_at: number;
   created_by: string | null;
   updated_at: number;
+  /** What visitors see, and what waits. */
+  standing: Standing;
   live: (Content & { published_at: number; first_published_at: number }) | null;
   /** Also while it is off the site. */
   first_published_at?: number;
@@ -150,17 +153,12 @@ export interface Kit {
   fields: SubField[];
 }
 
+/** In one word or two, where a reference or a search result says it. */
 export const STATES: Record<State, string> = {
-  draft: t('collections.model.draft'),
-  published: t('collections.model.published'),
-  changed: t('collections.model.unpublished_changes'),
-  trashed: t('collections.model.in_the_trash'),
-};
-
-export const REVIEWS: Record<Review, string> = {
-  in_review: t('collections.model.in_review'),
-  changes_requested: t('collections.model.changes_requested'),
-  approved: t('collections.model.approved'),
+  draft: states.draft,
+  published: states.live,
+  changed: `${states.live}. ${states.changes}`,
+  trashed: states.trashed,
 };
 
 /** What people choose from when they add a field, in this order. */

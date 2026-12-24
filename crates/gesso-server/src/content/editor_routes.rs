@@ -10,6 +10,7 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, validate_path, Collection, Site, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
+use gesso_core::zone::Zone;
 use gesso_db::{audit, collections, pages, sites, DbError};
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +72,10 @@ struct SiteOut {
     #[serde(rename = "effectiveUrl")]
     effective_url: Option<String>,
     lang: String,
+    /// Zone of the days and times visitors see. `null` while nobody has chosen
+    /// one: it is UTC then.
+    #[serde(rename = "timeZone")]
+    time_zone: Option<String>,
     /// The site has a `search.json` for a search box.
     search: bool,
 }
@@ -82,6 +87,7 @@ impl SiteOut {
             public_url: publish::configured(&site),
             effective_url: Some(effective).filter(|url| !url.is_empty()),
             lang: publish::language(&site),
+            time_zone: site.chosen_zone().map(str::to_owned),
             search: publish::searchable(&site),
             id: site.id,
             name: site.name,
@@ -116,13 +122,19 @@ struct PatchSite {
     #[serde(rename = "publicUrl")]
     public_url: Option<String>,
     lang: Option<String>,
+    /// A name like `Europe/Lisbon`, or `UTC`.
+    #[serde(rename = "timeZone")]
+    time_zone: Option<String>,
     search: Option<bool>,
 }
 
 impl WireBody for PatchSite {
     const MAX_BYTES: usize = 1024;
     fn validate(&self) -> Res<()> {
-        let settings = self.public_url.is_none() && self.lang.is_none() && self.search.is_none();
+        let settings = self.public_url.is_none()
+            && self.lang.is_none()
+            && self.search.is_none()
+            && self.time_zone.is_none();
         if self.name.is_none() && settings {
             return Err(parse_fail());
         }
@@ -145,6 +157,13 @@ impl WireBody for PatchSite {
                 "lang",
                 "Enter a language code such as en or pt-BR.",
             ));
+        }
+        if self
+            .time_zone
+            .as_deref()
+            .is_some_and(|z| Zone::named(z).is_none())
+        {
+            return Err(Fail::field("timeZone", "Choose a time zone from the list."));
         }
         Ok(())
     }
@@ -177,6 +196,11 @@ async fn patch_site(
     if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
         site.settings.insert(publish::LANG_KEY.into(), lang.into());
     }
+    if let Some(zone) = body.time_zone.as_deref().and_then(Zone::named) {
+        let name = zone.name().to_owned();
+        site.settings
+            .insert(gesso_core::content::ZONE_KEY.into(), name.into());
+    }
     match body.search {
         Some(true) => site
             .settings
@@ -205,12 +229,24 @@ async fn patch_site(
                     &publish::language(&before),
                     &publish::language(&site),
                 ),
+                (
+                    "time zone",
+                    before.time_zone().name(),
+                    site.time_zone().name(),
+                ),
                 ("public address", &address(&before), &address(&site)),
                 ("search file", search(&before), search(&site)),
             ]),
         ),
     ];
     if changes.iter().all(|(_, detail)| detail.is_empty()) {
+        // Somebody settled on UTC: nothing looks different, and nobody is asked
+        // again.
+        if before.settings != site.settings {
+            sites::save_in(&mut tx, &site).await?;
+            tx.commit().await.map_err(DbError::from)?;
+            return Ok(Json(SiteOut::new(&state, site)));
+        }
         return Ok(Json(SiteOut::new(&state, before)));
     }
     bypass
@@ -334,7 +370,7 @@ mod tests {
         let id = new_id();
         let name = format!("{}-{id}", role_str(role));
         let role = role_str(role);
-        sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, 1)")
+        sqlx::query("INSERT INTO users (id, name, role, may_design, created_at) VALUES (?1, ?2, ?3, ?3 = 'editor', 1)")
             .bind(&id)
             .bind(&name)
             .bind(role)

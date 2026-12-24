@@ -1,4 +1,5 @@
 /** How the edits of a page are saved. See queue.ts for the queue. */
+import { edited } from '../state/standing';
 import { isRecord } from '../state/guards';
 import { squash } from '../state/history';
 import type { Node, Op, Page, Patch } from '../state/types';
@@ -115,5 +116,5 @@ export function overlay(page: Page, items: readonly Item[], apply: (root: Node, 
       /* see above */
     }
   }
-  return root === page.root ? page : { ...page, root, hasUnpublishedEdits: page.publishedAt != null };
+  return root === page.root ? page : { ...page, root, standing: page.standing && edited(page.standing) };
 }

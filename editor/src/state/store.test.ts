@@ -1,3 +1,4 @@
+import { NEW } from './standing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { applyPatch, findNode, subtreeIds } from './patch';
@@ -20,22 +21,28 @@ const ids = (n: { children: { id: string }[] }) => n.children.map((c) => c.id);
 const title = (s: DocStore) => (findNode(s.getState().page!.root, 'hero-title')?.props as { text: string }).text;
 
 describe('store', () => {
-  it('records publish state without clearing undo', () => {
+  it('records what visitors see without clearing undo', () => {
     const s = createStore();
-    s.load(fresh());
+    const live = { ...NEW, public: true };
+    const id = 'page_home';
+    s.load({ ...fresh(), standing: live });
     s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }]);
-    s.setPublished(s.getState().page!.id, 5);
-    expect(s.getState().page?.publishedAt).toBe(5);
-    expect(s.getState().page?.hasUnpublishedEdits).toBe(false);
+    expect(s.getState().page?.standing).toEqual({ ...live, pending: 'changes' });
+    s.setStanding(id, live);
+    expect(s.getState().page?.standing).toEqual(live);
     expect(s.canUndo()).toBe(true);
+    // A day that is planned stays planned, whatever is typed until then.
+    const planned = { ...live, pending: 'planned' as const, goesLiveAt: '2099-01-01T00:00:00Z' };
+    s.setStanding(id, planned);
     s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Again' }]);
-    expect(s.getState().page?.hasUnpublishedEdits).toBe(true);
-    s.setPublished(s.getState().page!.id, 6);
-    expect(s.getState().page?.hasUnpublishedEdits).toBe(false);
-    s.setPublished('other', null);
-    expect(s.getState().page?.publishedAt).toBe(6);
+    expect(s.getState().page?.standing).toEqual(planned);
+    s.setStanding('other', NEW);
     s.undo();
-    expect(s.getState().page?.publishedAt).toBe(6);
+    expect(s.getState().page?.standing).toEqual(planned);
+    // Typing does not put a draft online.
+    s.setStanding(id, NEW);
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Draft' }]);
+    expect(s.getState().page?.standing).toEqual(NEW);
   });
 
   it('loads a fixture page', () => {
@@ -353,13 +360,12 @@ describe('viewer gate', () => {
     const host = globalThis.__gesso;
     expect(host).toBeTruthy();
     if (!host) return;
-    const raw = { ...fresh(), siteId: 'site_1', publishedAt: 9, hasUnpublishedEdits: true };
+    const raw = { ...fresh(), siteId: 'site_1', standing: { ...NEW, public: true } };
     expect(host.replacePage(raw)).toBe(true);
     expect(store.getState().page).toMatchObject({
       id: 'page_home',
       siteId: 'site_1',
-      publishedAt: 9,
-      hasUnpublishedEdits: true,
+      standing: { ...NEW, public: true },
     });
     expect(host.replacePage({ id: 'x' })).toBe(false);
   });

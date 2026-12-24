@@ -1,3 +1,4 @@
+import { google as words } from '../words/google';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
@@ -123,7 +124,7 @@ export function Metadata({
         if (!controller.signal.aborted) accept(data);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setIssue(t('pages.Metadata.couldnt_load_seo_settings'));
+        if (!controller.signal.aborted) setIssue(words.failed);
       });
     return () => controller.abort();
   }, [endpoint, retry]);
@@ -155,7 +156,7 @@ export function Metadata({
         {issue} <Button onClick={reload}>{t('pages.Metadata.retry')}</Button>
       </p>
     ) : (
-      <p role="status">{t('pages.Metadata.loading_seo_settings')}</p>
+      <p role="status">{words.loading}</p>
     );
   }
 
@@ -214,7 +215,7 @@ export function Metadata({
       }
       if (!response.ok) {
         const detail = await response.json().catch(() => null);
-        throw fieldProblem(detail?.field ?? '', detail?.message || t('pages.Metadata.couldnt_save_seo_settings_try'));
+        throw fieldProblem(detail?.field ?? '', detail?.message || words.saveFailed);
       }
       accept(await response.json());
       setSaved(true);
@@ -235,17 +236,14 @@ export function Metadata({
       }}
     >
       <header>
-        <h2>{t('pages.Metadata.search_and_social_settings')}</h2>
-        <p>
-          {t('pages.Metadata.save_the_draft_then_publish')}
-        </p>
+        <p>{words.intro}</p>
       </header>
       <div class="seo-metadata-layout">
         <fieldset disabled={!writer || saving}>
-          <legend>{t('pages.Metadata.search_metadata')}</legend>
-          {field('title', t('pages.Metadata.seo_title'), 160, false, snapshot.title)}
-          {field('description', t('pages.Metadata.meta_description'), 500, true)}
-          {field('canonical', t('pages.Metadata.canonical_url'), 2048, false, (snapshot.public_url && snapshot.url) || '')}
+          <legend>{words.search}</legend>
+          {field('title', words.title, 160, false, snapshot.title)}
+          {field('description', words.description, 500, true)}
+          {field('canonical', words.canonical, 2048, false, (snapshot.public_url && snapshot.url) || '')}
           <label class="seo-noindex">
             <input
               type="checkbox"
@@ -255,11 +253,11 @@ export function Metadata({
                 setDraft({ ...draft, noindex: event.currentTarget.checked });
               }}
             />
-            {t('pages.Metadata.ask_search_engines_to_exclude')}
+            {words.hide}
           </label>
         </fieldset>
         <div class="seo-preview">
-          <h3>{t('pages.Metadata.google_search_preview')}</h3>
+          <h3>{words.search}</h3>
           <div class="seo-search-result">
             <div class="seo-preview-url">{previewUrl}</div>
             <div class="seo-search-title">{title}</div>
@@ -267,17 +265,17 @@ export function Metadata({
               <div class="seo-preview-description">{draft.description.trim()}</div>
             )}
           </div>
-          {draft.noindex && <p>{t('pages.Metadata.this_draft_asks_search_engines')}</p>}
+          {draft.noindex && <p>{words.hidden}</p>}
         </div>
 
         <fieldset disabled={!writer || saving}>
-          <legend>{t('pages.Metadata.social_metadata')}</legend>
-          {field('social_title', t('pages.Metadata.social_title'), 160, false, title)}
-          {field('social_description', t('pages.Metadata.social_description'), 500, true, draft.description)}
-          {field('social_image', t('pages.Metadata.social_image_url'), 2048, false, 'https://')}
+          <legend>{words.sharing}</legend>
+          {field('social_title', words.socialTitle, 160, false, title)}
+          {field('social_description', words.socialDescription, 500, true, draft.description)}
+          {field('social_image', words.socialImage, 2048, false, 'https://')}
         </fieldset>
         <div class="seo-preview">
-          <h3>{t('pages.Metadata.social_preview')}</h3>
+          <h3>{words.sharing}</h3>
           <div class="seo-social-card">
             {image && image === socialImage && !badImage ? (
               <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setBadImage(true)} />
@@ -289,11 +287,11 @@ export function Metadata({
                     setImage(socialImage);
                   }}
                 >
-                  {badImage && image === socialImage ? t('pages.Metadata.retry_image_preview') : t('pages.Metadata.load_image_preview')}
+                  {badImage && image === socialImage ? words.retry : words.show}
                 </Button>
               </div>
             ) : webUrl(socialImage) ? (
-              <div class="seo-social-image">{t('pages.Metadata.external_image', { hostname: webUrl(socialImage)?.hostname })}</div>
+              <div class="seo-social-image">{words.outside(webUrl(socialImage)!.hostname)}</div>
             ) : null}
             <div class="seo-social-copy">
               {host && <div class="seo-preview-url">{host}</div>}
@@ -309,9 +307,9 @@ export function Metadata({
       </div>
 
       <fieldset disabled={!writer || saving}>
-        <legend>{t('pages.Metadata.redirects')}</legend>
+        <legend>{words.old}</legend>
         <label class="seo-field">
-          <span>{t('pages.Metadata.old_addresses')}</span>
+          <span>{words.oldLabel}</span>
           <textarea
             class="g-input"
             rows={2}
@@ -325,15 +323,15 @@ export function Metadata({
           />
           {errors.note('redirects')}
         </label>
-        <small id="redirect-help">{t('pages.Metadata.one_per_line_as_visitors')}</small>
+        <small id="redirect-help">{words.oldHint}</small>
       </fieldset>
       {writer && (
         <div class="seo-metadata-actions">
           <Button type="submit" variant="primary" disabled={!dirty || saving || conflict}>
-            {saving ? t('pages.Metadata.saving') : t('pages.Metadata.save_seo_draft')}
+            {saving ? words.saving : words.save}
           </Button>
-          {conflict && <Button onClick={reload}>{t('pages.Metadata.discard_edits_and_reload')}</Button>}
-          {saved && <span role="status">{t('pages.Metadata.seo_draft_saved')}</span>}
+          {conflict && <Button onClick={reload}>{words.reload}</Button>}
+          {saved && <span role="status">{words.saved}</span>}
           {errors.rest()}
         </div>
       )}

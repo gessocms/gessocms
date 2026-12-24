@@ -44,7 +44,7 @@ const PROPS: Record<string, string> = {
 };
 const SETTINGS: Record<string, string> = {
   title: t('versions.describe.search_title'),
-  description: t('versions.describe.meta_description'),
+  description: t('versions.describe.short_description'),
   canonical: t('versions.describe.canonical_url'),
   noindex: t('versions.describe.hidden_from_search_engines'),
   social_title: t('versions.describe.social_title'),

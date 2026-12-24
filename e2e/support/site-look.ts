@@ -14,7 +14,7 @@ function lookOf(page: Page) {
   });
 }
 
-const saved = (editor: Page) => editor.locator('.ap-save', { hasText: 'All changes saved' }).waitFor();
+const saved = (editor: Page) => editor.locator('.ap-save', { hasText: 'Visitors see it' }).waitFor();
 
 /**
  * Give every page a font and colors of its own, then make them follow a new theme in Themes.
@@ -41,17 +41,17 @@ export function followTheme(browser: Browser, bin: string): Promise<{ before: st
     await editor.getByRole('combobox', { name: 'Font', exact: true }).selectOption({ label: 'Geometric sans' });
     await editor.getByLabel('Text color, hex value').fill('#e8f0f2');
     await editor.getByLabel('Paper color, hex value').fill('#10222b');
-    await editor.getByRole('button', { name: 'Save changes' }).click();
+    await editor.getByRole('button', { name: 'Publish changes' }).click();
     await saved(editor);
     await editor.getByRole('button', { name: `Use the theme on ${pages.length} pages` }).click();
     await editor.getByText(`${pages.length} pages now follow the theme.`).waitFor();
     const after = await publish();
-    const { versions } = await call<{ versions: { name: string }[] }>(
+    const { versions } = await call<{ versions: { kind: string }[] }>(
       editor,
       'GET',
       `/api/editor/sites/${sites[0].id}/pages/${pages[0].id}/versions`,
     );
-    return { before, after, versions: versions.map((version) => version.name) };
+    return { before, after, versions: versions.map((version) => version.kind) };
   });
 }
 
@@ -67,7 +67,7 @@ export function phoneMenu(browser: Browser, bin: string): Promise<Record<string,
     await editor.getByLabel('Header button label').fill('Book a visit');
     await editor.getByLabel('Header button destination', { exact: true }).fill('/studio');
     await editor.getByLabel('Footer text').fill('Open on weekdays.');
-    await editor.getByRole('button', { name: 'Save changes' }).click();
+    await editor.getByRole('button', { name: 'Publish changes' }).click();
     await saved(editor);
     const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
     try {

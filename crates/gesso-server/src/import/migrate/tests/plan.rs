@@ -378,7 +378,8 @@ fn values_follow_their_field() {
         (
             FieldValue::Date("1970-01-02".into()),
             K::DateTime,
-            Some(FieldValue::DateTime(86_400_000)),
+            // One more says that it is a day without a time.
+            Some(FieldValue::DateTime(86_400_001)),
         ),
         (
             FieldValue::Media(media.clone()),

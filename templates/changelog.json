@@ -551,7 +551,7 @@
                       {
                         "id": "step-3-text",
                         "kind": "text",
-                        "text": "Ask us anything that is not answered here. A short description and the exact message you see help most.",
+                        "text": "Look at the latest release first: what you see may be mended there already. When you report something, a short description and the exact message you see help most.",
                         "style": {
                           "margin": "0",
                           "max-width": "38em",
@@ -559,12 +559,6 @@
                           "line-height": "1.65",
                           "color": "var(--site-muted)"
                         }
-                      },
-                      {
-                        "id": "step-3-mail",
-                        "kind": "link",
-                        "props": { "text": "hello@example.com", "href": "mailto:hello@example.com" },
-                        "style": { "color": "var(--site-link)" }
                       }
                     ]
                   }

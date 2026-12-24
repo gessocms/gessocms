@@ -219,10 +219,72 @@ impl Doc {
         })
     }
 
+    /// This with the content that visitors see. `None` when they see nothing.
+    pub async fn live_in(&self, conn: &mut SqliteConnection) -> Result<Option<Self>, DbError> {
+        Ok(match self {
+            Self::Page(p) => {
+                let Some(live) = crate::published::page_in(conn, &p.id).await? else {
+                    return Ok(None);
+                };
+                Some(Self::Page(Box::new(Page {
+                    slug: live.slug,
+                    title: live.title,
+                    tree: serde_json::from_value(live.tree)?,
+                    seo: live.seo,
+                    ..(**p).clone()
+                })))
+            }
+            Self::Item { site_id, item } => item.live.as_ref().map(|live| Self::Item {
+                site_id: site_id.clone(),
+                item: Box::new(Item {
+                    slug: live.slug.clone(),
+                    data: live.data.clone(),
+                    seo: live.seo.clone(),
+                    ..(**item).clone()
+                }),
+            }),
+        })
+    }
+
+    /// The patch that gives this the blocks or fields of `to`.
+    pub fn patch_to(&self, to: &Self) -> Patch {
+        match (self, to) {
+            (Self::Item { item, .. }, Self::Item { item: to, .. }) => item.patch_to(to),
+            _ => gesso_core::changes::patch_to(&self.node(), &to.node()),
+        }
+    }
+
+    /// What a patch of a page does not reach: its name, address and settings.
+    /// Everything about an item is in its patches.
+    pub(crate) fn beside(&self) -> Option<Value> {
+        match self {
+            Self::Page(p) => Some(json!({ "title": p.title, "slug": p.slug, "seo": p.seo })),
+            Self::Item { .. } => None,
+        }
+    }
+
+    /// Take over what [`Doc::beside`] gave. The settings of single blocks stay.
+    pub(crate) fn set_beside(&mut self, beside: Value) {
+        let Self::Page(p) = self else { return };
+        if let Some(title) = beside["title"].as_str() {
+            p.title = title.to_owned();
+        }
+        if let Some(slug) = beside["slug"].as_str() {
+            p.slug = slug.to_owned();
+        }
+        if let Value::Object(mut seo) = beside["seo"].clone() {
+            let blocks = gesso_core::changes::extras_from_seo(&p.seo);
+            gesso_core::changes::extras_into_seo(&mut seo, &blocks);
+            p.seo = seo;
+        }
+    }
+
     /// Content of a saved version.
     pub fn snapshot(&self) -> Value {
         match self {
-            Self::Page(p) => json!({ "tree": p.tree, "seo": p.seo }),
+            Self::Page(p) => {
+                json!({ "title": p.title, "slug": p.slug, "tree": p.tree, "seo": p.seo })
+            }
             Self::Item { item, .. } => {
                 json!({ "slug": item.slug, "data": item.data, "seo": item.seo })
             }
@@ -239,6 +301,10 @@ impl Doc {
         let Value::Object(mut map) = snapshot else {
             return Err(bad_snapshot());
         };
+        let title = match (&map.get("tree"), map.get("title")) {
+            (Some(_), Some(Value::String(title))) => Some(title.clone()),
+            _ => None,
+        };
         let mut object = |key| match map.remove(key) {
             Some(Value::Object(map)) => Ok(Some(map)),
             None => Ok(None),
@@ -250,6 +316,8 @@ impl Doc {
                 // The oldest snapshots are the bare tree.
                 let tree = object("tree")?.unwrap_or(map);
                 p.tree = serde_json::from_value(Value::Object(tree))?;
+                // Snapshots from before 0055 do not have it.
+                p.title = title.unwrap_or_else(|| p.title.clone());
                 p.validate()?;
             }
             Self::Item { item, .. } => {

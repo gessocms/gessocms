@@ -29,16 +29,18 @@ test('publish a nested page and export HTML, SEO tags, sitemap, and redirects', 
   const alias = uniqueSlug('old-launch');
   await createPage(screen, 'Launch', slug);
   await screen.getByRole('button', 'Publish').tap();
-  await expect(screen.getByRole('dialog', 'Pre-publish checklist')).toBeVisible();
-  await screen.getByRole('button', 'Edit SEO').tap();
-  await screen.getByLabel('SEO title').fill('Launch at North Studio');
-  await screen.getByLabel('Meta description').fill('The launch page for North Studio.');
-  await screen.getByLabel('Old addresses').fill(`${alias}\n/2019/${alias}/My_Launch.html`);
-  await screen.getByRole('button', 'Save SEO draft').tap();
-  await browser.locator(':text("SEO draft saved.")').first().waitFor();
-  await screen.getByRole('button', 'Back to checklist').tap();
-  await browser.locator('.page-review footer .g-button--primary').click();
-  await browser.locator('.live-card:has-text("Launch is live")').waitFor();
+  await expect(screen.getByRole('dialog', 'Put this page online')).toBeVisible();
+  await screen.getByRole('button', 'Not yet').tap();
+  await screen.getByRole('button', 'Google and sharing').tap();
+  await screen.getByLabel('Name in search results').fill('Launch at North Studio');
+  await screen.getByLabel('Short description').fill('The launch page for North Studio.');
+  await screen.getByLabel('Addresses that lead here').fill(`${alias}\n/2019/${alias}/My_Launch.html`);
+  await screen.getByRole('button', 'Save').tap();
+  await browser.locator(':text("Saved in the draft.")').first().waitFor();
+  await screen.getByRole('button', 'Close dialog').tap();
+  await screen.getByRole('button', 'Publish').tap();
+  await browser.locator('.publish-panel .panel-foot .g-button--primary').click();
+  await browser.locator('.live-card:has-text("Published.")').waitFor();
   await screen.getByRole('button', 'Menu').tap();
   await expect(screen.getByRole('button', 'Unpublish')).toBeVisible();
 

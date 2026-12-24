@@ -33,6 +33,9 @@ pub enum Permission {
     Approve,
     /// Create, change and delete collections and their fields.
     ManageSchema,
+    /// Change how pages look, not only what they say. A switch on the person
+    /// for editors: ask [`Access::can`].
+    Design,
     /// Change the theme, header, footer and shared components.
     ManageAppearance,
     /// Move pages to trash, and delete items, media and saved versions.
@@ -49,12 +52,13 @@ pub enum Permission {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 11] = [
+    pub const ALL: [Permission; 12] = [
         Permission::Edit,
         Permission::Comment,
         Permission::Publish,
         Permission::Approve,
         Permission::ManageSchema,
+        Permission::Design,
         Permission::ManageAppearance,
         Permission::Delete,
         Permission::Purge,
@@ -126,9 +130,52 @@ impl Role {
     }
 }
 
+/// What one person may do: the role, and what was switched on for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Access {
+    pub role: Role,
+    /// "May change the design". Only editors need it: owners always may, and
+    /// it does not lift the other roles.
+    pub design: bool,
+}
+
+impl Access {
+    pub fn can(self, permission: Permission) -> bool {
+        use Permission::*;
+        match (self.role, permission) {
+            (Role::Editor, Design) => self.design,
+            (Role::Editor, ManageSchema | ManageAppearance) if !self.design => false,
+            (role, permission) => role.can(permission),
+        }
+    }
+
+    /// Everything this person may do.
+    pub fn permissions(self) -> Vec<Permission> {
+        Permission::ALL
+            .into_iter()
+            .filter(|permission| self.can(*permission))
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_design_is_a_switch_for_editors_only() {
+        use Permission::*;
+        let access = |role, design| Access { role, design }.permissions();
+        assert_eq!(access(Role::Owner, false), Permission::ALL);
+        let content = [Edit, Comment, Publish, Approve, Delete];
+        assert_eq!(access(Role::Editor, false), content);
+        let mut all = Role::permissions(Role::Editor);
+        all.insert(5, Design);
+        assert_eq!(access(Role::Editor, true), all);
+        for role in [Role::Contributor, Role::Reviewer, Role::Viewer] {
+            assert_eq!(access(role, true), role.permissions());
+        }
+    }
 
     #[test]
     fn owners_may_do_everything_and_viewers_nothing() {

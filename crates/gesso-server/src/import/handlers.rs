@@ -48,7 +48,7 @@ async fn import(
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<Response, ApiError> {
     // An archive also creates collections.
-    if !user.role.can(Permission::ManageSchema) {
+    if !user.access().can(Permission::ManageSchema) {
         return Err(ApiError::forbidden("not allowed"));
     }
     let declared = headers

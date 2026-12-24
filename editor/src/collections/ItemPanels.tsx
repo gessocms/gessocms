@@ -1,65 +1,44 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { messageOf, request, RequestError } from '../api/request';
+import { messageOf, request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
-import { Approval, isReady, type ApprovalState } from '../pages/Approval';
 import { withApproval } from '../pages/approvals';
-import { Schedule } from '../pages/Schedule';
 import { can } from '../state/role';
 import type { Node } from '../state/types';
-import { Button, Dialog, Input } from '../ui/controls';
-import { useFieldErrors } from '../ui/fieldErrors';
+import { Button, Dialog } from '../ui/controls';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
-import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
+import { useUnsaved } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
 import type { Detail } from '../versions/describe';
-import { BeforePublishing, Look } from './BeforePublishing';
-import { collectionsChanged, publishItem, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
-import { checkItem, chosenAtFirst, rememberLeft, worstOf, type Checks } from './checks';
+import { collectionsChanged, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
+import { History as Versions, type VersionRow } from '../versions/History';
+import { history as words } from '../words/history';
 import type { OpenItem } from './desk';
-import { collectionUrl, itemUrl, lower, momentText, singular, type Content, type ItemDoc, type Names } from './model';
+import { collectionUrl, itemUrl, lower, singular, type Content, type ItemDoc, type Names } from './model';
 import { announce } from '../ui/notice';
 import type { SiteInfo } from './SearchPanel';
-import { describeItem, propName } from './words';
+import { describeItem, propName, wholeItem } from './words';
 import './itemPanels.css';
 import { t } from '../words';
 
 export interface PanelProps {
-  what: 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish' | 'note';
+  what: 'history' | 'preview' | 'comments' | 'trash' | 'unpublish' | 'note';
   thread?: string;
-  /** What `confirm` and `schedule` ask about. */
-  checks?: Checks;
   item: OpenItem;
-  approval?: ApprovalState;
-  setApproval: (next: ApprovalState) => void;
   site?: SiteInfo;
   /** The field that had the cursor last. */
   field: string;
   reveal: (field: string) => void;
   busy: boolean;
-  wait: (busy: boolean) => void;
-  /** With these drafts. */
-  publish: (also: string[]) => void;
   /** Ask for a review. Gives the reason when that did not work. */
   send: (note: string) => Promise<string | undefined>;
-  /** Choose a time instead. */
-  schedule: () => void;
-  published: (before: boolean) => void;
-  refuse: (cause: unknown) => void;
   trashed: () => void;
   close: () => void;
 }
 
 export function ItemPanel(props: PanelProps) {
   switch (props.what) {
-    case 'publish': return <Publishing {...props} />;
-    case 'confirm': return (
-      <BeforePublishing
-        id={props.item.id} one={lower(singular(props.item.collection))} checks={props.checks!} live={!!props.item.doc.live}
-        busy={props.busy} publish={props.publish} reveal={props.reveal} close={props.close}
-      />
-    );
-    case 'schedule': return <Scheduling {...props} />;
     case 'history': return <History {...props} />;
     case 'preview': return <Preview {...props} />;
     case 'comments': return <ItemComments {...props} />;
@@ -70,7 +49,13 @@ export function ItemPanel(props: PanelProps) {
 }
 
 /** What is different, each change with what went and what came. */
-export function Differences({ details, before, after }: { details: Detail[]; before: string; after: string }) {
+export function Differences({ details, before, after, whole }: {
+  details: Detail[];
+  before: string;
+  after: string;
+  /** Show all of a long text, not only what is around a change. */
+  whole?: boolean;
+}) {
   return (
     <ol class="differences">
       {details.map((detail) => (
@@ -88,7 +73,7 @@ export function Differences({ details, before, after }: { details: Detail[]; bef
           ) : (
             <p>
               {!detail.before && <em class="sr-only">{t('collections.ItemPanels.was_empty')} </em>}
-              {shorten(textDiff(detail.before, detail.after)).map((part, i) =>
+              {(whole ? textDiff(detail.before, detail.after) : shorten(textDiff(detail.before, detail.after))).map((part, i) =>
                 part.kind === 'was' ? <del key={i}>{part.text}</del> : part.kind === 'now' ? <ins key={i}>{part.text}</ins> : part.text,
               )}
               {!detail.after && <em class="muted"> {t('collections.ItemPanels.now_empty')}</em>}
@@ -124,289 +109,65 @@ function useNames(item: OpenItem, content: Content | null | undefined): Names {
   return namesOf(item);
 }
 
-/** The finished page as the server sees it, for the overview of a draft. */
-export function Findings({ id, revision, chosen, choose, found }: {
-  id: string;
-  revision: number;
-  chosen: ReadonlySet<string>;
-  choose?: (next: Set<string>) => void;
-  found?: (checks: Checks) => void;
-}) {
-  const { value: page, error } = useLoaded(
-    (signal) => checkItem(id, signal).then((checks) => {
-      choose?.(chosenAtFirst(checks.drafts));
-      found?.(checks);
-      return checks;
-    }, (cause) => {
-      // Nothing there to check. Publishing says why.
-      if (cause instanceof RequestError && cause.status === 404) return null;
-      throw cause;
-    }),
-    [id, revision],
-  );
-  if (page === null) return null;
-  if (error) return <p class="muted">{t('collections.ItemPanels.couldnt_check_the_finished_page')}</p>;
-  if (!page) return <p role="status">{t('collections.ItemPanels.checking_the_finished_page')}</p>;
-  // Fields that stop it are named above, by the item itself.
-  return <Look id={id} checks={page} chosen={chosen} choose={choose} blocking={false} />;
-}
-
-function Publishing({ item, approval, setApproval, busy, wait, publish, schedule, published, refuse, close }: PanelProps) {
+/** What the draft would change for visitors, for the panel that publishes it. */
+export function ItemChanges({ item, children }: { item: OpenItem; children?: ComponentChildren }) {
   const { collection, doc } = item;
-  const [state, setState] = useState(approval);
-  const [error, fail] = useState('');
-  const [saved, settle] = useState(false);
-  const [also, choose] = useState<ReadonlySet<string>>(new Set());
-  const [checks, setChecks] = useState<Checks>();
-  const settled = () => checks && rememberLeft(checks.drafts, also);
-  const { mayClose } = useUnsavedInside();
-  const [attempt, retry] = useState(0);
-  // Reviews and schedules are about exactly what the server has.
-  useEffect(() => {
-    let live = true;
-    fail('');
-    item.flush()
-      .then(() => request<ApprovalState>(`/items/${encodeURIComponent(item.id)}/approval`))
-      .then((next) => {
-        if (!live) return;
-        setState(next);
-        setApproval(next);
-        settle(true);
-      }, (cause) => live && fail(messageOf(cause)));
-    return () => {
-      live = false;
-    };
-  }, [attempt]);
   const names = useNames(item, doc.live);
-  const one = lower(singular(collection));
-  const publisher = can('publish');
-  const ready = publisher && !!state && isReady(state);
-  const details = doc.live ? describeItem(collection.fields, doc.live, contentOf(doc), names) : [];
-  const problems = doc.problems;
-  const stopped = problems.length > 0 || worstOf(checks?.drafts ?? [], also) === 'stop';
-  async function bypass(headers: Record<string, string>) {
-    wait(true);
-    settled();
-    try {
-      const before = !!item.doc.live;
-      await publishItem(item.id, item.doc.revision, headers, [...also]);
-      await item.reload();
-      close();
-      published(before);
-    } catch (cause) {
-      close();
-      refuse(cause);
-    } finally {
-      wait(false);
-    }
-  }
+  if (!doc.live) return <p>{words.notLive}</p>;
+  const details = describeItem(collection.fields, doc.live, contentOf(doc), names);
+  if (!details.length) return <p>{words.same}</p>;
   return (
-    <Dialog title={doc.live ? t('collections.ItemPanels.changes_to_this', { one }) : publisher ? t('collections.ItemPanels.publish_this', { one }) : t('collections.ItemPanels.this_is_a_draft', { one })} class="item-review" onDismiss={() => !busy && mayClose() && close()}>
-      {error && <LoadError retry={() => retry((n) => n + 1)}>{error}</LoadError>}
-      {!saved && !error && <p role="status">{t('collections.ItemPanels.saving_the_last_edits')}</p>}
-      {saved && state && (
-        <>
-          {problems.length > 0 && (
-            <section class="item-problems">
-              <h3>{t('collections.ItemPanels.to_do_before_it_can')}</h3>
-              <ul>{problems.map((p) => <li key={p.field + p.code}><strong>{propName(collection.fields, p.field.split('[')[0])}</strong> {p.message}</li>)}</ul>
-            </section>
-          )}
-          {doc.live
-            ? details.length
-              ? <details open={state.can_approve || state.can_request_changes || details.length < 6}>
-                <summary>{t('collections.ItemPanels.since_it_was_published', { count: details.length, value: details.length === 1 ? t('collections.ItemPanels.change') : t('collections.ItemPanels.changes') })}</summary>
-                <Differences details={details} before={t('collections.ItemPanels.live_now')} after={t('collections.ItemPanels.this_draft')} />
-              </details>
-              : <p>{t('collections.ItemPanels.the_draft_is_the_same')}</p>
-            : <p>{t('collections.ItemPanels.nobody_can_see_it_yet', { value: collection.route !== null ? t('collections.ItemPanels.and_into_every_list_that') : '' })}</p>}
-          {doc.state !== 'published' && <Findings id={item.id} revision={doc.revision} chosen={also} choose={ready ? choose : undefined} found={setChecks} />}
-          {(can('edit') || can('approve')) && (
-            <Approval id={item.id} kind="item" value={state} busy={busy} wait={wait}
-              update={(next) => {
-                setState(next);
-                setApproval(next);
-              }}
-              publish={publisher ? (headers) => void bypass(headers) : undefined} />
-          )}
-          <div class="confirm-actions">
-            <Button disabled={busy} onClick={() => mayClose() && close()}>{t('collections.ItemPanels.close')}</Button>
-            {ready && doc.state !== 'published' && <Button disabled={busy || stopped} onClick={schedule}>{t('collections.ItemPanels.schedule')}</Button>}
-            {ready && doc.state !== 'published' && <Button variant="primary" disabled={busy || stopped} onClick={() => {
-              settled();
-              publish([...also]);
-            }}>{also.size ? t('collections.ItemPanels.publish_all', { value: also.size + 1 }) : doc.live ? t('collections.ItemPanels.publish_changes') : t('collections.ItemPanels.publish_now')}</Button>}
-          </div>
-        </>
-      )}
-    </Dialog>
+    <>
+      <h3>{words.since(details.length)}</h3>
+      <Differences details={details} before={words.now} after={words.draft} />
+      {children && <div class="panel-actions">{children}</div>}
+    </>
   );
 }
 
-/** Choosing a time, straight from the menu beside Publish or from the notice of a plan. */
-function Scheduling({ item, checks, busy, wait, reveal, close }: PanelProps) {
-  const { collection, doc } = item;
-  const [also, choose] = useState(() => chosenAtFirst(checks?.drafts));
-  const { mayClose } = useUnsavedInside();
-  const { value: state, error, reload } = useLoaded(
-    (signal) => request<ApprovalState>(`/items/${encodeURIComponent(item.id)}/approval`, { signal }), [item.id, doc.revision]);
-  const one = lower(singular(collection));
-  const leave = () => void (!busy && mayClose() && close());
+/** The whole text as it was, with what became of its words. */
+function Then({ item, before, after }: { item: OpenItem; before?: Content; after: Content }) {
+  const names = useNames(item, after);
+  useNames(item, before);
+  const { fields } = item.collection;
+  const details = wholeItem(fields, before ?? after, after, names);
+  const same = before && details.every((detail) => detail.before === detail.after);
   return (
-    <Dialog title={doc.live ? t('collections.ItemPanels.schedule_the_changes_to_this', { one }) : t('collections.ItemPanels.schedule_this', { one })} class="item-review" onDismiss={leave}>
-      {error && <LoadError retry={reload}>{t('collections.ItemPanels.couldnt_load_the_schedule')}</LoadError>}
-      {!state && !error && <p role="status">{t('collections.ItemPanels.loading_the_schedule')}</p>}
-      {state && (
-        <div class="schedule-form">
-          <Schedule id={item.id} kind="item" revision={state.revision} busy={busy} wait={wait} also={also} direct={{
-            refused: !!checks && (checks.findings.some((f) => f.level === 'stop') || worstOf(checks.drafts, also) === 'stop'),
-            close: leave,
-            more: checks && <Look id={item.id} checks={checks} chosen={also} choose={choose} brief reveal={(field) => {
-              close();
-              requestAnimationFrame(() => reveal(field));
-            }} />,
-            done: (plan) => {
-              if (plan && checks) rememberLeft(checks.drafts, also);
-              close();
-              announce(plan
-                ? t('collections.ItemPanels.goes_live', { title: doc.title || t('collections.ItemPanels.untitled'), publish_at: momentText(plan.publish_at), value: also.size ? t('collections.ItemPanels.with_more', { size: also.size }) : '' })
-                : t('collections.ItemPanels.the_schedule_is_cancelled_the'));
-            },
-          }} />
-        </div>
-      )}
-    </Dialog>
+    <>
+      {same && <p class="muted">{words.nothing}</p>}
+      <Differences details={details} before={words.earlier} after={words.later} whole />
+    </>
   );
-}
-
-interface VersionRow {
-  id: string;
-  /** Empty for what was kept by itself when it was published. */
-  name: string;
-  author: string | null;
-  created_at: number;
 }
 
 function History({ item, close }: PanelProps) {
   const path = `/sites/${encodeURIComponent(item.collection.site_id)}/items/${encodeURIComponent(item.id)}/versions`;
-  const { value: rows, error, reload } = useLoaded((signal) => request<{ versions: VersionRow[] }>(path, { signal }).then((r) => r.versions), []);
-  const [chosen, choose] = useState<string>();
-  const [version, setVersion] = useState<ItemDoc>();
-  const [name, setName] = useState('');
-  const [busy, wait] = useState(false);
-  const [problem, fail] = useState('');
-  const [removing, remove] = useState(false);
-  const errors = useFieldErrors();
-  const { mayClose, done } = useUnsaved(!!name.trim());
-  const names = useNames(item, version);
-  const row = rows?.find((r) => r.id === chosen);
-  const titled = (r: VersionRow) => r.name || t('collections.ItemPanels.published');
-  useEffect(() => {
-    setVersion(undefined);
-    remove(false);
-    fail('');
-    if (!chosen) return;
-    const abort = new AbortController();
-    request<ItemDoc>(`${path}/${encodeURIComponent(chosen)}`, { signal: abort.signal }).then(
-      (doc) => {
-        item.learn(doc);
-        setVersion(doc);
-      },
-      (cause) => abort.signal.aborted || fail(messageOf(cause)),
-    );
-    return () => abort.abort();
-  }, [chosen]);
-  async function act(work: () => Promise<unknown>, after: () => void, refuse: (cause: unknown) => void = (cause) => fail(messageOf(cause))) {
-    wait(true);
-    fail('');
-    errors.clear();
-    try {
-      await work();
-      after();
-    } catch (cause) {
-      refuse(cause);
-    } finally {
-      wait(false);
-    }
-  }
-  const details = version ? describeItem(item.collection.fields, contentOf(version), item.content, names).filter((d) => d.what !== 'Address') : [];
+  const at = (row: VersionRow) => `${path}/${encodeURIComponent(row.id)}`;
+  const writer = can('edit') && !item.gone;
   return (
-    <Dialog title={t('collections.ItemPanels.history')} class="item-history" onDismiss={() => !busy && mayClose() && close()}>
-      {can('edit') && !item.gone && (
-        <form class="history-save" onSubmit={(event) => {
-          event.preventDefault();
-          void act(async () => {
-            await item.flush();
-            await request(path, { method: 'POST', body: { name: name.trim() } });
-          }, () => {
-            setName('');
-            done();
-            reload();
-          }, errors.fail);
-        }}>
-          <label>
-            {t('collections.ItemPanels.keep_the_draft_as_it')}
-            <Input value={name} maxLength={80} placeholder={t('collections.ItemPanels.name_of_this_version')} disabled={busy} onInput={(e) => setName(e.currentTarget.value)} {...errors.at('name')} />
-          </label>
-          <Button type="submit" disabled={busy || !name.trim()}>{t('collections.ItemPanels.keep')}</Button>
-          {errors.note('name')}
-          {errors.rest()}
-        </form>
-      )}
-      {error && <LoadError retry={reload}>{t('collections.ItemPanels.couldnt_load_the_history')}</LoadError>}
-      {!rows && !error && <p role="status">{t('collections.ItemPanels.loading_the_history')}</p>}
-      {rows?.length === 0 && <p>{t('collections.ItemPanels.no_earlier_versions_yet_each')}</p>}
-      {!!rows?.length && (
-        <div class="history-body">
-          <ul aria-label={t('collections.ItemPanels.versions')}>
-            {rows.map((r) => (
-              <li key={r.id}>
-                <button type="button" aria-pressed={r.id === chosen} onClick={() => choose(r.id)}>
-                  <strong>{titled(r)}</strong>
-                  <small>{momentText(r.created_at)}{r.author && ` · ${r.author}`}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div aria-live="polite">
-            {!row && <p class="muted">{t('collections.ItemPanels.choose_a_version_to_see')}</p>}
-            {row && !version && !problem && <p role="status">{t('collections.ItemPanels.comparing')}</p>}
-            {row && version && (
-              <>
-                <p>{details.length ? t('collections.ItemPanels.since_then_changed', { count: details.length, value: details.length === 1 ? t('collections.ItemPanels.field_has') : t('collections.ItemPanels.fields_have') }) : t('collections.ItemPanels.the_draft_is_the_same_2')}</p>
-                <Differences details={details} before={titled(row)} after={t('collections.ItemPanels.draft_now')} />
-                {can('edit') && details.length > 0 && !item.gone && (
-                  <div class="confirm-actions">
-                    {can('delete') && !removing && <Button variant="ghost" disabled={busy} onClick={() => remove(true)}>{t('collections.ItemPanels.delete_this_version')}</Button>}
-                    <Button variant="primary" disabled={busy} onClick={() => void act(
-                      () => item.write((seen) => request(`${path}/${encodeURIComponent(row.id)}/restore`, { method: 'POST', body: seen })),
-                      () => {
-                        close();
-                        announce(t('collections.ItemPanels.the_draft_is_as_in', { row: titled(row) }));
-                      },
-                    )}>{busy ? t('collections.ItemPanels.restoring') : t('collections.ItemPanels.restore_this_version')}</Button>
-                  </div>
-                )}
-                {removing && (
-                  <div class="confirm-actions">
-                    <span>{t('collections.ItemPanels.delete_it_for_good')}</span>
-                    <Button disabled={busy} onClick={() => remove(false)}>{t('collections.ItemPanels.keep_it')}</Button>
-                    <Button variant="danger" disabled={busy} onClick={() => void act(
-                      () => request(`${path}/${encodeURIComponent(row.id)}`, { method: 'DELETE' }),
-                      () => {
-                        choose(undefined);
-                        reload();
-                      },
-                    )}>{t('collections.ItemPanels.delete')}</Button>
-                  </div>
-                )}
-              </>
-            )}
-            {problem && <p class="field-error" role="alert">{problem}</p>}
-          </div>
-        </div>
-      )}
-    </Dialog>
+    <Versions<Content>
+      rows={(signal) => request<{ versions: VersionRow[] }>(path, { signal }).then((r) => r.versions)}
+      read={(row, signal) => request<ItemDoc>(at(row), { signal }).then((doc) => {
+        item.learn(doc);
+        return contentOf(doc);
+      })}
+      view={(before, after) => <Then item={item} before={before} after={after} />}
+      now={item.content}
+      restore={writer ? {
+        label: words.restore,
+        async run(row) {
+          await item.write((seen) => request(at(row) + '/restore', { method: 'POST', body: seen }));
+          close();
+          announce(words.restored);
+        },
+      } : undefined}
+      keep={writer ? async (name) => {
+        await item.flush();
+        await request(path, { method: 'POST', body: { name } });
+      } : undefined}
+      remove={can('delete') ? (row) => request(at(row), { method: 'DELETE' }) : undefined}
+      close={close}
+    />
   );
 }
 

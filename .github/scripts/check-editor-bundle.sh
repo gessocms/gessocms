@@ -8,7 +8,8 @@
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
 # assets/pageAddress.js, loaded to rename a page or make it the home page;
-# assets/changes.js, loaded by a page's review to show what its draft changes;
+# assets/publish.js, loaded when publishing needs a decision, and assets/changes.js,
+# loaded from there to show what the draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/library.js, assets/sharedParts.js and assets/team.js, loaded by the dashboard;
 # assets/templates.js, loaded by the page library and the Pages tab for the
@@ -24,7 +25,7 @@
 # assets/ring.js, which brings the ring to life once the form works;
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
-# assets/versions.js, loaded by the Versions button on first click;
+# assets/versions.js, loaded by the History button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
 # by the screens of the content workspace; assets/palette.js, loaded for Search;
@@ -77,7 +78,7 @@ INDEX="${DIST}/index.html"
 # (1 KB, shows a refusal at its field). A browser loads each of them once.
 declare -A ON_DEMAND=(
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
-  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-5632}"
+  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-7680}"
@@ -87,37 +88,34 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-17920}"
   # the list with its search, filters, columns, views and changes of many items, and the
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
-  # (also in itemPanels, review and imports),
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-49792}"
+  # (also in publish and imports),
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-52224}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-56320}"
-  # its history, what to look at before publishing, schedule and review when their button is pressed,
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-35840}"
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-61952}"
+  # its history with the changed words marked, preview, comments and trash when their button is pressed,
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-26112}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-44032}"
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-44544}"
   # Search and commands over every screen. Loads when it is first opened.
-  ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-11776}"
+  ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-13312}"
   # Lists collections beside pages, with drafts of both and where everything stands.
-  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-10752}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-7168}"
-  ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4608}"
   # One review request with everything it would change, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-6144}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
-  # Includes editorial decisions with their history, scheduling in the site's
-  # time zone, the question for the public address and the approval a change may
-  # need. Its approval part also serves items. Lists what is wrong with a page,
-  # what only the server knows included, brings back a time that an edit stopped, and
-  # says which dead links are in the menu. Offers the drafts that the page shows or
-  # links to. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-18944}"
+  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-5120}"
+  # The panel that publishes a page, a design or an item: what else goes online, what is
+  # wrong with the button that solves it, drafts that go too, the menu, a day in the time
+  # zone of the site, the review and its history. Loaded only when there is something to decide.
+  ["${DIST}/assets/publish.js"]="${PUBLISH_BUDGET_BYTES:-21504}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
-  ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-10240}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
   ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-2048}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
@@ -126,7 +124,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-12288}"
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-14336}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
   ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-7680}"
   # Shared parts: the list with where each is used, and the way to a new one.
@@ -136,15 +134,15 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
-  # (1.7 KB, shared with items and review). Its plan loads when there is one to decide on.
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-25088}"
+  # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-28160}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
   ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-12288}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4608}"
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   # The Marketplace lists its kits from the server and opens what it made.
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6656}"
@@ -152,18 +150,18 @@ declare -A ON_DEMAND=(
   # item templates, page history, and the ways to rename a page and to the trash.
   # Previews show bound content (0.9 KB, also in changes.js and canvas.js). Lists the
   # collections and answers to the address of every content screen.
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-10240}"
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-12800}"
   # Item templates in the library, and the dialog that starts one.
-  ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-7168}"
+  ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-9216}"
   # The item an item template is shown with. Shares the menu styles of bind.js.
   ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
   # Includes reset links, the two-step sign-in policy and five roles.
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-8192}"
   # Includes the pages chunk (see pages.js) and the way between screens by address.
   # The first screen also leads to an import, for people who move a site.
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-14848}"
-  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5632}"
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-21504}"
+  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-10240}"
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-9216}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
@@ -185,7 +183,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-17408}"
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-17920}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
@@ -206,25 +204,29 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-7168}"
   # Publishing asks for approval or a reason, and says when the draft changed.
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-17920}"
   # Renaming a page, a new address, and the choice of the home page.
-  ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9216}"
+  ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9728}"
   # Pages in the trash: restore, delete forever, and the way there.
   ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-5120}"
   # What a page's draft changes, block by block, for the people who review it.
-  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-8192}"
+  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-9216}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the
   # ring beside the form with its still picture (1.4 KB, see ringPanel.js).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-9984}"
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-10240}"
   # The still picture of a site's ring, for the sign-in page and the first site.
   ["${DIST}/assets/ringPanel.js"]="${RING_PANEL_BUDGET_BYTES:-1792}"
   # The ring in motion. Decoration: it never gets a bigger budget than this.
   ["${DIST}/assets/ring.js"]="${RING_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
   # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6656}"
+  # The history of the menu, header, footer and colours, with the list that pages have.
+  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-9728}"
+  # Asked once of a site from before it had a time zone.
+  ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-13824}"
 )
 
 if [[ ! -f "$INDEX" ]]; then

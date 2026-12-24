@@ -107,5 +107,7 @@
   "describe.with_the_keyboard_focus": " with the keyboard focus",
   "describe.word_for_one_more": "Word for one more",
   "describe.written_as": "Written as",
-  "describe.yes": "Yes"
+  "describe.yes": "Yes",
+  "Trigger.history": "History",
+  "describe.short_description": "Short description"
 }

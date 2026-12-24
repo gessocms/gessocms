@@ -14,10 +14,13 @@ use std::fs;
 use tower::ServiceExt;
 
 mod actions;
+mod back;
 mod incremental;
 mod items;
 mod linked_files;
 mod live;
+mod panel;
+mod zones;
 
 async fn pool() -> SqlitePool {
     crate::http::test_pool().await

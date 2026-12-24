@@ -45,7 +45,7 @@
 .status-total > * { height: 46px; }
 .status-totals tbody th { font-weight: var(--regular); }
 .status-total th::before { content: ''; display: inline-block; margin-right: 12px; border-radius: 50%; background: var(--line-strong); width: 9px; height: 9px; }
-.status-total.published th::before { background: var(--good); }
+.status-total.live th::before { background: var(--good); }
 .status-total.changed th::before { background: var(--warn); }
 .status-total.scheduled th::before { background: var(--plan); }
 @media(max-width:600px) {
@@ -62,3 +62,6 @@
 .overview-content div > a:first-child { flex: 1 1 140px; color: inherit; font-weight: var(--medium); text-decoration: none; overflow-wrap: anywhere; }
 .overview-content div > a:first-child:hover { text-decoration: underline; }
 .overview-content span { color: var(--muted); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
+.zone-offer { grid-column: 1 / -1; padding: var(--space-4) var(--space-6); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.zone-offer p { margin: 0; flex: 1 1 320px; }
+.zone-offer div { display: flex; flex-wrap: wrap; gap: 8px; }

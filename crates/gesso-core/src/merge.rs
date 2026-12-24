@@ -59,7 +59,7 @@ impl Touched {
 
 /// `text`, `label`, `rich` and literal content are one thing to an author.
 /// On an item they are fields like any other.
-fn text_group(prop: &str, item: bool) -> &str {
+pub(crate) fn text_group(prop: &str, item: bool) -> &str {
     match prop {
         "label" | "rich" | "content" if !item => "text",
         other => other,
@@ -235,14 +235,14 @@ pub fn diff(before: &Node, after: &Node) -> Touched {
 
 /// Parent and child order only. Cheap to edit while replaying history.
 #[derive(Default)]
-struct Shape {
+pub(crate) struct Shape {
     kids: HashMap<String, Vec<String>>,
     parent: HashMap<String, String>,
     root: String,
 }
 
 impl Shape {
-    fn of(root: &Node) -> Self {
+    pub(crate) fn of(root: &Node) -> Self {
         let mut shape = Self {
             root: root.id.clone(),
             ..Self::default()
@@ -251,7 +251,7 @@ impl Shape {
         shape
     }
 
-    fn grow(&mut self, node: &Node) {
+    pub(crate) fn grow(&mut self, node: &Node) {
         for child in &node.children {
             self.kids
                 .entry(node.id.clone())
@@ -262,15 +262,19 @@ impl Shape {
         }
     }
 
-    fn has(&self, id: &str) -> bool {
+    pub(crate) fn has(&self, id: &str) -> bool {
         id == self.root || self.parent.contains_key(id)
     }
 
-    fn kids(&self, id: &str) -> &[String] {
+    pub(crate) fn kids(&self, id: &str) -> &[String] {
         self.kids.get(id).map_or(&[], Vec::as_slice)
     }
 
-    fn detach(&mut self, id: &str) {
+    pub(crate) fn parent_of(&self, id: &str) -> Option<&str> {
+        self.parent.get(id).map(String::as_str)
+    }
+
+    pub(crate) fn detach(&mut self, id: &str) {
         if let Some(parent) = self.parent.remove(id) {
             if let Some(list) = self.kids.get_mut(&parent) {
                 list.retain(|c| c != id);
@@ -278,13 +282,13 @@ impl Shape {
         }
     }
 
-    fn attach(&mut self, id: &str, parent: &str, at: usize) {
+    pub(crate) fn attach(&mut self, id: &str, parent: &str, at: usize) {
         let list = self.kids.entry(parent.to_owned()).or_default();
         list.insert(at.min(list.len()), id.to_owned());
         self.parent.insert(id.to_owned(), parent.to_owned());
     }
 
-    fn subtree(&self, id: &str) -> Vec<String> {
+    pub(crate) fn subtree(&self, id: &str) -> Vec<String> {
         let mut out = vec![id.to_owned()];
         let mut i = 0;
         while i < out.len() {
@@ -295,7 +299,7 @@ impl Shape {
         out
     }
 
-    fn drop_subtree(&mut self, id: &str) {
+    pub(crate) fn drop_subtree(&mut self, id: &str) {
         let all = self.subtree(id);
         self.detach(id);
         for id in all {
@@ -305,7 +309,7 @@ impl Shape {
     }
 
     /// Take one later write back out, leaving everything else where it is.
-    fn rewind(&mut self, write: &Touched) {
+    pub(crate) fn rewind(&mut self, write: &Touched) {
         for id in &write.added {
             self.detach(id);
         }
@@ -334,7 +338,7 @@ impl Shape {
     }
 
     /// The place in `self` that means the same as `at` in `seen`.
-    fn place(&self, seen: &Self, parent: &str, at: u32) -> u32 {
+    pub(crate) fn place(&self, seen: &Self, parent: &str, at: u32) -> u32 {
         let (now, then) = (self.kids(parent), seen.kids(parent));
         let i = at as usize;
         if now == then || i > then.len() {
@@ -484,7 +488,7 @@ pub fn rebase(
 }
 
 /// Both people typed the same thing.
-fn same_value(current: &Node, op: &Op) -> bool {
+pub(crate) fn same_value(current: &Node, op: &Op) -> bool {
     let id = match op {
         Op::Set { id, .. }
         | Op::Unset { id, .. }

@@ -510,7 +510,7 @@ pub async fn update(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
     let target = Target::item(&out.id);
     match (status, out.status) {
         (ItemStatus::Published, _) => {
-            published::publish_in(&mut tx, &target, published::Approval::Bypassed).await?;
+            published::publish_in(&mut tx, &target, published::Approval::Bypassed, None).await?;
         }
         (ItemStatus::Draft, ItemStatus::Published) => {
             published::unpublish_in(&mut tx, &target).await?;
@@ -558,12 +558,14 @@ pub async fn complete_in(
     by: &Author<'_>,
 ) -> Result<Item, DbError> {
     let mut out = update_by(conn, item, by).await?;
+    // Never older than what visitors see, or its changes would not be noticed.
+    let live = out.live.as_ref().map_or(0, |live| live.published_at);
+    out.updated_at = item.updated_at.max(live);
     sqlx::query("UPDATE items SET updated_at = ? WHERE id = ?")
-        .bind(item.updated_at)
+        .bind(out.updated_at)
         .bind(&item.id)
         .execute(conn)
         .await?;
-    out.updated_at = item.updated_at;
     Ok(out)
 }
 
@@ -577,10 +579,21 @@ pub(crate) async fn write_in(
     if (&next.slug, &next.data, &next.seo) == (&stored.slug, &stored.data, &stored.seo) {
         return Ok(stored.clone());
     }
-    sqlx::query(
-        "UPDATE items SET slug = ?, data_json = ?, seo_json = ?, updated_at = ?, sample = 0
-         WHERE id = ? AND deleted_at IS NULL",
-    )
+    // What visitors see is written again letter by letter, so that both compare
+    // equal in SQL.
+    let live = next.live.as_ref();
+    let same = live.is_some_and(|l| (&l.data, &l.seo) == (&next.data, &next.seo));
+    sqlx::query(match same {
+        true => {
+            "UPDATE items SET slug = ?1, data_json = published_data_json,
+                 seo_json = published_seo_json, updated_at = ?4, sample = 0
+             WHERE id = ?5 AND deleted_at IS NULL"
+        }
+        false => {
+            "UPDATE items SET slug = ?1, data_json = ?2, seo_json = ?3, updated_at = ?4, sample = 0
+             WHERE id = ?5 AND deleted_at IS NULL"
+        }
+    })
     .bind(&next.slug)
     .bind(serde_json::to_string(&next.data)?)
     .bind(serde_json::to_string(&next.seo)?)

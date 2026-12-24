@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { isAhead, keepTime, localInput } from './plans';
+import { isAhead, keepTime, tomorrowIn } from './plans';
 
 const at = '2099-03-20T09:05:00.000Z';
 
@@ -19,10 +19,12 @@ it('keeps the time for the draft as it is now', async () => {
   ]);
 });
 
-it('fills in the planned time as the clock here shows it', () => {
-  const time = new Date(2099, 2, 20, 9, 5);
-  expect(localInput(time.toISOString())).toBe('2099-03-20T09:05');
-  expect(localInput('soon')).toBe('');
+it('begins with tomorrow at nine on the clocks of the site', () => {
+  const evening = Date.parse('2026-12-31T23:30:00Z');
+  expect(tomorrowIn('UTC', evening)).toBe('2027-01-01T09:00');
+  // It is the next year there already.
+  expect(tomorrowIn('Asia/Tokyo', evening)).toBe('2027-01-02T09:00');
+  expect(tomorrowIn('America/New_York', Date.parse('2027-01-01T03:00:00Z'))).toBe('2027-01-01T09:00');
 });
 
 it('knows whether a time can still be kept', () => {

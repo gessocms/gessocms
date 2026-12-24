@@ -304,6 +304,7 @@ pub(crate) async fn published(
             .execute(&mut *conn)
             .await?;
     }
+    crate::pending::clear_in(conn, target).await?;
     settle(conn, target).await
 }
 
@@ -602,7 +603,7 @@ mod tests {
         // Skipping the review does not end it.
         let mut conn = pool.acquire().await.unwrap();
         let target = Target::page(id);
-        published::publish_in(&mut conn, &target, published::Approval::Bypassed)
+        published::publish_in(&mut conn, &target, published::Approval::Bypassed, None)
             .await
             .unwrap();
         assert!(guards_live(&mut conn, &target).await.unwrap());

@@ -15,13 +15,19 @@ A role is a set of named permissions. The server checks the permission on every 
 | Comment | yes | yes | yes | yes | |
 | Publish, schedule, unpublish pages and items | yes | yes | | | |
 | Decide a review | yes | yes | | yes | |
-| Manage collections and fields, import | yes | yes | | | |
-| Manage appearance | yes | yes | | | |
+| Change the menu | yes | yes | | | |
+| Change the design: colors, fonts, header, footer, components, layouts, collections and fields; import | yes | [if an owner allows it](#may-change-the-design) | | | |
 | Move pages and items to the trash; delete media and saved versions | yes | yes | | | |
 | Delete a page or an item for good | yes | | | | |
 | Manage the team | yes | | | | |
 | Manage settings: mail, webhooks, plugins, deploys, backups, form responses, audit log | yes | | | | |
 | Publish without a required approval | yes | | | | |
+
+### May change the design
+
+An owner decides for each editor whether they **May change the design**, under **Team** and when inviting somebody. Editors from before this setting have it. New invitations start without it.
+
+An editor without it writes, publishes and changes the menu. Gesso does not show them the screens for colors, components, collections and fields, nor **Build**, and the server refuses changes to the appearance and to collections. Within the page itself the setting is, for now, a matter of tidiness and not of protection: a person who can edit a page can still send any change of that page to the API.
 
 **Contributor** suits a writer or a client who prepares changes that somebody else puts live. **Reviewer** suits a person who reads, comments and approves but should not change the content. Owner, Editor and Viewer can do what they could before these roles existed, with two exceptions: deleting a page for good is now owner-only, and so are the mail, Turnstile and origin settings of a form.
 
@@ -38,7 +44,7 @@ Owners turn this on under **Site settings → Site → Require approval before p
 
 Some changes are open to owners only, so there is nobody to ask. While the setting is on, an owner has to give a reason for them, which the audit log keeps:
 
-- the site name, the public address and the language
+- the site name, the public address, the language and the time zone
 - installing, enabling, disabling and removing a plugin, and the settings of an enabled one
 - the bot check, the response limit and the allowed origins of an open form, and deleting an open form
 - the analytics services, and page view counting
@@ -50,19 +56,21 @@ The server enforces the rule, so it also covers templates, AI proposals, imports
 
 ### How an approval works
 
-1. Anyone who can edit chooses **Send for review**. For a page it is in the checklist, with room for a note. An item is sent at once. To tell the reviewer something, open the arrow beside the button and choose **Send with a note…**.
-2. Someone else with the approve permission sees what the draft changes on the live page, before and after, and chooses **Approve draft** or **Request changes**.
+1. Anyone who can edit chooses **Send for review**. For a page it opens the publish panel, with room for a note. An item is sent at once. To tell the reviewer something, open the arrow beside the button and choose **Send with a note…**.
+2. Someone else with the approve permission sees what the draft changes on the live page, before and after, and chooses **Approve** or **Ask for changes**.
 3. A person who can publish publishes or schedules the approved draft.
 
-An approval belongs to the exact content that was reviewed. Any later change, including SEO edits and image replacements, makes it invalid, and the draft needs another review. If you submitted the draft, or edited it since it was last approved, you cannot approve it. The checklist says why.
+An approval belongs to the exact content that was reviewed. Any later change, including SEO edits and image replacements, makes it invalid, and the draft needs another review. If you submitted the draft, or edited it since it was last approved, you cannot approve it. The panel says why.
 
 If the site does not ask for approval every time, a review is about one version: when that is published, it is over.
 
-**Review history** in the checklist lists every submission and decision with its note.
+**What happened so far** in the panel lists every submission and decision with its note.
 
 ### Changes that have no draft
 
-The appearance, forms, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. The same goes for an item that an API client writes as a whole. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten. A request to open a form shows everything visitors would get: the fields, the bot check, the response limit and the allowed origins.
+The appearance, forms, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. The same goes for an item that an API client writes as a whole. Putting back what was online a moment ago needs no second approval: exactly that was public already. The audit log says who did it.
+
+When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten. A request to open a form shows everything visitors would get: the fields, the bot check, the response limit and the allowed origins.
 
 The change is applied with the combined rights of the two people: the person who asked or the person who approves must be allowed to make it directly. A Reviewer can approve an item change that an Editor asked for. When a Contributor asked, an Editor or an Owner has to approve.
 
@@ -70,13 +78,13 @@ The change is applied with the combined rights of the two people: the person who
 
 An owner can skip a required approval. The editor asks for a reason, and the audit log records who did it, when, from which address, what was changed and why. Nobody else can do this. Over the API, send the reason in the `X-Gesso-Approval-Bypass` header, see [API](@/api.md#approval-policy).
 
-If you work alone, leave the setting off. You can still ask for a review of a single page from the checklist; see [Editor](@/editor.md#editorial-review).
+If you work alone, leave the setting off. You can still ask for a review of a single page from the publish panel; see [Editor](@/editor.md#editorial-review).
 
 ## Notifications
 
 The dashboard bell shows comments, replies, mentions, reviews and scheduled releases. Write `@` and a name in a comment to mention a person: the arrow keys go through the suggestions, and Enter or Tab takes one.
 
-The person who scheduled a release hears about it when it is published, when somebody cancels it, when an edit stops it that somebody has to look at first, and when it fails. The reason is in the notification, on the schedule in the checklist and in the audit log.
+The person who scheduled a release hears about it when it is published, when somebody cancels it, when an edit stops it that somebody has to look at first, and when it fails. The reason is in the notification, in the publish panel and in the audit log.
 
 ### Email
 

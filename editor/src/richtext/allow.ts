@@ -23,7 +23,8 @@ export function completeLink(value: string): string | null {
   if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(url)) return linkOf(`mailto:${url}`);
   // The name of a file looks like a domain.
   if (/^[^/?#:]+\.(html?|php|pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|gif|webp|svg|mp[34])$/i.test(url)) return null;
-  if (/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+([/?#:].*)?$/u.test(url)) return linkOf(`https://${url}`);
+  // So does a version: a domain ends in letters.
+  if (/^([\p{L}\p{N}-]+\.)+(\p{L}{2,}|xn--[a-z\d-]+)([/?#:].*)?$/iu.test(url)) return linkOf(`https://${url}`);
   if (/^([/#]|[a-z][\w+.-]*:)/i.test(url)) return linkOf(url);
   return url.includes('/') ? linkOf('/' + url.replace(/^(\.{0,2}\/)+/, '')) : null;
 }
