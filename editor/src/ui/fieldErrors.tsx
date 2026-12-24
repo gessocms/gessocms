@@ -31,7 +31,9 @@ function plain(message: string): string {
 
 export function problemOf(cause: unknown): Problem {
   const text = (key: string) => (isRecord(cause) && typeof cause[key] === 'string' ? cause[key] : '');
-  const message = text('message') || messageOf(cause);
+  // The words of an error are for people only when messageOf says so. The browser has its own for no connection.
+  const said = cause instanceof Error || cause instanceof DOMException ? '' : text('message');
+  const message = said || messageOf(cause);
   return { field: text('field') || (ABOUT[message] ?? ''), message: plain(message) };
 }
 
