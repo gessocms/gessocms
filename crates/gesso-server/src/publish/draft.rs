@@ -333,9 +333,13 @@ impl Finding {
 
     /// Whether `live`, the findings of what visitors see now, say this too.
     fn is_in(&self, live: &[Finding]) -> bool {
+        // A field can name one draft that visitors missed before, and a new one.
+        let named = |f: &Self| f.code == "reference_draft";
         let places = |f: &Self| -> BTreeSet<String> {
+            let drafts = named(f).then_some(&f.drafts);
             [&f.nodes, &f.links, &f.fields]
                 .into_iter()
+                .chain(drafts)
                 .flatten()
                 .cloned()
                 .collect()
@@ -399,6 +403,7 @@ pub(super) async fn checks(
         hidden,
     } = examine(&state, draft, drafts, number).await?;
     with.linked(&state, &facts, &hidden).await?;
+    with.settle(&state, &facts, &mut findings).await?;
     let going = along::Going {
         site: &facts.site,
         ids: std::slice::from_ref(&facts.target.id),
@@ -467,7 +472,9 @@ async fn examine(
     }
     if let Doc::Page(page) = &draft.doc {
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-        findings.extend(hidden_parts(part_drafts(&mut conn, page).await?));
+        for part in part_drafts(&mut conn, page).await? {
+            findings.extend(hidden_parts(vec![part]));
+        }
     }
     let own = draft.path.as_deref();
     let paths = Paths::load(state, &draft.facts.site, &draft.rows, own).await?;
@@ -870,6 +877,31 @@ impl Offers {
         Ok(())
     }
 
+    /// Say in each finding which of the offers would settle it.
+    async fn settle(&self, state: &AppState, facts: &Facts, findings: &mut [Finding]) -> Res<()> {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        for f in findings {
+            if f.code == "list_drafts" {
+                let of = std::mem::take(&mut f.fields);
+                let fills = |offer: &&Offer| offer.of.as_ref().is_some_and(|id| of.contains(id));
+                f.drafts = self.0.iter().filter(fills).map(|o| o.id.clone()).collect();
+            } else if let ("link_draft", [path]) = (&*f.code, f.links.as_slice()) {
+                let but = Some(&facts.target);
+                let there = path.trim_matches('/');
+                let there = addresses::in_the_way(&mut conn, &facts.site, there, but).await?;
+                let Some(there) = there.filter(|there| !there.trashed) else {
+                    continue;
+                };
+                f.message = format!(
+                    "It links to “{}” ({path}), which visitors do not see yet.",
+                    there.title
+                );
+                f.drafts = there.id.into_iter().collect();
+            }
+        }
+        Ok(())
+    }
+
     /// Drafts that the page links to, and those in the menu around it.
     async fn linked(&mut self, state: &AppState, facts: &Facts, hidden: &Hidden) -> Res<()> {
         if facts.collection.is_some() && facts.target.kind == TargetKind::Page {
@@ -1031,12 +1063,10 @@ fn empty_lists(draft: &Draft, out: &mut Vec<Finding>) {
     };
     let empty = draft.site.drafts_of.iter();
     let empty = empty.filter(|slug| uses.collections.contains(slug));
-    let names: Vec<&str> = empty
-        .filter_map(of)
-        .map(|s| s.collection.name.as_str())
-        .collect();
-    if !names.is_empty() {
-        out.push(nothing_live(names.into_iter()));
+    for collection in empty.filter_map(of).map(|s| &s.collection) {
+        let name = std::iter::once(collection.name.as_str());
+        // Which drafts fill it is known to the caller.
+        out.push(nothing_live(name).fields(vec![collection.id.clone()]));
     }
 }
 
@@ -1101,7 +1131,7 @@ fn template(draft: &Draft, out: &mut Vec<Finding>) {
         });
     } else if is_item && !draft.site.has_template(&collection.id) {
         out.push(match collection.template_page_id {
-            Some(_) => design_is_draft(name),
+            Some(ref id) => design_is_draft(name).drafts(vec![id.clone()]),
             None => Finding::new(
                 Level::Note,
                 "template_missing",
@@ -1176,30 +1206,31 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
     let resolver =
         Resolver::new(collections, &draft.site.render.lang).in_zone(&draft.site.render.zone);
 
-    let lost = references(fields, &item.data)
-        .into_iter()
-        .filter(|link| resolver.item(link.id).is_none());
-    let lost: BTreeSet<String> = lost.map(|link| key_of(&link.field).to_owned()).collect();
-    let lost: Vec<_> = fields.iter().filter(|f| lost.contains(&f.key)).collect();
-    if !lost.is_empty() {
-        let titles: Vec<&str> = drafts.iter().map(|d| d.title.as_str()).collect();
-        let message = match titles.as_slice() {
-            [] => format!(
-                "What {} names is not on the site, so visitors do not see it.",
-                quoted(lost.iter().map(|f| f.name.as_str()))
+    // Fields by what they name and nobody sees. Without a draft it is gone.
+    let mut lost: BTreeMap<Option<&str>, BTreeSet<String>> = BTreeMap::new();
+    for link in references(fields, &item.data) {
+        if resolver.item(link.id).is_none() {
+            let draft = drafts.iter().find(|draft| draft.id == link.id);
+            let keys = lost.entry(draft.map(|draft| &*draft.id)).or_default();
+            keys.insert(key_of(&link.field).to_owned());
+        }
+    }
+    for (id, keys) in lost {
+        let names = fields.iter().filter(|f| keys.contains(&f.key));
+        let names = quoted(names.map(|f| f.name.as_str()));
+        let draft = drafts.iter().find(|draft| Some(&*draft.id) == id);
+        let message = match draft {
+            Some(draft) => format!(
+                "“{}” is a draft. Visitors do not see it under {names} until you publish it too.",
+                draft.title
             ),
-            [one] => format!(
-                "“{one}” is a draft. Visitors do not see it under {} until you publish it too.",
-                quoted(lost.iter().map(|f| f.name.as_str()))
-            ),
-            _ => format!(
-                "{} are drafts. Visitors do not see them under {} until you publish them too.",
-                quoted(titles.iter().copied()),
-                quoted(lost.iter().map(|f| f.name.as_str()))
-            ),
+            None => format!("What {names} names is not on the site, so visitors do not see it."),
         };
-        let keys = lost.iter().map(|f| f.key.clone()).collect();
-        out.push(Finding::new(Level::Warn, "reference_draft", "References", message).fields(keys));
+        out.push(
+            Finding::new(Level::Warn, "reference_draft", "References", message)
+                .fields(keys.into_iter().collect())
+                .drafts(id.into_iter().map(str::to_owned).collect()),
+        );
     }
     quality(&subject, draft.path.is_some(), out);
 }
@@ -1393,12 +1424,12 @@ fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) -> Hi
     let dead = |among| Dead::among(among, paths, &draft.site);
     let Dead { missing, hidden } = dead(own);
     out.extend(dead_links(missing));
-    if !hidden.is_empty() {
-        let message = format!(
-            "Publish these draft destinations or update their links ({}).",
-            some(&hidden)
-        );
-        out.push(Finding::new(Level::Warn, "link_draft", title, message).links(hidden.clone()));
+    // Each on its own: publishing one of them settles only that. The caller
+    // knows their names.
+    for path in &hidden {
+        let message = format!("It links to {path}, which visitors do not see yet.");
+        let found = Finding::new(Level::Warn, "link_draft", title, message);
+        out.push(found.links(vec![path.clone()]));
     }
     let place = "The template links";
     let layout = dead(layout);

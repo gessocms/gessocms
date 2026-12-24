@@ -418,7 +418,7 @@
                   {
                     "id": "ask-button",
                     "kind": "button",
-                    "props": { "label": "Get in touch", "href": "/contact" },
+                    "props": { "label": "How I work", "href": "/about" },
                     "style": {
                       "display": "inline-block",
                       "padding": "14px 24px",

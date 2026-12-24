@@ -82,6 +82,11 @@ async fn a_draft_item_is_shown_and_checked_before_it_goes_live() {
     assert_eq!(found["link_missing"]["links"], json!(["/nowhere/"]));
     assert_eq!(found["link_draft"]["links"], json!(["/about/"]));
     assert_eq!(found["reference_draft"]["fields"], json!(["author"]));
+    // Each says which of the drafts on offer settles it.
+    let offers = checks["drafts"].as_array().unwrap();
+    let about = offers.iter().find(|d| d["path"] == "/about/").unwrap();
+    assert_eq!(found["link_draft"]["drafts"], json!([about["id"]]));
+    assert_eq!(found["reference_draft"]["drafts"], json!([id(&ann)]));
     assert_eq!(found["alt"]["fields"], json!(["cover"]));
     let codes: Vec<&str> = found.keys().map(String::as_str).collect();
     let all = [

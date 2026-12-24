@@ -793,7 +793,7 @@
                   {
                     "id": "contact-lead",
                     "kind": "text",
-                    "text": "A few lines and a photograph are enough to begin.",
+                    "text": "Come by the studio, or send a few lines and a photograph. That is enough to begin.",
                     "style": {
                       "margin": "0",
                       "max-width": "34em",
@@ -801,16 +801,6 @@
                       "line-height": "1.55",
                       "color": "var(--site-muted)",
                       "mobile:font-size": "1.125rem"
-                    }
-                  },
-                  {
-                    "id": "contact-mail",
-                    "kind": "link",
-                    "props": { "text": "hello@example.com", "href": "mailto:hello@example.com" },
-                    "style": {
-                      "color": "var(--site-link)",
-                      "font-size": "clamp(1.25rem, 3vw, 1.75rem)",
-                      "line-height": "1.3"
                     }
                   }
                 ]
