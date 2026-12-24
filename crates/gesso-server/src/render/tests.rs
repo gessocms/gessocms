@@ -9,6 +9,16 @@ use gesso_render::{render_page, ImageVariant, RenderOptions, RenderSite};
 use serde_json::json;
 use std::path::PathBuf;
 
+/// One that the registry has and nothing draws would be an empty box.
+#[test]
+fn every_block_of_the_registry_is_drawn() {
+    for (kind, _) in gesso_core::blocks::all() {
+        let drawn = kind_of(&json!({ "kind": kind })) != RenderNodeKind::Unknown;
+        // The blocks of a shared part take its place before anything is drawn.
+        assert_eq!(drawn, kind != gesso_core::parts::KIND, "{kind}");
+    }
+}
+
 fn published(slug: &str, tree: Value) -> PublishedPage {
     PublishedPage {
         id: "01HZZZZZZZZZZZZZZZZZZZZZZZ".into(),
