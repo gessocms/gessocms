@@ -645,10 +645,11 @@ export function bootCanvas(
     paint();
   }
 
-  function findKind(n: CanvasNode, id: string): string | null {
-    if (n.id === id) return names[n.kind] ?? n.kind;
+  /** An entry of a list is called what it is, such as a price, and not a box. */
+  function findKind(n: CanvasNode, id: string, word = ''): string | null {
+    if (n.id === id) return word || (names[n.kind] ?? n.kind);
     for (const c of n.children) {
-      const k = findKind(c, id);
+      const k = findKind(c, id, str(n.props.repeats));
       if (k) return k;
     }
     return null;
