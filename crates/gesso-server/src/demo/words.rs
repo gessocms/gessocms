@@ -6,8 +6,11 @@ pub(super) const STYLE_PATH: &str = "/demo/style.css";
 pub(super) const FULL: &str = "The demo is full at the moment.";
 pub(super) const TOO_MANY: &str = "Many people have opened the demo from your network.";
 pub(super) const FAILED: &str = "That did not work. Please try again.";
+pub(super) const TOO_FAST: &str = "Too many people at once. Please try again in a few seconds.";
 pub(super) const NO_ROOM: &str = "The demo has taken in all it can this hour. It starts over soon.";
-pub(super) const NO_LENGTH: &str = "The demo only takes requests that say how long they are.";
+pub(super) const NO_SHARE: &str =
+    "You have used all the room the demo has for you this hour. The others need the rest.";
+pub(super) const AWAY: &str = "The demo is being set up again. Please try again in a minute.";
 
 /// Minutes in words, never "in 0 minutes".
 pub(super) fn minutes(ms: i64) -> String {
@@ -25,6 +28,8 @@ pub(super) enum Case {
     /// Sent here from a page of the site or the editor without one.
     Sent,
     Refused(&'static str),
+    /// There is no site to open.
+    Away,
 }
 
 pub(super) fn page(case: &Case, ms_left: i64) -> String {
@@ -35,14 +40,20 @@ pub(super) fn page(case: &Case, ms_left: i64) -> String {
         Case::Refused(why) => {
             format!("<p class=\"note\" role=\"alert\">{why} It starts over {when}.</p>")
         }
+        Case::Away => format!("<p class=\"note\" role=\"alert\">{AWAY}</p>"),
     };
     let (label, action) = match case {
         Case::Inside => ("Back to the editor", "/editor/"),
+        Case::Away => ("Try again", PATH),
         _ => ("Open the editor", PATH),
     };
     let method = match case {
-        Case::Inside => "get",
+        Case::Inside | Case::Away => "get",
         _ => "post",
+    };
+    let time = match case {
+        Case::Away => String::new(),
+        _ => format!("<p class=\"time\">No account needed. This demo starts over {when}, and everything in it is deleted then.</p>"),
     };
     format!(
         r#"<!doctype html>
@@ -61,12 +72,13 @@ pub(super) fn page(case: &Case, ms_left: i64) -> String {
 <p class="lead">A real site you can change: write a post, move things around, publish, and look at the result.</p>
 {note}
 <form method="{method}" action="{action}"><button>{label}</button></form>
-<p class="time">No account needed. This demo starts over {when}, and everything in it is deleted then.</p>
+{time}
 <h2>Good to know</h2>
 <ul>
 <li>Everybody here works on the same site. Do not write anything private.</li>
 <li>The pages are made by visitors, not by the Gesso project. Never enter a password or a card number on them.</li>
-<li>Nothing leaves this server: no mail, no imports from other sites, no AI.</li>
+<li>This server contacts nobody: no mail, no imports from other sites, no AI.</li>
+<li>Pictures, fonts and scripts from other sites are not loaded. Embedded videos, maps and calendars are: they come from YouTube, Vimeo, Google and Calendly.</li>
 <li>Pictures can be up to 5 MB, other files up to 2 MB.</li>
 <li>People, backups and some settings belong to the owner of a site. Here you are an editor and cannot change them.</li>
 </ul>

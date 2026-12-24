@@ -85,6 +85,7 @@ fn one(
         let kept = staging.kept.contains(&rel);
         if let Some(stamp) = before.get(&rel).filter(|_| file.same) {
             if kept || out_dir::reuse(&live.join(&rel), *stamp, &dest) {
+                staging.room.take(stamp.len())?;
                 placed.push((rel, *stamp, None));
                 continue;
             }
@@ -104,6 +105,7 @@ fn one(
         if packed.len() + packed.len() / 16 >= plain.len() {
             continue;
         }
+        staging.room.take(packed.len() as u64)?;
         out_dir::write_new(&dest, &packed)?;
         let stamp = out_dir::stamp_of_new(&dest)?;
         placed.push((rel, stamp, Some(dest)));
@@ -115,6 +117,7 @@ fn one(
 mod tests {
     use super::*;
     use crate::http::encoding::unpacks_to;
+    use crate::publish::build::Room;
     use std::collections::HashSet;
 
     fn folder(page: &str) -> (tempfile::TempDir, Staging) {
@@ -126,6 +129,7 @@ mod tests {
         let staging = Staging {
             dir: dir.path().to_owned(),
             kept: HashSet::new(),
+            room: Room::default(),
         };
         (dir, staging)
     }

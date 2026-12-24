@@ -35,6 +35,8 @@ struct Outcome {
     error: Option<String>,
     /// There is no site to publish yet.
     empty: bool,
+    /// The site is larger than it may be.
+    too_large: bool,
     finished_at: i64,
     took: Duration,
     pages: usize,
@@ -80,6 +82,14 @@ impl Rebuild {
     #[cfg(test)]
     pub(crate) fn is_running(&self) -> bool {
         self.queue().running_since.is_some()
+    }
+
+    /// Whether the last rebuild ended because the site is too large.
+    pub(crate) fn too_large(&self) -> bool {
+        self.queue()
+            .last
+            .as_ref()
+            .is_some_and(|last| last.too_large)
     }
 
     /// Record the end of the rebuild that covered requests up to `covered`.
@@ -167,6 +177,7 @@ async fn run(state: AppState) {
             Err(PublishError::NoSite) => outcome.empty = true,
             Err(e) => {
                 tracing::error!(error = %e, "the published site could not be updated");
+                outcome.too_large = matches!(e, PublishError::TooLarge(_));
                 outcome.error = Some(reason(&e));
             }
         }
@@ -208,6 +219,7 @@ async fn export(state: &AppState) -> Result<PublishReport, PublishError> {
                 protected: managed::protected(&state.config),
                 media_dir: Some(state.media_dir.clone()),
                 incremental: true,
+                max_bytes: state.config.demo.then_some(crate::demo::MAX_PUBLIC),
             },
         )
         .await;
@@ -233,6 +245,10 @@ fn reason(error: &PublishError) -> String {
         PublishError::Slug(slug) => {
             format!("The page address /{slug} cannot be published. Change it, then publish again.")
         }
+        PublishError::TooLarge(max) => format!(
+            "The published site would be larger than the {} MB it may have. Take something out, then publish again.",
+            max / (1024 * 1024)
+        ),
         PublishError::Io(e) if e.kind() == ErrorKind::StorageFull => {
             "The disk of the server is full.".into()
         }

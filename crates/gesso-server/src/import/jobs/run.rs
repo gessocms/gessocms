@@ -566,7 +566,11 @@ impl<'a> Run<'a> {
                 document: config.media_max_document_bytes as u64,
                 av: config.media_max_av_bytes as u64,
             },
-            max_total: MAX_FILES.saturating_sub(self.bytes),
+            max_total: match config.demo {
+                true => crate::demo::MAX_IMPORT,
+                false => MAX_FILES,
+            }
+            .saturating_sub(self.bytes),
             ..FetchOptions::default()
         }
     }

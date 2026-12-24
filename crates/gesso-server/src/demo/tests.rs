@@ -1,11 +1,14 @@
+use super::guests::{Limits, IDLE_MS};
 use super::words::PATH;
-use super::{front, Demo, LASTS_MS};
+use super::{front, Demo, Stage, LASTS_MS};
 use crate::config::{test_config, Config};
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::{header, Method, Request, StatusCode};
 use axum::Router;
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceExt;
@@ -24,13 +27,18 @@ fn config(root: &Path) -> Config {
 }
 
 async fn demo(root: &Path, lasts_ms: i64) -> (Arc<Demo>, Router) {
-    let demo = Demo::open(config(root), root.join("demo"), lasts_ms)
+    demo_with(root, lasts_ms, Limits::default()).await
+}
+
+async fn demo_with(root: &Path, lasts_ms: i64, limits: Limits) -> (Arc<Demo>, Router) {
+    let demo = Demo::open(config(root), root.join("demo"), lasts_ms, limits)
         .await
         .unwrap();
     let router = front::router(demo.clone());
     (demo, router)
 }
 
+#[derive(Debug)]
 struct Answer {
     status: StatusCode,
     headers: axum::http::HeaderMap,
@@ -72,25 +80,78 @@ async fn get(app: &Router, path: &str, cookie: &str) -> Answer {
     send(app, request, Body::empty()).await
 }
 
-async fn post(app: &Router, path: &str, cookie: &str, body: Value) -> Answer {
-    let request = Request::builder()
-        .method(Method::POST)
-        .uri(path)
+fn signed(method: Method, path: impl AsRef<str>, cookie: &str) -> axum::http::request::Builder {
+    Request::builder()
+        .method(method)
+        .uri(path.as_ref())
         .header(header::HOST, "localhost:4848")
         .header(header::COOKIE, format!("{cookie}; {CSRF}"))
         .header("x-csrf-token", &CSRF["gesso_csrf=".len()..])
-        .header(header::CONTENT_TYPE, "application/json");
+}
+
+async fn post(app: &Router, path: &str, cookie: &str, body: Value) -> Answer {
+    let request =
+        signed(Method::POST, path, cookie).header(header::CONTENT_TYPE, "application/json");
     send(app, request, Body::from(body.to_string())).await
 }
 
 /// Press the button. Returns the cookie.
 async fn enter(app: &Router) -> String {
-    let answer = post(app, PATH, "", json!({})).await;
-    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.text);
+    come_from(app, "192.0.2.1").await.unwrap()
+}
+
+/// Press the button on a computer with this address.
+async fn come_from(app: &Router, ip: &str) -> Result<String, Answer> {
+    let from = std::net::SocketAddr::new(ip.parse().unwrap(), 5000);
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(PATH)
+        .header(header::HOST, "localhost:4848")
+        .extension(ConnectInfo(from));
+    let answer = send(app, request, Body::empty()).await;
+    if answer.status != StatusCode::SEE_OTHER {
+        return Err(answer);
+    }
     assert_eq!(answer.header("location"), "/editor/");
     let cookie = answer.header("set-cookie");
-    cookie.split(';').next().unwrap().to_owned()
+    Ok(cookie.split(';').next().unwrap().to_owned())
 }
+
+impl Demo {
+    fn site(&self) -> Arc<Stage> {
+        self.shown().expect("the demo has a site")
+    }
+}
+
+/// An item with 500 KB of text. Returns the address that copies it.
+async fn large_item(demo: &Demo, app: &Router, guest: &str) -> String {
+    let authors: String = sqlx::query_scalar("SELECT id FROM collections WHERE name = 'Authors'")
+        .fetch_one(&demo.site().state.pool)
+        .await
+        .unwrap();
+    let path = format!("/api/editor/collections/{authors}/items");
+    let item = json!({ "slug": "big", "data": { "name": "Big", "bio": "x".repeat(500_000) } });
+    let made = post(app, &path, guest, item).await;
+    assert_eq!(made.status, StatusCode::CREATED, "{}", made.text);
+    let id = made.json()["id"].as_str().unwrap().to_owned();
+    format!("/api/editor/items/{id}/duplicate")
+}
+
+/// Copy until it is refused. Returns how many copies there are, and why.
+async fn copy_all(app: &Router, copy: &str, guest: &str) -> (usize, Answer) {
+    for n in 0.. {
+        let answer = post(app, copy, guest, json!({})).await;
+        match answer.status {
+            StatusCode::CREATED => {}
+            StatusCode::TOO_MANY_REQUESTS => tokio::time::sleep(Duration::from_millis(50)).await,
+            _ => return (n, answer),
+        }
+        assert!(n < 1000, "no limit");
+    }
+    unreachable!()
+}
+
+const MIB: u64 = 1024 * 1024;
 
 #[tokio::test]
 async fn a_visitor_gets_a_published_site_and_an_account_of_their_own() {
@@ -137,7 +198,7 @@ async fn a_visitor_gets_a_published_site_and_an_account_of_their_own() {
         "SELECT (SELECT count(*) FROM pages WHERE published_at IS NULL)
               + (SELECT count(*) FROM items WHERE published_at IS NULL)",
     )
-    .fetch_one(&demo.shown().state.pool)
+    .fetch_one(&demo.site().state.pool)
     .await
     .unwrap();
     assert_eq!(drafts, 0, "everything of the starter is online");
@@ -219,17 +280,17 @@ async fn the_door_opens_only_from_its_own_page() {
         assert_eq!(answer.status, StatusCode::FORBIDDEN);
         assert_eq!(answer.header("set-cookie"), "");
     }
-    assert_eq!(demo.shown().guests(), 0);
+    assert_eq!(demo.site().guests.count(), 0);
 }
 
 #[tokio::test]
 async fn an_hour_after_the_first_visitor_the_site_is_new() {
     let tmp = tempfile::tempdir().unwrap();
     let (demo, app) = demo(tmp.path(), 1500).await;
-    let first = demo.shown();
+    let first = demo.site();
     // Nobody came, so there is nothing to reset.
     tokio::time::sleep(Duration::from_millis(1600)).await;
-    assert!(Arc::ptr_eq(&first, &demo.shown()));
+    assert!(Arc::ptr_eq(&first, &demo.site()));
     assert!(first.ms_left(gesso_db::now_ms()) > 1500);
 
     let guest = enter(&app).await;
@@ -237,15 +298,15 @@ async fn an_hour_after_the_first_visitor_the_site_is_new() {
     let page = post(&app, "/api/editor/pages", &guest, made).await;
     assert_eq!(page.status, StatusCode::CREATED, "{}", page.text);
     for _ in 0..200 {
-        if !Arc::ptr_eq(&first, &demo.shown()) {
+        if !Arc::ptr_eq(&first, &demo.site()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let second = demo.shown();
+    let second = demo.site();
     assert!(!Arc::ptr_eq(&first, &second), "no reset");
     assert_ne!(first.dir, second.dir);
-    assert_eq!(second.guests(), 0);
+    assert_eq!(second.guests.count(), 0);
     let gone = get(&app, "/editor/", &guest).await;
     assert_eq!(gone.header("location"), "/demo?again");
     let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM pages WHERE slug = 'mine'")
@@ -260,8 +321,8 @@ async fn a_computer_that_slept_resets_at_the_next_request() {
     let tmp = tempfile::tempdir().unwrap();
     let (demo, app) = demo(tmp.path(), LASTS_MS).await;
     enter(&app).await;
-    let first = demo.shown();
-    first.extend(gesso_db::now_ms() - 1);
+    let first = demo.site();
+    first.end_by(gesso_db::now_ms() - 1);
     let answers = tokio::join!(
         get(&app, PATH, ""),
         get(&app, PATH, ""),
@@ -273,52 +334,365 @@ async fn a_computer_that_slept_resets_at_the_next_request() {
         "{}",
         answers.0.text
     );
-    assert!(!Arc::ptr_eq(&first, &demo.shown()));
-    let sites = std::fs::read_dir(tmp.path().join("demo"))
-        .unwrap()
-        .filter(|e| super::stage::is_stage(e.as_ref().unwrap().file_name().to_str().unwrap()))
-        .count();
-    assert_eq!(sites, 2, "three requests make one new site");
+    assert!(!Arc::ptr_eq(&first, &demo.site()));
+    assert_eq!(sites(tmp.path()), 2, "three requests make one new site");
 }
 
 #[tokio::test]
-async fn an_hour_takes_a_limited_amount_of_files_and_people() {
+async fn files_are_small_and_a_body_of_unknown_length_is_counted() {
     let tmp = tempfile::tempdir().unwrap();
     let (demo, app) = demo(tmp.path(), LASTS_MS).await;
     let guest = enter(&app).await;
-    let stage = demo.shown();
+    let stage = demo.site();
     assert!(stage.state.config.media_max_bytes <= 5 * 1024 * 1024);
     assert!(stage.state.config.media_max_av_bytes <= 2 * 1024 * 1024);
 
-    let unknown = Request::builder()
-        .method(Method::POST)
-        .uri("/api/editor/media");
-    let stream = tokio_stream::iter([Ok::<_, std::io::Error>("x")]);
-    let answer = send(&app, unknown, Body::from_stream(stream)).await;
-    assert_eq!(answer.status, StatusCode::BAD_REQUEST);
-
-    assert!(stage.take(super::stage::MAX_BYTES - 1000));
-    let big = json!({ "title": "x".repeat(2000), "slug": "big" });
-    let full = post(&app, "/api/editor/pages", &guest, big).await;
-    assert_eq!(full.status, StatusCode::INSUFFICIENT_STORAGE);
-    assert!(full.text.contains("starts over soon"), "{}", full.text);
-    // Reading goes on.
-    assert_eq!(get(&app, "/", &guest).await.status, StatusCode::OK);
-
-    while stage.admit("192.0.2.1".parse().unwrap()).is_ok() {}
-    assert_eq!(
-        stage.admit("192.0.2.1".parse().unwrap()),
-        Err(super::stage::Full::Address)
+    let send_all = |mib: usize| {
+        let chunks = (0..mib).map(|_| Ok::<_, std::io::Error>(vec![b'x'; 1024 * 1024]));
+        let request = signed(Method::POST, "/api/editor/sites/none/imports", &guest)
+            .header(header::CONTENT_TYPE, "application/json");
+        send(&app, request, Body::from_stream(tokio_stream::iter(chunks)))
+    };
+    // Refused before anybody reads it, so it costs nothing.
+    let before = stage.guests.used();
+    assert_ne!(send_all(200).await.status, StatusCode::INSUFFICIENT_STORAGE);
+    assert!(
+        stage.guests.used() < before + MIB,
+        "{}",
+        stage.guests.used()
     );
-    for n in 0..=255 {
-        while stage
-            .admit(std::net::Ipv4Addr::new(198, 51, 100, n).into())
-            .is_ok()
-        {}
+
+    let site: String = sqlx::query_scalar("SELECT id FROM sites")
+        .fetch_one(&stage.state.pool)
+        .await
+        .unwrap();
+    let mut form =
+        b"--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.csv\"\r\n\r\n"
+            .to_vec();
+    form.resize(1024 * 1024, b'x');
+    let chunks = (0..200).map(move |_| Ok::<_, std::io::Error>(form.clone()));
+    let request = signed(
+        Method::POST,
+        format!("/api/editor/sites/{site}/imports"),
+        &guest,
+    )
+    .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x");
+    let full = send(&app, request, Body::from_stream(tokio_stream::iter(chunks))).await;
+    assert_eq!(
+        full.status,
+        StatusCode::INSUFFICIENT_STORAGE,
+        "{}",
+        full.text
+    );
+    assert!(full.text.contains("all the room"), "{}", full.text);
+    let used = stage.guests.used();
+    let share = Limits::default().bytes;
+    assert!((share - 2 * MIB..=share).contains(&used), "{used}");
+}
+
+/// What nobody was let in to send is not taken from those who were.
+#[tokio::test]
+async fn strangers_use_up_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (demo, app) = demo(tmp.path(), LASTS_MS).await;
+    let announced = Limits::default().all.bytes.to_string();
+    let forged = format!("__Host-gesso_session={}", "a".repeat(43));
+    for cookie in ["", forged.as_str()] {
+        for path in ["/api/x", "/api/editor/pages", "/graphql", "/forms/x"] {
+            let request =
+                signed(Method::POST, path, cookie).header(header::CONTENT_LENGTH, &announced);
+            let long = Body::from_stream(tokio_stream::iter([Ok::<_, std::io::Error>("x")]));
+            send(&app, request, long).await;
+        }
     }
-    let shut = post(&app, PATH, "", json!({})).await;
-    assert_eq!(shut.status, StatusCode::SERVICE_UNAVAILABLE);
-    assert!(shut.text.contains("The demo is full"), "{}", shut.text);
+    assert_eq!(demo.site().guests.used(), 0);
+
+    let guest = enter(&app).await;
+    // Announced by a guest, and never sent.
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/x")
+        .header(header::COOKIE, &guest)
+        .header(header::CONTENT_LENGTH, &announced);
+    let nothing = Body::from_stream(tokio_stream::iter([Ok::<_, std::io::Error>("x")]));
+    send(&app, request, nothing).await;
+    let page = json!({ "title": "Mine", "slug": "mine" });
+    let saved = post(&app, "/api/editor/pages", &guest, page).await;
+    assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.text);
+}
+
+#[tokio::test]
+async fn small_requests_that_store_much_are_counted_for_who_sent_them() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut limits = Limits {
+        bytes: 6 * MIB,
+        ..Limits::default()
+    };
+    limits.near.bytes = 9 * MIB;
+    let (demo, app) = demo_with(tmp.path(), LASTS_MS, limits).await;
+    let greedy = enter(&app).await;
+    let copy = large_item(&demo, &app, &greedy).await;
+    let (copies, why) = copy_all(&app, &copy, &greedy).await;
+    assert!((5..=11).contains(&copies), "{copies}");
+    assert_eq!(why.status, StatusCode::INSUFFICIENT_STORAGE, "{}", why.text);
+    assert!(why.text.contains("all the room"), "{}", why.text);
+    // A second account brings what is left for the address, and no more.
+    let again = enter(&app).await;
+    let (more, _) = copy_all(&app, &copy, &again).await;
+    assert!(more < copies, "{more} after {copies}");
+
+    let other = come_from(&app, "198.51.100.7").await.unwrap();
+    let page = json!({ "title": "Other", "slug": "other" });
+    let saved = post(&app, "/api/editor/pages", &other, page).await;
+    assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.text);
+    let left = demo.site().ms_left(gesso_db::now_ms());
+    assert!(left > super::HURRY_MS, "the hour goes on: {left}");
+    // Making room is still possible.
+    let id = copy.split('/').nth(4).unwrap();
+    let request = signed(Method::DELETE, format!("/api/editor/items/{id}"), &greedy)
+        .header(header::CONTENT_TYPE, "application/json");
+    let gone = send(&app, request, Body::empty()).await;
+    assert_ne!(
+        gone.status,
+        StatusCode::INSUFFICIENT_STORAGE,
+        "{}",
+        gone.text
+    );
+}
+
+#[tokio::test]
+async fn a_full_site_starts_over_early() {
+    let tmp = tempfile::tempdir().unwrap();
+    let limits = Limits {
+        database: 14 * MIB,
+        ..Limits::default()
+    };
+    let (demo, app) = demo_with(tmp.path(), LASTS_MS, limits).await;
+    let guest = enter(&app).await;
+    let copy = large_item(&demo, &app, &guest).await;
+    let (_, why) = copy_all(&app, &copy, &guest).await;
+    assert_eq!(why.status, StatusCode::INSUFFICIENT_STORAGE, "{}", why.text);
+    assert!(why.text.contains("starts over soon"), "{}", why.text);
+    let file = |stage: &Stage| std::fs::metadata(stage.dir.join("gesso.db")).unwrap().len();
+    let first = demo.site();
+    assert!(file(&first) <= limits.database, "{}", file(&first));
+    // Reading goes on, and people still get in.
+    assert_eq!(get(&app, "/", &guest).await.status, StatusCode::OK);
+    enter(&app).await;
+
+    let left = first.ms_left(gesso_db::now_ms());
+    assert!(left <= super::HURRY_MS, "{left}");
+    first.end_by(gesso_db::now_ms());
+    demo.sooner.notify_waiters();
+    // The timer that waits for the end of the hour hears of it.
+    for _ in 0..200 {
+        if !Arc::ptr_eq(&first, &demo.site()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let second = demo.site();
+    assert!(!Arc::ptr_eq(&first, &second), "no reset");
+    assert!(file(&second) < 7 * MIB, "{}", file(&second));
+    let guest = enter(&app).await;
+    let page = json!({ "title": "New", "slug": "new" });
+    let saved = post(&app, "/api/editor/pages", &guest, page).await;
+    assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.text);
+}
+
+#[tokio::test]
+async fn a_folder_that_is_too_large_takes_nothing_more() {
+    let tmp = tempfile::tempdir().unwrap();
+    let limits = Limits {
+        folder: 20 * MIB,
+        ..Limits::default()
+    };
+    let (demo, app) = demo_with(tmp.path(), LASTS_MS, limits).await;
+    let guest = enter(&app).await;
+    let stage = demo.site();
+    std::fs::write(stage.dir.join("media/large"), vec![0; 20 * 1024 * 1024]).unwrap();
+    let page = json!({ "title": "New", "slug": "new" });
+    let refused = post(&app, "/api/editor/pages", &guest, page).await;
+    assert_eq!(refused.status, StatusCode::INSUFFICIENT_STORAGE);
+    assert!(stage.ms_left(gesso_db::now_ms()) <= super::HURRY_MS);
+}
+
+fn sites(root: &Path) -> usize {
+    std::fs::read_dir(root.join("demo"))
+        .unwrap()
+        .filter(|e| super::stage::is_stage(e.as_ref().unwrap().file_name().to_str().unwrap()))
+        .count()
+}
+
+#[tokio::test]
+async fn the_old_site_goes_when_there_is_no_room_for_the_new_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (demo, app) = demo(tmp.path(), LASTS_MS).await;
+    let guest = enter(&app).await;
+    let first = demo.site();
+    demo.broken.store(1, Ordering::SeqCst);
+    first.end_by(gesso_db::now_ms() - 1);
+    let welcome = get(&app, PATH, "").await;
+    assert_eq!(welcome.status, StatusCode::OK, "{}", welcome.text);
+    let second = demo.site();
+    assert!(!Arc::ptr_eq(&first, &second));
+    assert!(!first.dir.exists(), "the old site is gone first");
+    assert_eq!(get(&app, "/", &guest).await.status, StatusCode::SEE_OTHER);
+
+    // Still none after that: the start page says so, and nothing old is shown.
+    let guest = enter(&app).await;
+    demo.broken.store(3, Ordering::SeqCst);
+    second.end_by(gesso_db::now_ms() - 1);
+    for path in [PATH, "/", "/editor/"] {
+        let away = get(&app, path, &guest).await;
+        assert_eq!(away.status, StatusCode::SERVICE_UNAVAILABLE, "{path}");
+        assert!(away.text.contains("set up again"), "{}", away.text);
+        assert_eq!(away.header("retry-after"), "60");
+    }
+    let api = get(&app, "/api/editor/sites", &guest).await;
+    assert_eq!(api.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(get(&app, "/healthz", "").await.text, "ok");
+    assert!(come_from(&app, "192.0.2.9").await.is_err());
+    assert_eq!(sites(tmp.path()), 0, "nothing takes up the disk");
+    // Many requests in that minute do not make many attempts.
+    assert_eq!(demo.broken.load(Ordering::SeqCst), 1);
+
+    demo.retry_at.store(0, Ordering::SeqCst);
+    get(&app, PATH, "").await;
+    assert!(demo.shown().is_none());
+    demo.retry_at.store(0, Ordering::SeqCst);
+    assert_eq!(get(&app, PATH, "").await.status, StatusCode::OK);
+    enter(&app).await;
+}
+
+#[tokio::test]
+async fn one_connection_cannot_take_all_places() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut limits = Limits::default();
+    limits.near.guests = 3;
+    let (demo, app) = demo_with(tmp.path(), LASTS_MS, limits).await;
+    let mut inside = Vec::new();
+    for net in 0..10 {
+        inside.extend(come_from(&app, &format!("2001:db8:1:{net}::1")).await.ok());
+    }
+    assert_eq!(inside.len(), 3);
+    let refused = come_from(&app, "2001:db8:1:77::1").await.unwrap_err();
+    // The button itself has a limit, for a whole /48.
+    assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(refused.text.contains("at once"), "{}", refused.text);
+    let honest = come_from(&app, "203.0.113.9").await.unwrap();
+
+    // Who does nothing for a while makes room, and has no account any more.
+    let stage = demo.site();
+    let now = gesso_db::now_ms();
+    let pass = |cookie: &str| {
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(header::COOKIE, cookie.parse().unwrap());
+        crate::auth::demo_pass(&headers).unwrap()
+    };
+    assert!(stage.guests.seen(&pass(&inside[0]), now - IDLE_MS - 1000));
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let next = come_from(&app, "2001:db8:1:78::1").await;
+    assert!(next.is_ok(), "{}", next.err().unwrap().text);
+    assert_eq!(
+        get(&app, "/editor/", &inside[0]).await.status,
+        StatusCode::SEE_OTHER
+    );
+    let me = get(&app, "/api/auth/me", &inside[0]).await;
+    assert_eq!(me.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(get(&app, "/editor/", &honest).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn nothing_of_the_site_stays_in_other_caches_or_comes_from_other_sites() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (demo, app) = demo(tmp.path(), LASTS_MS).await;
+    let guest = enter(&app).await;
+    let pool = &demo.site().state.pool;
+    let (site, about): (String, String) =
+        sqlx::query_as("SELECT site_id, id FROM pages WHERE slug = 'about'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let image = json!({ "id": gesso_core::content::new_id(), "kind": "image", "children": [],
+        "props": { "src": "https://tracker.example/p.png", "alt": "" } });
+    let root: String = sqlx::query_scalar("SELECT tree_json ->> 'id' FROM pages WHERE id = ?")
+        .bind(&about)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let change = json!({ "keep": true, "patch": [
+        { "op": "insert", "parent": root, "index": 0, "node": image } ] });
+    let path = format!("/api/editor/sites/{site}/pages/{about}/changes");
+    let made = post(&app, &path, &guest, change).await;
+    assert_eq!(made.status, StatusCode::CREATED, "{}", made.text);
+    let publish = format!("/api/editor/pages/{about}/publish");
+    assert_eq!(
+        post(&app, &publish, &guest, json!({})).await.status,
+        StatusCode::OK
+    );
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9"/></svg>"#;
+    let form = format!(
+        "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.svg\"\r\nContent-Type: image/svg+xml\r\n\r\n{svg}\r\n--x--\r\n"
+    );
+    let request = signed(Method::POST, "/api/editor/media", &guest)
+        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x");
+    let upload = send(&app, request, Body::from(form)).await;
+    let file = upload.json()["src"].as_str().unwrap().to_owned();
+
+    for (path, cache) in [
+        ("/about/", "private, no-cache"),
+        ("/feed.xml", "private, no-cache"),
+        ("/none/", "private, no-cache"),
+        (file.as_str(), "private, max-age=300"),
+        ("/editor/", "private, no-cache"),
+        ("/api/editor/sites", "no-store"),
+    ] {
+        let answer = get(&app, path, &guest).await;
+        assert_eq!(answer.header("cache-control"), cache, "{path}");
+        let vary: Vec<_> = answer.headers.get_all("vary").iter().collect();
+        assert!(
+            vary.iter().any(|v| *v == "Cookie, Sec-Fetch-Dest"),
+            "{path}"
+        );
+        let policy = answer.header("content-security-policy");
+        assert!(!policy.contains("http"), "{path}: {policy}");
+    }
+    let page = get(&app, "/about/", &guest).await;
+    assert!(
+        page.text.contains("tracker.example"),
+        "the picture is on the page"
+    );
+    assert!(page
+        .header("content-security-policy")
+        .contains("img-src 'self' data:;"));
+
+    let request = signed(
+        Method::PUT,
+        format!("/api/editor/sites/{site}/appearance"),
+        &guest,
+    )
+    .header(header::CONTENT_TYPE, "application/json");
+    let mut doc = get(
+        &app,
+        &format!("/api/editor/sites/{site}/appearance"),
+        &guest,
+    )
+    .await
+    .json();
+    doc["webfont_url"] = json!("https://fonts.googleapis.com/css2?family=Lora");
+    let refused = send(&app, request, Body::from(doc.to_string())).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused.text
+    );
+    assert!(
+        refused.text.contains("no fonts from other sites"),
+        "{}",
+        refused.text
+    );
 }
 
 #[test]

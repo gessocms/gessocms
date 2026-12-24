@@ -756,6 +756,7 @@ async fn published_text_keeps_its_order_and_markup() {
         protected: vec![tmp.path().join("data")],
         media_dir: None,
         incremental: false,
+        max_bytes: None,
     };
     crate::publish::publish_site(&env.pool, request)
         .await

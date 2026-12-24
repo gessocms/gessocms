@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// One page of the last publish.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,6 +154,7 @@ pub async fn publish_site(
             hashes,
             root: &root,
             before: &cache,
+            max_bytes: req.max_bytes,
         };
         let (cache, report) = build.run()?;
         if let (Some(cache), Some(path)) = (cache, &cache_file) {
@@ -190,6 +192,27 @@ pub(super) struct Staging {
     pub dir: PathBuf,
     /// Files already in place: links to the live site.
     pub kept: HashSet<String>,
+    pub room: Room,
+}
+
+/// What a site may still take, linked files included: the live site has them.
+#[derive(Default)]
+pub(super) struct Room {
+    max: Option<u64>,
+    taken: AtomicU64,
+}
+
+impl Room {
+    pub(super) fn take(&self, bytes: u64) -> Result<(), PublishError> {
+        let Some(max) = self.max else {
+            return Ok(());
+        };
+        let before = self.taken.fetch_add(bytes, Ordering::Relaxed);
+        match before.saturating_add(bytes) <= max {
+            true => Ok(()),
+            false => Err(PublishError::TooLarge(max)),
+        }
+    }
 }
 
 struct Build<'a> {
@@ -200,6 +223,7 @@ struct Build<'a> {
     hashes: Hashes<'a>,
     root: &'a Path,
     before: &'a Cache,
+    max_bytes: Option<u64>,
 }
 
 /// Where a page of the new site comes from.
@@ -260,10 +284,15 @@ impl<'a> Build<'a> {
     }
 
     fn stage(&self, known: &[Known<'_>]) -> Result<Staging, PublishError> {
+        let room = Room {
+            max: self.max_bytes,
+            ..Room::default()
+        };
         if !self.incremental {
             return Ok(Staging {
                 dir: out_dir::stage(self.root)?,
                 kept: HashSet::new(),
+                room,
             });
         }
         let entries = known.iter().flatten().flatten();
@@ -280,7 +309,7 @@ impl<'a> Build<'a> {
             .collect();
         reuse.extend(packed);
         let (dir, kept) = out_dir::stage_spare(self.root, &reuse)?;
-        Ok(Staging { dir, kept })
+        Ok(Staging { dir, kept, room })
     }
 
     /// The file list of the live site if a build would reproduce it exactly.
@@ -386,7 +415,9 @@ impl<'a> Build<'a> {
         listed.sort_unstable();
         self.site.texts.check()?;
         out_dir::write_manifest(dir, &build, &listed)?;
-        written.push(dir.join(out_dir::MANIFEST));
+        let manifest = dir.join(out_dir::MANIFEST);
+        staging.room.take(fs::metadata(&manifest)?.len())?;
+        written.push(manifest);
 
         let pages_before = written.len();
         let mut pages = HashMap::with_capacity(placed.len());
@@ -444,6 +475,7 @@ impl<'a> Build<'a> {
         other: &Other,
         staging: &Staging,
     ) -> Result<(Stamp, Option<PathBuf>), PublishError> {
+        staging.room.take(other.body.len() as u64)?;
         let kept = staging.kept.contains(&other.rel);
         let dest = staging.dir.join(&other.rel);
         if !kept {
@@ -482,6 +514,7 @@ impl<'a> Build<'a> {
         }
         if let Some(entry) = known {
             if kept || out_dir::reuse(&self.root.join(&rel), entry.stamp, &dest) {
+                staging.room.take(entry.stamp.len())?;
                 return Ok(Placed {
                     entry: entry.clone(),
                     written: None,
@@ -492,6 +525,7 @@ impl<'a> Build<'a> {
             .site
             .page(&source.what, &source.path, number, self.resolver)?;
         let html = self.site.html(&filled.page)?;
+        staging.room.take(html.len() as u64)?;
         // Something else had this address before, such as a redirect.
         if kept {
             fs::remove_file(&dest)?;

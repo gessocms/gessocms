@@ -3,6 +3,7 @@
 
 use super::session;
 use crate::config::Secret;
+use axum::http::HeaderMap;
 use gesso_core::content::new_id;
 use gesso_core::roles::Role;
 use gesso_db::users::{self, NewPasswordAccount};
@@ -64,15 +65,25 @@ pub(crate) async fn demo_guest(
     Ok(id)
 }
 
-/// The value of a `Set-Cookie` header that signs `user` in until `until`.
+/// The value of a `Set-Cookie` header, and the hash of the session it is for.
+pub(crate) fn demo_ticket() -> Result<(String, [u8; 32]), DbError> {
+    let (token, hash) = secret()?;
+    Ok((session::set_cookie(&token), hash))
+}
+
+/// Let the session `hash` stand for `user` until `until`.
 pub(crate) async fn demo_session(
     pool: &SqlitePool,
+    hash: &[u8; 32],
     user: &str,
     until: i64,
-) -> Result<String, DbError> {
-    let (token, hash) = secret()?;
-    gesso_db::sessions::create(pool, &hash, user, gesso_db::now_ms(), until).await?;
-    Ok(session::set_cookie(&token))
+) -> Result<(), DbError> {
+    gesso_db::sessions::create(pool, hash, user, gesso_db::now_ms(), until).await
+}
+
+/// The hash of the session a request names. It may have ended.
+pub(crate) fn demo_pass(headers: &HeaderMap) -> Option<[u8; 32]> {
+    session::token_from_headers(headers).map(session::hash_token)
 }
 
 #[cfg(test)]

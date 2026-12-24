@@ -134,6 +134,7 @@ impl App {
             protected: vec![],
             media_dir: Some(self.state.media.dir.clone()),
             incremental: false,
+            max_bytes: None,
         };
         crate::publish::publish_site(&self.pool, request)
             .await

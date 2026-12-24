@@ -165,3 +165,31 @@ fn the_real_site_beside_it_is_never_opened() {
         assert!(said.contains(flag), "{said}");
     }
 }
+
+/// Whoever only says that a lot will come uses up nothing.
+#[test]
+fn an_announced_length_takes_no_room_from_others() {
+    let tmp = tempfile::tempdir().unwrap();
+    let demo = Demo::start(tmp.path(), &[]);
+    let guest = demo.enter();
+    for cookie in ["", guest.as_str()] {
+        for path in ["/api/x", "/api/editor/pages", "/graphql"] {
+            let mut stream = TcpStream::connect(&demo.addr).unwrap();
+            write!(
+                stream,
+                "POST {path} HTTP/1.1\r\nHost: {}\r\nCookie: gesso_csrf={CSRF}; {cookie}\r\n\
+                 X-CSRF-Token: {CSRF}\r\nContent-Type: application/json\r\n\
+                 Content-Length: 134217728\r\n\r\n",
+                demo.addr
+            )
+            .unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap();
+            let _ = stream.read(&mut [0; 64]);
+        }
+    }
+    let page = r#"{"title":"Mine","slug":"mine"}"#;
+    let saved = demo.ask("POST", "/api/editor/pages", &guest, page);
+    assert!(saved.starts_with("HTTP/1.1 201"), "{saved}");
+}

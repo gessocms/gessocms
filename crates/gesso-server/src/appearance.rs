@@ -849,6 +849,12 @@ pub(crate) async fn prepare(
     if doc.revision != previous.revision {
         return Err(stale());
     }
+    if s.config.demo && doc.webfont_url.is_some() {
+        return Err(Fail::field(
+            "webfont_url",
+            "The demo loads no fonts from other sites. Choose one of the fonts that come with Gesso.",
+        ));
+    }
     if doc.webfont.is_none() {
         fetch_webfont(s, doc).await;
     }
