@@ -34,6 +34,7 @@ mod readable;
 pub(crate) mod samples;
 mod waiting;
 
+pub(crate) use waiting::held;
 pub(super) use waiting::{others_in, Others};
 
 #[derive(Default, Deserialize)]
@@ -483,7 +484,8 @@ async fn examine(
     }
     let own = draft.path.as_deref();
     let paths = Paths::load(state, &draft.facts.site, &draft.rows, own).await?;
-    let (path, facts, rows, found, hidden, frame) = blocking(move || {
+    let trade = draft.site.trade;
+    let (path, facts, rows, found, hidden) = blocking(move || {
         let mut found = Vec::new();
         let mut hidden = Hidden::default();
         template(&draft, &mut found);
@@ -491,7 +493,8 @@ async fn examine(
             let row = as_row(page)?.parse()?;
             let tree = render::tree_with_props(&row);
             let no_page = !page.has_address();
-            along::written(&tree, &page.title, &page.seo, no_page, &mut found);
+            let trade = draft.site.trade;
+            along::written(&tree, &page.title, &page.seo, no_page, trade, &mut found);
             let shell = &draft.site.render.shell;
             let (theme, design) = (shell.theme.as_ref(), &shell.design);
             found.extend(readable::hard_to_read(&draft.doc.node(), theme, design));
@@ -511,20 +514,19 @@ async fn examine(
             Doc::Item { .. } => true,
             Doc::Page(page) => page.has_address(),
         };
-        let footer = draft.site.render.shell.footer.as_ref();
-        let frame = samples::around(footer.filter(|_| own).map(|footer| footer.text.as_str()));
         let path = draft.path.filter(|_| own);
-        Ok((path, draft.facts, draft.rows, found, hidden, frame))
+        Ok((path, draft.facts, draft.rows, found, hidden))
     })
     .await
     .map_err(broken)?;
     findings.extend(found);
-    // Visitors of the other pages see it already.
+    // Once another page is online, visitors have read what stands on each.
     let first = !rows.iter().any(|row| row.row.id != facts.target.id);
-    findings.extend(frame.map(|mut found| {
-        found.known = !first;
-        found
-    }));
+    if first && path.is_some() {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        let left = crate::samples::on_every_page(&mut conn, &facts.site, trade).await?;
+        findings.extend(samples::around(&left));
+    }
     Ok(Examined {
         path,
         facts,
@@ -1272,7 +1274,7 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
         );
     }
     quality(&subject, draft.path.is_some(), out);
-    out.extend(along::made_up(&item.data));
+    out.extend(along::made_up(&item.data, draft.site.trade));
 }
 
 /// What an item shows, and what others show of it.

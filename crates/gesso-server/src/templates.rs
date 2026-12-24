@@ -14,7 +14,9 @@
 //! `local-business-hair`.
 //!
 //! Whatever a page says counts as made up until somebody changes it. `samples`
-//! names the facts among these texts, and `fits` what is true on any site.
+//! names the facts among these texts, and `fits` what is true on any site. Of
+//! a starter for one `trade`, the other texts are suggestions: they do not keep
+//! a page of whoever chose that trade from going online.
 //!
 //! Pages must not set a font or page colours of their own: they inherit the
 //! theme, and use `var(--site-accent)` and the like for the rest.
@@ -60,6 +62,10 @@ pub struct Template {
     #[serde(default)]
     pub description: String,
     pub look: StarterLook,
+    /// It is for one trade, and whoever chose it said that this is theirs. Its
+    /// words can then go online as they are, unlike its facts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trade: bool,
     /// What is made up and has to be replaced before visitors read it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub samples: Vec<Sample>,
@@ -92,6 +98,8 @@ pub struct TemplatePicture {
 pub struct TemplateKind {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trade: bool,
     /// In place of those of the starter, one for one.
     pub pictures: Vec<TemplatePicture>,
     /// Text of the starter → its own.
@@ -526,6 +534,7 @@ fn of_kind(bytes: &[u8], from: &Template, kind: &TemplateKind) -> Result<Templat
     let id = format!("{}-{}", from.id, kind.id);
     own["id"] = id.as_str().into();
     own["name"] = kind.name.as_str().into();
+    own["trade"] = kind.trade.into();
     own["pictures"] = serde_json::to_value(&kind.pictures).unwrap_or_default();
     let own = serde_json::to_vec(&own).map_err(|_| LoadError::Invalid("json"))?;
     parse(&own, &id)
@@ -1670,6 +1679,7 @@ mod tests {
                 .unwrap();
         let mine = |text: String| {
             text.replace("0555 0100", "0201 118")
+                .replace("tel:05550100", "tel:0201118")
                 .replace("12 Garden Street", "3 Mill Lane")
                 .replace(
                     "Tuesday to Saturday, 9:00 to 18:00",
@@ -1695,7 +1705,7 @@ mod tests {
         };
         assert_eq!(frame(&own), Some(false));
 
-        // Once it is online, the next page does not ask about the footer again.
+        // Once it is online, the next page says nothing about the footer.
         let with = serde_json::json!({ "with": [] });
         owner
             .post(&format!("/pages/{id}/publish"), with)
@@ -1705,7 +1715,7 @@ mod tests {
         let prices = prices.clone().find(|d| d["path"] == "/prices/").unwrap();
         let prices = format!("/pages/{}/checks", prices["id"].as_str().unwrap());
         let prices = owner.get(&prices).await.expect(200).json();
-        assert_eq!(frame(&prices), Some(true));
+        assert_eq!(frame(&prices), None);
     }
 
     /// Every binding of a starter works, and its samples are a whole site.

@@ -4,6 +4,7 @@
 //! carry no mark, and sites that exist already are checked too.
 
 use super::{Finding, Level};
+use crate::samples as facts;
 use crate::templates::{Picture, Template, TemplateNode};
 use gesso_core::content::value::plain_text;
 use gesso_core::sections::{self, Fact, Sample};
@@ -38,6 +39,32 @@ struct Book {
     around: HashMap<u64, u64>,
     /// Address of a picture in the library → its place in `known`.
     pictures: HashMap<String, usize>,
+    /// Telephone numbers, hours and addresses. Whoever writes a sentence around
+    /// one has still not given the real one.
+    facts: Vec<Sample>,
+    /// Id of a starter for one trade → its bit.
+    trades: HashMap<String, u64>,
+}
+
+/// The starter that somebody chose for their own trade. Its words and pictures
+/// are suggestions for them. Every other example speaks about somebody else.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Trade(u64);
+
+impl Trade {
+    pub(crate) fn of(starter: Option<&str>) -> Self {
+        Self(
+            starter
+                .and_then(|id| BOOK.trades.get(id).copied())
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Whether a page with this waits until somebody says that it is right as
+    /// it is. A fact that is made up always does.
+    fn holds(self, what: Fact, from: u64) -> bool {
+        !matches!(what, Fact::Text | Fact::Picture) || from & self.0 == 0
+    }
 }
 
 static BOOK: LazyLock<Book> = LazyLock::new(|| {
@@ -47,9 +74,20 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
         named: Vec::new(),
         around: HashMap::new(),
         pictures: HashMap::new(),
+        facts: Vec::new(),
+        trades: HashMap::new(),
     };
     let mut bit = 1;
     for starter in crate::templates::list().unwrap_or_default() {
+        if starter.trade {
+            book.trades.insert(starter.id.clone(), bit);
+        }
+        let one = |s: &&Sample| s.what.is_one() && s.what != Fact::Mail;
+        for sample in starter.samples.iter().filter(one) {
+            if !book.facts.contains(sample) {
+                book.facts.push(sample.clone());
+            }
+        }
         book.add(&starter.samples, bit);
         book.read(&starter, bit);
         let texts = (starter.pages.iter().map(|page| &page.tree))
@@ -68,6 +106,9 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
         book.surround(&all[name], bit);
         bit <<= 1;
     }
+    // A long text comes before one that it contains.
+    book.facts
+        .sort_by_key(|sample| std::cmp::Reverse(sample.text.len()));
     book
 });
 
@@ -145,6 +186,10 @@ impl Book {
             let Ok(picture) = Picture::load(spec) else {
                 continue;
             };
+            if let Some(at) = self.pictures.get(&picture.src) {
+                self.known[*at].from |= bit;
+                continue;
+            }
             self.pictures.insert(picture.src, self.known.len());
             self.known.push(Known {
                 sample: Sample {
@@ -199,27 +244,58 @@ impl Book {
     }
 }
 
-/// What is made up in the texts of one page or item, each with its place: the
-/// id of a block or the key of a field. A text reads as it does there, with the
-/// name of the site, and a picture has its description.
+/// The telephone numbers, hours and addresses that starters made up. Mail
+/// addresses are found by themselves.
+pub(crate) fn made_up_facts() -> &'static [Sample] {
+    &BOOK.facts
+}
+
+/// One text or picture of an example, where it still stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Made<'a> {
+    /// The id of a block or the key of a field.
+    pub at: &'a str,
+    pub sample: Sample,
+    /// It keeps the page from going online by itself.
+    pub holds: bool,
+}
+
+/// What is made up in the texts of one page or item, each with its place. A
+/// text reads as it does there, with the name of the site, and a picture has
+/// its description. A fact is also found inside a sentence or a link.
 pub(crate) fn places<'a>(
     texts: impl Iterator<Item = (&'a str, &'a str)>,
-) -> Vec<(&'a str, Sample)> {
+    trade: Trade,
+) -> Vec<Made<'a>> {
     let book = &*BOOK;
     let mut around = 0;
+    let mut facts: Vec<Made<'a>> = Vec::new();
     let mut found: Vec<(&str, &str, usize)> = Vec::new();
     for (place, text) in texts {
         if text.is_empty() {
             continue;
         }
-        if let Some(at) = book.find(text) {
+        let whole = book.find(text);
+        if let Some(at) = whole {
             found.push((place, text, at));
+        }
+        let is_one = whole.is_some_and(|at| book.known[at].sample.what.is_one());
+        for sample in facts::facts_in(&book.facts, text) {
+            let one = Made {
+                at: place,
+                sample,
+                holds: true,
+            };
+            if !is_one && !facts.contains(&one) {
+                facts.push(one);
+            }
         }
         if is_long(text) {
             around |= book.around.get(&mark(text)).copied().unwrap_or_default();
         }
     }
-    // Its description belongs to the picture.
+    // Its description belongs to the picture. A price is short, and counts next
+    // to other texts of its starter, or where the site was made from it.
     let pictures: Vec<(&str, &str)> = (found.iter())
         .map(|(place, _, at)| (*place, &book.known[*at].sample))
         .filter(|(_, sample)| sample.what == Fact::Picture)
@@ -228,17 +304,26 @@ pub(crate) fn places<'a>(
     found.retain(|(place, _, at)| {
         let Known { sample, from } = &book.known[*at];
         let told = sample.what == Fact::Text && pictures.contains(&(*place, sample.text.as_str()));
-        !told && (is_long(&sample.text) || from & around != 0)
+        !told && (is_long(&sample.text) || from & (around | trade.0) != 0)
     });
     let of = |(place, text, at): (&'a str, &'a str, usize)| {
-        let Sample { text: known, what } = &book.known[at].sample;
+        let Known { sample, from } = &book.known[at];
+        let what = sample.what;
         let text = match what {
             Fact::Claim | Fact::Text => shown(text, SHOWN),
-            _ => known.clone(),
+            _ => sample.text.clone(),
         };
-        (place, Sample { text, what: *what })
+        Made {
+            at: place,
+            sample: Sample { text, what },
+            holds: trade.holds(what, *from),
+        }
     };
-    found.into_iter().map(of).collect()
+    let mut out: Vec<Made<'a>> = found.into_iter().map(of).collect();
+    // The number under a link that says the same is one fact.
+    facts.retain(|fact| !out.contains(fact));
+    out.extend(facts);
+    out
 }
 
 /// One text or picture that is still as it came.
@@ -254,11 +339,12 @@ pub(super) struct Left {
 /// The same as a finding, with the places once each.
 pub(super) fn find<'a>(
     texts: impl Iterator<Item = (&'a str, &'a str)>,
+    trade: Trade,
 ) -> (Option<Finding>, Vec<String>) {
     let mut places: Vec<String> = Vec::new();
     let mut left: Vec<Left> = Vec::new();
-    for (place, sample) in self::places(texts) {
-        let at = (!place.is_empty()).then(|| place.to_owned());
+    for Made { at, sample, .. } in self::places(texts, trade) {
+        let at = (!at.is_empty()).then(|| at.to_owned());
         places.extend(at.clone().filter(|at| !places.contains(at)));
         let Sample { text, what } = sample;
         let one = Left { text, what, at };
@@ -304,12 +390,12 @@ fn counted(left: &[Left]) -> String {
     }
 }
 
-/// The footer that came with the starter, below every page.
-pub(super) fn around(text: Option<&str>) -> Option<Finding> {
-    let (found, _) = find(text.map(|text| ("", text)).into_iter());
-    let text = &found?.samples[0].text;
-    let message = format!("The footer of every page still says “{text}”, from the example.");
-    Some(Finding::new(Level::Warn, "sample_frame", "Footer", message))
+/// What the starter wrote above or below every page, said once.
+pub(super) fn around(left: &[facts::Left]) -> Option<Finding> {
+    let text = shown(&left.first()?.sample.text, SHOWN);
+    let message = format!("On every page it still says “{text}”, from the example.");
+    let title = "On every page";
+    Some(Finding::new(Level::Warn, "sample_frame", title, message))
 }
 
 /// The words of `text` in one line.
@@ -335,8 +421,10 @@ pub(super) fn shown(text: &str, most: usize) -> String {
 mod tests {
     use super::*;
 
+    const NONE: Trade = Trade(0);
+
     fn message(texts: &[&str]) -> Option<String> {
-        find(texts.iter().map(|text| ("a", *text)))
+        find(texts.iter().map(|text| ("a", *text)), NONE)
             .0
             .map(|f| f.message)
     }
@@ -348,16 +436,19 @@ mod tests {
             said.as_deref(),
             Some("Still from the example: the opening hours and the address.")
         );
-        for own in [
-            "14 Garden Street",
-            "We are at 12 Garden Street",
-            "",
-            "Flowers",
-        ] {
+        // Whoever writes a sentence around it has still not given the real one.
+        let said = message(&["We are at 12 Garden Street", "tel:05550100"]);
+        assert_eq!(
+            said.as_deref(),
+            Some("Still from the example: the phone number and the address.")
+        );
+        for own in ["14 Garden Street", "112 Garden Street", "", "Flowers"] {
             assert_eq!(message(&[own]), None, "{own}");
         }
-        let (found, places) =
-            find([("a", "12 Garden Street"), ("b", "12 Garden Street")].into_iter());
+        let (found, places) = find(
+            [("a", "12 Garden Street"), ("b", "12 Garden Street")].into_iter(),
+            NONE,
+        );
         assert_eq!(places, ["a", "b"]);
         assert_eq!(found.unwrap().samples.len(), 2);
     }
@@ -391,7 +482,7 @@ mod tests {
             text.replace(SITE, name)
         };
         let own = of("Casa Lume");
-        let (found, _) = find([("a", own.as_str())].into_iter());
+        let (found, _) = find([("a", own.as_str())].into_iter(), NONE);
         let text = &found.unwrap().samples[0].text;
         assert!(text.starts_with("Casa Lume is a handful"), "{text}");
         assert_eq!(message(&[&format!("{} And more.", of("Casa Lume"))]), None);
@@ -432,12 +523,39 @@ mod tests {
                     }
                 });
                 let texts = texts.iter().map(|(id, text)| (&**id, &**text));
-                let found: Vec<&str> = places(texts).iter().map(|(id, _)| *id).collect();
+                let found: Vec<&str> = places(texts, NONE).iter().map(|made| made.at).collect();
                 assert_eq!(found, expected, "{} /{}", starter.id, page.slug);
             }
         }
         let own = ["We cut hair in Mill Lane", "Contact", "/media/abc.jpg"];
         assert_eq!(message(&own), None);
+    }
+
+    /// Only the words of the trade that somebody chose can stay, and never a
+    /// price, a promise or a number to call.
+    #[test]
+    fn a_page_waits_for_facts_and_for_the_words_of_another_trade() {
+        let holds = |starter: Option<&str>, text: &str| {
+            let of = Trade::of(starter);
+            let filler = "From a few light strands to a whole new tone. We talk about it first, and about how long it holds.";
+            let texts = [("a", text), ("b", filler)].into_iter();
+            let all = places(texts, of);
+            all.iter().find(|made| made.at == "a").unwrap().holds
+        };
+        let flowers = "Flowers from the shop around the corner";
+        assert!(!holds(Some("local-business"), flowers));
+        for other in [
+            None,
+            Some("local-business-hair"),
+            Some("local-business-other"),
+            Some("blog"),
+            Some("nothing"),
+        ] {
+            assert!(holds(other, flowers), "{other:?}");
+        }
+        for fact in ["€34", "0555 0100", "With washing and drying."] {
+            assert!(holds(Some("local-business-hair"), fact), "{fact}");
+        }
     }
 
     /// The words under a picture are about that picture, and wrong below another.

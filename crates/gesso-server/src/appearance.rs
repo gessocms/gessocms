@@ -422,6 +422,17 @@ impl Appearance {
         button.chain(text).collect()
     }
 
+    /// Those of them that visitors read.
+    pub(crate) fn shown_words(&self) -> Vec<&str> {
+        let header = self.header.iter().filter(|header| header.show);
+        let button = header.flat_map(|header| &header.button);
+        let button = button.flat_map(|button| [&*button.label, &*button.href]);
+        let footer = self.footer.iter().filter(|footer| footer.show);
+        button
+            .chain(footer.map(|footer| footer.text.as_str()))
+            .collect()
+    }
+
     /// The shared parts that stand above and below every page.
     pub(crate) fn parts_around(&self) -> Vec<String> {
         let around = self.around.iter();

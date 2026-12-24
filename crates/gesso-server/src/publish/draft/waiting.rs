@@ -99,6 +99,42 @@ pub(super) async fn of(state: &AppState, user: &AuthUser, facts: &Facts) -> Res<
     })
 }
 
+/// What other people have to do with a draft that somebody may take along.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Held {
+    /// Changes of others that go online with it.
+    pub waiting: Vec<Others>,
+    /// It has to be reviewed before it can go out.
+    pub review: bool,
+    /// The agent that made it, while nobody has read it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unread_by: Option<String>,
+}
+
+impl Held {
+    /// Somebody has to choose it then: it is never chosen beforehand.
+    pub(crate) fn is_held(&self) -> bool {
+        self.unread_by.is_some() || self.review || !self.waiting.is_empty()
+    }
+}
+
+pub(crate) async fn held(
+    conn: &mut SqliteConnection,
+    me: &str,
+    target: &Target,
+) -> Result<Held, DbError> {
+    Ok(Held {
+        waiting: others_in(conn, me, target).await?,
+        review: match approvals::check(conn, target).await {
+            Ok(()) => false,
+            Err(DbError::ApprovalRequired) => true,
+            Err(err) => return Err(err),
+        },
+        unread_by: pending::unread_in(conn, target).await?,
+    })
+}
+
 /// Everybody else whose text goes online with this draft.
 pub(crate) async fn others_in(
     conn: &mut SqliteConnection,

@@ -89,16 +89,14 @@ async fn three_facts_go_everywhere_in_a_local_business() {
             .collect()
     };
     assert_eq!(what(&start["facts"]), ["phone", "hours", "address"]);
-    // Prices are for the owner to write. The front page has a button there.
+    // The front page has no button to the prices, which are for the owner to
+    // write first.
     let id = |slug: &str| {
         let pages = start["pages"].as_array().unwrap();
         pages.iter().find(|page| page["slug"] == slug).unwrap()["id"].clone()
     };
     let leads = start["pages"][0]["leads"].as_array().unwrap();
-    assert!(
-        leads.contains(&id("prices")) && !leads.contains(&id("")),
-        "{start}"
-    );
+    assert!(leads == &[id("contact")], "{start}");
     let sql = "SELECT group_concat(tree_json || seo_json, ',') FROM
                  (SELECT tree_json, seo_json FROM pages ORDER BY id)";
     let before = text(&app, sql).await;
@@ -123,7 +121,7 @@ async fn three_facts_go_everywhere_in_a_local_business() {
     assert_eq!((count("", "text"), count("", "picture")), (11, 4));
     assert_eq!(left("contact"), [""; 0]);
     let of = ["price", "claim", "text", "picture"].map(|what| count("prices", what));
-    assert_eq!(of, [3, 1, 13, 3]);
+    assert_eq!(of, [3, 7, 7, 3]);
 
     let now = text(&app, sql).await;
     for gone in ["0555", "Garden Street", "Tuesday to Saturday"] {
@@ -139,7 +137,7 @@ async fn three_facts_go_everywhere_in_a_local_business() {
 
     assert_eq!(
         (&start["map"], &filled["map"]),
-        (&json!(true), &json!(false))
+        (&json!(true), &json!(true))
     );
     let address =
         json!({ "what": "address", "was": "12 Garden Street", "now": "Rua do Sol 7, Porto" });
@@ -251,4 +249,184 @@ async fn only_a_sample_is_replaced_and_only_by_a_fact() {
         .post(path, own("rosa@flowers.test"))
         .await
         .expect(403);
+}
+
+/// A new site, made the way the first screen does it.
+async fn made_from(starter: &str) -> (App, Person, String) {
+    let app = App::new().await;
+    sqlx::query("DELETE FROM sites")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let owner = app.person("ann", "owner").await;
+    let body = json!({ "title": "Casa Lume", "starter": starter });
+    let home = owner.post("/pages", body).await.expect(201).json();
+    let site = home["siteId"].as_str().unwrap().to_owned();
+    (app, owner, format!("/sites/{site}/start"))
+}
+
+fn put(what: &str, was: &str, now: &str) -> Value {
+    json!({ "facts": [{ "what": what, "was": was, "now": now }] })
+}
+
+/// Slugs of the pages that nothing keeps from going online.
+fn free(start: &Value) -> Vec<&str> {
+    let pages = start["pages"].as_array().unwrap().iter();
+    let free = pages.filter(|page| {
+        let left = page["left"].as_array().unwrap();
+        page["held"] == false && left.iter().all(|left| left["holds"] == false)
+    });
+    free.map(|page| page["slug"].as_str().unwrap()).collect()
+}
+
+/// Nobody goes online as somebody else's shop: with facts that are made up,
+/// with the words of a trade that they did not choose, or with prices and
+/// promises that nobody has looked at. The panel says the same of each page.
+#[tokio::test]
+async fn only_the_words_of_the_chosen_trade_go_online_by_themselves() {
+    for starter in crate::templates::list().unwrap() {
+        let id = &starter.id;
+        let (app, owner, path) = made_from(id).await;
+        let mut start = owner.get(&path).await.expect(200).json();
+        // An empty page, and one that only says "What is new in Casa Lume".
+        let none: &[&str] = match &**id {
+            "blank" | "changelog" => &[""],
+            _ => &[],
+        };
+        assert_eq!(free(&start), none, "{id} with the facts of the example");
+
+        for fact in start["facts"].as_array().unwrap().clone() {
+            let (what, was) = (
+                fact["what"].as_str().unwrap(),
+                fact["text"].as_str().unwrap(),
+            );
+            let now = match what {
+                "phone" => "+351 21 000 00 00",
+                "hours" => "Every day, 8:00 to 20:00",
+                "address" => "Rua do Sol 7, Porto",
+                _ => "rosa@flowers.test",
+            };
+            let fill = format!("{path}/facts");
+            let filled = owner.post(&fill, put(what, was, now)).await;
+            start = filled.expect(200).json();
+        }
+        assert_eq!(start["facts"], json!([]), "{id}");
+        let expected: &[&str] = match &**id {
+            "local-business"
+            | "local-business-hair"
+            | "local-business-food"
+            | "local-business-repairs" => &["", "contact"],
+            _ => none,
+        };
+        assert_eq!(free(&start), expected, "{id} with facts of its owner");
+
+        // What the panel of a page takes along by itself is among these, or
+        // has nothing of the example but the line below every page.
+        for page in start["pages"].as_array().unwrap() {
+            let checks = owner
+                .get(&format!("/pages/{}/checks", page["id"].as_str().unwrap()))
+                .await;
+            let checks = checks.expect(200).json();
+            for offer in checks["drafts"].as_array().unwrap() {
+                let pages = start["pages"].as_array().unwrap().iter();
+                let Some(same) = pages.clone().find(|page| page["id"] == offer["id"]) else {
+                    continue;
+                };
+                let own = same["left"].as_array().unwrap().iter();
+                let mut own = own.filter(|left| !left["pageId"].is_null());
+                let held = own.any(|left| left["holds"] == true);
+                assert_eq!(offer["ready"], !held, "{id}: {offer}");
+            }
+        }
+
+        // The same pages on a site that nobody chose a trade for.
+        sqlx::query("UPDATE sites SET settings_json = json_remove(settings_json, '$.starter')")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let start = owner.get(&path).await.expect(200).json();
+        assert_eq!(free(&start), none, "{id} without a trade");
+    }
+}
+
+/// Each fact is stored as soon as it is typed. It can be corrected, and put
+/// back, and one step takes back all of them.
+#[tokio::test]
+async fn facts_that_are_typed_one_after_the_other_are_one_change() {
+    let (app, owner, path) = made_from("local-business-hair").await;
+    let sql = "SELECT group_concat(tree_json || seo_json, ',') FROM
+                 (SELECT tree_json, seo_json FROM pages ORDER BY id)";
+    let before = text(&app, sql).await;
+    let fill = format!("{path}/facts");
+    let send = async |what: &str, was: &str, now: &str| {
+        owner
+            .post(&fill, put(what, was, now))
+            .await
+            .expect(200)
+            .json()
+    };
+    send("phone", "0555 0100", "0201 118").await;
+    send("address", "12 Garden Street", "3 Mil Lane").await;
+    let filled = send("address", "12 Garden Street", "3 Mill Lane").await;
+    let own = json!([
+        { "what": "phone", "text": "0555 0100", "now": "0201 118" },
+        { "what": "address", "text": "12 Garden Street", "now": "3 Mill Lane" },
+    ]);
+    assert_eq!(filled["own"], own);
+    let now = text(&app, sql).await;
+    assert!(now.contains("tel:0201118") && now.contains("3 Mill Lane"));
+    assert!(!now.contains("3 Mil Lane") && !now.contains("12 Garden Street"));
+    let rows = "SELECT CAST(count(*) AS TEXT) FROM fact_fills";
+    assert_eq!(text(&app, rows).await, "1");
+
+    // The map can be asked for afterwards, and declined again.
+    let map = "https://maps.google.com/maps?q=3+Mill+Lane&output=embed";
+    for (on, count) in [(true, 1), (false, 0), (true, 1)] {
+        let shown = owner.post(&fill, json!({ "map": on })).await;
+        let shown = shown.expect(200).json();
+        assert_eq!((&shown["map"], &shown["mapOn"]), (&json!(true), &json!(on)));
+        assert_eq!(text(&app, sql).await.matches(map).count(), count);
+    }
+
+    // Emptied: the example is back in this one place.
+    let filled = send("phone", "0555 0100", "").await;
+    assert_eq!(filled["facts"][0]["text"], "0555 0100");
+    assert!(text(&app, sql).await.contains("tel:05550100"));
+
+    let undo = json!({ "id": filled["filled"]["id"] });
+    let back = owner.post(&format!("{path}/undo"), undo).await;
+    assert_eq!(back.expect(200).json()["own"], json!([]));
+    assert_eq!(text(&app, sql).await, before);
+}
+
+/// A page that somebody has edited since gets the correction, and keeps the rest.
+#[tokio::test]
+async fn a_fact_is_corrected_on_an_edited_page_too() {
+    let (app, owner, path) = made_from("local-business").await;
+    let fill = format!("{path}/facts");
+    let filled = owner.post(&fill, put("address", "12 Garden Street", "3 Mil Lane"));
+    let filled = filled.await.expect(200).json();
+    let pages = filled["pages"].as_array().unwrap().iter();
+    let contact = pages
+        .clone()
+        .find(|page| page["slug"] == "contact")
+        .unwrap();
+    let contact = contact["id"].as_str().unwrap();
+    let title = json!({ "title": "Find us" });
+    let contact = format!("/pages/{contact}");
+    owner.patch(&contact, title).await.expect(200);
+    let filled = owner.post(&fill, put("address", "12 Garden Street", "3 Mill Lane"));
+    let filled = filled.await.expect(200).json();
+    let sql = "SELECT title || tree_json || seo_json FROM pages WHERE slug = 'contact'";
+    let now = text(&app, sql).await;
+    assert!(now.starts_with("Find us") && now.contains("3 Mill Lane"));
+    assert!(!now.contains("3 Mil Lane"));
+    let shown = owner.post(&fill, json!({ "map": true })).await;
+    assert_eq!(shown.expect(200).json()["mapOn"], true);
+    assert!(text(&app, sql).await.contains("maps.google.com"));
+
+    let undo = json!({ "id": filled["filled"]["id"] });
+    let back = owner.post(&format!("{path}/undo"), undo).await;
+    assert_eq!(back.expect(200).json()["kept"], 1);
+    assert!(text(&app, sql).await.starts_with("Find us"));
 }

@@ -18,7 +18,16 @@ pub struct Site {
 /// Key in `settings` of the time zone somebody chose.
 pub const ZONE_KEY: &str = "time_zone";
 
+/// Key in `settings` of the starter that the site was made from. Sites from
+/// before this was kept have none.
+pub const STARTER_KEY: &str = "starter";
+
 impl Site {
+    /// The starter that somebody chose for this site.
+    pub fn starter(&self) -> Option<&str> {
+        self.settings.get(STARTER_KEY)?.as_str()
+    }
+
     /// Name of the chosen time zone, or `None` while nobody has chosen.
     pub fn chosen_zone(&self) -> Option<&str> {
         self.settings.get(ZONE_KEY)?.as_str()

@@ -2,6 +2,7 @@
   "id": "local-business",
   "name": "Local business",
   "description": "A shop, a café or a salon that people visit: what you sell, prices, opening hours, and where you are.",
+  "trade": true,
   "look": {
     "theme": { "font": "grotesque", "ink": "#1d2a24", "paper": "#ffffff", "accent": "#1f4d3a" },
     "links": [{ "label": "Prices", "href": "/prices" }, { "label": "Contact", "href": "/contact" }],
@@ -15,6 +16,12 @@
     { "text": "€14", "what": "price" },
     { "text": "€18", "what": "price" },
     { "text": "€32", "what": "price" },
+    { "text": "Tied in the shop, wrapped in paper.", "what": "claim" },
+    { "text": "Red, white or mixed", "what": "claim" },
+    { "text": "What the season gives", "what": "claim" },
+    { "text": "For the big table", "what": "claim" },
+    { "text": "Cut the stems at an angle, give them new water every second day, and keep them out of the sun.", "what": "claim" },
+    { "text": "Yes. Tell us in the shop, on the telephone, or with the form.", "what": "claim" },
     { "text": "Yes, in town, on the day you choose.", "what": "claim" }
   ],
   "fits": [
@@ -34,6 +41,7 @@
     {
       "id": "hair",
       "name": "Hair and beauty",
+      "trade": true,
       "pictures": [
         { "name": "salon", "alt": "A hair salon with a purple and white awning, and two mirrors in the window." },
         { "name": "cut", "alt": "Scissors with purple handles, and a dark comb." },
@@ -41,12 +49,13 @@
         { "name": "products", "alt": "A bottle, a jar and a pump bottle on a shelf." }
       ],
       "says": {
+        "occasion": "service",
         "{site}: flowers for the kitchen table, for weddings and for saying goodbye.": "{site}: haircuts, colours and time for yourself.",
         "Flowers from the shop around the corner": "A good haircut, just around the corner",
         "For the kitchen table, for weddings and for saying goodbye.": "For every day, for a new colour and for the big day.",
         "What we make": "What we do",
         "For the table": "Colour",
-        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "From a few light strands to a whole new tone. We tell you before we start how long it will hold.",
+        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "From a few light strands to a whole new tone. We talk about it first, and about how long it holds.",
         "To give away": "Cutting",
         "Say who it is for and what you would like to spend, and we put it together with you.": "Wash, cut and dry. We look at your hair together first, and talk about what suits you.",
         "For an occasion": "Care",
@@ -78,6 +87,7 @@
     {
       "id": "food",
       "name": "Food and drink",
+      "trade": true,
       "pictures": [
         { "name": "cafe", "alt": "A café with an orange and white awning, and bread and cups in the window." },
         { "name": "coffee", "alt": "A large orange cup of hot coffee." },
@@ -85,14 +95,15 @@
         { "name": "cake", "alt": "A cake with chocolate and five cherries." }
       ],
       "says": {
+        "occasion": "offer",
         "{site}: flowers for the kitchen table, for weddings and for saying goodbye.": "{site}: coffee, fresh bread and cake, to eat here or to take home.",
         "Flowers from the shop around the corner": "Coffee and cake, just around the corner",
         "For the kitchen table, for weddings and for saying goodbye.": "For a quick breakfast, a long afternoon and something to take home.",
         "What we make": "What we serve",
         "For the table": "Fresh bread",
-        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "Baked in the morning, and there until it is sold out. Ask us to keep one for you.",
+        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "Loaves and rolls to eat here or to take home. Ask us what there is today.",
         "To give away": "Coffee and tea",
-        "Say who it is for and what you would like to spend, and we put it together with you.": "Ground when you order it, with a glass of water and time to sit down.",
+        "Say who it is for and what you would like to spend, and we put it together with you.": "Hot or cold, to take with you or to sit down with.",
         "For an occasion": "Cake to order",
         "Weddings, birthdays and funerals. Come by with the date, and we go through it table by table.": "For birthdays, weddings and the office. Tell us how many you are, and what you like.",
         "Flowers for a certain day?": "A table for more than four?",
@@ -122,6 +133,7 @@
     {
       "id": "repairs",
       "name": "Repairs and trades",
+      "trade": true,
       "pictures": [
         { "name": "workshop", "alt": "A workshop with a blue and white awning, and tools hanging in the window." },
         { "name": "tools", "alt": "A wrench and a screwdriver with a yellow handle." },
@@ -129,16 +141,17 @@
         { "name": "paint", "alt": "An open tin of blue paint with a brush next to it." }
       ],
       "says": {
+        "occasion": "service",
         "{site}: flowers for the kitchen table, for weddings and for saying goodbye.": "{site}: repairs, installation and good advice.",
-        "Flowers from the shop around the corner": "We mend it, and we come to you",
+        "Flowers from the shop around the corner": "Repairs and good work, close to you",
         "For the kitchen table, for weddings and for saying goodbye.": "For the dripping tap, the new kitchen and everything between them.",
         "What we make": "What we do",
         "For the table": "Small repairs",
-        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "A tap, a lock, a lamp. We often mend it on the first visit.",
+        "A bunch of what the season gives, small enough for a jam jar or large enough for a jug.": "A tap, a lock, a lamp. Tell us what it is, and we have a look.",
         "To give away": "Putting things in",
-        "Say who it is for and what you would like to spend, and we put it together with you.": "We measure, order what is needed, and take the old things away with us.",
+        "Say who it is for and what you would like to spend, and we put it together with you.": "A new lamp, a sink or a door. Tell us what you have in mind, and where it goes.",
         "For an occasion": "A bigger job",
-        "Weddings, birthdays and funerals. Come by with the date, and we go through it table by table.": "A bathroom or a whole flat. You get one plan, one price and one person to call.",
+        "Weddings, birthdays and funerals. Come by with the date, and we go through it table by table.": "A bathroom or a whole flat. We go through it with you, one step at a time.",
         "Flowers for a certain day?": "Is something broken?",
         "Tell us the date and the colours.": "Tell us what it is, and send us your address.",
         "What flowers cost at {site}.": "What a visit costs at {site}.",
@@ -173,6 +186,7 @@
         { "name": "calendar", "alt": "A calendar with one day ticked." }
       ],
       "says": {
+        "occasion": "offer",
         "{site}: flowers for the kitchen table, for weddings and for saying goodbye.": "{site}: say in one sentence what you do, and where.",
         "Flowers from the shop around the corner": "Say what you do in a few words",
         "For the kitchen table, for weddings and for saying goodbye.": "Add one sentence: for whom it is, and what is good about it.",
@@ -329,8 +343,7 @@
                     "props": { "repeats": "button" },
                     "style": { "display": "flex", "flex-wrap": "wrap", "gap": "var(--site-space-s)", "margin": "var(--site-space-s) 0 0" },
                     "children": [
-                      { "id": "to-prices", "kind": "button", "text": "See the prices", "props": { "look": "main", "href": "/prices" } },
-                      { "id": "to-contact", "kind": "button", "text": "Write to us", "props": { "look": "second", "href": "/contact" } }
+                      { "id": "to-contact", "kind": "button", "text": "Write to us", "props": { "look": "main", "href": "/contact" } }
                     ]
                   }
                 ]

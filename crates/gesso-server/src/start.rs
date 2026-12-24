@@ -7,7 +7,8 @@ use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
-use crate::samples;
+use crate::publish::whole::{self, Trade};
+use crate::samples::{self, Left};
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
@@ -36,25 +37,15 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/sites/{site}/start/undo", post(undo))
 }
 
-/// A text or picture of the example that is still there.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Left {
-    #[serde(flatten)]
-    sample: Sample,
-    /// The page or the shared part it stands in, to open it there. `None` for
-    /// what stands above and below every page.
-    page_id: Option<String>,
-    /// `None` for what search engines read about the page.
-    node_id: Option<String>,
-}
-
 #[derive(Serialize)]
 struct Ready {
     id: String,
     title: String,
     slug: String,
+    /// The page can go online by itself when nothing of this holds it back.
     left: Vec<Left>,
+    /// It waits for what somebody else wrote, or for a review.
+    held: bool,
     /// Ids of the pages in this list that its links and buttons lead to.
     leads: Vec<String>,
 }
@@ -72,8 +63,12 @@ struct Start {
     online: bool,
     /// What has one right answer, in the order of the pages.
     facts: Vec<Sample>,
-    /// A page has an empty place for a map of the address.
+    /// What was put in for a fact, as long as it can be changed here.
+    own: Vec<Put>,
+    /// A page has a place for a map of the address.
     map: bool,
+    /// The map is shown there.
+    map_on: bool,
     pages: Vec<Ready>,
     /// There are more pages than these.
     more: bool,
@@ -83,9 +78,22 @@ struct Start {
     filled: Option<Filled>,
 }
 
+/// One's own fact in the place of a made-up one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Put {
+    #[serde(flatten)]
+    sample: Sample,
+    now: String,
+}
+
 /// Where facts were put, and what stood there before.
 #[derive(Default, Serialize, Deserialize)]
 struct Places {
+    /// All that were put in, one after the other. They are taken back together.
+    #[serde(default)]
+    own: Vec<Put>,
+    #[serde(default)]
+    map: bool,
     docs: Vec<Place>,
     /// The texts above and below every page, and the revision that has the new ones.
     around: Option<(Vec<String>, u32)>,
@@ -136,78 +144,61 @@ async fn ids(conn: &mut SqliteConnection, site: &str, kind: &str) -> Result<Vec<
     .await?)
 }
 
-async fn known(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Sample>> {
-    (sites::get_in(conn, site).await?).ok_or_else(ApiError::not_found)?;
-    Ok(samples::known().map_err(|_| ApiError::internal())?)
+async fn trade(conn: &mut SqliteConnection, site: &str) -> Res<Trade> {
+    let site = (sites::get_in(conn, site).await?).ok_or_else(ApiError::not_found)?;
+    Ok(Trade::of(site.starter()))
 }
 
-async fn read(conn: &mut SqliteConnection, site: &str) -> Res<Start> {
-    let known = known(conn, site).await?;
-    let left_in = |page: &gesso_core::content::Page| -> Vec<Left> {
-        let left = samples::in_page(&known, page).into_iter();
-        left.map(|(sample, node_id)| Left {
-            sample,
-            page_id: Some(page.id.clone()),
-            node_id,
-        })
-        .collect()
-    };
-    let mut parts = HashMap::new();
-    for id in ids(conn, site, "part").await? {
-        if let Some(part) = gesso_db::pages::get_in(conn, &id).await? {
-            let left = samples::in_page(&known, &part);
-            if !left.is_empty() {
-                parts.insert(id, left);
-            }
+async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
+    let trade = trade(conn, site).await?;
+    let online = online(conn, site).await?;
+    let (filled, own, map_on) = match last_fill(conn, site).await? {
+        None => (None, Vec::new(), false),
+        Some((id, last)) => {
+            let places = last.count();
+            (Some(Filled { id, places }), last.own, last.map)
         }
-    }
-    let in_part = |id: &String| -> Vec<Left> {
-        let left = parts.get(id).into_iter().flatten();
-        left.map(|(sample, node_id): &(Sample, Option<String>)| Left {
-            sample: sample.clone(),
-            page_id: Some(id.clone()),
-            node_id: node_id.clone(),
-        })
-        .collect()
     };
-    let mut frame = appearance::load_in(conn, site).await?;
-    let around = frame.parts_around();
-    let words: Vec<&str> = (frame.own_words().into_iter())
-        .map(|text| text.as_str())
-        .collect();
-    let words = samples::in_frame(&known, &words);
+    let mut around = samples::on_every_page(conn, site, trade).await?;
+    for left in &mut around {
+        // Visitors have read it already.
+        left.holds &= !online;
+    }
 
     let mut all = ids(conn, site, "page").await?;
     let more = all.len() as i64 > MOST;
     all.truncate(MOST as usize);
     let mut pages = Vec::with_capacity(all.len());
     let mut hrefs = HashMap::new();
-    let mut map = false;
+    let mut parts = HashMap::new();
+    let mut map = map_on;
     for id in all {
         let Some(page) = gesso_db::pages::get_in(conn, &id).await? else {
             continue;
         };
-        let mut left = left_in(&page);
-        let used = gesso_core::parts::used(&page.tree, &page.seo);
-        left.extend(used.iter().chain(&around).flat_map(in_part));
-        left.extend(words.iter().map(|sample| Left {
-            sample: sample.clone(),
-            page_id: None,
-            node_id: None,
-        }));
-        map |= left.iter().any(|left| {
-            let address = left.sample.what == Fact::Address;
-            address && samples::empty_map(&page, &left.sample).is_some()
+        let mut left = samples::on_page(conn, &page, trade, &mut parts).await?;
+        left.extend(around.iter().cloned());
+        let own = own.iter().map(|put| Sample {
+            text: put.now.clone(),
+            what: put.sample.what,
         });
+        let mut addresses = left.iter().map(|left| left.sample.clone()).chain(own);
+        map = map
+            || addresses.any(|sample| {
+                sample.what == Fact::Address && samples::empty_map(&page, &sample).is_some()
+            });
         let tree = gesso_core::changes::editor_tree(&page.tree, &page.seo);
         let tree = serde_json::to_value(&tree).map_err(DbError::from)?;
         let (links, _) = crate::render::hrefs(&tree);
         hrefs.insert(page.id.clone(), links);
+        let target = Target::page(&page.id);
+        let held = (crate::publish::held(conn, me, &target).await?).is_held();
         pages.push(Ready {
             id: page.id,
             title: page.title,
             slug: page.slug,
             left,
+            held,
             leads: Vec::new(),
         });
     }
@@ -226,6 +217,7 @@ async fn read(conn: &mut SqliteConnection, site: &str) -> Res<Start> {
             .collect();
     }
     // The way visitors find them: the home page, then the menu.
+    let frame = appearance::load_in(conn, site).await?;
     let menu = frame.links();
     pages.sort_by_cached_key(|page| {
         let at =
@@ -248,18 +240,16 @@ async fn read(conn: &mut SqliteConnection, site: &str) -> Res<Start> {
     .fetch_one(&mut *conn)
     .await
     .map_err(DbError::from)?;
-    let last = last_fill(conn, site).await?;
     Ok(Start {
-        online: online(conn, site).await?,
+        online,
         facts,
+        own,
         map,
+        map_on,
         pages,
         more,
         example_items,
-        filled: last.map(|(id, places)| Filled {
-            id,
-            places: places.count(),
-        }),
+        filled,
     })
 }
 
@@ -293,7 +283,7 @@ async fn look(
 ) -> Res<Json<Start>> {
     publisher(&user, &site)?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    let start = read(&mut tx, &site).await?;
+    let start = read(&mut tx, &site, &user.0.user_id).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(start))
 }
@@ -302,18 +292,21 @@ async fn look(
 #[serde(deny_unknown_fields)]
 struct Own {
     what: Fact,
-    /// The made-up one.
+    /// The made-up one, also when one's own is already in its place.
     was: String,
+    /// Nothing puts the made-up one back.
     now: String,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Facts {
-    facts: Vec<Own>,
-    /// Show the address on a map, which visitors get from Google.
     #[serde(default)]
-    map: bool,
+    facts: Vec<Own>,
+    /// Show the address on a map, which visitors get from Google. As it was
+    /// when nobody says.
+    #[serde(default)]
+    map: Option<bool>,
 }
 
 impl WireBody for Facts {
@@ -321,6 +314,7 @@ impl WireBody for Facts {
 
     fn validate(&self) -> Res<()> {
         match self.facts.len() {
+            0 if self.map.is_some() => Ok(()),
             1..=50 => Ok(()),
             _ => Err(Fail::field("facts", "Send between 1 and 50 facts.")),
         }
@@ -328,7 +322,8 @@ impl WireBody for Facts {
 }
 
 /// The facts as they go into the pages. A field is named by its place in the list.
-fn checked(known: &[Sample], facts: Vec<Own>) -> Res<Vec<(Sample, String)>> {
+fn checked(facts: Vec<Own>, own: &[Put]) -> Res<Vec<Put>> {
+    let known = whole::made_up_facts();
     let mut out = Vec::with_capacity(facts.len());
     for (at, fact) in facts.into_iter().enumerate() {
         let refuse = |why: &'static str| Fail::field(format!("facts.{at}"), why);
@@ -342,6 +337,11 @@ fn checked(known: &[Sample], facts: Vec<Own>) -> Res<Vec<(Sample, String)>> {
             return Err(refuse("That is no example of a starter."));
         }
         let now = fact.now.split_whitespace().collect::<Vec<_>>().join(" ");
+        if now.is_empty() && own.iter().any(|put| put.sample == sample) {
+            let now = sample.text.clone();
+            out.push(Put { sample, now });
+            continue;
+        }
         if now.is_empty() {
             return Err(refuse("Write your own here, or leave it out."));
         }
@@ -357,9 +357,7 @@ fn checked(known: &[Sample], facts: Vec<Own>) -> Res<Vec<(Sample, String)>> {
         if sample.what == Fact::Mail && !crate::forms::valid_email(&now) {
             return Err(refuse("Write a mail address, like name@example.com."));
         }
-        if now != sample.text {
-            out.push((sample, now));
-        }
+        out.push(Put { sample, now });
     }
     Ok(out)
 }
@@ -382,6 +380,91 @@ async fn everywhere(conn: &mut SqliteConnection, site: &str) -> Result<Vec<Targe
     Ok(out)
 }
 
+/// Shorter than this, one's own fact can stand in a page by chance.
+const TELLING: usize = 5;
+
+/// What one request changes.
+struct Change {
+    /// Every fact that is one's own afterwards.
+    own: Vec<Put>,
+    /// The ones that this request brings, with what stands in their place now.
+    new: Vec<(Sample, String)>,
+    map: bool,
+    /// It has just been taken off.
+    map_off: bool,
+}
+
+impl Change {
+    fn of(last: &Places, facts: Vec<Put>, map: Option<bool>) -> Self {
+        let mut own = last.own.clone();
+        let mut new = Vec::new();
+        for put in facts {
+            let at = own.iter().position(|old| old.sample == put.sample);
+            let old = at.map(|at| own.remove(at).now);
+            if old.as_ref() != Some(&put.now) {
+                let what = put.sample.what;
+                let text = old.unwrap_or_else(|| put.sample.text.clone());
+                new.push((Sample { text, what }, put.now.clone()));
+            }
+            if put.now != put.sample.text {
+                own.push(put);
+            }
+        }
+        let map = map.unwrap_or(last.map);
+        Self {
+            own,
+            new,
+            map,
+            map_off: last.map && !map,
+        }
+    }
+
+    /// Put everything into a document that still has the example.
+    fn put_all(&self, doc: &mut Doc) -> usize {
+        let puts = self.own.iter().map(|put| (&put.sample, &*put.now));
+        puts.map(|(sample, own)| put(doc, sample, own, self.map))
+            .sum()
+    }
+
+    /// Change only what is new, in a document that somebody has edited since.
+    fn put_new(&self, doc: &mut Doc) -> usize {
+        let new = self.new.iter();
+        let telling = new.filter(|(old, _)| old.text.chars().count() >= TELLING);
+        let mut count = telling.map(|(old, now)| put(doc, old, now, false)).sum();
+        let Doc::Page(page) = doc else { return count };
+        for put in self.own.iter().filter(|p| p.sample.what == Fact::Address) {
+            let here = Sample {
+                text: put.now.clone(),
+                what: Fact::Address,
+            };
+            count += match (self.map, self.map_off) {
+                (true, _) => samples::put_page(page, &here, &put.now, true),
+                (_, true) => samples::take_map(page, &put.now),
+                _ => 0,
+            };
+        }
+        count
+    }
+}
+
+fn put(doc: &mut Doc, sample: &Sample, own: &str, map: bool) -> usize {
+    match doc {
+        Doc::Page(page) => samples::put_page(page, sample, own, map),
+        Doc::Item { item, .. } => {
+            samples::put_map(&mut item.data, sample, own)
+                + samples::put_map(&mut item.seo, sample, own)
+        }
+    }
+}
+
+/// Everything in a document that a fact can stand in.
+fn content(doc: &Doc) -> Result<serde_json::Value, DbError> {
+    Ok(match doc {
+        Doc::Page(page) => serde_json::to_value((&page.tree, &page.seo))?,
+        Doc::Item { item, .. } => serde_json::to_value((&item.data, &item.seo))?,
+    })
+}
+
 async fn fill(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -393,76 +476,150 @@ async fn fill(
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let facts = checked(&known(&mut tx, &site).await?, facts)?;
-    let mut places = Places::default();
+    trade(&mut tx, &site).await?;
+    // Rows from before one's own facts were kept stay as they are.
+    let last = last_fill(&mut tx, &site).await?;
+    let last = last.filter(|(_, places)| !places.own.is_empty());
+    let (id, mut places) = last.map_or_else(|| (None, Places::default()), |(id, p)| (Some(id), p));
+    let change = Change::of(&places, checked(facts, &places.own)?, map);
+
+    let mut changed = 0;
     for target in everywhere(&mut tx, &site).await? {
         let Some(mut doc) = Doc::get_in(&mut tx, &target).await? else {
             continue;
         };
-        let mut count = 0;
-        for (sample, own) in &facts {
-            count += match &mut doc {
-                Doc::Page(page) => samples::put_page(page, sample, own, map),
-                Doc::Item { item, .. } => {
-                    samples::put_map(&mut item.data, sample, own)
-                        + samples::put_map(&mut item.seo, sample, own)
+        let was = content(&doc)?;
+        let known = places.docs.iter().position(|place| place.target == target);
+        // Nobody has edited it since, so it can begin at the example again.
+        let mut back = false;
+        if let Some(place) = known.map(|at| &places.docs[at]) {
+            if place.at == stored_at(&doc) {
+                let id = &place.version;
+                if let Some(version) = versions::get_for(&mut tx, &site, &target, id).await? {
+                    doc.load_in(&mut tx, version.snapshot).await?;
+                    back = true;
                 }
-            };
+            }
         }
-        if count > 0 {
-            let by = Some(actor.user);
-            let version = versions::safety_in(&mut tx, &site, &target, by, BEFORE_BULK).await?;
-            let doc = doc
-                .update_in(
-                    &mut tx,
-                    &Author::user(actor.user),
-                    Right::Allowed(Because::NoLook),
-                )
-                .await?;
+        match known.is_some() && !back {
+            true => change.put_new(&mut doc),
+            false => change.put_all(&mut doc),
+        };
+        if content(&doc)? == was {
+            continue;
+        }
+        changed += 1;
+        let version = match known {
+            Some(_) => None,
+            None => {
+                let by = Some(actor.user);
+                Some(versions::safety_in(&mut tx, &site, &target, by, BEFORE_BULK).await?)
+            }
+        };
+        let author = Author::user(actor.user);
+        let right = Right::Allowed(Because::NoLook);
+        let doc = doc.update_in(&mut tx, &author, right).await?;
+        let at = stored_at(&doc);
+        if let Some(version) = version {
             places.docs.push(Place {
-                at: stored_at(&doc),
+                at,
                 version,
                 target,
             });
+        } else if let Some(place) = known.filter(|_| back).map(|k| &mut places.docs[k]) {
+            place.at = at;
         }
     }
+
     let mut frame = appearance::load_in(&mut tx, &site).await?;
-    let before: Vec<String> = frame
-        .own_words()
-        .iter()
+    let was: Vec<String> = (frame.own_words().iter())
         .map(|text| (**text).clone())
         .collect();
-    let mut count = 0;
-    for (sample, own) in &facts {
-        for text in frame.own_words() {
-            count += samples::put_text(text, sample, own);
+    let revision = frame.revision();
+    let known = places.around.as_ref();
+    let back = known.filter(|(_, at)| *at == revision);
+    if let Some((before, _)) = back {
+        for (text, was) in frame.own_words().into_iter().zip(before) {
+            text.clone_from(was);
         }
     }
-    if count > 0 {
-        let after = appearance::write_in(&mut tx, actor, &site, frame).await?;
-        places.around = Some((before, after.revision()));
+    for text in frame.own_words() {
+        match known.is_some() && back.is_none() {
+            true => {
+                for (old, now) in &change.new {
+                    if old.text.chars().count() >= TELLING {
+                        samples::put_text(text, old, now);
+                    }
+                }
+            }
+            false => {
+                for put in &change.own {
+                    samples::put_text(text, &put.sample, &put.now);
+                }
+            }
+        }
     }
-    if places.count() > 0 {
-        sqlx::query(
-            "INSERT INTO fact_fills (id, site_id, user_id, at, places_json) VALUES (?, ?, ?, ?, ?)",
-        )
-        .bind(new_id())
-        .bind(&site)
-        .bind(actor.user)
-        .bind(gesso_db::now_ms())
-        .bind(serde_json::to_string(&places).map_err(DbError::from)?)
-        .execute(&mut *tx)
-        .await
-        .map_err(DbError::from)?;
-        let detail = format!("in {}", audit::counted(places.count(), "place"));
+    let look = !frame.own_words().iter().map(|text| &**text).eq(&was);
+    if look {
+        changed += 1;
+        let edited = known.is_some() && back.is_none();
+        let after = appearance::write_in(&mut tx, actor, &site, frame).await?;
+        places.around = match places.around.take() {
+            Some(around) if edited => Some(around),
+            Some((before, _)) => Some((before, after.revision())),
+            None => Some((was, after.revision())),
+        };
+    }
+
+    let news = !change.new.is_empty() || change.map != places.map;
+    places.own = change.own;
+    places.map = change.map;
+    if news && (id.is_some() || changed > 0) {
+        store(&mut tx, actor, &site, id.as_deref(), &places).await?;
+    }
+    if changed > 0 {
+        let detail = format!("in {}", audit::counted(changed, "place"));
         record(&mut tx, "site.facts", actor, &site, &detail).await?;
     }
-    let start = read(&mut tx, &site).await?;
-    let owed = crate::publish::owe_if(&state, places.around.is_some());
+    let start = read(&mut tx, &site, &user.0.user_id).await?;
+    let owed = crate::publish::owe_if(&state, look);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     owed.pay().await;
     Ok(Json(start))
+}
+
+/// Facts that are put in one after the other are one change, to take back at
+/// once. With none left there is nothing to take back.
+async fn store(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+    id: Option<&str>,
+    places: &Places,
+) -> Result<(), DbError> {
+    let now = gesso_db::now_ms();
+    let json = serde_json::to_string(places)?;
+    let query = match id {
+        Some(id) => sqlx::query(
+            "UPDATE fact_fills SET user_id = ?, at = ?, places_json = ?, undone_at = ? WHERE id = ?",
+        )
+        .bind(actor.user)
+        .bind(now)
+        .bind(json)
+        .bind(places.own.is_empty().then_some(now))
+        .bind(id.to_owned()),
+        None => sqlx::query(
+            "INSERT INTO fact_fills (id, site_id, user_id, at, places_json) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(new_id())
+        .bind(site.to_owned())
+        .bind(actor.user)
+        .bind(now)
+        .bind(json),
+    };
+    query.execute(conn).await?;
+    Ok(())
 }
 
 async fn record(
@@ -564,7 +721,7 @@ async fn undo(
         .map_err(DbError::from)?;
     let detail = format!("in {}", audit::counted(back, "place"));
     record(&mut tx, "site.facts.undo", actor, &site, &detail).await?;
-    let start = read(&mut tx, &site).await?;
+    let start = read(&mut tx, &site, &user.0.user_id).await?;
     let owed = crate::publish::owe_if(&state, look);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
