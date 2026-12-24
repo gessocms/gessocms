@@ -156,3 +156,42 @@ export function checkDays(browser: Browser, bin: string): Promise<{ opened: numb
     return { opened, problems: [...found].map(([line, hows]) => `${line} (${[...hows].join(', ')})`) };
   });
 }
+
+const SCREENS = [
+  'Overview', 'Analytics', 'Pages', 'Media', 'Forms', 'Account', 'Calendar', 'Themes', 'Navigation', 'Components', 'Templates', 'Collections',
+  'Site settings', 'Team', 'AI settings', 'Marketplace', 'Webhooks', 'Integrations', 'Mail', 'Import', 'Backups', 'Activity', 'Audit log',
+];
+
+/** Where the title of each screen stands and how wide it is, at three widths of the window. */
+export function measureFrame(browser: Browser, bin: string): Promise<{ titles: Record<string, string[]>; wrong: string[] }> {
+  return withSite(browser, bin, 'blog', async ({ base, editor }) => {
+    const posts = (await collectionsOf(editor)).find((c) => c.slug === 'posts')!.id;
+    const titles: Record<string, string[]> = {};
+    const wrong: string[] = [];
+    for (const width of [1440, 768, 390]) {
+      await editor.setViewportSize({ width, height: 900 });
+      const places = new Set<string>();
+      for (const [name, search] of [...SCREENS.map((tab) => [tab, `tab=${encodeURIComponent(tab)}`]), ['a list', `collection=${posts}`]]) {
+        await editor.goto(`${base}/editor/?${search}`);
+        await editor.locator('main h1').first().waitFor();
+        await editor.waitForLoadState('networkidle');
+        const seen = await editor.evaluate(() => {
+          const [title, body, main] = ['main h1', '.screen-body', '#screen'].map((find) => document.querySelector<HTMLElement>(find)!);
+          const { top, left } = title.getBoundingClientRect();
+          const { paddingLeft, paddingRight } = getComputedStyle(main);
+          return {
+            count: document.querySelectorAll('main h1').length, at: `${Math.round(left)},${Math.round(top)}`,
+            wide: Math.round(body.getBoundingClientRect().width), all: Math.round(main.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)),
+            over: document.documentElement.scrollWidth - innerWidth,
+          };
+        });
+        places.add(seen.at);
+        if (seen.count !== 1) wrong.push(`${name} at ${width} px has ${seen.count} titles`);
+        if (![seen.all, Math.min(700, seen.all)].includes(seen.wide)) wrong.push(`${name} at ${width} px is ${seen.wide} px wide`);
+        if (seen.over > 0) wrong.push(`${name} at ${width} px is ${seen.over} px wider than the window`);
+      }
+      titles[width] = [...places];
+    }
+    return { titles, wrong };
+  });
+}

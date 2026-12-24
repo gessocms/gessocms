@@ -7,8 +7,7 @@
 .form-add { justify-self: start; }
 .site-forms-fields { display: grid; gap: var(--space-3); }
 .dashboard .site-forms-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) auto 40px; align-items: start; gap: var(--space-3) var(--space-4); min-width: 0; margin: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); }
-.dashboard .site-forms-field legend { float: left; grid-column: 1 / -1; padding: 0; font-size: var(--text-body); font-weight: var(--heading); }
-.site-forms-field > .check, .site-forms-field > .g-close { margin-top: 25px; min-height: 40px; }
+.studio .site-forms-field > .check, .studio .site-forms-field > .g-close { align-items: center; margin-top: 25px; min-height: 40px; }
 .site-forms-options { grid-column: 1 / -1; }
 
 .site-forms { margin-top: var(--space-8); }
@@ -41,7 +40,7 @@
 @media (max-width: 700px) {
   .dashboard .site-forms-field { grid-template-columns: minmax(0, 1fr) 40px; }
   .site-forms-field > label:not(.check) { grid-column: 1 / -1; }
-  .site-forms-field > .check, .site-forms-field > .g-close { margin-top: 0; }
+  .studio .site-forms-field > .check, .studio .site-forms-field > .g-close { margin-top: 0; }
   .messages-tools { padding-left: 10px; }
   .message-list { margin-inline: -4px; border-width: 1px 0; border-radius: 0; }
   .message-row { align-items: stretch; }

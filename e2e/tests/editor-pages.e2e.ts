@@ -16,7 +16,7 @@ async function createPage(
   const dialog = screen.getByRole('dialog', 'New page');
   await expect(dialog).toBeVisible();
   await screen.getByLabel('Page title').fill(title);
-  await screen.getByLabel('Page slug').fill(slug);
+  await screen.getByLabel('Page address').fill(slug);
   await screen.getByRole('button', 'Create').tap();
   await expect(dialog).toBeHidden();
 }

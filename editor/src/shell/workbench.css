@@ -114,8 +114,8 @@ dialog.page-dialog h2 { font-size: 21px; letter-spacing: -.04em; }
 dialog.page-dialog .field { font-weight: var(--medium); color: var(--ink); }
 dialog.page-dialog .field input { font-size: var(--text-lead); padding: 10px; font-weight: var(--regular); }
 dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
-.layout-options { border: none; padding: 0; display: flex; gap: 8px; margin: 4px 0 8px; }
-.layout-options legend { color: var(--ink); font-weight: var(--medium); padding: 0 0 8px; }
+.layout-options { border: none; padding: 0; display: flex; gap: 8px; margin: 0; }
+.layout-options legend { color: var(--ink); font-size: var(--text-ui); font-weight: var(--medium); padding: 0 0 8px; }
 .layout-options label { flex: 1; border: 1px solid var(--line); border-radius: 9px; text-align: center; padding: 5px; position: relative; cursor: pointer; }
 .layout-options label:has(:checked) { outline: 2px solid var(--ink); }
 .layout-options input { position: absolute; opacity: 0; }

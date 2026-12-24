@@ -34,7 +34,7 @@ test('a contributor submits a page that an owner approves and publishes', async 
     await writer.getByRole('button', { name: 'New page', exact: true }).click();
     await writer.locator('.layout-options .article').click();
     await writer.getByLabel('Page title').fill(title);
-    await writer.getByLabel('Page slug').fill(slug);
+    await writer.getByLabel('Page address').fill(slug);
     await writer.getByRole('button', { name: 'Create', exact: true }).click();
     await writer.getByRole('button', { name: 'Send for review', exact: true }).click();
     const review = writer.locator('.editorial-review');

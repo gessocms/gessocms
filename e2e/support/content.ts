@@ -379,7 +379,7 @@ export function longList(browser: Browser, bin: string) {
     await editor.locator('.bulk-bar').getByText('2 posts chosen').waitFor();
     const ticked = await editor.locator('.grid-row input:checked').count();
     await editor.keyboard.press('Escape');
-    await button(editor, 'Clear').click();
+    await button(editor, 'Choose nothing').click();
     await editor.getByLabel('Choose all').check();
     await editor.locator('.bulk-bar').getByRole('button', { name: 'Publish', exact: true }).click();
     await editor.getByRole('dialog', { name: /^Publish/ }).locator('.g-button--primary').click();

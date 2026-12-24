@@ -52,7 +52,7 @@ export function NewForm({ create, close }: {
     </label>
     <div class="site-forms-fields">
       {fields.map((field, index) => <fieldset class="site-forms-field" key={field.key}>
-        <legend>{t('pages.NewForm.field', { value: index + 1 })}</legend>
+        <legend class="sr-only">{t('pages.NewForm.field', { value: index + 1 })}</legend>
         <label>{t('pages.NewForm.label')} <Input value={field.label} required maxLength={80} onInput={event => updateField(field.key, { label: event.currentTarget.value })}
           {...errors.at(`fields.${index}.label`)} />
           {errors.note(`fields.${index}.label`)}

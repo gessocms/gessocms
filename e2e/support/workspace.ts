@@ -71,7 +71,7 @@ export async function createPage(
   await ui.getByRole('button', { name: 'New page', exact: true }).click();
   await ui.getByRole('dialog', { name: 'New page' }).waitFor();
   await screen.getByLabel('Page title').fill(title);
-  await screen.getByLabel('Page slug').fill(slug);
+  await screen.getByLabel('Page address').fill(slug);
   await ui.locator('dialog[aria-label="New page"] button[type="submit"]').click();
   await ui.locator('.shell').waitFor();
 }

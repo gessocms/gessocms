@@ -38,7 +38,7 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await browser.locator('.parts a:text-is("Connections")').click();
   await expect(screen.getByRole('button', 'New webhook')).toBeVisible();
   await browser.locator('.parts a:text-is("Backups")').click();
-  await expect(screen.getByRole('button', 'Create & Download Backup')).toBeVisible();
+  await expect(screen.getByRole('button', 'Create and download')).toBeVisible();
 
   await openScreen('Forms');
   await expect(browser.locator('h1:text-is("Messages")')).toBeVisible();
@@ -46,13 +46,13 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await expect(browser.locator('h1:text-is("Calendar")')).toBeVisible();
 
   await openScreen('Analytics');
-  await expect(browser.locator('h1:text-is("Publishing analytics")')).toBeVisible();
-  await screen.getByRole('button', 'SEO').tap();
-  await expect(browser.locator('h1:text-is("SEO")')).toBeVisible();
-  await screen.getByRole('button', 'Services').tap();
-  await expect(browser.locator('h1:text-is("Analytics services")')).toBeVisible();
-  await screen.getByRole('button', 'Traffic & vitals').tap();
-  await expect(browser.locator(':text("Page views"), :text("Collection is off")').first()).toBeVisible();
+  await expect(browser.locator('h1:text-is("Statistics")')).toBeVisible();
+  for (const tab of ['Your work', 'Google', 'Speed', 'Visitors']) {
+    await screen.getByRole('tab', tab).tap();
+    await browser.locator(`[role=tab][aria-selected=true]:text-is("${tab}")`).waitFor();
+    await expect(browser.locator('h1:text-is("Statistics")')).toBeVisible();
+  }
+  await expect(browser.locator('main button:text-is("Count visits"), main .view-count').first()).toBeVisible();
 
   await screen.getByRole('link', 'Home').tap();
   await createPage(screen, 'Review page', uniqueSlug('review-nav'));

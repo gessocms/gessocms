@@ -62,7 +62,7 @@ export function openShop(browser: Browser, bin: string) {
     const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
     const at = `/api/editor/sites/${sites[0].id}/forms`;
     const { forms } = await call<{ forms: { id: string }[] }>(editor, 'GET', at);
-    const messages = JSON.stringify(await call(editor, 'GET', `${at}/${forms[0].id}/submissions`));
+    const messages = JSON.stringify(await call(editor, 'GET', `${at.replace(/forms$/, 'messages')}?form=${forms[0].id}`));
     return { before, folds: kinds(root).filter((kind) => kind === 'accordion').length, map, answer, scripts, arrived: messages.includes('Ten roses on Friday') };
   });
 }

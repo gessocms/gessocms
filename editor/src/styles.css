@@ -51,7 +51,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .page-form { display: grid; gap: var(--space-2); }
 .page-form :is(label, legend) { font-size: var(--text-ui); }
 .page-form .g-input { width: 100%; }
-.page-form .confirm-actions { margin-bottom: 0; }
+.page-form > .confirm-actions.confirm-actions { margin: var(--space-3) 0 0; }
 .page-form label { font-weight: var(--medium); }
 .page-form > label:has(> input:not([type=radio])) { display: grid; gap: var(--space-2); }
 .page-form > :is(label, fieldset) ~ :is(label, fieldset, .confirm-actions) { margin-top: var(--space-2); }

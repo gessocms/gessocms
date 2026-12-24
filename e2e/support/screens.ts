@@ -401,7 +401,8 @@ export function giveUpApproval(browser: Browser, bin: string): Promise<Record<st
       return [await field.inputValue(), await save.isEnabled()];
     };
     await editor.goto(`${base}/editor/?tab=Forms`);
-    await button(editor, 'Settings').click();
+    await editor.locator('.site-forms-row').getByRole('button', { name: /^More/ }).click();
+    await editor.locator('.site-forms-row').getByRole('button', { name: 'Settings', exact: true }).click();
     const limit = editor.getByLabel('Maximum submissions');
     await limit.fill('20');
     steps.settings = await giveUp(button(editor, 'Save settings'), limit);
@@ -410,7 +411,7 @@ export function giveUpApproval(browser: Browser, bin: string): Promise<Record<st
     await button(editor, 'New form').click();
     const name = editor.getByLabel('Form name');
     await name.fill('Bookings');
-    await editor.getByLabel('Label').fill('Date');
+    await editor.getByLabel('Question').fill('Date');
     steps.newForm = await giveUp(button(editor, 'Create form'), name);
     return steps;
   });
