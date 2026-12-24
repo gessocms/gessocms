@@ -10,8 +10,10 @@ use gesso_core::content::{new_id, Collection, Field, FieldType, Item, ItemStatus
 use gesso_db::search::{search_in, Ask, Kind, MAX_READ};
 use gesso_db::{collections, items, sites};
 use serde_json::{json, Map};
-use stats::{failed, json_out_path, markdown_table, measurement_json, write_json, Mode};
-use std::time::Instant;
+use stats::{
+    failed, json_out_path, markdown_table, measurement_json, sample_async, write_json, Measurement,
+    Mode,
+};
 
 /// Ceiling for shared CI runners. The aim is 95 of 100 within 200 ms.
 const P99_NS: u64 = 1_000_000_000;
@@ -162,21 +164,16 @@ async fn main() {
             first.searched.read,
             first.searched.all
         );
-        let mut samples_ns = Vec::with_capacity(mode.samples);
-        for _ in 0..mode.samples {
-            let start = Instant::now();
+        drop(conn);
+        let row = sample_async(name, mode, Some(P99_NS), || async {
+            let mut conn = pool.acquire().await.expect("connection");
             search_in(&mut conn, &ask).await.expect("answer");
-            samples_ns.push(start.elapsed().as_nanos() as u64);
-        }
-        all.extend_from_slice(&samples_ns);
-        rows.push(stats::Measurement {
-            name,
-            samples_ns,
-            budget_p99_ns: Some(P99_NS),
-            notes: "",
         });
+        let row = row.await;
+        all.extend_from_slice(&row.samples_ns);
+        rows.push(row);
     }
-    rows.push(stats::Measurement {
+    rows.push(Measurement {
         name: "search_all",
         samples_ns: all,
         budget_p99_ns: Some(P99_NS),
@@ -188,7 +185,9 @@ async fn main() {
     );
     if let Some(path) = json_out_path(&args) {
         let rows: Vec<_> = rows.iter().map(measurement_json).collect();
-        write_json(&path, &json!({ "posts": count, "results": rows })).expect("json");
+        let doc =
+            json!({ "suite": "search", "mode": mode.name, "items": count, "measurements": rows });
+        write_json(&path, &doc).expect("json");
     }
     let failed = failed(&rows);
     if !failed.is_empty() {

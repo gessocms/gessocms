@@ -17,6 +17,7 @@ scripts/bench.sh --mode full --out target/perf
 cargo bench -p gesso-render --bench suite -- --mode ci --json-out /tmp/render.json
 cargo bench -p gesso-server --bench http -- --mode ci --json-out /tmp/http.json
 cargo bench -p gesso-server --bench publish -- --mode ci --json-out /tmp/publish.json
+cargo bench -p gesso-server --bench search -- --mode ci --json-out /tmp/search.json
 cargo bench -p gesso-render --bench render          # Criterion (full)
 (cd editor && npm ci && npm run build)
 bash scripts/check-editor-bundle.sh
@@ -88,6 +89,13 @@ folder, from reading the database to swapping the folders.
 | `publish_5000_items_author` | an author published, with the pages that name them |
 | `publish_5000_items_no_change` | nothing changed |
 
+### Search in all texts (`crates/gesso-server/benches/search.rs`)
+
+A site of 10,000 posts with 6.9 KB of rich text each, 68 MB in all, in a database file. Each number
+is one answer with the 20 best places, read from the first post to the last. `search_all` holds the
+samples of all of them together: a name that is there once, a word in every post, two words, words
+with accents, a phone number, a phrase in Japanese, and a word that is nowhere.
+
 ### Editor bundle
 
 `scripts/check-editor-bundle.sh` (wrapper around
@@ -127,6 +135,7 @@ on a real regression.
 | `publish_5000_items_full` | 30 s |
 | `publish_5000_items_one_edit` / `_author` | 2.5 s |
 | `publish_5000_items_no_change` | 1.5 s |
+| `search_*` | 1 s |
 | process RSS | 192 MiB |
 | initial JS gzip -9 | 15360 bytes |
 | initial CSS gzip -9 | 20480 bytes |
@@ -231,6 +240,24 @@ them were written again at each publish. Same laptop, release build.
 With 22 KB of text in each post (44 MB in all), the largest memory footprint of
 a server that builds the whole site was 407 MB when it read all items at once,
 and is 155 MB now that it reads them in parts.
+
+### Search
+
+`search_all`, 10,000 posts, `--mode ci` (320 answers), 24 Dec 2026, Apple M5, release build. The aim
+is 95 of 100 answers within 200 ms.
+
+| the machine | p50 | p95 |
+| --- | ---: | ---: |
+| busy with other builds (load 11 to 13) | 139 ms | 199 ms |
+| a quieter moment (80 answers) | 93 ms | 107 ms |
+
+There is no index. The posts are read one after the other and nothing is kept, so saving a post costs
+what it did, and so does a server that nobody searches. Looking at 32 letters at once took the work
+on one post from 16 µs to 5 µs. An index is worth its price only when these numbers do not hold; it
+was not measured on Linux yet, which the weekly run of `scripts/bench.sh` does.
+
+One answer reads at most 96 MiB, some 14,000 posts like these. On a larger site it says how far it
+got, and the next one goes on from there.
 
 ## Moving a large site in
 

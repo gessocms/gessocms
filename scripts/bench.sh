@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible performance runner: render, HTTP and publishing suites, optional Criterion,
+# Reproducible performance runner: render, HTTP, publishing and search suites, optional Criterion,
 # editor JS/CSS gzip budgets. Writes Markdown and JSON summaries.
 #
 #   scripts/bench.sh --mode ci
@@ -84,6 +84,9 @@ cargo bench -p gesso-server --bench http --locked -- --mode "$MODE" --json-out "
 echo "==> publishing suite"
 cargo bench -p gesso-server --bench publish --locked -- --mode "$MODE" --json-out "$OUT/publish.json"
 
+echo "==> search suite"
+cargo bench -p gesso-server --bench search --locked -- --mode "$MODE" --json-out "$OUT/search.json"
+
 if [[ "$RUN_CRITERION" == 1 ]]; then
   echo "==> Criterion render benches"
   if [[ "$MODE" == "ci" ]]; then
@@ -100,7 +103,7 @@ from pathlib import Path
 out, mode, host, rustc, started_utc, started_unix, bundle_status, bundle_log = sys.argv[1:9]
 out = Path(out)
 measurements = []
-for name in ("render.json", "http.json", "publish.json"):
+for name in ("render.json", "http.json", "publish.json", "search.json"):
     path = out / name
     if path.exists():
         data = json.loads(path.read_text())

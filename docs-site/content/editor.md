@@ -7,6 +7,14 @@ Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashb
 
 Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter to finish, or Escape to go back to the text you started with. On a phone, choose **Page content** to use the same fields in a list.
 
+## Search
+
+**Search** at the top of the dashboard, or Ctrl/Cmd+K, looks in every text of the site: pages, items, layouts and shared parts as their drafts are now, the names and descriptions of files, and the menu with the header and the footer. Each result shows the words around it and whether visitors can see it. Choose one to open the block or the field that has it; a file opens in a new tab.
+
+A part of a word is enough, and capital letters and accents make no difference. A phone number is found however it is written: `5550100` finds `(555) 0100`, `555-01-00` and a link that calls it. On a very large site the list ends with how much was searched. Choose that line to go on.
+
+The same field opens screens and starts something new: type `new post`, `menu`, `trash` or `schedule`. Forms, comments and old versions are not searched.
+
 ## Add or change content
 
 Select an item in **Page content** to change its wording, link destination or image description. Changes are saved as you type. Use **Move up** or **Move down** to change the order within its section.
