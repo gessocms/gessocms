@@ -27,7 +27,7 @@ export function publishFirst(browser: Browser, bin: string) {
     await too.first().waitFor();
     const offered = await too.allInnerTexts();
     const ticked = await too.locator('input').evaluateAll((all) => all.map((one) => (one as HTMLInputElement).checked));
-    await too.filter({ hasText: 'Front page' }).locator('input').check();
+    await too.filter({ hasText: 'Home page' }).locator('input').check();
     await ask.getByRole('button', { name: 'Publish', exact: true }).click();
     await editor.locator('.live-card').getByText('Published.').waitFor();
     await visitor.goto(base);

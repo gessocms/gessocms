@@ -14,7 +14,7 @@ test('the first own post on a starter gives a site that visitors can use', { tim
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
   expect(await publishFirst(browser, BIN)).toEqual({
-    offered: ['Blog\nPage at /blog/', 'Home\nFront page', 'About\nPage at /about/'],
+    offered: ['Blog\nPage at /blog/', 'Home\nHome page', 'About\nPage at /about/'],
     ticked: [true, false, false],
     home: 1,
     sample: 0,

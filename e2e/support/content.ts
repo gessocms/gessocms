@@ -92,10 +92,13 @@ export function firstPost(browser: Browser, bin: string) {
     const together = await Promise.all(
       offered.map(async (each) => `${(await each.innerText()).replace('\n', ', ')}${(await each.locator('input').isChecked()) ? '' : ' (left out)'}`),
     );
+    // Visitors find the first one through the menu, unless somebody unticks it.
+    const menu = await ask.getByLabel('Show “Posts” in the menu').isChecked();
     await all.click();
-    await editor.locator('.live-card').getByText('Published.').waitFor();
+    await editor.locator('.live-card').getByText('Published, and “Posts” is in the menu.').waitFor();
     const live = await read(editor, id);
-    await visitor.goto(`${base}/blog/`);
+    await visitor.goto(`${base}/blog/creme-brulee-at-home/`);
+    await visitor.locator('header').getByRole('link', { name: 'Posts', exact: true }).click();
     await visitor.getByRole('link', { name: 'Crème brûlée at home' }).click();
     await visitor.getByRole('link', { name: 'Ada Smith' }).click();
     const found = await visitor.getByRole('link', { name: 'Crème brûlée at home' }).count();
@@ -112,6 +115,7 @@ export function firstPost(browser: Browser, bin: string) {
       state: [written.state, live.state],
       author: typeof live.data.author,
       together,
+      menu,
       found,
       again,
     };
@@ -311,7 +315,7 @@ export function picturesAndDate(browser: Browser, bin: string) {
     // The list, the front page and what that links to go out with the first of them.
     await button(editor, 'Publish').click();
     await button(editor.getByRole('dialog', { name: 'Put this product online' }), 'Publish').click();
-    await editor.locator('.live-card').getByText('Published.').waitFor();
+    await editor.locator('.live-card').getByText('is in the menu.').waitFor();
     const next = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data: { name: 'Ash stool', price: 90 } });
     await open(editor, base, next.id);
     await button(editor, 'Publish').click();

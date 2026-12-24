@@ -418,7 +418,8 @@ export function editFromOutside(browser: Browser, bin: string, shots = '') {
     await button(review, 'Publish').click();
     const card = editor.locator('.live-card', { hasText: 'Published.' });
     await card.waitFor();
-    steps.card = await card.locator('.editor-address code').innerText();
+    // The address of the editor stands in Settings. Nobody needs it right after publishing.
+    steps.card = (await card.innerText()).includes('/editor');
     if (shots) await card.screenshot({ path: `${shots}/live-card.png` });
     const post = '/blog/the-list-on-the-fridge/';
     // Texts of the example wait until somebody wants them online.
@@ -464,8 +465,7 @@ export function editFromOutside(browser: Browser, bin: string, shots = '') {
     const settings = editor.locator('.editor-address');
     await settings.getByRole('button').click();
     await settings.getByText('Copied').waitFor();
-    steps.copied = steps.card === `${base}/editor/` && (await editor.evaluate(() => navigator.clipboard.readText())) === steps.card;
-    delete steps.card;
+    steps.copied = (await editor.evaluate(() => navigator.clipboard.readText())) === `${base}/editor/`;
     if (shots) await settings.scrollIntoViewIfNeeded(), await editor.screenshot({ path: `${shots}/address.png` });
     return steps;
   });

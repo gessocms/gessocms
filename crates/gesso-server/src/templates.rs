@@ -1696,7 +1696,7 @@ mod tests {
         let own = owner.get(&path).await.expect(200).json();
         assert_eq!(
             fact(&own).unwrap()["message"],
-            "Still from the example: 11 texts and 4 pictures."
+            "Still our suggestions: 11 texts and 4 pictures."
         );
         let frame = |checks: &Value| {
             let found = checks["findings"].as_array().unwrap().iter();

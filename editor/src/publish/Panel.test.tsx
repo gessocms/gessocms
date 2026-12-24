@@ -134,7 +134,7 @@ it('publishes the drafts that stay chosen, and the place in the menu', async () 
 it('never chooses what an agent wrote, and says so', async () => {
   await show(checks([], [{ ...ada, unreadBy: 'Claude' }, home]));
   expect([...host.querySelectorAll('.named-drafts label')].map((l) => [l.textContent, l.querySelector('input')!.checked])).toEqual([
-    ['AdaAuthors, made by Claude, not read yet', false], ['North StudioFront page', true],
+    ['AdaAuthors, made by Claude, not read yet', false], ['North StudioHome page', true],
   ]);
 });
 
@@ -213,7 +213,7 @@ it('names what visitors would miss, and leaves what somebody took off the site t
   const sample = { ...ada, id: 's', title: 'Learning to prune', collection: 'Journal', sample: true };
   await show(checks([finding('list_drafts', 'warn', { drafts: ['s'] })], [pulled, home, design, sample]));
   expect([...host.querySelectorAll('.named-drafts label')].map((l) => [l.textContent, l.querySelector('input')!.checked])).toEqual([
-    ['North StudioFront page', true], ['Post pageDesign of these pages', true], ['Learning to pruneJournal, sample text', true], ['Old newsPage at /news/', false],
+    ['North StudioHome page', true], ['Post pageDesign of these pages', true], ['Learning to pruneJournal, sample text', true], ['Old newsPage at /news/', false],
   ]);
   expect(host.textContent).not.toContain('About list_drafts');
   await click(button('Leave all out'));

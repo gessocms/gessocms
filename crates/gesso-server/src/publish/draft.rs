@@ -522,9 +522,12 @@ async fn examine(
     .map_err(broken)?;
     findings.extend(found);
     // Once another page is online, visitors have read what stands on each.
-    let first = !rows.iter().any(|row| row.row.id != facts.target.id);
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let first = match facts.target.kind {
+        TargetKind::Page => !rows.iter().any(|row| row.row.id != facts.target.id),
+        TargetKind::Item => !crate::home::is_public(&mut conn, &facts.site).await?,
+    };
     if first && path.is_some() {
-        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
         let left = crate::samples::on_every_page(&mut conn, &facts.site, trade).await?;
         findings.extend(samples::around(&left));
     }

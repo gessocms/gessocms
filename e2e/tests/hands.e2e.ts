@@ -85,6 +85,7 @@ test('a click on what is written elsewhere leads there', { timeout: 120_000 }, a
 
 test('?edit behind an address leads to that page in the editor, after signing in', { timeout: 120_000 }, async ({ app }) => {
   expect(await editFromOutside(await browserOf(app), BIN)).toEqual({
+    card: false,
     trace: false,
     post: true,
     home: true,

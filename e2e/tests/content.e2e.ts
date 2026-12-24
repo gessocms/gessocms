@@ -26,10 +26,11 @@ test('a first post goes from an empty site to published', { timeout: 120_000 }, 
     together: [
       'Ada Smith, Authors',
       'Posts, Page at /blog/',
-      'Home, Front page (left out)',
+      'Home, Home page (left out)',
       'Studio, Page at /studio/ (left out)',
       'Work, Page at /work/ (left out)',
     ],
+    menu: true,
     found: 1,
     again: 'Crème brûlée at home',
   });
