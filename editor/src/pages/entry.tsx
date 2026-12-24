@@ -8,7 +8,7 @@ import { DEVICES } from '../state/device';
 import { can } from '../state/role';
 import { withApproval } from './approvals';
 import { createAndSwitch, runPublish, slugError, type PublishAction } from './flow';
-import { pageBackToLive } from '../publish/back';
+import { pageBackToLive, tellReplaced } from '../publish/back';
 import { begin } from '../publish/begin';
 import { isMoved, type Checks, type Finding } from '../publish/checks';
 import { loadZone } from '../publish/siteZone';
@@ -261,8 +261,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const backToLive = async () => {
     if (!page || busy) return;
     setNote('back');
+    tell(undefined);
     try {
-      await pageBackToLive(h, page.id);
+      await pageBackToLive(h, pageSubject(page));
       setNote('');
     } catch (e) {
       setNote(messageOf(e));
@@ -374,7 +375,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             {page && !placeless && <ViewPage id={page.id} live={standing.public ? live : undefined} pending={standing.pending} class="view-menu" />}
             {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}
             {page && !placeless && <button type="button" onClick={() => void openGoogle()}>{t('publish.google')}</button>}
-            <VersionsButton />
+            <VersionsButton onRestored={(undoable) => page && tellReplaced(h, pageSubject(page), {
+              title: t('versions.history.restoredTitle'), line: t('versions.history.restoredLine'),
+            }, undoable)} />
             <hr />
             {page && open && publisher && <button type="button" onClick={() => void look('day')}>{t('publish.later')}</button>}
             {page && standing.public && open && <button type="button" onClick={() => void look('changes')}>{t('publish.others.own')}</button>}

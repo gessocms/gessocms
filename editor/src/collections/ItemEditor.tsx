@@ -20,7 +20,7 @@ import { Menu } from '../ui/Menu';
 import { follow as followLink, go, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { AddressField, followsTitle, useAddress } from './AddressField';
-import { checkAddress, duplicateItem, getCollection, itemBackToLive, placeOf, publishItem, restoreItem, sendForReview, type Place } from './api';
+import { checkAddress, duplicateItem, getCollection, itemBackToLive, placeOf, publishItem, restoreItem, sendForReview, undoItemChange, type Place } from './api';
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
 import { FieldControl, TextArea, type FormContext } from './FieldControl';
 import { CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
@@ -288,12 +288,26 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   }
   async function backToLive() {
     try {
-      await item.write((seen) => itemBackToLive(item.id, seen));
+      let change: string | null = null;
+      await item.write(async (seen) => {
+        const { draft, changeId } = await itemBackToLive(item.id, seen);
+        change = changeId;
+        return draft;
+      });
       show(undefined);
       insist(false);
-      announce(t('versions.history.backDone'));
+      const undo = change && { label: t('collections.ItemPanels.undo'), run: () => void unback(change!) };
+      announce({ text: t('versions.history.backDone'), action: undo || undefined });
     } catch (cause) {
       if (!queue.problem) announce(messageOf(cause));
+    }
+  }
+  /** The server refuses it once something was written on top. The history has the changes all the same. */
+  async function unback(change: string) {
+    try {
+      await item.write((seen) => undoItemChange(siteId, item.id, change, seen));
+    } catch (cause) {
+      announce(cause instanceof RequestError && cause.status === 409 ? t('versions.history.backLate') : messageOf(cause));
     }
   }
   async function keep(stopped: Plan) {

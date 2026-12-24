@@ -23,6 +23,11 @@ export interface DocStore {
   set(next: Partial<DocState>): void;
   /** Open a page, or put a different document in its place. */
   load(page: Page): void;
+  /**
+   * Show what the server put in place of the whole draft, as one step that can be undone. `change` is
+   * the change it was. False when the step would be too large: then nothing can be undone any more.
+   */
+  replace(page: Page, change?: string): boolean;
   /** Show edits others made to the open page. Keeps the selection and every undo step that still fits. */
   refresh(page: Page): void;
   select(id: NodeId | null): void;
@@ -58,6 +63,7 @@ export function createDoc(): DocStore {
     },
     load: (page) => doc.set({ page, selection: null }),
     refresh: (page) => doc.set({ page }),
+    replace: (page) => (doc.set({ page }), false),
     select(id) {
       if (id !== null && !(state.page && findNode(state.page.root, id))) return;
       doc.set({ selection: id });

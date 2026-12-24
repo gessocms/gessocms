@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { applyPatch, findNode, subtreeIds } from './patch';
 import { createStore, enableEditing } from './edits';
+import { patchTo } from './history';
 import { createDoc, store, type DocStore } from './store';
 import { canEdit } from './role';
 import './index';
@@ -207,6 +208,17 @@ describe('refresh', () => {
     expect(title(s)).toBe('Mine');
   });
 
+  it('does not jump to an older state of a text that others wrote over', () => {
+    const s = createStore(false, null);
+    s.load(fresh());
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'First' }]);
+    s.select('hero-sub');
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Second' }]);
+    s.refresh({ ...s.getState().page!, root: applyPatch(s.getState().page!.root, [{ op: 'set', id: 'hero-title', prop: 'text', value: 'First' }]) });
+    s.undo();
+    expect(title(s)).toBe('First');
+  });
+
   it('can still undo adding and removing blocks', () => {
     const s = createStore(false, null);
     s.load(fresh());
@@ -229,6 +241,73 @@ describe('refresh', () => {
     const root = applyPatch(fresh().root, [{ op: 'remove', id: 'hero' }]);
     s.refresh({ ...fresh(), root });
     expect(s.getState().selection).toBeNull();
+  });
+});
+
+describe('replace', () => {
+  const type = (s: DocStore, value: string) => s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value }]);
+
+  it('is one step above the older ones, so undo brings the draft back', () => {
+    const s = createStore(false, null);
+    s.load(fresh());
+    type(s, '');
+    s.select('hero-sub');
+    type(s, 'Live');
+    const live = structuredClone(s.getState().page!);
+    s.select('hero');
+    type(s, 'Live, and one more sentence');
+    s.apply([{ op: 'remove', id: 'footer' }]);
+    s.apply([{ op: 'insert', parent: 'root', index: 0, node: { id: 'n1', kind: 'text', props: { text: 'x' }, children: [] } }]);
+    const draft = structuredClone(s.getState().page!.root);
+    expect(s.replace({ ...live, revision: 9 })).toBe(true);
+    expect(s.getState().page).toEqual({ ...live, revision: 9 });
+    s.undo();
+    expect(s.getState().page!.root).toEqual(draft);
+    s.redo();
+    expect(s.getState().page!.root).toEqual(live.root);
+    // What was typed next does not melt into it.
+    type(s, 'New');
+    s.undo();
+    s.undo();
+    expect(s.getState().page!.root).toEqual(draft);
+  });
+
+  it('turns one tree into another, whatever moved, came or went', () => {
+    const { root } = fresh();
+    const block = (id: string, children: Node[] = []): Node => ({ id, kind: 'section', props: {}, children }) as Node;
+    const [first, ...rest] = root.children;
+    const next = { ...root, style: { color: '#123456' }, children: [block('a', [block('b')]), ...rest.reverse(), { ...first!, children: first!.children.slice(1) }] } as Node;
+    expect(applyPatch(root, patchTo(root, next))).toEqual(next);
+    expect(applyPatch(next, patchTo(next, root))).toEqual({ ...root, style: {} });
+    expect(patchTo(root, structuredClone(root))).toEqual([]);
+  });
+
+  it('gives up older steps when it does not fit into one', () => {
+    const s = createStore(false, null);
+    s.load(fresh());
+    type(s, 'Mine');
+    const many = Array.from({ length: 300 }, (_, i) => ({ id: `m${i}`, kind: 'text', props: { text: 'x' }, children: [] })) as Node[];
+    const page = s.getState().page!;
+    expect(s.replace({ ...page, root: { ...page.root, children: many } })).toBe(false);
+    expect(s.canUndo()).toBe(false);
+  });
+
+  it('asks the server to take its own change back, and only for undo', () => {
+    const takeBack = vi.fn();
+    const save = vi.fn();
+    const s = enableEditing(createDoc(), { save, takeBack });
+    const page = { ...fresh(), siteId: 'site' };
+    s.load(page);
+    s.replace({ ...page, root: applyPatch(page.root, [{ op: 'set', id: 'hero-title', prop: 'text', value: 'Live' }]) }, 'change');
+    expect(save).not.toHaveBeenCalled();
+    s.undo();
+    expect(takeBack).toHaveBeenCalledWith('change', expect.any(Function));
+    expect(save).not.toHaveBeenCalled();
+    takeBack.mock.calls[0]![1]();
+    expect(save).toHaveBeenLastCalledWith([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Make something quiet.' }]);
+    s.redo();
+    s.undo();
+    expect(takeBack).toHaveBeenCalledTimes(1);
   });
 });
 

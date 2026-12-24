@@ -15,6 +15,7 @@ import { clipUtf8 } from '../layers/basics';
 import { textEditPatch } from '../layers/inlineEdit';
 import { copyText, sideOf } from './pageEdits';
 import { JOURNAL, overlay, readJournals, SaveQueue, type Journal } from './persist';
+import { request } from './request';
 import { newId, OTHER_ACCOUNT, type Problem } from './queue';
 import { SaveStatus, type Person } from './SaveStatus';
 import { abandoned, HIDDEN_POLL_MS, hold, storage } from './tabs';
@@ -346,6 +347,14 @@ function start(host: GessoHost): Saves {
     history: sessionStore(),
     open,
     save: (patch) => queue?.push(patch),
+    takeBack(change, otherwise) {
+      const q = queue;
+      if (!q) return;
+      const { site, page } = q.target;
+      const url = `/sites/${encodeURIComponent(site)}/pages/${encodeURIComponent(page)}/changes/${encodeURIComponent(change)}/undo`;
+      // The name and the address are not in the step, so the page is read again.
+      q.run((seen) => request(url, { method: 'POST', body: seen })).then(() => void (q === queue && pull()), otherwise);
+    },
     gesture: (patch) => (isTyping(patch) ? typing?.gesture : pointer),
     later(write) {
       writeHistory = write;

@@ -5,9 +5,9 @@ import type { GessoHost } from '../state';
 import { NEW } from '../state/standing';
 import { restoreInto } from './VersionsDialog';
 
-const load = vi.fn();
+const load = vi.fn(() => true);
 const host = (enqueuePersist: GessoHost['enqueuePersist']) =>
-  ({ store: { load }, isNode: () => true, enqueuePersist }) as unknown as GessoHost;
+  ({ store: { replace: load }, isNode: () => true, enqueuePersist }) as unknown as GessoHost;
 
 describe('restoreInto', () => {
   afterEach(() => {

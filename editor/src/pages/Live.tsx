@@ -61,12 +61,14 @@ export function Live() {
   }, [went]);
 
   // The answer to the publish request is as good as a status until the next poll.
-  const state = status?.state ?? result?.staticExport ?? 'ok';
+  // What became of a draft has nothing to do with the live site.
+  const said = went?.said;
+  const state = said ? 'ok' : status?.state ?? result?.staticExport ?? 'ok';
   const error = status ? status.error : result?.error;
   const waits = went?.done?.hostGetsItAt;
   // A host that never got anything has no status yet.
-  const deploy = deployLine(status?.deploy ?? (waits && waits > Date.now() ? { state: 'outdated', kind: '', dueAt: waits } : null));
-  const deployFailed = status?.deploy?.state === 'failed';
+  const deploy = said ? '' : deployLine(status?.deploy ?? (waits && waits > Date.now() ? { state: 'outdated', kind: '', dueAt: waits } : null));
+  const deployFailed = !said && status?.deploy?.state === 'failed';
   const failed = state === 'failed';
   const problem = String(failed ? status?.finishedAt : status?.deploy?.at);
   const news = failed || deployFailed ? seen !== problem : state === 'building' || status?.deploy?.state === 'running';
@@ -115,7 +117,7 @@ export function Live() {
   }
   if (!went && !news && !repaired) return null;
   const link = result?.path && (result.url ?? new URL(result.path, location.origin).href);
-  const title = failed
+  const title = said ? said.title : failed
     ? t('pages.Live.the_live_site_was_not')
     : state === 'building'
       ? t('pages.Live.updating_the_live_site')
@@ -126,7 +128,7 @@ export function Live() {
         : went.what === 'back' ? t('publish.said.isBack')
         : went.what === 'offline' ? t('pages.Live.is_off_the_site', { name: went.subject.name })
         : t('publish.said.published');
-  const line = !went || failed ? ''
+  const line = said ? said.line : !went || failed ? ''
     : went.what === 'online' && went.subject.lays ? t('publish.said.design')
     : went.what === 'online' && went.subject.part ? t('publish.said.part')
     : went.what === 'back' ? [
@@ -159,6 +161,7 @@ export function Live() {
       {refused && <p class="field-error" role="alert">{refused}</p>}
       <div class="live-actions">
         {failed && <Button variant="primary" disabled={busy} onClick={retry}>{busy ? t('pages.Live.trying') : t('pages.Live.try_again')}</Button>}
+        {went?.undo && <Button onClick={() => { went.undo!(); dismiss(); }}>{t('pages.Live.undo')}</Button>}
         {!failed && link && <a class="g-button" href={link} target="_blank" rel="noopener">{t('publish.said.view')}</a>}
         {!failed && link && went?.what === 'online' && (
           <Button variant="ghost" onClick={() => navigator.clipboard.writeText(link).then(() => copy(t('pages.Live.copied')), () => copy(t('pages.Live.copy_it_from_the_page')))}>
