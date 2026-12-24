@@ -56,8 +56,10 @@ RUN case "${TARGETARCH:-$(uname -m)}" in \
 # Time stamps of the files inside the program. A release passes the time of the
 # commit, so that building it again gives the same program.
 ARG SOURCE_DATE_EPOCH=0
+# The last one is what .cargo/config.toml sets elsewhere.
 ENV CARGO_INCREMENTAL=0 \
     SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH \
+    LIBSQLITE3_FLAGS=-DSQLITE_DEFAULT_MEMSTATUS=0 \
     SQLX_OFFLINE=true
 
 # rust-toolchain.toml is not copied: this image already is 1.100.1, and
