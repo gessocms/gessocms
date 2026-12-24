@@ -25,10 +25,6 @@
       "means": "Where people sign in to change the site"
     },
     {
-      "label": "Afterwards they sign in at",
-      "means": "Before the address of the editor, below an invitation link"
-    },
-    {
       "label": "AI",
       "means": "Ask for suggestions."
     },
@@ -91,10 +87,6 @@
     {
       "label": "Change the picture",
       "means": "Put another picture in the place of this one."
-    },
-    {
-      "label": "Changes apply to all screens",
-      "means": "Under the page in a narrow width while writing: words and pictures are the same on every screen"
     },
     {
       "label": "Changes not published",
@@ -325,8 +317,8 @@
       "means": "The sections of the page, from top to bottom."
     },
     {
-      "label": "On this site, {code} behind the address of a page or post opens it here. That does not work at a host that only holds the exported files.",
-      "means": "The short way from a public page into the editor, and where it does not exist"
+      "label": "One more",
+      "means": "What a box offers people who want another entry in it"
     },
     {
       "label": "Open Google and sharing",
@@ -449,10 +441,6 @@
       "means": "Show what somebody else changed."
     },
     {
-      "label": "Select it and copy it",
-      "means": "The browser did not allow copying; the address can be marked by hand"
-    },
-    {
       "label": "Send for review",
       "means": "Ask somebody else to look at it before it goes live."
     },
@@ -481,10 +469,6 @@
       "means": "Say who you are, to work on this site."
     },
     {
-      "label": "Sign in here to change the site:",
-      "means": "Before the address of the editor in Settings"
-    },
-    {
       "label": "Sign out",
       "means": "Leave this site on this browser."
     },
@@ -511,10 +495,6 @@
     {
       "label": "This is part of the design",
       "means": "Why this cannot be changed here: only people who may change the design can."
-    },
-    {
-      "label": "To change it again:",
-      "means": "Before the address of the editor, after something went online"
     },
     {
       "label": "Trash",

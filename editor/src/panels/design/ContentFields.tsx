@@ -10,6 +10,7 @@ import { SelectField } from './fields';
 import {
   applyAlt,
   applyDecoration,
+  applyEntries,
   applyHref,
   applyLevel,
   applyRich,
@@ -53,11 +54,28 @@ function SharedPart({ node, canEdit }: { node: PartNode; canEdit: boolean }) {
   return <p class="d-hint" role={failed ? 'alert' : 'status'}>{failed ? t('panels.design.ContentFields.couldnt_load_the_shared_part') : t('panels.design.ContentFields.loading_the_shared_part')}</p>;
 }
 
+/** A box whose entries have a name gets a button for one more of them. */
+function Entries({ node, canEdit }: { node: Node & { kind: 'section' | 'container' }; canEdit: boolean }) {
+  const { id, props: { repeats = '' } } = node;
+  return (
+    <details class="d-sec" open={!!repeats}>
+      <summary>{t('panels.design.ContentFields.entries')}</summary>
+      <label class="d-row">
+        <span>{t('panels.design.ContentFields.one_is_called')}</span>
+        <input class="g-input" data-doc-input value={repeats} maxLength={40} disabled={!canEdit} placeholder={t('panels.design.ContentFields.price_person_line')}
+          onInput={(e) => applyEntries(id, e.currentTarget.value)} />
+      </label>
+      <p class="d-note">{repeats ? t('panels.design.ContentFields.people_get_a_button', { word: repeats }) : t('panels.design.ContentFields.with_a_name_people_get')}</p>
+    </details>
+  );
+}
+
 export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
+  if (node.kind === 'section' || node.kind === 'container') return <Entries node={node} canEdit={canEdit} />;
   return node.kind === 'part' ? <SharedPart node={node} canEdit={canEdit} /> : <BlockFields node={node} canEdit={canEdit} />;
 }
 
-function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode>; canEdit: boolean }) {
+function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | { kind: 'section' | 'container' }>; canEdit: boolean }) {
   const kind = selectedKind(node);
   const page = host().useDoc((s) => s.page);
   const siteId = page?.siteId;

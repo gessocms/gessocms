@@ -7,11 +7,49 @@ Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashb
 
 Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter to finish, or Escape to go back to the text you started with. On a phone, choose **Page content** to use the same fields in a list.
 
+### Get there from the public page
+
+Add `?edit` to any address of the site that Gesso serves, as in `/about/?edit`. After you sign in, that page or post is open for editing. Nothing on the public page points to it: it has no script, cookie or button for this. On a host that only holds the [exported files](@/publish.md) `?edit` does nothing. The address of the editor works in both cases. It stands with a **Copy** button under **Settings**, below an invitation link, and beside **View** after you publish.
+
 ## Add or change content
 
-Select an item in **Page content** to change its wording, link destination or image description. Changes are saved as you type. Use **Move up** or **Move down** to change the order within its section.
+The panel **On this page** lists the sections from top to bottom, each by its first heading. Open one to see its words, links and pictures. The section you are working on opens by itself.
 
-Choose **+ Add** to insert a block after the selected item. For an image, upload a file or select a thumbnail from your library. Choose **Choose image** on an existing image to replace it.
+Choose **+ Add** to insert a block or a ready-made section after the selected one. New text gets the spacing of your theme.
+
+### One more of something
+
+- **A line in a list:** press Enter at the end of a line. Enter on an empty line stops.
+- **A card, a price, a person:** choose **Add another …** at the end of the box. The button names what comes. The box needs that name: people who may change the design give it in **Build**, under **Design**, and ready-made sections can bring it.
+- **Anything with a like neighbour:** the same button is in the tools at the block, or press Ctrl/Cmd+D.
+
+The copy has the look of its neighbour and empty words. Places that are still empty are shown to you only, not to visitors. Everywhere else Enter just ends the text, so nothing is added by accident.
+
+### Pictures
+
+Choose a picture, drop a file on it or paste one. It is uploaded and stands in its place at once. Then write what it shows, for people who cannot see it and for search engines, or choose **Only decoration**. Your library is in the same window.
+
+### Move, copy and remove
+
+Click a block to get its tools. Drag it by the handle: a line shows where it lands. Or use the arrows. Cut, copy and paste work with Ctrl/Cmd+X, C and V, also between pages. **Undo** brings back what you removed.
+
+With the keyboard, press Tab until the page has the focus.
+
+| Key | What it does |
+| --- | --- |
+| Up and Down | go from block to block |
+| Enter | write in the block |
+| Escape | choose the box around it |
+| Alt+Up and Alt+Down | move it |
+| Ctrl/Cmd+D | add another |
+| Delete | remove it |
+| Tab | go to its tools |
+
+Without the permission to [change the design](@/governance.md#may-change-the-design), blocks move within their own box, and boxes that only make the design cannot be removed.
+
+### What is written elsewhere
+
+Some of what you see on a page is stored in another place, and the tools lead there. A post in a list offers **Open this post**. The header offers **Edit the menu**. A shared part offers **Edit the shared part**, and there Gesso says on how many pages it changes.
 
 On desktop, choose **Focus** to hide the side panels. Choose **Exit focus** or press Escape to bring them back. When typing on the canvas, Escape cancels the edit first.
 
@@ -59,7 +97,7 @@ A part has the same states, [history](#history) and way back as a page: **Put th
 
 ## New page
 
-**Menu → New page** asks for a title and a path. The path is made from the title: `Über uns` becomes `/uber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. Viewers cannot create pages.
+**Menu → New page** asks for a title and a path. The path is made from the title: `Über uns` becomes `/uber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. The page opens with the cursor in an empty text below its heading. A text without words is not published. Viewers cannot create pages.
 
 The first page on an empty database also creates a site named Site with domain `localhost`. After that, new pages join the site you already have.
 
@@ -117,7 +155,7 @@ Gesso keeps a version each time the page is published, the latest 20, and a copy
 
 In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
-The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Shared parts** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
+The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: choose **Edit the menu**, **Edit the header** or **Edit the footer** at one to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
 
 Color fields take a hex value, a CSS color or a color of the theme, such as **Theme accent**. New buttons use the theme.
 
@@ -136,6 +174,8 @@ The device buttons choose which screens a style change applies to. They are in t
 | Desktop | every screen size |
 | Tablet | 768 px and narrower |
 | Phone | 480 px and narrower |
+
+The phone view is 390 px wide and the tablet view 768 px. In **Edit** they only show the page, and what you change there **applies to all screens**. Styles for one kind of screen are in **Build**.
 
 Tablet and phone start from the wider sizes. Change a field in **Phone** and only phones change. A field set for the current device has a **Reset** button that goes back to the wider value, and **Reset all** clears every one on the block. On a wider device, the panel notes which fields are set separately for a smaller one. Only styles can differ per device; text and images are the same everywhere.
 

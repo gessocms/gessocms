@@ -5,6 +5,7 @@ import { createStore } from '../../state/edits';
 import '../../state';
 import {
   applyAlt,
+  applyEntries,
   applyDecoration,
   applyHref,
   applyLevel,
@@ -120,6 +121,11 @@ describe('apply content through the undo stack', () => {
     expect(findNode(s.getState().page!.root, 'hero-img')?.props).toMatchObject({ alt: '', decorative: true });
     applyDecoration('hero-img', false);
     expect(findNode(s.getState().page!.root, 'hero-img')?.props).not.toHaveProperty('decorative');
+
+    applyEntries('hero', ' opening  <hour> ');
+    expect(findNode(s.getState().page!.root, 'hero')?.props).toMatchObject({ repeats: 'opening hour ' });
+    applyEntries('hero', ' ');
+    expect(findNode(s.getState().page!.root, 'hero')?.props).not.toHaveProperty('repeats');
 
     expect(applyHref('hero-cta', 'javascript:alert(1)')).not.toBeNull();
     expect(applyHref('hero-cta', '/about')).toBeNull();

@@ -139,6 +139,8 @@ Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so t
 
 The canvas is a document of its own, `/editor/canvas.html`, in a sandboxed iframe with its own policy. It draws the draft with the published stylesheet and gets the rest of the page (theme, web font, header, menu, footer, collection items) from `GET /api/editor/pages/{id}/canvas`, which runs the publishing code. Marks that only the editor needs are kept in `CHROME` in `src/canvas/frame.ts`. `e2e/tests/canvas-parity.e2e.ts` publishes every starter and compares each element's box, colors and font with the canvas at 390, 768 and 1280 px; more than 1 px apart fails.
 
+The tools at a block are `src/canvas/hands.ts` (`assets/hands.js`), loaded into the sandbox once a page is drawn. They decide nothing that needs the server: they ask with a `gesso:act` message, and `src/layers/act.tsx` (`assets/act.js`) in the editor does it: one more, move, remove, paste, a picture. `host().act` is the same door for the panels. What a copy keeps is decided once, in `src/layers/repeat.ts` and its twin `gesso_core::repeat`, both tested with `repeat.cases.json`.
+
 Rich text on the canvas goes through `richNodes` in `src/canvas/rich.ts`, which reads `richtext.json` and gives it the form `richtext.rs` publishes, in the look of `richtext.css`. Both sides are checked against the `published` cases in `crates/gesso-render/tests/canvas_cases.json`. Embeds in blocks and in rich text share one card. Text with blocks (`BLOCKS`) is edited in the writing editor, not in place.
 
 ### Saving edits

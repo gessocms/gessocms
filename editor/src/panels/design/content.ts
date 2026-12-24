@@ -113,6 +113,13 @@ export function applyHref(id: NodeId, href: string): string | null {
   return null;
 }
 
+/** What one entry of a box is called. Without a name nothing is offered. */
+export function applyEntries(id: NodeId, word: string): void {
+  const next = word.replace(/[<>&]/g, '').replace(/\s+/g, ' ').trimStart();
+  if ((currentProp(id, 'repeats') ?? '') === next) return;
+  applyContent([next ? { op: 'set', id, prop: 'repeats', value: next } : { op: 'unset', id, prop: 'repeats' }]);
+}
+
 export function applyAlt(id: NodeId, alt: string): void {
   if (currentProp(id, 'alt') === alt) return;
   applyContent([{ op: 'set', id, prop: 'alt', value: alt }]);
