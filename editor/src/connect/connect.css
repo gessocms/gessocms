@@ -33,6 +33,7 @@
 }
 .connect-list strong, .connect-list small { display: block; overflow-wrap: anywhere; }
 .connect-list small, .connect-list dt { color: var(--muted); font-size: var(--text-caption); }
+.connect-twin { white-space: nowrap; }
 .connect-list .connect-stopped { margin-top: var(--space-1); color: inherit; }
 .connect-list dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, .8fr); gap: var(--space-4); margin: 0; }
 .connect-list dd { margin: 0; overflow-wrap: anywhere; }

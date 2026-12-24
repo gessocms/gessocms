@@ -123,7 +123,7 @@ function Connected({ list, ended, more }: { list: Connection[]; ended: (one: Con
           {one.stopped && !(one.endsAt && one.endsAt <= Date.now()) && <small class="connect-stopped">{screen.stopped(one.mine)}</small>}</div>
         <dl>
           <div><dt>{screen.person}</dt><dd>{owner(one)}</dd></div>
-          <div><dt>{screen.since}</dt><dd><time dateTime={new Date(one.createdAt).toISOString()}>{readable(one.createdAt)}</time>{twin.has(one.id) && ` (${twin.get(one.id)})`}</dd></div>
+          <div><dt>{screen.since}</dt><dd><time dateTime={new Date(one.createdAt).toISOString()}>{readable(one.createdAt)}</time>{twin.has(one.id) && <> <span class="connect-twin">({twin.get(one.id)})</span></>}</dd></div>
           <div><dt>{screen.level}</dt><dd>{one.may === one.level ? LEVELS[one.level].name : screen.less(LEVELS[one.may].name)}</dd></div>
           <div><dt>{screen.used}</dt><dd>{one.lastUsedAt
             ? <time dateTime={new Date(one.lastUsedAt).toISOString()} title={readable(one.lastUsedAt)}>{shortDay(one.lastUsedAt)}</time>
