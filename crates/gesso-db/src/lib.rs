@@ -277,6 +277,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn waiting_mail_finds_its_member_by_the_address() {
+        let pool = before(69).await;
+        sqlx::raw_sql(
+            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', 's.test', 1);
+             INSERT INTO users (id, name, role, created_at, email)
+                 VALUES ('ada', 'A', 'editor', 1, 'ada@s.test');
+             INSERT INTO mail_outbox (site_id, recipient, subject, body, next_attempt_at, created_at)
+                 VALUES ('s', 'Ada@s.test', 'One', '', 1, 1), ('s', 'ada@s.test', 'Two', '', 1, 1),
+                        ('s', 'left@s.test', 'Three', '', 1, 1);
+             INSERT INTO mail_outbox (site_id, member_id, after_message, recipient, subject, body,
+                                      next_attempt_at, created_at)
+                 VALUES ('s', 'ada', 4, '', 'Guests', '', 1, 1);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        open::migrate(&pool).await.unwrap();
+        let left: Vec<String> = sqlx::query_scalar("SELECT subject FROM mail_outbox ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, ["One", "Two", "Guests"]);
+        sqlx::query("DELETE FROM users")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM mail_outbox")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[tokio::test]
     async fn sign_ins_with_a_provider_from_before_count_as_weak() {
         let pool = before(68).await;
         sqlx::raw_sql(

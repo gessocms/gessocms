@@ -179,6 +179,55 @@ async fn a_schedule_that_a_restore_ended_is_reported_after_the_upgrade() {
     assert!(why.contains("backup was restored"), "{why}");
 }
 
+/// What waited to be sent when a backup was made was sent since, or called off.
+#[tokio::test]
+async fn a_restore_sends_nothing_that_was_waiting() {
+    let db = old().await;
+    let file = db.dir.join("gesso.db");
+    let hook = "INSERT INTO webhooks (id, url, events, nonce, ciphertext, enabled, created_at,
+             updated_at)
+         VALUES ('hook', 'http://localhost/', '[\"page.published\"]', zeroblob(12), zeroblob(48),
+             1, 1, 1)";
+    let mut conn = SqliteConnection::connect(&db.url).await.unwrap();
+    for sql in [
+        hook,
+        "INSERT INTO webhook_deliveries (id, webhook_id, event, status, attempts, created_at)
+         VALUES ('early', 'hook', 'page.published', 'pending', 0, 1)",
+    ] {
+        sqlx::query(sql).execute(&mut conn).await.unwrap();
+    }
+    conn.close().await.unwrap();
+    gesso_db::open::end_access(&file).await.unwrap();
+
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    for sql in [
+        "INSERT INTO webhook_deliveries
+             (id, webhook_id, event, payload, status, attempts, created_at, next_attempt_at)
+         VALUES ('late', 'hook', 'page.published', '{}', 'pending', 1, 1, 1)",
+        "INSERT INTO mail_outbox
+             (site_id, member_id, recipient, subject, body, next_attempt_at, created_at)
+         SELECT s.id, u.id, 'a@studio.test', 'Old', '', 1, 1 FROM sites s, users u LIMIT 1",
+    ] {
+        let done = sqlx::query(sql).execute(&pool).await.unwrap();
+        assert_eq!(done.rows_affected(), 1);
+    }
+    pool.close().await;
+    gesso_db::open::end_access(&file).await.unwrap();
+
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    let ended: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT id, status, error FROM webhook_deliveries ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let row = |id: &str| (id.into(), "failed".into(), "a backup was restored".into());
+    assert_eq!(ended, [row("early"), row("late")]);
+    assert_eq!(
+        text(&pool, "SELECT CAST(count(*) AS TEXT) FROM mail_outbox").await,
+        "0"
+    );
+}
+
 /// Marks of how far somebody has read are the numbers of messages.
 #[tokio::test]
 async fn a_message_never_gets_the_number_of_a_deleted_one() {

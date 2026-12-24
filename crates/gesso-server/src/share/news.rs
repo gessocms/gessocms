@@ -187,7 +187,7 @@ pub(crate) async fn letter(
          JOIN comment_threads t ON t.target_id = g.target_id
          JOIN comment_messages m ON m.thread_id = t.id
          WHERE g.user_id = ? AND p.site_id = ? AND m.guest_name IS NOT NULL
-           AND m.sequence > g.seen AND m.sequence > ?
+           AND p.deleted_at IS NULL AND m.sequence > g.seen AND m.sequence > ?
          ORDER BY m.sequence LIMIT {MAX_QUOTES}"
     )))
     .bind(member)

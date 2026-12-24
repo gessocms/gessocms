@@ -104,15 +104,12 @@ async fn tell(state: &AppState, user: &str, label: &str, ip: IpAddr) -> Result<(
         Some(label),
     )
     .await?;
-    let to: Option<(String, String)> = sqlx::query_as(
-        "SELECT u.email, m.site_id FROM users u
-         JOIN (SELECT site_id FROM site_mail WHERE enabled = 1 ORDER BY site_id LIMIT 1) m
-         WHERE u.id = ? AND u.email IS NOT NULL",
+    let site: Option<String> = sqlx::query_scalar(
+        "SELECT site_id FROM site_mail WHERE enabled = 1 ORDER BY site_id LIMIT 1",
     )
-    .bind(user)
     .fetch_optional(&mut *tx)
     .await?;
-    if let Some((address, site)) = to {
+    if let Some(site) = site {
         let body = format!(
             "Your account was used in a browser that is new to it: {label}, from {ip}.\n\n\
              If that was you, there is nothing to do.\n\n\
@@ -120,15 +117,14 @@ async fn tell(state: &AppState, user: &str, label: &str, ip: IpAddr) -> Result<(
              Both are under Account:\n{}/editor/\n",
             state.origin
         );
-        crate::mail::queue_in(
-            &mut tx,
-            &site,
-            &address,
-            "New sign-in to your account",
-            &body,
-            crate::mail::Cause::Team,
-        )
-        .await?;
+        let mail = crate::mail::Mail {
+            site: &site,
+            to: user,
+            about: crate::mail::About::Account,
+            subject: "New sign-in to your account",
+            body: &body,
+        };
+        crate::mail::queue_in(&mut tx, mail).await?;
     }
     tx.commit().await?;
     Ok(())

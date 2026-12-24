@@ -5,7 +5,7 @@
 use super::clients::source;
 use super::words;
 use crate::http::AppState;
-use crate::mail::Cause;
+use crate::mail::{self, About, Mail};
 use gesso_db::connections::{Level, Made};
 use gesso_db::DbError;
 
@@ -17,15 +17,14 @@ pub(super) async fn connected(state: &AppState, made: &Made) {
 }
 
 async fn queue(state: &AppState, made: &Made) -> Result<(), DbError> {
-    let to: Option<(String, String)> = sqlx::query_as(
-        "SELECT c.site_id, u.email FROM ai_connections c JOIN users u ON u.id = c.user_id
-         JOIN site_mail m ON m.site_id = c.site_id AND m.enabled = 1
-         WHERE c.id = ? AND u.email IS NOT NULL",
+    let site: Option<String> = sqlx::query_scalar(
+        "SELECT c.site_id FROM ai_connections c
+         JOIN site_mail m ON m.site_id = c.site_id AND m.enabled = 1 WHERE c.id = ?",
     )
     .bind(&made.id)
     .fetch_optional(&state.pool)
     .await?;
-    let Some((site, address)) = to else {
+    let Some(site) = site else {
         return Ok(());
     };
     let level = Level::parse(&made.level).unwrap_or(Level::Look);
@@ -34,7 +33,14 @@ async fn queue(state: &AppState, made: &Made) -> Result<(), DbError> {
         id => words::app_mail(&made.name, &source(id), &made.host, level, &state.origin),
     };
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    crate::mail::queue_in(&mut tx, &site, &address, &subject, &body, Cause::Team).await?;
+    let mail = Mail {
+        site: &site,
+        to: &made.user_id,
+        about: About::Account,
+        subject: &subject,
+        body: &body,
+    };
+    mail::queue_in(&mut tx, mail).await?;
     tx.commit().await?;
     Ok(())
 }

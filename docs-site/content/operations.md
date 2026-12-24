@@ -83,6 +83,8 @@ People, roles, passwords and two-step sign-in go back to what they were when the
 
 Passkeys, webhooks, publishing targets and saved keys are back as well: look through **Settings** and **Integrations** for those you removed since. What was scheduled between the backup and now does not go live by itself, because somebody may have called it off. Whoever scheduled it is told. Later dates stay, so check the **Calendar** too.
 
+Mails that were waiting in the backup are dropped, because most of them went out long ago. Webhook deliveries that were waiting are listed as failed with the reason "a backup was restored". If a receiver never got one, send it again from the list.
+
 Restore also reads backups made with an older version; the database is upgraded at the next start. The editor can verify an archive without restoring it.
 
 With Docker, stop the container and run the same image once with the same volume:

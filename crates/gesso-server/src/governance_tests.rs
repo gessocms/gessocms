@@ -1138,10 +1138,155 @@ async fn mail_follows_the_site_setting_and_each_persons_choice() {
     assert!(outbox(&app).await.is_empty(), "nothing old goes out later");
 }
 
+/// What the worker would send at this moment, in the order of the outbox.
+async fn goes_out(app: &App) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    while let Some(mail) = crate::mail::next(&app.state, gesso_db::now_ms())
+        .await
+        .unwrap()
+    {
+        all.push((mail.recipient, mail.subject));
+    }
+    all
+}
+
+#[tokio::test]
+async fn a_mail_goes_only_while_its_member_and_its_subject_are_there() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let ann = app.person("ann", "editor").await;
+    let mut people = Vec::new();
+    for name in ["gone", "lowered", "silent", "moved", "stays"] {
+        people.push(app.person(name, "editor").await);
+    }
+    let [gone, lowered, silent, moved, _] = people.as_slice() else {
+        unreachable!()
+    };
+    sqlx::query("UPDATE users SET email = name || '@studio.test' WHERE name <> 'olga'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let mail = json!({
+        "enabled": true, "from": "site@studio.test", "smtpHost": "mail.invalid",
+    });
+    owner.put("/sites/s/mail", mail).await.expect(200);
+    let page = app.page("about").await;
+    let comments = format!("/pages/{page}/comments");
+    let secret = json!({ "body": "@gone @lowered @silent @moved @stays the date is 3 March" });
+    ann.post(&comments, secret).await.expect(200);
+    assert_eq!(outbox(&app).await.len(), 5);
+
+    sqlx::query("DELETE FROM users WHERE id = ?")
+        .bind(&gone.id)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let left = outbox(&app).await;
+    assert_eq!(left.len(), 4, "it went with the member");
+    for (person, sql) in [
+        (lowered, "UPDATE users SET role = 'viewer' WHERE id = ?"),
+        (
+            moved,
+            "UPDATE users SET email = 'new@studio.test' WHERE id = ?",
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(&person.id)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    let wants = json!({
+        "mentions": false, "comments": true, "reviews": true, "schedules": true, "forms": false,
+    });
+    silent
+        .put("/notifications/preferences", wants)
+        .await
+        .expect(200);
+    let mut sent = goes_out(&app).await;
+    sent.sort();
+    let subject = "ann mentioned you on \"about\"".to_owned();
+    assert_eq!(
+        sent,
+        [
+            ("new@studio.test".to_owned(), subject.clone()),
+            ("stays@studio.test".to_owned(), subject)
+        ]
+    );
+    assert_eq!(outbox(&app).await.len(), 2, "the others are not kept");
+
+    // A page in the trash, a review that was called off, a deleted form.
+    let empty = async || {
+        sqlx::query("DELETE FROM mail_outbox")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    };
+    empty().await;
+    ann.post(&comments, json!({ "body": "@stays look" }))
+        .await
+        .expect(200);
+    ann.delete(&format!("/pages/{page}")).await.expect(204);
+    assert!(goes_out(&app).await.is_empty(), "nothing to look at");
+
+    let page = app.page("plans").await;
+    review(&ann, &page, "submit").await.expect(200);
+    assert!(!outbox(&app).await.is_empty());
+    review(&owner, &page, "withdraw").await.expect(200);
+    let asked = goes_out(&app).await;
+    assert!(
+        asked
+            .iter()
+            .all(|(_, subject)| !subject.contains("asked for a review")),
+        "{asked:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_mail_about_a_response_goes_with_its_form() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    sqlx::query("UPDATE users SET email = 'olga@studio.test'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let mail = json!({
+        "enabled": true, "from": "site@studio.test", "smtpHost": "mail.invalid",
+    });
+    owner.put("/sites/s/mail", mail).await.expect(200);
+    let wants = json!({
+        "mentions": true, "comments": true, "reviews": true, "schedules": true, "forms": true,
+    });
+    owner
+        .put("/notifications/preferences", wants)
+        .await
+        .expect(200);
+    let fields = json!([{ "label": "Email", "kind": "text", "required": false }]);
+    let form = json!({ "title": "Contact", "fields": fields, "settings": {} });
+    let form = owner.post("/sites/s/forms", form).await.expect(201).json();
+    let form = format!("/forms/{}", form["id"].as_str().unwrap());
+    app.submit(&form, "field0=x").await;
+    assert_eq!(outbox(&app).await.len(), 1);
+    sqlx::query("DELETE FROM forms")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert!(outbox(&app).await.is_empty());
+}
+
 #[tokio::test]
 async fn visitors_cannot_fill_the_mail_queue_for_the_team() {
-    use crate::mail::{queue_in, Cause};
+    use crate::mail::{queue_in, About, Mail};
     let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    sqlx::query("UPDATE users SET email = 'a@studio.test'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let fields = json!([{ "label": "Email", "kind": "text", "required": false }]);
+    let form = json!({ "title": "Contact", "fields": fields, "settings": {} });
+    let form = owner.post("/sites/s/forms", form).await.expect(201).json();
+    let form = form["id"].as_str().unwrap();
     sqlx::query(
         "WITH n(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < 1001)
          INSERT INTO mail_outbox (site_id, recipient, subject, body, next_attempt_at, created_at)
@@ -1152,10 +1297,15 @@ async fn visitors_cannot_fill_the_mail_queue_for_the_team() {
     .await
     .unwrap();
     let mut conn = app.pool.acquire().await.unwrap();
-    for (subject, cause) in [("Response", Cause::Outside), ("Review", Cause::Team)] {
-        queue_in(&mut conn, SITE, "a@studio.test", subject, "", cause)
-            .await
-            .unwrap();
+    for (subject, about) in [("Response", About::Form(form)), ("Review", About::Account)] {
+        let mail = Mail {
+            site: SITE,
+            to: &owner.id,
+            about,
+            subject,
+            body: "",
+        };
+        queue_in(&mut conn, mail).await.unwrap();
     }
     drop(conn);
     let sent = outbox(&app).await;
@@ -1167,22 +1317,25 @@ async fn visitors_cannot_fill_the_mail_queue_for_the_team() {
 async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;
+    sqlx::query("UPDATE users SET email = 'a@studio.test'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
     // Port 25 of a name that does not resolve: every attempt fails.
     let mail = json!({
         "enabled": true, "from": "site@studio.test", "smtpHost": "mail.invalid",
     });
     owner.put("/sites/s/mail", mail).await.expect(200);
     let mut conn = app.pool.acquire().await.unwrap();
-    crate::mail::queue_in(
-        &mut conn,
-        SITE,
-        "a@studio.test",
-        "Hi\r\nBcc: x@y.z",
-        "Text",
-        crate::mail::Cause::Team,
-    )
-    .await
-    .unwrap();
+    let mail = |subject| crate::mail::Mail {
+        site: SITE,
+        to: &owner.id,
+        about: crate::mail::About::Account,
+        subject,
+        body: "Text",
+    };
+    let first = mail("Hi\r\nBcc: x@y.z");
+    crate::mail::queue_in(&mut conn, first).await.unwrap();
     drop(conn);
     assert_eq!(outbox(&app).await[0].1, "HiBcc: x@y.z", "one header only");
     let mut now = gesso_db::now_ms();
@@ -1205,22 +1358,15 @@ async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
     use crate::ai::{egress::Feature, names::waits};
     waits::fill(Feature::Mail, None, "post", 4).await;
     let mut conn = app.pool.acquire().await.unwrap();
-    crate::mail::queue_in(
-        &mut conn,
-        SITE,
-        "b@studio.test",
-        "Hi",
-        "Text",
-        crate::mail::Cause::Team,
-    )
-    .await
-    .unwrap();
+    crate::mail::queue_in(&mut conn, mail("Second"))
+        .await
+        .unwrap();
     drop(conn);
     let now = gesso_db::now_ms();
     crate::mail::send_due(&app.state, now).await.unwrap();
     let left: (String, i64, Option<String>, i64) = sqlx::query_as(
         "SELECT status, attempts, error, next_attempt_at FROM mail_outbox
-         WHERE recipient = 'b@studio.test'",
+         WHERE subject = 'Second'",
     )
     .fetch_one(&app.pool)
     .await

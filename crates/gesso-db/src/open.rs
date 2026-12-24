@@ -175,7 +175,8 @@ pub async fn inspect(file: &Path) -> Result<Schema, DbError> {
 /// and started passkey sign-in from a database file nobody else uses, of this or
 /// an older version. What was ended since the file was written would otherwise work
 /// again. For the same reason nothing goes live now whose time has passed:
-/// somebody may have called it off, and whoever planned it is told.
+/// somebody may have called it off, and whoever planned it is told. And nothing
+/// is sent that was waiting: most of it was sent since, or its reader has left.
 pub async fn end_access(file: &Path) -> Result<(), DbError> {
     let mut conn = SqliteConnectOptions::new()
         .filename(file)
@@ -191,6 +192,17 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
         ("ai_connections", "DELETE FROM ai_connections"),
         ("ai_codes", "DELETE FROM ai_codes"),
         ("preview_links", "DELETE FROM preview_links"),
+        // What they say is in the editor too.
+        (
+            "mail_outbox",
+            "DELETE FROM mail_outbox WHERE status = 'pending'",
+        ),
+        // Somebody can send these again from the list.
+        (
+            "webhook_deliveries",
+            "UPDATE webhook_deliveries SET status = 'failed', error = 'a backup was restored',
+                 completed_at = unixepoch() * 1000 WHERE status = 'pending'",
+        ),
         (
             "schedules",
             "UPDATE schedules SET status = 'stale', reason = 'a backup was restored after that time'

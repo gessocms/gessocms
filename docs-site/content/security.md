@@ -146,6 +146,8 @@ Use this before anyone except you can reach the editor.
 
 **Required approval.** With the site setting on, no single person can change the live site, whichever route they use. An approval is bound to a hash of the reviewed content. Only an owner can skip it, with a reason that is logged. See [Roles & review](@/governance.md).
 
+**Waiting mail is checked again.** While a mail server is down, a notification can wait for hours. Right before it goes out, Gesso looks whether its member still has an account, may still see what it is about and still wants to hear of it. Otherwise it is dropped, and what waited for a removed member is deleted with the account.
+
 **Mail settings cannot be redirected.** Mail, Turnstile and origin settings are owner-only and hidden from everyone else. Changing the host, port or username of a mail server clears the saved password, so it is never sent to another server.
 
 **Rich text is cleaned by one list.** `crates/gesso-render/src/richtext.json` names every element and attribute rich text may have. The server applies it when an item is saved, again when a page is rendered, and again before the public API returns a value, so content stored by an older version is covered too. The writing editor reads the same file. Scripts, event handlers, styles, frames, `javascript:` and `data:` links, and pictures from other sites do not pass. An embed is stored as an address, and only known providers become a frame.

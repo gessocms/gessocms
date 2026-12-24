@@ -82,7 +82,7 @@ The person who scheduled a release hears about it when it is published, when som
 
 ### Email
 
-Email is off until an owner sets it up under **Settings → Mail**, with an SMTP server or a Resend API key. **Send a test to me** checks the settings. Messages wait in a queue. A failed message is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, and is then listed under **Delivery** with the error for 30 days.
+Email is off until an owner sets it up under **Settings → Mail**, with an SMTP server or a Resend API key. **Send a test to me** checks the settings. Messages wait in a queue. A failed message is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, and is then listed under **Delivery** with the error for 30 days. What no longer applies when its turn comes is dropped: the member has left or may not see it any more, the page is in the trash, the review was decided.
 
 Each person chooses under **Account → Email notifications** what to receive: mentions, comments, reviews and scheduled pages. These are on by default, but nobody gets mail before the owner enables it. Owners can add a message for each new form response, which is off by default. That message names the form and does not contain the answers.
 

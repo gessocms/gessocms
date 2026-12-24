@@ -155,6 +155,10 @@ pub async fn run_cli(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn s
         "  schedule  what was due between the backup and now does not go live by itself. Check"
     );
     println!("            the calendar for later dates that were called off since then.");
+    println!(
+        "  waiting   mails and webhook deliveries that waited in the backup are not sent. Send a"
+    );
+    println!("            delivery again under Webhooks if its receiver never got it.");
     let key = config.data_dir.join(KEY_FILE);
     if config.secret.as_ref().and_then(Secret::expose).is_none() && !key.is_file() {
         println!("  no key    this backup has no encryption key. Before you start Gesso, put your copy at");

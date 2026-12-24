@@ -7,6 +7,7 @@ use crate::forms::mail::{MailError, Mailer};
 use crate::forms::settings::{Secrets, Settings, SettingsPatch};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::notify::{self, Kind, Topic};
 use crate::share::news;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
@@ -35,13 +36,6 @@ const MAX_WAITING: i64 = 2000;
 /// As many of them because of what visitors and guests sent. The rest stays
 /// free, so that nobody from outside can keep the team's own mail from going out.
 const MAX_FROM_OUTSIDE: i64 = MAX_WAITING / 2;
-
-/// Who caused a mail.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Cause {
-    Team,
-    Outside,
-}
 
 /// Site settings, under the editor guard.
 pub(crate) fn router() -> Router<AppState> {
@@ -92,7 +86,7 @@ async fn view(conn: &mut SqliteConnection, site: &str) -> Res<Json<Value>> {
     let waiting: i64 = sqlx::query_scalar(
         // Not those that wait for a guest to write something.
         "SELECT count(*) FROM mail_outbox
-         WHERE site_id = ? AND status = 'pending' AND (member_id IS NULL OR attempts > 0)",
+         WHERE site_id = ? AND status = 'pending' AND (after_message IS NULL OR attempts > 0)",
     )
     .bind(site)
     .fetch_one(&mut *conn)
@@ -281,31 +275,57 @@ async fn deliver(
     }
 }
 
+/// What a mail tells about. Without that there is no mail: it goes away with
+/// it, and whoever may not see it any more or wants to hear nothing about it
+/// gets none, see [`still`].
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum About<'a> {
+    /// Something that happened to the account of the member. It did, whatever
+    /// came later, and nobody can switch these off.
+    Account,
+    /// The same as this entry in the bell of the member.
+    Notice(&'a str),
+    /// A response to this form.
+    Form(&'a str),
+}
+
+pub(crate) struct Mail<'a> {
+    pub site: &'a str,
+    /// The member it is for. The address is the one they have when it goes out.
+    pub to: &'a str,
+    pub about: About<'a>,
+    pub subject: &'a str,
+    pub body: &'a str,
+}
+
 /// Add a mail to the outbox. A site that already has too much waiting drops it.
-pub(crate) async fn queue_in(
-    conn: &mut SqliteConnection,
-    site: &str,
-    to: &str,
-    subject: &str,
-    body: &str,
-    cause: Cause,
-) -> Result<(), DbError> {
-    let most = match cause {
-        Cause::Team => MAX_WAITING,
-        Cause::Outside => MAX_FROM_OUTSIDE,
+pub(crate) async fn queue_in(conn: &mut SqliteConnection, mail: Mail<'_>) -> Result<(), DbError> {
+    let (notice, form) = match mail.about {
+        About::Account => (None, None),
+        About::Notice(id) => (Some(id), None),
+        About::Form(id) => (None, Some(id)),
+    };
+    // What visitors cause gets half of the room.
+    let most = match mail.about {
+        About::Form(_) => MAX_FROM_OUTSIDE,
+        _ => MAX_WAITING,
     };
     let now = gesso_db::now_ms();
     sqlx::query(
-        "INSERT INTO mail_outbox (site_id, recipient, subject, body, next_attempt_at, created_at)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?5
-         WHERE (SELECT count(*) FROM mail_outbox WHERE site_id = ?1 AND status = 'pending') < ?6",
+        "INSERT INTO mail_outbox (site_id, member_id, recipient, subject, body, next_attempt_at,
+             created_at, notice_id, form_id)
+         SELECT ?1, id, email, ?3, ?4, ?5, ?5, ?7, ?8 FROM users
+         WHERE id = ?2 AND email IS NOT NULL
+           AND (SELECT count(*) FROM mail_outbox WHERE site_id = ?1 AND status = 'pending') < ?6",
     )
-    .bind(site)
-    .bind(to)
-    .bind(one_line(subject))
-    .bind(body)
+    .bind(mail.site)
+    .bind(mail.to)
+    .bind(one_line(mail.subject))
+    .bind(mail.body)
     .bind(now)
     .bind(most)
+    .bind(notice)
+    .bind(form)
     .execute(conn)
     .await?;
     Ok(())
@@ -329,9 +349,9 @@ pub(crate) struct Queued {
     pub subject: String,
     pub body: String,
     attempts: i64,
-    /// It is about guests and for this member, see [`news`].
     member_id: Option<String>,
-    /// The last message of a guest that it covers.
+    /// It is about guests, see [`news`], and covers what they wrote up to this
+    /// message.
     after_message: Option<i64>,
 }
 
@@ -359,11 +379,80 @@ async fn claim(pool: &SqlitePool, now: i64) -> Result<Option<Queued>, DbError> {
 /// The next mail that is due, with its text.
 pub(crate) async fn next(state: &AppState, now: i64) -> Result<Option<Queued>, DbError> {
     while let Some(mut mail) = claim(&state.pool, now).await? {
-        if mail.member_id.is_none() || write(state, &mut mail).await? {
+        let goes = match mail.after_message {
+            Some(_) => write(state, &mut mail).await?,
+            None => still(state, &mut mail).await?,
+        };
+        if goes {
             return Ok(Some(mail));
         }
     }
     Ok(None)
+}
+
+#[derive(sqlx::FromRow)]
+struct Subject {
+    member_id: String,
+    form_id: Option<String>,
+    /// Of the entry in the bell.
+    kind: Option<String>,
+    /// Nothing is left to do or to look at there.
+    over: bool,
+}
+
+/// Hours can pass until a mail goes out. Whether its member may still see what
+/// it is about, wants to hear of it, and at which address. If not, it goes.
+async fn still(state: &AppState, mail: &mut Queued) -> Result<bool, DbError> {
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let subject: Option<Subject> = sqlx::query_as(
+        "SELECT m.member_id, m.form_id, n.kind,
+            CASE
+              WHEN n.kind LIKE 'schedule%' THEN 0
+              WHEN n.kind = 'request_submitted' THEN NOT EXISTS (SELECT 1 FROM review_requests
+                WHERE id = n.review_id AND status = 'pending')
+              WHEN n.kind = 'review_submitted' AND NOT EXISTS (SELECT 1 FROM approvals
+                WHERE target_id = n.target_id AND status = 'in_review') THEN 1
+              ELSE EXISTS (SELECT 1 FROM pages WHERE id = n.target_id AND deleted_at IS NOT NULL)
+                OR EXISTS (SELECT 1 FROM items WHERE id = n.target_id AND deleted_at IS NOT NULL)
+            END AS over
+         FROM mail_outbox m LEFT JOIN editorial_notifications n ON n.id = m.notice_id
+         WHERE m.id = ? AND m.member_id IS NOT NULL",
+    )
+    .bind(mail.id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let address = match subject {
+        // It went with its subject since it was taken.
+        None => None,
+        Some(it) => match (it.kind.as_deref().map(Kind::parse), it.form_id) {
+            (Some(None), _) => None,
+            _ if it.over => None,
+            (Some(Some(kind)), _) => {
+                let about = Some((kind.topic(), kind.needs()));
+                notify::address_of(&mut tx, &mail.site_id, &it.member_id, about).await?
+            }
+            (None, Some(_)) => {
+                let about = Some((Topic::Forms, Some(Permission::ManageSettings)));
+                notify::address_of(&mut tx, &mail.site_id, &it.member_id, about).await?
+            }
+            (None, None) => notify::address_of(&mut tx, &mail.site_id, &it.member_id, None).await?,
+        },
+    };
+    let Some(address) = address else {
+        remove(&mut tx, mail.id).await?;
+        tx.commit().await?;
+        return Ok(false);
+    };
+    if address != mail.recipient {
+        sqlx::query("UPDATE mail_outbox SET recipient = ? WHERE id = ?")
+            .bind(&address)
+            .bind(mail.id)
+            .execute(&mut *tx)
+            .await?;
+        mail.recipient = address;
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Write a mail about guests. Without anything to say it goes, in the same
@@ -456,7 +545,7 @@ pub(crate) async fn settle(
 ) -> Result<(), DbError> {
     let mut conn = gesso_db::turn(pool).await?;
     let Err(err) = sent else {
-        if mail.member_id.is_none() {
+        if mail.after_message.is_none() {
             return remove(&mut conn, mail.id).await;
         }
         // Waits for what guests write in the meantime.

@@ -1017,7 +1017,7 @@ async fn receive(
         fields: json!(fields),
     };
     crate::webhooks::queue_in(&mut tx, &event).await?;
-    crate::notify::form_response(&mut tx, state, &form.site_id, &form.title).await?;
+    crate::notify::form_response(&mut tx, state, &form.site_id, (&id, &form.title)).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(state);
     let (subject, text) = mail::build_body(&form.title, &form.fields, &answers);
