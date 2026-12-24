@@ -29,6 +29,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod along;
 mod readable;
+mod samples;
 mod waiting;
 
 #[derive(Default, Deserialize)]
@@ -308,6 +309,9 @@ struct Finding {
     /// Ids of drafts. It is settled once one of them goes out too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     drafts: Vec<String>,
+    /// The made-up texts it is about, as they came.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    samples: Vec<&'static gesso_core::sections::Sample>,
     /// Visitors see the same now, at the same place.
     known: bool,
 }
@@ -323,6 +327,7 @@ impl Finding {
             nodes: Vec::new(),
             links: Vec::new(),
             drafts: Vec::new(),
+            samples: Vec::new(),
             known: false,
         }
     }
@@ -1129,6 +1134,7 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
         out.push(Finding::new(Level::Warn, "reference_draft", "References", message).fields(keys));
     }
     quality(&subject, draft.path.is_some(), out);
+    out.extend(along::made_up(&item.data));
 }
 
 /// What an item shows, and what others show of it.

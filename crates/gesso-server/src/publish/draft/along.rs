@@ -198,7 +198,9 @@ pub(super) async fn look(
     }
     for read in all {
         let offer = &mut offers[read.at];
-        let keeps = |f: &Finding| f.level == Level::Stop || f.code == "sample_address";
+        let keeps = |f: &Finding| {
+            f.level == Level::Stop || matches!(&*f.code, "sample_address" | "sample_fact")
+        };
         offer.unread_by = gesso_db::pending::unread_in(&mut conn, &read.doc.target()).await?;
         offer.ready = offer.unread_by.is_none() && !read.found.iter().any(keeps);
         offer.findings = read.found;
@@ -253,6 +255,7 @@ impl Desk<'_> {
         quality(&subject, read.path.is_some(), &mut found);
         let samples = sample_values(&subject.shape.fields, &item.data);
         found.extend(sample_note(samples));
+        found.extend(made_up(&item.data));
         let Some(path) = &read.path else {
             return Ok((found, Dead::default()));
         };
@@ -535,6 +538,18 @@ pub(super) fn written(
     }
     let texts = marks.words.iter().map(|(_, text)| text.as_str());
     out.extend(sample_note(samples(texts)).map(|found| found.nodes(nodes)));
+    let words = marks.words.iter().map(|(id, text)| (&**id, &**text));
+    let (found, nodes) = samples::find(words);
+    out.extend(found.map(|found| found.nodes(nodes)));
+}
+
+/// What a starter made up in the fields of an item.
+pub(super) fn made_up(data: &Map<String, Value>) -> Option<Finding> {
+    let texts = data
+        .iter()
+        .filter_map(|(key, value)| Some((&**key, value.as_str()?)));
+    let (found, keys) = samples::find(texts);
+    found.map(|found| found.fields(keys))
 }
 
 /// Addresses in `texts` that came with a starter, once each.

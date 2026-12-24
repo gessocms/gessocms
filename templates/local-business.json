@@ -275,7 +275,7 @@
                           {
                             "id": "feast-name",
                             "kind": "heading",
-                            "text": "For a feast",
+                            "text": "For an occasion",
                             "props": { "level": 3, "look": "subheading" },
                             "style": { "margin": "0", "tablet:font-size": "var(--site-text-lead)" }
                           },

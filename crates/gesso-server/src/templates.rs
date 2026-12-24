@@ -1446,7 +1446,72 @@ mod tests {
         let checks = owner.get(&path).await.expect(200).json();
         let drafts = checks["drafts"].as_array().unwrap();
         let guide = drafts.iter().find(|d| d["path"] == "/docs/").unwrap();
-        assert_eq!(guide["ready"], true, "{guide}");
+        // Its commands are made up, so somebody has to say yes to them.
+        let found = &guide["findings"][0];
+        assert_eq!(found["code"], "sample_fact", "{guide}");
+        assert_eq!(
+            (&guide["suggested"], &guide["ready"]),
+            (&true.into(), &false.into())
+        );
+    }
+
+    /// Prices nobody has asked for stay off the site until they are changed.
+    #[tokio::test]
+    async fn made_up_facts_keep_a_page_back_until_they_are_replaced() {
+        let app = crate::testkit::App::new().await;
+        let empty = "DELETE FROM sites";
+        sqlx::query(empty).execute(&app.pool).await.unwrap();
+        let owner = app.person("olga", "owner").await;
+        let body = serde_json::json!({ "title": "Rosa Flowers", "starter": "local-business" });
+        let home = owner.post("/pages", body).await.expect(201).json();
+        let fact = |found: &Value| {
+            let found = found["findings"].as_array().unwrap().iter();
+            found.clone().find(|f| f["code"] == "sample_fact").cloned()
+        };
+        let id = home["id"].as_str().unwrap().to_owned();
+        let path = format!("/pages/{id}/checks");
+        let own = owner.get(&path).await.expect(200).json();
+        let what = fact(&own).unwrap()["samples"].clone();
+        let what: Vec<&str> = what
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["what"].as_str().unwrap())
+            .collect();
+        assert_eq!(what, ["phone", "address", "hours"]);
+        for (at, message) in [
+            ("/prices/", "Replace “€14”, “€18”, “€32” and “Yes, in town, on the day you choose.” with your own."),
+            ("/contact/", "Replace “0555 0100”, “12 Garden Street” and “Tuesday to Saturday, 9:00 to 18:00” with your own."),
+        ] {
+            let drafts = own["drafts"].as_array().unwrap().iter();
+            let page = drafts.clone().find(|d| d["path"] == at).unwrap();
+            assert_eq!(fact(page).unwrap()["message"], message);
+            assert_eq!(page["ready"], false);
+        }
+
+        let (stored, seo): (String, String) =
+            sqlx::query_as("SELECT tree_json, seo_json FROM pages WHERE id = ?")
+                .bind(&id)
+                .fetch_one(&app.pool)
+                .await
+                .unwrap();
+        let mine = |text: String| {
+            text.replace("0555 0100", "0201 118")
+                .replace("12 Garden Street", "3 Mill Lane")
+                .replace(
+                    "Tuesday to Saturday, 9:00 to 18:00",
+                    "Every day, 8:00 to 12:00",
+                )
+        };
+        sqlx::query("UPDATE pages SET tree_json = ?, seo_json = ? WHERE id = ?")
+            .bind(mine(stored))
+            .bind(mine(seo))
+            .bind(&id)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let own = owner.get(&path).await.expect(200).json();
+        assert_eq!(fact(&own), None);
     }
 
     /// Every binding of a starter works, and its samples are a whole site.
@@ -1479,7 +1544,7 @@ mod tests {
                 let checks = checks.expect(200).json();
                 let codes: Vec<&Value> = checks["findings"].as_array().unwrap().iter().collect();
                 // The addresses of the starter are for its owner to replace.
-                let expected = ["link_draft", "list_drafts", "sample_address"];
+                let expected = ["link_draft", "list_drafts", "sample_address", "sample_fact"];
                 let bad = |f: &&&Value| {
                     f["level"] != "note" && !expected.contains(&f["code"].as_str().unwrap())
                 };

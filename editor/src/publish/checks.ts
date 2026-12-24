@@ -101,7 +101,7 @@ export const chosenAtFirst = (drafts: NamedDraft[] = [], left = leftOut()): Set<
 /** What is still to look at in a draft when these go out. */
 export const openIn = ({ id, findings, ready }: NamedDraft, going: ReadonlySet<string>): Finding[] =>
   findings.filter((f) => (going.has(id) ? !f.drafts?.some((other) => going.has(other)) : !ready && keepsBack(f)));
-const keepsBack = ({ level, code }: Finding) => level === 'stop' || code === 'sample_address';
+const keepsBack = ({ level, code }: Finding) => level === 'stop' || ['sample_address', 'sample_fact'].includes(code);
 
 /** The worst that is open in the drafts that are chosen: something the server refuses, or something visitors would notice. */
 export function worstOf(drafts: NamedDraft[], chosen: ReadonlySet<string>): 'stop' | 'warn' | undefined {
