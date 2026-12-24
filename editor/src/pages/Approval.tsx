@@ -6,7 +6,16 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 import { bypassHeader } from './approvals';
-import { review as words } from '../words/review';
+import { STATE } from './reviewStates';
+import { t } from '../words';
+
+const WAIT = { submitted: t('pages.review.wait.submitted'), edited: t('pages.review.wait.edited') };
+const STEPS: Record<string, string> = {
+  submitted: t('pages.review.steps.submitted'),
+  approved: t('pages.review.steps.approved'),
+  changes_requested: t('pages.review.steps.changes_requested'),
+  withdrawn: t('pages.review.steps.withdrawn'),
+};
 
 /** What has a draft that can be reviewed and scheduled. */
 export type Kind = 'page' | 'item';
@@ -15,10 +24,10 @@ type Action = 'submit' | 'approve' | 'request_changes' | 'withdraw';
 
 /** What a decision did, for the person who made it. */
 export function decided(action: Action, next: Pick<ApprovalState, 'required' | 'submitted_by'>, publisher: boolean): string {
-  if (action === 'approve') return words.did.approve(publisher);
-  if (action === 'request_changes') return words.did.request_changes(next.submitted_by ?? '');
-  if (action === 'submit') return words.did.submit;
-  return next.required ? words.did.takenBack : words.did.noLonger;
+  if (action === 'approve') return publisher ? t('pages.review.did.approve') : t('pages.review.did.approveOnly');
+  if (action === 'request_changes') return next.submitted_by ? t('pages.review.did.request_changes', { author: next.submitted_by }) : t('pages.review.did.request_changes_author');
+  if (action === 'submit') return t('pages.review.did.submit');
+  return next.required ? t('pages.review.did.takenBack') : t('pages.review.did.noLonger');
 }
 
 export type ApprovalState = {
@@ -55,7 +64,7 @@ export function reviewFirst(
 /** What stands between this person and an approval, in their own words. */
 export function approvalHint(value: Pick<ApprovalState, 'status' | 'conflict' | 'can_approve'>): string {
   if (value.status !== 'in_review' || value.can_approve) return '';
-  return value.conflict ? words.wait[value.conflict] : words.wait.others;
+  return value.conflict ? WAIT[value.conflict] : t('pages.review.wait.others');
 }
 
 export function Approval({
@@ -109,7 +118,7 @@ export function Approval({
       if (!r.ok) {
         throw isRecord(result) && typeof result.message === 'string'
           ? result
-          : Error(words.failed);
+          : Error(t('pages.review.failed'));
       }
       const next = result as ApprovalState;
       update(next);
@@ -130,28 +139,28 @@ export function Approval({
       )}
       <details class="editorial-review" open={reviewFirst(value, !!publish)}>
         <summary>
-          {words.state[value.status === 'unenrolled' && value.required ? 'needed' : value.status]}
+          {STATE[value.status === 'unenrolled' && value.required ? 'needed' : value.status]}
         </summary>
-        {optional && <p>{words.optional}</p>}
-        {value.status === 'unenrolled' && value.required && <p>{words.required(one)}</p>}
+        {optional && <p>{t('pages.review.optional')}</p>}
+        {value.status === 'unenrolled' && value.required && <p>{t('pages.review.required', { one })}</p>}
         {value.submitted_by && (
           <p>
-            {words.sentBy(value.submitted_by)}
-            {value.reviewed_by && <> · {words.lookedAt(value.reviewed_by)}</>}
+            {t('pages.review.sentBy', { name: value.submitted_by })}
+            {value.reviewed_by && <> · {t('pages.review.lookedAt', { name: value.reviewed_by })}</>}
           </p>
         )}
         {value.note && <blockquote>{value.note}</blockquote>}
         {hint && <p>{hint}</p>}
         {(value.can_submit || value.can_approve || value.can_request_changes) && (
           <label>
-            {words.note}
+            {t('pages.review.note')}
             <textarea
               rows={2}
               maxLength={2000}
               disabled={busy}
               value={note}
               placeholder={
-                value.can_request_changes ? words.noteToAuthor : words.noteToReviewer
+                value.can_request_changes ? t('pages.review.noteToAuthor') : t('pages.review.noteToReviewer')
               }
               onInput={(e) => write(e.currentTarget.value)}
               {...errors.at('note')}
@@ -162,35 +171,35 @@ export function Approval({
         <div>
           {value.can_submit && (
             <Button disabled={busy} onClick={() => act('submit')}>
-              {words.send}
+              {t('pages.review.send')}
             </Button>
           )}
           {value.can_approve && (
             <Button variant="primary" disabled={busy} onClick={() => act('approve')}>
-              {words.approve}
+              {t('pages.review.approve')}
             </Button>
           )}
           {value.can_request_changes && (
             <Button disabled={busy || !note.trim()} onClick={() => act('request_changes')}>
-              {words.ask}
+              {t('pages.review.ask')}
             </Button>
           )}
           {value.can_withdraw && (
             <Button variant="ghost" disabled={busy} onClick={() => confirmRemoval(true)}>
-              {value.required ? words.takeBack : words.noLonger}
+              {value.required ? t('pages.review.takeBack') : t('pages.review.noLonger')}
             </Button>
           )}
         </div>
         {confirming && (
           <section>
             <p>
-              {value.required ? words.takeBackSure(one) : words.noLongerSure(one)}
+              {value.required ? t('pages.review.takeBackSure', { one }) : t('pages.review.noLongerSure', { one })}
             </p>
             <Button disabled={busy} onClick={() => confirmRemoval(false)}>
-              {words.keep}
+              {t('pages.review.keep')}
             </Button>
             <Button variant="danger" disabled={busy} onClick={() => act('withdraw')}>
-              {words.yes}
+              {t('pages.review.yes')}
             </Button>
           </section>
         )}
@@ -198,13 +207,13 @@ export function Approval({
       </details>
       {value.history.length > 0 && (
         <details class="review-more">
-          <summary>{words.history}</summary>
+          <summary>{t('pages.review.history')}</summary>
           <ol>
             {value.history.map((step) => (
               <li key={step.at + step.action}>
                 <div>
-                  <strong>{step.by || words.former}</strong> {words.steps[step.action] ?? step.action}
-                  {step.current && ` · ${words.thisVersion}`}
+                  <strong>{step.by || t('pages.review.former')}</strong> {STEPS[step.action] ?? step.action}
+                  {step.current && ` · ${t('pages.review.thisVersion')}`}
                   {step.note && <p>{step.note}</p>}
                 </div>
                 <time dateTime={new Date(step.at).toISOString()}>{readable(step.at)}</time>
@@ -215,7 +224,7 @@ export function Approval({
       )}
       {publish && value.can_bypass && !isReady(value) && (
         <details class="review-more">
-          <summary>{words.skip}</summary>
+          <summary>{t('pages.review.skip')}</summary>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -224,7 +233,7 @@ export function Approval({
             }}
           >
             <label>
-              {words.skipReason}
+              {t('pages.review.skipReason')}
               <Input
                 required
                 minLength={3}
@@ -234,9 +243,9 @@ export function Approval({
                 onInput={(e) => explain(e.currentTarget.value)}
               />
             </label>
-            <p>{words.skipHint}</p>
+            <p>{t('pages.review.skipHint')}</p>
             <Button variant="danger" type="submit" disabled={busy || reason.trim().length < 3}>
-              {words.skipNow}
+              {t('pages.review.skipNow')}
             </Button>
           </form>
         </details>

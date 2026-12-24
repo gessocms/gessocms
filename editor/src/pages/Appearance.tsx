@@ -7,10 +7,8 @@ import { useUnsaved } from '../ui/unsaved';
 import { addressHint, loadAddresses, type Addresses } from './addresses';
 import { withApproval } from './approvals';
 import { Goal, PickLink, type Chosen } from './Goal';
-import { lookWords as words } from '../words/look';
 import { SiteHeader } from './SiteHeader';
 import { ThemeLook } from './ThemeLook';
-import { history as historyWords } from '../words/history';
 import type { PickedImage } from '../media/api';
 import { t } from '../words';
 
@@ -193,12 +191,12 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         setReady(true);
         setDraft(saved.value);
         setDirty(false);
-        say(words.published);
+        say(t('pages.look.published'));
       }
     } catch (e) {
       const status = e instanceof RequestError && e.code !== 'other_account' ? e.status : 0;
-      errors.fail(status === 409 ? new Error(words.moved)
-        : status === 400 ? new Error(words.fields)
+      errors.fail(status === 409 ? new Error(t('pages.look.moved'))
+        : status === 400 ? new Error(t('pages.look.fields'))
         : e);
     } finally {
       setBusy(false);
@@ -214,7 +212,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     {Look && <Look siteId={siteId} now={draft} close={() => openLook(null)} restored={(value) => {
       setDraft(withLook(value));
       openLook(null);
-      say(historyWords.look.restored);
+      say(t('versions.history.look.restored'));
     }} />}
     <div class="appearance">
       {error && <p role="alert">{error}</p>}
@@ -227,9 +225,9 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         )
       ) : tab === 'Navigation' ? (
         <section>
-          <h1>{words.menu}</h1>
-          <p>{words.menuHint}</p>
-          {ready && !draft.links.length && <p>{words.empty}</p>}
+          <h1>{t('pages.look.menu')}</h1>
+          <p>{t('pages.look.menuHint')}</p>
+          {ready && !draft.links.length && <p>{t('pages.look.empty')}</p>}
           {draft.links.map((l, i) => {
             const goal = destination(`links.${i}.href`, l.href);
             return <div class={'ap-row' + (l.depth ? ' nested' : '')} draggable={may}
@@ -261,7 +259,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                 }}
               />
               <Button
-                aria-label={words.up}
+                aria-label={t('pages.look.up')}
                 disabled={!i}
                 onClick={() => {
                   const a = [...draft.links];
@@ -272,7 +270,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                 ↑
               </Button>
               <Button
-                aria-label={words.down}
+                aria-label={t('pages.look.down')}
                 disabled={i === draft.links.length - 1}
                 onClick={() => {
                   const a = [...draft.links];
@@ -290,13 +288,13 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                   change({ ...draft, links: a });
                 }}
               >
-                {l.depth ? words.notUnder : words.under}
+                {l.depth ? t('pages.look.notUnder') : t('pages.look.under')}
               </Button>
               <Button
                 variant="danger"
                 onClick={() => change({ ...draft, links: draft.links.filter((_, j) => j !== i) })}
               >
-                {words.remove}
+                {t('pages.look.remove')}
               </Button>
               {errors.note(`links.${i}.label`)}
               {goal.note}
@@ -306,7 +304,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
             choose={({ href, label }) => add({ href, label: label.slice(0, 60) })}
             type={() => add({ href: '', label: '' })}
           >
-            {words.add}
+            {t('pages.look.add')}
           </PickLink>
           {designer && <SiteHeader draft={draft} current={current} change={change} errors={errors}
             goal={destination('header.href', draft.header?.button?.href ?? '')} />}
@@ -359,7 +357,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
             <Input
               aria-label={t('pages.Appearance.webfont_family')}
               value={draft.webfont_family ?? ''}
-              placeholder={words.familyLater}
+              placeholder={t('pages.look.familyLater')}
               onInput={(e) => change({ ...draft, webfont_family: e.currentTarget.value || null })}
             />
           </label>
@@ -416,10 +414,10 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       )}
       </fieldset><div class="ap-save">
         {errors.rest()}
-        <span role="status">{!ready ? error || words.loading : dirty ? words.open : notice || words.live}</span>
-        {designer && <Button disabled={!ready || busy || dirty} title={dirty ? words.historyFirst : undefined} onClick={() => void loadHistory()}>{words.history}</Button>}
+        <span role="status">{!ready ? error || t('pages.look.loading') : dirty ? t('pages.look.open') : notice || t('pages.look.live')}</span>
+        {designer && <Button disabled={!ready || busy || dirty} title={dirty ? t('pages.look.historyFirst') : undefined} onClick={() => void loadHistory()}>{t('pages.look.history')}</Button>}
         {may && <Button variant="primary" disabled={!dirty || busy} onClick={save}>
-          {busy ? words.publishing : words.publish}
+          {busy ? t('pages.look.publishing') : t('pages.look.publish')}
         </Button>}
       </div>
     </div>

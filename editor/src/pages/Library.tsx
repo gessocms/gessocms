@@ -1,19 +1,17 @@
 import type { ComponentChildren } from 'preact';
-import { designWords } from '../words/design';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PagePreview } from '../canvas/PagePreview';
 import type { Node, Standing } from '../state/types';
 import { besideIt, stateLine, tone } from '../publish/standing';
-import { states } from '../words/states';
+import { FILTERS } from '../publish/filters';
 import { activityLine } from './activity';
 import { SETTINGS_TABS, tabLabel } from './settingsTabs';
 import { follow, useSearch } from '../ui/route';
 import { readable, shortDay } from '../ui/time';
 import { t } from '../words';
 
-const { filters } = states;
-const FILTERS = ['live', 'changed', 'scheduled', 'draft'] as const;
+const CHOICES = ['live', 'changed', 'scheduled', 'draft'] as const;
 type Card = { id: string; name: string; slug: string; standing: Standing; updatedAt: number; live: string | null };
 type PageActions = typeof import('./PageAddress');
 type Batch = { pages: Card[]; more: boolean };
@@ -355,7 +353,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
       : <section class="inbox"><h1>{t('pages.Library.editorial_inbox')}</h1><p class="inbox-intro">{t('pages.Library.only_people_who_can_comment')}</p></section> :
     tab === 'Calendar' ? Calendar ? <Calendar siteId={site.id} /> :
       <p role="status">{calendarFailed ? t('pages.Library.couldnt_open_the_publishing_calendar') : t('pages.Library.opening_calendar')}</p> :
-    !designer && ['Themes', 'Components', 'Import'].includes(tab) ? <section><h1 class="screen-title">{designWords.locked}</h1><p>{designWords.ask}</p></section> :
+    !designer && ['Themes', 'Components', 'Import'].includes(tab) ? <section><h1 class="screen-title">{t('pages.design.locked')}</h1><p>{t('pages.design.ask')}</p></section> :
     extra ? Workspace ? <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} /> :
       <p>{loadError ? t('pages.Library.couldnt_load_tools_reload_to') : t('pages.Library.loading')}</p> :
     tab === 'Activity' ? <History key={page?.id || 'all'} page={page} close={() => setPage(undefined)} /> :
@@ -377,8 +375,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
           <input type="search" aria-label={t('pages.Library.search_pages')} placeholder={t('pages.Library.search_pages')} maxLength={120} value={query}
             onInput={e => { search(e.currentTarget.value); move(0); }} />
           <select aria-label={t('pages.Library.publication_status')} value={status} onChange={e => { filter(e.currentTarget.value); move(0); }}>
-            <option value="">{filters['']}</option>
-            {FILTERS.map(value => <option value={value} key={value}>{filters[value]}</option>)}
+            <option value="">{FILTERS['']}</option>
+            {CHOICES.map(value => <option value={value} key={value}>{FILTERS[value]}</option>)}
           </select>
           <div class="view-toggle">{[t('pages.Library.grid'),t('pages.Library.list')].map((label,i) =>
             <button key={label} aria-label={label} title={label} aria-pressed={compact === !!i} onClick={() => toggle(!!i)}>

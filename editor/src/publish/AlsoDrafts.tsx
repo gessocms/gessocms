@@ -2,7 +2,6 @@ import { useId } from 'preact/hooks';
 import { plannedText } from './siteZone';
 import { Button } from '../ui/controls';
 import { openIn, type Finding, type NamedDraft } from './checks';
-import { publish } from '../words/publish';
 import './alsoDrafts.css';
 import { t } from '../words';
 
@@ -11,7 +10,7 @@ function about({ kind, path, collection, sample, scheduled_for, unreadBy }: Name
   const what = kind === 'template' ? t('collections.AlsoDrafts.design_of_these_pages')
     : kind === 'page' ? (path === '/' ? t('collections.AlsoDrafts.front_page') : t('collections.AlsoDrafts.page_at', { path }))
     : [collection, sample && t('collections.AlsoDrafts.sample_text')].filter(Boolean).join(', ');
-  return [what, scheduled_for && t('collections.AlsoDrafts.planned_for_2', { scheduled_for: plannedText(scheduled_for) }), unreadBy && publish.too.unread(unreadBy)].filter(Boolean).join(', ');
+  return [what, scheduled_for && t('collections.AlsoDrafts.planned_for_2', { scheduled_for: plannedText(scheduled_for) }), unreadBy && t('publish.too.unread', { agent: unreadBy })].filter(Boolean).join(', ');
 }
 
 /** What to look at in one of them. What is only good to know waits until somebody opens it. */
@@ -36,7 +35,7 @@ export function AlsoDrafts({ drafts, chosen, choose, disabled, going }: {
   const all = new Set([...chosen, ...(going ?? [])]);
   return (
     <fieldset class="named-drafts" aria-describedby={note} disabled={disabled}>
-      <legend>{publish.too.title}</legend>
+      <legend>{t('publish.too.title')}</legend>
       <p id={note}>
         {drafts.length === 1 ? t('collections.AlsoDrafts.visitors_do_not_see_this') : t('collections.AlsoDrafts.visitors_do_not_see_these')}
         {drafts.length > 2 && <Button variant="ghost" onClick={() => choose(new Set(some ? [] : rows.map((draft) => draft.id)))}>{some ? t('collections.AlsoDrafts.leave_all_out') : t('collections.AlsoDrafts.choose_all')}</Button>}

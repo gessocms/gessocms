@@ -1,6 +1,6 @@
 /** What the list of items shows: its address, columns, filters and selection. */
 import { besideIt, stateLine } from '../publish/standing';
-import { states } from '../words/states';
+import { FILTERS } from '../publish/filters';
 import { can } from '../state/role';
 import type { Counts, Filter, ListQuery, Op, View, ViewQuery } from './api';
 import {
@@ -209,9 +209,9 @@ export function cellText(column: Column, row: Row, names: Names = NO_NAMES, now 
 
 /** The state of an item, and what is said beside it. */
 export const statusOf = ({ state, standing }: Pick<Row, 'state' | 'standing'>): string[] =>
-  state === 'trashed' ? [states.trashed] : [stateLine(standing), ...besideIt(standing)];
+  state === 'trashed' ? [t('publish.states.trashed')] : [stateLine(standing), ...besideIt(standing)];
 
-export const TABS = (['', 'live', 'changed', 'scheduled', 'draft', 'trashed'] as const).map((state) => ({ state: state as string, name: states.filters[state] }));
+export const TABS = (['', 'live', 'changed', 'scheduled', 'draft', 'trashed'] as const).map((state) => ({ state: state as string, name: FILTERS[state] }));
 /** Links from before said `published` for what is live. */
 export const stateOf = (text: string): string => (text === 'published' ? 'live' : text);
 export const countOf = (counts: Counts | undefined, state: string): number | undefined =>

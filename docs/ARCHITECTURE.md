@@ -117,7 +117,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
-- `src/publish`: the publish panel, loaded with the first **Publish** that needs a look, and what is said after it. `src/words`: what the screens around publishing, history and states say, one file for each. Change the words there.
+- `src/publish`: the publish panel, loaded with the first **Publish** that needs a look, and what is said after it.
 - `src/collections`: the content workspace, one entry for each screen. `desk.ts` holds an open item: what is typed goes into a save queue of its own before the server knows the item, by an id the editor makes up. `rows.ts` loads a list in blocks around what is on screen. `src/ui/route.ts` keeps screens, searches and filters in the address.
 - `src/imports`: the import screens, loaded with the first visit to **Import**. The server works out every plan; `Review.tsx`, loaded as `assets/importReview.js` once there is a plan, sends one change of the choices at a time and shows the plan that comes back.
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.

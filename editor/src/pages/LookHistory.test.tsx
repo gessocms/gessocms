@@ -11,7 +11,7 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.
 
 HTMLElement.prototype.scrollIntoView ??= () => {};
 
-const look = (more: Partial<Data> = {}): Data => ({ revision: 3, look: 1, components: [], links: [{ label: 'Home', href: '/', depth: 0 }], theme: null, ...more });
+const look = (more: Partial<Data> = {}): Data => ({ revision: 3, look: 1, links: [{ label: 'Home', href: '/', depth: 0 }], theme: null, ...more });
 
 it('names the parts of a look that differ', () => {
   expect(partsThatDiffer(look(), look({ revision: 9 }))).toEqual([]);

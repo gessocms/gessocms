@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
-import { history } from '../words/history';
 import { PublishPanel, type PanelProps } from './Panel';
+import { t } from '../words';
 
 export { PublishPanel };
 
@@ -11,7 +11,7 @@ export function PagePanel({ backToLive, ...props }: Omit<PanelProps, 'changes'> 
   return (
     <PublishPanel {...props} changes={({ revision, busy }) => (
       <Compare id={props.subject.id} revision={revision}>
-        {can('edit') && <Button disabled={busy} onClick={() => void backToLive()}>{history.back}</Button>}
+        {can('edit') && <Button disabled={busy} onClick={() => void backToLive()}>{t('versions.history.back')}</Button>}
       </Compare>
     )} />
   );
@@ -25,5 +25,5 @@ function Compare(props: Parameters<Changes>[0]) {
     const url = './changes.js';
     void (import.meta.env.DEV ? import('../pages/Changes') : import(/* @vite-ignore */ url)).then((m) => set(() => m.Changes), () => fail(true));
   }, []);
-  return View ? <View {...props} /> : <p role="status">{failed ? history.versionFailed : history.loading}</p>;
+  return View ? <View {...props} /> : <p role="status">{failed ? t('versions.history.versionFailed') : t('versions.history.loading')}</p>;
 }

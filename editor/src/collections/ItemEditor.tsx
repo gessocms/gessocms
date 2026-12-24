@@ -10,9 +10,7 @@ import { plannedText } from '../publish/siteZone';
 import { knowZone } from '../publish/siteZone';
 import type { Mending, Subject } from '../publish/subject';
 import { tell } from '../publish/went';
-import { history as past } from '../words/history';
-import { publish as words } from '../words/publish';
-import { review as asked } from '../words/review';
+import { STATE } from '../pages/reviewStates';
 import { readSite } from '../pages/liveApi';
 import { isAhead, keepTime, type Plan } from '../pages/plans';
 import { can } from '../state/role';
@@ -283,7 +281,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       await item.write((seen) => itemBackToLive(item.id, seen));
       show(undefined);
       insist(false);
-      announce(past.backDone);
+      announce(t('versions.history.backDone'));
     } catch (cause) {
       if (!queue.problem) announce(messageOf(cause));
     }
@@ -343,10 +341,10 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
   const look = () => show({ what: 'publish' });
   const main = item.gone ? null
-    : publisher && ready ? { label: busy ? words.checking : clean ? words.done : due ? words.schedule : words.button, run: () => void publish(), off: clean }
-    : deciding ? { label: asked.look, run: look, off: false }
-    : sends ? { label: asked.send, run: () => void send(), off: busy }
-    : approval && approval.status !== 'unenrolled' && !clean ? { label: asked.state[approval.status], run: look, off: false }
+    : publisher && ready ? { label: busy ? t('publish.checking') : clean ? t('publish.done') : due ? t('publish.schedule') : t('publish.button'), run: () => void publish(), off: clean }
+    : deciding ? { label: t('pages.review.look'), run: look, off: false }
+    : sends ? { label: t('pages.review.send'), run: () => void send(), off: busy }
+    : approval && approval.status !== 'unenrolled' && !clean ? { label: STATE[approval.status], run: look, off: false }
     : null;
   /** Ask for a note once nothing keeps the draft from being sent, or the note would be for nothing. */
   async function askNote() {
@@ -452,9 +450,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.fresh && (
             <Menu variant="ghost" aria-label={t('collections.ItemEditor.more_for_this', { one })} label={<Icon path={MORE} size={18} />}>
               {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">{t('collections.ItemEditor.view_it_on_the_site')}</a>}
-              {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{words.others.own}</button>}
-              {doc.live && !clean && !readOnly && <button type="button" onClick={() => void backToLive()}>{past.back}</button>}
-              <button type="button" onClick={() => show({ what: 'history' })}>{past.title}</button>
+              {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{t('publish.others.own')}</button>}
+              {doc.live && !clean && !readOnly && <button type="button" onClick={() => void backToLive()}>{t('versions.history.back')}</button>}
+              <button type="button" onClick={() => show({ what: 'history' })}>{t('versions.history.title')}</button>
               {can('edit') && <button type="button" onClick={() => void duplicate()}>{t('collections.ItemEditor.duplicate')}</button>}
               {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>{t('collections.ItemEditor.new', { one })}</button>}
               {(publisher || can('delete')) && <hr />}
@@ -467,7 +465,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             {main && <Button variant="primary" disabled={main.off} aria-disabled={busy || undefined} onClick={main.run}>{main.label}</Button>}
             {schedules && (
               <Menu variant="primary" aria-label={t('collections.ItemEditor.more_ways_to_publish')} title={t('collections.ItemEditor.more_ways_to_publish')} label={<Icon path={EXPAND} />}>
-                <button type="button" onClick={() => void publish('day')}><Icon path={CALENDAR} /> {words.later}</button>
+                <button type="button" onClick={() => void publish('day')}><Icon path={CALENDAR} /> {t('publish.later')}</button>
               </Menu>
             )}
             {sends && plan?.status !== 'pending' && (
@@ -487,29 +485,29 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> <span>{words.said.planned(plannedText(plan.publish_at, true))} {publisher && approval?.status === 'unenrolled' && !approval.required
-          ? words.when.until : words.when.editStops}</span>{' '}
-          {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{words.when.change}</Button>}</p>
+        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {publisher && approval?.status === 'unenrolled' && !approval.required
+          ? t('publish.when.until') : t('publish.when.editStops')}</span>{' '}
+          {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>}</p>
       )}
       {plan?.status === 'stale' && !clean && (
         <p class="item-note is-warning" role="status">
-          {(plan.reason ? words.when.notApproved : words.when.edited)(plannedText(plan.publish_at, true))}{' '}
-          {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>{words.when.keep}</Button>}{' '}
-          {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{words.when.other}</Button>}
+          {plan.reason ? t('publish.when.notApproved', { when: plannedText(plan.publish_at, true) }) : t('publish.when.edited', { when: plannedText(plan.publish_at, true) })}{' '}
+          {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>{t('publish.when.keep')}</Button>}{' '}
+          {schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.other')}</Button>}
         </p>
       )}
       {plan?.status === 'failed' && (
-        <p class="item-note is-warning" role="status">{words.when.stopped} {plan.reason}{' '}
-          <Button variant="ghost" onClick={look}>{words.when.look}</Button></p>
+        <p class="item-note is-warning" role="status">{t('publish.when.stopped')} {plan.reason}{' '}
+          <Button variant="ghost" onClick={look}>{t('publish.when.look')}</Button></p>
       )}
       {approval && ['in_review', 'changes_requested'].includes(approval.status) && (
         <p class="item-note" role="status">
           <span>
-            <strong>{asked.state[approval.status]}</strong>
+            <strong>{STATE[approval.status]}</strong>
             {approval.status === 'in_review' ? approval.submitted_by && t('collections.ItemEditor.sent_by', { submitted_by: approval.submitted_by }) : approval.reviewed_by && t('collections.ItemEditor.by', { reviewed_by: approval.reviewed_by })}
             {approval.note && <> · “{approval.note}”</>}
           </span>{' '}
-          <Button variant="ghost" onClick={look}>{deciding ? asked.look : asked.open}</Button>
+          <Button variant="ghost" onClick={look}>{deciding ? t('pages.review.look') : t('pages.review.open')}</Button>
         </p>
       )}
       {shownProblems.length > 0 && (
@@ -587,7 +585,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           subject={subject} mend={mend} known={panel.checks} start={panel.start} close={closePanel}
           changes={({ busy }) => (
             <Panels.ItemChanges item={item}>
-              {!readOnly && doc.live && <Button disabled={busy} onClick={() => void backToLive()}>{past.back}</Button>}
+              {!readOnly && doc.live && <Button disabled={busy} onClick={() => void backToLive()}>{t('versions.history.back')}</Button>}
             </Panels.ItemChanges>
           )}
         />

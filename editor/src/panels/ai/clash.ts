@@ -2,7 +2,7 @@ import { overlapLabel } from '../../api/fieldLabels';
 import { isRecord } from '../../state/guards';
 import { findNode } from '../../state/find';
 import type { Node } from '../../state/types';
-import { suggestion as words } from '../../words/suggestions';
+import { t } from '../../words';
 
 /** One thing that is no longer what a suggestion was made for. As `gesso_core::suggest::Difference`. */
 export interface Difference {
@@ -30,7 +30,7 @@ const plain = (html: string) => html.replace(/<br\s*\/?>|<\/(p|li|h\d)>/gi, '\n'
 
 function shown(value: unknown, none: string): string {
   if (value === null || value === undefined) return none;
-  if (typeof value === 'string') return plain(value) || words.empty;
+  if (typeof value === 'string') return plain(value) || t('panels.suggestion.empty');
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
@@ -41,9 +41,9 @@ export function rowOf(d: Difference, root: Node): { what: string; before: string
   // Both sides hold the same words when only its place is in question.
   const moved = block && d.old !== null && d.old === d.suggested;
   return {
-    what: node ? overlapLabel(node.kind, d.field) : words.gone,
-    before: shown(d.old, words.empty),
-    suggested: moved ? words.moved : shown(d.suggested, block ? words.removed : words.empty),
-    now: d.gone ? words.gone : moved && d.current === null ? words.moved : shown(d.current, words.empty),
+    what: node ? overlapLabel(node.kind, d.field) : t('panels.suggestion.gone'),
+    before: shown(d.old, t('panels.suggestion.empty')),
+    suggested: moved ? t('panels.suggestion.moved') : shown(d.suggested, block ? t('panels.suggestion.removed') : t('panels.suggestion.empty')),
+    now: d.gone ? t('panels.suggestion.gone') : moved && d.current === null ? t('panels.suggestion.moved') : shown(d.current, t('panels.suggestion.empty')),
   };
 }

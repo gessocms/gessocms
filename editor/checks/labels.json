@@ -17,28 +17,52 @@
       "means": "Put a block on the page."
     },
     {
+      "label": "AI",
+      "means": "Ask for suggestions."
+    },
+    {
       "label": "All",
       "means": "Everything, without a filter."
+    },
+    {
+      "label": "Also publish",
+      "means": "Other drafts that go live together with this one."
     },
     {
       "label": "Analytics",
       "means": "What visitors looked at, and what was published."
     },
     {
+      "label": "Approve",
+      "means": "Say that a draft may go online."
+    },
+    {
       "label": "Approve and apply",
       "means": "Agree to a change, which is made at once."
+    },
+    {
+      "label": "Ask for changes",
+      "means": "Send a draft back to its author with a note."
     },
     {
       "label": "Back",
       "means": "Go to the screen before this one."
     },
     {
+      "label": "Back to what is live",
+      "means": "Throw the draft away and go on with what visitors see."
+    },
+    {
+      "label": "Before a big change",
+      "means": "Kept by itself before something large was changed."
+    },
+    {
       "label": "Box",
       "means": "Holds blocks together, beside or below one another."
     },
     {
-      "label": "Build",
-      "means": "Change how a page is made up: blocks, columns and spaces."
+      "label": "Bring this look back",
+      "means": "Use an earlier menu, header, footer and colours again."
     },
     {
       "label": "Button",
@@ -51,6 +75,22 @@
     {
       "label": "Cancel",
       "means": "Close this and change nothing."
+    },
+    {
+      "label": "Changes not published",
+      "means": "Live, with a draft that is newer."
+    },
+    {
+      "label": "changes since it was published",
+      "means": "Opens what is new in the draft."
+    },
+    {
+      "label": "Checking",
+      "means": "The page is looked at before it goes live."
+    },
+    {
+      "label": "Choose another day",
+      "means": "Move something planned to another time."
     },
     {
       "label": "Close",
@@ -89,6 +129,10 @@
       "means": "How something looks: colours, type, spaces."
     },
     {
+      "label": "Discard",
+      "means": "Throw a suggestion away."
+    },
+    {
       "label": "Done",
       "means": "Finished here. Everything is saved already."
     },
@@ -105,20 +149,68 @@
       "means": "The forms of the site and what people sent with them."
     },
     {
+      "label": "Google and sharing",
+      "means": "How a page looks in search results and when its link is shared."
+    },
+    {
       "label": "Heading",
       "means": "A title inside a page."
+    },
+    {
+      "label": "Hide both",
+      "means": "Close the two pictures of a page."
+    },
+    {
+      "label": "Hide it",
+      "means": "Close what somebody else changed."
+    },
+    {
+      "label": "Hide what changed",
+      "means": "Close what is new in the draft."
     },
     {
       "label": "History",
       "means": "What was changed, by whom and when."
     },
     {
+      "label": "In Google",
+      "means": "How the page looks as a search result."
+    },
+    {
+      "label": "Keep the text as it is now",
+      "means": "Your text stays and the suggestion goes."
+    },
+    {
+      "label": "Keep this version",
+      "means": "Give what is there now a name in the history."
+    },
+    {
+      "label": "Keep UTC",
+      "means": "Do not use the time zone of this browser."
+    },
+    {
+      "label": "Kept by hand",
+      "means": "Somebody kept it and gave it a name."
+    },
+    {
       "label": "Layers",
       "means": "The blocks of a page as a tree."
     },
     {
+      "label": "Leave it",
+      "means": "Do not do what was just asked about."
+    },
+    {
+      "label": "Leave my changes and reload",
+      "means": "Drop what was typed here and show what is stored."
+    },
+    {
       "label": "List of posts",
       "means": "A block that shows entries by a rule, newest first for example."
+    },
+    {
+      "label": "Live",
+      "means": "A filter: what visitors can open now, whether or not its draft is newer."
     },
     {
       "label": "Make a shared part",
@@ -149,6 +241,10 @@
       "means": "One place further to the front."
     },
     {
+      "label": "Move out from under it",
+      "means": "Make a link in the menu stand on its own again."
+    },
+    {
       "label": "Move to trash",
       "means": "Take it away. It can come back from the trash."
     },
@@ -163,6 +259,26 @@
     {
       "label": "New shared part",
       "means": "Start a shared part without a section to make it from."
+    },
+    {
+      "label": "Not yet",
+      "means": "Close the panel without publishing."
+    },
+    {
+      "label": "Old web addresses",
+      "means": "Where a page was before; visitors are sent on from there."
+    },
+    {
+      "label": "older problems on this page",
+      "means": "Problems that were there before this change."
+    },
+    {
+      "label": "On a day you choose",
+      "means": "Not now: the panel asks for a day and a time."
+    },
+    {
+      "label": "Open Google and sharing",
+      "means": "Go to the place where a finding is solved."
     },
     {
       "label": "Opening",
@@ -181,6 +297,10 @@
       "means": "One picture with its description."
     },
     {
+      "label": ", planned",
+      "means": "A day in the calendar with how much goes live on it."
+    },
+    {
       "label": "Preview",
       "means": "See it as visitors will, before it is live."
     },
@@ -197,8 +317,32 @@
       "means": "Publish at once instead of at a planned time."
     },
     {
+      "label": "Publish without a review",
+      "means": "Go on without the review somebody asked for."
+    },
+    {
+      "label": "Publish without the approval",
+      "means": "Somebody who may do so goes past the review."
+    },
+    {
+      "label": "Publish your changes or reload the page before you look at earlier ones.",
+      "means": "Why History cannot be opened yet."
+    },
+    {
       "label": "Published",
       "means": "Visitors see it."
+    },
+    {
+      "label": "Put the old version back online",
+      "means": "Undo the last publish: visitors see what they saw before."
+    },
+    {
+      "label": "Put under the entry above",
+      "means": "Make a link in the menu belong to the one above it."
+    },
+    {
+      "label": "Putting it back",
+      "means": "The old version is on its way back online."
     },
     {
       "label": "Ready-made sections",
@@ -233,8 +377,20 @@
       "means": "Choose the time at which it goes live."
     },
     {
+      "label": "Scheduled",
+      "means": "It goes live by itself on a day."
+    },
+    {
+      "label": "Scheduling",
+      "means": "The day is being stored."
+    },
+    {
       "label": "Section",
       "means": "A band across the page that holds other blocks."
+    },
+    {
+      "label": "See it",
+      "means": "Show what somebody else changed."
     },
     {
       "label": "Send for review",
@@ -253,12 +409,32 @@
       "means": "The sections that stand on several pages and are edited once."
     },
     {
+      "label": "Show both side by side",
+      "means": "See a page as it was and as it is."
+    },
+    {
+      "label": "Show the picture",
+      "means": "Load the sharing picture from its address."
+    },
+    {
       "label": "Sign in",
       "means": "Say who you are, to work on this site."
     },
     {
       "label": "Sign out",
       "means": "Leave this site on this browser."
+    },
+    {
+      "label": "Take all off the schedule",
+      "means": "None of what was planned together goes live by itself."
+    },
+    {
+      "label": "Take it back",
+      "means": "The author takes a draft out of review."
+    },
+    {
+      "label": "Take it off the schedule",
+      "means": "It does not go live by itself any more."
     },
     {
       "label": "Team",
@@ -269,12 +445,20 @@
       "means": "A paragraph, or several."
     },
     {
+      "label": "This is part of the design",
+      "means": "Why this cannot be changed here: only people who may change the design can."
+    },
+    {
       "label": "Trash",
       "means": "What was taken away and can come back."
     },
     {
       "label": "Try again",
       "means": "Do once more what did not work."
+    },
+    {
+      "label": "Try the picture again",
+      "means": "Load the sharing picture once more."
     },
     {
       "label": "Undo",
@@ -285,8 +469,16 @@
       "means": "Visitors do not see it any more. The draft stays."
     },
     {
+      "label": "Updating your site",
+      "means": "The time zone is being stored."
+    },
+    {
       "label": "Use as a normal section",
       "means": "This place gets blocks of its own and no longer follows the shared part."
+    },
+    {
+      "label": "Use the suggestion",
+      "means": "Put the suggested text in place of yours."
     },
     {
       "label": "Use what the part says",
@@ -297,8 +489,40 @@
       "means": "See what visitors see now."
     },
     {
+      "label": "Waiting for review",
+      "means": "Drafts that somebody has to look at."
+    },
+    {
+      "label": "What changed since",
+      "means": "What changed from then until now."
+    },
+    {
+      "label": "What happened so far",
+      "means": "Who sent, approved or sent back a draft, and when."
+    },
+    {
+      "label": "What to look at on this",
+      "means": "Everything the check found."
+    },
+    {
+      "label": "What was new in it",
+      "means": "What changed compared with the one before."
+    },
+    {
+      "label": "When",
+      "means": "Now, or on a day."
+    },
+    {
+      "label": "When somebody shares it",
+      "means": "How the link looks in a message or on a social network."
+    },
+    {
       "label": "Where it is used",
       "means": "The pages that show it."
+    },
+    {
+      "label": "Yes, do that",
+      "means": "Agree to what was just asked about."
     }
   ],
   "retired": [
@@ -343,7 +567,7 @@
       "say": "Connections"
     },
     {
-      "words": "versions?",
+      "words": "versions",
       "say": "History"
     },
     {
@@ -402,50 +626,37 @@
     "Create collection",
     "Dashboard",
     "Delete this version",
-    "Delete this version?",
-    "Delete version",
-    "Design layouts, manage collections and use AI",
     "Duplicate without items",
-    "Edit SEO",
     "Edit items",
     "Extensions",
     "Install kit",
     "Integrations",
     "Item templates",
     "Items",
-    "Keep version",
     "Link to a page, an item or a file",
     "Look in the trash and restore it",
     "Marketplace",
     "Name the collection",
     "Navigation",
-    "Nest",
-    "Nest link",
     "New collection",
     "No alt text yet",
     "Only items where",
     "Overview",
-    "Page SEO",
     "Plugins",
-    "Request changes",
     "Reset theme",
     "Restore",
     "Restore it",
     "Restore this version",
     "SEO",
-    "Save SEO draft",
     "Save name and alt text",
-    "Save version",
     "Set up kit",
     "Site overview",
     "Theme",
     "Themes",
     "This item is not here any more",
     "URL slug",
-    "Unnest",
     "Use the theme on",
     "Values of one item",
-    "Versions",
     "View submissions",
     "What each item shows ()",
     "submissions"
@@ -475,8 +686,6 @@
     "Add link",
     "Add passkey",
     "Add service",
-    "Add the address",
-    "Add the list to the menu",
     "Added",
     "Address to call",
     "Addresses in use",
@@ -489,9 +698,7 @@
     "Anthropic",
     "Approval required",
     "Approvals",
-    "Approve draft",
     "Audit log",
-    "Awaiting review",
     "Back to account",
     "Back to sign in",
     "Back to the list",
@@ -501,19 +708,14 @@
     "Bearer token",
     "Border",
     "Bucket",
-    "Cancel all",
-    "Cancel only this one",
     "Cancel replacement",
-    "Cancel schedule",
     "Canvas",
     "Can’t scan it?",
     "Change",
     "Change a field of",
     "Change it",
     "Change the publication date",
-    "Change the time",
     "Changed",
-    "Changes to this",
     "Changing pages",
     "Checkbox",
     "Choice",
@@ -528,7 +730,6 @@
     "Choose another file",
     "Choose another picture",
     "Choose another picture for",
-    "Choose another time",
     "Choose archive",
     "Choose file",
     "Choose from library",
@@ -561,9 +762,7 @@
     "Columns beside the title",
     "Comment on",
     "Comments, open",
-    "Compare",
     "Configure",
-    "Confirm removal",
     "Confirm replacement",
     "Content",
     "Content API",
@@ -624,7 +823,6 @@
     "Disable",
     "Disable and delete data",
     "Disable password sign-in",
-    "Discard edits and reload",
     "Discard mine",
     "Discard my edits",
     "Discard this edit",
@@ -642,7 +840,6 @@
     "Edit link",
     "Edit profile",
     "Edit sides",
-    "Edit text, links and images",
     "Edit webhook",
     "Editor",
     "Editorial inbox",
@@ -687,15 +884,12 @@
     "Go on",
     "Go on without the missing files",
     "Go there",
-    "Good to know",
     "Google",
-    "Google search preview",
     "Grok 4.7",
     "Groq",
     "Header",
     "Heading row",
     "Here already",
-    "Hide both pages",
     "Hide deliveries",
     "Hide panels",
     "How to get the file",
@@ -716,12 +910,10 @@
     "I’ve saved my key",
     "Join this site",
     "Keep",
-    "Keep editing",
     "Keep form",
     "Keep it",
     "Keep it in the trash",
     "Keep mine",
-    "Keep review",
     "Keep the time",
     "Label",
     "Layout",
@@ -734,7 +926,6 @@
     "Link to another file",
     "Live site",
     "Llama 3.3 70B",
-    "Load image preview",
     "Load more",
     "Loading",
     "Long",
@@ -749,7 +940,6 @@
     "Make it from the title",
     "Make something new",
     "Make this change now",
-    "Manage schedule",
     "Mark all as read",
     "Mark as read",
     "Measurement settings",
@@ -790,7 +980,6 @@
     "Next month",
     "No name yet",
     "No yet",
-    "Nothing to fix on the finished page",
     "Notifications",
     "Number",
     "Old addresses",
@@ -822,7 +1011,6 @@
     "Please wait",
     "Post comment",
     "Post reply",
-    "Pre-publish checklist",
     "Previous",
     "Previous match",
     "Previous month",
@@ -831,16 +1019,9 @@
     "Project name",
     "Publish ?",
     "Publish all",
-    "Publish anyway",
     "Publish it",
-    "Publish the changes to this ?",
-    "Publish these too",
-    "Publish this",
-    "Publish this ?",
-    "Publish without approval",
     "Publishing",
     "Publishing analytics",
-    "Publishing calendar",
     "Quote",
     "Read the feed",
     "Real",
@@ -848,7 +1029,6 @@
     "Recent activity",
     "Recent backups",
     "Recheck page",
-    "Redirects",
     "Refresh",
     "Region",
     "Remove block",
@@ -857,7 +1037,6 @@
     "Remove filter:",
     "Remove from this list",
     "Remove link",
-    "Remove requirement",
     "Remove row",
     "Remove service",
     "Remove sorting",
@@ -885,12 +1064,8 @@
     "Resume",
     "Retry",
     "Retry account",
-    "Retry image preview",
     "Review",
-    "Review history",
-    "Review it",
     "Review request",
-    "Review required before publishing",
     "Reviewer",
     "Revoke",
     "Row",
@@ -910,14 +1085,9 @@
     "Save your recovery codes",
     "Save your recovery key",
     "Saving",
-    "Schedule publishing",
-    "Schedule the changes to this",
-    "Schedule this",
     "Screens",
     "Search and commands",
     "Search and social",
-    "Search and social settings",
-    "Search metadata",
     "Search this site",
     "Secret key",
     "Security",
@@ -936,7 +1106,6 @@
     "Short text",
     "Show a field",
     "Show a field as the",
-    "Show both pages",
     "Show everything again",
     "Show more",
     "Show panels (Esc)",
@@ -951,9 +1120,7 @@
     "Size",
     "Small",
     "Small heading",
-    "Social metadata",
     "Social networks and original address",
-    "Social preview",
     "Some values would be lost",
     "Sort by",
     "Spacing",
@@ -976,12 +1143,9 @@
     "Then sort by",
     "This import stays for now",
     "This import was taken back",
-    "This is a draft",
-    "This keeps it from being published",
     "Thread",
     "Throw this file away",
     "Titles and URLs to review",
-    "To do before it can be published",
     "Today",
     "Trying",
     "Turn off",
@@ -1019,7 +1183,6 @@
     "View",
     "View all ↗",
     "View daily counts",
-    "View it",
     "Viewer",
     "Views by page",
     "Waiting for your passkey",
@@ -1040,7 +1203,6 @@
     "What visitors see",
     "What was made",
     "Withdraw request",
-    "Withdraw review",
     "Working",
     "Workspace",
     "Worth a look",
@@ -1059,8 +1221,6 @@
     "it",
     "one line",
     "settings",
-    "shows . Change",
-    "since it was published",
-    "to the live page"
+    "shows . Change"
   ]
 }

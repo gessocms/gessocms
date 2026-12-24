@@ -2,12 +2,12 @@ import { useState } from 'preact/hooks';
 import { Button } from '../ui/controls';
 import { FieldControl, type FormContext } from './FieldControl';
 import { plannedText } from '../publish/siteZone';
-import { published as words } from '../words/published';
 import type { SubField, Value } from './model';
 import { PUBLISHED_AT } from './wire';
+import { t } from '../words';
 
 const FIELD: SubField = {
-  key: PUBLISHED_AT, name: words.title, type: 'datetime', required: false, help: words.help,
+  key: PUBLISHED_AT, name: t('publish.date.title'), type: 'datetime', required: false, help: t('publish.date.help'),
 };
 
 /** The date that visitors see. It is chosen here only when it is not the day the item first went live. */
@@ -29,13 +29,13 @@ export function PublishedOn({ value, first, live, change, form }: {
   if (!change && shown === undefined) return null;
   return (
     <div class="item-field published-on" data-field={PUBLISHED_AT}>
-      <span class="field-name">{words.title}</span>
+      <span class="field-name">{t('publish.date.title')}</span>
       <span>
-        {shown === undefined ? words.now : plannedText(String(shown), ahead)}
-        {change && <Button variant="ghost" aria-label={words.changeIt} onClick={() => setOpen(true)}>{words.change}</Button>}
+        {shown === undefined ? t('publish.date.now') : plannedText(String(shown), ahead)}
+        {change && <Button variant="ghost" aria-label={t('publish.date.changeIt')} onClick={() => setOpen(true)}>{t('publish.date.change')}</Button>}
       </span>
-      {ahead && <small class="field-help">{words.ahead}</small>}
-      {!live && value === undefined && first !== undefined && <small class="field-help">{words.kept}</small>}
+      {ahead && <small class="field-help">{t('publish.date.ahead')}</small>}
+      {!live && value === undefined && first !== undefined && <small class="field-help">{t('publish.date.kept')}</small>}
     </div>
   );
 }

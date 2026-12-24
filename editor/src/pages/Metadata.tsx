@@ -1,4 +1,3 @@
-import { google as words } from '../words/google';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
@@ -124,7 +123,7 @@ export function Metadata({
         if (!controller.signal.aborted) accept(data);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setIssue(words.failed);
+        if (!controller.signal.aborted) setIssue(t('pages.google.failed'));
       });
     return () => controller.abort();
   }, [endpoint, retry]);
@@ -156,7 +155,7 @@ export function Metadata({
         {issue} <Button onClick={reload}>{t('pages.Metadata.retry')}</Button>
       </p>
     ) : (
-      <p role="status">{words.loading}</p>
+      <p role="status">{t('pages.google.loading')}</p>
     );
   }
 
@@ -215,7 +214,7 @@ export function Metadata({
       }
       if (!response.ok) {
         const detail = await response.json().catch(() => null);
-        throw fieldProblem(detail?.field ?? '', detail?.message || words.saveFailed);
+        throw fieldProblem(detail?.field ?? '', detail?.message || t('pages.google.saveFailed'));
       }
       accept(await response.json());
       setSaved(true);
@@ -236,14 +235,14 @@ export function Metadata({
       }}
     >
       <header>
-        <p>{words.intro}</p>
+        <p>{t('pages.google.intro')}</p>
       </header>
       <div class="seo-metadata-layout">
         <fieldset disabled={!writer || saving}>
-          <legend>{words.search}</legend>
-          {field('title', words.title, 160, false, snapshot.title)}
-          {field('description', words.description, 500, true)}
-          {field('canonical', words.canonical, 2048, false, (snapshot.public_url && snapshot.url) || '')}
+          <legend>{t('pages.google.search')}</legend>
+          {field('title', t('pages.google.title'), 160, false, snapshot.title)}
+          {field('description', t('pages.google.description'), 500, true)}
+          {field('canonical', t('pages.google.canonical'), 2048, false, (snapshot.public_url && snapshot.url) || '')}
           <label class="seo-noindex">
             <input
               type="checkbox"
@@ -253,11 +252,11 @@ export function Metadata({
                 setDraft({ ...draft, noindex: event.currentTarget.checked });
               }}
             />
-            {words.hide}
+            {t('pages.google.hide')}
           </label>
         </fieldset>
         <div class="seo-preview">
-          <h3>{words.search}</h3>
+          <h3>{t('pages.google.search')}</h3>
           <div class="seo-search-result">
             <div class="seo-preview-url">{previewUrl}</div>
             <div class="seo-search-title">{title}</div>
@@ -265,17 +264,17 @@ export function Metadata({
               <div class="seo-preview-description">{draft.description.trim()}</div>
             )}
           </div>
-          {draft.noindex && <p>{words.hidden}</p>}
+          {draft.noindex && <p>{t('pages.google.hidden')}</p>}
         </div>
 
         <fieldset disabled={!writer || saving}>
-          <legend>{words.sharing}</legend>
-          {field('social_title', words.socialTitle, 160, false, title)}
-          {field('social_description', words.socialDescription, 500, true, draft.description)}
-          {field('social_image', words.socialImage, 2048, false, 'https://')}
+          <legend>{t('pages.google.sharing')}</legend>
+          {field('social_title', t('pages.google.socialTitle'), 160, false, title)}
+          {field('social_description', t('pages.google.socialDescription'), 500, true, draft.description)}
+          {field('social_image', t('pages.google.socialImage'), 2048, false, 'https://')}
         </fieldset>
         <div class="seo-preview">
-          <h3>{words.sharing}</h3>
+          <h3>{t('pages.google.sharing')}</h3>
           <div class="seo-social-card">
             {image && image === socialImage && !badImage ? (
               <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setBadImage(true)} />
@@ -287,11 +286,11 @@ export function Metadata({
                     setImage(socialImage);
                   }}
                 >
-                  {badImage && image === socialImage ? words.retry : words.show}
+                  {badImage && image === socialImage ? t('pages.google.retry') : t('pages.google.show')}
                 </Button>
               </div>
             ) : webUrl(socialImage) ? (
-              <div class="seo-social-image">{words.outside(webUrl(socialImage)!.hostname)}</div>
+              <div class="seo-social-image">{t('pages.google.outside', { host: webUrl(socialImage)!.hostname })}</div>
             ) : null}
             <div class="seo-social-copy">
               {host && <div class="seo-preview-url">{host}</div>}
@@ -307,9 +306,9 @@ export function Metadata({
       </div>
 
       <fieldset disabled={!writer || saving}>
-        <legend>{words.old}</legend>
+        <legend>{t('pages.google.old')}</legend>
         <label class="seo-field">
-          <span>{words.oldLabel}</span>
+          <span>{t('pages.google.oldLabel')}</span>
           <textarea
             class="g-input"
             rows={2}
@@ -323,15 +322,15 @@ export function Metadata({
           />
           {errors.note('redirects')}
         </label>
-        <small id="redirect-help">{words.oldHint}</small>
+        <small id="redirect-help">{t('pages.google.oldHint')}</small>
       </fieldset>
       {writer && (
         <div class="seo-metadata-actions">
           <Button type="submit" variant="primary" disabled={!dirty || saving || conflict}>
-            {saving ? words.saving : words.save}
+            {saving ? t('pages.google.saving') : t('pages.google.save')}
           </Button>
-          {conflict && <Button onClick={reload}>{words.reload}</Button>}
-          {saved && <span role="status">{words.saved}</span>}
+          {conflict && <Button onClick={reload}>{t('pages.google.reload')}</Button>}
+          {saved && <span role="status">{t('pages.google.saved')}</span>}
           {errors.rest()}
         </div>
       )}

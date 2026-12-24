@@ -18,9 +18,6 @@ import { tell } from '../publish/went';
 import { findNode } from '../state/find';
 import { NEW } from '../state/standing';
 import type { Node } from '../state/types';
-import { designWords } from '../words/design';
-import { bar } from '../words/bar';
-import { publish as words, things } from '../words/publish';
 import { slugify } from '../slug';
 
 import { showPage } from '../nav';
@@ -41,6 +38,11 @@ const message = (e: unknown) => (e instanceof Error ? e.message : t('pages.entry
 /** Top-bar New and Publish. Loaded from assets/pages.js so the initial bundle stays small. */
 /** What people read for the parts of the editor, and for the layouts of a new page. */
 const PANELS: Record<string, string> = { Layers: t('pages.entry.layers'), Canvas: t('pages.entry.canvas'), Inspector: t('pages.entry.inspector'), 'Page content': t('pages.entry.page_content') };
+const MODES = {
+  edit: { name: t('pages.design.modes.edit.name'), hint: t('pages.design.modes.edit.hint') },
+  build: { name: t('pages.design.modes.build.name'), hint: t('pages.design.modes.build.hint') },
+  ai: { name: t('pages.design.modes.ai.name'), hint: t('pages.design.modes.ai.hint') },
+};
 const LAYOUTS: Record<string, string> = { blank: 'blank', article: 'article', landing: 'landing' };
 
 export function PageActions({ dashboard = false }: { dashboard?: boolean } = {}) {
@@ -97,7 +99,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         import.meta.env.DEV ? await import('../publish/PagePanel') : await import(/* @vite-ignore */ url);
       if (h.store.getState().page?.id === page.id) show({ id: page.id, View: m.PagePanel, known, start });
     } catch {
-      setNote(words.panel.failed);
+      setNote(t('publish.panel.failed'));
     }
   }
   async function openGoogle() {
@@ -107,7 +109,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       const m: typeof import('./Google') = import.meta.env.DEV ? await import('./Google') : await import(/* @vite-ignore */ url);
       if (h.store.getState().page?.id === page.id) setGoogle({ id: page.id, View: m.Google });
     } catch {
-      setNote(words.panel.failed);
+      setNote(t('publish.panel.failed'));
     }
   }
   useEffect(() => {
@@ -260,7 +262,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     }
   }
   // The second part has no room on a phone.
-  const verb = !publisher && writer ? bar.send : !publisher && approver ? bar.look : words.button;
+  const verb = !publisher && writer ? t('publish.bar.send') : !publisher && approver ? t('publish.bar.look') : t('publish.button');
   const publishing = busy && note === 'publish';
   const unpublishing = busy && note === 'unpublish';
   const designer = can('design');
@@ -276,14 +278,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         </button>
         <div class="editor-mode" role="group" aria-label={t('pages.entry.editing_mode')}>
           {(['edit', designer ? 'build' : 'ai'] as const).map(mode => (
-            <button key={mode} aria-pressed={build === (mode !== 'edit')} title={designWords.modes[mode].hint}
-              onClick={() => { setSection('Canvas'); setFocus(false); switchMode(mode); }}>{designWords.modes[mode].name}</button>
+            <button key={mode} aria-pressed={build === (mode !== 'edit')} title={MODES[mode].hint}
+              onClick={() => { setSection('Canvas'); setFocus(false); switchMode(mode); }}>{MODES[mode].name}</button>
           ))}
         </div>
         <nav class="editor-switch" aria-label={t('pages.entry.editor_panels')}>
           {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(name => (
             <button type="button" key={name} data-panel={name} aria-pressed={section === name}
-              onClick={() => { setSection(name); setTools(false); }}>{name === 'Layers' && !designer ? PANELS['Page content'] : name === 'Inspector' && !designer ? designWords.modes.ai.name : PANELS[name]}</button>
+              onClick={() => { setSection(name); setTools(false); }}>{name === 'Layers' && !designer ? PANELS['Page content'] : name === 'Inspector' && !designer ? t('pages.design.modes.ai.name') : PANELS[name]}</button>
           ))}
         </nav>
         {page && <span class="edit-status">
@@ -293,7 +295,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       </>}
       {dashboard && <button type="button" class="text-btn" aria-label={t('pages.entry.new_page')} disabled={!writer} onClick={() => setCreating(true)}>{t('pages.entry.new_page')}</button>}
       {!dashboard && page && !template && (
-        <button class="text-btn seo-trigger" disabled={busy} onClick={() => void openGoogle()}>{words.google}</button>
+        <button class="text-btn seo-trigger" disabled={busy} onClick={() => void openGoogle()}>{t('publish.google')}</button>
       )}
       {!dashboard && page && <button type="button" class="comments-trigger" ref={commentsButton}
         aria-label={t('pages.entry.comments')} title={t('pages.entry.comments')} aria-expanded={comments?.id === page.id}
@@ -328,7 +330,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           title={err || undefined}
           onClick={() => void go()}
         >
-          {publishing ? words.publishing : open ? verb : words.done}
+          {publishing ? t('publish.publishing') : open ? verb : t('publish.done')}
         </button>
       )}
       {err && (
@@ -358,10 +360,10 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
               </button>)}
             </div>
             <button disabled={!writer} onClick={() => setCreating(true)}>{t('pages.entry.new_page')}</button>
-            {page && open && publisher && <button type="button" onClick={() => void look('day')}>{words.later}</button>}
-            {page && standing.public && open && <button type="button" onClick={() => void look('changes')}>{words.others.own}</button>}
-            {page && standing.public && open && writer && <button type="button" disabled={busy} onClick={() => void backToLive()}>{bar.back}</button>}
-            {page && !template && <button class="seo-menu" onClick={() => void openGoogle()}>{words.google}</button>}
+            {page && open && publisher && <button type="button" onClick={() => void look('day')}>{t('publish.later')}</button>}
+            {page && standing.public && open && <button type="button" onClick={() => void look('changes')}>{t('publish.others.own')}</button>}
+            {page && standing.public && open && writer && <button type="button" disabled={busy} onClick={() => void backToLive()}>{t('publish.bar.back')}</button>}
+            {page && !template && <button class="seo-menu" onClick={() => void openGoogle()}>{t('publish.google')}</button>}
             {page && writer && <button type="button" onClick={() => void readdress(false)}>{template ? t('pages.entry.rename') : t('pages.entry.rename_or_change_address')}</button>}
             {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>{t('pages.entry.make_home_page')}</button>}
             {page && <button type="button" onClick={() => toggleComments()}>{t('pages.entry.comments')}</button>}
@@ -425,8 +427,8 @@ function pageSubject(id: string, name: string, template: boolean, siteId?: strin
   const h = host();
   return {
     kind: 'page', id, name, siteId,
-    one: template ? things.design : things.page,
-    lays: template ? things.posts : undefined,
+    one: template ? t('publish.things.design') : t('publish.things.page'),
+    lays: template ? t('publish.things.posts') : undefined,
     async flush() {
       await h.flushPersist();
       const stuck = h.saveError();

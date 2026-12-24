@@ -13,7 +13,6 @@ import { shorten, textDiff } from '../versions/textDiff';
 import type { Detail } from '../versions/describe';
 import { collectionsChanged, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
 import { History as Versions, type VersionRow } from '../versions/History';
-import { history as words } from '../words/history';
 import type { OpenItem } from './desk';
 import { collectionUrl, itemUrl, lower, singular, type Content, type ItemDoc, type Names } from './model';
 import { announce } from '../ui/notice';
@@ -113,13 +112,13 @@ function useNames(item: OpenItem, content: Content | null | undefined): Names {
 export function ItemChanges({ item, children }: { item: OpenItem; children?: ComponentChildren }) {
   const { collection, doc } = item;
   const names = useNames(item, doc.live);
-  if (!doc.live) return <p>{words.notLive}</p>;
+  if (!doc.live) return <p>{t('versions.history.notLive')}</p>;
   const details = describeItem(collection.fields, doc.live, contentOf(doc), names);
-  if (!details.length) return <p>{words.same}</p>;
+  if (!details.length) return <p>{t('versions.history.same')}</p>;
   return (
     <>
-      <h3>{words.since(details.length)}</h3>
-      <Differences details={details} before={words.now} after={words.draft} />
+      <h3>{t('versions.history.since', { count: details.length })}</h3>
+      <Differences details={details} before={t('versions.history.now')} after={t('versions.history.draft')} />
       {children && <div class="panel-actions">{children}</div>}
     </>
   );
@@ -134,8 +133,8 @@ function Then({ item, before, after }: { item: OpenItem; before?: Content; after
   const same = before && details.every((detail) => detail.before === detail.after);
   return (
     <>
-      {same && <p class="muted">{words.nothing}</p>}
-      <Differences details={details} before={words.earlier} after={words.later} whole />
+      {same && <p class="muted">{t('versions.history.nothing')}</p>}
+      <Differences details={details} before={t('versions.history.earlier')} after={t('versions.history.later')} whole />
     </>
   );
 }
@@ -154,11 +153,11 @@ function History({ item, close }: PanelProps) {
       view={(before, after) => <Then item={item} before={before} after={after} />}
       now={item.content}
       restore={writer ? {
-        label: words.restore,
+        label: t('versions.history.restore'),
         async run(row) {
           await item.write((seen) => request(at(row) + '/restore', { method: 'POST', body: seen }));
           close();
-          announce(words.restored);
+          announce(t('versions.history.restored'));
         },
       } : undefined}
       keep={writer ? async (name) => {

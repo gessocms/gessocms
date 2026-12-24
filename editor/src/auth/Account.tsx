@@ -4,7 +4,6 @@ import { call, createInvite, Explained } from './api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from './roles';
 import type { AccountInfo } from './Devices';
 import { can } from '../state/role';
-import { designWords } from '../words/design';
 import { SHOWN_ONCE, useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import { savedTheme, saveTheme, type Theme } from '../ui/theme';
 import { isRecord } from './webauthn';
@@ -140,7 +139,7 @@ export function Account({ close }: { close: () => void }) {
               </select>
             </label>
             {role === 'editor' && <label class="may-design">
-              <input type="checkbox" checked={design} disabled={busy} onChange={e => setDesign(e.currentTarget.checked)} /> {designWords.may}
+              <input type="checkbox" checked={design} disabled={busy} onChange={e => setDesign(e.currentTarget.checked)} /> {t('pages.design.may')}
             </label>}
             <button disabled={busy} onClick={() => run(async () => setLink(await createInvite(role, design)),
               t('auth.Account.couldnt_create_an_invitation_try'))}>{t('auth.Account.create_invite_link')}</button>

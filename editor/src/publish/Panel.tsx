@@ -8,7 +8,6 @@ import { can } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsavedInside } from '../ui/unsaved';
-import { publish as words } from '../words/publish';
 import { AlsoDrafts } from './AlsoDrafts';
 import { checksOf, chosenAtFirst, rememberLeft, sorted, worstOf, type Checks, type Finding, type Others } from './checks';
 import { loadZone, plannedText, siteZone } from './siteZone';
@@ -17,6 +16,7 @@ import { plannedFor, type Mending, type Subject, type With } from './subject';
 import { tell } from './went';
 import { When, type Time } from './When';
 import './panel.css';
+import { t } from '../words';
 
 export interface PanelProps {
   subject: Subject;
@@ -112,7 +112,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   });
   const schedule = () => run('go', async () => {
     const at = toUtc(time.local, siteZone());
-    if (!at || !(Date.parse(at) > Date.now())) throw fieldProblem('publish_at', words.when.past);
+    if (!at || !(Date.parse(at) > Date.now())) throw fieldProblem('publish_at', t('publish.when.past'));
     const { also = [], menu } = taken();
     const planned = await request<Plan>(path + '/schedule', {
       method: 'POST',
@@ -140,10 +140,10 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
   if (!found) {
     return (
-      <Dialog class="publish-panel" title={publisher ? words.button : words.panel.look(one)} onDismiss={leave}>
+      <Dialog class="publish-panel" title={publisher ? t('publish.button') : t('publish.panel.look', { one })} onDismiss={leave}>
         {failed
-          ? <p role="alert">{failed} <Button onClick={again}>{words.panel.again}</Button></p>
-          : <p role="status">{words.panel.loading}</p>}
+          ? <p role="alert">{failed} <Button onClick={again}>{t('publish.panel.again')}</Button></p>
+          : <p role="status">{t('publish.panel.loading')}</p>}
       </Dialog>
     );
   }
@@ -170,33 +170,33 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     />
   );
   const when = subject.due ? plannedText(subject.due) : time.day && time.local ? plannedText(toUtc(time.local, siteZone())) : '';
-  const title = !publisher || !open ? words.panel.look(one) : standing.public ? words.panel.changes(one) : words.panel.first(one);
+  const title = !publisher || !open ? t('publish.panel.look', { one }) : standing.public ? t('publish.panel.changes', { one }) : t('publish.panel.first', { one });
 
   return (
     <Dialog class="publish-panel" title={title} onDismiss={leave}>
-      <p class="panel-effect">{open ? effect(subject, checks, when) + (chosen.size && offers.length ? words.effect.also(chosen.size) : '') : words.effect.same}
-        {open && !publisher && ` ${words.effect.notYou}`}</p>
+      <p class="panel-effect">{open ? effect(subject, checks, when) + (chosen.size && offers.length ? ' ' + t('publish.effect.also', { count: chosen.size }) : '') : t('publish.effect.same')}
+        {open && !publisher && ` ${t('publish.effect.notYou')}`}</p>
       {checks.path && (
-        <p class="panel-see"><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">{words.panel.see}</a></p>
+        <p class="panel-see"><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">{t('publish.panel.see')}</a></p>
       )}
       <AlsoOnline others={checks.waiting} seen={seen} see={() => see(!seen)} own={standing.public && open} />
       {seen && <section class="panel-changes">{changes({ revision: approval.revision, close, busy: !!busy })}</section>}
       {!ready && review}
-      <Findings title={words.problems.stop} rows={parts.stop} mend={mend} leave={leave} mended={again} tone="stop" />
-      <Findings title={words.problems.look} rows={parts.look} mend={mend} leave={leave} mended={again} tone="look" />
+      <Findings title={t('publish.problems.stop')} rows={parts.stop} mend={mend} leave={leave} mended={again} tone="stop" />
+      <Findings title={t('publish.problems.look')} rows={parts.look} mend={mend} leave={leave} mended={again} tone="look" />
       <AlsoDrafts drafts={offers} chosen={chosen} choose={(next) => choose(next)} disabled={!!busy} />
       {ready && open && checks.menu === false && (
         <label class="panel-menu">
           <input type="checkbox" checked={menu} disabled={!!busy} onChange={(e) => toMenu(e.currentTarget.checked)} />
-          <span>{words.menu.label}<small>{words.menu.hint}</small></span>
+          <span>{t('publish.menu.label')}<small>{t('publish.menu.hint')}</small></span>
         </label>
       )}
       {ready && open && (
         <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} due={subject.due} disabled={!!busy} errors={errors}>
-          {stopped_plan && <Button disabled={!!busy} onClick={() => void keep(stopped_plan)}>{words.when.keep}</Button>}
+          {stopped_plan && <Button disabled={!!busy} onClick={() => void keep(stopped_plan)}>{t('publish.when.keep')}</Button>}
           {planned && <div class="panel-off">
-            <Button disabled={!!busy} onClick={() => void callOff(false)}>{words.when.off}</Button>
-            {!!planned.with?.length && <Button disabled={!!busy} onClick={() => void callOff(true)}>{words.when.offAll(planned.with.length + 1)}</Button>}
+            <Button disabled={!!busy} onClick={() => void callOff(false)}>{t('publish.when.off')}</Button>
+            {!!planned.with?.length && <Button disabled={!!busy} onClick={() => void callOff(true)}>{t('publish.when.offAll', { n: planned.with.length + 1 })}</Button>}
           </div>}
         </When>
       )}
@@ -204,10 +204,10 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       <Passed parts={parts} mend={mend} leave={leave} />
       {errors.rest()}
       <div class="panel-foot">
-        <Button disabled={!!busy} onClick={leave}>{ready && open ? words.panel.notYet : words.panel.close}</Button>
+        <Button disabled={!!busy} onClick={leave}>{ready && open ? t('publish.panel.notYet') : t('publish.panel.close')}</Button>
         {ready && open && (time.day && !subject.due
-          ? <Button variant="primary" disabled={!!busy || stopped || !time.local} onClick={() => void schedule()}>{busy === 'go' ? words.scheduling : words.schedule}</Button>
-          : <Button variant="primary" disabled={!!busy || stopped} onClick={() => void publish()}>{busy === 'go' ? (subject.due ? words.scheduling : words.publishing) : subject.due ? words.schedule : words.button}</Button>)}
+          ? <Button variant="primary" disabled={!!busy || stopped || !time.local} onClick={() => void schedule()}>{busy === 'go' ? t('publish.scheduling') : t('publish.schedule')}</Button>
+          : <Button variant="primary" disabled={!!busy || stopped} onClick={() => void publish()}>{busy === 'go' ? (subject.due ? t('publish.scheduling') : t('publish.publishing')) : subject.due ? t('publish.schedule') : t('publish.button')}</Button>)}
       </div>
     </Dialog>
   );
@@ -215,22 +215,22 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
 /** What will happen, in one sentence. */
 export function effect({ lays }: Pick<Subject, 'lays'>, { path, url, standing }: Pick<Checks, 'path' | 'url' | 'standing'>, when = ''): string {
-  if (lays) return words.effect.design(lays);
+  if (lays) return t('publish.effect.design', { many: lays });
   const address = (url ?? path)?.replace(/^https?:\/\//, '');
-  if (!address) return standing.public ? words.effect.noAddressChange : words.effect.noAddress;
-  if (address === '/' && !standing.public) return words.effect.home(when) + '.';
-  return `${(standing.public ? words.effect.change : words.effect.first)(address, when)}.`;
+  if (!address) return standing.public ? t('publish.effect.noAddressChange') : t('publish.effect.noAddress');
+  if (address === '/' && !standing.public) return when ? t('publish.effect.homeLater', { when }) : t('publish.effect.home');
+  if (standing.public) return when ? t('publish.effect.changeLater', { address, when }) : t('publish.effect.change', { address });
+  return when ? t('publish.effect.firstLater', { address, when }) : t('publish.effect.first', { address });
 }
 
 /** `Also goes online: 3 changes by Ana, 1 change by Claude that nobody has kept`, and the way to see it. */
 function AlsoOnline({ others, seen, see, own }: { others: Others[]; seen: boolean; see: () => void; own: boolean }) {
-  const { title, changes, unread, former, see: show, hide, own: mine, ownHide } = words.others;
-  if (!others.length) return own ? <p><Button variant="ghost" aria-expanded={seen} onClick={see}>{seen ? ownHide : mine}</Button></p> : null;
+  if (!others.length) return own ? <p><Button variant="ghost" aria-expanded={seen} onClick={see}>{seen ? t('publish.others.ownHide') : t('publish.others.own')}</Button></p> : null;
   return (
     <p class="panel-others">
-      <strong>{title}</strong>{' '}
-      {others.map(({ name, agent, edits }) => changes(edits, name ?? former) + (agent ? ` ${unread}` : '')).join(', ')}.{' '}
-      <Button variant="ghost" aria-expanded={seen} onClick={see}>{seen ? hide : show}</Button>
+      <strong>{t('publish.others.title')}</strong>{' '}
+      {others.map(({ name, agent, edits }) => agent ? t('publish.others.unread', { count: edits, who: name ?? t('publish.others.former') }) : t('publish.others.changes', { count: edits, who: name ?? t('publish.others.former') })).join(', ')}.{' '}
+      <Button variant="ghost" aria-expanded={seen} onClick={see}>{seen ? t('publish.others.hide') : t('publish.others.see')}</Button>
     </p>
   );
 }
@@ -262,11 +262,10 @@ function Findings({ title, rows, tone, mend, leave, mended }: {
 
 /** The button that solves it. */
 function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mending; leave: () => void; mended?: () => void }) {
-  const { problems } = words;
   const picture = mended && mend.picture?.(finding);
   if (picture) return <Describe {...picture} mended={mended} />;
   if (finding.code === 'site_links') {
-    return can('publish') ? <a href="?tab=Navigation">{problems.menu}</a> : null;
+    return can('publish') ? <a href="?tab=Navigation">{t('publish.problems.menu')}</a> : null;
   }
   const after = (work: () => void) => () => {
     leave();
@@ -274,9 +273,9 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
     requestAnimationFrame(work);
   };
   if (mend.google && ['title', 'description', 'noindex', 'social_image'].includes(finding.code)) {
-    return <Button variant="ghost" onClick={after(mend.google)}>{problems.google}</Button>;
+    return <Button variant="ghost" onClick={after(mend.google)}>{t('publish.problems.google')}</Button>;
   }
-  return mend.has(finding) ? <Button variant="ghost" onClick={after(() => mend.reveal(finding))}>{problems.go}</Button> : null;
+  return mend.has(finding) ? <Button variant="ghost" onClick={after(() => mend.reveal(finding))}>{t('publish.problems.go')}</Button> : null;
 }
 
 /** Says what a picture shows, right where it is missing. */
@@ -297,9 +296,9 @@ function Describe({ src, save, mended }: { src: string; save: (text: string) => 
       }, (cause) => fail(messageOf(cause))).finally(() => wait(false));
     }}>
       <img src={src} alt="" />
-      <label for={id}>{words.problems.describe}</label>
-      <Input id={id} value={text} maxLength={300} placeholder={words.problems.describeHint} disabled={busy} onInput={(e) => write(e.currentTarget.value)} />
-      <Button type="submit" disabled={busy || !text.trim()}>{busy ? words.problems.saving : words.problems.save}</Button>
+      <label for={id}>{t('publish.problems.describe')}</label>
+      <Input id={id} value={text} maxLength={300} placeholder={t('publish.problems.describeHint')} disabled={busy} onInput={(e) => write(e.currentTarget.value)} />
+      <Button type="submit" disabled={busy || !text.trim()}>{busy ? t('publish.problems.saving') : t('publish.problems.save')}</Button>
       {error && <p class="field-error" role="alert">{error}</p>}
     </form>
   );
@@ -307,12 +306,11 @@ function Describe({ src, save, mended }: { src: string; save: (text: string) => 
 
 /** One closed line about everything that asks for nothing. */
 function Passed({ parts, mend, leave }: { parts: ReturnType<typeof sorted>; mend: Mending; leave: () => void }) {
-  const { problems } = words;
   const { older, notes, stop, look } = parts;
   const line = [
-    stop.length || look.length ? problems.fine : problems.allFine,
-    older.length && problems.older(older.length),
-    notes.length && problems.notes(notes.length),
+    stop.length || look.length ? t('publish.problems.fine') : t('publish.problems.allFine'),
+    older.length && t('publish.problems.older', { count: older.length }),
+    notes.length && t('publish.problems.notes', { count: notes.length }),
   ].filter(Boolean).join(' · ');
   return (
     <details class="panel-passed">
@@ -322,7 +320,7 @@ function Passed({ parts, mend, leave }: { parts: ReturnType<typeof sorted>; mend
           <li key={f.code + f.message}><span>{f.message}</span> <Mend finding={f} mend={mend} leave={leave} /></li>
         ))}</ul>
       )}
-      <p>{problems.listed}</p>
+      <p>{t('publish.problems.listed')}</p>
     </details>
   );
 }

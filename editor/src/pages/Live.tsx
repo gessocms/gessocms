@@ -7,7 +7,6 @@ import { messageOf } from '../api/request';
 import { can } from '../state/role';
 import { plannedText } from '../publish/siteZone';
 import { putBack, tell, useWent } from '../publish/went';
-import { publish as words } from '../words/publish';
 import { deployLine, frontLine, livePage, makeHome, readStatus, rebuild, type LivePage, type Status } from './liveApi';
 import { t } from '../words';
 
@@ -21,7 +20,6 @@ const HIDE_AFTER = 15_000;
 export function Live() {
   const went = useWent();
   const result = went?.done;
-  const { said } = words;
   const [status, setStatus] = useState<Status>();
   const [busy, wait] = useState(false);
   const [copied, copy] = useState('');
@@ -122,14 +120,14 @@ export function Live() {
       : !went
         ? deployFailed ? t('pages.Live.the_site_was_not_sent')
           : deploy ? t('pages.Live.sending_the_site_to_your') : t('pages.Live.the_live_site_is_up')
-        : went.what === 'planned' ? said.planned(plannedText(went.at!, true))
-        : went.what === 'back' ? said.isBack
+        : went.what === 'planned' ? t('publish.said.planned', { when: plannedText(went.at!, true) })
+        : went.what === 'back' ? t('publish.said.isBack')
         : went.what === 'offline' ? t('pages.Live.is_off_the_site', { name: went.subject.name })
-        : said.published;
+        : t('publish.said.published');
   const line = !went || failed ? ''
-    : went.what === 'online' && went.subject.lays ? said.design
-    : went.what === 'back' ? went.noticesLeft ? said.left : ''
-    : went.what === 'offline' ? went.subject.lays ? said.offlineDesign : front || said.offline
+    : went.what === 'online' && went.subject.lays ? t('publish.said.design')
+    : went.what === 'back' ? went.noticesLeft ? t('publish.said.left') : ''
+    : went.what === 'offline' ? went.subject.lays ? t('publish.said.offlineDesign') : front || t('publish.said.offline')
     : '';
   // Everything that points at a page from outside needs the address first.
   const homeless = went?.what === 'online' && !!result?.path && !result.url && can('manageSettings');
@@ -147,21 +145,21 @@ export function Live() {
         : state === 'building'
           ? <p>{t('pages.Live.you_can_keep_working_this')}</p>
           : line && <p>{line}</p>}
-      {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{words.problems.older(went.older)}</Button></p>}
-      {homeless && <p>{said.noAddress} <a href="?tab=Site%20settings">{said.addAddress}</a></p>}
-      {!!went?.list && can('publish') && <p><a href="?tab=Navigation">{said.toMenu(went.list)}</a></p>}
+      {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{t('publish.problems.older', { count: went.older })}</Button></p>}
+      {homeless && <p>{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
+      {!!went?.list && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}
       {refused && <p class="field-error" role="alert">{refused}</p>}
       <div class="live-actions">
         {failed && <Button variant="primary" disabled={busy} onClick={retry}>{busy ? t('pages.Live.trying') : t('pages.Live.try_again')}</Button>}
-        {!failed && link && <a class="g-button" href={link} target="_blank" rel="noopener">{said.view}</a>}
+        {!failed && link && <a class="g-button" href={link} target="_blank" rel="noopener">{t('publish.said.view')}</a>}
         {!failed && link && went?.what === 'online' && (
           <Button variant="ghost" onClick={() => navigator.clipboard.writeText(link).then(() => copy(t('pages.Live.copied')), () => copy(t('pages.Live.copy_it_from_the_page')))}>
             {copied || t('pages.Live.copy_link')}
           </Button>
         )}
         {!failed && went?.what === 'online' && result?.canPutBack && (
-          <Button disabled={backing} onClick={() => void back()}>{backing ? said.backing : said.back}</Button>
+          <Button disabled={backing} onClick={() => void back()}>{backing ? t('publish.said.backing') : t('publish.said.back')}</Button>
         )}
       </div>
     </div>

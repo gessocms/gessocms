@@ -6,8 +6,8 @@ import { useFieldErrors } from '../ui/fieldErrors';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { readable } from '../ui/time';
 import { useUnsaved } from '../ui/unsaved';
-import { history as words } from '../words/history';
 import './history.css';
+import { t } from '../words';
 
 export interface VersionRow {
   id: string;
@@ -19,7 +19,8 @@ export interface VersionRow {
   created_at: number;
 }
 
-export const titleOf = ({ name, kind }: VersionRow) => name || words.kinds[kind];
+const KINDS = { published: t('versions.history.kinds.published'), safety: t('versions.history.kinds.safety'), named: t('versions.history.kinds.named') };
+export const titleOf = ({ name, kind }: VersionRow) => name || KINDS[kind];
 
 interface Props<T> {
   title?: string;
@@ -38,7 +39,7 @@ interface Props<T> {
 }
 
 /** Earlier versions in a list for the keyboard, beside the thing itself as it was. */
-export function History<T>({ title = words.title, empty = words.empty, rows, read, view, now, restore, keep, remove, close }: Props<T>) {
+export function History<T>({ title = t('versions.history.title'), empty = t('versions.history.empty'), rows, read, view, now, restore, keep, remove, close }: Props<T>) {
   const id = useId();
   const { value: list, error, reload } = useLoaded(rows, []);
   const [chosen, choose] = useState('');
@@ -109,36 +110,36 @@ export function History<T>({ title = words.title, empty = words.empty, rows, rea
 
   return (
     <Dialog title={title} class="history-dialog" onDismiss={() => void (!busy && mayClose() && close())}>
-      {error && <LoadError retry={reload}>{words.failed}</LoadError>}
-      {!list && !error && <p role="status">{words.loading}</p>}
+      {error && <LoadError retry={reload}>{t('versions.history.failed')}</LoadError>}
+      {!list && !error && <p role="status">{t('versions.history.loading')}</p>}
       {list?.length === 0 && <p>{empty}</p>}
       {!!list?.length && (
         <div class="history-body">
           <div>
-            <ul ref={box} role="listbox" tabIndex={0} aria-label={words.list} aria-describedby={`${id}-hint`}
+            <ul ref={box} role="listbox" tabIndex={0} aria-label={t('versions.history.list')} aria-describedby={`${id}-hint`}
               aria-activedescendant={chosen ? `${id}-${chosen}` : undefined} onKeyDown={move}>
               {list.map((r) => (
                 <li key={r.id} id={`${id}-${r.id}`} role="option" aria-selected={r.id === chosen} onClick={() => choose(r.id)}>
                   <strong>{titleOf(r)}</strong>
-                  <small>{readable(r.created_at)}{r.kind !== 'safety' && ` · ${r.author ?? words.former}`}</small>
+                  <small>{readable(r.created_at)}{r.kind !== 'safety' && ` · ${r.author ?? t('versions.history.former')}`}</small>
                 </li>
               ))}
             </ul>
-            <p id={`${id}-hint`} class="history-hint">{words.hint}</p>
+            <p id={`${id}-hint`} class="history-hint">{t('versions.history.hint')}</p>
           </div>
           <section aria-label={row && titleOf(row)}>
             {now !== undefined && (
-              <div class="view-toggle" role="group" aria-label={words.what}>
-                <button type="button" aria-pressed={!since} onClick={() => compareNow(false)}>{words.sinceBefore}</button>
-                <button type="button" aria-pressed={since} onClick={() => compareNow(true)}>{words.untilNow}</button>
+              <div class="view-toggle" role="group" aria-label={t('versions.history.what')}>
+                <button type="button" aria-pressed={!since} onClick={() => compareNow(false)}>{t('versions.history.sinceBefore')}</button>
+                <button type="button" aria-pressed={since} onClick={() => compareNow(true)}>{t('versions.history.untilNow')}</button>
               </div>
             )}
-            {problem && <p class="field-error" role="alert">{problem} {!ready && <Button onClick={() => retry((n) => n + 1)}>{words.again}</Button>}</p>}
-            {!ready && !problem && <p role="status">{words.loading}</p>}
+            {problem && <p class="field-error" role="alert">{problem} {!ready && <Button onClick={() => retry((n) => n + 1)}>{t('versions.history.again')}</Button>}</p>}
+            {!ready && !problem && <p role="status">{t('versions.history.loading')}</p>}
             {ready && (
               <div class="history-shown" aria-live="polite">
                 {since && now !== undefined ? view(ready.version, now) : <>
-                  {!ready.before && <p class="muted">{words.first}</p>}
+                  {!ready.before && <p class="muted">{t('versions.history.first')}</p>}
                   {view(ready.before, ready.version)}
                 </>}
               </div>
@@ -146,16 +147,16 @@ export function History<T>({ title = words.title, empty = words.empty, rows, rea
             {row && ready && (
               <div class="confirm-actions">
                 {remove && row.kind === 'named' && (doomed ? <>
-                  <span>{words.removeSure}</span>
-                  <Button disabled={busy} onClick={() => doom(false)}>{words.removeNo}</Button>
+                  <span>{t('versions.history.removeSure')}</span>
+                  <Button disabled={busy} onClick={() => doom(false)}>{t('versions.history.removeNo')}</Button>
                   <Button variant="danger" disabled={busy} onClick={() => void act(async () => {
                     await remove(row);
                     choose('');
                     reload();
-                  })}>{words.removeYes}</Button>
-                </> : <Button variant="ghost" disabled={busy} onClick={() => doom(true)}>{words.remove}</Button>)}
+                  })}>{t('versions.history.removeYes')}</Button>
+                </> : <Button variant="ghost" disabled={busy} onClick={() => doom(true)}>{t('versions.history.remove')}</Button>)}
                 {restore && !doomed && (
-                  <Button variant="primary" disabled={busy} onClick={() => void act(() => restore.run(row))}>{busy ? words.restoring : restore.label}</Button>
+                  <Button variant="primary" disabled={busy} onClick={() => void act(() => restore.run(row))}>{busy ? t('versions.history.restoring') : restore.label}</Button>
                 )}
               </div>
             )}
@@ -174,10 +175,10 @@ export function History<T>({ title = words.title, empty = words.empty, rows, rea
           }, errors.fail);
         }}>
           <label>
-            {words.keepNow}
-            <Input value={name} maxLength={80} placeholder={words.name} disabled={busy} onInput={(e) => { errors.clear(); setName(e.currentTarget.value); }} {...errors.at('name')} />
+            {t('versions.history.keepNow')}
+            <Input value={name} maxLength={80} placeholder={t('versions.history.name')} disabled={busy} onInput={(e) => { errors.clear(); setName(e.currentTarget.value); }} {...errors.at('name')} />
           </label>
-          <Button type="submit" disabled={busy || !name.trim()}>{words.keep}</Button>
+          <Button type="submit" disabled={busy || !name.trim()}>{t('versions.history.keep')}</Button>
           {errors.note('name')}
           {errors.rest()}
         </form>

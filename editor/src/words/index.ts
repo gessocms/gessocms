@@ -13,6 +13,7 @@ interface Files {
   pages: typeof import('./en/pages.json');
   panels: typeof import('./en/panels.json');
   parts: typeof import('./en/parts.json');
+  publish: typeof import('./en/publish.json');
   richtext: typeof import('./en/richtext.json');
   shell: typeof import('./en/shell.json');
   state: typeof import('./en/state.json');

@@ -4,7 +4,6 @@ import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
-import { designWords } from '../words/design';
 import { ResetLink, TwoStepPolicy } from './TeamAccess';
 import { t } from '../words';
 
@@ -27,13 +26,13 @@ const INVITED = { accepted: t('pages.Team.accepted'), expired: t('pages.Team.exp
 export function MayDesign({ on, set, busy, who }: { on: boolean; set: (on: boolean) => void; busy: boolean; who?: string }) {
   const id = useId();
   return <label class="access-choice may-design">
-    <input type="checkbox" checked={on} disabled={busy} aria-describedby={who ? 'may-design-hint' : id} aria-label={who && `${designWords.may}: ${who}`} onChange={e => {
+    <input type="checkbox" checked={on} disabled={busy} aria-describedby={who ? 'may-design-hint' : id} aria-label={who && `${t('pages.design.may')}: ${who}`} onChange={e => {
       const next = e.currentTarget.checked;
       // The server decides; show its answer, not the click.
       if (who) e.currentTarget.checked = on;
       set(next);
     }} />
-    <span>{designWords.may}{!who && <small id={id}>{designWords.mayHint}</small>}</span>
+    <span>{t('pages.design.may')}{!who && <small id={id}>{t('pages.design.mayHint')}</small>}</span>
   </label>;
 }
 
@@ -116,7 +115,7 @@ export function Team() {
     <div>
       {error && <p role="alert">{error} <Button onClick={() => run(refresh, '', false)}>{t('pages.Team.refresh')}</Button></p>}
       <h2>{t('pages.Team.members', { count: members.length })}</h2>
-      {members.some(m => m.role === 'editor') && <p id="may-design-hint" class="muted">{designWords.may}: {designWords.mayHint}</p>}
+      {members.some(m => m.role === 'editor') && <p id="may-design-hint" class="muted">{t('pages.design.may')}: {t('pages.design.mayHint')}</p>}
       {members.map(m => <div class="member" key={m.id}>
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
         <span><strong>{m.name}{m.id === me && t('pages.Team.you')}</strong><small>{t('pages.Team.joined', { value: new Date(m.createdAt).toLocaleDateString() })}
@@ -137,7 +136,7 @@ export function Team() {
           </Select>
           {m.role === 'editor' && <MayDesign on={m.design} busy={busy} who={m.name} set={on => void run(
             () => request('users/' + encodeURIComponent(m.id), 'PATCH', { role: m.role, design: on }),
-            on ? designWords.given(m.name) : designWords.taken(m.name))} />}
+            on ? t('pages.design.given', { name: m.name }) : t('pages.design.taken', { name: m.name }))} />}
           <Button disabled={busy} aria-label={t('pages.Team.reset_sign_in_for') + m.name} onClick={() => setReset(m)}>{t('pages.Team.reset_sign_in')}</Button>
           <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
@@ -155,7 +154,7 @@ export function Team() {
       {invites.map(i => {
         const state = i.usedAt ? 'accepted' : i.expiresAt <= Date.now() ? 'expired' : 'pending';
         return <div class="member" key={i.id}>
-          <span><strong>{t('pages.Team.invitation', { role: roleLabel(i.role) })}{i.design && `, ${designWords.short}`}</strong>
+          <span><strong>{t('pages.Team.invitation', { role: roleLabel(i.role) })}{i.design && `, ${t('pages.design.short')}`}</strong>
             <small>{t('pages.Team.created_by', { sender: i.sender || t('pages.Team.former_member'), createdAt: date(i.createdAt) })}</small>
             <small>{i.usedAt ? t('pages.Team.accepted_2') + date(i.usedAt) : (state === 'expired' ? t('pages.Team.expired_2') : t('pages.Team.expires')) + date(i.expiresAt)}</small>
           </span>

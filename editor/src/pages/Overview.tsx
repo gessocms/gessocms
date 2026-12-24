@@ -1,7 +1,7 @@
 import { HERE } from '../collections/zones';
 import { besideIt, stateLine } from '../publish/standing';
 import type { Standing } from '../state/types';
-import { states } from '../words/states';
+import { FILTERS } from '../publish/filters';
 import { Button, Dialog } from '../ui/controls';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -188,7 +188,7 @@ export function Overview({ select, name, siteId }: { select: (tab: string) => vo
           <table class="status-totals">
             <thead><tr><th scope="col">{t('pages.Overview.publishing_status')}</th><th scope="col">{t('pages.Overview.pages')}</th>{counts.items.total > 0 && <th scope="col">{t('pages.Overview.items_2')}</th>}</tr></thead>
             <tbody>{STATUS.map(key => <tr key={key} class={`status-total ${key}`}>
-              <th scope="row">{states.filters[key]}</th><td>{counts[key].toLocaleString()}</td>{counts.items.total > 0 && <td>{counts.items[key].toLocaleString()}</td>}
+              <th scope="row">{FILTERS[key]}</th><td>{counts[key].toLocaleString()}</td>{counts.items.total > 0 && <td>{counts.items[key].toLocaleString()}</td>}
             </tr>)}</tbody>
           </table>
         </section>

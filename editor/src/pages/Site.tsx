@@ -3,7 +3,6 @@ import { messageOf, request } from '../api/request';
 import { HERE, zoneName, zones } from '../collections/zones';
 import { knowZone } from '../publish/siteZone';
 import { can } from '../state/role';
-import { zoneWords } from '../words/zones';
 import { Button, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
@@ -109,13 +108,13 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       <Input required value={lang} disabled={busy} placeholder={t('pages.Site.for_example_ca_or_sr')} onInput={edit(setLang)} {...errors.at('lang')} />
       {errors.note('lang')}
     </label>}
-    <label>{zoneWords.title}
+    <label>{t('publish.zones.title')}
       <Select value={zone} disabled={busy} onChange={edit(setZone)} {...errors.at('timeZone', 'zone-help')}>
-        {!site.timeZone && <option value="">{zoneWords.unset}</option>}
+        {!site.timeZone && <option value="">{t('publish.zones.unset')}</option>}
         {zones(zone || 'UTC').map(each => <option key={each} value={each}>{each === zone || each === HERE ? zoneName(each) : each.replace(/_/g, ' ')}</option>)}
       </Select>
       {errors.note('timeZone')}
-      <small id="zone-help">{zoneWords.hint}</small>
+      <small id="zone-help">{t('publish.zones.hint')}</small>
     </label>
     <label class="check"><input type="checkbox" checked={search} disabled={busy} aria-describedby="search-help"
       onChange={e => { note(''); setSearch(e.currentTarget.checked); }} /> {t('pages.Site.publish_a_search_file')}</label>

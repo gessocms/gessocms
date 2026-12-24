@@ -17,7 +17,6 @@ import {
 import { clashOf, rowOf, type SuggestionClash } from './clash';
 import { previewOutcome } from './previewTree';
 import './clash.css';
-import { suggestion as words } from '../../words/suggestions';
 import { t } from '../../words';
 
 declare global {
@@ -325,7 +324,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
           try {
             host().store.applyKept(patch);
           } catch {
-            throw new Error(words.kept);
+            throw new Error(t('panels.suggestion.kept'));
           }
           return saved;
         });
@@ -339,7 +338,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
     } catch (err) {
       const found = isRecord(err) ? (err.clash as SuggestionClash | undefined) : undefined;
       if (found) setClash(found);
-      else setError(err instanceof Error ? err.message : words.failed);
+      else setError(err instanceof Error ? err.message : t('panels.suggestion.failed'));
       // If someone changed the page, show the proposal on what it is now.
       void host().pullPage?.().catch(() => {});
     } finally {
@@ -465,27 +464,27 @@ export function AiPanel({ settingsOnly = false } = {}) {
       </form>}
 
       {proposal && pageRoot && (
-        <section class="ai-proposal" aria-label={words.title}>
-          <p>{words.title}</p>
+        <section class="ai-proposal" aria-label={t('panels.suggestion.title')}>
+          <p>{t('panels.suggestion.title')}</p>
           {clash ? (
             <div class="ai-clash" role="alert">
-              <p>{clash.message || words.compare}</p>
+              <p>{clash.message || t('panels.suggestion.compare')}</p>
               {clash.differences.map((d) => {
                 const row = rowOf(d, pageRoot);
                 return (
                   <dl key={d.node + d.field}>
                     <dt>{row.what}</dt>
-                    <dd><small>{words.before}</small>{row.before}</dd>
-                    <dd><small>{words.suggested}</small>{row.suggested}</dd>
-                    <dd><small>{words.now}</small>{row.now}</dd>
+                    <dd><small>{t('panels.suggestion.before')}</small>{row.before}</dd>
+                    <dd><small>{t('panels.suggestion.suggested')}</small>{row.suggested}</dd>
+                    <dd><small>{t('panels.suggestion.now')}</small>{row.now}</dd>
                   </dl>
                 );
               })}
             </div>
-          ) : conflict && <p class="ai-note" role="status">{words.stale}</p>}
+          ) : conflict && <p class="ai-note" role="status">{t('panels.suggestion.stale')}</p>}
           <div class="ai-actions">
-            <button type="button" disabled={busy} onClick={() => void finish('keep', clash?.revision)}>{clash ? words.useAnyway : words.keep}</button>
-            <button type="button" disabled={busy} onClick={() => void finish('undo')}>{clash ? words.keepMine : words.discard}</button>
+            <button type="button" disabled={busy} onClick={() => void finish('keep', clash?.revision)}>{clash ? t('panels.suggestion.useAnyway') : t('panels.suggestion.keep')}</button>
+            <button type="button" disabled={busy} onClick={() => void finish('undo')}>{clash ? t('panels.suggestion.keepMine') : t('panels.suggestion.discard')}</button>
           </div>
         </section>
       )}

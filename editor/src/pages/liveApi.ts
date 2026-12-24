@@ -1,7 +1,6 @@
 import { request } from '../api/request';
 import type { LiveState } from './api';
 import { withApproval } from './approvals';
-import { bar } from '../words/bar';
 import { t } from '../words';
 
 export type DeployRun = {
@@ -107,7 +106,10 @@ export function addressDoubt(raw: string): string {
 /** One line about a deploy that is running, missing or went wrong; empty when there is nothing to say. */
 export function deployLine(run: DeployRun | null, now = Date.now()): string {
   if (!run) return '';
-  if (run.dueAt && run.state !== 'running') return bar.host(Math.max(1, Math.round((run.dueAt - now) / 1000)));
+  if (run.dueAt && run.state !== 'running') {
+    const seconds = Math.round((run.dueAt - now) / 1000);
+    return seconds > 1 ? t('publish.bar.host', { seconds }) : t('publish.bar.hostNow');
+  }
   const host = HOSTS[run.kind] ?? run.kind;
   if (run.state === 'failed') return t('pages.liveApi.sending_to_failed', { host, error: run.error ?? t('pages.liveApi.an_owner_can_see_why') });
   if (run.state === 'success') return '';

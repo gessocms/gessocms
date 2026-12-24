@@ -11,7 +11,7 @@
 .history-hint { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-caption); }
 .history-body .view-toggle { display: inline-flex; margin-bottom: var(--space-3); }
 .history-shown > p { margin: 0 0 var(--space-3); }
-.history-shown iframe { display: block; width: 100%; height: 56vh; border: 1px solid var(--line); border-radius: var(--radius-control); background: #fff; }
+.history-shown iframe { display: block; width: 100%; height: 56vh; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--page); }
 .history-body .confirm-actions { flex-wrap: wrap; margin-top: var(--space-4); }
 .history-body .confirm-actions > span { align-self: center; margin-right: auto; }
 .history-save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--space-2); align-items: end; margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--line); }

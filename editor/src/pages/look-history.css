@@ -1,6 +1,6 @@
 .look-samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
 .look-samples figure { margin: 0; min-width: 0; }
-.look-samples figcaption { margin-bottom: 6px; color: #595961; font-size: var(--text-caption); }
+.look-samples figcaption { margin-bottom: 6px; color: var(--muted); font-size: var(--text-caption); }
 .look-sample { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-control); overflow-wrap: anywhere; }
 .look-sample ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
 .look-sample .is-under::before { content: "↳ "; }

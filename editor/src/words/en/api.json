@@ -49,6 +49,7 @@
   "queue.you_dont_have_permission_to": "You don’t have permission to edit this {noun}.",
   "queue.your_edits_arent_saved_yet": "Your edits aren’t saved yet. They’re kept on this device and will be sent again.",
   "queue.youre_signed_out_sign_in": "You’re signed out. Sign in again to save your edits.",
+  "request.couldnt_reach_the_server_check": "Couldn’t reach the server. Check your connection.",
   "request.sign_in_again_to_continue": "Sign in again to continue.",
   "request.the_request_failed_please_try": "The request failed. Please try again.",
   "request.you_dont_have_permission_to": "You don’t have permission to do that.",
@@ -58,6 +59,5 @@
   "saves.this_block_is_full_move": "This block is full. Move part of the text to another block.",
   "saves.youre_signed_out_sign_in": "You’re signed out. Sign in again to keep editing.",
   "upload.cancelled": "Cancelled",
-  "upload.the_connection_was_lost_check": "The connection was lost. Check it and try again.",
-  "request.couldnt_reach_the_server_check": "Couldn’t reach the server. Check your connection."
+  "upload.the_connection_was_lost_check": "The connection was lost. Check it and try again."
 }

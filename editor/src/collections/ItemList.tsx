@@ -1,5 +1,4 @@
 import { tone } from '../publish/standing';
-import { states } from '../words/states';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { messageOf, request } from '../api/request';
@@ -27,6 +26,18 @@ import {
 import { Views } from './Views';
 import './list.css';
 import { t } from '../words';
+
+/** When a filter finds nothing. */
+function noneText(state: string, one: string): string {
+  switch (state) {
+    case 'draft': return t('publish.states.none.draft', { one });
+    case 'live': return t('publish.states.none.live', { one });
+    case 'changed': return t('publish.states.none.changed', { one });
+    case 'scheduled': return t('publish.states.none.scheduled', { one });
+    case 'trashed': return t('publish.states.none.trashed');
+    default: return t('collections.ItemList.no_here', { one });
+  }
+}
 
 export function ItemList({ siteId, id }: { siteId: string; id: string }) {
   const { value: collection, error, reload } = useLoaded((signal) => getCollection(id, signal), [id]);
@@ -181,7 +192,7 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
               {can('manageSchema') && <a class="g-button g-button--ghost" href={collectionUrl(collection.id, 'fields')} onClick={follow}>{t('collections.ItemList.change_the_fields_first')}</a>}
             </>
           ) : nothing ? (
-            <p>{query.state === 'trashed' ? t('collections.ItemList.the_trash_is_empty') : states.none[query.state as keyof typeof states.none]?.(one) ?? t('collections.ItemList.no_here', { one })}</p>
+            <p>{noneText(query.state, one)}</p>
           ) : (
             <>
               <p>{t('collections.ItemList.no_matches', { one })}</p>

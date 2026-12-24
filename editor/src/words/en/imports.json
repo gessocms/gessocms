@@ -80,13 +80,12 @@
   "NextSteps.nowhere_here_so_not_in": " {left_out} {value} nowhere here, so {value2} not in it.",
   "NextSteps.on_the_day_that_was": "On the day that was planned at the old site.",
   "NextSteps.online_by": "{planned} online by {value}",
-  "NextSteps.open_navigation": "Open Navigation",
   "NextSteps.open_the_calendar": "Open the calendar",
+  "NextSteps.open_the_menu": "Open the menu",
   "NextSteps.public_or_planned_at_the": "{drafts} public or planned at the old site",
   "NextSteps.publish": "Publish {page}?",
   "NextSteps.publish_2": "Publish",
   "NextSteps.publish_3": "Publish {page}",
-  "NextSteps.publish_all": "Publish all {value}",
   "NextSteps.publish_it": "Publish it",
   "NextSteps.publish_them_from_their_lists": "Publish them from their lists.",
   "NextSteps.put_the_drafts_online": "Put the drafts online",
@@ -433,6 +432,5 @@
   "parts.untitled": "Untitled",
   "parts.what_it_made_is_gone": "What it made is gone already. Its report goes too.",
   "parts.what_it_made_stays_on": "What it made stays on the site{value}. You can no longer take it back as a whole, and its report is gone.",
-  "send.the_file_could_not_be": "The file could not be sent. Please try again.",
-  "NextSteps.open_the_menu": "Open the menu"
+  "send.the_file_could_not_be": "The file could not be sent. Please try again."
 }

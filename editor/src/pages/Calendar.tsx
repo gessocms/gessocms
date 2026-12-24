@@ -3,10 +3,12 @@ import { toLocal, toUtc } from '../collections/zones';
 import { siteZone, zonePlace } from '../publish/siteZone';
 import { besideIt, stateLine, tone } from '../publish/standing';
 import type { Standing } from '../state/types';
-import { calendar as words } from '../words/calendar';
+import { t } from '../words';
 
 type Entry = { kind: 'page' | 'item'; id: string; title: string; standing: Standing };
-type Schedule = Entry & { at: number; status: keyof typeof words.status };
+/** What became of a day that was planned. */
+const STATUS = { pending: '', published: t('pages.calendar.status.published'), stale: t('pages.calendar.status.stale'), failed: t('pages.calendar.status.failed') };
+type Schedule = Entry & { at: number; status: keyof typeof STATUS };
 type CalendarData = { schedules: Schedule[]; approvals: Entry[] };
 
 // Days are those of the site. They are counted in UTC here, where every day has 24 hours.
@@ -62,17 +64,17 @@ export function Calendar({ siteId }: { siteId: string }) {
   const trailing = (7 - (lead + days) % 7) % 7;
   return <section class="publishing-calendar" aria-labelledby="publishing-title">
     <header class="publishing-calendar-heading">
-      <h1 id="publishing-title">{words.title}</h1>
-      <p>{words.hint(zonePlace(zone))}</p>
+      <h1 id="publishing-title">{t('pages.calendar.title')}</h1>
+      <p>{t('pages.calendar.hint', { place: zonePlace(zone) })}</p>
     </header>
     <div class="publishing-calendar-layout">
       <div class="publishing-month">
         <div class="publishing-month-controls">
           <h2 aria-live="polite">{monthLabel.format(first)}</h2>
           <div>
-            <button class="quiet" type="button" onClick={() => select(today)}>{words.today}</button>
-            <button class="quiet" type="button" aria-label={words.before} onClick={() => select(Date.UTC(year, month - 1, 1))}>‹</button>
-            <button class="quiet" type="button" aria-label={words.after} onClick={() => select(end)}>›</button>
+            <button class="quiet" type="button" onClick={() => select(today)}>{t('pages.calendar.today')}</button>
+            <button class="quiet" type="button" aria-label={t('pages.calendar.before')} onClick={() => select(Date.UTC(year, month - 1, 1))}>‹</button>
+            <button class="quiet" type="button" aria-label={t('pages.calendar.after')} onClick={() => select(end)}>›</button>
           </div>
         </div>
         <div class="publishing-grid">
@@ -83,7 +85,7 @@ export function Calendar({ siteId }: { siteId: string }) {
             const count = byDay.get(day)?.length ?? 0;
             return <button key={day} type="button" aria-pressed={selected === day}
               aria-current={day === today ? 'date' : undefined}
-              aria-label={words.day(dayLabel.format(day), count)}
+              aria-label={count ? t('pages.calendar.day', { date: dayLabel.format(day), count }) : dayLabel.format(day)}
               onClick={() => select(day)}>
               <span>{index + 1}</span>
               {count > 0 && <small aria-hidden="true">{count}</small>}
@@ -93,24 +95,24 @@ export function Calendar({ siteId }: { siteId: string }) {
         </div>
         <section class="publishing-day">
           <h2>{dayLabel.format(selected)}</h2>
-          {!current ? <p role="status">{words.loading}</p> : !current.data ?
-            <p role="alert">{words.failed} <button type="button" class="quiet" onClick={() => { setResult(undefined); setRetry(value => value + 1); }}>{words.again}</button></p> :
+          {!current ? <p role="status">{t('pages.calendar.loading')}</p> : !current.data ?
+            <p role="alert">{t('pages.calendar.failed')} <button type="button" class="quiet" onClick={() => { setResult(undefined); setRetry(value => value + 1); }}>{t('pages.calendar.again')}</button></p> :
             entries.length ? <ul>{entries.map(item => <li key={item.id + item.at}>
               <a href={href(item)}>{item.title}</a>
               <span><time dateTime={new Date(item.at).toISOString()}>{timeLabel.format(Date.parse(toLocal(new Date(item.at).toISOString(), zone) + 'Z'))}</time>
-                {words.status[item.status] && ` · ${words.status[item.status]}`}
+                {STATUS[item.status] && ` · ${STATUS[item.status]}`}
                 {' '}<span class={'state ' + tone(item.standing)}>{stateLine(item.standing)}</span>
                 {besideIt(item.standing).map(label => <span class="state beside" key={label}>{label}</span>)}
               </span>
-            </li>)}</ul> : <p>{words.none}</p>}
+            </li>)}</ul> : <p>{t('pages.calendar.none')}</p>}
         </section>
       </div>
       <section class="publishing-review">
-        <h2>{words.waiting}</h2>
-        {!current ? <p role="status">{words.loading}</p> : !current.data ? <p>{words.noQueue}</p> :
+        <h2>{t('pages.calendar.waiting')}</h2>
+        {!current ? <p role="status">{t('pages.calendar.loading')}</p> : !current.data ? <p>{t('pages.calendar.noQueue')}</p> :
           current.data.approvals.length ? <ul>{current.data.approvals.map(entry =>
             <li key={entry.id}><a href={href(entry) + '&review=1'}>{entry.title}</a> <small>{stateLine(entry.standing)}</small></li>
-          )}</ul> : <p>{words.noneWaiting}</p>}
+          )}</ul> : <p>{t('pages.calendar.noneWaiting')}</p>}
       </section>
     </div>
   </section>;

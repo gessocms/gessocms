@@ -1,6 +1,5 @@
 /** Collections, their fields and their items, as the server describes them. */
 import type { Standing } from '../state/types';
-import { states } from '../words/states';
 import type { MediaItem } from '../media/api';
 import { shortDay } from '../ui/time';
 import { t } from '../words';
@@ -155,10 +154,10 @@ export interface Kit {
 
 /** In one word or two, where a reference or a search result says it. */
 export const STATES: Record<State, string> = {
-  draft: states.draft,
-  published: states.live,
-  changed: `${states.live}. ${states.changes}`,
-  trashed: states.trashed,
+  draft: t('publish.states.draft'),
+  published: t('publish.states.live'),
+  changed: `${t('publish.states.live')}. ${t('publish.states.changes')}`,
+  trashed: t('publish.states.trashed'),
 };
 
 /** What people choose from when they add a field, in this order. */

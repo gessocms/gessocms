@@ -1,20 +1,26 @@
 import type { Standing } from '../state/types';
-import { states } from '../words/states';
 import { plannedText } from './siteZone';
+import { t } from '../words';
 
 export type { Standing } from '../state/types';
+
+const REVIEW = {
+  in_review: t('publish.states.review.in_review'),
+  changes_requested: t('publish.states.review.changes_requested'),
+  approved: t('publish.states.review.approved'),
+};
 
 /** The one sentence that every screen shows. */
 export function stateLine({ public: live, pending, goesLiveAt }: Standing): string {
   const when = goesLiveAt ? plannedText(goesLiveAt) : '';
-  if (!live) return pending === 'planned' ? states.planned(when) : states.draft;
-  if (pending === 'planned') return `${states.live}. ${states.changesPlanned(when)}`;
-  return pending === 'changes' ? `${states.live}. ${states.changes}` : states.live;
+  if (!live) return pending === 'planned' ? t('publish.states.planned', { when }) : t('publish.states.draft');
+  if (pending === 'planned') return `${t('publish.states.live')}. ${t('publish.states.changesPlanned', { when })}`;
+  return pending === 'changes' ? `${t('publish.states.live')}. ${t('publish.states.changes')}` : t('publish.states.live');
 }
 
 /** What stands beside the sentence, never instead of it. */
 export function besideIt({ review, unreadBy }: Standing): string[] {
-  return [...(review ? [states.review[review]] : []), ...(unreadBy ? [states.unread(unreadBy)] : [])];
+  return [...(review ? [REVIEW[review]] : []), ...(unreadBy ? [t('publish.states.unread', { agent: unreadBy })] : [])];
 }
 
 /** The class that gives a state its colour. */

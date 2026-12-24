@@ -1,7 +1,7 @@
 /** The clock that visitors read. The editor uses it wherever something is planned. */
 import { request } from '../api/request';
 import { HERE, toLocal } from '../collections/zones';
-import { zoneWords } from '../words/zones';
+import { t } from '../words';
 
 let chosen: string | null | undefined;
 let asked: Promise<void> | undefined;
@@ -28,7 +28,7 @@ export function loadZone(): Promise<void> {
 /** `Lisbon time`. */
 export const zonePlace = (zone: string): string => {
   const at = zone.lastIndexOf('/');
-  return at < 0 || zone.startsWith('Etc/') ? zone : zoneWords.place(zone.slice(at + 1).replace(/_/g, ' '));
+  return at < 0 || zone.startsWith('Etc/') ? zone : t('publish.zones.place', { city: zone.slice(at + 1).replace(/_/g, ' ') });
 };
 
 const formats = new Map<string, Intl.DateTimeFormat>();

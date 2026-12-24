@@ -12,7 +12,6 @@ import {
   type Detail,
   type PageSettings,
 } from '../versions/describe';
-import { history as words } from '../words/history';
 import './changes.css';
 import { t } from '../words';
 
@@ -49,13 +48,13 @@ function Row({ detail }: { detail: Detail }) {
     <div class="change-row">
       <h5>{detail.what}</h5>
       <div>
-        <small>{words.now}</small>
+        <small>{t('versions.history.now')}</small>
         <p>
           <Value detail={detail} side="before" />
         </p>
       </div>
       <div>
-        <small>{words.draft}</small>
+        <small>{t('versions.history.draft')}</small>
         <p>
           <Value detail={detail} side="after" />
         </p>
@@ -83,7 +82,7 @@ export function Changes({ id, revision, children }: {
       (found) => {
         if (controller.signal.aborted) return;
         // What is approved below has to be what is shown here.
-        if (found.revision !== revision) setError(words.moved);
+        if (found.revision !== revision) setError(t('versions.history.moved'));
         else setBoth(found);
       },
       (cause) => {
@@ -96,24 +95,24 @@ export function Changes({ id, revision, children }: {
   if (error) {
     return (
       <p role="alert">
-        {error} <Button onClick={() => retry(attempt + 1)}>{words.again}</Button>
+        {error} <Button onClick={() => retry(attempt + 1)}>{t('versions.history.again')}</Button>
       </p>
     );
   }
-  if (!both) return <p role="status">{words.loading}</p>;
+  if (!both) return <p role="status">{t('versions.history.loading')}</p>;
   const { live, draft } = both;
-  if (!live) return <p>{words.notLive}</p>;
+  if (!live) return <p>{t('versions.history.notLive')}</p>;
   const settings = describeSettings(live, draft);
   const blocks = describeBlocks(live.root, draft.root);
   const count = settings.length + blocks.length;
-  if (!count) return <p>{words.same}</p>;
+  if (!count) return <p>{t('versions.history.same')}</p>;
   return (
     <div class="page-changes">
-      <h3>{words.since(count)}</h3>
+      <h3>{t('versions.history.since', { count })}</h3>
       <ol>
         {settings.length > 0 && (
           <li>
-            <h4>{words.settings}</h4>
+            <h4>{t('versions.history.settings')}</h4>
             {settings.map((detail) => (
               <Row key={detail.what} detail={detail} />
             ))}
@@ -135,18 +134,18 @@ export function Changes({ id, revision, children }: {
       )}
       <div class="panel-actions">
         <Button variant="ghost" aria-expanded={pages} onClick={() => showPages(!pages)}>
-          {pages ? words.hideBoth : words.showBoth}
+          {pages ? t('versions.history.hideBoth') : t('versions.history.showBoth')}
         </Button>
         {children}
       </div>
       {pages && (
         <div class="version-previews">
           <figure>
-            <figcaption>{words.now}</figcaption>
+            <figcaption>{t('versions.history.now')}</figcaption>
             <PagePreview pageId={id} root={live.root} title={t('pages.Changes.live_page_preview')} />
           </figure>
           <figure>
-            <figcaption>{words.draft}</figcaption>
+            <figcaption>{t('versions.history.draft')}</figcaption>
             <PagePreview pageId={id} root={draft.root} title={t('pages.Changes.draft_preview')} />
           </figure>
         </div>

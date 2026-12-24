@@ -4,7 +4,6 @@ import { PagePreview } from '../canvas/PagePreview';
 import type { GessoHost } from '../state';
 import { can } from '../state/role';
 import type { Node, Page } from '../state/types';
-import { history as words } from '../words/history';
 import { deleteVersion, restoreVersion, saveVersion, versionsUrl } from './api';
 import { dyeTree } from './dye';
 import { History, type VersionRow } from './History';
@@ -35,9 +34,9 @@ function Shown({ pageId, before, after }: { pageId: string; before?: Node; after
   const dyed = useMemo(() => before && dyeTree(before, after), [before, after]);
   return (
     <>
-      {dyed && !dyed.changed && <p class="muted">{words.nothing}</p>}
-      {dyed && dyed.marks.length > 0 && <p class="muted">{words.notWords}</p>}
-      <PagePreview pageId={pageId} root={dyed?.root ?? after} marks={dyed?.marks ?? []} title={words.title} />
+      {dyed && !dyed.changed && <p class="muted">{t('versions.history.nothing')}</p>}
+      {dyed && dyed.marks.length > 0 && <p class="muted">{t('versions.history.notWords')}</p>}
+      <PagePreview pageId={pageId} root={dyed?.root ?? after} marks={dyed?.marks ?? []} title={t('versions.history.title')} />
     </>
   );
 }
@@ -54,13 +53,13 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
       key={page.id}
       rows={(signal) => request<{ versions: VersionRow[] }>(url, { signal }).then((r) => r.versions)}
       read={(row, signal) => request<Page>(`${url}/${encodeURIComponent(row.id)}`, { signal }).then(({ root }) => {
-        if (!h.isNode(root)) throw new Error(words.versionFailed);
+        if (!h.isNode(root)) throw new Error(t('versions.history.versionFailed'));
         return root;
       })}
       view={(before, after) => <Shown pageId={page.id} before={before} after={after} />}
       now={page.root}
       restore={writer ? {
-        label: words.restore,
+        label: t('versions.history.restore'),
         async run(row) {
           try {
             await restoreInto(h, siteId, page.id, row.id);
