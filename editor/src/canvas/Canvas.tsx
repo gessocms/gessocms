@@ -9,6 +9,7 @@ import { boundTree, canPlug, loadBound, type Bound, type Trial } from './bound';
 import type { Anchor } from '../panels/design/anchor';
 import type { Port } from '../layers/act';
 import { emptyText } from '../layers/empty';
+import { changes } from './changes';
 import { openFrame } from './document';
 import type { Act } from './stage';
 import { loadParts, partIds, withParts } from '../parts/parts';
@@ -137,7 +138,7 @@ export function Canvas() {
     const iframe = iframeRef.current;
     if (!iframe) return;
     let ready = false;
-    let lastTree: unknown;
+    let lastTree: Node | null | undefined;
     let lastSel: unknown;
     let lastGen = -1;
     let lastBound: Bound | null | undefined;
@@ -298,12 +299,17 @@ export function Canvas() {
           if (edited) readBound(tree);
         }
         if (held) return;
+        // Reading a whole page takes longer than drawing one new letter.
+        const news =
+          tree && lastTree && parts === lastParts
+            ? { changed: changes(lastTree, tree).map(([at, node, own]) => [at, withParts(node, parts), own]), ...(bound !== lastBound && { bound }) }
+            : { tree: tree && withParts(tree, parts), bound };
         lastTree = tree;
         lastSel = selection;
         lastGen = generation;
         lastBound = bound;
         lastParts = parts;
-        post({ type: 'gesso:tree', tree: tree && withParts(tree, parts), selection, marks, editable: canEdit(), design: can('design'), opens: opens(), bound, plug, heard, echo, picks });
+        post({ type: 'gesso:tree', ...news, selection, marks, editable: canEdit(), design: can('design'), opens: opens(), plug, heard, echo, picks });
         if (page) startWriting(page);
         // Plugin output, such as a table of contents, is built from the saved page.
         if (page && edited && tree && site?.extras) {
