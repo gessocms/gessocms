@@ -275,6 +275,8 @@ const WAYS: &[(&str, Need)] = &[
     ("restore a version", EDIT),
     ("back to live", EDIT),
     ("put back", (Permission::Publish, false)),
+    ("own facts for made-up ones", (Permission::Publish, false)),
+    ("take own facts back", (Permission::Publish, false)),
     ("title and address", EDIT),
     ("home page", (Permission::Publish, false)),
     ("search engines and sharing", EDIT),
@@ -425,6 +427,32 @@ impl Desk {
                 before = draft(&self.app, &id).await;
                 let step = way.replace(' ', "-");
                 person.post(&format!("/pages/{id}/{step}"), empty).await
+            }
+            "own facts for made-up ones" | "take own facts back" => {
+                let call =
+                    json!([{"op": "set", "id": title, "prop": "text", "value": "Call 0555 0100"}]);
+                save(&self.owner, &id, call).await.expect(201);
+                let own =
+                    json!({"facts": [{"what": "phone", "was": "0555 0100", "now": "0912 345"}]});
+                let start = "/sites/s/start";
+                let undo = if way == "take own facts back" {
+                    let filled = self
+                        .owner
+                        .post(&format!("{start}/facts"), own.clone())
+                        .await;
+                    Some(filled.expect(200).json()["filled"]["id"].clone())
+                } else {
+                    None
+                };
+                before = draft(&self.app, &id).await;
+                match undo {
+                    Some(id) => {
+                        person
+                            .post(&format!("{start}/undo"), json!({"id": id}))
+                            .await
+                    }
+                    None => person.post(&format!("{start}/facts"), own).await,
+                }
             }
             "title and address" => {
                 let body = json!({"title": "New", "slug": new_id().to_lowercase()});
