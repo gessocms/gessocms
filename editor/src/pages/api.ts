@@ -7,9 +7,6 @@ async function failure(res: Response): Promise<Error> {
   if (isRecord(body) && typeof body.message === 'string' && body.message) {
     return Object.assign(new Error(body.message), { code: body.error, field: body.field });
   }
-  if (res.status === 401) return new Error('Sign in again to continue.');
-  if (res.status === 403) return new Error("You don't have permission to do that.");
-  if (res.status === 409) return new Error('A page with this slug already exists.');
   return new Error(`The server answered ${res.status}.`);
 }
 

@@ -132,8 +132,6 @@ async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
   if (isRecord(body) && typeof body.message === 'string') return new Error(body.message);
   const byStatus: Record<number, string> = {
-    401: 'Sign in again to continue.',
-    403: "You don't have permission to do that.",
     409: 'This file is still used on a page.',
     413: 'That file is too large.',
     415: 'The library does not take files of this type.',

@@ -39,7 +39,7 @@ describe('a refused form', () => {
     });
     expect(problemOf(new Error('invalid provider')).message).toBe('This is not a valid provider. Check it and try again.');
     expect(problemOf(new Error('')).message).not.toBe('');
-    expect(problemOf(undefined)).toEqual({ field: '', message: 'The request failed. Please try again.' });
+    expect(problemOf(undefined)).toEqual({ field: '', message: 'That didn’t work. Try again.' });
   });
 });
 

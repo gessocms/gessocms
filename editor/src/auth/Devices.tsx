@@ -53,7 +53,6 @@ export function Devices({ view, user, refresh, back }: Props) {
       if (e instanceof Explained) setError(e.message);
       else if (e instanceof DOMException && e.name === 'InvalidStateError') setError('This provider already has a passkey. Choose a different device or provider.');
       else if (e instanceof DOMException && e.name === 'NotAllowedError') setError('Passkey request canceled or timed out. Please try again.');
-      else if (e instanceof Error && e.message === '429') setError('Too many attempts. Wait a moment before trying again.');
       else if (e instanceof Error && /^(400|422)$/.test(e.message) && (profile || editing !== null)) {
         errors.fail(fieldProblem('name', 'Use a name of up to 64 characters, on one line.'));
       } else if (e instanceof Error && e.message === '401') {

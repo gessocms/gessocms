@@ -17,10 +17,9 @@ async function request(path: string, body?: object): Promise<unknown> {
   });
   const data: unknown = await res.json().catch(() => null);
   if (res.ok) return data;
-  if (res.status === 429) throw new Error('Too many attempts. Wait a moment and try again.');
   const message = isRecord(data) && typeof data.message === 'string' ? data.message : '';
-  if (res.status === 503 && message) throw new Error(message);
-  if (res.status !== 409 && res.status !== 422) throw new Error('Something went wrong. Reload and try again.');
+  if ([401, 429, 503].includes(res.status) && message) throw new Error(message);
+  if (res.status !== 409 && res.status !== 422) throw new Error('That didn’t work. Reload and try again.');
   throw fieldProblem(refusedField(message), message);
 }
 

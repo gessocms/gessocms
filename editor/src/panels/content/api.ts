@@ -136,9 +136,7 @@ function parseError(status: number, data: unknown): FieldError {
     if (data.error === 'approval_required') error.code = data.error;
     return error;
   }
-  if (status === 401) return fieldError(status, 'sign in required', null);
-  if (status === 403) return fieldError(status, 'not allowed', null);
-  return fieldError(status, 'request failed', null);
+  return fieldError(status, 'That didn’t work. Try again.', null);
 }
 
 async function sendWith(extra: Record<string, string> | undefined, path: string, init?: RequestInit): Promise<unknown> {

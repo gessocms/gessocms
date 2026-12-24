@@ -17,7 +17,7 @@ export async function send(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELET
   const data: unknown = await res.json().catch(() => null);
   const record = isRecord(data) ? data : {};
   if (res.ok) return record;
-  const said = [403, 409, 422, 503].includes(res.status) && typeof record.message === 'string' ? record.message : '';
+  const said = [403, 404, 409, 422, 429, 503].includes(res.status) && typeof record.message === 'string' ? record.message : '';
   throw new Refused(said || fallback, res.status, typeof record.field === 'string' ? record.field : '');
 }
 

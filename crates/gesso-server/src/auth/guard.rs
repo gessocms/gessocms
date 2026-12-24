@@ -28,7 +28,7 @@ impl AuthUser {
         if self.can(permission) {
             Ok(())
         } else {
-            Err(ApiError::forbidden("not allowed"))
+            Err(ApiError::not_allowed())
         }
     }
 }
@@ -130,7 +130,7 @@ async fn run(state: AppState, need: Option<Need>, mut req: Request, next: Next) 
     }
     let need = need.unwrap_or_else(|| need_for_method(req.method()));
     if !permits(user.role, need) {
-        return ApiError::forbidden("not allowed").into_response();
+        return ApiError::not_allowed().into_response();
     }
     req.extensions_mut().insert(AuthUser(user));
     next.run(req).await

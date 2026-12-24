@@ -49,7 +49,7 @@ async fn import(
 ) -> Result<Response, ApiError> {
     // An archive also creates collections.
     if !user.role.can(Permission::ManageSchema) {
-        return Err(ApiError::forbidden("not allowed"));
+        return Err(ApiError::not_allowed());
     }
     let declared = headers
         .get(header::CONTENT_LENGTH)

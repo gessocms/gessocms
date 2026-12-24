@@ -36,7 +36,7 @@ pub(super) const LOCKED_WHY: &str = "Ask the person who sent you the link for it
 pub(super) const PASSWORD: &str = "Password";
 pub(super) const OPEN: &str = "Open the preview";
 pub(super) const WRONG: &str = "That is not the password.";
-pub(super) const TOO_OFTEN: &str = "Too many tries. Wait a little and try again.";
+pub(super) const TOO_OFTEN: &str = "Too many attempts. Wait a moment and try again.";
 
 pub(super) const ELSEWHERE: &str = "This page is not part of the preview";
 pub(super) const ELSEWHERE_WHY: &str = "The link shows one draft only.";

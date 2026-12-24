@@ -32,13 +32,13 @@ export function isStatus(v: unknown): v is Status {
   );
 }
 
-/** Somebody else signed in on this browser, or the server is busy. The message says what to do. */
+/** Not about what was typed: too many attempts, a busy server, somebody else on this browser. The message says what to do. */
 export class Explained extends Error {}
 
 /** The status alone, except for `Explained`. */
 export async function refusal(res: Response): Promise<Error> {
-  const body: unknown = [403, 409, 503].includes(res.status) ? await res.json().catch(() => null) : null;
-  return isRecord(body) && ['other_account', 'busy', 'sso_required'].includes(String(body.error)) && typeof body.message === 'string'
+  const body: unknown = [403, 409, 429, 503].includes(res.status) ? await res.json().catch(() => null) : null;
+  return isRecord(body) && ['other_account', 'busy', 'rate_limited', 'sso_required'].includes(String(body.error)) && typeof body.message === 'string'
     ? new Explained(body.message)
     : new Error(String(res.status));
 }

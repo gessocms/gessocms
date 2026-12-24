@@ -32,9 +32,7 @@ function parseError(status: number, data: unknown): FieldError {
     return fieldError(status, data.message, typeof data.field === 'string' ? data.field : null,
       typeof data.error === 'string' ? data.error : undefined);
   }
-  if (status === 401) return fieldError(status, 'sign in required', null);
-  if (status === 403) return fieldError(status, 'not allowed', null);
-  return fieldError(status, 'request failed', null);
+  return fieldError(status, 'That didn’t work. Try again.', null);
 }
 
 function csrf(): string {

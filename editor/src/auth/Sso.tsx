@@ -45,7 +45,7 @@ export function SsoPanel({ offer, invite, resetKey, other, refused }: PanelProps
     } catch (e) {
       setBusy(false);
       refused();
-      setError(e instanceof Refused && e.status === 429 ? reasonText('wait', it) : messageFrom(e, SSO.cannotStart));
+      setError(messageFrom(e, SSO.cannotStart));
     }
   };
   return <div class="sso">

@@ -16,7 +16,7 @@ async function request(path: string, method = 'GET', body?: object): Promise<unk
   });
   const data: unknown = await res.json().catch(() => null);
   if (res.ok) return data;
-  const said = [409, 422, 503].includes(res.status) && isRecord(data) ? data.message : '';
+  const said = res.status > 400 && res.status !== 500 && isRecord(data) ? data.message : '';
   throw new Error(typeof said === 'string' && said ? said : 'That didn’t work. Reload and try again.');
 }
 

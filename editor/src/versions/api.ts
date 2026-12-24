@@ -32,11 +32,7 @@ async function failure(res: Response): Promise<Error> {
     const hint = body.error === 'conflict' && body.page ? ' The latest version is on your canvas now. Restore again to replace it.' : '';
     return new Error(body.message + hint);
   }
-  const byStatus: Record<number, string> = {
-    401: 'Sign in again to continue.',
-    403: "You don't have permission to do that.",
-  };
-  return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
+  return new Error(`The server answered ${res.status}.`);
 }
 
 function headers(cookie: string): HeadersInit {

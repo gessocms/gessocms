@@ -145,9 +145,7 @@ async function failure(res: Response): Promise<Error> {
   if (isRecord(body) && typeof body.message === 'string' && body.message) {
     return Object.assign(new Error(body.message), { field: body.field });
   }
-  if (res.status === 401) return new Error('Sign in again to continue.');
-  if (res.status === 403) return new Error('Only owners can manage webhooks.');
-  return new Error('Couldn’t complete that request. Try again.');
+  return new Error('That didn’t work. Try again.');
 }
 
 function headers(cookie: string): HeadersInit {

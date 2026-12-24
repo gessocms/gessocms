@@ -584,7 +584,7 @@ async fn delete_version(
     }): Path<InVersion>,
 ) -> Res<StatusCode> {
     if !user.role.can(Permission::Delete) {
-        return Err(ApiError::forbidden("not allowed").into());
+        return Err(ApiError::not_allowed().into());
     }
     check_id(&version_id)?;
     require_draft(&state.pool, &site_id, &target).await?;

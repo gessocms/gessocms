@@ -270,7 +270,7 @@ async fn download(
     Path(id): Path<String>,
 ) -> Response {
     if require_owner(&user).is_err() {
-        return ApiError::forbidden("owner required").into_response();
+        return ApiError::not_allowed().into_response();
     }
     let dir = backups_dir(&state.config);
     let Some(path) = archive_path(&dir, &id) else {

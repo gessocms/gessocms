@@ -32,6 +32,11 @@ impl ApiError {
         }
     }
 
+    /// 403 for somebody whose role may not do this.
+    pub const fn not_allowed() -> Self {
+        Self::forbidden("You don’t have permission to do that.")
+    }
+
     /// The request names a host this server does not answer for.
     pub const fn misdirected(message: &'static str) -> Self {
         Self {
@@ -42,7 +47,7 @@ impl ApiError {
     }
 
     pub const fn unauthorized() -> Self {
-        Self::locked("sign in required")
+        Self::locked("Sign in again to continue.")
     }
 
     /// 401 for something else than an account, such as a password of its own.
@@ -80,7 +85,7 @@ impl ApiError {
     }
 
     pub const fn rate_limited() -> Self {
-        Self::too_many("too many requests")
+        Self::too_many("Too many attempts. Wait a moment and try again.")
     }
 
     pub const fn unavailable(message: &'static str) -> Self {
@@ -136,6 +141,11 @@ impl ApiError {
             error: "conflict",
             message,
         }
+    }
+
+    /// 409: somebody else was faster.
+    pub const fn changed() -> Self {
+        Self::conflict("Somebody changed this in the meantime. Reload to see what is there now.")
     }
 
     /// 409: tabs share one sign-in, and it is no longer the one of this tab.
@@ -235,14 +245,14 @@ impl From<gesso_db::DbError> for ApiError {
                 Self::not_found()
             }
             gesso_db::DbError::Sqlx(sqlx::Error::Database(ref db)) if db.is_unique_violation() => {
-                Self::conflict("conflict")
+                Self::changed()
             }
             gesso_db::DbError::Busy => {
                 tracing::warn!("a request waited too long for the database");
                 Self::database_busy()
             }
             gesso_db::DbError::ApprovalRequired => Self::approval_required(),
-            gesso_db::DbError::Conflict => Self::conflict("conflict"),
+            gesso_db::DbError::Conflict => Self::changed(),
             gesso_db::DbError::SchemaInUse => {
                 Self::conflict("The values of this field cannot be converted to that type.")
             }
@@ -309,6 +319,47 @@ mod tests {
         let err = ApiError::from(gesso_db::DbError::Sqlx(sqlx::Error::RowNotFound));
         assert_eq!(err.status, StatusCode::NOT_FOUND);
         assert_eq!(err.error, "not_found");
+    }
+
+    /// What people read when there is nothing more to say about a refusal. The
+    /// editor shows these words as they are, in every part of it.
+    #[test]
+    fn a_refusal_has_one_wording() {
+        for (err, status, words) in [
+            (ApiError::unauthorized(), 401, "Sign in again to continue."),
+            (
+                ApiError::not_allowed(),
+                403,
+                "You don’t have permission to do that.",
+            ),
+            (
+                ApiError::not_found(),
+                404,
+                "This does not exist, or not any more. Reload to see what is there now.",
+            ),
+            (
+                gesso_db::DbError::Conflict.into(),
+                409,
+                "Somebody changed this in the meantime. Reload to see what is there now.",
+            ),
+            (
+                ApiError::rate_limited(),
+                429,
+                "Too many attempts. Wait a moment and try again.",
+            ),
+            (
+                gesso_db::DbError::Busy.into(),
+                503,
+                "The server is busy. Nothing was changed. Try again in a moment.",
+            ),
+        ] {
+            assert_eq!((err.status.as_u16(), err.message), (status, words));
+        }
+        // Two screens say one of them without having asked.
+        let sso = include_str!("../../../../editor/src/auth/ssoWords.ts");
+        assert!(sso.contains(ApiError::rate_limited().message));
+        let devices = include_str!("../../../../editor/src/auth/Devices.tsx");
+        assert!(devices.contains(ApiError::unauthorized().message));
     }
 
     #[test]

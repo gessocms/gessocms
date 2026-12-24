@@ -269,8 +269,6 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       refused();
       if (err instanceof Explained) {
         errors.fail(err);
-      } else if (err instanceof Error && err.message === '429') {
-        errors.fail(Error('Too many attempts. Wait a moment and try again.'));
       } else if (invite) {
         errors.fail(Error('Couldn’t join. Try again or ask the owner for a new invitation.'));
       } else if (setup) {
