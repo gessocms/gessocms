@@ -50,6 +50,8 @@ Before you sign in, the server says whether it is set up and gives a number from
 
 **Account → Devices** lists sessions by a separate random identifier. Browser and platform labels come from the user agent at sign-in and can be inaccurate. They are never used for authentication.
 
+**Sign in with an identity provider** uses the authorization code flow with PKCE, `state` and `nonce`. An answer counts once, for ten minutes, and only in the browser that asked: `nonce` and PKCE verifier are worked out from a random cookie, so a copy of the database completes no sign-in. The ID token must be signed with a key the provider publishes at that moment, with an asymmetric algorithm; `none` and `HS256` are never accepted. Issuer, audience, authorized party, nonce and times are checked, and the `iss` in the answer when the provider sends one. The client secret is encrypted like other credentials and is never sent to another issuer. Nobody gets the account of somebody else through an email address, unless an owner allows it for addresses the provider has checked, and never that of an owner.
+
 ## Threat model
 
 The editor, the static publish output, and the public content API are real today.
@@ -61,6 +63,7 @@ The editor, the static publish output, and the public content API are real today
 | Published site | The public | Hostile | Static files. No app code in the request path |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
 | Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai` |
+| Outbound fetch (identity provider) | The server, tricked by an issuer | SSRF, forged sign-ins | Owner-only settings; HTTPS and public addresses only unless `--allow-local-sso`; no redirects; size and time limits; the checks above |
 | Outbound fetch (import) | The server, tricked by an export or a feed | SSRF, data exfil | Files only from the hosts the person confirmed, a feed only from the address they entered. Public addresses only, checked again for every redirect. Size and time limits; files are checked like uploads |
 | Hosted forms | Anyone with the public form URL | Hostile POST | Origin check, size limits, rate limits. Extra bot controls belong on the proxy |
 

@@ -107,7 +107,7 @@ export function SsoAccount({ back }: { back: () => void }) {
     <h3>{SSO.accountTitle(it)}</h3>
     {!mine ? !error && <p role="status">{SSO.loading}</p> : mine.connected ? <>
       <p>{mine.email ? SSO.connectedAs(mine.email) : SSO.connected}{!mine.canDisconnect && ' ' + SSO.onlyWay}</p>
-      {mine.canDisconnect && <button disabled={busy} onClick={() => {
+      {mine.canDisconnect && <button class="secondary" disabled={busy} onClick={() => {
         if (confirm(SSO.confirmDisconnect(it))) void run(async () => {
           await send('/sso/disconnect', 'POST', SSO.failed, {});
           await load();

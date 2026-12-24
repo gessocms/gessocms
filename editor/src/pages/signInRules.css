@@ -1,6 +1,8 @@
 .rule-form { max-width: 62ch; margin-top: 18px; }
 .rule-form h3 { margin: 0; font-size: var(--text-body); font-weight: var(--medium); }
 .rule-form fieldset { margin: 22px 0 0; padding: 0; border: 0; }
+.rule-form fieldset > .rule-row { flex-wrap: nowrap; }
+.rule-form fieldset > .rule-row > .g-input { flex-basis: 80px; }
 .rule-form summary { margin-top: 16px; cursor: pointer; }
 .rule-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: 14px; }
 .rule-row > .g-input { flex: 1 1 200px; }

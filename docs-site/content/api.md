@@ -130,7 +130,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 
 | Method | Path | Who | Body | Response |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role", "permissions" } \| null, "twoFactorSetup"?: { "name" }, "ring"? }`. `twoFactorSetup` means: signed in, but the role must set up two-step sign-in first. `ring` is a number from 0 to 4095 worked out from the name of the first site, once there is one. It gives the ring on the sign-in page its shape. |
+| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role", "permissions" } \| null, "twoFactorSetup"?: { "name" }, "ring"?, "sso"?: { "label", "required" }, "newBrowser"? }`. `sso` is there when an identity provider is set up. `newBrowser` is `true` while there is a new browser to answer for. `twoFactorSetup` means: signed in, but the role must set up two-step sign-in first. `ring` is a number from 0 to 4095 worked out from the name of the first site, once there is one. It gives the ring on the sign-in page its shape. |
 | `POST` | `/api/auth/setup` | public, empty DB | `{ "name", "email", "password", "setupToken"? }` | `{ "user", "recoveryKey" }` + session cookie. Password ≥ 15 characters. |
 | `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options (optional passkey setup) |
 | `POST` | `/api/auth/setup/finish` | public | `{ "id", "clientDataJSON", "attestationObject" }` | `{ "user" }` + session cookie |
@@ -144,7 +144,22 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role", "permissions" }` |
 | `POST` | `/api/auth/logout` | session | — | `{ "ok": true }`, cookie cleared |
 | `POST` | `/api/auth/logout/others` | session | — | `{ "ok": true }` |
-| `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "email", "role", "passwordEnabled", "keys", "devices" }` |
+| `POST` | `/api/auth/logout/everywhere` | session | — | `{ "ok": true }`, cookie cleared |
+| `GET` | `/api/auth/browsers` | session | — | `{ "browsers": [{ "id", "label", "at" }] }` that signed in for the first time and nobody answered for |
+| `POST` | `/api/auth/browsers` | session | `{ "id", "mine" }` | `{ "ok": true }`. `"mine": false` ends the sessions of that browser. |
+| `GET` | `/api/auth/sessions/policy` | owner | — | `{ "idleMinutes", "longestMinutes" }` |
+| `PUT` | `/api/auth/sessions/policy` | owner | `{ "idleMinutes", "longestMinutes" }` | The same. Ends sessions that are older or unused for longer, never your own. |
+| `POST` | `/api/auth/users/{id}/logout` | owner | — | `{ "ended" }`, how many sessions |
+| `POST` | `/api/auth/sso/begin` | public | `{ "invite"? }` or `{ "reset"? }` | `{ "url" }` of the provider, and a cookie for the way back. 404 without a provider. |
+| `GET` | `/api/auth/sso/callback` | public | — | Where the provider sends the browser. 303 to `/editor/`, with `?sso=<reason>` when it did not work. |
+| `GET` | `/api/auth/sso/mine` | session | — | `{ "provider", "required", "connected", "email", "password", "passkeys", "canDisconnect" }` |
+| `POST` | `/api/auth/sso/connect` | session | `{ "currentPassword" }` or `{ "assertion" }` | `{ "url" }` |
+| `POST` | `/api/auth/sso/disconnect` | session | — | `{ "ok": true }`. 409 when it is the only way in. |
+| `GET` | `/api/auth/sso` | owner | — | `{ "provider", "owners", "redirectUri" }`. The client secret is never sent, `hasSecret` says whether there is one. |
+| `PUT` | `/api/auth/sso` | owner | `{ "label", "issuer", "clientId", "clientSecret"?, "rules" }` | The same. Without `clientSecret` the stored one stays. `rules`: `create`, `newcomerRole`, `domains`, `matchEmail`, `secondStep`, `groups` as `[{ "group", "role" }]`, `groupsClaim`, `scopes`. 422 names the `field`. |
+| `DELETE` | `/api/auth/sso` | owner | — | The same. 409 while it is required. |
+| `PUT` | `/api/auth/sso/required` | owner | `{ "required", "exempt" }` | The same. `exempt` lists the owners who can still use a password or passkey. 409 when nobody could get in without the provider. |
+| `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "email", "role", "passwordEnabled", "keys", "devices", "sso"?: { "label", "connected" } }`. A device has `seen`, its last use, and `method`: `password`, `passkey`, `sso`, or empty for older ones. |
 | `POST` | `/api/auth/account` | session | `{ "name" }` | `{ "ok": true }` (display name) |
 | `POST` | `/api/auth/devices/revoke` | session | `{ "id" }` | `{ "ok": true }` |
 | `POST` | `/api/auth/keys/rename` | session | `{ "id", "name" }` | `{ "ok": true }` |
@@ -163,7 +178,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/two-factor/disable` | session | `{ "currentPassword", "code" }` | `{ "ok": true }`. 409 when the role requires it. |
 | `GET` | `/api/auth/two-factor/policy` | owner | — | `{ "roles" }` that must use two-step sign-in |
 | `PUT` | `/api/auth/two-factor/policy` | owner | `{ "roles" }` | `{ "roles" }`. 409 when it would lock you out. |
-| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "createdAt", "twoFactor", "passkeys" }] }` |
+| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "createdAt", "twoFactor", "passkeys", "sso" }] }` |
 | `POST` | `/api/auth/users/{id}/reset` | owner | `{ "removeTwoFactor"? }` | `{ "token", "expiresAt" }`. The link is `/editor/?reset#<token>`. Not for yourself (409). |
 | `PATCH` | `/api/auth/users/{id}` | owner | `{ "role" }` | `{ "ok": true }` |
 | `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |
