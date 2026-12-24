@@ -10,7 +10,7 @@
 use super::bundle::{ImportBundle, MediaSource};
 use super::plan::ImportPlan;
 use super::Limits;
-use crate::ai::egress::{Dest, Feature, Resolve, ResolverFor};
+use crate::ai::egress::{broken, Dest, Feature, Resolve, ResolverFor};
 use crate::import::zip::Index;
 use crate::media::sniff::{family, Family, Group, SNIFF_LEN};
 use crate::webhooks::ssrf::{self, SsrfError};
@@ -720,7 +720,10 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
 async fn dial(dest: &Dest) -> Result<SendRequest<String>, FetchError> {
     let stream = TcpStream::connect(SocketAddr::new(dest.ip, dest.port))
         .await
-        .map_err(|_| FetchError::Connection)?;
+        .map_err(|e| {
+            broken(e);
+            FetchError::Connection
+        })?;
     let _ = stream.set_nodelay(true);
     if !dest.tls {
         return handshake(TokioIo::new(stream)).await;

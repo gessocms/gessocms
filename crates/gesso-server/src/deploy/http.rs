@@ -1,7 +1,7 @@
 //! SSRF-safe HTTP for deploy adapters. Private, loopback, link-local, and
 //! metadata addresses are refused both as literals and after DNS.
 
-use crate::ai::egress::{is_blocked_ip, Dest, Dial, EgressError, HttpReply, Resolve};
+use crate::ai::egress::{broken, is_blocked_ip, Dest, Dial, EgressError, HttpReply, Resolve};
 use crate::webhooks::ssrf::{self, SsrfError};
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -71,7 +71,7 @@ impl Dial for DeployDial {
         let stream = tokio::time::timeout(CONNECT, TcpStream::connect(addr))
             .await
             .map_err(|_| EgressError::Timeout)?
-            .map_err(|_| EgressError::Io)?;
+            .map_err(broken)?;
         let _ = stream.set_nodelay(true);
         if dest.tls {
             let name = rustls::pki_types::ServerName::try_from(dest.host.clone())
@@ -94,11 +94,8 @@ where
     S: AsyncReadExt + AsyncWriteExt + Unpin,
 {
     tokio::time::timeout(write_budget(request.len()), async {
-        stream
-            .write_all(request)
-            .await
-            .map_err(|_| EgressError::Io)?;
-        stream.flush().await.map_err(|_| EgressError::Io)?;
+        stream.write_all(request).await.map_err(broken)?;
+        stream.flush().await.map_err(broken)?;
         Ok::<(), EgressError>(())
     })
     .await
@@ -126,7 +123,7 @@ where
         if buf.len() >= MAX_HEADER + MAX_RESPONSE {
             return Err(EgressError::TooLarge);
         }
-        let n = stream.read(&mut tmp).await.map_err(|_| EgressError::Io)?;
+        let n = stream.read(&mut tmp).await.map_err(broken)?;
         if n == 0 {
             return parse_http(&buf, true)?.ok_or(EgressError::Io);
         }

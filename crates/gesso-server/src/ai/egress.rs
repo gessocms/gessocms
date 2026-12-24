@@ -236,7 +236,7 @@ impl Dial for LiveDial {
         let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
             .await
             .map_err(|_| EgressError::Timeout)?
-            .map_err(|_| EgressError::Io)?;
+            .map_err(broken)?;
         let _ = stream.set_nodelay(true);
         if dest.tls {
             https_exchange(&dest.host, stream, request).await
@@ -244,6 +244,15 @@ impl Dial for LiveDial {
             plain_exchange(stream, request).await
         }
     }
+}
+
+/// A connection that failed. People are not told why, but a failed test shows
+/// what the operating system said.
+pub(crate) fn broken(error: std::io::Error) -> EgressError {
+    #[cfg(test)]
+    eprintln!("a connection failed: {error} ({:?})", error.kind());
+    tracing::debug!(%error, "a connection failed");
+    EgressError::Io
 }
 
 pub struct HttpReply {
@@ -628,11 +637,8 @@ where
     S: AsyncReadExt + AsyncWriteExt + Unpin,
 {
     tokio::time::timeout(WRITE_TIMEOUT, async {
-        stream
-            .write_all(request)
-            .await
-            .map_err(|_| EgressError::Io)?;
-        stream.flush().await.map_err(|_| EgressError::Io)?;
+        stream.write_all(request).await.map_err(broken)?;
+        stream.flush().await.map_err(broken)?;
         Ok::<(), EgressError>(())
     })
     .await
@@ -655,7 +661,7 @@ where
         if buf.len() >= MAX_HEADER + MAX_RESPONSE {
             return Err(EgressError::TooLarge);
         }
-        let n = stream.read(&mut tmp).await.map_err(|_| EgressError::Io)?;
+        let n = stream.read(&mut tmp).await.map_err(broken)?;
         if n == 0 {
             return parse_message(&buf)?.ok_or(EgressError::Io);
         }

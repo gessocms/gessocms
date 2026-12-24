@@ -185,7 +185,10 @@ async fn send_smtp(
     )
     .await
     .map_err(|_| MailError::Network)?
-    .map_err(|_| MailError::Network)?;
+    .map_err(|e| {
+        egress::broken(e);
+        MailError::Network
+    })?;
     let _ = stream.set_nodelay(true);
     if port == 465 {
         let tls = wrap_tls(host, stream).await?;
