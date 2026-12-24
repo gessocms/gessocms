@@ -7,6 +7,7 @@ use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
 use crate::samples;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
@@ -375,10 +376,25 @@ async fn everywhere(conn: &mut SqliteConnection, site: &str) -> Result<Vec<Targe
     Ok(out)
 }
 
+/// What stands around every page has no draft. Before the first page is online
+/// nobody sees a change of it.
+async fn may_change_frame(
+    conn: &mut SqliteConnection,
+    (user, bypass): (&AuthUser, &Bypass),
+    site: &str,
+) -> Res<()> {
+    if online(conn, site).await? {
+        let live = bypass.live(conn, user, site, site, "appearance.update");
+        live.await?;
+    }
+    Ok(())
+}
+
 async fn fill(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(site): Path<String>,
     Wire(Facts { facts }): Wire<Facts>,
 ) -> Res<Json<Start>> {
@@ -432,6 +448,7 @@ async fn fill(
         }
     }
     if count > 0 {
+        may_change_frame(&mut tx, (&user, &bypass), &site).await?;
         let after = appearance::write_in(&mut tx, actor, &site, frame).await?;
         places.around = Some((before, after.revision()));
     }
@@ -502,6 +519,7 @@ async fn undo(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(site): Path<String>,
     Wire(Undo { id }): Wire<Undo>,
 ) -> Res<Json<Undone>> {
@@ -543,6 +561,7 @@ async fn undo(
     if let Some((before, revision)) = places.around {
         let mut frame = appearance::load_in(&mut tx, &site).await?;
         if frame.revision() == revision {
+            may_change_frame(&mut tx, (&user, &bypass), &site).await?;
             for (text, was) in frame.own_words().into_iter().zip(before) {
                 *text = was;
             }
