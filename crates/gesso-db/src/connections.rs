@@ -573,11 +573,7 @@ pub async fn add_key(
 }
 
 /// Remove what ended, and refuse more than anybody needs.
-async fn make_room_in(
-    conn: &mut SqliteConnection,
-    user_id: &str,
-    now: i64,
-) -> Result<(), DbError> {
+async fn make_room_in(conn: &mut SqliteConnection, user_id: &str, now: i64) -> Result<(), DbError> {
     sqlx::query(
         "DELETE FROM ai_connections WHERE
            (kind = 'app' AND coalesce(last_used_at, created_at) <= ?1 - ?2)
@@ -718,7 +714,10 @@ pub async fn end_all_in(conn: &mut SqliteConnection, user_id: &str) -> Result<()
         "DELETE FROM ai_codes WHERE user_id = ?",
         "DELETE FROM ai_connections WHERE user_id = ?",
     ] {
-        sqlx::query(delete).bind(user_id).execute(&mut *conn).await?;
+        sqlx::query(delete)
+            .bind(user_id)
+            .execute(&mut *conn)
+            .await?;
     }
     Ok(())
 }
@@ -730,14 +729,17 @@ pub struct Notice {
     pub site_id: String,
     pub name: String,
     pub host: String,
-    pub created_at: i64,
-    pub noticed_at: Option<i64>,
+    pub created_at: String,
+    pub noticed_at: Option<String>,
 }
 
 pub async fn notices(pool: &SqlitePool, user_id: &str) -> Result<Vec<Notice>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT id, site_id, name, host, created_at, noticed_at FROM ai_connections
-         WHERE user_id = ? AND kind = 'app' ORDER BY created_at DESC LIMIT 20",
+        "SELECT id, site_id, name, host,
+                strftime('%Y-%m-%dT%H:%M:%fZ', created_at / 1000.0, 'unixepoch') AS created_at,
+                strftime('%Y-%m-%dT%H:%M:%fZ', noticed_at / 1000.0, 'unixepoch') AS noticed_at
+         FROM ai_connections
+         WHERE user_id = ? AND kind = 'app' ORDER BY ai_connections.created_at DESC LIMIT 20",
     )
     .bind(user_id)
     .fetch_all(pool)

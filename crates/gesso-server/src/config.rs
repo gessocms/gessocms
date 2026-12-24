@@ -211,6 +211,10 @@ pub struct Config {
     #[arg(long, env = "GESSO_IMPORT_TEST_ALLOW_LOOPBACK", hide = true)]
     pub import_test_allow_loopback: bool,
 
+    /// Allow AI apps to describe themselves on loopback. Test-only.
+    #[arg(long, env = "GESSO_CONNECT_TEST_ALLOW_LOOPBACK", hide = true)]
+    pub connect_test_allow_loopback: bool,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -499,6 +503,7 @@ pub(crate) fn test_config() -> Config {
         allow_local_ai: false,
         webhook_test_allow_loopback: false,
         import_test_allow_loopback: false,
+        connect_test_allow_loopback: false,
     }
 }
 

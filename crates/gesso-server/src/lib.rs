@@ -15,6 +15,7 @@ pub mod backup;
 mod busy_tests;
 mod collaboration;
 pub mod config;
+mod connect;
 pub mod content;
 mod dashboard;
 pub mod datadir;
