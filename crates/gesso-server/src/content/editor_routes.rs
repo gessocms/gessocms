@@ -1122,14 +1122,14 @@ mod tests {
         assert_eq!(clash2.status, StatusCode::CONFLICT);
         assert_eq!(
             clash2.body["message"],
-            "An item with this slug already exists."
+            "Something else has this address already."
         );
 
         let dup_col = ed.post(&url, json!({ "name": "News" })).await;
         assert_eq!(dup_col.status, StatusCode::CONFLICT);
         assert_eq!(
             dup_col.body["message"],
-            "A collection with this slug already exists."
+            "A content type with this address already exists."
         );
     }
 

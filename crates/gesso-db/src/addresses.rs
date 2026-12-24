@@ -55,7 +55,7 @@ impl InTheWay {
             ),
             "redirect" => format!("{path} is already an old address of \"{title}\"."),
             // An item without an address of its own.
-            "item" if path.is_empty() => "An item with this slug already exists.".to_owned(),
+            "item" if path.is_empty() => "Something else has this address already.".to_owned(),
             "collection" => format!("{path} is already the address of the collection \"{title}\"."),
             kind => format!("{path} is already the address of the {kind} \"{title}\"."),
         }

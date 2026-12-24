@@ -363,7 +363,7 @@ fn simple_fields(kit: Option<&str>, collection_id: &str) -> Res<Vec<Field>> {
 fn slug_taken(err: DbError) -> Fail {
     match err {
         DbError::Conflict => {
-            ApiError::conflict("A collection with this slug already exists.").into()
+            ApiError::conflict("A content type with this address already exists.").into()
         }
         err => route_taken(err),
     }

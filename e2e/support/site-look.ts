@@ -1,4 +1,4 @@
-// What the Colours and fonts and Navigation screens change on the pages visitors get.
+// What the Colors and fonts and Navigation screens change on the pages visitors get.
 import type { Browser, Locator, Page } from 'playwright-core';
 import { call, publishAndVisit, withSite } from './parity.ts';
 
@@ -17,7 +17,7 @@ function lookOf(page: Page) {
 const saved = (editor: Page) => editor.locator('.ap-save', { hasText: 'Visitors see it' }).waitFor();
 
 /**
- * Give every page a font and colors of its own, then make them follow a new theme in Colours and fonts.
+ * Give every page a font and colors of its own, then make them follow a new theme in Colors and fonts.
  * Returns how each page looks to a visitor before and after.
  */
 export function followTheme(browser: Browser, bin: string): Promise<{ before: string[][]; after: string[][]; versions: string[] }> {
@@ -109,7 +109,7 @@ export function nameTheLook(browser: Browser, bin: string) {
     const press = (name: string) => editor.getByRole('button', { name, exact: true }).click();
 
     await editor.goto(`${base}/editor/?tab=Themes`);
-    await press('Add a colour');
+    await press('Add a color');
     const name = editor.locator('.look-new input').first();
     await name.fill('Warm sand');
     await name.press('Enter');

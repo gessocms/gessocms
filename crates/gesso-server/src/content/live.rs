@@ -292,7 +292,7 @@ pub(crate) async fn check_unused(conn: &mut SqliteConnection, collection: &Colle
         return Ok(());
     }
     let places = used.summary();
-    let message = format!("This collection is still used in {places}. Remove it there first.");
+    let message = format!("This content type is still used in {places}. Remove it there first.");
     Err(Fail::in_use(message, &used))
 }
 

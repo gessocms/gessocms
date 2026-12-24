@@ -16,7 +16,7 @@ There is no release yet. This is what the first one will contain.
 
 - A visual editor: click the page to change it, with layers, undo, named
   versions and a visual comparison.
-- Ready-made sections, shared parts, and names for colours, sizes and styles
+- Ready-made sections, shared parts, and names for colors, sizes and styles
   that every page follows. A new site shows what is left to do before it goes
   online.
 - Home and the bell list what waits for you, comments of guests included. The

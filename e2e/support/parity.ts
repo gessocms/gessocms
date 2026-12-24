@@ -615,8 +615,8 @@ export function designItems(browser: Browser, bin: string) {
   return withSite(browser, bin, 'journal', async ({ base, editor }) => {
     await addNotes(editor);
     await editor.goto(`${base}/editor/?tab=Templates`);
-    await editor.locator('.item-designs').getByRole('button', { name: 'Design the note page' }).click();
-    await editor.getByRole('dialog', { name: 'Design the note page' }).getByRole('button', { name: 'Start designing' }).click();
+    await editor.locator('.item-designs').getByRole('button', { name: 'Set up the note layout' }).click();
+    await editor.getByRole('dialog', { name: 'Set up the note layout' }).getByRole('button', { name: 'Start with this layout' }).click();
     const bar = editor.getByRole('toolbar', { name: 'Preview of the note page' });
     await bar.waitFor();
     const canvas = editor.frameLocator('iframe[title="Page canvas"]');

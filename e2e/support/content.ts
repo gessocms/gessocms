@@ -130,7 +130,7 @@ export function designFromList(browser: Browser, bin: string) {
     await call<Item>(editor, 'POST', `/api/editor/collections/${posts.id}/items`, { status: 'published', data: { title: 'Tides' } });
     await editor.goto(`${base}/editor/?collection=${posts.id}`);
     await editor.getByLabel('More for Posts').click();
-    await button(editor, 'Design the post page').click();
+    await button(editor, 'Set up the post layout').click();
     await editor.getByRole('toolbar', { name: 'Preview of the post page' }).waitFor();
     await editor.frameLocator('iframe[title="Page canvas"]').getByRole('heading', { level: 1 }).click();
     await editor.getByLabel('Font size').first().fill('61');

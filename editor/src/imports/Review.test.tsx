@@ -113,7 +113,7 @@ it('asks about what is here already, the menu and planned entries', async () => 
     menu: { can: true, reason: null, is_first: true, name: 'Main', links: [{ label: 'About', href: '/about/', depth: 0 }], left_out: ['Shop'] },
   });
   await show();
-  expect(box.textContent).toContain('21 entries and pages of this export came in with the import of');
+  expect(box.textContent).toContain('21 items and pages of this export came in with the import of');
   expect(box.textContent).toContain('3 comments by visitors');
   expect(box.textContent).toContain('and a list of Posts at /blog/');
   expect(box.textContent).toContain('makes room for what was public at the same address: /about/');
@@ -121,7 +121,7 @@ it('asks about what is here already, the menu and planned entries', async () => 
   expect(box.textContent).toContain('Shop leads nowhere on this site');
   await pick('Import them once more');
   await pick('Set up a header');
-  await pick('Publish 2 entries later');
+  await pick('Publish 2 items later');
   await sent[0]!.answer(200, { ...plan, choices: sent[0]!.body });
   expect(sent[1]!.body).toMatchObject({ known: 'copy', menu: false, schedule: false });
 });
@@ -162,8 +162,8 @@ it('lets a person say what a spreadsheet leaves open', async () => {
     control.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await set(select('Type of Price')!, 'number');
-  await pick('entries of Rows were public');
-  await set([...box.querySelectorAll('label')].find((l) => l.textContent === 'Name of one entry')!.querySelector('input')!, 'Stool');
+  await pick('items of Rows were public');
+  await set([...box.querySelectorAll('label')].find((l) => l.textContent === 'Name of one item')!.querySelector('input')!, 'Stool');
   await sent[0]!.answer(200, { ...sheet, choices: sent[0]!.body });
   expect(sent[1]!.body).toMatchObject({
     kinds: { rows: { price: 'number' } }, public: ['rows'], names: { rows: { name: '', singular: 'Stool' } },

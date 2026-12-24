@@ -54,7 +54,7 @@ The menu holds what your role can use. Each kind of post has an entry of its own
 | **Posts**, or what your posts are called | The list, the **Calendar**, and what belongs to them, such as authors and tags |
 | **Pages**, **Media** | Every page and every file |
 | **Messages** | Forms and their answers |
-| **Design** | **Colours and fonts**, **Menu and footer**, **Shared parts**, **Post layouts**, **Content types** |
+| **Design** | **Colors and fonts**, **Menu and footer**, **Shared parts**, **Post layouts**, **Content types** |
 | **Settings** | **Site**, **People**, **AI**, **Add-ons**, **Connections**, **Import**, **Backups**, **Activity** |
 | Your name | Your account, and **Sign out** |
 
@@ -80,9 +80,9 @@ A site made with an earlier version keeps its plain list of links. Choose **Use 
 
 ### Theme
 
-**Design → Colours and fonts** sets the font, the text, paper and button colors, and the space around pages, and holds the [names and styles](@/editor.md#colours-and-fonts) that blocks can use. Gesso works out the other shades, such as the color of small notes, so that they stay readable, and warns you when text and paper are too close. In the page editor, color fields offer the colors of the theme by name (**Accent**, **Quiet text**). A block that uses one changes with the theme.
+**Design → Colors and fonts** sets the font, the text, paper and button colors, and the space around pages, and holds the [names and styles](@/editor.md#colors-and-fonts) that blocks can use. Gesso works out the other shades, such as the color of small notes, so that they stay readable, and warns you when text and paper are too close. In the page editor, color fields offer the colors of the theme by name (**Accent**, **Quiet text**). A block that uses one changes with the theme.
 
-A page with a font or colors of its own hides the theme. **Colours and fonts** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts. Each page keeps a copy from before in its **History**. A single text with a color of its own keeps it. Gesso names the ones that are hard to read in the theme, there and before you publish a page. Your live site changes when you publish the pages.
+A page with a font or colors of its own hides the theme. **Colors and fonts** lists those pages. **Start from the look of the home page** fills in the theme from what you have. **Use the theme on N pages** takes the font and colors off the drafts. Each page keeps a copy from before in its **History**. A single text with a color of its own keeps it. Gesso names the ones that are hard to read in the theme, there and before you publish a page. Your live site changes when you publish the pages.
 
 Choose **Publish changes** before leaving these screens. The menu, header, footer, colors and what stands around every page have no draft: they are on your published pages right away. A shared part has a draft of its own, which you publish like a page. **History** beside the button shows the last 20 looks on a page of your site and says what differs, and **Bring this look back** puts one online again. A folder you made with `gesso publish --out` changes when you [export again](@/publish.md).
 

@@ -30,7 +30,7 @@ describe('how far an import is', () => {
 
   it('goes backwards from the last step when it is taken back', () => {
     const now = overall(job('undoing', [step('collection', { done: 1 }), step('item', { done: 2, undone: 1 }), step('page', { undone: 4 })]));
-    expect(now).toEqual({ part: 5 / 8, step: 'Entries' });
+    expect(now).toEqual({ part: 5 / 8, step: 'Items' });
   });
 
   it('is at the start when nothing is known yet', () => {
@@ -48,10 +48,10 @@ it('says what an import came to', () => {
     step('collection', { done: 1, reused: 1 }), step('item', { done: 1200, failed: 2 }, { published: 1000 }), step('page', { done: 1 }), step('file', {}),
   ] });
   expect(lines).toEqual([
-    '1 new collection (1 here already)', `${(1200).toLocaleString()} entries (${(1000).toLocaleString()} online, 2 failed)`, '1 page',
+    '1 new content type (1 here already)', `${(1200).toLocaleString()} items (${(1000).toLocaleString()} online, 2 failed)`, '1 page',
   ]);
   expect(results({ progress: [step('collection', { reused: 6 }), step('file', { reused: 1 })] }))
-    .toEqual(['6 collections, here already', '1 file, here already']);
+    .toEqual(['6 content types, here already', '1 file, here already']);
 });
 
 describe('what a plan says in words', () => {
@@ -79,7 +79,7 @@ describe('what a plan says in words', () => {
       'Forms, and what people sent with them. Build them again under Forms.',
       'Orders, coupons and other data of the shop.',
       'What plugins showed inside the text: rev_slider.',
-      'Custom fields of pages: mood. Those of entries come along.',
+      'Custom fields of pages: mood. Those of items come along.',
       'Fields of Posts that go nowhere here: Price.',
       'The theme, plugins and their settings, and the accounts of writers and readers.',
     ]);
@@ -88,7 +88,7 @@ describe('what a plan says in words', () => {
   it('counts what is in a file', () => {
     const of = (name: string, kind: string, total: number) => ({ name, kind, counts: { total } });
     const collections = [of('Posts', 'posts', 7), of('Simple', 'other', 3), of('Tags', 'terms', 1)];
-    expect(found({ ...plan, collections, pages: { counts: { total: 1 } } } as unknown as Plan)).toBe('7 posts, 3 entries in Simple, 1 entry in tags and 1 page');
+    expect(found({ ...plan, collections, pages: { counts: { total: 1 } } } as unknown as Plan)).toBe('7 posts, 3 items in Simple, 1 item in tags and 1 page');
   });
 
   it('names only the lists that are made', () => {

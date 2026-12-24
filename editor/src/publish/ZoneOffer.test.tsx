@@ -45,7 +45,7 @@ it('asks what imported dates are before it moves them', async () => {
   const answered = vi.fn(), host = document.createElement('div');
   await act(() => render(<ZoneOffer siteId="s" answered={answered} />, host));
   await act(async () => host.querySelector('button')!.click());
-  await vi.waitFor(() => expect(host.textContent).toContain('3 imported entries'));
+  await vi.waitFor(() => expect(host.textContent).toContain('3 imported items'));
   expect(host.textContent).toContain('“New year” from January 1, 2020');
   expect(host.querySelector('[role=alert]')).toBeNull();
   await act(async () => host.querySelector('button')!.click());

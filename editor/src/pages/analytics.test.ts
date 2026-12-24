@@ -24,7 +24,7 @@ it('checks other titles, the homepage, headings and missing image descriptions',
     buildChecks(home, [home, other], { headings: 2, missingAlt: 1 })
       .filter((c) => !c.passed)
       .map((c) => c.label),
-  ).toEqual(['Unique title', 'Main heading', 'Image descriptions']);
+  ).toEqual(['Unique title', 'Main heading', 'Picture descriptions']);
   expect(buildChecks(home, [home], { headings: 1, missingAlt: 0 }).every((c) => c.passed)).toBe(true);
 });
 

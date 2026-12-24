@@ -265,7 +265,7 @@ impl Limits {
             return e.into();
         }
         let message = format!(
-            "The file is too large. An image can have {}, a document {}, audio and video {}.",
+            "The file is too large. A picture can have {}, a document {}, audio and video {}.",
             megabytes(self.max_bytes),
             megabytes(self.max_document_bytes),
             megabytes(self.max_av_bytes),

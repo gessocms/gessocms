@@ -369,7 +369,7 @@ impl MetaFields {
             assets.notes.add_many(
                 NoteKind::Field,
                 key,
-                "The collection has too many fields. The least used ones are left out.",
+                "The content type has too many fields. The least used ones are left out.",
                 None,
                 *count,
             );
@@ -405,7 +405,7 @@ impl MetaFields {
                 None if matches!(field.read, Read::Posts | Read::Terms) => assets.note(
                     NoteKind::Reference,
                     &field.source,
-                    "It points outside the collection the rest of this field points at.",
+                    "It points outside the content type the rest of this field points at.",
                 ),
                 None => assets.note(
                     NoteKind::Field,

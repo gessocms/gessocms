@@ -239,7 +239,7 @@ it('names what visitors would miss, and leaves what somebody took off the site t
   const sample = { ...ada, id: 's', title: 'Learning to prune', collection: 'Journal', sample: true };
   await show(checks([finding('list_drafts', 'warn', { drafts: ['s'] })], [pulled, home, design, sample]));
   expect([...host.querySelectorAll('.named-drafts label')].map((l) => [l.textContent, l.querySelector('input')!.checked])).toEqual([
-    ['North StudioHome page', true], ['Post pageDesign of these pages', true], ['Learning to pruneJournal, sample text', true], ['Old newsPage at /news/', false],
+    ['North StudioHome page', true], ['Post pageLayout of these pages', true], ['Learning to pruneJournal, still from the example', true], ['Old newsPage at /news/', false],
   ]);
   expect(host.textContent).not.toContain('About list_drafts');
   await click(button('Leave all out'));

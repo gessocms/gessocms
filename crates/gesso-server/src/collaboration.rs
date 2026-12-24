@@ -295,7 +295,7 @@ async fn create(
                 "nodeId",
                 match target.kind {
                     TargetKind::Page => "This element is no longer on the page.",
-                    TargetKind::Item => "This field is no longer in the collection.",
+                    TargetKind::Item => "This field is no longer in the content type.",
                 },
             ));
         }

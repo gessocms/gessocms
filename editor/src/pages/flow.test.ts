@@ -271,12 +271,12 @@ describe('new page', () => {
     for (const path of ['docs/', '/docs', 'docs//setup', 'docs/Setup']) expect(slugError(path)).toMatch(/lowercase/);
     expect(slugError('a/b/c/d/e/f')).toBeNull();
     expect(slugError('a/b/c/d/e/f/g')).toBe('Use at most six levels.');
-    expect(slugError('a'.repeat(65))).toBe('Slug is too long.');
-    expect(slugError('docs/nul')).toBe('That slug is reserved.');
-    expect(slugError('media')).toBe('That slug is reserved.');
-    expect(slugError('index')).toBe('That slug is reserved.');
-    expect(slugError('con')).toBe('That slug is reserved.');
-    expect(slugError('nul')).toBe('That slug is reserved.');
+    expect(slugError('a'.repeat(65))).toBe('This address is too long.');
+    expect(slugError('docs/nul')).toBe('Gesso needs this address itself. Choose another one.');
+    expect(slugError('media')).toBe('Gesso needs this address itself. Choose another one.');
+    expect(slugError('index')).toBe('Gesso needs this address itself. Choose another one.');
+    expect(slugError('con')).toBe('Gesso needs this address itself. Choose another one.');
+    expect(slugError('nul')).toBe('Gesso needs this address itself. Choose another one.');
     expect(titleError('  ')).toBe('Title is required.');
     expect(titleError('Hello\nWorld')).toBe('Title has characters that are not allowed.');
     expect(titleError('a\0b')).toBe('Title has characters that are not allowed.');

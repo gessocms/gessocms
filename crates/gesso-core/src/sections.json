@@ -793,7 +793,7 @@
   },
   "action": {
     "name": "Call to action",
-    "about": "One sentence and one button, on the accent colour.",
+    "about": "One sentence and one button, on the accent color.",
     "search": "cta banner button next step order book",
     "texts": {
       "title": { "name": "Title", "default": "Say what to do next" },

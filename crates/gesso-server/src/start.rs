@@ -396,7 +396,7 @@ fn checked(facts: Vec<Own>, own: &[Put]) -> Res<Vec<Put>> {
             return Err(refuse("Write a phone number that people can call."));
         }
         if sample.what == Fact::Mail && !crate::forms::valid_email(&now) {
-            return Err(refuse("Write a mail address, like name@example.com."));
+            return Err(refuse("Write an email address, like name@example.com."));
         }
         out.push(Put { sample, now });
     }

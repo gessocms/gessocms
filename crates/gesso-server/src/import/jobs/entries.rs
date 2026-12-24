@@ -173,7 +173,7 @@ pub(super) fn entries(
                 let entry = out.add(Step::List, &list.collection, &list.path, name);
                 entry.outcome = Outcome::Skipped;
                 entry.detail = Some(format!(
-                    "The site has something at /{}/ already. To show the entries there, add a Collection list to that page.",
+                    "The site has something at /{}/ already. To show the items there, add a list to that page.",
                     list.path
                 ));
             }

@@ -24,7 +24,7 @@ Files can have up to 512 MB. **Leave the old site online until the import is don
 ## Look at the plan
 
 - **What visitors see.** Publish what was public, or bring everything in as drafts. Drafts, private and password-protected posts are never published. The start page of the old site can become your home page. Entries that were waiting for their day go online on that day, if you like.
-- **Menu.** A site without a menu gets a header with the menu of the old site, a footer, and colours that go with them. When the export has no menu, Gesso makes one that leads to the lists and pages. If your site has a menu, you choose whether the old one takes its place.
+- **Menu.** A site without a menu gets a header with the menu of the old site, a footer, and colors that go with them. When the export has no menu, Gesso makes one that leads to the lists and pages. If your site has a menu, you choose whether the old one takes its place.
 - **Here already.** Entries of an earlier import are found again, also when you have edited or renamed them since, and left out. So a newer export of the same site brings only what is new. You can import them once more as copies.
 - **What stays at the old site** names comments, forms, custom fields of pages and what plugins showed, before you start.
 - **Collections.** WordPress posts become a collection called **Posts**, with categories, tags and authors as collections of their own that the posts point at. Each can go into a new collection, into one you have, or be left out. Open **Fields** to see an example of each value and choose where it goes. Fields of another type are not offered. A new collection takes the name you give it, and the name of one entry.

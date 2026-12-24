@@ -103,8 +103,8 @@ it('lists what is left to do, each with its button', async () => {
   const next = box.querySelector('.import-next')!;
   expect(next.querySelector<HTMLInputElement>('input')!.value).toBe('https://marsh.example');
   expect(next.textContent).toContain('2 files are missing');
-  expect(next.textContent).toContain('4 entries and pages were public or planned at the old site');
-  expect(next.textContent).toContain('1 entry goes online by itself');
+  expect(next.textContent).toContain('4 items and pages were public or planned at the old site');
+  expect(next.textContent).toContain('1 item goes online by itself');
   expect(next.textContent).toContain('Add a menu');
   expect(button('Publish all 4', next)).toBeTruthy();
   await act(() => button('Try again', next)!.click());
@@ -118,7 +118,7 @@ it('names the entries that came without a title', async () => {
   const place = { kind: 'item', id: 'i4', title: 'Item line 4' };
   const note = { kind: 'visibility', name: 'untitled', detail: 'The file has no title for it.', count: 1, items: [place] };
   await show(job({ progress: [items] }), { 'GET /report': [200, { ...report, notes: [note] }] });
-  expect(box.querySelector('.settings-card')!.textContent).toContain('1 entry has no title in the file and came in as a draft: Item line 4.');
+  expect(box.querySelector('.settings-card')!.textContent).toContain('1 item has no title in the file and came in as a draft: Item line 4.');
   expect(box.querySelector('.import-notes h3')!.textContent).toBe('Without a title');
   expect(box.querySelector('.import-notes a')!.getAttribute('href')).toBe('?item=i4');
 });

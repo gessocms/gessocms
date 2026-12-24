@@ -79,7 +79,7 @@ There is no save button. The top bar shows where your edits are:
 
 Edits wait in the browser where you made them. Clearing that browser's site data removes the ones that are not saved yet. Closing the tab while edits are waiting asks you first. If someone else signs in in the same browser, your waiting edits stay there until you sign in again. They are never saved under another name.
 
-A drag on a number, a colour pick or a stretch of typing counts as one step for **Undo**.
+A drag on a number, a color pick or a stretch of typing counts as one step for **Undo**.
 
 ## Working with other people
 
@@ -219,18 +219,18 @@ Color, size, space and corner fields offer the names of your site first: open th
 
 A note appears under the color when the text is hard to read against what is behind it. It does not stop you.
 
-### Colours and fonts
+### Colors and fonts
 
-**Colours and fonts** in the dashboard holds the names and styles, beside a page of your site in the look you are making. Visitors see it when you choose **Publish changes**.
+**Colors and fonts** in the dashboard holds the names and styles, beside a page of your site in the look you are making. Visitors see it when you choose **Publish changes**.
 
-- **Colours** are those of the theme, and your own under a name.
+- **Colors** are those of the theme, and your own under a name.
 - **Sizes** are the sizes of text, the spaces and the corners to choose from.
 - **Text styles** and **Button styles** change every block that uses the style, on all pages. A style can differ on tablets and phones, while pointed at, and with the keyboard focus.
 - **Icon and web font** holds the rest: the site icon, the web font and custom head HTML.
 
 A name you made cannot be taken out while a page, layout, shared part or style uses it: Gesso says where. **Put back** gives a built-in name or style its first value again. A warning names the colors and styles that are hard to read, including while pointed at. A page looks as before until you give its blocks a name or a style.
 
-The editor has a light and a dark look of its own, which has nothing to do with your site. It follows your device until you choose one in **Account**, under **Colours of the editor**. The choice stays in this browser.
+The editor has a light and a dark look of its own, which has nothing to do with your site. It follows your device until you choose one in **Account**, under **Colors of the editor**. The choice stays in this browser.
 
 ### Formatted text
 

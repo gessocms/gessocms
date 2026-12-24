@@ -98,10 +98,10 @@ describe('review requests', () => {
     expect(shown(fields, 'fields')).toBe('Date (Short answer; required)\nRoom (Dropdown; Blue, Red)\nEmail (Email)');
     expect(shown(Date.UTC(2020, 5, 15), 'publishedAt')).toContain('2020');
     expect(['', 'open', 'data.summary', 'theme.paper'].map(rowName)).toEqual([
-      'Everything', 'Accepts responses', 'summary', 'theme.paper',
+      'Everything', 'Takes messages', 'summary', 'theme.paper',
     ]);
     expect(['botCheck', 'botCheckKey', 'responseLimit', 'allowedOrigins'].map(rowName)).toEqual([
-      'Bot check', 'Turnstile site key', 'Maximum submissions', 'Allowed origins',
+      'Bot check', 'Turnstile site key', 'Most messages', 'Allowed origins',
     ]);
   });
 });

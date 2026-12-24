@@ -18,13 +18,13 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await screen.getByRole('button', 'Comments').tap();
   await expect(screen.getByRole('heading', 'Comments')).toBeVisible();
   await screen.getByRole('button', 'Close comments').tap();
-  await screen.getByRole('button', 'Dashboard').tap();
+  await screen.getByRole('button', 'Home').tap();
 
   await screen.getByRole('link', 'Media').tap();
   await expect(browser.locator('h1:text-is("Media")')).toBeVisible();
 
   await screen.getByRole('link', 'Design').tap();
-  await expect(browser.locator('h1:text-is("Colours and fonts")')).toBeVisible();
+  await expect(browser.locator('h1:text-is("Colors and fonts")')).toBeVisible();
   for (const part of ['Menu and footer', 'Shared parts', 'Post layouts', 'Content types']) {
     await browser.locator(`.parts a:text-is("${part}")`).click();
     await expect(browser.locator(`h1:text-is("${part}")`)).toBeVisible();

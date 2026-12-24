@@ -72,7 +72,7 @@ pub(super) fn problems(plan: &ImportPlan, snapshot: &SiteSnapshot) -> Vec<String
     let total = snapshot.collections.len() + plan.collections.iter().filter(new).count();
     if total as i64 > MAX_PER_SITE {
         out.push(format!(
-            "The site would have {total} collections, and {MAX_PER_SITE} are possible. Leave some out."
+            "The site would have {total} content types, and {MAX_PER_SITE} are possible. Leave some out."
         ));
     }
     for c in &plan.collections {
@@ -354,7 +354,7 @@ impl<'a> Run<'a> {
                 ..Collection::default()
             };
             if let Err(err) = collections::create_in(&mut tx, collection).await {
-                let what = format!("The collection \"{}\"", plan.name);
+                let what = format!("The content type \"{}\"", plan.name);
                 return Err(self.blocked(&what, &reason(err)?));
             }
         }
@@ -381,8 +381,8 @@ impl<'a> Run<'a> {
                     continue;
                 }
                 return Err(self.blocked(
-                    &format!("The entries of \"{}\"", e.title),
-                    "The collection is not there any more.",
+                    &format!("The items of \"{}\"", e.title),
+                    "The content type is not there any more.",
                 ));
             };
             let fields = collections::list_fields_on(&mut tx, id).await?;
@@ -915,7 +915,7 @@ impl<'a> Run<'a> {
             self.draft(e, source, &self.files),
             self.collections.get(&e.collection),
         ) else {
-            return Ok(Err("Its collection is missing.".into()));
+            return Ok(Err("Its content type is missing.".into()));
         };
         let (dates, whole) = self.dates_of(e, source);
         let (dates, mut slug) = (&dates, slug.to_owned());
@@ -1192,7 +1192,7 @@ impl<'a> Run<'a> {
                     _ => None,
                 };
                 let Some(block) = block else {
-                    fail(&mut e, "Its collection is missing.".into());
+                    fail(&mut e, "Its content type is missing.".into());
                     self.entries[at] = e;
                     self.settle(&mut tx, at).await?;
                     tx.commit().await?;
@@ -1328,7 +1328,10 @@ impl<'a> Run<'a> {
                 let site = &self.site.id;
                 match redirects::add_feed_in(tx, site, &e.source, &e.title).await? {
                     true => e.outcome = Outcome::Done,
-                    false => fail(e, "The collection of this feed is not on the site.".into()),
+                    false => fail(
+                        e,
+                        "The content type of this feed is not on the site.".into(),
+                    ),
                 }
             }
         }

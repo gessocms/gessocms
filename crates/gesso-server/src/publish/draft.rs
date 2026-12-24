@@ -291,8 +291,10 @@ pub(super) async fn preview(
     let mut draft = Draft::load(&state, &target, look.item.as_deref(), number).await?;
     if draft.path.is_none() {
         let why = match (&draft.item, draft.shape()) {
-            (None, Some(_)) => "This collection has no items yet. Add one to see it in the template.",
-            _ => "The items of this collection have no pages of their own. Give the collection a web address first.",
+            (None, Some(_)) => {
+                "Nothing of this content type is there yet. Add one to see it in the layout."
+            }
+            _ => "This content type has no pages of its own. Give it a web address first.",
         };
         return Err(ApiError::conflict(why).into());
     }
@@ -1225,7 +1227,7 @@ fn template(draft: &Draft, out: &mut Vec<Finding>) {
                 Level::Warn,
                 "no_page",
                 title,
-                format!("“{name}” has no web address, so this template is not used for any page yet."),
+                format!("“{name}” has no web address, so this layout is not used for any page yet."),
             ),
         });
     } else if is_item && !draft.site.has_template(&collection.id) {
@@ -1235,23 +1237,21 @@ fn template(draft: &Draft, out: &mut Vec<Finding>) {
                 Level::Note,
                 "template_missing",
                 title,
-                format!(
-                    "“{name}” has no design of its own, so this page uses the built-in layout."
-                ),
+                format!("“{name}” has no layout of its own, so this page uses the built-in one."),
             ),
         });
     }
     if !is_item && draft.item.is_none() {
-        let message =
-            format!("“{name}” has no items yet, so there is nothing to check the template with.");
+        let message = format!(
+            "“{name}” has nothing in it yet, so there is nothing to check the layout with."
+        );
         out.push(Finding::new(Level::Note, "no_items", title, message));
     }
 }
 
 fn design_is_draft(name: &str) -> Finding {
-    let message = format!(
-        "The design of “{name}” is not published yet, so this page uses the built-in layout."
-    );
+    let message =
+        format!("The layout of “{name}” is not published yet, so this page uses the built-in one.");
     Finding::new(Level::Warn, "template_draft", "Item pages", message)
 }
 
@@ -1525,7 +1525,7 @@ impl Linked {
             let found = Finding::new(Level::Warn, "link_draft", title, message);
             out.push(found.links(vec![path.clone()]));
         }
-        let place = "The template links";
+        let place = "The layout links";
         let layout = dead(self.layout);
         let mut own = hidden;
         own.extend(layout.hidden.iter().cloned());

@@ -109,7 +109,7 @@ For a self-contained archive, for example one that goes straight into encrypted 
 
 ## Logs
 
-Logs go to stderr. They have colours only in a terminal, and `NO_COLOR` turns those off. For a log collector, `--log-format json` (`GESSO_LOG_FORMAT=json`) writes one JSON object per line. Commands such as `gesso backup` print their result on stdout.
+Logs go to stderr. They have colors only in a terminal, and `NO_COLOR` turns those off. For a log collector, `--log-format json` (`GESSO_LOG_FORMAT=json`) writes one JSON object per line. Commands such as `gesso backup` print their result on stdout.
 
 If Gesso cannot start, it prints one line that begins with `gesso:` and exits with status 1.
 

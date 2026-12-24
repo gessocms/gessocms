@@ -423,7 +423,7 @@ impl Prepared {
                 assets.notes.add_many(
                     NoteKind::Field,
                     name,
-                    "The collection has too many fields. This one was left out.",
+                    "The content type has too many fields. This one was left out.",
                     None,
                     filled,
                 );

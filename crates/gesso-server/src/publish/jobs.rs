@@ -240,7 +240,7 @@ fn reason(error: &PublishError) -> String {
         PublishError::NoSite => "There is no site to publish yet.".into(),
         PublishError::Busy(_) => "Another publish is still running. Try again in a moment.".into(),
         PublishError::Redirect(slug) => format!(
-            "The old address /{slug} is claimed twice. Remove it from one page under SEO, then publish again."
+            "The old address /{slug} is claimed twice. Remove it from one page under Google and sharing, then publish again."
         ),
         PublishError::Slug(slug) => {
             format!("The page address /{slug} cannot be published. Change it, then publish again.")

@@ -795,7 +795,7 @@ impl Convert<'_> {
             self.assets.note(
                 NoteKind::Media,
                 "featured image",
-                "The export does not hold the media library entry of this image.",
+                "The export does not have this picture in its media library.",
             );
         }
         Common {

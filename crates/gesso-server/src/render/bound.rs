@@ -535,9 +535,7 @@ impl Check<'_> {
     /// What is wrong with where a list is. The names in its binding are right.
     fn list_place(&self, list: &Binding, around: &[&str]) -> Option<String> {
         let nested = list.field.is_none() && !around.is_empty();
-        nested.then(|| {
-            "A list of a collection cannot be inside another list, so it is left out.".into()
-        })
+        nested.then(|| "A list of posts cannot be inside another list, so it is left out.".into())
     }
 
     /// The same for a node that shows a value.
@@ -571,7 +569,7 @@ impl Check<'_> {
         let page = self.pages.contains(own) || self.template == Some(own);
         (address == Some("$url") && !page).then(|| {
             format!(
-                "The items of \"{}\" have no pages, so there is no address. Give the collection an address first.",
+                "The items of \"{}\" have no pages, so there is no address. Give the content type an address first.",
                 self.name(own)
             )
         })

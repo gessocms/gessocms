@@ -604,7 +604,7 @@ async fn found(
                 "name": collection.name, "slug": collection.slug,
                 "items": items, "publishedItems": live, "lastChange": changed,
             });
-            let title = format!("Delete the collection \"{}\"", collection.name);
+            let title = format!("Delete the content type \"{}\"", collection.name);
             Ok(Some(Now::new(title, before)))
         }
         Kind::FieldDelete => {

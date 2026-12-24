@@ -267,8 +267,8 @@ export function results(job: Pick<Job, 'progress'>): string[] {
     ].filter((part): part is string => !!part);
     lines.push(count(p.done, fresh + one, fresh + many) + (extra.length ? ` (${extra.join(', ')})` : ''));
   };
-  say('collection', 'collection', 'collections', 'new ');
-  say('item', 'entry', 'entries');
+  say('collection', t('imports.logic.content_type_2'), t('imports.logic.content_types'), 'new ');
+  say('item', 'item', 'items');
   say('page', 'page');
   say('file', 'file');
   say('redirect', t('imports.logic.old_address_leads_to_its'), t('imports.logic.old_addresses_lead_to_their'));

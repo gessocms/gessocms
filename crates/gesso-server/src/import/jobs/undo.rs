@@ -321,14 +321,14 @@ impl Undo<'_> {
             let mut kept = None;
             if e.step == Step::Collection {
                 if imports::items_in(&mut tx, &id).await? > 0 {
-                    kept = Some("It has entries that were changed or added, so it stays.".into());
+                    kept = Some("It has items that were changed or added, so it stays.".into());
                 } else {
                     ignore_missing(collections::delete_in(&mut tx, &id).await)?;
                 }
             } else if !new.contains(&e.collection) {
                 match collections::delete_field_in(&mut tx, &id).await {
                     Err(DbError::ProtectedField) => {
-                        kept = Some("It names the entries now, so it stays.".into());
+                        kept = Some("It names the items now, so it stays.".into());
                     }
                     Err(e @ DbError::Refused { .. }) => kept = Some(reason(e)?),
                     other => ignore_missing(other)?,

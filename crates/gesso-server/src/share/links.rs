@@ -240,9 +240,9 @@ async fn store(
             if drafts::path_of(&mut tx, target).await?.is_none() {
                 return Err(ApiError::conflict(match target.kind {
                     TargetKind::Page => {
-                        "This is the design of items. Share one of the items instead."
+                        "This is the layout of posts. Share one of the posts instead."
                     }
-                    TargetKind::Item => "Items of this collection have no pages of their own.",
+                    TargetKind::Item => "This content type has no pages of its own.",
                 })
                 .into());
             }

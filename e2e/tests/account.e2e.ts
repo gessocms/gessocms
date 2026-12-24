@@ -20,7 +20,7 @@ test('edit the owner profile and list the current session', async ({ app, screen
 test('a viewer cannot publish, invite, or create forms', async ({ app, screen }) => {
   await ensureWorkspace(app, screen, 'Owner For Viewer');
   await createPage(screen, 'Viewer boundary', uniqueSlug('viewer-page'));
-  await screen.getByRole('button', 'Dashboard').tap();
+  await screen.getByRole('button', 'Home').tap();
   const live = surfaceOf(engine);
   if (!live) throw new Error('no live browser surface');
   const owner = live.page();
@@ -30,7 +30,7 @@ test('a viewer cannot publish, invite, or create forms', async ({ app, screen })
   try {
     const viewer = await context.newPage();
     const click = (name: string) => owner.getByRole('button', { name, exact: true }).click();
-    if (await owner.locator('.shell').isVisible().catch(() => false)) await click('Dashboard');
+    if (await owner.locator('.shell').isVisible().catch(() => false)) await click('Home');
     await openScreen('Team', owner);
     await owner.getByLabel('Invite role').selectOption('viewer');
     await click('Create invite link');

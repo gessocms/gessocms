@@ -89,7 +89,7 @@ test('filter unused images and replace a saved draft image from the media librar
   await thumb.click();
   const image = browser.frameLocator('iframe[title="Page canvas"]').getByRole('img', 'A red door');
   await expect(image).toBeVisible();
-  await screen.getByRole('button', 'Dashboard').tap();
+  await screen.getByRole('button', 'Home').tap();
   await screen.getByRole('link', 'Pages').tap();
   await browser.locator('.page-card:has-text("gallery-qa") a[href^="?page="]').click();
   await expect(image).toBeVisible();

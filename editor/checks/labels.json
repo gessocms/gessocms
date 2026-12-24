@@ -126,7 +126,7 @@
     },
     {
       "label": "Bring this look back",
-      "means": "Use an earlier menu, header, footer and colours again."
+      "means": "Use an earlier menu, header, footer and colors again."
     },
     {
       "label": "Button",
@@ -193,11 +193,11 @@
       "means": "Close this window."
     },
     {
-      "label": "Colours and font",
-      "means": "The part of the design with the colours and the typeface of the site."
+      "label": "Colors and font",
+      "means": "The part of the design with the colors and the typeface of the site."
     },
     {
-      "label": "Colours and fonts",
+      "label": "Colors and fonts",
       "means": "The screen for the look of the whole site."
     },
     {
@@ -294,7 +294,7 @@
     },
     {
       "label": "Design",
-      "means": "How something looks: colours, type, spaces."
+      "means": "How something looks: colors, type, spaces."
     },
     {
       "label": "Discard",
@@ -315,6 +315,10 @@
     {
       "label": "Duplicate",
       "means": "Make another one like it."
+    },
+    {
+      "label": "Duplicate with its fields only",
+      "means": "Makes the same content type once more, with nothing written in it."
     },
     {
       "label": "Earlier",
@@ -729,6 +733,14 @@
       "means": "Do the edit again that was taken back."
     },
     {
+      "label": "Reference",
+      "means": "A field that points at something else that was written, such as an author."
+    },
+    {
+      "label": "References",
+      "means": "A field that points at several things that were written, such as tags."
+    },
+    {
       "label": "Remove",
       "means": "Take it out of here. The thing itself stays."
     },
@@ -909,8 +921,8 @@
       "means": "The page of a link that was used, withdrawn or is too old."
     },
     {
-      "label": "Three colours to choose",
-      "means": "The title above the colours that the others follow."
+      "label": "Three colors to choose",
+      "means": "The title above the colors that the others follow."
     },
     {
       "label": "Tools",
@@ -977,6 +989,10 @@
       "means": "What this person has to decide, answer or read."
     },
     {
+      "label": "Web address",
+      "means": "Where visitors find a page."
+    },
+    {
       "label": "What changed since",
       "means": "What changed from then until now."
     },
@@ -1026,7 +1042,7 @@
     },
     {
       "label": "Worked out from them",
-      "means": "The title above the colours that follow from those three."
+      "means": "The title above the colors that follow from those three."
     },
     {
       "label": "Write news or posts",
@@ -1096,7 +1112,7 @@
     },
     {
       "words": "themes?|appearance",
-      "say": "Colours and fonts, or Design in the menu"
+      "say": "Colors and fonts, or Design in the menu"
     },
     {
       "words": "request (editorial )?review|submit for review",
@@ -1153,9 +1169,7 @@
   ],
   "old": [
     "Chosen item",
-    "Collections",
     "Delete this version",
-    "Duplicate without items",
     "Edit items",
     "Link to a page, an item or a file",
     "Look in the trash and restore it",
@@ -1164,7 +1178,6 @@
     "Restore",
     "Restore it",
     "Restore this version",
-    "URL slug",
     "Use the theme on",
     "Values of one item"
   ],
@@ -1196,7 +1209,6 @@
     "all",
     "All comments",
     "All pages",
-    "Another entry",
     "Another kind",
     "Anthropic",
     "API token",
@@ -1220,8 +1232,8 @@
     "Changed",
     "Changing pages",
     "Checkbox",
-    "Choice",
     "choice",
+    "Choice",
     "Choices",
     "Choose",
     "Choose a file from the library",
@@ -1302,7 +1314,6 @@
     "Deploy without it",
     "Deploying",
     "Describe",
-    "Design the page",
     "Desktop",
     "Devices",
     "Disable",
@@ -1312,7 +1323,7 @@
     "Discard this edit",
     "Disconnect",
     "Disconnect and keep it as it is",
-    "Disconnect and keep the image",
+    "Disconnect and keep the picture",
     "Disconnect and keep the text",
     "Disconnect and keep what it shows now",
     "Discover",
@@ -1370,7 +1381,6 @@
     "Hide deliveries",
     "Hide panels",
     "How to get the file",
-    "Image descriptions",
     "Import",
     "import your content",
     "Imported, except for",
@@ -1442,9 +1452,9 @@
     "Names",
     "New",
     "New comment",
-    "New design from the fields",
     "New field:",
     "New form",
+    "New layout from the fields",
     "New recovery codes",
     "New webhook",
     "Next",
@@ -1464,7 +1474,6 @@
     "Open the review",
     "Order",
     "Original size",
-    "Other entries",
     "Page layouts",
     "Page title",
     "Page views",
@@ -1474,6 +1483,7 @@
     "Permanently delete",
     "Permission scopes",
     "Personal access token",
+    "Picture descriptions",
     "Pictures",
     "Pictures and files",
     "Play",
@@ -1549,7 +1559,6 @@
     "Save your recovery key",
     "Saving",
     "Screens",
-    "Search and social",
     "Search this site",
     "Secret key",
     "Send",
@@ -1562,6 +1571,7 @@
     "Serif",
     "Services",
     "Set up",
+    "Set up the layout",
     "Short",
     "Short answer",
     "Short text",
@@ -1583,9 +1593,9 @@
     "Some values would be lost",
     "Sort by",
     "Spacing",
-    "Start designing",
     "Start from the look of the home page",
     "Start the import",
+    "Start with this layout",
     "Starting",
     "Starting layout",
     "Stop",

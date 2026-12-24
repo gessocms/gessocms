@@ -50,7 +50,7 @@ export async function ensureWorkspace(
     }
   }
   if (await visible(ui.locator('.shell'), 1_000)) {
-    await screen.getByRole('button', 'Dashboard').tap();
+    await screen.getByRole('button', 'Home').tap();
   }
   await ui.locator('.site-nav').waitFor();
 }

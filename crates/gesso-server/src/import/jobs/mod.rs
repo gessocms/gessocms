@@ -503,7 +503,7 @@ async fn rights(conn: &mut sqlx::SqliteConnection, job: &Job) -> Result<Rights, 
         .filter(|a| a.can(Permission::Edit) && a.can(Permission::ManageSchema));
     let Some(access) = access else {
         return Err(Stop::problem(
-            "The person who works on this import may no longer change collections and content.",
+            "The person who works on this import may no longer change content types and content.",
         ));
     };
     let approval = gesso_db::approvals::required(conn, &job.site_id).await?;

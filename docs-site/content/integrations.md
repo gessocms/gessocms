@@ -21,7 +21,7 @@ Gesso talks to the outside world in five places: a static export, a public conte
 | `contact-form` | Contact form | Static HTML form after the content of every page, above the footer. It posts to your HTTPS endpoint. No JavaScript. |
 | `publish-stats` | Publish stats | Writes `/analytics.json` with per-page word and heading counts. |
 
-What these write into a page takes its font, colours and margins from the theme, and its words from the language of the site. Labels that you change stay as you wrote them.
+What these write into a page takes its font, colors and margins from the theme, and its words from the language of the site. Labels that you change stay as you wrote them.
 
 The address of the contact form is printed in every page, so it must not hold a user name or password. With such an address from an older version, the form is left out until an owner corrects it.
 

@@ -1,5 +1,5 @@
 {
-  "BuildInspector.couldnt_load_your_pages": "Couldn't load your pages.",
+  "BuildInspector.couldnt_load_your_pages": "Couldn’t load your pages.",
   "BuildInspector.pages": "Pages",
   "Shell.canvas": "Canvas",
   "Shell.couldnt_load_the_inspector": "Couldn’t load the inspector.",
@@ -11,7 +11,7 @@
   "TopBar.back_to_the_page": "Back to the page",
   "TopBar.controlshiftz_controly_metashiftz": "Control+Shift+Z Control+Y Meta+Shift+Z",
   "TopBar.controlz_metaz": "Control+Z Meta+Z",
-  "TopBar.dashboard": "Dashboard",
+  "TopBar.dashboard": "Home",
   "TopBar.history": "History",
   "TopBar.redo": "Redo",
   "TopBar.undo": "Undo",

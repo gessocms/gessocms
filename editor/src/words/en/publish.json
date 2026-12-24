@@ -103,7 +103,7 @@
   "said.again": "It is planned for {when} again.",
   "said.back": "Put the old version back online",
   "said.backing": "Putting it back…",
-  "said.design": "The pages that use this design show it now.",
+  "said.design": "The pages that use this layout show it now.",
   "said.inDraft": "Your changes are still in the draft.",
   "said.inMenu": "Published and in the menu.",
   "said.isBack": "The old version is online again.",
@@ -111,7 +111,7 @@
   "said.listInMenu": "Published, and “{list}” is in the menu.",
   "said.noAddress": "Search engines and feeds need the web address of the site.",
   "said.offline": "Visitors no longer find it. The draft stays here.",
-  "said.offlineDesign": "The pages that used it have the built-in layout until you publish a design again.",
+  "said.offlineDesign": "The pages that used it have the built-in layout until you publish a layout again.",
   "said.part": "The pages that show it have the new version now.",
   "said.partUnseen": "Visitors see it once a page with it is published.",
   "said.parts": {
@@ -147,7 +147,7 @@
   "states.trashed": "In the trash",
   "states.unread": "Made by {agent}, not read yet",
   "states.withoutLater": "without later edits",
-  "things.design": "design",
+  "things.design": "layout",
   "things.page": "page",
   "things.part": "shared part",
   "things.posts": "posts",
@@ -182,8 +182,8 @@
   "when.zone": "Day and time, {place}",
   "zones.busy": "Updating your site…",
   "zones.days": {
-    "one": "One imported entry has a date without a clear time: “{title}” from {now}. In {place} visitors would read {then}. Is it only a day?",
-    "other": "{count} imported entries have a date without a clear time, such as “{title}” from {now}. In {place} visitors would read {then}. Are these dates only days?"
+    "one": "One imported item has a date without a clear time: “{title}” from {now}. In {place} visitors would read {then}. Is it only a day?",
+    "other": "{count} imported items have a date without a clear time, such as “{title}” from {now}. In {place} visitors would read {then}. Are these dates only days?"
   },
   "zones.failed": "Couldn’t change the time zone.",
   "zones.hint": "Days and times on your site are the ones on the clock there. Summer time is taken care of. Changing it updates the whole site once.",

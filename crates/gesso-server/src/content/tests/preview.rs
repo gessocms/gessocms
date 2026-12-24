@@ -474,7 +474,7 @@ async fn a_dead_link_is_named_where_it_is() {
     assert_eq!(found["site_links"]["links"], json!(["/gone/", "/nowhere/"]));
     assert_eq!(found["site_links"]["level"], "note");
     assert_eq!(found["template_links"]["links"], json!(["/old/", "/plan/"]));
-    let said = "The template links to missing pages (/old/) and unpublished pages (/plan/).";
+    let said = "The layout links to missing pages (/old/) and unpublished pages (/plan/).";
     assert_eq!(found["template_links"]["message"], said);
 
     // In the template itself they are its own.

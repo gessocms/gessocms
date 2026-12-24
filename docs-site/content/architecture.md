@@ -114,7 +114,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `editor/`
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
-- `src/look`: Colours and fonts, with the names, the styles and the page that shows a draft of them. It merges `design.json` of `gesso-core` with what the site says itself, as the server does.
+- `src/look`: Colors and fonts, with the names, the styles and the page that shows a draft of them. It merges `design.json` of `gesso-core` with what the site says itself, as the server does.
 - `src/pages`: dashboard, calendar, comments, what waits, forms, analytics, SEO, team, extensions, review.
 - `src/imports`: the import screens, loaded with the first visit to **Import**. The server works out every plan; `Review.tsx` sends one change of the choices at a time and shows the plan that comes back.
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.

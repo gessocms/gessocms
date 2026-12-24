@@ -43,7 +43,7 @@ it('asks for a file or for an image, and says when it is gone', async () => {
   await show({ anyKind: true });
   expect(button('Choose a file for Brochure')).not.toBeNull();
   await show({});
-  expect(button('Choose an image for Brochure')).not.toBeNull();
+  expect(button('Choose a picture for Brochure')).not.toBeNull();
   await show({ anyKind: true, value: [H] });
   expect(box.textContent).toContain('Missing file');
   await show({ value: [H], files: new Map([[H, picture]]) });
@@ -54,7 +54,7 @@ it('asks for a file or for an image, and says when it is gone', async () => {
 it('refuses what the field cannot hold', async () => {
   await show({});
   await drop(new File(['x'], 'menu.pdf', { type: 'application/pdf' }));
-  expect(box.querySelector('[role="alert"]')?.textContent).toBe('Only images can be added here.');
+  expect(box.querySelector('[role="alert"]')?.textContent).toBe('Only pictures can be added here.');
   await show({ anyKind: true });
   await drop(new File(['x'], 'tool.exe', { type: 'application/x-msdownload' }));
   expect(box.querySelector('[role="alert"]')?.textContent).toMatch(/does not take/);

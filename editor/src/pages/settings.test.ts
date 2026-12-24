@@ -24,7 +24,7 @@ describe('audit log', () => {
     expect(eventName('page.create')).toBe('Page created');
     expect(eventName('site.facts.undo')).toBe('Own details taken out again');
     expect(eventName('item.update')).toBe('Item changed');
-    expect(eventName('item.unpublish')).toBe('Item taken offline');
+    expect(eventName('item.unpublish')).toBe('Item unpublished');
     expect(eventName('collection.order')).toBe('Collection order changed');
     expect(eventName('ai_key_save')).toBe('AI key saved');
     expect(eventName('extension.uninstall')).toBe('Extension removed');
