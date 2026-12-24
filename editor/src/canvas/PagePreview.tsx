@@ -15,7 +15,7 @@ type Props = {
   part?: boolean;
   /** The item that an item template is shown with. */
   item?: string;
-  /** Blocks to point out, in a tree whose words carry the marks of versions/dye.ts. */
+  /** Blocks to point out, in a tree whose words carry the marks of versions/dye.ts. Its shared parts are in place already. */
   marks?: string[];
 };
 
@@ -26,7 +26,7 @@ export function PagePreview({ pageId, root, title, inert, part, item, marks }: P
     const frame = ref.current!;
     const abort = new AbortController();
     const site = loadSite(pageId, abort.signal);
-    const drawn = partIds(root).length
+    const drawn = !marks && partIds(root).length
       ? site.then((around) => placeParts(String(around?.siteId), [root], abort.signal)).then(([tree]) => tree, () => root)
       : root;
     const bound = boundTree(root) && loadBound(pageId, root, item ? { item } : {}, abort.signal);

@@ -47,7 +47,7 @@ A shared part is a section that is stored once and stands on several pages.
 
 - **Make one.** In **Build**, select a section or a box and choose **Make a shared part**. The page uses the part from then on. Under **Shared parts** in the dashboard you can also start with an empty one, or with a copy of a section.
 - **Add it to a page.** In **Build**, choose it under **Add → Shared parts**.
-- **Change it.** Choose **Edit the shared part** in **Design**, or **Edit** in the list. It opens like a page and is saved, reviewed and published like one. Visitors see the change on every page once the part is published. When you publish a page with a part that has unpublished changes, Gesso says so and offers to publish both.
+- **Change it.** Choose **Edit the shared part** in **Design**, or **Edit** in the list. It opens like a page and is saved, reviewed and published like one. Visitors see the change on every page once the part is published. When you publish a page with a part that is not online yet, Gesso says so and offers to publish both. A part that is online keeps its live version there until you publish its changes.
 - **Say something else on one page.** Select the part on that page. **Design** lists its words, links and pictures. What you type there is used on this page only, and stays when the part changes. **Use what the part says** takes it back.
 - **Go separate ways.** **Use as a normal section** puts a copy on the page that no longer follows the part.
 
