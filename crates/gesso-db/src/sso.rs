@@ -294,8 +294,9 @@ pub async fn exempt(pool: &SqlitePool, user: &str) -> Result<bool, DbError> {
 }
 
 /// Keep a person who is being removed from coming back with a provider: by
-/// every ID they ever had here, and by their email addresses. What belongs to
-/// somebody else's account as well says nothing about this person.
+/// every ID they ever had here, and by their email addresses. Somebody else's
+/// account can have one of these now. That account stays open to it, see
+/// [`Entry::account`], and it keeps this person out once it no longer does.
 pub(crate) async fn keep_out(
     conn: &mut SqliteConnection,
     user: &str,
@@ -321,11 +322,6 @@ pub(crate) async fn keep_out(
          SELECT ?2, issuer, subject FROM sso_identities WHERE user_id = ?1
          UNION SELECT ?2, '', email FROM sso_identities WHERE user_id = ?1 AND email IS NOT NULL
          UNION SELECT ?2, '', email FROM users WHERE id = ?1 AND email IS NOT NULL",
-        "DELETE FROM sso_traces WHERE removed_id = ?2 AND (
-             EXISTS (SELECT 1 FROM sso_identities i WHERE i.user_id <> ?1
-                 AND ((i.issuer = sso_traces.issuer AND i.subject = value)
-                     OR (sso_traces.issuer = '' AND i.email = value)))
-             OR (issuer = '' AND EXISTS (SELECT 1 FROM users u WHERE u.id <> ?1 AND u.email = value)))",
         // Removed before, under another account: from now on one entry. An ID or
         // address alone does not say that, two people can have had it.
         "UPDATE OR IGNORE sso_traces SET removed_id = ?2 WHERE removed_id IN (
@@ -418,6 +414,10 @@ pub struct Removed {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
 pub enum How {
+    /// The account of this member opens with it.
+    Account,
+    /// This member has the same address, here or at a provider.
+    Address,
     /// Another removed person. Whoever comes with it stays out as long as one
     /// of the two is on the list.
     Removed,
@@ -427,16 +427,30 @@ pub enum How {
 /// outside which of them comes with it, so an owner has to know.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Tie {
-    /// The removed person this is about.
+    /// The member or removed person this is about.
     pub of: String,
     pub name: String,
     pub how: How,
 }
 
-/// What ties the removed people to others.
+/// What ties members and removed people to others: to members by what those
+/// have now, and removed people to each other. The closest tie to each counts.
 pub async fn ties(pool: &SqlitePool) -> Result<Vec<Tie>, DbError> {
     Ok(sqlx::query_as(
-        "SELECT DISTINCT a.removed_id AS of, r.name, 'removed' AS how
+        "WITH now(member, issuer, value) AS (
+             SELECT user_id, issuer, subject FROM sso_identities
+             UNION SELECT user_id, '', email FROM sso_identities WHERE email IS NOT NULL
+             UNION SELECT id, '', email FROM users WHERE email IS NOT NULL),
+         ever(id, issuer, value) AS (
+             SELECT member, issuer, value FROM now
+             UNION SELECT coalesce(removed_id, user_id), issuer, value FROM sso_traces)
+         SELECT ever.id AS of, coalesce(u.display_name, u.name) AS name,
+             iif(max(now.issuer) = '', 'address', 'account') AS how
+         FROM ever JOIN now ON now.issuer = ever.issuer AND now.value = ever.value
+             AND now.member <> ever.id
+         JOIN users u ON u.id = now.member GROUP BY ever.id, u.id
+         UNION ALL
+         SELECT DISTINCT a.removed_id, r.name, 'removed'
          FROM sso_traces a JOIN sso_traces b ON b.issuer = a.issuer AND b.value = a.value
              AND b.removed_id <> a.removed_id
          JOIN removed_people r ON r.id = b.removed_id

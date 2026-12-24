@@ -42,6 +42,9 @@ describe('team access', () => {
     expect(removal(ed, true)).toMatch(/Open invitations end too/);
     expect(removal({ name: 'Ed', email: null }, false)).toMatch(/no email address of them/);
     expect(removal({ name: 'Ed', hasAddress: true }, false)).not.toMatch(/no email address of them/);
+    const tied = (how: string) => removal({ ...ed, ties: [{ name: 'Eve', how }] }, false);
+    expect(tied('account')).toMatch(/opens the account of Eve\. Removing Ed does not change that/);
+    expect(tied('address')).toMatch(/Eve has the same email address as Ed/);
   });
 
   const rules = {

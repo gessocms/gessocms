@@ -629,8 +629,15 @@ pub(super) async fn settings(State(state): State<AppState>) -> Res<Json<Value>> 
     Ok(Json(settings_json(&state).await?))
 }
 
+/// What the owner reads about others who have something of `id`.
+pub(super) fn ties_json(ties: &[db::Tie], id: &str) -> Vec<Value> {
+    ties.iter().filter(|t| t.of == id).map(tie_json).collect()
+}
+
 fn tie_json(tie: &db::Tie) -> Value {
     let how = match tie.how {
+        db::How::Account => "account",
+        db::How::Address => "address",
         db::How::Removed => "removed",
     };
     json!({ "name": tie.name, "how": how })
@@ -652,9 +659,9 @@ async fn settings_json(state: &AppState) -> Res<Value> {
         .await?
         .iter()
         .map(|r| {
-            let ties: Vec<Value> = ties.iter().filter(|t| t.of == r.id).map(tie_json).collect();
             json!({
-                "id": r.id, "name": r.name, "email": r.email, "at": r.removed_at, "ties": ties,
+                "id": r.id, "name": r.name, "email": r.email, "at": r.removed_at,
+                "ties": ties_json(&ties, &r.id),
             })
         })
         .collect();

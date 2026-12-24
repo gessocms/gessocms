@@ -12,12 +12,19 @@ export const MEMBER = {
   keptOut: 'They stay out, also with an identity provider, until an owner invites them or lets them in again under Sessions and identity provider.',
   /** There is nothing to compare somebody at a provider with. */
   unknown: 'Gesso has no email address of them, so it may not recognize them at a provider.',
+  /** Said before the removal: afterwards that way is still open. */
+  borrowed: (name: string, other: string) => `The sign-in ${name} has or had at the provider opens the account of ${other}. Removing ${name} does not change that: ask ${other} to disconnect it, or remove that account too.`,
+  shared: (name: string, other: string) => `${other} has the same email address as ${name}, here or at the provider, and stays a member.`,
   invites: 'Open invitations end too, because one of them could be theirs.',
   byGroup: 'Their role comes from a group at the identity provider. As long as that group gives a role here, it decides again at their next sign-in with the provider, so change the group there too.',
   fromGroup: (role: string) => `${role}, by group`,
   failed: 'Couldn’t load this. Try again.',
 };
 
+/** Another member with an ID or address of this one. */
+export interface Tie { name: string; how: string }
+
 /** What an owner reads before somebody is removed. */
-export const removal = (m: { name: string; email?: string | null; hasAddress?: boolean }, openInvites: boolean) =>
-  [MEMBER.remove(m.name), MEMBER.keptOut, !m.email && !m.hasAddress && MEMBER.unknown, openInvites && MEMBER.invites].filter(Boolean).join(' ');
+export const removal = (m: { name: string; email?: string | null; hasAddress?: boolean; ties?: Tie[] }, openInvites: boolean) =>
+  [MEMBER.remove(m.name), MEMBER.keptOut, !m.email && !m.hasAddress && MEMBER.unknown,
+    ...(m.ties ?? []).map((t) => (t.how === 'account' ? MEMBER.borrowed : MEMBER.shared)(m.name, t.name)), openInvites && MEMBER.invites].filter(Boolean).join(' ');

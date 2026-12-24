@@ -1101,10 +1101,12 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
     let methods = gesso_db::two_factor::methods(&state.pool).await?;
     let connected = gesso_db::sso::connected(&state.pool).await?;
     let addressed = gesso_db::sso::with_address(&state.pool).await?;
+    let ties = gesso_db::sso::ties(&state.pool).await?;
     let list = all
         .iter()
         .map(|user| {
             let mut out = user_json(user);
+            out["ties"] = json!(sso::ties_json(&ties, &user.id));
             if let Some(m) = methods.iter().find(|m| m.user_id == user.id) {
                 out["email"] = json!(m.email);
                 out["twoFactor"] = json!(m.two_factor);

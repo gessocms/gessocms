@@ -159,6 +159,8 @@ Removing a member under **Team** ends their sessions and deletes the account. Th
 
 **Sessions and identity provider** under **Team** lists them as **Removed people**. Two people can have had the same address, such as `desk@`. Then both are on the list, each with a line that names the other, and whoever comes with that address stays out until you let both in.
 
+A colleague can have connected their own account with the sign-in of somebody you remove. That account stays open to it. The dialog names the colleague before you remove the member, and the list does afterwards. Once the colleague disconnects it or connects another one, it opens nothing any more.
+
 **Let in again** deletes everything Gesso kept about that person, and about nobody else. So does an invitation they accept with the provider, if Gesso is sure that it is the same person: by the name, or by an ID that was theirs alone. An invitation they accept with a password gives them an account, which they can connect to the provider after you let them in again.
 
 ### Require it

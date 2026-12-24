@@ -334,6 +334,66 @@ async fn an_invitation_lets_one_person_in() {
     assert_eq!(s.sign_in(staff("ira")).await.1, OUT);
 }
 
+/// A colleague's account opens with the sign-in of somebody who is removed.
+#[tokio::test]
+async fn a_borrowed_sign_in_is_named_and_does_not_help_later() {
+    let mut s = scene(open()).await;
+    let password = s.password.clone();
+    let (mut fay, fay_id) = member(&s.env, &mut s.owner, "editor", "Fay", &password).await;
+    let (mut eve, _) = member(&s.env, &mut s.owner, "editor", "Eve", &password).await;
+    let mut hers = staff("fay-1");
+    hers["email"] = json!("fay@corp.test");
+    assert_eq!(
+        s.connect(&mut fay, hers.clone()).await,
+        "/editor/?sso=connected"
+    );
+    let gone = fay.post("/api/auth/sso/disconnect", json!({})).await;
+    assert_eq!(gone.status, StatusCode::OK);
+    assert_eq!(
+        s.connect(&mut eve, hers.clone()).await,
+        "/editor/?sso=connected"
+    );
+
+    // The owner reads it before the removal, and on the list.
+    let tie = json!([{ "name": "Eve", "how": "account" }]);
+    let users = s.owner.get("/api/auth/users").await.body;
+    let all = users["users"].as_array().unwrap();
+    let of = |name: &str| all.iter().find(|u| u["name"] == name).unwrap()["ties"].clone();
+    assert_eq!(of("Fay"), tie);
+    s.remove(&fay_id).await;
+    let list = s.removed().await;
+    assert_eq!(names(&list), ["Fay"]);
+    assert_eq!(list[0]["ties"], tie);
+
+    // It opens Eve's account as long as that is connected, and nothing after.
+    assert_eq!(s.sign_in(hers.clone()).await.1, IN);
+    let gone = eve.post("/api/auth/sso/disconnect", json!({})).await;
+    assert_eq!(gone.status, StatusCode::OK, "{:?}", gone.body);
+    assert_eq!(s.sign_in(hers.clone()).await.1, OUT);
+    assert_eq!(s.connect(&mut eve, hers).await, OUT);
+    assert_eq!(s.removed().await[0]["ties"], json!([]));
+}
+
+/// Two members with one address: the one who stays keeps what they have.
+#[tokio::test]
+async fn an_address_of_a_member_is_named_too() {
+    let mut s = scene(open()).await;
+    let shared = |sub: &str| {
+        let mut who = unchecked(staff(sub));
+        who["email"] = json!("shared@example.test");
+        who
+    };
+    for sub in ["ira", "jo"] {
+        assert_eq!(s.sign_in(shared(sub)).await.1, IN);
+    }
+    let id = s.id_of("ira").await;
+    s.remove(&id).await;
+    let list = s.removed().await;
+    assert_eq!(list[0]["ties"], json!([{ "name": "jo", "how": "address" }]));
+    assert_eq!(s.sign_in(shared("jo")).await.1, IN);
+    assert_eq!(s.sign_in(shared("ira-2")).await.1, OUT);
+}
+
 #[tokio::test]
 async fn what_belongs_to_another_account_keeps_nobody_out() {
     let mut s = scene(open()).await;

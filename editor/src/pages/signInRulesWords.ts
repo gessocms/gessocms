@@ -68,6 +68,8 @@ export const SETUP = {
   letInBut: (name: string, others: string) => `${name} is off the list, but shared an address or ID at the provider with ${others}. Whoever comes with that stays out until ${others} may come back too.`,
   /** Somebody else has what this person is recognized by. */
   tie: {
+    account: (name: string) => `Their sign-in at the provider opens the account of ${name}, who is a member. Ask ${name} to disconnect it, or remove that account too.`,
+    address: (name: string) => `${name}, who is a member, has the same address. If ${name} can’t connect the provider because of that, let this person in again.`,
     removed: (name: string) => `Shared an address or ID at the provider with ${name}. Whoever comes with that stays out while one of them is on this list.`,
   },
   group: 'Group',
