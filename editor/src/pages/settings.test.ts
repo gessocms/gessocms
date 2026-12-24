@@ -108,7 +108,7 @@ it('labels and links notifications', () => {
   expect(noticeLabel({ kind: 'mention', actorName: 'Ann' }).join('')).toBe('Ann mentioned you');
   expect(noticeLabel({ kind: 'reply', actorName: 'Cleo', guest: true }).join('')).toBe('Cleo (guest) replied to a comment');
   expect(noticeLabel({ kind: 'mention', actorName: null }).join('')).toBe('A team member mentioned you');
-  expect(noticeLabel({ kind: 'reply', actorName: 'Cleo', guest: true, count: 5 }).join('')).toBe('5 comments by guests, the last by Cleo');
+  expect(noticeLabel({ kind: 'reply', actorName: 'Cleo', guest: true, count: 5 }).join('')).toBe('5 new comments by guests, the last by Cleo');
   expect(noticeLink({ ...notice, kind: 'comment' })).toContain('page=p%201');
   expect(noticeLink({ ...notice, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');
   expect(noticeLink({ ...notice, kind: 'request_approved', reviewId: 'r/1' })).toBe('?request=r%2F1');

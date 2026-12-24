@@ -2,11 +2,11 @@
 //! began, on a page that the link shows.
 
 use super::guest::{open, spot, Refused};
-use super::words;
-use crate::collaboration::guest_wrote;
+use super::{news, words};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::subject::Facts;
+use crate::webhooks::Event;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderName};
 use axum::response::IntoResponse;
@@ -151,14 +151,19 @@ pub(super) async fn write(
     let name = name.as_str();
     let thread = said.thread.as_deref();
     let written = links::say_in(&mut tx, &link.id, &target, thread, name, body).await;
-    let id = written.map_err(|err| match err {
+    let written = written.map_err(|err| match err {
         DbError::NotFound => ApiError::conflict(words::THREAD_GONE).into(),
         DbError::Conflict => ApiError::conflict(words::FULL).into(),
         err => Fail::from(err),
     })?;
-    let said = (name, body);
-    let is_reply = thread.is_some();
-    guest_wrote(&mut tx, &state, &facts, &link.id, &id, said, is_reply).await?;
+    news::wrote(&mut tx, &facts, written.sequence).await?;
+    // Names in it are not looked for: a guest does not know who there is.
+    let data = json!({ "threadId": written.thread, "by": name, "guest": true, "body": body });
+    let event = Event::Named {
+        name: "comment.created",
+        data: facts.data_with(data),
+    };
+    crate::webhooks::queue_in(&mut tx, &event).await?;
     let all = threads(&mut tx, &link, &target).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);

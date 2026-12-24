@@ -317,8 +317,15 @@ pub async fn is_flooded(conn: &mut SqliteConnection, link_id: &str) -> Result<bo
     Ok(lately >= MAX_IN_A_WHILE)
 }
 
-/// Store what a guest wrote, and say in which thread. `thread` is one to answer
-/// in; without it a new one begins. [`DbError::NotFound`] for a thread that this
+/// Where a message is.
+pub struct Written {
+    pub thread: String,
+    /// Its number. A later message has a higher one.
+    pub sequence: i64,
+}
+
+/// Store what a guest wrote, and say where. `thread` is one to answer in;
+/// without it a new one begins. [`DbError::NotFound`] for a thread that this
 /// link does not show or that is resolved, [`DbError::Conflict`] after
 /// [`MAX_MESSAGES`]. Whether it is too soon is [`is_flooded`].
 pub async fn say_in(
@@ -328,7 +335,7 @@ pub async fn say_in(
     thread: Option<&str>,
     name: &str,
     body: &str,
-) -> Result<String, DbError> {
+) -> Result<Written, DbError> {
     let written: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
          WHERE t.link_id = ? AND m.guest_name IS NOT NULL",
@@ -372,16 +379,17 @@ pub async fn say_in(
             id
         }
     };
-    sqlx::query(
-        "INSERT INTO comment_messages (id, thread_id, guest_name, body) VALUES (?, ?, ?, ?)",
+    let sequence = sqlx::query_scalar(
+        "INSERT INTO comment_messages (id, thread_id, guest_name, body) VALUES (?, ?, ?, ?)
+         RETURNING sequence",
     )
     .bind(new_id())
     .bind(&thread)
     .bind(name)
     .bind(body)
-    .execute(conn)
+    .fetch_one(conn)
     .await?;
-    Ok(thread)
+    Ok(Written { thread, sequence })
 }
 
 /// Delete a conversation that a guest began, with the answers in it, and say
@@ -392,8 +400,8 @@ pub async fn delete_talk_in(
     target: &Target,
     thread: &str,
 ) -> Result<String, DbError> {
-    let first: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT t.link_id, m.guest_name
+    let first: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT m.guest_name
          FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
          WHERE t.id = ? AND t.target_kind = ? AND t.target_id = ?
          ORDER BY m.sequence LIMIT 1",
@@ -403,61 +411,11 @@ pub async fn delete_talk_in(
     .bind(&target.id)
     .fetch_optional(&mut *conn)
     .await?;
-    let (link, name) = first.ok_or(DbError::NotFound)?;
+    let (name,) = first.ok_or(DbError::NotFound)?;
     let name = name.ok_or(DbError::Conflict)?;
-    if let Some(link) = link {
-        leave_out(conn, &link, target, thread).await?;
-    }
     sqlx::query("DELETE FROM comment_threads WHERE id = ?")
         .bind(thread)
         .execute(conn)
         .await?;
     Ok(name)
-}
-
-/// Take a thread out of the unread news about a link and a draft. Without this
-/// the news about other guests would go with it. News that stand for `n`
-/// messages are about the last `n` of them.
-async fn leave_out(
-    conn: &mut SqliteConnection,
-    link_id: &str,
-    target: &Target,
-    thread: &str,
-) -> Result<(), DbError> {
-    let written: Vec<(String, String)> = sqlx::query_as(
-        "SELECT t.id, m.guest_name FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
-         WHERE t.link_id = ? AND t.target_id = ? AND m.guest_name IS NOT NULL
-         ORDER BY m.sequence DESC",
-    )
-    .bind(link_id)
-    .bind(&target.id)
-    .fetch_all(&mut *conn)
-    .await?;
-    let news: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT id, count FROM editorial_notifications
-         WHERE link_id = ? AND target_id = ? AND read_at IS NULL",
-    )
-    .bind(link_id)
-    .bind(&target.id)
-    .fetch_all(&mut *conn)
-    .await?;
-    for (id, count) in news {
-        let about = usize::try_from(count).unwrap_or(usize::MAX);
-        let stay = written.iter().take(about).filter(|(id, _)| id != thread);
-        let stay: Vec<_> = stay.collect();
-        // Without any, the notice goes with the thread.
-        let Some((last, name)) = stay.first() else {
-            continue;
-        };
-        sqlx::query(
-            "UPDATE editorial_notifications SET count = ?, thread_id = ?, detail = ? WHERE id = ?",
-        )
-        .bind(i64::try_from(stay.len()).unwrap_or(i64::MAX))
-        .bind(last)
-        .bind(name)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    }
-    Ok(())
 }

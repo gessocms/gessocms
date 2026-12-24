@@ -294,7 +294,8 @@ async fn withdraw(
     let link = links::get_in(&mut tx, &id).await?;
     let link = link.ok_or_else(ApiError::not_found)?;
     if !may_withdraw(&link, &user) {
-        return Err(ApiError::forbidden("not allowed").into());
+        let why = "Only who made this link and people who can publish can withdraw it.";
+        return Err(ApiError::forbidden(why).into());
     }
     if along.comments {
         user.require(Permission::Publish)?;

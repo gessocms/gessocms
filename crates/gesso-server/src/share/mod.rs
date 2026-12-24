@@ -3,6 +3,7 @@
 //! - `links`: making, listing and withdrawing them in the editor.
 //! - `guest`: the pages behind a link.
 //! - `talk`: comments of guests.
+//! - `news`: how the team hears about those.
 //! - `words`: every sentence that a guest reads.
 //!
 //! The address holds 256 random bits and only their hash is stored. Each
@@ -12,6 +13,7 @@
 
 mod guest;
 mod links;
+pub(crate) mod news;
 mod talk;
 #[cfg(test)]
 mod tests;

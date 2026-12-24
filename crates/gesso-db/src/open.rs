@@ -193,11 +193,14 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
             "UPDATE schedules SET status = 'stale', reason = 'a backup was restored after that time'
              WHERE status = 'pending' AND due_at <= unixepoch() * 1000",
         ),
-        // Its name up to version 33 of the schema.
+        // Its name up to version 33 of the schema, with no place for a reason at
+        // first. Migration 66 reads the list and gives them the one above.
         (
             "page_schedules",
-            "UPDATE page_schedules SET status = 'stale'
-             WHERE status = 'pending' AND due_at <= unixepoch() * 1000",
+            "CREATE TABLE restored_schedules AS SELECT page_id FROM page_schedules
+             WHERE status = 'pending' AND due_at <= unixepoch() * 1000;
+             UPDATE page_schedules SET status = 'stale'
+             WHERE page_id IN (SELECT page_id FROM restored_schedules)",
         ),
     ] {
         let known: Option<i64> =
@@ -206,7 +209,7 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
                 .fetch_optional(&mut conn)
                 .await?;
         if known.is_some() {
-            sqlx::query(delete).execute(&mut conn).await?;
+            sqlx::raw_sql(delete).execute(&mut conn).await?;
         }
     }
     conn.close().await?;

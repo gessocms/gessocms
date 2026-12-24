@@ -5,26 +5,26 @@ use super::*;
 use gesso_db::links;
 use std::time::Duration;
 
-fn may_comment() -> Value {
+pub(super) fn may_comment() -> Value {
     json!({ "days": 7, "comments": true })
 }
 
 impl Desk {
     /// A link to a new page `news` that takes comments, its id, and the page.
-    async fn open_to_comments(&self) -> (String, String, String) {
+    pub(super) async fn open_to_comments(&self) -> (String, String, String) {
         let page = self.page("news", json!([text("Words")])).await;
         let of = format!("/pages/{page}");
         let (link, id) = self.link(&self.owner, &of, may_comment()).await;
         (link, id, page)
     }
 
-    async fn count(&self, sql: &'static str) -> i64 {
+    pub(super) async fn count(&self, sql: &'static str) -> i64 {
         let count = sqlx::query_scalar(sql).fetch_one(&self.app.pool);
         count.await.unwrap()
     }
 }
 
-fn said(name: &str, body: &str) -> Value {
+pub(super) fn said(name: &str, body: &str) -> Value {
     json!({ "path": "news", "name": name, "body": body })
 }
 
@@ -66,30 +66,6 @@ async fn a_request_that_waited_shows_nothing_once_the_link_has_ended() {
         assert_eq!(shown.status, 404, "{end}");
         assert!(!shown.text.contains("Words"), "{end}");
     }
-}
-
-#[tokio::test]
-async fn many_comments_are_one_notice_and_one_mail() {
-    let desk = Desk::new().await;
-    sqlx::query("INSERT INTO site_mail VALUES (?, 1, '{}', 0)")
-        .bind(crate::testkit::SITE)
-        .execute(&desk.app.pool)
-        .await
-        .unwrap();
-    sqlx::query("UPDATE users SET email = 'olga@studio.test'")
-        .execute(&desk.app.pool)
-        .await
-        .unwrap();
-    let (link, _, _) = desk.open_to_comments().await;
-    for n in 0..5 {
-        let comment = said("Gus", &format!("Number {n}"));
-        desk.say(&link, comment).await.expect(200);
-    }
-    let news = desk.owner.get("/notifications").await.expect(200).json();
-    assert_eq!(news["unreadCount"], 1, "{news}");
-    assert_eq!(news["notifications"].as_array().unwrap().len(), 1);
-    assert_eq!(news["notifications"][0]["count"], 5);
-    assert_eq!(desk.count("SELECT count(*) FROM mail_outbox").await, 1);
 }
 
 #[tokio::test]
@@ -207,32 +183,6 @@ async fn strangers_without_a_link_never_wait_for_those_who_write() {
 }
 
 #[tokio::test]
-async fn news_of_the_team_stay_among_those_of_guests() {
-    let desk = Desk::new().await;
-    let ed = desk.app.person("ed", "editor").await;
-    let (_, link, page) = desk.open_to_comments().await;
-    let comment = json!({ "body": "@olga please look", "nodeId": null });
-    let path = format!("/pages/{page}/comments");
-    ed.post(&path, comment).await.expect(200);
-    sqlx::query(
-        "WITH n(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < 150)
-         INSERT INTO editorial_notifications
-             (recipient_id, kind, target_kind, target_id, detail, link_id, created_at)
-         SELECT ?, 'comment', 'page', ?, 'Gus', ?, '2099-01-01T00:00:00.000Z' FROM n",
-    )
-    .bind(&desk.owner.id)
-    .bind(&page)
-    .bind(&link)
-    .execute(&desk.app.pool)
-    .await
-    .unwrap();
-    let news = desk.owner.get("/notifications").await.expect(200).json();
-    let news = news["notifications"].as_array().unwrap();
-    assert_eq!(news.len(), 21);
-    assert_eq!(news[20]["actorName"], "ed");
-}
-
-#[tokio::test]
 async fn comments_of_guests_can_be_deleted_one_by_one() {
     let desk = Desk::new().await;
     let ed = desk.app.person("ed", "editor").await;
@@ -260,24 +210,10 @@ async fn comments_of_guests_can_be_deleted_one_by_one() {
     ed.delete(&format!("{comments}/{ours}")).await.expect(409);
     ed.delete(&last).await.expect(204);
     ed.delete(&last).await.expect(404);
-
-    // The notice goes on to stand for those that are left.
-    let bell = |news: Value| -> Vec<(Value, Value)> {
-        let news = news["notifications"].as_array().unwrap().clone();
-        let news = news.iter().filter(|n| n["guest"] == true);
-        news.map(|n| (n["count"].clone(), n["threadId"].clone()))
-            .collect()
-    };
-    let seen = desk.owner.get("/notifications").await.json();
-    assert_eq!(bell(seen), [(json!(2), json!(find("Cheap watches")))]);
-    ed.delete(&format!("{comments}/{}", find("Cheap watches")))
-        .await
-        .expect(204);
-    ed.delete(&format!("{comments}/{}", find("Fine")))
-        .await
-        .expect(204);
-    let seen = desk.owner.get("/notifications").await.json();
-    assert_eq!(bell(seen), []);
+    for body in ["Cheap watches", "Fine"] {
+        let thread = format!("{comments}/{}", find(body));
+        ed.delete(&thread).await.expect(204);
+    }
     let left = threads(ed.get(&comments).await.expect(200).json());
     assert_eq!(left, [(ours, "Ours".to_owned())]);
     let log = desk.app.audit("comment.delete").await;
@@ -364,6 +300,37 @@ async fn a_member_cannot_take_a_name_that_turns_text() {
     let me = desk.owner.get("/api/auth/account").await.expect(200);
     assert!(me.text.contains("aglo"));
     assert!(!me.text.contains('\u{202E}'), "{}", me.text);
+}
+
+#[tokio::test]
+async fn a_gap_in_a_name_is_one_space() {
+    let desk = Desk::new().await;
+    let gap = "\u{3164}".repeat(16);
+    let odd = format!("\u{202E}Olga{gap}Owner{gap}");
+    let (link, _, page) = desk.open_to_comments().await;
+    let answer = desk.say(&link, said(&odd, "Hello")).await.expect(200);
+    let answer = answer.json();
+    assert_eq!(answer["threads"][0]["messages"][0]["name"], "Olga Owner");
+
+    // So it is with what members call things for each other.
+    let named = json!({ "name": odd });
+    let version = format!("/sites/{}/pages/{page}/versions", crate::testkit::SITE);
+    let saved = desk.owner.post(&version, named.clone()).await.expect(201);
+    assert_eq!(saved.json()["name"], "Olga Owner");
+    let view = json!({ "name": odd, "shared": true, "query": {} });
+    let views = format!("/collections/{}/views", desk.posts);
+    let made = desk.owner.post(&views, view).await.expect(201).json();
+    assert_eq!(made["name"], "Olga Owner");
+    let of_view = format!("/views/{}", id(&made));
+    let renamed = desk.owner.patch(&of_view, named).await.expect(200);
+    assert_eq!(renamed.json()["name"], "Olga Owner");
+    let nobody = json!({ "name": gap });
+    desk.owner.post(&version, nobody.clone()).await.expect(422);
+    desk.owner.patch(&of_view, nobody).await.expect(422);
+    assert_eq!(
+        crate::media::clean_name(&format!("a/{odd}.png")),
+        "Olga Owner .png"
+    );
 }
 
 #[tokio::test]

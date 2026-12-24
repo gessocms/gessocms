@@ -234,7 +234,7 @@ type Notice = About & {
   actorName: string | null;
   /** Wrote through a preview link. */
   guest?: boolean;
-  /** How many messages of guests it stands for. */
+  /** How many comments of guests are new on this draft. It is about the last one. */
   count?: number;
   createdAt: string;
   readAt: string | null;
@@ -244,7 +244,7 @@ export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName' | 'guest' 
   const event = eventLabels[notice.kind];
   if (event) return [event, '', ''];
   const who = notice.actorName || 'A team member';
-  if (notice.guest && notice.count! > 1) return [`${notice.count} comments by guests, the last by `, who, ''];
+  if (notice.count! > 1) return [`${notice.count} new comments by guests, the last by `, who, ''];
   return ['', who, (notice.guest ? ' (guest) ' : ' ') + (notificationLabels[notice.kind] ?? 'updated')];
 }
 
@@ -259,7 +259,13 @@ export function noticeLink(notice: Pick<Notice, 'kind' | 'pageId' | 'itemId' | '
   return notice.pageId || notice.itemId ? draftLink(notice, notice.threadId) : '?';
 }
 
-type Notices = { unreadCount: number; notifications: Notice[] };
+type Notices = {
+  /** Also those that are not in the list. */
+  unreadCount: number;
+  notifications: Notice[];
+  /** How far this list goes. Reading takes no more than that. */
+  seen: { at: string; guests: number };
+};
 
 export function NotificationCenter() {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -293,40 +299,29 @@ export function NotificationCenter() {
 
   function refresh() {
     setError('');
-    setLoading(true);
     reload((n) => n + 1);
   }
 
-  async function markRead(id?: string) {
+  async function markRead({ seen }: Notices, id?: string) {
     setSaving(true);
     setError('');
     try {
       const path = id ? encodeURIComponent(id) + '/read' : 'read-all';
-      const res = await fetch('/api/editor/notifications/' + path, {
+      const res = await fetch(`/api/editor/notifications/${path}?at=${seen.at}&guests=${seen.guests}`, {
         method: 'POST',
         headers: headers(document.cookie),
       });
       if (!res.ok) throw new Error();
-      setData(
-        (current) =>
-          current && {
-            unreadCount: id ? Math.max(0, current.unreadCount - 1) : 0,
-            notifications: current.notifications.map((notice) =>
-              (!id || notice.id === id) && !notice.readAt
-                ? { ...notice, readAt: new Date().toISOString() }
-                : notice,
-            ),
-          },
-      );
-      refresh();
     } catch {
       setError('Couldn’t mark notifications as read.');
     } finally {
+      // Loads the list again.
       setSaving(false);
     }
   }
 
   const unread = data?.unreadCount ?? 0;
+  const more = unread - (data?.notifications.filter((notice) => !notice.readAt).length ?? 0);
   return (
     <>
       <button
@@ -369,7 +364,7 @@ export function NotificationCenter() {
           </button>
         </header>
         {unread > 0 && (
-          <button type="button" disabled={saving || loading} onClick={() => void markRead()}>
+          <button type="button" disabled={saving || loading} onClick={() => void markRead(data!)}>
             Mark all as read
           </button>
         )}
@@ -383,6 +378,7 @@ export function NotificationCenter() {
         )}
         {!error && !data && <p role="status">Loading notifications…</p>}
         {data && !data.notifications.length && <p>No notifications yet.</p>}
+        {more > 0 && <p>{more} more unread follow as you read these. <a href="?tab=Inbox">Open comments</a></p>}
         {!!data?.notifications.length && (
           <ul class="inbox-list">
             {data.notifications.map((notice) => (
@@ -394,7 +390,7 @@ export function NotificationCenter() {
                   <Time value={notice.createdAt} />
                 </div>
                 {!notice.readAt && (
-                  <button type="button" disabled={saving || loading} onClick={() => void markRead(notice.id)}>
+                  <button type="button" disabled={saving || loading} onClick={() => void markRead(data, notice.id)}>
                     Mark as read
                   </button>
                 )}

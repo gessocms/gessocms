@@ -2,10 +2,13 @@
 
 use crate::testkit::{App, Person, Reply};
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::{header, Method, Request};
 use gesso_core::content::new_id;
 use serde_json::{json, Value};
+use std::net::SocketAddr;
 
+mod news;
 mod strangers;
 
 struct Desk {
@@ -85,10 +88,17 @@ impl Desk {
     }
 
     async fn say(&self, link: &str, said: Value) -> Reply {
+        self.say_from(0, link, said).await
+    }
+
+    /// From another address each, so that only the limits of the link count.
+    async fn say_from(&self, guest: u8, link: &str, said: Value) -> Reply {
+        let peer = SocketAddr::from(([192, 0, 2, guest], 1));
         let request = Request::post(format!("{link}/_comments"))
             .header(header::HOST, "localhost:4848")
             .header(header::ORIGIN, "http://localhost:4848")
-            .header(header::CONTENT_TYPE, "application/json");
+            .header(header::CONTENT_TYPE, "application/json")
+            .extension(ConnectInfo(peer));
         let request = request.body(Body::from(said.to_string())).unwrap();
         self.app.send(request).await
     }
