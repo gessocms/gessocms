@@ -77,17 +77,17 @@ gesso reset-owner --data-dir ./data --remove-two-factor      # the phone is gone
 docker compose exec gesso /gesso reset-owner                 # in the container
 ```
 
-It prints a link that works once, for one hour. While an identity provider is required, this owner can also sign in without it from then on, even if nobody uses the link. The command says so, and it is in the audit log. Change it under **Team** when it is not needed any more. Making a link, using it, and every change to two-step sign-in is in the audit log.
+It prints a link that works once, for one hour. While an identity provider is required, this owner can also sign in without it from then on, even if nobody uses the link. The command says so, and it is in the audit log. Change it under **Settings → People** when it is not needed any more. Making a link, using it, and every change to two-step sign-in is in the audit log.
 
 ## Sessions and devices
 
 The session cookie is `__Host-gesso_session`: 256-bit token, SHA-256 stored, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, HTTPS is required except on localhost.
 
-A session ends 7 days after the sign-in, and earlier when nobody used it for 3 days. Owners change both under **Team → Sessions and identity provider**: 15 minutes to 90 days without use, one hour to 90 days in all. A shorter time also ends sessions that are open now. Use is what a person does in the editor: typing, clicking, moving the pointer, scrolling, also in the canvas and in previews. What a tab saves or asks for by itself does not count. Scrolling inside a PDF counts from the click into it, and again when the pointer leaves it.
+A session ends 7 days after the sign-in, and earlier when nobody used it for 3 days. Owners change both under **Settings → People → Sessions and identity provider**: 15 minutes to 90 days without use, one hour to 90 days in all. A shorter time also ends sessions that are open now. Use is what a person does in the editor: typing, clicking, moving the pointer, scrolling, also in the canvas and in previews. What a tab saves or asks for by itself does not count. Scrolling inside a PDF counts from the click into it, and again when the pointer leaves it.
 
 **Account → Devices** lists sessions with their last use, how you signed in, and a coarse browser/OS label from the User-Agent at sign-in. Labels are hints, never proof of identity. **Sign out session** revokes one device. **Sign out other sessions** (and `POST /api/auth/logout/others`) keeps the current cookie. Changing or disabling a password, recovering with a key, or removing a passkey also revokes other sessions. [AI apps and keys](@/ai-apps.md#disconnect) are not sessions: the same screens offer to disconnect them, and recovering with a key always does.
 
-**Sign out everywhere** ends all of them, this one included. An owner can do it for a member under **Team → Reset sign-in**, which also disconnects that person's AI apps and keys and ends reset links they made. It does not change how they sign in.
+**Sign out everywhere** ends all of them, this one included. An owner can do it for a member under **Settings → People → Reset sign-in**, which also disconnects that person's AI apps and keys and ends reset links they made. It does not change how they sign in.
 
 `POST /api/auth/logout` revokes the current session and clears the cookie.
 
@@ -101,7 +101,7 @@ This is the one place that says what ends when. The other pages point here.
 
 | What happens | Sessions | AI apps and keys | Preview links they made | Invitations they made | Reset links they made |
 | --- | --- | --- | --- | --- | --- |
-| Removed under **Team** | end | end | end | end, and so do all others that are open | end, and so do all others that are open |
+| Removed under **Settings → People** | end | end | end | end, and so do all others that are open | end, and so do all others that are open |
 | Gets a role that may do less | stay, with the new role | stay, with the new role | work while the role may share what they show | end when they were an owner | end when they were an owner |
 | In no group of the [identity provider](#roles-by-group) any more | end | end | end, because the account becomes a viewer | end when they were an owner | end |
 | Signs out | this one ends | stay | stay | stay | stay |
@@ -134,7 +134,7 @@ Without anybody doing anything:
 Your team can sign in with Google Workspace, Microsoft Entra, Okta, Keycloak or another OpenID Connect provider. Gesso uses the authorization code flow with PKCE. It needs a provider that signs ID tokens with RS256, PS256, ES256 (or their longer variants) or EdDSA, and that Gesso can reach over HTTPS.
 
 1. At the provider, create a **web application**. As the redirect address enter the one Gesso shows, `https://cms.example.com/api/auth/sso/callback`.
-2. In Gesso open **Team → Sessions and identity provider → Set up a provider**. Enter a name for the button, the issuer, the client ID and the client secret. Saving reads the description of the provider and says what is wrong with it.
+2. In Gesso open **Settings → People → Sessions and identity provider → Set up a provider**. Enter a name for the button, the issuer, the client ID and the client secret. Saving reads the description of the provider and says what is wrong with it.
 3. Connect your own account. That shows that the settings work.
 
 | Provider | Issuer | Good to know |
@@ -159,22 +159,22 @@ Without one of these, somebody who comes from the provider stays out. Gesso reme
 
 ### Roles by group
 
-Give a group a role, and people get it at every sign-in with the provider. Of several groups, the one that may do the most counts. Once a role came from a group, somebody who is in none of the listed groups any more cannot sign in with the provider. The same happens when you take the last group off the list; the form then says how many people have such a role. When they try, all their sessions end and the account becomes a viewer, so that a password it may still have opens little. Give them a role under **Team**, and they can sign in with the provider again. The role for new people is not for them. A role somebody was given by hand, with an invitation for example, stays when no group gives them another one. The groups never take the last owner away, nor the role of an owner who keeps a password for emergencies.
+Give a group a role, and people get it at every sign-in with the provider. Of several groups, the one that may do the most counts. Once a role came from a group, somebody who is in none of the listed groups any more cannot sign in with the provider. The same happens when you take the last group off the list; the form then says how many people have such a role. When they try, all their sessions end and the account becomes a viewer, so that a password it may still have opens little. Give them a role under **Settings → People**, and they can sign in with the provider again. The role for new people is not for them. A role somebody was given by hand, with an invitation for example, stays when no group gives them another one. The groups never take the last owner away, nor the role of an owner who keeps a password for emergencies.
 
 New people without a listed group stay out, unless you also choose a role for them. When you change which group gives which role, people whose role came from a group sign in again.
 
-The group decides again at every sign-in with the provider, and only then. Somebody who also has a password or a passkey keeps the role until they next use the provider, unless you [require it](#require-it). If you change the role of such a person under **Team**, they get the role of their group back the next time, so change the group too.
+The group decides again at every sign-in with the provider, and only then. Somebody who also has a password or a passkey keeps the role until they next use the provider, unless you [require it](#require-it). If you change the role of such a person under **Settings → People**, they get the role of their group back the next time, so change the group too.
 
 ### Remove somebody
 
-Removing a member under **Team** ends their sessions and deletes the account. They stay out, also with an identity provider, until an owner invites them or lets them in again. It does not matter whether their group gives a role, whether they disconnected the provider before, or whether you set one up later.
+Removing a member under **Settings → People** ends their sessions and deletes the account. They stay out, also with an identity provider, until an owner invites them or lets them in again. It does not matter whether their group gives a role, whether they disconnected the provider before, or whether you set one up later.
 
 - Gesso recognizes them by the ID they had at a provider and by their email addresses here and there, checked or not. A name for signing in there (`preferred_username`, `upn`) counts too when it looks like an address. So it also keeps out somebody else who gets one of these addresses later, until you let them in.
 - It keeps their name, these IDs and these addresses for that, and nothing else. For members it remembers an ID or address they had at a provider before, and deletes it with the account or when they are let in again.
 - Open invitations end, because one of them could be theirs. Invite the others again.
 - It cannot recognize somebody who comes with another account at the provider and an address it has never seen. If it knows no address of somebody at all, the dialog says so before you remove them. Close their account at the provider as well.
 
-**Sessions and identity provider** under **Team** lists them as **Removed people**. Two people can have had the same address, such as `desk@`. Then both are on the list, each with a line that names the other, and whoever comes with that address stays out until you let both in.
+**Sessions and identity provider** under **Settings → People** lists them as **Removed people**. Two people can have had the same address, such as `desk@`. Then both are on the list, each with a line that names the other, and whoever comes with that address stays out until you let both in.
 
 A colleague can have connected their own account with the sign-in of somebody you remove. That account stays open to it. The dialog names the colleague before you remove the member, and the list does afterwards. Once the colleague disconnects it or connects another one, it opens nothing any more.
 
@@ -187,9 +187,9 @@ With **Require**, passwords and passkeys stop working for everybody except the o
 ### What the provider does not decide
 
 - Settings you save count for everybody who is not in yet. Somebody who was at the provider at that moment is asked to sign in again. If two owners save at once, the second is told so and nothing is written over.
-- Somebody you remove at the provider cannot sign in again, but is not signed out at that moment. Sessions that began with the provider end after 12 hours, and then it is asked again. Choose another time under **Ask the provider again after**, or end the sessions under **Team**. SCIM and sign-out by the provider are not supported.
+- Somebody you remove at the provider cannot sign in again, but is not signed out at that moment. Sessions that began with the provider end after 12 hours, and then it is asked again. Choose another time under **Ask the provider again after**, or end the sessions under **Settings → People**. SCIM and sign-out by the provider are not supported.
 - Where you require two-step sign-in, the provider has to say that there was a second step (`amr`), or you say in the settings that it asks everybody for one. Without either, people still get in as long as their role needs no second step, and are asked to sign in with the provider again when it does. If you take that setting back, sessions from the provider count as made without a second step, except the one you do it in.
-- AI apps and keys have access of their own, and the provider is not asked about them. When somebody leaves, remove them here too, or use **Team → Reset sign-in → Sign out everywhere**.
+- AI apps and keys have access of their own, and the provider is not asked about them. When somebody leaves, remove them here too, or use **Settings → People → Reset sign-in → Sign out everywhere**.
 - Two-step sign-in, passkeys and recovery keys of Gesso are not asked for after a sign-in with the provider.
 
 ## Roles

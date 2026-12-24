@@ -43,5 +43,13 @@ it('knows the words that people have for a screen', () => {
     ['footer', 'Shared parts'], ['navigation', 'Menu and footer'], ['inbox', 'Home'], ['comments', 'Home'], ['forms', 'Messages'],
     ['fields', 'Content types'], ['collections', 'Content types'], ['templates', 'Post layouts'], ['logo', 'Colours and fonts'], ['theme', 'Colours and fonts'],
     ['visitors', 'Statistics'], ['team', 'People'],
+    ['chatgpt', 'AI apps'], ['keys', 'AI apps'], ['share', 'Preview links'], ['guests', 'Preview links'],
   ]) expect(first(search!), search).toContain(screen);
+});
+
+it('shows AI apps to everybody, and all preview links to those with settings', () => {
+  const names = (may: (permission: string) => boolean) => commands(all, may as typeof everything).filter((c) => c.kind === 'screens').map((c) => c.name);
+  expect(names(() => false)).toContain('AI apps');
+  expect(names((permission) => permission !== 'manageSettings')).not.toContain('Preview links');
+  expect(names(everything)).toContain('Preview links');
 });

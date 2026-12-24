@@ -23,7 +23,7 @@ Connections have a level. There are three, and a level is offered once there is 
 
 ## Connect one
 
-Open **AI apps** in the menu. Everybody with an account on the site can connect apps for themselves.
+Owners open **Settings → AI → AI apps**, everybody else the link **AI apps** under **Account**. Everybody with an account on the site can connect apps for themselves.
 
 1. Copy the address. It is the address of your editor with `/mcp` at the end. Gesso checks whether the address answers and says what is wrong if it does not.
 2. Paste it in the app. [Claude](https://claude.com/docs/connectors/custom/add-unlisted.md) calls it a custom connector, [ChatGPT](https://developers.openai.com/api/docs/guides/developer-mode.md) has it in developer mode. For [Claude Code](https://code.claude.com/docs/en/mcp.md):

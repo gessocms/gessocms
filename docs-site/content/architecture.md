@@ -80,7 +80,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token. `oidc` speaks to an identity provider: `provider` (its description, keys and tokens), `token` (checks an ID token), `rules` (from claims to a role). Its keys are read for every sign-in and nothing is kept in memory. `caller` says whom a limit counts against and `places` shares out costly work; a new way to sign in uses both. `guard` counts a session as used only when the editor says that a person did something (`tellUse` in `editor/src/api/signed.ts`). `still_in` looks at a changing request once more when its body is there. A handler that writes for somebody opens its transaction with `AuthUser::begin`, which asks a last time; `asked_tests` fails for one that does not.
 - `content`: editor REST for sites (`editor_routes`), collections, fields and templates (`schema`), items (`items`) and the trash (`trash`). `content::presence`: who has a page or an item open and the 409 for edits that collide. `subject`: the extractor that reads a page or an item from the address of a route, so both share one handler.
 - `dashboard`: page library, activity, calendar, publishing analytics.
-- `collaboration`: comments, inbox, mentions. `notify` tells people, `mail` sends the email queue.
+- `collaboration`: comments, mentions, open comments of a site. `notify` tells people, `mail` sends the email queue.
 - `share`: preview links and what guests see behind one: a bar, the draft in a frame, comments. `share/words.rs` has its texts. `publish::draft::guests` renders the draft and keeps other drafts out. `gesso_db::links` asks for the permission of the maker again on every request, and once more after the request has waited in `heavy`. `share/news.rs` holds the one rule for how the team hears about comments of guests, in the bell and by mail.
 - `policy` / `reviews`: required approval, the audited bypass, and requests for changes that have no draft.
 - `audit`: the owner screen and CSV export of the audit log.
@@ -115,7 +115,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/look`: Colours and fonts, with the names, the styles and the page that shows a draft of them. It merges `design.json` of `gesso-core` with what the site says itself, as the server does.
-- `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review.
+- `src/pages`: dashboard, calendar, comments, what waits, forms, analytics, SEO, team, extensions, review.
 - `src/imports`: the import screens, loaded with the first visit to **Import**. The server works out every plan; `Review.tsx` sends one change of the choices at a time and shows the plan that comes back.
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.

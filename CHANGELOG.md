@@ -16,6 +16,13 @@ There is no release yet. This is what the first one will contain.
 
 - A visual editor: click the page to change it, with layers, undo, named
   versions and a visual comparison.
+- Ready-made sections, shared parts, and names for colours, sizes and styles
+  that every page follows. A new site shows what is left to do before it goes
+  online.
+- Home and the bell list what waits for you, comments of guests included. The
+  menu holds what your role can use.
+- Every page says what visitors see and what is only in the draft. A page that
+  went online can be put back.
 - Collections with templates, a page for each item, paged lists, feeds, saved
   views, and an item editor that saves while you type.
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
