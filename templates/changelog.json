@@ -201,7 +201,7 @@
                   {
                     "id": "lead",
                     "kind": "text",
-                    "text": "Every release, in plain words. New here? Start with the guide.",
+                    "text": "Every release, in plain words. New here? Begin with these few steps.",
                     "style": {
                       "margin": "0",
                       "max-width": "34em",
