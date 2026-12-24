@@ -111,6 +111,25 @@ function leaveRuntimeChunks(): Plugin {
   };
 }
 
+type Graph = { getModuleInfo(id: string): { importedIds: readonly string[]; importers: readonly string[] } | null };
+
+const MAIN = decodeURIComponent(new URL('./src/main.tsx', import.meta.url).pathname);
+let shared: Set<string> | undefined;
+
+/** The chunk of a module that index.html loads up front and another entry uses too. */
+function ofFirstLoad(id: string, graph: Graph): string | null {
+  const below = (from: string[]) => {
+    const all = new Set<string>(from);
+    for (const at of all) for (const next of graph.getModuleInfo(at)?.importedIds ?? []) all.add(next);
+    return all;
+  };
+  if (!shared) {
+    const first = below([MAIN]);
+    shared = below([...first].filter((at) => at !== MAIN && graph.getModuleInfo(at)?.importers.some((by) => !first.has(by))));
+  }
+  return shared.has(id) ? 'first' : null;
+}
+
 type Chunk = {
   type: 'chunk';
   fileName: string;
@@ -236,6 +255,8 @@ export default defineConfig({
       output: {
         entryFileNames: (chunk) =>
           Object.hasOwn(ENTRIES, chunk.name) ? `assets/${chunk.name}.js` : 'assets/[name]-[hash].js',
+        // What the first load shares with the rest: one file instead of seventeen small ones, which weigh more.
+        codeSplitting: { groups: [{ name: ofFirstLoad, debugName: 'first' }] },
       },
       preserveEntrySignatures: 'exports-only',
     },
