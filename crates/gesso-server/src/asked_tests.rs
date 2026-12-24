@@ -630,8 +630,7 @@ fn sources() -> Vec<(String, String)> {
                 folders.push(path);
             } else if name.ends_with(".rs") && !name.contains("test") {
                 let text = std::fs::read_to_string(&path).unwrap();
-                let code = text.split("#[cfg(test)]\nmod tests {").next().unwrap();
-                found.push((name, code.to_owned()));
+                found.push((name, crate::outbound::shipped(&text)));
             }
         }
     }

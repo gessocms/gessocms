@@ -192,6 +192,19 @@ fn sources(dir: &Path, all: &mut Vec<String>) {
     }
 }
 
+/// Where routers are mounted: below `/`, or below `/api/editor`. One that is
+/// mounted deeper than that is not found by [`addresses`], which has to learn
+/// it first.
+const MOUNTS: &[&str] = &[
+    "/_preview",
+    "/api/auth",
+    "/api/editor",
+    "/items",
+    "/pages",
+    "/sites/{site_id}/items/{target}",
+    "/sites/{site_id}/pages/{target}",
+];
+
 /// Every address any router of this crate names, below every place where one
 /// is mounted. So a new route is here without being written down twice.
 pub(crate) fn addresses() -> BTreeSet<String> {
@@ -202,7 +215,11 @@ pub(crate) fn addresses() -> BTreeSet<String> {
     routes.extend(crate::api_rest::listed().map(str::to_owned));
     let mounts: BTreeSet<_> = texts.iter().flat_map(|t| literals(t, ".nest(")).collect();
     assert!(routes.len() > 200, "{}", routes.len());
-    assert!(mounts.contains("/api/auth") && mounts.contains("/api/editor"));
+    assert!(mounts.iter().eq(MOUNTS), "{mounts:?}");
+    for call in [".route_service(", ".nest_service(", ".fallback_service("] {
+        let hidden = texts.iter().any(|text| text.contains(call));
+        assert!(!hidden, "{call} has addresses that no test finds");
+    }
     let mut all = BTreeSet::new();
     let mut add = |path: String| all.insert(path.replace("{*", "{").replace(['{', '}'], ""));
     for route in &routes {

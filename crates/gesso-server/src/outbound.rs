@@ -14,8 +14,13 @@ pub(crate) fn shut() {
     SHUT.store(true, Ordering::Relaxed);
 }
 
+/// To say why nothing was reached.
+pub(crate) fn is_shut() -> bool {
+    SHUT.load(Ordering::Relaxed)
+}
+
 fn open() -> io::Result<()> {
-    match SHUT.load(Ordering::Relaxed) {
+    match is_shut() {
         true => Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "the demo makes no connections",
@@ -36,8 +41,34 @@ pub(crate) fn lookup(host: &str) -> io::Result<Vec<IpAddr>> {
     Ok(found.map(|found| found.ip()).collect())
 }
 
+/// The code of a file without what only tests have, for tests that read code.
+/// Every such item goes, wherever it stands: what follows it is still read.
+#[cfg(test)]
+pub(crate) fn shipped(text: &str) -> String {
+    let mut out = String::new();
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        if line.trim() != "#[cfg(test)]" {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        // rustfmt puts the end of an item below its beginning.
+        let indent = &line[..line.len() - line.trim_start().len()];
+        for line in lines.by_ref() {
+            let ours = line.strip_prefix(indent).unwrap_or_default();
+            let begins = ours.starts_with([' ', '\t', '#', '/']);
+            if !begins && (ours.ends_with([';', ',', '}']) || ours == "})") {
+                break;
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    use super::shipped;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -53,6 +84,15 @@ mod tests {
     }
 
     #[test]
+    fn only_what_tests_have_is_left_out() {
+        let code = "use a;\n#[cfg(test)]\nmod early;\nfn one() {\n    x();\n    #[cfg(test)]\n    hook();\n}\n#[cfg(test)]\n#[path = \"t.rs\"]\npub(crate) mod tests {\n    fn two() {\n        y();\n    }\n}\nstruct S {\n    #[cfg(test)]\n    gate: Gate,\n    kept: u8,\n}\nfn three() {}\n";
+        assert_eq!(
+            shipped(code),
+            "use a;\nfn one() {\n    x();\n}\nstruct S {\n    kept: u8,\n}\nfn three() {}\n"
+        );
+    }
+
+    #[test]
     fn nothing_connects_around_this_module() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
@@ -64,7 +104,7 @@ mod tests {
                 continue;
             }
             let text = fs::read_to_string(&file).unwrap();
-            let shipped = text.split("#[cfg(test)]\nmod ").next().unwrap();
+            let shipped = shipped(&text);
             for call in [
                 "TcpStream::connect(",
                 "TcpSocket::",
