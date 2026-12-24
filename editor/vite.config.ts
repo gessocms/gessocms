@@ -240,6 +240,8 @@ export default defineConfig({
       preserveEntrySignatures: 'exports-only',
     },
   },
+  // Texts, blocks and sections are put into the code from other files. Vitest does not know those, and would test yesterday's.
+  ...{ test: { fsModuleCache: false } },
   // The allowlist and the published look of rich text belong to the renderer.
   server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4848' }, fs: { allow: ['.', '../crates/gesso-core/src', '../crates/gesso-render/src'] } },
 });
