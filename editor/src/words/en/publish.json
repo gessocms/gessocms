@@ -26,6 +26,7 @@
   "date.help": "Lists, feeds and search engines use this date. A date that is still to come puts it online then.",
   "date.kept": "The day it first went live. It keeps it when you publish it again.",
   "date.now": "The moment you publish",
+  "date.planned": "It is planned for then.",
   "date.title": "Publication date",
   "done": "Published",
   "effect.also": {

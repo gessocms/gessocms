@@ -21,3 +21,12 @@ it('says which date an item keeps that was on the site before', () => {
   // A date that somebody chose is said as it is.
   expect(text({ first: Date.UTC(2024, 6, 20, 12), value: '2019-05-04T09:30:00Z' })).toMatch(/2019.*Change$/);
 });
+
+it('says the day it is planned for, and opens the plan to change that', () => {
+  const planned = text({ plan: { at: '2099-05-07T07:00:00Z', change() {} } });
+  expect(planned).toMatch(/2099.*Change.*It is planned for then\./);
+  expect(planned).not.toContain('The moment you publish');
+  expect(text({ plan: { at: '2099-05-07T07:00:00Z' } })).not.toContain('Change');
+  // The date it had before, or that somebody chose, stays its date.
+  expect(text({ plan: { at: '2099-05-07T07:00:00Z', change() {} }, first: Date.UTC(2024, 6, 20, 12) })).toMatch(/2024/);
+});

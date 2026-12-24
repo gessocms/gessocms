@@ -559,6 +559,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {beside.map(control)}
           <PublishedOn
             value={content.seo.published_at} first={doc.first_published_at} live={!!doc.live} form={form}
+            plan={plan?.status === 'pending' ? { at: plan.publish_at, change: schedules ? () => void publish('day') : undefined } : undefined}
             change={publisher && !readOnly ? (date) => set(PUBLISHED_AT, date) : undefined}
           />
           <AddressField
