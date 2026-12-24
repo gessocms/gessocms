@@ -50,7 +50,7 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await expect(browser.locator('h1:text-is("Statistics")')).toBeVisible();
   // The frame is there at once, so each part is known by what only it shows.
   for (const [tab, own] of [
-    ['Your work', '.report-stats:has-text("Pages created")'],
+    ['Your work', '.report-stats:has-text("New pages")'],
     ['Google', '.seo-page'],
     ['Speed', ':is(button:text-is("Count visits"), .traffic-rating)'],
     ['Visitors', ':is(button:text-is("Count visits"), .view-count)'],
@@ -63,6 +63,7 @@ test('open Home, the editor, and every part of the workspace', async ({ app, scr
   await browser.locator('summary:text-is("Count with another service")').click();
   await screen.getByRole('button', 'Add service').tap();
   await expect(screen.getByRole('combobox', 'Service 1')).toBeVisible();
+  await screen.getByRole('button', 'Remove service 1').tap();
 
   await browser.locator('.site-nav').getByRole('link', { name: 'Home', exact: true }).click();
   await createPage(screen, 'Review page', uniqueSlug('review-nav'));
