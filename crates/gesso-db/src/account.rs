@@ -1,4 +1,5 @@
 //! Per-user settings. Session identifiers are unrelated to bearer tokens.
+use crate::connections::Apps;
 use crate::{begin_immediate, now_ms, DbError};
 use sqlx::SqlitePool;
 
@@ -200,6 +201,7 @@ pub async fn remove(
     current: &[u8],
     proof: &str,
     id: &str,
+    apps: Apps<'_>,
 ) -> Result<bool, DbError> {
     if id == proof {
         return Ok(false);
@@ -230,6 +232,7 @@ pub async fn remove(
     )
     .execute(&mut *tx)
     .await?;
+    apps.apply_in(&mut tx, user).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -240,6 +243,7 @@ pub async fn remove_last_with_password(
     user: &str,
     current: &[u8],
     id: &str,
+    apps: Apps<'_>,
 ) -> Result<bool, DbError> {
     let mut tx = begin_immediate(pool).await?;
     let now = now_ms();
@@ -275,6 +279,7 @@ pub async fn remove_last_with_password(
     )
     .execute(&mut *tx)
     .await?;
+    apps.apply_in(&mut tx, user).await?;
     tx.commit().await?;
     Ok(true)
 }

@@ -92,6 +92,7 @@ pub async fn configure(
     id: &str,
     current: &[u8],
     credentials: Option<(&str, &[u8])>,
+    apps: crate::connections::Apps<'_>,
 ) -> Result<bool, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
     let now = crate::now_ms();
@@ -130,6 +131,7 @@ pub async fn configure(
     )
     .execute(&mut *tx)
     .await?;
+    apps.apply_in(&mut tx, id).await?;
     tx.commit().await?;
     Ok(true)
 }

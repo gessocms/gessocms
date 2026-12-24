@@ -208,7 +208,10 @@ pub(super) async fn status(
 ) -> Res<Json<Value>> {
     let enabled = passwords::enabled(&state.pool, &user.user_id).await?;
     let passkeys = gesso_db::account::passkey_count(&state.pool, &user.user_id).await?;
-    Ok(Json(json!({"enabled":enabled,"passkeys":passkeys})))
+    let connections = connections(&state, &user.user_id).await?;
+    Ok(Json(
+        json!({"enabled":enabled,"passkeys":passkeys,"connections":connections}),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -220,6 +223,9 @@ pub(super) struct Settings {
     current_password: Option<String>,
     password: String,
     disable: bool,
+    /// The AI apps and keys of the person end too.
+    #[serde(default, rename = "endConnections")]
+    end_connections: bool,
 }
 
 impl WireBody for Settings {
@@ -309,6 +315,7 @@ pub(super) async fn configure(
         &verified.id,
         &session::hash_token(current),
         credentials,
+        apps(body.end_connections, &ip.to_string()),
     )
     .await?
     {

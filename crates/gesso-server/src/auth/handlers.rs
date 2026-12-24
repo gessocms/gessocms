@@ -20,6 +20,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Role;
+use gesso_db::connections::Apps;
 use gesso_db::users::{self, Audit, NewAccount, NewPasswordAccount};
 use gesso_db::{audit, sessions, DbError};
 use serde::Deserialize;
@@ -454,14 +455,47 @@ fn me_json(user: &sessions::SessionUser) -> Value {
     })
 }
 
+/// Whether the AI apps and keys of the person end as well.
+fn apps(end: bool, ip: &str) -> Apps<'_> {
+    match end {
+        true => Apps::End(Some(ip)),
+        false => Apps::Stay,
+    }
+}
+
+/// How many of their AI apps and keys work.
+async fn connections(state: &AppState, user_id: &str) -> Res<i64> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    Ok(gesso_db::connections::count(&mut conn, user_id, now()).await?)
+}
+
+/// Optional: without a body only sessions end.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Others {
+    #[serde(default)]
+    end_connections: bool,
+}
+
 async fn logout_others(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
 ) -> Res<Json<Value>> {
+    let body: Others = match body.is_empty() {
+        true => Others::default(),
+        false => serde_json::from_slice(&body).map_err(|_| bad_request())?,
+    };
     let token = session::token_from_headers(&headers).ok_or_else(ApiError::unauthorized)?;
-    sessions::revoke_others(&state.pool, &user.user_id, &session::hash_token(token)).await?;
+    sessions::revoke_others(
+        &state.pool,
+        &user.user_id,
+        &session::hash_token(token),
+        apps(body.end_connections, &ip.to_string()),
+    )
+    .await?;
     audit_event(&state, "logout_others", Some(&user.user_id), ip, None).await;
     Ok(Json(json!({"ok": true})))
 }

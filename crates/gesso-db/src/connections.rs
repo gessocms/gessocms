@@ -844,13 +844,34 @@ async fn end_in(
     Ok(true)
 }
 
+/// What happens to the connections of a person whose other sessions end. They
+/// have secrets of their own, so they would go on working.
+#[derive(Debug, Clone, Copy)]
+pub enum Apps<'a> {
+    Stay,
+    /// With the address of the person, for the log.
+    End(Option<&'a str>),
+}
+
+impl Apps<'_> {
+    pub(crate) async fn apply_in(
+        self,
+        conn: &mut SqliteConnection,
+        user_id: &str,
+    ) -> Result<(), DbError> {
+        match self {
+            Apps::Stay => Ok(()),
+            Apps::End(ip) => end_own_in(conn, user_id, ip).await,
+        }
+    }
+}
+
 /// End everything a person connected, with a line about each in the log.
-/// Returns how many there were.
-pub async fn end_own_in(
+async fn end_own_in(
     conn: &mut SqliteConnection,
     user_id: &str,
     ip: Option<&str>,
-) -> Result<usize, DbError> {
+) -> Result<(), DbError> {
     let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM ai_connections WHERE user_id = ?")
         .bind(user_id)
         .fetch_all(&mut *conn)
@@ -858,8 +879,7 @@ pub async fn end_own_in(
     for id in &ids {
         end_in(conn, id, "connection.end", Some(user_id), ip).await?;
     }
-    end_all_in(conn, user_id).await?;
-    Ok(ids.len())
+    end_all_in(conn, user_id).await
 }
 
 /// End everything a person connected, and what they agreed to but no app has
