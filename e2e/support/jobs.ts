@@ -1,5 +1,5 @@
 // What people come for, done with a mouse and again with the keyboard alone, and how many actions each takes.
-import type { Browser, Locator, Page } from 'playwright-core';
+import type { Browser, FrameLocator, Locator, Page } from 'playwright-core';
 import { call, withSite, type Site } from './parity.ts';
 import { button, focused } from './screens.ts';
 import { zipStore } from './zip.ts';
@@ -11,6 +11,10 @@ interface Hands {
   open(title: string): Promise<void>;
   /** One entry, in the field that is given or in the one that has the focus. */
   write(text: string, field?: Locator): Promise<void>;
+  /** The cursor goes into the first heading of the page. */
+  into(canvas: FrameLocator): Promise<void>;
+  /** One more of the block that has these words. The arrows go from block to block. */
+  again(canvas: FrameLocator, words: string): Promise<void>;
   keyboard: boolean;
   count: number;
 }
@@ -25,6 +29,12 @@ function mouse(page: Page): Hands {
     },
     open(title) {
       return this.press(page.locator('.grid-row').getByRole('link', { name: title, exact: true }));
+    },
+    into(canvas) {
+      return this.press(canvas.locator('#page h1').first());
+    },
+    again(canvas) {
+      return this.press(canvas.getByRole('button', { name: 'Add another price' }).first());
     },
     async write(text, field) {
       if (field) await field.fill(text);
@@ -43,6 +53,15 @@ function keyboard(page: Page): Hands {
       await page.keyboard.press('Tab');
     }
     throw new Error(`the keyboard does not reach ${String(target)}`);
+  };
+  /** From block to block, until the one with these words is said. */
+  const walk = async (canvas: FrameLocator, words: string) => {
+    await reach(canvas.locator('#hands .keys'));
+    for (let step = 0; step < 60; step++) {
+      if ((await canvas.locator('#hands .said').innerText()).includes(words)) return;
+      await page.keyboard.press('ArrowDown');
+    }
+    throw new Error(`no block says ${words}`);
   };
   return {
     keyboard: true,
@@ -66,6 +85,16 @@ function keyboard(page: Page): Hands {
       await reach(page.locator('.grid[role=grid]'));
       for (let step = 0; step < 50 && !(await row.evaluate((el) => el.classList.contains('is-active'))); step++) await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
+      this.count++;
+    },
+    async into(canvas) {
+      await walk(canvas, 'Heading');
+      await page.keyboard.press('Enter');
+      this.count++;
+    },
+    async again(canvas, words) {
+      await walk(canvas, words);
+      await page.keyboard.press('ControlOrMeta+d');
       this.count++;
     },
     async write(text, field) {
@@ -111,44 +140,64 @@ const picture = (page: Page, colour: string) =>
     return ((await res.json()) as { id: string }).id;
   }, colour);
 
-const MENU = (page: Page) => page.locator('.site-nav');
+/** The menu, or on a phone the bar at the bottom. */
+const MENU = (page: Page) => page.locator('.site-nav, .foot-bar').filter({ visible: true });
 const live = (page: Page) => page.locator('.live-card').getByText('Published.').waitFor();
+
+/** The page is on the canvas and can be written on. */
+const isOpen = async (page: Page) => {
+  await page.locator('.shell .quick-row').first().waitFor({ state: 'attached' });
+  await page.frameLocator('.canvas-frame').locator('#hands').waitFor({ state: 'attached' });
+};
 
 /** E1: the example becomes a site with own details that visitors can open. */
 async function goOnline({ base, editor, visitor }: Site, by: Hands) {
   await editor.goto(`${base}/editor/`);
   const start = editor.getByRole('region', { name: 'Put your site online' });
-  await by.write('rosa@flowers.test', start.getByLabel('Mail address'));
-  await by.press(button(start, 'Put them in'));
-  await start.getByText('Your details stand in').waitFor();
+  await by.write('+49 221 555 0142', start.getByLabel('Phone'));
+  await by.write('Monday to Friday, 8:00 to 17:00', start.getByLabel('Opening hours'));
+  await by.write('7 Market Lane, Cologne', start.getByLabel('Address', { exact: true }));
   await by.press(start.getByRole('button', { name: /^Put \d pages online$/ }));
   await editor.getByRole('heading', { name: 'Your site is online' }).waitFor();
-  const read = [];
-  for (const path of ['/', '/about/', '/contact/']) {
-    await visitor.goto(base + path);
-    read.push(await visitor.locator('body').innerHTML());
+  // Every page that a visitor can get to.
+  const pages = new Map<string, string>([['/', '']]);
+  const broken = [];
+  for (const path of pages.keys()) {
+    if ((await visitor.goto(base + path))!.status() !== 200) broken.push(path);
+    pages.set(path, await visitor.locator('body').innerHTML());
+    const links = await visitor.locator('a[href^="/"]').evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
+    for (const link of links) if (!pages.has(link)) pages.set(link, '');
   }
-  return { own: read.some((page) => page.includes('mailto:rosa@flowers.test')), madeUp: read.some((page) => page.includes('example.com')) };
+  const all = [...pages.values()].join('\n');
+  return {
+    pages: pages.size,
+    broken,
+    missing: ['+49 221 555 0142', 'Monday to Friday, 8:00 to 17:00', '7 Market Lane, Cologne', 'tel:+492215550142', 'q=7+Market+Lane'].filter((text) => !all.includes(text)),
+    madeUp: ['0555 0100', '05550100', '12 Garden Street', '12+Garden', 'Tuesday to Saturday', '€14'].filter((text) => all.includes(text)),
+  };
 }
 
 /** E2: one word on a page that visitors see already. */
-async function fixTypo(site: Site, by: Hands) {
-  const { base, editor, visitor } = site;
+async function fixTypo(site: Site, by: Hands, there = false) {
+  const { base, editor } = site;
   await online(site);
+  if (there) {
+    // The address in the browser is the entry.
+    await editor.goto(`${base}/about/?edit`);
+    by.count++;
+    return correct(site, by);
+  }
   await editor.goto(`${base}/editor/`);
   await editor.locator('.home h1').waitFor();
   await by.press(MENU(editor).getByRole('link', { name: 'Pages', exact: true }));
   await by.press(editor.locator('.page-card').filter({ hasText: '/about' }).getByRole('link').first());
-  await editor.locator('.shell .quick-row').first().waitFor();
-  if (by.keyboard) {
-    const row = editor.locator('.quick .quick-row').first();
-    await by.press(row);
-    await by.write('A new first line', editor.locator('.quick textarea').first());
-  } else {
-    await by.press(editor.frameLocator('.canvas-frame').getByRole('heading', { level: 1 }).first());
-    await editor.keyboard.press('ControlOrMeta+a');
-    await by.write('A new first line');
-  }
+  return correct(site, by);
+}
+async function correct({ base, editor, visitor }: Site, by: Hands) {
+  await isOpen(editor);
+  await by.into(editor.frameLocator('.canvas-frame'));
+  await editor.keyboard.press('ControlOrMeta+a');
+  await by.write('A new first line');
   await by.press(button(editor.locator('.topbar'), 'Publish'));
   await live(editor);
   await visitor.goto(`${base}/about/`);
@@ -165,7 +214,7 @@ async function addPage(site: Site, by: Hands) {
   const dialog = editor.getByRole('dialog', { name: 'New page' });
   await by.write('Opening hours', dialog.getByLabel('Page title'));
   await by.press(button(dialog, 'Create'));
-  await editor.locator('.shell .quick-row').first().waitFor();
+  await isOpen(editor);
   const cursor = editor.frameLocator('.canvas-frame').locator('#page [contenteditable]:focus');
   const ready = await cursor.waitFor({ timeout: 2_000 }).then(() => true, () => false);
   if (ready) await by.write('Open every day');
@@ -225,7 +274,7 @@ async function goBack({ base, editor }: Site, by: Hands, id: string) {
     patch: [{ op: 'set', id: before.id, prop: 'text', value: 'Not what I meant' }],
   });
   await editor.goto(`${base}/editor/?page=${id}`);
-  await editor.locator('.shell .quick-row').first().waitFor();
+  await isOpen(editor);
   await by.press(button(editor.locator('.topbar'), 'Menu'));
   await by.press(button(editor.locator('.action-list'), 'Back to what is live'));
   await editor.locator('.edit-status').getByText('Live', { exact: true }).waitFor();
@@ -285,7 +334,7 @@ async function swapPicture(site: Site, by: Hands) {
   await by.press(MENU(editor).getByRole('link', { name: 'Posts', exact: true }));
   await by.open('Winter flowers');
   await by.press(editor.locator('[data-field="cover"]').getByRole('button', { name: /^(Replace|Change|Choose)/ }).first());
-  const library = editor.getByRole('dialog', { name: 'Choose an image' });
+  const library = editor.getByRole('dialog', { name: 'Choose a picture' });
   await by.press(library.locator('.media-grid').getByRole('button', { name: 'green.png' }));
   await library.waitFor({ state: 'detached' });
   await by.press(button(editor.locator('.publish-split'), 'Publish'));
@@ -294,9 +343,31 @@ async function swapPicture(site: Site, by: Hands) {
   return data.cover === second;
 }
 
+/** E7: one more price, which looks like the one before it. */
+async function addPrice({ base, editor, pages }: Site, by: Hands) {
+  await editor.goto(`${base}/editor/?page=${pages.find((page) => page.slug === 'prices')!.id}`);
+  const canvas = editor.frameLocator('.canvas-frame');
+  const prices = canvas.locator('#page h2').filter({ hasNotText: 'Good to know' });
+  const large = canvas.getByRole('heading', { name: 'Large bouquet' });
+  await large.waitFor();
+  await canvas.locator('#hands').waitFor({ state: 'attached' });
+  await by.again(canvas, 'Large bouquet');
+  await canvas.locator('#page [contenteditable]:focus').waitFor();
+  await by.write('Wreath');
+  const added = canvas.getByRole('heading', { name: 'Wreath' });
+  await added.waitFor();
+  const looks = (el: Locator) => el.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return ['fontFamily', 'fontSize', 'fontWeight', 'color', 'margin', 'lineHeight', 'display'].map((key) => style[key as 'color']).join('|');
+  });
+  return { prices: await prices.count(), alike: (await looks(added)) === (await looks(large)) };
+}
+
 const JOBS = {
-  online: ['portfolio', goOnline],
+  online: ['local-business', goOnline],
+  price: ['local-business', addPrice],
   typo: ['blog', fixTypo],
+  typoThere: ['blog', (site: Site, by: Hands) => fixTypo(site, by, true)],
   page: ['blog', addPage],
   plan: ['blog', planPost],
   starterBack: ['blog', starterBack],
@@ -308,10 +379,10 @@ const JOBS = {
 export type Job = keyof typeof JOBS;
 
 /** One job on a site of its own: what came of it, and the actions it took. */
-export async function work(browser: Browser, bin: string, job: Job, how: 'mouse' | 'keyboard'): Promise<{ result: unknown; actions: number }> {
+export async function work(browser: Browser, bin: string, job: Job, how: 'mouse' | 'keyboard', width = 1440): Promise<{ result: unknown; actions: number }> {
   const [starter, go] = JOBS[job];
   return withSite(browser, bin, starter, async (site) => {
-    await site.editor.setViewportSize({ width: 1360, height: 860 });
+    await site.editor.setViewportSize({ width, height: width < 768 ? 844 : 900 });
     const by = how === 'mouse' ? mouse(site.editor) : keyboard(site.editor);
     return { result: await go(site, by), actions: by.count };
   });

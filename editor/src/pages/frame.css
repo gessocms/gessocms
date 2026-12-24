@@ -71,7 +71,8 @@
   .bell { order: 2; }
   .studio main.workspace { padding-bottom: 104px; }
   .studio .foot-bar { position: fixed; inset: auto 0 0; z-index: 7; display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
-  .foot-bar > * { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 48px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: none; color: var(--ink); font-size: 15px; font-weight: var(--medium); text-decoration: none; cursor: pointer; }
+  .foot-bar nav { display: contents; }
+  .foot-bar :is(a, button) { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 48px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: none; color: var(--ink); font-size: 15px; font-weight: var(--medium); text-decoration: none; cursor: pointer; }
   .foot-bar [aria-current] { background: var(--wash); }
   .studio .site-nav { inset: auto 12px calc(var(--foot) + 8px) 12px; display: none; width: auto; max-height: calc(100dvh - 110px); padding: 16px 10px 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 16px 48px var(--shade-2); }
   .studio .site-nav[data-open] { display: flex; }

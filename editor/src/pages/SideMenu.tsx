@@ -61,7 +61,7 @@ export function SideMenu({ entries, open, site, name, unread }: { entries: Entry
   return (
     <div class="side" ref={box}>
       <div class="foot-bar">
-        {near.map(one)}
+        <nav aria-label={t('pages.menu.near')}>{near.map(one)}</nav>
         <button ref={button} type="button" aria-expanded={expanded} aria-controls="site-nav" onClick={() => expand(!expanded)}>
           <Icon path={expanded ? 'M6 6l12 12 M18 6L6 18' : ICONS.Navigation} size={18} /> {t('pages.menu.go_to')}
         </button>
