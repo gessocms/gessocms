@@ -29,7 +29,6 @@ export function Team() {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [more, setMore] = useState(false);
   const [me, setMe] = useState('');
-  const [provider, setProvider] = useState<string>();
   const [role, setRole] = useState<InviteRole>('viewer');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState('');
@@ -42,7 +41,6 @@ export function Team() {
     const [status, users, batch] = await Promise.all([fetchStatus(), request('users'), request('invites')]);
     if (status.user?.role !== 'owner' || !Array.isArray(users.users) || !Array.isArray(batch.invites)) throw new Error();
     setMe(status.user.id);
-    setProvider(status.sso?.required ? status.sso.label : undefined);
     setMembers(users.users);
     setInvites(batch.invites);
     setMore(batch.more);
@@ -74,7 +72,7 @@ export function Team() {
         }}>{pending.title}</Button>
       </div>
     </Dialog>}
-    {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} provider={provider} close={() => setReset(undefined)} />}
+    {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} close={() => setReset(undefined)} />}
     <aside class="invite-box">
       <h2>Invite a teammate</h2>
       {link ? <>

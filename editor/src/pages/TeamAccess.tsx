@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { fetchStatus } from '../auth/api';
 import { csrfFromCookie, isRecord } from '../auth/webauthn';
 import { Button, Dialog, Input } from '../ui/controls';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
@@ -25,9 +26,10 @@ export const resetLink = (origin: string, token: string) => `${origin}/editor/?r
 export const withRole = (roles: string[], role: string, on: boolean) =>
   on ? [...roles.filter((r) => r !== role), role] : roles.filter((r) => r !== role);
 
-export function ResetLink({ id, name, twoFactor, provider, close }: {
-  id: string; name: string; twoFactor: boolean; /** The one that is required. */ provider?: string; close: () => void;
-}) {
+export function ResetLink({ id, name, twoFactor, close }: { id: string; name: string; twoFactor: boolean; close: () => void }) {
+  /** The provider that is required, which can change while the team is on screen. */
+  const [provider, setProvider] = useState('');
+  useEffect(() => void fetchStatus().then(({ sso }) => setProvider(sso?.required ? sso.label : ''), () => {}), []);
   const [both, setBoth] = useState(false);
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);

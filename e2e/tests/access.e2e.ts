@@ -4,7 +4,7 @@ import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
 import { CLIENT, startProvider } from '../support/provider.ts';
-import { ensureWorkspace } from '../support/workspace.ts';
+import { createPage, ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
 
 const PASSWORD = 'e2e-owner-password';
 
@@ -66,6 +66,19 @@ test('a teammate comes in with the identity provider and an owner signs them out
     await click('Cancel');
     await member.reload();
     await enter.waitFor();
+
+    // Removed here, and the provider does not bring them back.
+    await owner.locator('.member', { hasText: 'Wren' }).getByRole('button', { name: 'Remove', exact: true }).click();
+    await owner.getByRole('dialog').getByText('until an owner lets them in again').waitFor();
+    await click('Remove member');
+    await owner.getByText('Member removed.').waitFor();
+    await enter.click();
+    await member.getByText('An owner of this site removed your access').waitFor();
+    await rules();
+    await click('Let Wren in again');
+    await owner.getByText('Wren can sign in again.').waitFor();
+    await enter.click();
+    await member.getByRole('button', { name: 'Media', exact: true }).waitFor();
   } finally {
     await context.close();
     // The other tests sign in without it.
@@ -76,5 +89,37 @@ test('a teammate comes in with the identity provider and an owner signs them out
     await owner.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
     await owner.getByText('Provider removed.').waitFor();
     await provider.close();
+  }
+});
+
+test('only what a person does keeps a session, in the canvas as well', async ({ app, screen }) => {
+  await ensureWorkspace(app, screen, 'Presence Tester');
+  await createPage(screen, 'Presence', uniqueSlug('presence'));
+  const live = surfaceOf(engine);
+  if (!live) throw new Error('no live browser surface');
+  const page = await live.context().newPage();
+  try {
+    let told = 0;
+    page.on('request', (request) => {
+      if (request.headers()['x-gesso-in-use']) told += 1;
+    });
+    await page.clock.install();
+    await page.goto(live.page().url());
+    const heading = page.frameLocator('iframe[title="Page canvas"]').getByRole('heading', { name: 'Presence' });
+    await heading.waitFor();
+    await page.clock.runFor(5 * 60_000);
+    expect(told).toBe(0);
+
+    const tells = () => page.waitForRequest((request) => !!request.headers()['x-gesso-in-use']);
+    await Promise.all([tells(), heading.dblclick()]);
+    for (const word of [' one', ' two']) {
+      await page.clock.runFor(61_000);
+      await Promise.all([tells(), page.keyboard.type(word)]);
+    }
+    const before = told;
+    await page.clock.runFor(20 * 60_000);
+    expect(told).toBe(before);
+  } finally {
+    await page.close();
   }
 });
