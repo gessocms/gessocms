@@ -49,6 +49,7 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site.
 - [Auth & team](@/auth.md) — email and password, optional passkeys, recovery, RBAC.
 - [Roles & review](@/governance.md) — permissions, approval, notifications, audit log.
 - [API](@/api.md) — REST, GraphQL, editor, forms, and analytics.
+- [API reference](@/api-reference.md) — every path and answer of the public REST API.
 - [Operations](@/operations.md) — upgrades, health, backups, troubleshooting.
 - [Security](@/security.md) — threat model and production checklist.
 

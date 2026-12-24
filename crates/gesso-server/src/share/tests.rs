@@ -210,7 +210,10 @@ async fn a_link_to_the_site_shows_every_draft_but_not_the_trash() {
     let gone = desk.draft(json!({ "title": "Thrown away" })).await;
     let trashed = desk.owner.delete(&format!("/items/{gone}")).await;
     assert!(trashed.status.is_success(), "{}", trashed.text);
-    let children = json!([text("About us"), list(json!({ "per_page": 2, "sort": [{ "field": "$title" }] }))]);
+    let children = json!([
+        text("About us"),
+        list(json!({ "per_page": 2, "sort": [{ "field": "$title" }] }))
+    ]);
     let about = desk.page("about", children).await;
     let (link, _) = desk.link(&desk.owner, "/sites/s", week()).await;
 

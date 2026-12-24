@@ -3,7 +3,7 @@ title = "API"
 description = "REST, GraphQL, editor, auth, forms, and analytics endpoints as implemented in gesso-server."
 +++
 
-Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this page is the contract.
+Every path below exists in `crates/gesso-server`. The public REST API also describes itself in OpenAPI 3.1 at `/api/v1/openapi.json`, with every answer listed in the [API reference](@/api-reference.md). For all other paths this page is the contract.
 
 ## Conventions
 
@@ -44,6 +44,7 @@ Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, 
 
 | Method | Path | Query | Body |
 | --- | --- | --- | --- |
+| `GET`/`HEAD` | `/api/v1/openapi.json` | none | The OpenAPI 3.1 document of the paths below. |
 | `GET`/`HEAD` | `/api/v1/pages` | `limit` (1–100, default 20), `cursor` | `{ "data": [{ "slug", "url", "title", "publishedAt" }], "page": { "limit", "nextCursor", "total" } }` |
 | `GET`/`HEAD` | `/api/v1/pages/{path}` | none | `{ "data": { "slug", "url", "title", "publishedAt", "seo", "tree" } }`. `{path}` is the address, for example `docs/setup`; `index` is the home page. |
 | `GET`/`HEAD` | `/api/v1/collections` | none | `{ "data": [{ "slug", "name", "fields": [{ "key", "name", "type", "required", "filters", "sort", "expand", "collection"?, "options"? }] }] }` |
