@@ -6,7 +6,9 @@ use crate::testkit::Person;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::Poll;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use url::Url;
 
@@ -60,6 +62,42 @@ async fn documents_raw(
         }
     });
     Documents { id, asked }
+}
+
+/// Wait for all of these, which run at the same time.
+async fn at_once<F: Future>(calls: impl IntoIterator<Item = F>) -> Vec<F::Output> {
+    let mut calls: Vec<_> = calls
+        .into_iter()
+        .map(|call| (Box::pin(call), None))
+        .collect();
+    std::future::poll_fn(|cx| {
+        for (call, done) in &mut calls {
+            if done.is_none() {
+                if let Poll::Ready(found) = call.as_mut().poll(cx) {
+                    *done = Some(found);
+                }
+            }
+        }
+        match calls.iter().all(|(_, done)| done.is_some()) {
+            true => Poll::Ready(()),
+            false => Poll::Pending,
+        }
+    })
+    .await;
+    calls.into_iter().filter_map(|(_, done)| done).collect()
+}
+
+/// An address that takes a call and never answers it.
+async fn silent() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let mut open = Vec::new();
+        while let Ok((stream, _)) = listener.accept().await {
+            open.push(stream);
+        }
+    });
+    format!("http://127.0.0.1:{port}")
 }
 
 async fn site() -> App {
@@ -558,6 +596,79 @@ async fn documents_that_cannot_be_used_are_explained() {
     assert_eq!(moved.asked.load(Ordering::SeqCst), 1);
     let large = documents(|d| d["policy"] = json!("x".repeat(6_000))).await;
     assert!(ask(&large).await.contains("no description"));
+}
+
+#[tokio::test]
+async fn nobody_can_keep_others_from_the_consent_page() {
+    use std::time::{Duration, Instant};
+    let app = site().await;
+    let docs = documents(|_| {}).await;
+    let slow = silent().await;
+    let vi = app.person("Vi", "viewer").await;
+    let ed = app.person("Ed", "editor").await;
+    let ask = async |person: &Person, id: &str| {
+        let body = json!({ "query": request(id, &[]) });
+        let reply = person.post("/connect/request", body).await;
+        let message = reply.json()["message"].as_str().map(str::to_owned);
+        (reply.status.as_u16(), message.unwrap_or_default())
+    };
+    let ids: Vec<String> = (0..24).map(|n| format!("{slow}/{n}.json")).collect();
+    let began = Instant::now();
+    let flood = at_once(ids.iter().map(|id| ask(&vi, id)));
+    let healthy = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let began = Instant::now();
+        let (status, _) = ask(&ed, &docs.id).await;
+        (status, began.elapsed())
+    };
+    let (flood, (status, waited)) = tokio::join!(flood, healthy);
+    assert_eq!(status, 200);
+    assert!(waited < Duration::from_secs(1), "{waited:?}");
+    // Only the last one of a person is under way. The others hear why.
+    let replaced = flood
+        .iter()
+        .filter(|(_, why)| why.contains("another"))
+        .count();
+    assert_eq!(replaced, 23, "{flood:?}");
+    assert!(
+        began.elapsed() < Duration::from_secs(8),
+        "{:?}",
+        began.elapsed()
+    );
+
+    // What did not answer is not asked again at once, by nobody.
+    let last = flood
+        .iter()
+        .position(|(_, why)| why.contains("did not answer"));
+    let began = Instant::now();
+    let (status, why) = ask(&ed, &ids[last.unwrap()]).await;
+    assert!(status == 422 && why.contains("did not answer"), "{why}");
+    assert!(began.elapsed() < Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn waiting_for_a_free_place_ends_with_an_explanation() {
+    use std::time::{Duration, Instant};
+    let app = site().await;
+    let slow = silent().await;
+    let mut people = Vec::new();
+    for n in 0..20 {
+        people.push(app.person(&format!("Vi {n}"), "viewer").await);
+    }
+    let began = Instant::now();
+    let all = people.iter().enumerate().map(async |(n, person)| {
+        let body = json!({ "query": request(&format!("{slow}/{n}.json"), &[]) });
+        let reply = person.post("/connect/request", body).await.expect(422);
+        token(&reply.json(), "message")
+    });
+    let all = at_once(all).await;
+    assert!(
+        began.elapsed() < Duration::from_secs(9),
+        "{:?}",
+        began.elapsed()
+    );
+    assert!(all.iter().any(|why| why.contains("did not answer")));
+    assert!(all.iter().any(|why| why.contains("many apps")), "{all:?}");
 }
 
 #[tokio::test]

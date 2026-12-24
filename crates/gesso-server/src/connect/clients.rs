@@ -7,13 +7,13 @@
 
 use super::words::consent as say;
 use crate::ai::egress::{EgressError, LiveDial, SystemResolver};
-use crate::deploy::http::{send_with, HostPolicy};
+use crate::deploy::http::{send_with, HostPolicy, HttpError};
 use crate::http::{is_loopback_host, AppState};
 use serde::Deserialize;
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
-use tokio::sync::Semaphore;
+use tokio::sync::{oneshot, Semaphore};
 use url::Url;
 
 const MAX_DOCUMENT: usize = 5 * 1024;
@@ -22,6 +22,12 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// addresses.
 const KEEP: Duration = Duration::from_secs(10 * 60);
 const MAX_KEPT: usize = 16;
+/// An address that did not work is not asked again for this long.
+const KEEP_FAILED: Duration = Duration::from_secs(10);
+/// Requests under way for everybody together, and how long the next one waits
+/// for a place. They cost a socket each, and each person has one at most.
+const PLACES: usize = 8;
+const WAIT: Duration = Duration::from_secs(2);
 const MAX_ID: usize = 500;
 const MAX_REDIRECTS: usize = 50;
 pub(super) const MAX_NAME: usize = 60;
@@ -38,35 +44,81 @@ pub(super) struct Client {
 
 pub(super) struct Clients {
     kept: Mutex<VecDeque<(Instant, Arc<Client>)>>,
-    /// Two at a time are plenty for people who click.
-    fetches: Semaphore,
+    /// Ids that did not work, with what the person is told.
+    failed: Mutex<VecDeque<(Instant, String, String)>>,
+    places: Semaphore,
+    /// Who is waiting for a document. A new request replaces the one before:
+    /// dropping its sender ends it.
+    waiting: Mutex<HashMap<String, oneshot::Sender<()>>>,
 }
 
 impl Default for Clients {
     fn default() -> Self {
         Self {
             kept: Mutex::default(),
-            fetches: Semaphore::new(2),
+            failed: Mutex::default(),
+            places: Semaphore::new(PLACES),
+            waiting: Mutex::default(),
+        }
+    }
+}
+
+fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Ends the wait of a person, also when they closed the page.
+struct Waiting<'a> {
+    clients: &'a Clients,
+    person: &'a str,
+    replaced: oneshot::Receiver<()>,
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.replaced.close();
+        let mut waiting = open(&self.clients.waiting);
+        // Unless somebody took the place, who then has a receiver that is open.
+        if waiting.get(self.person).is_some_and(|own| own.is_closed()) {
+            waiting.remove(self.person);
         }
     }
 }
 
 impl Clients {
     /// The app with this id, or a sentence for the person.
-    pub(super) async fn get(&self, state: &AppState, id: &str) -> Result<Arc<Client>, String> {
+    pub(super) async fn get(
+        &self,
+        state: &AppState,
+        person: &str,
+        id: &str,
+    ) -> Result<Arc<Client>, String> {
         let loopback = state.config.connect_test_allow_loopback;
         let url = parse_id(id, loopback).ok_or(say::APP_ADDRESS)?;
-        if let Some(client) = self.find(id) {
-            return Ok(client);
+        if let Some(known) = self.find(id) {
+            return known;
         }
-        let host = url.host_str().unwrap_or_default().to_owned();
-        let _turn = self
-            .fetches
-            .acquire()
-            .await
-            .map_err(|_| say::unreachable(&host))?;
-        if let Some(client) = self.find(id) {
-            return Ok(client);
+        let (own, replaced) = oneshot::channel();
+        open(&self.waiting).insert(person.to_owned(), own);
+        let mut waiting = Waiting {
+            clients: self,
+            person,
+            replaced,
+        };
+        let host = url.host_str().unwrap_or_default();
+        tokio::select! {
+            _ = &mut waiting.replaced => Err(say::REPLACED.to_owned()),
+            found = self.fetch(id, host, loopback) => found,
+        }
+    }
+
+    async fn fetch(&self, id: &str, host: &str, loopback: bool) -> Result<Arc<Client>, String> {
+        let _place = match tokio::time::timeout(WAIT, self.places.acquire()).await {
+            Ok(Ok(place)) => place,
+            _ => return Err(say::MANY.to_owned()),
+        };
+        if let Some(known) = self.find(id) {
+            return known;
         }
         let asked = send_with(
             id,
@@ -78,31 +130,47 @@ impl Clients {
             &SystemResolver,
             &LiveDial,
         );
-        let reply = match tokio::time::timeout(TIMEOUT, asked).await {
-            Ok(Ok(reply)) => reply,
-            Ok(Err(crate::deploy::http::HttpError::Egress(EgressError::TooLarge))) => {
-                return Err(say::no_document(&host))
+        let found = match tokio::time::timeout(TIMEOUT, asked).await {
+            Ok(Ok(reply)) if reply.status == 200 => read(id, host, &reply.body),
+            Ok(Ok(_) | Err(HttpError::Egress(EgressError::TooLarge))) => {
+                Err(say::no_document(host))
             }
-            _ => return Err(say::unreachable(&host)),
+            _ => Err(say::unreachable(host)),
         };
-        if reply.status != 200 {
-            return Err(say::no_document(&host));
+        let now = Instant::now();
+        match found {
+            Ok(client) => {
+                let client = Arc::new(client);
+                push(&mut open(&self.kept), (now, Arc::clone(&client)));
+                Ok(client)
+            }
+            Err(why) => {
+                push(&mut open(&self.failed), (now, id.to_owned(), why.clone()));
+                Err(why)
+            }
         }
-        let client = Arc::new(read(id, &host, &reply.body)?);
-        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        if kept.len() >= MAX_KEPT {
-            kept.pop_front();
-        }
-        kept.push_back((Instant::now(), Arc::clone(&client)));
-        Ok(client)
     }
 
-    fn find(&self, id: &str) -> Option<Arc<Client>> {
-        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+    /// What is known about an id from a short time ago.
+    fn find(&self, id: &str) -> Option<Result<Arc<Client>, String>> {
+        let mut kept = open(&self.kept);
         kept.retain(|(at, _)| at.elapsed() < KEEP);
-        let found = kept.iter().find(|(_, client)| client.id == id);
-        found.map(|(_, client)| Arc::clone(client))
+        if let Some((_, client)) = kept.iter().find(|(_, client)| client.id == id) {
+            return Some(Ok(Arc::clone(client)));
+        }
+        drop(kept);
+        let mut failed = open(&self.failed);
+        failed.retain(|(at, ..)| at.elapsed() < KEEP_FAILED);
+        let found = failed.iter().find(|(_, known, _)| known == id);
+        found.map(|(.., why)| Err(why.clone()))
     }
+}
+
+fn push<T>(kept: &mut VecDeque<T>, one: T) {
+    if kept.len() >= MAX_KEPT {
+        kept.pop_front();
+    }
+    kept.push_back(one);
 }
 
 /// An https address with a path. The text is compared as it is, so one that
@@ -166,16 +234,30 @@ fn read(id: &str, host: &str, body: &[u8]) -> Result<Client, String> {
     })
 }
 
-/// A name from elsewhere on one line, without characters that reorder or hide
-/// text.
+/// A name from elsewhere on one line, without characters that reorder text or
+/// that nobody sees. Empty when no letter or digit is left to read.
 pub(super) fn plain_name(raw: &str) -> String {
-    let hidden = |c: char| {
-        (c.is_control() && !c.is_whitespace())
-            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{061c}')
-    };
-    let clean: String = raw.chars().filter(|c| !hidden(*c)).collect();
+    let clean: String = raw
+        .chars()
+        .filter(|c| c.is_whitespace() || !(c.is_control() || unseen(*c)))
+        .collect();
     let words: Vec<&str> = clean.split_whitespace().collect();
-    words.join(" ").chars().take(MAX_NAME).collect()
+    let name: String = words.join(" ").chars().take(MAX_NAME).collect();
+    match name.chars().any(char::is_alphanumeric) {
+        true => name,
+        false => String::new(),
+    }
+}
+
+/// What Unicode calls "default ignorable", and the blank Braille pattern.
+/// Several of these count as letters.
+fn unseen(c: char) -> bool {
+    matches!(c,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
+        | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}'
+        | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 /// Where the browser goes back to.
@@ -311,6 +393,36 @@ mod tests {
         assert_eq!(plain_name("  Claude\n\tCode "), "Claude Code");
         assert_eq!(plain_name("safe\u{202e}exe\u{200b}"), "safeexe");
         assert_eq!(plain_name(&"a".repeat(200)).len(), MAX_NAME);
+        for name in ["Claude", "日本語", "Приложение", "4", "Café №1"] {
+            assert_eq!(plain_name(name), name);
+        }
+        // Blank to a person, or nothing one could read out.
+        for hidden in [
+            '\u{3164}',
+            '\u{115f}',
+            '\u{1160}',
+            '\u{ffa0}',
+            '\u{ad}',
+            '\u{34f}',
+            '\u{180e}',
+            '\u{17b4}',
+            '\u{2800}',
+            '\u{fe0f}',
+            '\u{fff9}',
+            '\u{1d173}',
+            '\u{e0041}',
+            '\u{e01ef}',
+        ] {
+            assert_eq!(plain_name(&format!("{hidden}{hidden}")), "", "{hidden:?}");
+            assert_eq!(
+                plain_name(&format!("Cla{hidden}ude")),
+                "Claude",
+                "{hidden:?}"
+            );
+        }
+        for nothing in ["...", "- -", "\u{1f600}", "\u{301}\u{301}"] {
+            assert_eq!(plain_name(nothing), "", "{nothing:?}");
+        }
     }
 
     #[test]

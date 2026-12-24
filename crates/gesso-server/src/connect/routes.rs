@@ -144,7 +144,7 @@ async fn request(
     Wire(body): Wire<AskBody>,
 ) -> Res<Json<Value>> {
     let (_, site) = site(&state).await?;
-    let asked = match Request::read(&state, &body.query).await {
+    let asked = match Request::read(&state, &user.0.user_id, &body.query).await {
         Ok(asked) => asked,
         Err(not) => return not_shown(not),
     };
@@ -198,7 +198,7 @@ async fn decision(
         check_level(&state, &user, level)?;
     }
     let (site, _) = site(&state).await?;
-    let asked = match Request::read(&state, &body.query).await {
+    let asked = match Request::read(&state, &user.0.user_id, &body.query).await {
         Ok(asked) => asked,
         Err(not) => return not_shown(not),
     };

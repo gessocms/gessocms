@@ -167,6 +167,10 @@ pub(super) mod consent {
     pub(crate) const NO_RETURN: &str =
         "The link does not say where to go back to. Start again in the app.";
 
+    pub(crate) const REPLACED: &str = "You opened another app after this one, and this site looks at one at a time. Try again if you still want to connect this app.";
+    pub(crate) const MANY: &str =
+        "This site is looking at many apps right now. Try again in a moment.";
+
     pub(crate) fn unreachable(host: &str) -> String {
         format!("{host} did not answer when this site asked for the description of the app. Try again in a moment.")
     }
@@ -186,7 +190,8 @@ pub(super) mod consent {
 
 /// Why a key or the limits cannot be saved.
 pub(super) mod keys {
-    pub(crate) const NAME: &str = "Give the key a name, such as the app it is for.";
+    pub(crate) const NAME: &str =
+        "Give the key a name with letters or digits, such as the app it is for.";
     pub(crate) const NAME_LONG: &str = "Use at most 60 characters.";
     pub(crate) const DAYS: &str = "Choose 30, 90 or 365 days, or no end.";
 

@@ -102,7 +102,11 @@ pub(super) enum NotShown {
 }
 
 impl Request {
-    pub(super) async fn read(state: &AppState, query: &str) -> Result<Self, NotShown> {
+    pub(super) async fn read(
+        state: &AppState,
+        person: &str,
+        query: &str,
+    ) -> Result<Self, NotShown> {
         let here = |text: &str| NotShown::Here(text.to_owned());
         if query.len() > MAX_REQUEST {
             return Err(here(consent::TOO_LONG));
@@ -112,7 +116,7 @@ impl Request {
         let redirect_uri = form
             .get("redirect_uri")
             .ok_or_else(|| here(consent::NO_RETURN))?;
-        let client = state.connect.clients.get(state, id);
+        let client = state.connect.clients.get(state, person, id);
         let client = client.await.map_err(NotShown::Here)?;
         let back = client.redirect(redirect_uri).map_err(NotShown::Here)?;
         let app_state = form.get("state").map(str::to_owned);
