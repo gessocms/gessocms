@@ -4,14 +4,15 @@
 .start h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--text-lead); font-weight: var(--medium); }
 .start h3 span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-size: var(--text-ui); }
 .start-step { margin-top: 26px; }
+form.start-step + .start-step { margin-top: 12px; }
 .dashboard .start p { margin: 10px 0 0; color: var(--muted); }
-.start-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px 16px; margin: 14px 0; }
+.start-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px 16px; margin: 14px 0; }
 .start-facts > div { display: grid; align-content: start; gap: 6px; overflow-wrap: anywhere; }
 .start-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .start-label label { font-weight: var(--medium); }
 .start-label [role=status], .start-facts small { color: var(--muted); font-size: var(--text-ui); }
 .start-facts input { width: 100%; min-height: 44px; }
-.dashboard .start .start-filled { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--ink); }
+.dashboard .start .start-filled { display: flex; min-height: 40px; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--ink); }
 .start-pages { margin: 14px 0 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
 .start-pages > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 64px; border-top: 1px solid var(--line); }
 .start-pages label { display: flex; flex: 1 1 60%; align-items: flex-start; gap: 12px; padding: 12px 0; cursor: pointer; }

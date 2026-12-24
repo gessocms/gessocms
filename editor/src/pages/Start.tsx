@@ -173,11 +173,10 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
                 <label class="start-map"><input type="checkbox" checked={start.mapOn} disabled={busy} onChange={(e) => showMap(e.currentTarget.checked)} /> {t('pages.start.map')}</label>
               )}
             </>}
-            {start.filled && (
-              <p class="start-filled" role="status">
-                {t('pages.start.filled', { count: start.filled.places })} <Button variant="ghost" disabled={busy} onClick={() => void undo()}>{t('pages.start.undo')}</Button>
-              </p>
-            )}
+            {/* Its room is there from the start: nothing moves away under somebody who presses the button below. */}
+            <p class="start-filled" role="status">
+              {start.filled && <>{t('pages.start.filled', { count: start.filled.places })} <Button variant="ghost" disabled={busy} onClick={() => void undo()}>{t('pages.start.undo')}</Button></>}
+            </p>
           </form>
         )}
         <div class="start-step">

@@ -402,6 +402,8 @@
   "Mail.when": "When",
   "Messages.answer": "Answer by mail",
   "Messages.arrive_here": "What visitors write in your forms arrives here.",
+  "Messages.call": "Call {number}",
+  "Messages.change_mail": "Change that",
   "Messages.choose": "Choose the message of {who}",
   "Messages.choose_all": "Choose all",
   "Messages.chosen": "Chosen messages",
@@ -414,7 +416,10 @@
   "Messages.for_good": "Nobody can bring them back.",
   "Messages.keep": "Keep",
   "Messages.loading": "Loading the messages…",
+  "Messages.mailed": "Each new message is mailed to {address}.",
+  "Messages.mailed_form": "Each new message of “{form}” is mailed to {address}.",
   "Messages.none": "No messages yet",
+  "Messages.not_mailed": "You get no mail when a message arrives.",
   "Messages.number": {
     "one": "1 message",
     "other": "{count} messages"
@@ -422,10 +427,12 @@
   "Messages.older": "Older messages",
   "Messages.read": "Mark as read",
   "Messages.read_all": "Mark all as read",
+  "Messages.set_mail": "Set up mail",
   "Messages.sure": {
     "one": "Delete this message?",
     "other": "Delete {count} messages?"
   },
+  "Messages.you_are_mailed": "You get a mail for each new message.",
   "Metadata.old_post_201905my_posthtml": "/old-post\n/2019/05/My_Post.html",
   "Metadata.the_page_changed_while_you": "The page changed while you were editing. Copy your changes before reloading.",
   "Metadata.use_a_complete_address_that": "Use a complete address that starts with https:// or http://",
@@ -1339,8 +1346,8 @@
   "start.dead": "Links on these pages lead to {list}, which visitors cannot open yet. Add it too, or change the links.",
   "start.done": "Your site is online",
   "start.done_hint": "Visitors can see it now.",
-  "start.every_page": "On every page it says “{text}”.",
-  "start.example": "Made up: {text}",
+  "start.every_page": "On every page it says: “{text}”",
+  "start.example": "In the example: {text}",
   "start.examples": {
     "one": "One example post stays hidden until somebody publishes it.",
     "other": "{count} example posts stay hidden until somebody publishes them."

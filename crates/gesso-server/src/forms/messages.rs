@@ -36,6 +36,7 @@ pub(super) async fn list(
 ) -> Res<Json<Value>> {
     user.require(Permission::ManageSettings)?;
     validate_id(&site).map_err(|_| ApiError::not_found())?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     // Read backwards from the newest: over all of them, or over those of the form.
     let by_form = match asked.form {
         Some(_) => "forms f CROSS JOIN form_submissions s ON s.form_id = f.id AND f.id = ?5",
@@ -55,9 +56,10 @@ pub(super) async fn list(
     .bind(asked.before.unwrap_or(i64::MAX))
     .bind(SUBMISSION_BATCH as i64 + 1)
     .bind(asked.form)
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *conn)
     .await
     .map_err(DbError::from)?;
+    let mail = crate::notify::form_mail(&mut conn, &site, &user.0.user_id).await?;
     let next = (rows.len() > SUBMISSION_BATCH).then(|| rows[SUBMISSION_BATCH - 1].0);
     let messages = rows
         .into_iter()
@@ -67,7 +69,7 @@ pub(super) async fn list(
             Ok(json!({ "id": id, "form": form, "createdAt": at, "answers": answers, "read": read }))
         })
         .collect::<Result<Vec<_>, DbError>>()?;
-    Ok(Json(json!({ "messages": messages, "nextBefore": next })))
+    Ok(Json(json!({ "messages": messages, "nextBefore": next, "mail": mail })))
 }
 
 /// How many messages this person has not read, up to [`MOST`].

@@ -5,14 +5,33 @@ import { Button, Close, Dialog } from '../ui/controls';
 import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, Problem } from '../ui/loaded';
 import { announce } from '../ui/notice';
+import { follow } from '../ui/route';
 import { readable } from '../ui/time';
 import { deskChanged } from './desk';
 import type { SiteForm } from './Forms';
-import { deletionBatches, summaryOf } from './formsLogic';
+import { callUrl, deletionBatches, mailUrl, summaryOf } from './formsLogic';
+import { tabUrl } from './settingsTabs';
 import { t } from '../words';
 
 export interface Message { id: number; form: string; createdAt: number; answers: string[]; read: boolean }
-interface Batch { messages: Message[]; nextBefore: number | null }
+/** `mail` says whether this person gets one for each message. `none`: the site sends no mail. */
+interface Batch { messages: Message[]; nextBefore: number | null; mail: 'on' | 'off' | 'none' }
+
+/** Whether somebody hears of a new message without looking here. */
+function Mailed({ mail, forms }: { mail: Batch['mail']; forms: SiteForm[] }) {
+  const to = (form: SiteForm) => (form.settings && (form.settings.resendConfigured || form.settings.smtpHost) ? form.settings.notifyEmail.trim() : '');
+  const same = !!to(forms[0]) && forms.every((form) => to(form) === to(forms[0]));
+  return (
+    <p class="messages-mail">
+      {same ? t('pages.Messages.mailed', { address: to(forms[0]) })
+        : forms.filter(to).map((form) => t('pages.Messages.mailed_form', { form: form.title, address: to(form) }) + ' ')}{' '}
+      {mail === 'on' ? t('pages.Messages.you_are_mailed') : !same && <>
+        {t('pages.Messages.not_mailed')}{' '}
+        <a href={tabUrl(mail === 'none' ? 'Mail' : 'Account')} onClick={follow}>{mail === 'none' ? t('pages.Messages.set_mail') : t('pages.Messages.change_mail')}</a>
+      </>}
+    </p>
+  );
+}
 
 /** What visitors sent, the newest first. Opening one is reading it. `only` keeps to one form. */
 export function MessageList({ siteId, forms, only }: { siteId: string; forms: SiteForm[]; only?: string }) {
@@ -20,6 +39,7 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
   const id = useId();
   const [rows, setRows] = useState<Message[]>();
   const [next, setNext] = useState<number | null>(null);
+  const [mail, know] = useState<Batch['mail']>('on');
   const [open, show] = useState<number>();
   const [chosen, choose] = useState<ReadonlySet<number>>(new Set());
   const [doomed, doom] = useState<number[]>();
@@ -35,6 +55,7 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
       const batch = await request<Batch>(`${base}/messages?${query}`);
       setRows((old) => (before === undefined ? batch.messages : [...(old ?? []), ...batch.messages]));
       setNext(batch.nextBefore);
+      know(batch.mail);
     } catch {
       fail(true);
     }
@@ -55,7 +76,7 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
   }
   /** `ids`, or everything up to the newest one on this list. */
   const read = (ids?: number[]) => run(async () => {
-    await request(base + '/messages/read', { method: 'POST', body: ids ? { ids } : { upTo: rows![0].id } });
+    for (const body of ids ? deletionBatches({ ids }) : [{ upTo: rows![0].id }]) await request(base + '/messages/read', { method: 'POST', body });
     setRows((old) => old?.map((row) => (!ids || ids.includes(row.id) ? { ...row, read: true } : row)));
     choose(new Set());
   });
@@ -73,12 +94,14 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
 
   if (failed && !rows) return <LoadError retry={() => void load()}>{t('pages.Messages.failed')}</LoadError>;
   if (!rows) return <Skeleton rows label={t('pages.Messages.loading')} />;
-  if (!rows.length) return <Empty title={t('pages.Messages.none')}>{t('pages.Messages.arrive_here')}</Empty>;
+  const mailed = <Mailed mail={mail} forms={only ? forms.filter((form) => form.id === only) : forms} />;
+  if (!rows.length) return <><Empty title={t('pages.Messages.none')}>{t('pages.Messages.arrive_here')}</Empty>{mailed}</>;
   const several = !only && forms.length > 1;
   const unread = rows.filter((row) => !row.read);
   return (
     <section class="messages" aria-label={t('pages.settingsTabs.forms')}>
       {error && <Problem>{error}</Problem>}
+      {mailed}
       <div class="messages-tools">
         <label><input type="checkbox" checked={chosen.size === rows.length} ref={(box) => {
           if (box) box.indeterminate = chosen.size > 0 && chosen.size < rows.length;
@@ -88,7 +111,7 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
       <ul class="message-list">
         {rows.map((row) => {
           const form = forms.find((one) => one.id === row.form);
-          const { who, text, mail } = summaryOf(form?.fields ?? [], row.answers);
+          const { who, text, mail, phone } = summaryOf(form?.fields ?? [], row.answers);
           const shown = open === row.id;
           return (
             <li key={row.id} class={`message${row.read ? '' : ' is-new'}${chosen.has(row.id) ? ' is-chosen' : ''}`}>
@@ -113,7 +136,8 @@ export function MessageList({ siteId, forms, only }: { siteId: string; forms: Si
                 <dl>{row.answers.map((answer, i) => <div key={i}><dt>{form?.fields[i]?.label}</dt><dd>{answer || '–'}</dd></div>)}</dl>
                 <p>{form?.title} · {readable(row.createdAt)}</p>
                 <div class="message-actions">
-                  {mail && <a class="g-button" href={'mailto:' + encodeURIComponent(mail).replace('%40', '@')}>{t('pages.Messages.answer')}</a>}
+                  {mail && <a class="g-button" href={mailUrl(mail)}>{t('pages.Messages.answer')}</a>}
+                  {phone && <a class="g-button" href={callUrl(phone)}>{t('pages.Messages.call', { number: phone })}</a>}
                   <Button variant="ghost" disabled={busy} onClick={() => doom([row.id])}>{t('pages.Messages.delete')}</Button>
                 </div>
               </div>}
