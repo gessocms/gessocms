@@ -6,7 +6,7 @@ import { Button, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useLoaded } from '../ui/loaded';
 import { differs, useUnsaved } from '../ui/unsaved';
-import { collectionsChanged, createTemplate, listTemplates, patchCollection } from './api';
+import { collectionsChanged, createTemplate, getCollection, listTemplates, patchCollection } from './api';
 import { CROSS, Icon, PLUS } from './Icon';
 import { designUrl, lower, plural, type Collection, type FieldType, type Settings, type SortKey } from './model';
 import { announce } from '../ui/notice';
@@ -35,6 +35,15 @@ const draftOf = (c: Collection): Draft => ({
   settings: c.settings,
 });
 
+const bodyOf = (draft: Draft) => ({
+  name: draft.name.trim(), singular_name: draft.singular.trim(), description: draft.description.trim(),
+  route: draft.pages ? draft.route.trim().replace(/^\/+|\/+$/g, '') : null,
+  template_page_id: draft.template || null,
+  title_field: draft.title || null, settings: draft.settings,
+});
+const changed = <T extends object>(before: T, after: T) =>
+  Object.fromEntries(Object.entries(after).filter(([key, value]) => differs(value, before[key as keyof T]))) as Partial<T>;
+
 export function CollectionSettings({ collection, saved, deleted }: { collection: Collection; saved: (next: Collection) => void; deleted: () => void }) {
   const first = draftOf(collection);
   const [draft, set] = useState(first);
@@ -59,12 +68,10 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
     wait(true);
     errors.clear();
     try {
-      const body = {
-        name: draft.name.trim(), singular_name: draft.singular.trim(), description: draft.description.trim(),
-        route: draft.pages ? draft.route.trim().replace(/^\/+|\/+$/g, '') : null,
-        template_page_id: draft.template || null,
-        title_field: draft.title || null, settings: draft.settings,
-      };
+      // Only what was changed here, so that a colleague who saved meanwhile keeps the rest.
+      const body = changed(bodyOf(first), bodyOf(draft));
+      if (!Object.keys(body).length) return set(first);
+      if (body.settings) body.settings = { ...(await getCollection(collection.id)).settings, ...changed(first.settings, draft.settings) };
       const result = await withApproval('manageSchema', null, (extra) => patchCollection(collection.id, body, extra));
       if (!result) return;
       done();
