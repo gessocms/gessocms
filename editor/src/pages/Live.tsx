@@ -154,13 +154,13 @@ export function Live() {
       <div class="live-actions">
         {failed && <Button variant="primary" disabled={busy} onClick={retry}>{busy ? 'Trying…' : 'Try again'}</Button>}
         {!failed && link && <a class="g-button" href={link} target="_blank" rel="noopener">{said.view}</a>}
-        {!failed && went?.what === 'online' && result?.canPutBack && (
-          <Button disabled={backing} onClick={() => void back()}>{backing ? said.backing : said.back}</Button>
-        )}
         {!failed && link && went?.what === 'online' && (
           <Button variant="ghost" onClick={() => navigator.clipboard.writeText(link).then(() => copy('Copied'), () => copy('Copy it from the page'))}>
             {copied || 'Copy link'}
           </Button>
+        )}
+        {!failed && went?.what === 'online' && result?.canPutBack && (
+          <Button disabled={backing} onClick={() => void back()}>{backing ? said.backing : said.back}</Button>
         )}
       </div>
     </div>

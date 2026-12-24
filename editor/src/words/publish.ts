@@ -29,6 +29,7 @@ export const publish = {
     /** `when` is empty for now. */
     first: (address: string, when: string) => `${when ? `From ${when} on, visitors` : 'Visitors will'} find it at ${address}`,
     change: (address: string, when: string) => `${when ? `From ${when} on, visitors` : 'Visitors will'} see the new version at ${address}`,
+    home: (when: string) => `${when ? `From ${when} on, visitors` : 'Visitors will'} see it as the home page of your site`,
     noAddress: 'It has no page of its own. Lists and other pages show it.',
     noAddressChange: 'Lists and other pages will show the new version.',
     design: (many: string) => `This changes how the page of each of your ${many} looks.`,

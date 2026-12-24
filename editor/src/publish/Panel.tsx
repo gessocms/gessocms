@@ -106,7 +106,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     const at = plannedFor(done);
     if (at) tell({ what: 'planned', subject, at });
     // A list that nothing leads to is found by nobody.
-    const list = kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && chosen.has(draft.id)) : undefined;
+    const list = kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id)) : undefined;
     if (!at) tell({ what: 'online', subject, done, list: list?.title });
     changed?.();
   });
@@ -203,12 +203,12 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       {ready && review}
       <Passed parts={parts} mend={mend} leave={leave} />
       {errors.rest()}
-      <footer>
+      <div class="panel-foot">
         <Button disabled={!!busy} onClick={leave}>{ready && open ? words.panel.notYet : words.panel.close}</Button>
         {ready && open && (time.day && !subject.due
           ? <Button variant="primary" disabled={!!busy || stopped || !time.local} onClick={() => void schedule()}>{busy === 'go' ? words.scheduling : words.schedule}</Button>
           : <Button variant="primary" disabled={!!busy || stopped} onClick={() => void publish()}>{busy === 'go' ? (subject.due ? words.scheduling : words.publishing) : subject.due ? words.schedule : words.button}</Button>)}
-      </footer>
+      </div>
     </Dialog>
   );
 }
@@ -218,6 +218,7 @@ export function effect({ lays }: Pick<Subject, 'lays'>, { path, url, standing }:
   if (lays) return words.effect.design(lays);
   const address = (url ?? path)?.replace(/^https?:\/\//, '');
   if (!address) return standing.public ? words.effect.noAddressChange : words.effect.noAddress;
+  if (address === '/' && !standing.public) return words.effect.home(when) + '.';
   return `${(standing.public ? words.effect.change : words.effect.first)(address, when)}.`;
 }
 

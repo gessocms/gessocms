@@ -172,15 +172,15 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 .shell .topbar .page-name { letter-spacing: -.025em; font-size: var(--text-body); }
 /* Gives way to the save status when both are long. */
 .shell .edit-status { flex: 0 9999 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 12px var(--mono); margin-inline: 10px; }
-.shell .edit-status::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 2px 0; border-radius: 50%; background: var(--signal); }
 .shell .editor-switch button[aria-pressed=true], .shell .tab[aria-selected=true] { border-radius: 0; background: transparent; box-shadow: inset 0 -2px var(--ink); }
 .shell .tabs { padding: 0 12px; }
 .shell .layers-add select { background: white; border-radius: 4px; }
-@media(max-width: 1210px) { .shell .edit-status { display: none; } }
+@media(max-width: 1210px) { .shell .edit-status { min-width: 9ch; margin-inline: 4px; } }
+/* What visitors see stays in sight, in a line of its own. */
+@media(max-width: 1120px) { .shell .edit-status { order: 9; flex: 1 0 100%; margin: 0; } }
 @media(max-width: 460px) { .shell .editor-mode button { padding: 8px 6px; } }
 
 .focus-toggle { display: none; }
-.shell .edit-status[data-live=yes]::before { background: #168454; }
 .shell .saves { display: inline-flex; align-items: center; gap: 8px; }
 .save-state { min-width: 6ch; color: var(--muted); font: 12px var(--mono); }
 button.save-state { padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; }

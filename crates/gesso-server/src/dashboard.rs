@@ -129,7 +129,11 @@ async fn calendar(
 
     let due = dashboard::due(&state.pool, &window.site, window.start, window.end).await?;
     let waiting = dashboard::in_review(&state.pool, &window.site).await?;
-    let mut conn = state.pool.acquire().await.map_err(gesso_db::DbError::from)?;
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(gesso_db::DbError::from)?;
     let mut schedules = Vec::with_capacity(due.len());
     for due in &due {
         let mut out = entry(&mut conn, &due.about).await?;

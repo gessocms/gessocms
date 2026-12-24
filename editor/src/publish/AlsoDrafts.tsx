@@ -13,15 +13,9 @@ function about({ kind, path, collection, sample, scheduled_for, unreadBy }: Name
   return [what, scheduled_for && `planned for ${plannedText(scheduled_for)}`, unreadBy && publish.too.unread(unreadBy)].filter(Boolean).join(', ');
 }
 
-/** What to look at in one of them. What is only good to know takes one quiet line. */
+/** What to look at in one of them. What is only good to know waits until somebody opens it. */
 function Said({ id, found }: { id: string; found: Finding[] }) {
-  const notes = found.filter(({ level }) => level === 'note');
-  return (
-    <ul id={id}>
-      {found.filter((f) => !notes.includes(f)).map((f) => <li key={f.code + f.message} class={f.level}>{f.message}</li>)}
-      {notes.length > 0 && <li>{notes.map((f) => f.message).join(' ')}</li>}
-    </ul>
-  );
+  return <ul id={id}>{found.map((f) => <li key={f.code + f.message} class={f.level}>{f.message}</li>)}</ul>;
 }
 
 /** Drafts that can go out in the same step. Without `choose`, they are only named. */
@@ -48,7 +42,7 @@ export function AlsoDrafts({ drafts, chosen, choose, disabled, going }: {
       </p>
       <div>
         {rows.map((draft) => {
-          const found = openIn(draft, all);
+          const found = openIn(draft, all).filter(({ level }) => level !== 'note');
           const said = found.length ? `${note}-${draft.id}` : undefined;
           return (
             <div key={draft.id}>

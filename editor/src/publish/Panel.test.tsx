@@ -58,7 +58,7 @@ async function show(found: Checks, more: Partial<PanelProps> = {}) {
   document.body.append(host);
   await act(() => render(
     <PublishPanel subject={subject} mend={{ has: (f) => !!f.fields, reveal, google }} known={found} changes={() => <p>All of it</p>} close={close} {...more} />, host));
-  await vi.waitFor(() => expect(host.querySelector('footer')).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('.panel-foot')).not.toBeNull());
 }
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
 const click = (el: HTMLElement) => act(async () => el.click());
@@ -208,12 +208,12 @@ it('says under each ticked draft what its own check says', async () => {
     { ...pulled, findings: [finding('link_missing', 'warn')] },
   ]));
   const under = () => [...host.querySelectorAll('.named-drafts > div > div')].map((row) => [...row.querySelectorAll('li')].map((li) => li.textContent));
-  expect(under()).toEqual([['About reference_draft.', 'About image_alt.', 'About description. About noindex.'], []]);
+  expect(under()).toEqual([['About reference_draft.', 'About image_alt.'], []]);
   const boxes = host.querySelectorAll<HTMLInputElement>('.named-drafts input');
   expect(document.getElementById(boxes[0]!.getAttribute('aria-describedby')!)!.textContent).toContain('About image_alt.');
   // The one it points at goes out too, and brings what is open in itself.
   await click(boxes[1]!);
-  expect(under()).toEqual([['About image_alt.', 'About description. About noindex.'], ['About link_missing.']]);
+  expect(under()).toEqual([['About image_alt.'], ['About link_missing.']]);
 });
 
 it('leaves a page with contact data of the starter to somebody, and says why', async () => {
