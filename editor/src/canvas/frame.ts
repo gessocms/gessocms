@@ -40,8 +40,8 @@ const CHROME = [
   // The other items of a list, which follow the one that is being edited.
   '[data-twin]{outline:1px dashed #d6361499;outline-offset:2px}',
   '.gesso-rich :is(input,video,audio),.site-form *{pointer-events:none}',
-  '[data-card]{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;padding:12px;font:400 14px/20px system-ui,sans-serif;text-align:center;color:#c9c7bf}',
-  '[data-card] b{color:#fff;font-size:16px}',
+  '[data-card]{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;padding:12px;font:400 14px/20px system-ui,sans-serif;text-align:center;color:#4a4a52;background:#ededf0}',
+  '[data-card] b{color:#18181b;font-size:16px}',
   '#ui{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2147483647}',
   '#ui>*{position:absolute}',
   '#ui>[hidden]{display:none}',

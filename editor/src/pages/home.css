@@ -17,5 +17,5 @@
 .home-ask div { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 560px) {
   .home > .screen-head > .screen-actions { width: 100%; }
-  .home > .screen-head > .screen-actions .g-button { flex: 1; min-height: 44px; }
+  .home > .screen-head > .screen-actions .g-button { flex: 1 1 auto; min-height: 44px; padding-inline: 12px; white-space: nowrap; }
 }

@@ -85,6 +85,11 @@ describe('an entry that waits for its words', () => {
     expect(at('b-name').dataset.ghost).toBe('Like “Colour”');
   });
 
+  it('says price on the label of an entry, and not box', () => {
+    draw('a', { tree: node('page', 'section', {}, [node('list', 'container', { repeats: 'price' }, [card('a', 'Balayage', '')])]) });
+    expect(document.getElementById('sel-label')!.textContent).toBe('price');
+  });
+
   it.each(['Tab', 'Enter'])('goes from the name to the amount with %s, and no further', (key) => {
     prices(card('a', 'Balayage', ''), card('b', 'Cut', '€26'));
     double(at('a-name'));
