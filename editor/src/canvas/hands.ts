@@ -429,8 +429,10 @@ export function hands(stage: Stage): Hands {
     else if (key === 'escape') done(() => at.around.length > 1 && go(at.parent));
     else if (key === 'delete' || key === 'backspace') {
       done(() => (mayRemove(at, design) ? send({ what: 'remove', id: node.id }) : say(t('canvas.hands.this_belongs_to_the_design'))));
-    } else if (key === 'tab' && root.activeElement === keys && !bar.hidden) {
-      done(() => bar.querySelector<HTMLElement>('button:not(.grip)')?.focus());
+    } else if (key === 'tab' && root.activeElement === keys) {
+      // The tools cannot be reached while their block is out of view. Then Tab goes on as it does anywhere.
+      bar.querySelector<HTMLElement>('button:not(.grip)')?.focus();
+      if (root.activeElement !== keys) e.preventDefault();
     }
   });
   keys.addEventListener('focus', () => {

@@ -50,6 +50,7 @@ test('blocks move, copy and go with the pointer and with the keyboard', { timeou
     keys: [1, 0, 2],
     said: 'Box. 2 of 3',
     toolbar: 'Move right',
+    leaves: true,
     pasted: [4, true],
     cut: 3,
     removed: 2,

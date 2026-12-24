@@ -261,6 +261,11 @@ export function moveBlocks(browser: Browser, bin: string, shots = '') {
     await editor.keyboard.press('ArrowRight');
     steps.toolbar = await bar.locator(':focus').getAttribute('aria-label');
     await editor.keyboard.press('Escape');
+    // With the block out of view its tools are too, and Tab still leads on.
+    await canvasOf(editor).locator('html').evaluate((html) => html.scrollTo(0, html.scrollHeight));
+    await settle();
+    await editor.keyboard.press('Tab');
+    steps.leaves = await keys.evaluate((el) => (el.getRootNode() as ShadowRoot).activeElement !== el);
     await undo();
 
     // Copy and paste, then cut.
