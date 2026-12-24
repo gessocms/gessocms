@@ -489,7 +489,7 @@ A shared part is edited, saved, reviewed and published through the routes for pa
 
 #### Names in styles
 
-A style value can use a name of the site design, such as `var(--site-c-sun)`, `var(--site-text-lead)`, `var(--site-space-l)` or `var(--site-radius-m)`. A name the site does not have is refused: 422 on `style` names it. What is on the page already can be moved and copied, also when its name is gone since. `hover:` and `focus:` in front of a property apply it while a link or a button is pointed at or has the focus. They come after the screen size: `mobile:hover:color`.
+A style value can use a name of the site design, such as `var(--site-c-sun)`, `var(--site-text-lead)`, `var(--site-space-l)` or `var(--site-radius-m)`. A name the site does not have is refused: 422 on `style` names it. So is a `look` that is no text or button style of the site: 422 on `look`. Both hold for a new shared part too. What is on the page already can be moved and copied, also when its name is gone since. `hover:` and `focus:` in front of a property apply it while a link or a button is pointed at or has the focus. They come after the screen size: `mobile:hover:color`.
 
 The property `look` gives a heading, text or link a text style and a button a button style: `{ "op": "set", "id": "01J…", "prop": "look", "value": "title" }`.
 
