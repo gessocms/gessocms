@@ -94,7 +94,7 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
       const ids = await idsOf(stop.signal);
       const found = new Map<string, NamedDraft>();
       for (let at = 0; at < ids.length && found.size < WITH && !stop.signal.aborted; at += CHUNK) {
-        for (const draft of (await draftsFor(collection.id, ids.slice(at, at + CHUNK))).drafts) found.set(draft.id, draft);
+        for (const draft of (await draftsFor(collection.id, ids.slice(at, at + CHUNK), [...found.keys()])).drafts) found.set(draft.id, draft);
       }
       for (const id of ids) found.delete(id);
       return [...found.values()].slice(0, WITH);
@@ -205,7 +205,7 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
                 : how === 'set' && several ? `The drafts of ${items} lose what they have in ${field.name} now.` : `The drafts of ${items} change.`} The site changes when you publish them, and the history of each item keeps it as it was.</p>}
             </div>
           ) : <p>{QUESTIONS[action](count)}</p>}
-          {!drafts ? <p role="status">Looking for drafts that they name…</p> : <AlsoDrafts drafts={drafts} chosen={also} choose={choose} />}
+          {!drafts ? <p role="status">Looking for drafts that they name…</p> : <AlsoDrafts drafts={drafts} chosen={also} choose={choose} going={known.current ?? undefined} />}
           {action === 'trash' && (
             <label class="check">
               <input type="checkbox" checked={detach} onChange={(e) => setDetach(e.currentTarget.checked)} />

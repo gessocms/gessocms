@@ -88,6 +88,9 @@ struct Shown {
     /// The links below the list that is spread over pages, when there are any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pager: Option<Pager>,
+    /// Collections with nothing on the site yet. Their drafts stand in for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    drafts: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -171,6 +174,7 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
         nodes,
         problems,
         pager,
+        drafts: shelf.drafts,
     }))
 }
 
@@ -213,6 +217,8 @@ type Stock<'s> = (&'s Shape, Vec<PublishedItem>);
 /// The collections that some trees read.
 struct Shelf<'s> {
     stock: Vec<Stock<'s>>,
+    /// Slugs of the collections that show drafts here.
+    drafts: Vec<String>,
     current: Option<(&'s Shape, (PublishedItem, bool))>,
     lang: String,
 }
@@ -247,12 +253,16 @@ impl<'s> Shelf<'s> {
         }
         let keep = |key: &str| keys.contains(key);
         let mut stock = Vec::new();
+        let mut drafts = Vec::new();
         for shape in schema {
             if reached.contains(shape.collection.slug.as_str()) {
                 let id = &shape.collection.id;
                 let mut items = published::all_items_with(conn, id, &keep).await?;
                 if items.is_empty() {
                     items = published::stand_ins_with(conn, id, &keep).await?;
+                    if !items.is_empty() {
+                        drafts.push(shape.collection.slug.clone());
+                    }
                 }
                 stock.push((shape, items));
             }
@@ -262,6 +272,7 @@ impl<'s> Shelf<'s> {
             .map_or_else(String::new, |site| crate::publish::language(&site));
         Ok(Self {
             stock,
+            drafts,
             current,
             lang,
         })

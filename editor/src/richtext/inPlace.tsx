@@ -30,7 +30,7 @@ export interface Place {
   /** The person is done, by Escape. */
   leave(): void;
   /** Ask the editor around the canvas for a file of one kind from the library, or for a page. */
-  ask(what: MediaKind | 'link'): Promise<unknown>;
+  ask(what: MediaKind | 'link', words?: string): Promise<unknown>;
   upload(file: File): Promise<Picture>;
   /** Nothing holds the text any more: the last file has arrived. */
   settled(): void;
@@ -126,7 +126,7 @@ export function write(place: Place): Writing {
         }}
         onUpload={place.upload}
         pickMedia={(kind) => place.ask(kind) as Promise<Picture | null>}
-        pickLink={() => place.ask('link') as Promise<{ href: string; label: string } | null>}
+        pickLink={(words) => place.ask('link', words) as Promise<{ href: string; label: string } | null>}
       />,
       into,
     );

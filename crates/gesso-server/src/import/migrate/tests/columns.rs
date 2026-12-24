@@ -135,6 +135,24 @@ fn a_person_can_say_that_the_rows_were_public() {
 }
 
 #[test]
+fn a_row_without_a_title_stays_a_draft_and_is_named() {
+    let silent = "title,text\nOne,a\nTwo,b\n ,c\n";
+    let told = "title,status\nOne,published\nTwo,published\n,published\n";
+    let choices = with(json!({ "public": ["simple"] }));
+    for csv in [silent, told] {
+        let b = bundle("simple.csv", csv.as_bytes());
+        let p = plan_with(&b, &SiteSnapshot::default(), &choices);
+        assert_eq!((p.counts.published, p.counts.drafts), (2, 1), "{csv}");
+        assert_eq!(p.collections[0].items[2].status, Status::Draft);
+        let mut notes = p.notes.iter();
+        let note = notes.find(|n| n.name == "untitled").expect("a note");
+        assert_eq!((note.count, note.items.len()), (1, 1));
+        assert_eq!(note.items[0].title, "Item line 4");
+        assert!(p.notes.iter().all(|n| n.name != "draft"), "said once");
+    }
+}
+
+#[test]
 fn a_column_can_have_another_type() {
     let b = simple();
     let p = plan(&b, &SiteSnapshot::default());

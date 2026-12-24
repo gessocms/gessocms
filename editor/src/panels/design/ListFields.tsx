@@ -89,6 +89,12 @@ export function ListFields({ node, page, collections, canEdit }: { node: Node; p
             <input class="g-input" data-doc-input aria-label="Text when nothing fits" placeholder="Show nothing" maxLength={250} value={settings.empty ?? ''}
               disabled={!canEdit} onInput={(e) => change({ empty: e.currentTarget.value })} />
           </label>
+          {!settings.empty && (
+            <label class="list-check">
+              <input type="checkbox" checked={!!settings.hide_empty} disabled={!canEdit} onChange={(e) => change({ hide_empty: e.currentTarget.checked || undefined })} />
+              Then hide the section around it too
+            </label>
+          )}
         </>
       )}
       <button type="button" class="d-link d-go" onClick={openCollections}>Edit items</button>

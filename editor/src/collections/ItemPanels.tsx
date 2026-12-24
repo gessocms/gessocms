@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { messageOf, request, RequestError } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
@@ -15,7 +15,7 @@ import { shorten, textDiff } from '../versions/textDiff';
 import type { Detail } from '../versions/describe';
 import { BeforePublishing, Look } from './BeforePublishing';
 import { collectionsChanged, publishItem, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
-import { checkItem, chosenAtFirst, rememberLeft, type Checks } from './checks';
+import { checkItem, chosenAtFirst, rememberLeft, worstOf, type Checks } from './checks';
 import type { OpenItem } from './desk';
 import { collectionUrl, itemUrl, lower, momentText, singular, type Content, type ItemDoc, type Names } from './model';
 import { announce } from './notice';
@@ -24,7 +24,7 @@ import { describeItem, propName } from './words';
 import './itemPanels.css';
 
 export interface PanelProps {
-  what: 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
+  what: 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish' | 'note';
   thread?: string;
   /** What `confirm` and `schedule` ask about. */
   checks?: Checks;
@@ -39,6 +39,8 @@ export interface PanelProps {
   wait: (busy: boolean) => void;
   /** With these drafts. */
   publish: (also: string[]) => void;
+  /** Ask for a review. Gives the reason when that did not work. */
+  send: (note: string) => Promise<string | undefined>;
   /** Choose a time instead. */
   schedule: () => void;
   published: (before: boolean) => void;
@@ -62,6 +64,7 @@ export function ItemPanel(props: PanelProps) {
     case 'comments': return <ItemComments {...props} />;
     case 'trash': return <Trash {...props} />;
     case 'unpublish': return <Unpublish {...props} />;
+    case 'note': return <WithNote {...props} />;
   }
 }
 
@@ -179,6 +182,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, schedule
   const ready = publisher && !!state && isReady(state);
   const details = doc.live ? describeItem(collection.fields, doc.live, contentOf(doc), names) : [];
   const problems = doc.problems;
+  const stopped = problems.length > 0 || worstOf(checks?.drafts ?? [], also) === 'stop';
   async function bypass(headers: Record<string, string>) {
     wait(true);
     settled();
@@ -226,8 +230,8 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, schedule
           )}
           <div class="confirm-actions">
             <Button disabled={busy} onClick={() => mayClose() && close()}>Close</Button>
-            {ready && doc.state !== 'published' && <Button disabled={busy || problems.length > 0} onClick={schedule}>Schedule…</Button>}
-            {ready && doc.state !== 'published' && <Button variant="primary" disabled={busy || problems.length > 0} onClick={() => {
+            {ready && doc.state !== 'published' && <Button disabled={busy || stopped} onClick={schedule}>Schedule…</Button>}
+            {ready && doc.state !== 'published' && <Button variant="primary" disabled={busy || stopped} onClick={() => {
               settled();
               publish([...also]);
             }}>{also.size ? `Publish all ${also.size + 1}` : doc.live ? 'Publish changes' : 'Publish now'}</Button>}
@@ -254,7 +258,7 @@ function Scheduling({ item, checks, busy, wait, reveal, close }: PanelProps) {
       {state && (
         <div class="schedule-form">
           <Schedule id={item.id} kind="item" revision={state.revision} busy={busy} wait={wait} also={also} direct={{
-            refused: !!checks?.findings.some((f) => f.level === 'stop'),
+            refused: !!checks && (checks.findings.some((f) => f.level === 'stop') || worstOf(checks.drafts, also) === 'stop'),
             close: leave,
             more: checks && <Look id={item.id} checks={checks} chosen={also} choose={choose} brief reveal={(field) => {
               close();
@@ -531,6 +535,36 @@ function Trash({ item, trashed, close }: PanelProps) {
         <Button disabled={busy} onClick={close}>Keep it</Button>
         <Button variant="danger" disabled={busy || (!referrers && !unknown)} onClick={() => void remove()}>Move to trash</Button>
       </div>
+    </Dialog>
+  );
+}
+
+/** Tell whoever looks at the draft what to look for. */
+function WithNote({ item, busy, send, close }: PanelProps) {
+  const id = useId();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [note, write] = useState('');
+  const [error, fail] = useState('');
+  const { mayClose } = useUnsaved(!!note.trim());
+  const leave = () => void (!busy && mayClose() && close());
+  // Before anybody can type.
+  useLayoutEffect(() => input.current?.focus(), []);
+  return (
+    <Dialog title={`Send this ${lower(singular(item.collection))} for review`} onDismiss={leave}>
+      <form class="review-note" onSubmit={(event) => {
+        event.preventDefault();
+        fail('');
+        void send(note.trim()).then((why) => why && fail(why));
+      }}>
+        <label for={id}>Note for the reviewer</label>
+        <textarea id={id} ref={input} class="g-input" rows={4} maxLength={2000} required value={note} readOnly={busy}
+          placeholder="What is new, or what you are not sure about" onInput={(event) => write(event.currentTarget.value)} />
+        {error && <p class="field-error" role="alert">{error}</p>}
+        <div class="confirm-actions">
+          <Button disabled={busy} onClick={leave}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy || !note.trim()}>{busy ? 'Sending…' : 'Send for review'}</Button>
+        </div>
+      </form>
     </Dialog>
   );
 }

@@ -227,7 +227,7 @@
               {
                 "id": "release-list",
                 "kind": "collection-list",
-                "binding": { "collection": "releases", "list": { "per_page": 10 } },
+                "binding": { "collection": "releases", "list": { "per_page": 10, "hide_empty": true } },
                 "children": [
                   {
                     "id": "release",

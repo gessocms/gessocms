@@ -1057,6 +1057,9 @@ struct Bulk {
 #[serde(deny_unknown_fields)]
 struct Chosen {
     ids: Vec<String>,
+    /// Drafts that an earlier answer had.
+    #[serde(default)]
+    known: Vec<String>,
 }
 
 impl WireBody for Chosen {
@@ -1077,8 +1080,7 @@ async fn drafts(
     Wire(body): Wire<Chosen>,
 ) -> Res<Json<Value>> {
     let collection = require_collection(&state.pool, &id).await?;
-    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let found = crate::publish::offers(&mut conn, &collection, &body.ids).await?;
+    let found = crate::publish::offers(&state, &collection, &body.ids, &body.known).await?;
     Ok(Json(found))
 }
 

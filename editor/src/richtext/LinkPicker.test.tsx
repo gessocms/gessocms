@@ -68,6 +68,13 @@ it('finds the files of the library too, and says so only when nothing at all mat
   expect(pick).toHaveBeenCalledTimes(1);
 });
 
+it('starts with the words that were typed as an address', async () => {
+  serve();
+  await act(() => render(<LinkPicker words="about" onPick={() => {}} onClose={() => {}} />, host));
+  await vi.waitFor(() => expect(links()).toEqual(['About us/about']));
+  expect(host.querySelector('input')!.value).toBe('about');
+});
+
 it('takes the first match with Enter, and never one of an earlier word', async () => {
   let release = () => {};
   serve((url) => (url.includes('find?q=tid') ? new Promise((go) => (release = go)) : Promise.resolve()));

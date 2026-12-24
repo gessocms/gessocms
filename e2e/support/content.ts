@@ -85,14 +85,15 @@ export function firstPost(browser: Browser, bin: string) {
 
     await button(editor, 'Publish').click();
     // The writer, the page that lists the posts, the front page and what that links to are drafts.
-    // They go out with it.
+    // They go out with it, except the page that still has the sample address.
     const ask = editor.getByRole('dialog', { name: 'Publish this post?' });
-    const all = button(editor, 'Publish all 6');
+    const all = button(editor, 'Publish all 5');
     await all.waitFor();
     const offered = await ask.getByRole('group', { name: 'Publish these too' }).locator('label').all();
     const together = await Promise.all(
       offered.map(async (each) => `${(await each.innerText()).replace('\n', ', ')}${(await each.locator('input').isChecked()) ? '' : ' (left out)'}`),
     );
+    const left = await ask.locator('li').filter({ hasText: 'hello@example.com' }).count();
     await all.click();
     await notice(editor, 'is published.');
     const live = await read(editor, id);
@@ -113,6 +114,7 @@ export function firstPost(browser: Browser, bin: string) {
       state: [written.state, live.state],
       author: typeof live.data.author,
       together,
+      left,
       found,
       again,
     };
@@ -300,7 +302,7 @@ export function picturesAndDate(browser: Browser, bin: string) {
     await sent;
     // The list, the front page and what that links to go out with the first of them. Later ones ask nothing.
     await button(editor, 'Publish').click();
-    await button(editor, 'Publish all 5').click();
+    await button(editor, 'Publish all 4').click();
     await notice(editor, '“Oak chair” is published');
     const next = await call<Item>(editor, 'POST', `/api/editor/collections/${products.id}/items`, { data: { name: 'Ash stool', price: 90 } });
     await open(editor, base, next.id);

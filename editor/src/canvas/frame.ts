@@ -25,6 +25,7 @@ const CHROME = [
   '[contenteditable]{user-select:text;cursor:text;outline:none}',
   '.direct [data-node-id][contenteditable]:not(.ProseMirror){outline:2px solid #e44a25;outline-offset:4px}',
   '[data-proposed]{outline:1px dashed #c4b8ff;outline-offset:3px}',
+  '[data-draft]::before{content:attr(data-draft);position:absolute;transform:translateY(-100%);white-space:nowrap;padding:2px 8px;border-radius:4px;font:400 12px/18px system-ui,sans-serif;letter-spacing:0;text-align:left;color:#5d5b54;background:#f4f3ee}',
   // Shown only where the published page has nothing, or a box without height.
   '[data-empty]{display:block;min-height:48px;outline:1px dashed #918f86;outline-offset:-1px}',
   '[data-empty]::before,[data-note]::before{content:attr(data-empty) attr(data-note);display:block;box-sizing:border-box;width:100%;padding:15px;font:400 13px/18px system-ui,sans-serif;letter-spacing:0;text-align:center;color:#5d5b54;background:#f4f3ee}',

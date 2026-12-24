@@ -6,7 +6,7 @@ import {
 import type { EditorView } from 'prosemirror-view';
 import { Button, Input } from '../ui/controls';
 import { embedOf } from '../canvas/embed';
-import { embedUrl, fileKind, linkOf, mediaId } from './allow';
+import { completeLink, embedUrl, fileKind, mediaId } from './allow';
 import { around, hasHeadingRow, insertEmbed, linkRange, removeAt, setAttrs, setLink, toggleHeadingRow, type Link } from './commands';
 import { find, found, step, stopFinding } from './find';
 import { Float, type Anchor } from './Float';
@@ -17,7 +17,8 @@ import { choose, search, slash, type Block } from './slash';
 import { Bar, Menu, Tool } from './Toolbar';
 
 type Common = { view: EditorView; state: EditorState };
-export type PickLink = () => Promise<{ href: string; label: string } | null>;
+/** Choose something of this site, starting with a search for `words`. */
+export type PickLink = (words?: string) => Promise<{ href: string; label: string } | null>;
 
 /** Where the selection is on the screen. */
 export const atSelection = (view: EditorView): Anchor => () => {
@@ -56,14 +57,6 @@ function useAway(close: () => void) {
   return box;
 }
 
-/** What a person means by `example.com` or an email address. */
-export function completeLink(value: string): string | null {
-  const url = value.trim();
-  if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(url)) return linkOf(`mailto:${url}`);
-  if (/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+([/?#:].*)?$/u.test(url)) return linkOf(`https://${url}`);
-  return linkOf(url);
-}
-
 export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos: number | null; pickLink?: PickLink; close: () => void }) {
   // The picture at `pos` can be a link too.
   const figure = pos === null ? null : view.state.doc.nodeAt(pos);
@@ -90,15 +83,18 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
     view.focus();
   };
   const make = (address: string): Link => ({ href: address, target: blank ? '_blank' : null, rel: blank ? 'noopener' : null });
+  const address = completeLink(href);
+  // Words are not an address: they look for a page.
+  const words = !address && pickLink && !/^[a-z][\w+.-]*:/i.test(href.trim()) ? href.trim() : '';
   const submit = (e: Event) => {
     e.preventDefault();
-    const address = completeLink(href);
     if (address) return apply(make(address));
+    if (words) return void pick(words);
     setError(href.trim() ? 'Use a web address, an email address, or a path such as /about.' : 'Enter an address.');
     input.current?.focus();
   };
-  const pick = async () => {
-    const page = await pickLink?.();
+  const pick = async (words?: string) => {
+    const page = await pickLink?.(words);
     if (page) apply(make(page.href), label || page.label);
     else input.current?.focus();
   };
@@ -113,7 +109,7 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
           view.focus();
         }}>
         <label for={`${id}-href`}>Link to</label>
-        <Input ref={input} id={`${id}-href`} value={href} placeholder="Paste or type an address" inputMode="url" autocomplete="off" spellcheck={false}
+        <Input ref={input} id={`${id}-href`} value={href} placeholder={pickLink ? 'Type an address, or search this site' : 'Paste or type an address'} inputMode="url" autocomplete="off" spellcheck={false}
           aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined}
           onInput={(e) => {
             setHref(e.currentTarget.value);
@@ -130,9 +126,9 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
           <input type="checkbox" checked={blank} onChange={(e) => setBlank(e.currentTarget.checked)} /> Open in a new tab
         </label>
         <div class="rt-actions">
-          {pickLink && <Button variant="ghost" onClick={pick}>Choose from this site…</Button>}
+          {pickLink && <Button variant="ghost" onClick={() => pick()}>Choose from this site…</Button>}
           {link && <Button variant="danger" onClick={() => apply(null)}>Remove link</Button>}
-          <Button type="submit" variant="primary">{link ? 'Save' : 'Add link'}</Button>
+          <Button type="submit" variant="primary">{words ? 'Search this site' : link ? 'Save' : 'Add link'}</Button>
         </div>
       </form>
     </Float>

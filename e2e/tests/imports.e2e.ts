@@ -36,6 +36,6 @@ test('a spreadsheet comes in as a person explains it', { timeout: 120_000 }, asy
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
   const { shown, ...seen } = await moveSheet(browser, BIN);
-  expect(seen).toEqual({ date: 'published', own: 200, before: 404, together: ['Home\nFront page', 'About\nPage at /about/'], after: 200 });
+  expect(seen).toEqual({ date: 'published', own: 200, nameless: [1, 1, 404], before: 404, together: ['Home\nFront page', 'About\nPage at /about/'], after: 200 });
   expect(shown > 0).toBe(true);
 });

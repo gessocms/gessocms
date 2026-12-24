@@ -85,8 +85,9 @@ declare -A ON_DEMAND=(
   # The content workspace, one entry a screen: the collections and the way to a new one,
   ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-17920}"
   # the list with its search, filters, columns, views and changes of many items, and the
-  # drafts that many posts need when they go out together (also in itemPanels and review),
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-48640}"
+  # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
+  # (also in itemPanels, review and imports),
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-49664}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, and the schedule beside Publish,
   ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-55296}"
@@ -113,7 +114,7 @@ declare -A ON_DEMAND=(
   # what only the server knows included, brings back a time that an edit stopped, and
   # says which dead links are in the menu. Offers the drafts that the page shows or
   # links to. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-17920}"
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-18944}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
@@ -133,7 +134,7 @@ declare -A ON_DEMAND=(
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and review). Its plan loads when there is one to decide on.
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-24576}"
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-25088}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
   ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-12288}"
@@ -427,8 +428,9 @@ done
 # that is being written in step with the undo history of the page. What plugins
 # write stands where visitors get it, below a row that holds the first heading.
 # Films, recordings and files in a text look the way they are published (0.4 KB).
+# Says which part of the page visitors do not get while a list has nothing (0.2 KB).
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-13056}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-13312}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

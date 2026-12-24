@@ -212,7 +212,7 @@
               {
                 "id": "post-list",
                 "kind": "collection-list",
-                "binding": { "collection": "posts", "list": { "per_page": 10 } },
+                "binding": { "collection": "posts", "list": { "per_page": 10, "hide_empty": true } },
                 "style": { "width": "100%", "max-width": "40em", "margin": "0 auto" },
                 "children": [
                   {

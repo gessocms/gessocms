@@ -90,6 +90,16 @@ it('lists what is left to do, each with its button', async () => {
   expect(box.querySelector('.import-now')!.textContent).toContain('Pictures and files');
 });
 
+it('names the entries that came without a title', async () => {
+  const items: Progress = { ...page, step: 'item', total: 9, done: 9, published: 8 };
+  const place = { kind: 'item', id: 'i4', title: 'Item line 4' };
+  const note = { kind: 'visibility', name: 'untitled', detail: 'The file has no title for it.', count: 1, items: [place] };
+  await show(job({ progress: [items] }), { 'GET /report': [200, { ...report, notes: [note] }] });
+  expect(box.querySelector('.settings-card')!.textContent).toContain('1 entry has no title in the file and came in as a draft: Item line 4.');
+  expect(box.querySelector('.import-notes h3')!.textContent).toBe('Without a title');
+  expect(box.querySelector('.import-notes a')!.getAttribute('href')).toBe('?item=i4');
+});
+
 it('says what visitors do not find yet, and publishes it', async () => {
   vi.stubGlobal('__gesso', { permissions: ['edit', 'publish', 'manageSchema'] });
   const items: Progress = { ...page, step: 'item', total: 9, done: 9, published: 9 };
@@ -115,8 +125,8 @@ it('asks about the drafts that a page leads on to', async () => {
   vi.stubGlobal('__gesso', { permissions: ['edit', 'publish', 'manageSchema'] });
   const items: Progress = { ...page, step: 'item', total: 9, done: 9, published: 9 };
   const next = { needs_address: false, drafts: 0, needs_approval: false, planned: 0, has_menu: true, hidden: [{ id: 'h1', title: 'Home', path: '' }] };
-  const blog = { id: 'b1', title: 'Blog', kind: 'page', path: '/blog/', suggested: true };
-  const other = { id: 'p9', title: 'Prices', kind: 'page', path: '/prices/', suggested: false };
+  const blog = { id: 'b1', title: 'Blog', kind: 'page', path: '/blog/', suggested: true, ready: true, findings: [] };
+  const other = { id: 'p9', title: 'Prices', kind: 'page', path: '/prices/', suggested: false, ready: true, findings: [] };
   const publish = 'POST /api/editor/pages/h1/publish';
   await show(job({ progress: [items], next }), {
     'GET /api/editor/pages/h1/checks': [200, { path: '/', findings: [], drafts: [blog, other] }],

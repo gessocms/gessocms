@@ -32,6 +32,8 @@ export interface Bound {
   nodes: Values;
   /** Node id → why its binding shows nothing. */
   problems: { [node: string]: string | undefined };
+  /** Collections with nothing on the site yet. Their drafts stand in for it. */
+  drafts?: string[];
   /** The links below the list that is spread over pages, as published. */
   pager?: { node: string; html: string };
 }

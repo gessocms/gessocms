@@ -14,6 +14,20 @@ export function linkOf(value: unknown): string | null {
   return publishedUrl(value) || null;
 }
 
+/**
+ * What a person means by `example.com`, `docs/setup` or an email address, or null for words that
+ * are not an address. Never one that starts at the page around it: that leads nowhere from a list.
+ */
+export function completeLink(value: string): string | null {
+  const url = value.trim();
+  if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(url)) return linkOf(`mailto:${url}`);
+  // The name of a file looks like a domain.
+  if (/^[^/?#:]+\.(html?|php|pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|gif|webp|svg|mp[34])$/i.test(url)) return null;
+  if (/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+([/?#:].*)?$/u.test(url)) return linkOf(`https://${url}`);
+  if (/^([/#]|[a-z][\w+.-]*:)/i.test(url)) return linkOf(url);
+  return url.includes('/') ? linkOf('/' + url.replace(/^(\.{0,2}\/)+/, '')) : null;
+}
+
 /** Id of a media library file, or null for an address that is not one. */
 export function mediaId(src: unknown): string | null {
   if (typeof src !== 'string') return null;

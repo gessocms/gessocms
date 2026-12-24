@@ -1,13 +1,14 @@
 //! Collections and their published items for the shared renderer.
 
-use super::{is_rich, list_binding, push_new, walk, MediaSource};
+use super::{attr_str, is_rich, list_binding, push_new, walk, MediaSource};
 use gesso_core::content::address::url_path;
 use gesso_core::content::binding::Source;
 use gesso_core::content::value::{item_title, utc_from_ms};
 use gesso_core::content::{validate_media_id, Field, FieldOptions, FieldType, Shape};
 use gesso_db::published::PublishedItem;
 use gesso_render::{
-    Collection, CollectionItem, FieldValue, Html, ImageAsset, Picked, RichText, TextMedia,
+    Collection, CollectionItem, FieldValue, Html, ImageAsset, Picked, RenderNodeKind, RichText,
+    TextMedia,
 };
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -334,23 +335,77 @@ fn media_in(
 pub(crate) fn hrefs(tree: &Value) -> (Vec<String>, Vec<String>) {
     let (mut hrefs, mut texts) = (Vec::new(), Vec::new());
     walk(tree, 0, &mut |n| {
-        hrefs.extend(super::attr_str(n, "href").map(str::to_owned));
+        hrefs.extend(attr_str(n, "href").map(str::to_owned));
         texts.extend(super::text_of(n).filter(|_| is_rich(n)).map(str::to_owned));
     });
     (hrefs, texts)
+}
+
+/// What somebody who made a page may have left open, counted.
+#[derive(Default)]
+pub(crate) struct Marks {
+    /// Headings of the first level with something in them.
+    pub headings: usize,
+    pub no_image: usize,
+    pub no_alt: usize,
+    /// Links and buttons that lead nowhere.
+    pub no_link: usize,
+    pub no_embed: usize,
+    /// Embeds of an address that is not shown.
+    pub bad_embed: usize,
+    /// Every text in the blocks, addresses included.
+    pub words: Vec<String>,
+}
+
+pub(crate) fn marks(tree: &Value) -> Marks {
+    let mut out = Marks::default();
+    walk(tree, 0, &mut |n| {
+        let bound = super::binding(n).unwrap_or_default();
+        let filled = |key: &str| attr_str(n, key).is_some_and(|text| !text.trim().is_empty());
+        match super::kind_of(n) {
+            RenderNodeKind::Heading => {
+                let first = super::attr(n, "level").and_then(Value::as_u64).unwrap_or(1) == 1;
+                let says = super::text_of(n).is_some_and(|text| !text.trim().is_empty());
+                out.headings += usize::from(first && (bound.field.is_some() || says));
+            }
+            // An image from a collection gets its source and description from each item.
+            RenderNodeKind::Image if bound.field.is_none() && bound.prop("src").is_none() => {
+                if !filled("src") {
+                    out.no_image += 1;
+                } else if bound.prop("alt").is_none() && !filled("alt") {
+                    out.no_alt += 1;
+                }
+            }
+            RenderNodeKind::Embed => match attr_str(n, "href").map(str::trim) {
+                None | Some("") => out.no_embed += 1,
+                Some(href) if gesso_render::parse_embed(href).is_none() => out.bad_embed += 1,
+                Some(_) => {}
+            },
+            RenderNodeKind::Link | RenderNodeKind::Button if bound.prop("href").is_none() => {
+                let href = attr_str(n, "href").map_or("", str::trim);
+                out.no_link += usize::from(matches!(href, "" | "#"));
+            }
+            _ => {}
+        }
+        let props = n.get("props").and_then(Value::as_object);
+        let props = props.into_iter().flat_map(Map::values);
+        let words = props.filter_map(Value::as_str).chain(super::text_of(n));
+        out.words.extend(words.map(str::to_owned));
+    });
+    out
 }
 
 /// The address of every library file `tree` shows or links to, those in rich
 /// text included.
 pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
     walk(tree, 0, &mut |n| {
-        if let Some(href) = super::attr_str(n, "href") {
+        if let Some(href) = attr_str(n, "href") {
             if let Some((src, _)) = gesso_render::linked_file(href) {
                 push_new(out, src);
             }
         }
-        if super::kind_of(n) == gesso_render::RenderNodeKind::Image {
-            if let Some(src) = super::attr_str(n, "src") {
+        if super::kind_of(n) == RenderNodeKind::Image {
+            if let Some(src) = attr_str(n, "src") {
                 push_new(out, src);
             }
         }

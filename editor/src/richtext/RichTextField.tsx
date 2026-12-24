@@ -26,6 +26,7 @@ export function RichTextField({ disabled = false, error, label, bare, ...props }
   const id = useId();
   const [Library, setLibrary] = useState<Picker | null>(null);
   const [asking, setAsking] = useState<MediaKind | 'link' | null>(null);
+  const [words, look] = useState('');
   const answer = useRef<Ask<never> | null>(null);
   const finish = (value: unknown) => {
     const reply = answer.current as Ask<unknown> | null;
@@ -58,10 +59,13 @@ export function RichTextField({ disabled = false, error, label, bare, ...props }
         onChange={bare ? (html) => props.onChange(unwrap(html)) : props.onChange}
         label={label} readOnly={disabled} invalid={!!error} describedBy={error ? `${id}-error` : undefined}
         onUpload={async (file) => named(await uploadMedia(file, ''))}
-        pickMedia={pickMedia} pickLink={() => ask<{ href: string; label: string }>('link')} />
+        pickMedia={pickMedia} pickLink={(words = '') => {
+          look(words);
+          return ask<{ href: string; label: string }>('link');
+        }} />
       {error && <span role="alert" id={`${id}-error`}>{error}</span>}
       {asking && asking !== 'link' && Library && <Library kind={asking} onChoose={(item) => finish(named(item))} onClose={() => finish(null)} />}
-      {asking === 'link' && <LinkPicker onPick={finish} onClose={() => finish(null)} />}
+      {asking === 'link' && <LinkPicker words={words} onPick={finish} onClose={() => finish(null)} />}
     </div>
   );
 }

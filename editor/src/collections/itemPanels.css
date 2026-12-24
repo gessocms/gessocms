@@ -65,3 +65,5 @@
 .item-review .schedule-form .publish-time > * + * { margin-top: var(--space-3); }
 .schedule-form p { color: var(--muted); }
 .schedule-form [role=alert] { color: #a43024; }
+.review-note { display: grid; gap: var(--space-2); }
+.review-note textarea.g-input { width: 100%; min-height: 96px; padding-block: 8px; resize: vertical; line-height: 1.5; }

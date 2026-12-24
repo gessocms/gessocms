@@ -36,7 +36,7 @@ const loadPanels = (): Promise<Panels> => {
   const url = './itemPanels.js';
   return import.meta.env.DEV ? import('./ItemPanels') : import(/* @vite-ignore */ url);
 };
-type Shown = 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
+type Shown = 'publish' | 'confirm' | 'schedule' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish' | 'note';
 
 export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: string; collectionId?: string }) {
   const [item, open] = useState<OpenItem>();
@@ -305,25 +305,50 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
   const clean = doc.state === 'published' && queue.idle;
   const schedules = !item.gone && publisher && ready && !clean;
+  const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
   const main = item.gone ? null
     : publisher && ready ? { label: busy ? (panel?.what === 'confirm' ? 'Publishing…' : 'Checking…') : clean ? 'Published' : doc.live ? 'Publish changes' : 'Publish', run: () => void publish(), off: clean }
     : deciding ? { label: 'Review', run: () => show({ what: 'publish' }), off: false }
-    : approval?.can_submit && !clean ? { label: 'Send for review', run: () => void send(), off: busy }
+    : sends ? { label: 'Send for review', run: () => void send(), off: busy }
     : approval && approval.status !== 'unenrolled' && !clean ? { label: REVIEWS[approval.status as keyof typeof REVIEWS] ?? 'Review', run: () => show({ what: 'publish' }), off: false }
     : null;
-  async function send() {
+  /** Ask for a note once nothing keeps the draft from being sent, or the note would be for nothing. */
+  async function askNote() {
     if (busy) return;
     insist(true);
-    // A review stops the release that is planned. That is said there, before it happens.
-    if (plan?.status === 'pending') return show({ what: 'publish' });
     wait(true);
     try {
       await item.flush();
-      if (item.doc.problems.length) return void requestAnimationFrame(() => reveal(item.doc.problems[0].field));
-      setApproval(await sendForReview(item.id));
-      insist(false);
-      announce({ text: `“${called}” is sent for review. Somebody else can approve it now.`, action: { label: 'Look at the review', run: () => show({ what: 'publish' }) } });
+      const [first] = item.doc.problems;
+      if (first) requestAnimationFrame(() => reveal(first.field));
+      else show({ what: 'note' });
     } catch (cause) {
+      if (!queue.problem) announce(messageOf(cause));
+    } finally {
+      wait(false);
+    }
+  }
+  /** Says what went wrong when somebody wrote a note, so that the note can stay. */
+  async function send(note = ''): Promise<string | undefined> {
+    if (busy) return;
+    insist(true);
+    // A review stops the release that is planned. That is said there, before it happens.
+    if (plan?.status === 'pending') return void show({ what: 'publish' });
+    wait(true);
+    try {
+      await item.flush();
+      if (item.doc.problems.length) {
+        show(undefined);
+        return void requestAnimationFrame(() => reveal(item.doc.problems[0].field));
+      }
+      setApproval(await sendForReview(item.id, note));
+      insist(false);
+      show(undefined);
+      // The button that opened the note is gone.
+      if (note) requestAnimationFrame(() => document.querySelector<HTMLElement>('.publish-split button')?.focus());
+      announce({ text: `“${called}” is sent for review${note && ' with your note'}. Somebody else can approve it now.`, action: { label: 'Look at the review', run: () => show({ what: 'publish' }) } });
+    } catch (cause) {
+      if (note) return messageOf(cause);
       if (!queue.problem) announce(messageOf(cause));
     } finally {
       wait(false);
@@ -400,6 +425,11 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             {schedules && (
               <Menu variant="primary" aria-label="More ways to publish" title="More ways to publish" label={<Icon path={EXPAND} />}>
                 <button type="button" onClick={() => void publish(undefined, true)}><Icon path={CALENDAR} /> {plan?.status === 'pending' ? 'Change the time…' : 'Schedule…'}</button>
+              </Menu>
+            )}
+            {sends && plan?.status !== 'pending' && (
+              <Menu variant="primary" aria-label="More ways to send" title="More ways to send" label={<Icon path={EXPAND} />}>
+                <button type="button" onClick={() => void askNote()}><Icon path={COMMENT} /> Send with a note…</button>
               </Menu>
             )}
           </span>
@@ -521,6 +551,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             void publish(also);
           }}
           schedule={() => void publish(undefined, true)}
+          send={send}
           refuse={refuse}
           trashed={() => {
             forget(item.id);

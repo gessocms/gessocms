@@ -1185,7 +1185,7 @@ mod tests {
     /// Ids of the drafts that are chosen from the start.
     fn offered(checks: &Value) -> Vec<String> {
         let drafts = checks["drafts"].as_array().unwrap().iter();
-        let ids = drafts.filter(|d| d["suggested"] == true);
+        let ids = drafts.filter(|d| d["suggested"] == true && d["ready"] == true);
         ids.map(|d| d["id"].as_str().unwrap().to_owned()).collect()
     }
 
@@ -1239,6 +1239,8 @@ mod tests {
             for page in [Some(front), listed].into_iter().flatten() {
                 let html = std::fs::read_to_string(public.join(page)).unwrap();
                 assert!(html.contains("My own first note"), "{starter} {page}");
+                // No heading stands above a list that has nothing on the site.
+                assert!(!html.contains("Browse by tag"), "{starter} {page}");
             }
             let pages: Vec<_> = std::fs::read_dir(public.join(&route)).unwrap().collect();
             let own = |e: &std::io::Result<std::fs::DirEntry>| e.as_ref().unwrap().path().is_dir();
@@ -1249,6 +1251,70 @@ mod tests {
                     .await
                     .unwrap();
             assert_eq!(online, 1, "{starter} {site}");
+        }
+    }
+
+    /// Without samples, a list says what will be there, or its section waits.
+    #[test]
+    fn no_page_of_a_starter_shows_an_empty_list() {
+        fn look(node: &TemplateNode, at: &str) {
+            if node.kind == "collection-list" {
+                let list = node.binding.as_ref().and_then(|b| b.list.as_ref());
+                let ready = list.is_some_and(|l| l.hide_empty || l.empty.is_some());
+                assert!(ready, "{at}: {}", node.id);
+            }
+            for child in &node.children {
+                look(child, at);
+            }
+        }
+        for t in list().unwrap() {
+            for page in &t.pages {
+                look(&page.tree, &format!("{} /{}", t.id, page.slug));
+            }
+        }
+    }
+
+    /// A page that still has the address of the starter says so, and somebody
+    /// has to choose it.
+    #[tokio::test]
+    async fn contact_data_of_a_starter_does_not_go_online_by_itself() {
+        for (starter, collection, slug) in [
+            ("blog", "posts", "about"),
+            ("changelog", "releases", "docs"),
+            ("north-studio", "projects", "studio"),
+        ] {
+            let app = crate::testkit::App::new().await;
+            sqlx::query("DELETE FROM sites")
+                .execute(&app.pool)
+                .await
+                .unwrap();
+            let owner = app.person("olga", "owner").await;
+            let body = serde_json::json!({ "title": "Casa Lume", "starter": starter });
+            let home = owner.post("/pages", body).await.expect(201).json();
+            let id: String = sqlx::query_scalar("SELECT id FROM collections WHERE slug = ?")
+                .bind(collection)
+                .fetch_one(&app.pool)
+                .await
+                .unwrap();
+            let mine = serde_json::json!({ "data": { "title": "My own first note" } });
+            let mine = owner.post(&format!("/collections/{id}/items"), mine).await;
+            let mine = mine.expect(201).json()["id"].as_str().unwrap().to_owned();
+            for path in [
+                format!("/items/{mine}/checks"),
+                format!("/pages/{}/checks", home["id"].as_str().unwrap()),
+            ] {
+                let checks = owner.get(&path).await.expect(200).json();
+                let drafts = checks["drafts"].as_array().unwrap();
+                let at = format!("/{slug}/");
+                let Some(page) = drafts.iter().find(|d| d["path"] == *at) else {
+                    panic!("{starter}: {path} does not offer {at}: {checks}");
+                };
+                let found = page["findings"].as_array().unwrap();
+                let found = found.iter().find(|f| f["code"] == "sample_address");
+                let found = found.expect("the sample address");
+                assert_eq!(found["message"], "Replace hello@example.com with your own.");
+                assert_eq!(page["ready"], false, "{starter}");
+            }
         }
     }
 

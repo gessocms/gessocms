@@ -38,7 +38,10 @@ export function bootCanvas(
   let tree: CanvasNode | null = null;
   let site: Site | null = null;
   /** What the bindings show, and why some of them show nothing. */
-  let bound: { nodes: Fields; problems: Fields; pager: Fields | null } = { nodes: {}, problems: {}, pager: null };
+  let bound: { nodes: Fields; problems: Fields; pager: Fields | null; drafts?: unknown } = { nodes: {}, problems: {}, pager: null };
+  /** What the lists of a section came to: one of them is not to be seen while it is empty, or shows something. */
+  let hides = false;
+  let fills = false;
   /** Bound nodes that this item leaves out. One that is selected is shown as a placeholder. */
   let veiled = new Set<string>();
   let reveal = '';
@@ -263,7 +266,14 @@ export function bootCanvas(
       const list = rec(place.values[node.id]);
       if (place.inList && !list && problem) return missing(v, problem);
       const rows = readAll(list?.rows, rec);
-      const empty = str(rec(binding?.list)?.empty);
+      const settings = rec(binding?.list);
+      const empty = str(settings?.empty);
+      const alone = settings?.hide_empty === true && !empty.trim();
+      if (rows.length || empty.trim()) fills = true;
+      else if (alone && list && (preview || place.region)) {
+        hides = true;
+        return null;
+      }
       const quiet = !rows.length && !preview && !!list && !problem && (!!place.region || (!!empty.trim() && !within(node, reveal)));
       if (quiet && !place.region) shut(node);
       v.style = styleOf(node);
@@ -278,20 +288,31 @@ export function bootCanvas(
         const pager = !place.region && bound.pager?.node === node.id && drawHtml('pager', str(bound.pager?.html));
         if (pager) v.children.push(pager);
         if (!place.region) v.hollow = 'Add blocks to show for each item';
+        if (alone && rows.length && !field && !preview && !place.region && Array.isArray(bound.drafts) && bound.drafts.includes(binding?.collection)) {
+          v.attrs['data-draft'] = 'Drafts. Visitors do not see this part yet.';
+        }
         return v;
       }
       if (!binding) v.attrs['data-note'] = `Choose a collection for this list in the ${direct ? 'Page content' : 'Design'} panel`;
       else if (problem) v.attrs['data-note'] = problem;
       else if (list) {
         v.attrs['data-note'] =
-          (field ? `This item has nothing in “${sourceName(field)}”, so ` : 'No published item fits this list yet, so ') + (empty.trim() ? `visitors read “${empty.trim()}”` : 'it is empty on your site');
+          (field ? `This item has nothing in “${sourceName(field)}”, so ` : 'No published item fits this list yet, so ') + (empty.trim() ? `visitors read “${empty.trim()}”` : alone ? 'visitors do not see this part of the page' : 'it is empty on your site');
       }
     }
 
     const words = !!main && !!shown && !isList;
     const rich = (words ? shown : props).rich === true;
     const at = { ...place, inList: place.inList || isList, ...(isList && { values: {} }) };
+    const outer = [hides, fills];
+    if (kind === 'section') hides = fills = false;
     v.children = node.children.flatMap((c) => draw(c, at, seen) ?? []);
+    if (kind === 'section') {
+      const gone = hides && !fills;
+      hides = outer[0];
+      fills ||= outer[1];
+      if (gone) return null;
+    }
     v.style = styleOf(node, words && shown?.lines === true);
     v.as = rich ? 'rich' : 'text';
     // With no item to show, a bound block names its field instead.
@@ -708,7 +729,7 @@ export function bootCanvas(
       change: report,
       undo,
       leave: () => stopEdit(true),
-      ask: async (what) => (await ask(what)).value ?? null,
+      ask: async (what, words) => (await ask(what, { words })).value ?? null,
       upload: async (file) => {
         const { value, error } = await ask('upload', { file });
         if (!value) throw new Error(str(error));
@@ -813,7 +834,7 @@ export function bootCanvas(
       heard = num(d.heard) ?? 0;
       echo = d.echo === true;
       const values = rec(msg.bound);
-      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager) };
+      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager), drafts: values?.drafts };
       setPlug(msg.plug);
       setTree(msg.tree, chosen(d, msg.selection), msg.marks, msg.editable);
     }
