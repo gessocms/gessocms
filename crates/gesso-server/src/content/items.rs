@@ -499,8 +499,8 @@ impl CreateItem {
             .ok_or_else(ApiError::not_found)?;
         let fields = collections::list_fields_on(conn, collection_id).await?;
         let mut data = self.data;
-        let now = value::utc_from_ms(gesso_db::now_ms());
-        value::defaults(&fields, &mut data, &now);
+        let zone = gesso_db::sites::zone_in(conn, &collection.site_id).await?;
+        value::defaults(&fields, &mut data, gesso_db::now_ms(), &zone);
         let slug = match self.slug.filter(|slug| !slug.is_empty()) {
             Some(slug) => slug,
             None => {

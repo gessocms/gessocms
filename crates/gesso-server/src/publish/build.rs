@@ -143,7 +143,8 @@ pub async fn publish_site(
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     super::blocking(move || {
         let _lock = lock;
-        let resolver = Resolver::new(&site.render.collections, &site.render.lang);
+        let resolver =
+            Resolver::new(&site.render.collections, &site.render.lang).in_zone(&site.render.zone);
         let hashes = Hashes::of_site(&site);
         let build = Build {
             incremental: req.incremental,

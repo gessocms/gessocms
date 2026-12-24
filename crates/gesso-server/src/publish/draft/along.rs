@@ -267,6 +267,7 @@ impl Desk<'_> {
 
     fn resolver(&self) -> Resolver<'_> {
         Resolver::new(&self.site.render.collections, &self.site.render.lang)
+            .in_zone(&self.site.render.zone)
     }
 
     /// Lists that stay empty unless some of the other drafts go out too.

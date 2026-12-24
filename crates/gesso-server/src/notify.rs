@@ -5,6 +5,7 @@ use crate::http::AppState;
 use crate::subject::Facts;
 use gesso_core::content::Target;
 use gesso_core::roles::{Permission, Role};
+use gesso_core::zone::Zone;
 use gesso_db::DbError;
 use serde_json::json;
 use sqlx::SqliteConnection;
@@ -330,7 +331,11 @@ pub(crate) async fn schedule_cancelled(
         return Ok(());
     };
     let target = &about.target;
-    let detail = format!("It was set for {}. {why}", readable(&schedule.publish_at));
+    let zone = gesso_db::sites::zone_in(conn, &about.site).await?;
+    let detail = format!(
+        "It was set for {}. {why}",
+        readable(&schedule.publish_at, &zone)
+    );
     gesso_db::audit::record(
         &mut *conn,
         &target.event("schedule.cancel"),
@@ -366,11 +371,11 @@ pub(crate) async fn schedule_cancelled(
     send(conn, state, &notice, To::People(&[owner])).await
 }
 
-/// `2030-01-02T03:04:05.000Z` as `2030-01-02 03:04 UTC`.
-pub(crate) fn readable(at: &str) -> String {
-    match (at.get(..10), at.get(11..16)) {
-        (Some(day), Some(time)) => format!("{day} {time} UTC"),
-        _ => at.to_owned(),
+/// `2030-01-02T03:04:05.000Z` as `2030-01-02 03:04 Lisbon time`.
+pub(crate) fn readable(at: &str, zone: &Zone) -> String {
+    match zone.local(at) {
+        Some(local) => format!("{} {} {}", &local[..10], &local[11..16], zone.label()),
+        None => at.to_owned(),
     }
 }
 
@@ -463,7 +468,13 @@ mod tests {
 
     #[test]
     fn times_are_readable() {
-        assert_eq!(readable("2030-01-02T03:04:05.000Z"), "2030-01-02 03:04 UTC");
-        assert_eq!(readable("soon"), "soon");
+        assert_eq!(
+            readable("2030-01-02T03:04:05.000Z", &Zone::default()),
+            "2030-01-02 03:04 UTC"
+        );
+        let lisbon = Zone::named("Europe/Lisbon").unwrap();
+        let summer = readable("2030-07-02T23:04:05.000Z", &lisbon);
+        assert_eq!(summer, "2030-07-03 00:04 Lisbon time");
+        assert_eq!(readable("soon", &Zone::default()), "soon");
     }
 }

@@ -10,7 +10,7 @@ mod assets;
 mod build;
 mod bundle;
 mod csv;
-mod dates;
+pub(super) mod dates;
 mod decode;
 mod feed;
 mod fetch;

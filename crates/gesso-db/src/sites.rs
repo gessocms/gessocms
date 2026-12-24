@@ -2,6 +2,7 @@
 
 use crate::{now_ms, parse_object, DbError};
 use gesso_core::content::Site;
+use gesso_core::zone::Zone;
 use sqlx::{SqliteConnection, SqlitePool};
 
 struct SiteRow {
@@ -87,6 +88,12 @@ pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Site
     .fetch_optional(&mut *conn)
     .await?;
     row.map(to_site).transpose()
+}
+
+/// The zone that visitors read days and times in.
+pub async fn zone_in(conn: &mut SqliteConnection, id: &str) -> Result<Zone, DbError> {
+    let site = get_in(conn, id).await?;
+    Ok(site.as_ref().map_or_else(Zone::default, Site::time_zone))
 }
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Site>, DbError> {

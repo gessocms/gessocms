@@ -1,4 +1,9 @@
 //! Dates as exports write them, to milliseconds since 1970 (UTC).
+//!
+//! An export often names only a day. That is no moment before it is known where
+//! the site is, so [`millis`] marks it and [`in_zone`] makes it midnight there.
+
+use gesso_core::zone::Zone;
 
 const DAY_MS: i64 = 86_400_000;
 const MONTHS: [&str; 12] = [
@@ -26,9 +31,26 @@ pub fn parse(raw: &str) -> Option<Moment> {
     }
 }
 
-/// Milliseconds only, for places where the time of day does not matter.
+/// Added to midnight UTC of a day without a time. No export writes a moment
+/// like that.
+const ONLY_A_DAY: i64 = 1;
+
+/// Milliseconds only. A day without a time is marked as one.
 pub fn millis(raw: &str) -> Option<i64> {
-    parse(raw).map(|m| m.ms)
+    parse(raw).map(|m| m.ms + if m.has_time { 0 } else { ONLY_A_DAY })
+}
+
+/// [`day`] without a time, marked as [`millis`] does.
+pub fn whole_day(y: i64, m: u32, d: u32) -> Option<i64> {
+    day(y, m, d).map(|ms| ms + ONLY_A_DAY)
+}
+
+/// The moment on a site in `zone`: a day without a time begins there.
+pub fn in_zone(ms: i64, zone: &Zone) -> i64 {
+    match ms.rem_euclid(DAY_MS) {
+        ONLY_A_DAY => zone.moment(&iso_day(ms)).unwrap_or(ms - ONLY_A_DAY),
+        _ => ms,
+    }
 }
 
 /// `YYYY-MM-DD` of a moment.

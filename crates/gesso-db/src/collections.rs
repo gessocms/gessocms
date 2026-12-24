@@ -767,6 +767,7 @@ async fn convert_items(
     let collection = get_in(conn, &from.collection_id)
         .await?
         .ok_or(DbError::NotFound)?;
+    let zone = crate::sites::zone_in(conn, &collection.site_id).await?;
     let mut after = String::new();
     loop {
         let part = items_after(conn, &from.collection_id, &after).await?;
@@ -782,7 +783,7 @@ async fn convert_items(
                 let Some(old) = next.remove(&from.key) else {
                     return next;
                 };
-                let done = value::convert(from, to, &old);
+                let done = value::convert(from, to, &old, &zone);
                 hits += 1;
                 out.converted += 1;
                 if done.lost {

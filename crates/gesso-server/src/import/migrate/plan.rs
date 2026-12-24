@@ -12,6 +12,7 @@ use super::slug::{is_path, percent_decode, slugify, Taken, MAX_PATH_LEN};
 use super::{dates, rewrite, Change};
 use gesso_core::content::address::{served_name, Source, MAX_SOURCE_LEN};
 use gesso_core::content::Node;
+use gesso_core::zone::Zone;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,6 +26,9 @@ pub struct SiteSnapshot {
     /// When it was taken. Days after this are still to come.
     #[serde(default)]
     pub at: i64,
+    /// Where its days begin.
+    #[serde(default)]
+    pub zone: Zone,
     /// Paths of pages in every state, `""` for the start page.
     pub pages: BTreeSet<String>,
     pub collections: Vec<SiteCollection>,

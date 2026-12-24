@@ -15,6 +15,7 @@ use axum::response::Html;
 use axum::{Extension, Json};
 use gesso_core::content::value::references;
 use gesso_core::content::{address, Collection, Shape, Target, TargetKind};
+use gesso_core::zone::Zone;
 use gesso_db::listing::{self, Choice};
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::targets::Doc;
@@ -213,7 +214,8 @@ impl Draft {
             None => self.rows.last().map(What::Page),
         };
         let collections = &self.site.render.collections;
-        let resolver = Resolver::new(collections, &self.site.render.lang);
+        let resolver =
+            Resolver::new(collections, &self.site.render.lang).in_zone(&self.site.render.zone);
         what.map(|what| self.site.page(&what, path, number, &resolver))
             .transpose()
     }
@@ -1028,7 +1030,8 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
     };
     let fields = &subject.shape.fields;
     let collections = &draft.site.render.collections;
-    let resolver = Resolver::new(collections, &draft.site.render.lang);
+    let resolver =
+        Resolver::new(collections, &draft.site.render.lang).in_zone(&draft.site.render.zone);
 
     let lost = references(fields, &item.data)
         .into_iter()
@@ -1083,7 +1086,7 @@ fn quality(subject: &render::Subject<'_>, has_page: bool, out: &mut Vec<Finding>
     if !has_page {
         return;
     }
-    let seo = subject.seo();
+    let seo = subject.seo(&Zone::default());
     let blank = |text: &Option<String>| text.as_deref().is_none_or(|t| t.trim().is_empty());
     if seo.noindex {
         let message = "This item asks search engines to exclude it.";

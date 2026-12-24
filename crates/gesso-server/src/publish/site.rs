@@ -332,6 +332,7 @@ impl Site {
                 search: origin::searchable(&found),
                 base_url,
                 lang: origin::language(&found),
+                zone: found.time_zone(),
                 name: found.name,
                 pages: Vec::new(),
                 collections: Vec::new(),
@@ -658,7 +659,7 @@ impl Site {
 
     /// `None` for an item that asks not to be found.
     fn feed_entry(&self, subject: Subject<'_>, resolver: &Resolver<'_>) -> Option<FeedEntry> {
-        let seo = subject.seo();
+        let seo = subject.seo(&self.render.zone);
         if seo.noindex {
             return None;
         }

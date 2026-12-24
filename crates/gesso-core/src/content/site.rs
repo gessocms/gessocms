@@ -1,5 +1,6 @@
 use super::id::{require_nonempty, validate_domain, validate_id};
 use super::ValidationError;
+use crate::zone::Zone;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -14,7 +15,21 @@ pub struct Site {
     pub created_at: i64,
 }
 
+/// Key in `settings` of the time zone somebody chose.
+pub const ZONE_KEY: &str = "time_zone";
+
 impl Site {
+    /// Name of the chosen time zone, or `None` while nobody has chosen.
+    pub fn chosen_zone(&self) -> Option<&str> {
+        self.settings.get(ZONE_KEY)?.as_str()
+    }
+
+    /// The zone that visitors read days and times in. UTC until somebody
+    /// chooses one.
+    pub fn time_zone(&self) -> Zone {
+        Zone::of(self.chosen_zone())
+    }
+
     pub fn validate(&self) -> Result<(), ValidationError> {
         validate_id(&self.id)?;
         require_nonempty(&self.name, "name")?;

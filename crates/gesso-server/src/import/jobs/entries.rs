@@ -104,7 +104,7 @@ pub(super) fn entries(
         if allowed.publish && (status == Status::Published || on_its_day) {
             entry.live = Live::Wanted;
         } else if let Some(day) = planned.filter(|day| *day > now) {
-            let day = day_and_time(day);
+            let day = day_and_time(day, &current.snapshot.zone);
             let before = entry.detail.take().map(|d| d + " ").unwrap_or_default();
             entry.detail = Some(format!(
                 "{before}It is a draft. At the old site it was to go online on {day}."

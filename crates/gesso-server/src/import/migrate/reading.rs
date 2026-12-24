@@ -98,7 +98,7 @@ impl Reading {
             true => (a, b),
             false => (b, a),
         };
-        dates::day(y, m, d)
+        dates::whole_day(y, m, d)
     }
 
     /// `49,50`, `1.234,56`, `1,234.56`, `1 234` and `€ 5`.

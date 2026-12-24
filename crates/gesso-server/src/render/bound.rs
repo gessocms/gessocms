@@ -18,6 +18,7 @@ use gesso_core::content::{
     address, extreme, validate_id, validate_media_id, value, Binding, Collection, Extreme,
     FieldType, Item, Schema, Shape,
 };
+use gesso_core::zone::Zone;
 use gesso_db::published::{self, PublishedItem};
 use gesso_db::{bindings, items, DbError};
 use gesso_render::{
@@ -221,6 +222,7 @@ struct Shelf<'s> {
     drafts: Vec<String>,
     current: Option<(&'s Shape, (PublishedItem, bool))>,
     lang: String,
+    zone: Zone,
 }
 
 struct Done {
@@ -267,14 +269,16 @@ impl<'s> Shelf<'s> {
                 stock.push((shape, items));
             }
         }
-        let lang = gesso_db::sites::get_in(conn, site_id)
-            .await?
-            .map_or_else(String::new, |site| crate::publish::language(&site));
+        let site = gesso_db::sites::get_in(conn, site_id).await?;
+        let site = site.as_ref();
+        let lang = site.map_or_else(String::new, crate::publish::language);
+        let zone = site.map_or_else(Zone::default, gesso_core::content::Site::time_zone);
         Ok(Self {
             stock,
             drafts,
             current,
             lang,
+            zone,
         })
     }
 
@@ -320,7 +324,7 @@ impl<'s> Shelf<'s> {
         let collections: Vec<_> = (self.stock.iter())
             .map(|(shape, items)| super::collection(shape, items, &media))
             .collect();
-        let resolver = Resolver::new(&collections, &self.lang);
+        let resolver = Resolver::new(&collections, &self.lang).in_zone(&self.zone);
         let current: Option<(&Shape, CollectionItem, bool)> =
             current.map(|(shape, item, live)| (shape, super::item(shape, &item, &media), live));
         let at = At {

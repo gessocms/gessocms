@@ -239,7 +239,8 @@ pub(crate) async fn plan_in(
         .as_ref()
         .is_some_and(|old| old.actor.as_deref() != Some(actor))
     {
-        let why = format!("It is now set for {}.", notify::readable(publish_at));
+        let zone = gesso_db::sites::zone_in(conn, &about.site).await?;
+        let why = format!("It is now set for {}.", notify::readable(publish_at, &zone));
         notify::schedule_cancelled(conn, state, about, replaced, (actor, ip), &why).await?;
     }
     audit::record(
@@ -332,7 +333,8 @@ async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
     }
     let target = &outcome.target;
     let about = Facts::of(&mut tx, target).await?;
-    let when = notify::readable(&outcome.publish_at);
+    let zone = gesso_db::sites::zone_in(&mut tx, &about.site).await?;
+    let when = notify::readable(&outcome.publish_at, &zone);
     let mut cause = None;
     let (kind, event, detail) = if outcome.status == "published" {
         let event = live_event(&mut tx, &about, None).await?;

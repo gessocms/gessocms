@@ -10,6 +10,7 @@ use super::field::{Field, FieldType, Spec, SubField};
 use super::id::{validate_id, validate_media_id};
 use super::ValidationError;
 use crate::changes::looks_like_href;
+use crate::zone::Zone;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
@@ -313,8 +314,9 @@ fn tidy_value(f: &Spec<'_>, data: &mut Data) {
     }
 }
 
-/// Values of a new item for the fields it leaves out. `now` is a UTC time.
-pub fn defaults(fields: &[Field], data: &mut Data, now: &str) {
+/// Values of a new item for the fields it leaves out, made at `now` in
+/// milliseconds. "Today" is the day it is in `zone`.
+pub fn defaults(fields: &[Field], data: &mut Data, now: i64, zone: &Zone) {
     for f in fields {
         let Some(default) = f.options.default.as_ref() else {
             continue;
@@ -323,8 +325,8 @@ pub fn defaults(fields: &[Field], data: &mut Data, now: &str) {
             continue;
         }
         let value = match (default.as_str(), f.field_type) {
-            (Some(NOW), FieldType::Date) => json!(now.get(..10).unwrap_or(now)),
-            (Some(NOW), FieldType::DateTime) => json!(now),
+            (Some(NOW), FieldType::Date) => json!(zone.local_ms(now)[..10]),
+            (Some(NOW), FieldType::DateTime) => json!(utc_from_ms(now)),
             _ => default.clone(),
         };
         data.insert(f.key.clone(), value);
@@ -512,12 +514,12 @@ fn moved(from: &Spec<'_>, to: &Spec<'_>) -> bool {
 }
 
 /// `value` of a field that becomes `to`. Only for pairs in [`conversions`],
-/// and for the same type with other options.
-pub fn convert(from: &Field, to: &Field, value: &Value) -> Converted {
-    convert_spec(&from.spec(), &to.spec(), value)
+/// and for the same type with other options. A day begins at midnight in `zone`.
+pub fn convert(from: &Field, to: &Field, value: &Value, zone: &Zone) -> Converted {
+    convert_spec(&from.spec(), &to.spec(), value, zone)
 }
 
-fn convert_spec(from: &Spec<'_>, to: &Spec<'_>, value: &Value) -> Converted {
+fn convert_spec(from: &Spec<'_>, to: &Spec<'_>, value: &Value, zone: &Zone) -> Converted {
     use FieldType as T;
     let kept = |value: Value| Converted {
         value: Some(value),
@@ -563,7 +565,7 @@ fn convert_spec(from: &Spec<'_>, to: &Spec<'_>, value: &Value) -> Converted {
                             || conversions(old.field_type).contains(&s.field_type)
                     };
                     let next = match next.filter(same) {
-                        Some(new) => convert_spec(&old.spec(), &new.spec(), &value),
+                        Some(new) => convert_spec(&old.spec(), &new.spec(), &value, zone),
                         None => Converted {
                             lost: !is_empty(old.field_type, &value),
                             value: None,
@@ -623,10 +625,16 @@ fn convert_spec(from: &Spec<'_>, to: &Spec<'_>, value: &Value) -> Converted {
         },
         (T::Text, T::Date | T::Url | T::Email | T::Color) => gone,
         (T::Number | T::Bool, T::Text) => kept(value.to_string().into()),
-        (T::Date, T::DateTime) => kept(format!("{text}T00:00:00Z").into()),
-        (T::DateTime, T::Date) => Converted {
-            value: text.get(..10).map(Value::from),
-            lost: !text.ends_with("T00:00:00Z"),
+        (T::Date, T::DateTime) => match zone.moment(text) {
+            Some(ms) => kept(utc_from_ms(ms).into()),
+            None => gone,
+        },
+        (T::DateTime, T::Date) => match zone.local(text) {
+            Some(local) => Converted {
+                value: Some(local[..10].into()),
+                lost: !local.ends_with("T00:00:00"),
+            },
+            None => gone,
         },
         (T::Select, T::Text) => {
             let label = |v: &Value| {
@@ -935,6 +943,29 @@ mod tests {
     }
 
     #[test]
+    fn a_day_begins_at_midnight_of_its_own_zone() {
+        let brazil = Zone::named("America/Sao_Paulo").unwrap();
+        // 22:26 on the 23rd there.
+        let now = ms_from_utc("2025-12-24T01:26:00Z").unwrap();
+        let day = field("day", FieldType::Date, false, json!({ "default": NOW }));
+        let mut data = Data::new();
+        defaults(&[day], &mut data, now, &brazil);
+        assert_eq!(data["day"], "2025-12-23");
+
+        let (date, moment) = (
+            field("f", FieldType::Date, false, json!({})),
+            field("f", FieldType::DateTime, false, json!({})),
+        );
+        let got = convert(&date, &moment, &json!("2025-12-23"), &brazil);
+        assert_eq!(got.value, Some(json!("2025-12-23T03:00:00Z")));
+        let back = convert(&moment, &date, &got.value.unwrap(), &brazil);
+        assert_eq!((back.value, back.lost), (Some(json!("2025-12-23")), false));
+        let late = json!("2025-12-24T01:26:00Z");
+        let day = convert(&moment, &date, &late, &brazil);
+        assert_eq!((day.value, day.lost), (Some(json!("2025-12-23")), true));
+    }
+
+    #[test]
     fn a_draft_refuses_only_wrong_kinds_of_values() {
         let data = map(json!({
             "title": "x", "serves": 99, "mail": "nope", "site": "nope", "tint": "nope",
@@ -1054,14 +1085,14 @@ mod tests {
         let mut data = map(json!({
             "at": "2026-01-01T02:00+02:00", "tags": [id, id], "photos": [], "note": "", "raw": []
         }));
-        defaults(&fields, &mut data, "2026-05-06T07:08:09Z");
+        defaults(&fields, &mut data, 1_778_051_289_000, &Zone::default());
         tidy(&fields, &mut data);
         assert_eq!(
             Value::Object(data),
             json!({ "at": "2026-01-01T00:00:00Z", "day": "2026-05-06", "tags": [id], "note": "", "raw": [] })
         );
         let mut data = Data::new();
-        defaults(&fields, &mut data, "2026-05-06T07:08:09Z");
+        defaults(&fields, &mut data, 1_778_051_289_000, &Zone::default());
         assert_eq!(data["note"], "Hello");
     }
 
@@ -1250,6 +1281,7 @@ mod tests {
                 &field("f", from.0, false, from.1),
                 &field("f", to.0, false, to.1),
                 &old,
+                &Zone::default(),
             );
             assert_eq!(got.value.unwrap_or_default(), new, "{old}");
             assert_eq!(got.lost, lost, "{old}");
@@ -1275,11 +1307,11 @@ mod tests {
         let to = steps(json!([sub("what", "text"), sub("mins", "number")]));
         assert!(reshapes(&from, &to) && !reshapes(&from, &from));
         let rows = json!([{ "what": "Stir", "mins": "5" }]);
-        let done = convert(&from, &to, &rows);
+        let done = convert(&from, &to, &rows, &Zone::default());
         assert_eq!(done.value, Some(json!([{ "what": "Stir", "mins": 5 }])));
         assert!(!done.lost);
         let rows = json!([{ "what": "Stir", "tip": "Slowly" }]);
-        assert!(convert(&from, &to, &rows).lost);
+        assert!(convert(&from, &to, &rows, &Zone::default()).lost);
 
         let refers = |to: &str| {
             field(
@@ -1290,7 +1322,7 @@ mod tests {
             )
         };
         let id = json!(new_id());
-        let moved = convert(&refers("people"), &refers("teams"), &id);
+        let moved = convert(&refers("people"), &refers("teams"), &id, &Zone::default());
         assert_eq!((moved.value, moved.lost), (None, true));
     }
 }

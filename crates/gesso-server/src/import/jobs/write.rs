@@ -5,12 +5,14 @@ use super::clip;
 use super::layout::{self, Block};
 use super::site::Ids;
 use crate::import::migrate::{
-    BundleCollection, BundleItem, BundlePage, Change, CollectionPlan, FieldKind, FieldMapping,
-    FieldTarget, FieldValue, ImportBundle, ImportPlan, Layout, MediaRef, SeoFields, AUTHOR,
+    dates, BundleCollection, BundleItem, BundlePage, Change, CollectionPlan, FieldKind,
+    FieldMapping, FieldTarget, FieldValue, ImportBundle, ImportPlan, Layout, MediaRef, SeoFields,
+    AUTHOR,
 };
 use gesso_core::changes::{extras_into_seo, NodeExtras};
 use gesso_core::content::value::Problem;
 use gesso_core::content::{value, Field, Node, MAX_NAME_LEN};
+use gesso_core::zone::Zone;
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
@@ -43,6 +45,8 @@ pub(super) struct Writer<'a> {
     pub items: &'a Ids,
     /// Address of the published site, for pictures in links others share.
     pub public_url: &'a str,
+    /// Where the days of the site begin.
+    pub zone: Zone,
 }
 
 /// Content ready to store, and what is missing from it.
@@ -237,7 +241,7 @@ impl Writer<'_> {
             FieldValue::RichText(html) => json!(self.text(&html, lost)),
             FieldValue::Number(n) => Value::Number(n),
             FieldValue::Bool(on) => json!(on),
-            FieldValue::DateTime(ms) => json!(value::utc_from_ms(ms)),
+            FieldValue::DateTime(ms) => json!(value::utc_from_ms(dates::in_zone(ms, &self.zone))),
             FieldValue::Media(one) => self.media(&one, kind == FieldKind::Image, lost)?,
             FieldValue::Gallery(list) => list
                 .iter()

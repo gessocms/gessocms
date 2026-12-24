@@ -12,6 +12,7 @@ pub mod merge;
 pub mod ring;
 pub mod roles;
 pub mod suggest;
+pub mod zone;
 
 /// Crate version, from Cargo.toml.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
