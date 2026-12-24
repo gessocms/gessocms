@@ -1,8 +1,14 @@
 //! Persistent schedules for publishing the draft of a page or an item.
 //!
-//! What goes live is the text that was planned. Whoever planned it can go on
-//! writing, and the plan takes that along: see [`follow_in`]. What anybody else
-//! writes waits in the draft until somebody plans or publishes it.
+//! What a plan holds: the draft as it was when somebody pressed Schedule, with
+//! the names they were shown. Nothing that happens to the draft later changes
+//! it, whoever does it: no typing, no undo, no restored version, no kept
+//! suggestion. Those wait until somebody schedules or publishes again. Drafts
+//! are saved while people write, so only that press says that a text is ready.
+//!
+//! While the draft says something else than its plan, [`crate::standing`] says
+//! so everywhere (`older_plan`). It ends when both say the same again: see
+//! [`line_up_in`].
 //!
 //! A schedule that ends keeps its row until the outcome is reported to the
 //! person who set it: [`unreported`] lists those, [`mark_reported`] settles one.
@@ -11,7 +17,7 @@ use crate::pending::{self, Who};
 use crate::published::{self, Approval};
 use crate::revisions;
 use crate::targets::{self, Doc};
-use crate::{approvals, audit, begin_immediate, items, standing, DbError};
+use crate::{approvals, audit, begin_immediate, items, DbError};
 use gesso_core::content::value::utc_from_ms;
 use gesso_core::content::{Target, ValidationError};
 use gesso_core::roles::{Permission, Role};
@@ -143,7 +149,7 @@ pub struct Plan {
     pub due_at: i64,
     pub bypass: bool,
     pub approved: bool,
-    /// The draft revision it holds.
+    /// The newest draft revision that says what it holds.
     pub revision: Option<i64>,
     /// Content of the draft, as a version holds it. A plan from outside may not
     /// have it, and means the draft.
@@ -242,44 +248,24 @@ async fn store(conn: &mut SqliteConnection, target: &Target, plan: &Plan) -> Res
     Ok(())
 }
 
-/// Take an edit into the plan that made revision `now` out of `before`: whoever
-/// planned this goes on with it. Somebody else's work in between stays out, and
-/// so does what needs an approval. Taking everything back is no new plan.
-pub(crate) async fn follow_in(
+/// The draft was written. When it says what is planned again, after an undo for
+/// example, the plan is about this draft: it holds this revision.
+pub(crate) async fn line_up_in(
     conn: &mut SqliteConnection,
     target: &Target,
-    user: &str,
-    (before, now): (i64, i64),
 ) -> Result<(), DbError> {
     let Some(plan) = plan_in(conn, target).await? else {
         return Ok(());
     };
-    if plan.actor.as_deref() != Some(user) || plan.revision != Some(before) {
-        return Ok(());
-    }
     let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
-    if approvals::binds(conn, target, doc.site_id()).await?
-        || standing::settled_in(conn, target).await?
-    {
-        return Ok(());
+    if plan.snapshot == Some(doc.snapshot()) {
+        sqlx::query("UPDATE schedules SET revision = ? WHERE target_id = ?")
+            .bind(revisions::current_in(conn, target).await?)
+            .bind(&target.id)
+            .execute(conn)
+            .await?;
     }
-    // An item does not go online before the day it names.
-    let day = match &doc {
-        Doc::Item { item, .. } => item.planned_date().filter(|day| *day > plan.due_at),
-        Doc::Page(_) => None,
-    };
-    let plan = Plan {
-        publish_at: day.map_or(plan.publish_at, moment),
-        due_at: day.unwrap_or(plan.due_at),
-        // Whoever scheduled it past an approval has not seen this edit.
-        bypass: false,
-        approved: false,
-        revision: Some(now),
-        snapshot: Some(doc.snapshot()),
-        authors: Some(pending::authors_in(conn, target).await?),
-        ..plan
-    };
-    store(conn, target, &plan).await
+    Ok(())
 }
 
 /// Somebody decided about the draft as it is now. That holds for a plan of the
@@ -363,6 +349,7 @@ pub async fn plan_again_in(
         return Ok(Some(Again::Over(plan.publish_at)));
     }
     store(conn, target, &plan).await?;
+    line_up_in(conn, target).await?;
     Ok(Some(Again::Planned(plan.publish_at)))
 }
 

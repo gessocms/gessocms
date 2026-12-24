@@ -12,7 +12,7 @@ export interface Plan {
   /** Who planned it, while it waits. */
   by?: string | null;
   you?: boolean;
-  /** It takes the draft along as it is now, and not an older text. */
+  /** What it puts online is what the draft says now, and not an older text. */
   current?: boolean;
 }
 

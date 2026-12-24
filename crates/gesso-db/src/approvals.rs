@@ -463,8 +463,7 @@ mod tests {
             .unwrap()
     }
 
-    /// What was planned goes online: with what its planner still wrote, and
-    /// without what anybody else did.
+    /// What was planned goes online, without anything that was written later.
     #[tokio::test]
     async fn a_schedule_holds_the_text_that_was_planned() {
         let (pool, page) = seed().await;
@@ -483,7 +482,7 @@ mod tests {
         assert_eq!(plan(&pool, id).await, "pending");
         schedules::run_due(&pool, 2, || ()).await.unwrap();
         assert_eq!(plan(&pool, id).await, "published");
-        assert_eq!(live(&pool, id).await, "Two less");
+        assert_eq!(live(&pool, id).await, "About");
         let page = pages::get(&pool, id).await.unwrap().unwrap();
         assert_eq!(page.title, "By hand", "the draft stays");
         let mut conn = pool.acquire().await.unwrap();
@@ -494,8 +493,8 @@ mod tests {
         drop(conn);
         assert!(waits.iter().any(|who| who.user_id == BEN), "{waits:?}");
 
-        schedule(&pool, id).await;
         edit(&pool, id, "The newest draft", ANN).await;
+        schedule(&pool, id).await;
         schedules::run_due(&pool, 2, || ()).await.unwrap();
         assert_eq!(live(&pool, id).await, "The newest draft");
     }
@@ -539,6 +538,11 @@ mod tests {
             .await
             .unwrap();
         set_required(&mut conn, S, false, ANN).await.unwrap();
+        sqlx::query("UPDATE users SET role = 'owner' WHERE id = ?")
+            .bind(ANN)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
         drop(conn);
         edit(&pool, id, "Nobody looked at this", ANN).await;
         assert_eq!(plan(&pool, id).await, "pending");
@@ -546,7 +550,8 @@ mod tests {
         set_required(&mut conn, S, true, ANN).await.unwrap();
         drop(conn);
         schedules::run_due(&pool, 2, || ()).await.unwrap();
-        assert_eq!(plan(&pool, id).await, "stale");
+        assert_eq!(plan(&pool, id).await, "published");
+        assert_eq!(live(&pool, id).await, "About");
     }
 
     #[tokio::test]

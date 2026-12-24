@@ -38,7 +38,7 @@ export function PublishedOn({ value, first, live, plan, change, form }: {
         {shown === undefined ? t('publish.date.now') : plannedText(String(shown), ahead)}
         {another && <Button variant="ghost" aria-label={t('publish.date.changeIt')} onClick={another}>{t('publish.date.change')}</Button>}
       </span>
-      {ahead && <small class="field-help">{planned ? t('publish.date.planned') : t('publish.date.ahead')}</small>}
+      {ahead && <small class="field-help">{planned || (plan && Date.parse(plan.at) === Date.parse(String(shown))) ? t('publish.date.planned') : t('publish.date.ahead')}</small>}
       {!live && value === undefined && first !== undefined && <small class="field-help">{t('publish.date.kept')}</small>}
     </div>
   );

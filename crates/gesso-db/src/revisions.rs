@@ -132,8 +132,8 @@ pub(crate) async fn sign_in(
     pending::note_in(conn, target, (&before.1, after), revision, by).await?;
     if let Some(user) = by.user {
         crate::approvals::note_editor(conn, target, user).await?;
-        crate::schedules::follow_in(conn, target, user, (before.0, revision)).await?;
     }
+    crate::schedules::line_up_in(conn, target).await?;
     let touched = serde_json::to_string(&merge::diff(&before.1.node, &after.node))?;
     sqlx::query!(
         r#"

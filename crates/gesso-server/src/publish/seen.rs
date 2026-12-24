@@ -284,7 +284,7 @@ pub(crate) struct Planned {
     /// Who planned it. Absent for an account that is gone.
     pub by: Option<String>,
     pub you: bool,
-    /// What the plan puts online is the draft as it is now.
+    /// What the plan puts online is what the draft says now.
     pub current: bool,
 }
 

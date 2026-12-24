@@ -35,10 +35,10 @@ describe('store', () => {
     const planned = { ...live, pending: 'planned' as const, goesLiveAt: '2099-01-01T00:00:00Z' };
     s.setStanding(id, planned);
     s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Again' }]);
-    expect(s.getState().page?.standing).toEqual(planned);
+    expect(s.getState().page?.standing).toEqual({ ...planned, olderPlan: true });
     s.setStanding('other', NEW);
     s.undo();
-    expect(s.getState().page?.standing).toEqual(planned);
+    expect(s.getState().page?.standing).toEqual({ ...planned, olderPlan: true });
     // Typing does not put a draft online.
     s.setStanding(id, NEW);
     s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Draft' }]);

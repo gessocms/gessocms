@@ -189,7 +189,7 @@ export function keepWriting(browser: Browser, bin: string) {
   });
 }
 
-/** A planned post goes live as it is then. An edit by somebody who may not publish stops the plan, with one press to go on. */
+/** A plan holds the text that its planner saw. It says so when the draft goes on without it, whoever writes, with one press to take that along. */
 export function keepPlan(browser: Browser, bin: string) {
   return withSite(browser, bin, 'north-studio', async (site) => {
     const { base, editor } = site;
@@ -207,9 +207,11 @@ export function keepPlan(browser: Browser, bin: string) {
     const note = editor.locator('.item-note');
     try {
       await open(editor, base, id);
-      await note.getByText('What you change until then goes online too.').waitFor();
+      await note.getByText('It goes online as it is now.').waitFor();
       await titleOf(editor).fill('Tides of March');
       await saved(editor);
+      await note.getByText('It goes online as it was when it was planned.').waitFor();
+      await editor.locator('.state', { hasText: ', without later edits' }).first().waitFor();
       const mine = (await plan()).state;
 
       await cora.locator('.dashboard, .recovery-key').first().waitFor();
@@ -218,14 +220,14 @@ export function keepPlan(browser: Browser, bin: string) {
       await saved(cora);
       const hers = (await plan()).state;
 
-      // What was planned goes online as it was, until the planner has seen the rest.
+      // It stays so until somebody has seen the rest and schedules again.
       await editor.reload();
       await note.getByText('It goes online as it was when it was planned.').waitFor();
       await button(note, 'Change').click();
       const panel = editor.locator('.publish-panel');
       await panel.getByText('Cora Writer').first().waitFor();
       await button(panel, 'Schedule').click();
-      await note.getByText('What you change until then goes online too.').waitFor();
+      await note.getByText('It goes online as it is now.').waitFor();
       const again = await plan();
       return { mine, hers, again: again.state, same: again.at === Date.parse(publish_at) };
     } finally {

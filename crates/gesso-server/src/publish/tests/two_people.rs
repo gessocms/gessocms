@@ -3,7 +3,8 @@
 //!
 //! - what went online is exactly what the person was shown, or what was planned;
 //! - whoever puts it online was told whose text it is, when it is not their own;
-//! - a plan only ends when somebody who knew of it ended it;
+//! - a plan holds what its planner was shown, whatever happens to the draft, and
+//!   only ends when somebody who knew of it ended it;
 //! - every list says of a draft what is true of it.
 
 use super::actions::Dice;
@@ -66,6 +67,13 @@ struct Plan {
 }
 
 impl State {
+    /// The draft says something else than what is planned.
+    fn older_plan(&self) -> bool {
+        self.plan
+            .as_ref()
+            .is_some_and(|plan| plan.says != self.draft)
+    }
+
     /// Places where visitors read something else than the draft.
     fn waits(&self) -> impl Iterator<Item = (&String, &String)> {
         let live = |place| self.live.as_ref().and_then(|live| live.get(place));
@@ -373,8 +381,14 @@ impl Room {
             (None, Some(live)) if *live != look.now.draft => "changes",
             _ => "none",
         };
-        if standing["public"] != look.now.live.is_some() || standing["pending"] != pending {
+        if standing["public"] != look.now.live.is_some()
+            || standing["pending"] != pending
+            || (standing["olderPlan"] == true) != look.now.older_plan()
+        {
             self.fail(&format!("{standing} of a draft with {pending}"));
+        }
+        if plan.is_some() && (checks["plan"]["current"] == true) == look.now.older_plan() {
+            self.fail(&format!("the panel says of the plan {}", checks["plan"]));
         }
         look
     }
@@ -392,7 +406,6 @@ impl Room {
         };
         let me = &self.people[who];
         let my_name = self.names[who];
-        let own_plan = before[at].plan.as_ref().is_some_and(|p| p.by == my_name);
         let history = match kind {
             Kind::Post => format!("/sites/s/items/{id}"),
             _ => format!("/sites/s/pages/{id}"),
@@ -609,7 +622,7 @@ impl Room {
                 self.fail(&format!("it was refused, and thing {n} changed"));
             }
             if done {
-                self.plan_holds(n, old, new, ends.contains(&n), n == at && own_plan);
+                self.plan_holds(n, old, new, ends.contains(&n));
             }
         }
         if done {
@@ -628,16 +641,13 @@ impl Room {
         done
     }
 
-    /// Nobody but the planner changes what is planned, and only by writing.
-    fn plan_holds(&self, n: usize, old: &State, new: &State, may_end: bool, own: bool) {
+    /// Whoever writes, and in whatever way: the plan stays what it is.
+    fn plan_holds(&self, n: usize, old: &State, new: &State, may_end: bool) {
         match (&old.plan, &new.plan) {
             _ if may_end => {}
             (Some(_), None) => self.fail(&format!("the plan of thing {n} is gone")),
             (Some(was), Some(is)) if was != is => {
-                let follows = own && was.at == is.at && was.by == is.by && is.says == new.draft;
-                if !follows {
-                    self.fail(&format!("the plan of thing {n} is another one: {is:?}"));
-                }
+                self.fail(&format!("the plan of thing {n} is another one: {is:?}"));
             }
             // A plan comes back with the version that ended it, never by itself.
             (None, Some(_)) if !self.log.last().unwrap().contains("puts the old") => {
@@ -684,6 +694,7 @@ impl Room {
         };
         let public = look.now.live.is_some();
         if row["standing"]["public"] != public
+            || (row["standing"]["olderPlan"] == true) != look.now.older_plan()
             || row["standing"]["goesLiveAt"].as_str()
                 != look.now.plan.as_ref().map(|p| p.at.as_str())
         {

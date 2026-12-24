@@ -20,6 +20,7 @@ Pages and items say the same thing in the same words, in the editor, in lists, o
 | **Live** | what is in the draft | |
 | **Live. Changes not published** | an earlier version | your changes |
 | **Live. Changes go online May 7, 2027, 9:00 AM** | an earlier version | your changes, planned |
+| **…, without later edits** | | the plan holds the text as it was when somebody scheduled it, and the draft has changed since |
 
 Gesso compares the draft with what visitors see. Undo your edits, and the page says **Live** again. A review is a second label beside these, never in their place: a page can be live and wait for a review of its changes.
 

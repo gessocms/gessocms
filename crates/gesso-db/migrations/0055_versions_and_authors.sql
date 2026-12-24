@@ -82,7 +82,7 @@ CREATE INDEX webhook_deliveries_held ON webhook_deliveries (held_for)
 ALTER TABLE deploy_targets ADD COLUMN due_at INTEGER;
 
 -- A plan puts online what was planned, not what the draft says by then. So an
--- edit does not end it any more: see schedules::follow_in.
+-- edit does not end it any more: see gesso_db::schedules.
 ALTER TABLE schedules ADD COLUMN snapshot_json TEXT
     CHECK (snapshot_json IS NULL OR json_valid(snapshot_json));
 ALTER TABLE schedules ADD COLUMN authors_json TEXT

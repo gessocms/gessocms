@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { toLocal } from '../collections/zones';
-import { NEW } from '../state/standing';
+import { edited, NEW } from '../state/standing';
 import { knowZone, plannedText, siteZone, zonePlace } from './siteZone';
 import { besideIt, stateLine, tone, waits } from './standing';
 
@@ -15,6 +15,11 @@ it('says in one sentence what visitors see and what waits', () => {
   expect(stateLine(LIVE)).toBe('Live');
   expect(stateLine({ ...LIVE, pending: 'changes' })).toBe('Live. Changes not published');
   expect(stateLine({ ...LIVE, pending: 'planned', goesLiveAt: at })).toBe(`Live. Changes go online ${when}`);
+  // The plan holds an older text than the draft.
+  const older = { pending: 'planned', goesLiveAt: at, olderPlan: true } as const;
+  expect(stateLine({ ...NEW, ...older })).toBe(`Scheduled: ${when}, without later edits`);
+  expect(stateLine({ ...LIVE, ...older })).toBe(`Live. Changes go online ${when}, without later edits`);
+  expect(stateLine(edited({ ...LIVE, pending: 'planned', goesLiveAt: at }))).toContain('without later edits');
 });
 
 it('never says a review instead of what visitors see', () => {

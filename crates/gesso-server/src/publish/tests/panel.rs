@@ -456,6 +456,108 @@ async fn a_plan_does_not_end_unnoticed() {
     assert_eq!(back.expect(409).json()["error"], "no_earlier");
 }
 
+/// Whatever happens to a draft after it was planned, the plan holds what the
+/// planner was shown, and everything says so.
+#[tokio::test]
+async fn a_plan_holds_what_its_planner_was_shown() {
+    let desk = Desk::new().await;
+    let ben = desk.app.person("ben", "editor").await;
+    let path = format!("/pages/{}", desk.page);
+    let history = format!("/sites/s/pages/{}", desk.page);
+    // What the plan would put online, and whether it says that the draft is
+    // another text by now.
+    let plan = async || {
+        let row: (String, String) =
+            sqlx::query_as("SELECT snapshot_json, authors_json FROM schedules WHERE target_id = ?")
+                .bind(&desk.page)
+                .fetch_one(&desk.app.pool)
+                .await
+                .unwrap();
+        let checks = desk.checks(&desk.ana).await;
+        let older = checks["standing"]["olderPlan"] == true;
+        assert_eq!(checks["plan"]["current"], !older, "{checks}");
+        let rows = desk.ana.get("/dashboard/pages").await.json()["pages"].clone();
+        let mut rows = rows.as_array().unwrap().iter();
+        let row_of = rows.find(|row| row["id"] == json!(desk.page)).unwrap();
+        assert_eq!(row_of["standing"], checks["standing"]);
+        assert!(
+            !row.1.contains(&ben.id),
+            "she was not told of Ben: {}",
+            row.1
+        );
+        let held: Value = serde_json::from_str(&row.0).unwrap();
+        assert!(!held.to_string().contains("BEN"), "{held}");
+        (held.to_string().contains("Coffee €20"), older)
+    };
+    let last = async || {
+        let all = desk.ana.get(&format!("{history}/changes")).await.json();
+        all["changes"][0]["id"].as_str().unwrap().to_owned()
+    };
+    let to_live = format!("{path}/back-to-live");
+
+    // Ben's half sentence is there, and Ana takes it out before she plans.
+    let half = json!({ "id": new_id(), "kind": "text", "children": [],
+        "props": { "text": "BEN HALF SENT" } });
+    let add = json!([{ "op": "insert", "parent": desk.page, "index": 0, "node": half }]);
+    desk.change(&ben, add).await;
+    desk.say(&desk.ana, "Coffee €20").await;
+    let out = json!([{ "op": "remove", "id": half["id"] }]);
+    desk.change(&desk.ana, out).await;
+    let undo = format!("{history}/changes/{}/undo", last().await);
+    let checks = desk.checks(&desk.ana).await;
+    assert_eq!(checks["waiting"], json!([]), "{checks}");
+    let now = desk.ana.get(&format!("{path}/approval")).await.json();
+    let later = json!({ "revision": now["revision"], "seen": checks["seen"],
+        "publish_at": "2099-05-07T07:00:00.000Z" });
+    let schedule = format!("{path}/schedule");
+    desk.ana.post(&schedule, later).await.expect(200);
+    assert_eq!(plan().await, (true, false));
+
+    // Undo brings his words back into the draft. They stay there.
+    desk.ana.post(&undo, json!({})).await.expect(200);
+    assert_eq!(plan().await, (true, true));
+    let checks = desk.checks(&desk.ana).await;
+    assert_eq!(checks["waiting"][0]["name"], "ben");
+    let redo = json!([{ "op": "remove", "id": half["id"] }]);
+    desk.change(&desk.ana, redo).await;
+    assert_eq!(plan().await, (true, false));
+
+    // Back to what is live, and on from there.
+    desk.ana.post(&to_live, json!({})).await.expect(200);
+    assert_eq!(plan().await, (true, true));
+    desk.say(&desk.ana, "Coffee €15").await;
+    assert_eq!(plan().await, (true, true));
+    let kept = desk.ana.get(&format!("{history}/versions")).await.json();
+    let safety = kept["versions"].as_array().unwrap().iter();
+    let safety = safety.clone().find(|v| v["kind"] == "safety").unwrap();
+    let safety = safety["id"].as_str().unwrap();
+    let restore = format!("{history}/versions/{safety}/restore");
+    desk.ana.post(&restore, json!({})).await.expect(200);
+    assert_eq!(plan().await, (true, false));
+
+    // A colleague writes, and somebody keeps a suggestion.
+    desk.say(&ben, "Coffee €21").await;
+    assert_eq!(plan().await, (true, true));
+    let set = json!([{ "op": "set", "id": desk.text, "prop": "text", "value": "Coffee €20" }]);
+    let body = json!({ "keep": false, "patch": set });
+    let changes = format!("{history}/changes");
+    let made = desk.ana.post(&changes, body).await.expect(201).json();
+    let keep = format!("{changes}/{}/keep", made["id"].as_str().unwrap());
+    desk.ana.post(&keep, json!({})).await.expect(200);
+    assert_eq!(plan().await, (true, false));
+    desk.say(&desk.ana, "Coffee €22").await;
+
+    super::super::schedule::fire_due(&desk.app.state, i64::MAX)
+        .await
+        .unwrap();
+    let page = desk.app.state.public_dir.join("prices/index.html");
+    let page = std::fs::read_to_string(page).unwrap();
+    assert!(
+        page.contains("Coffee €20") && !page.contains("BEN"),
+        "{page}"
+    );
+}
+
 /// A page says which of the shared parts on it have changes that visitors do
 /// not see yet.
 #[tokio::test]
