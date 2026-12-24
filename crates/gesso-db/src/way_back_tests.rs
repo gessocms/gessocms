@@ -972,3 +972,34 @@ async fn a_restored_version_is_one_change_with_its_name_and_settings() {
     );
     assert_eq!(now().await, theirs);
 }
+
+#[tokio::test]
+async fn a_version_whose_field_was_deleted_was_not_put_back() {
+    let posts = posts(vec![
+        field("title", FieldType::Text, json!({})),
+        field("mood", FieldType::Text, json!({})),
+    ])
+    .await;
+    let data = json!({ "title": "One", "mood": "calm" });
+    let one = posts.add("one", ItemStatus::Draft, data).await;
+    let target = Target::item(&one.id);
+    let (pool, site) = (posts.pool.clone(), posts.collection.site_id.clone());
+    let desk = Desk::of(pool, site).await;
+    desk.publish(&target, ANA).await;
+    let fields = crate::collections::list_fields(&desk.pool, &posts.collection.id).await;
+    let mood = fields.unwrap().into_iter().find(|f| f.key == "mood");
+    crate::collections::delete_field(&desk.pool, &mood.unwrap().id)
+        .await
+        .unwrap();
+    desk.save(&target, ANA, vec![set(&one.id, "title", "Two")])
+        .await;
+    desk.publish(&target, ANA).await;
+    let marks = async || {
+        let all = versions::list(&desk.pool, &desk.site, &target, 200).await;
+        let all: Vec<_> = all.unwrap().into_iter().map(|v| v.put_back).collect();
+        all
+    };
+    assert_eq!(marks().await, [false, false, false]);
+    desk.put_back(&target).await.unwrap();
+    assert_eq!(marks().await, [true, false, false, false]);
+}

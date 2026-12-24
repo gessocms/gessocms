@@ -187,8 +187,11 @@ pub async fn list(
     .fetch_all(pool)
     .await?;
     // A version that was put back keeps the moment when visitors first saw it.
+    // So does one whose fields were renamed or deleted while it was online, but
+    // that one took nobody's place.
     let again: Vec<String> = sqlx::query_scalar(
         "SELECT v.id FROM versions v WHERE v.target_id = ? AND v.kind = 'published'
+             AND v.replaced IS NOT NULL
              AND EXISTS (SELECT 1 FROM versions o WHERE o.target_id = v.target_id
                  AND o.kind = 'published' AND o.live_at = v.live_at
                  AND o.created_at < v.created_at)",
