@@ -6,12 +6,14 @@
 //! names. [`instantiate`] replaces them with ULIDs, `{site}` in texts with the
 //! name of the site, `{today-3}` in an item with the date three days ago, and
 //! `{item:people/ann}` with the ID of that item, which has to come earlier in
-//! the file.
+//! the file. A picture is `picture:shop` for `templates/pictures/shop.webp`, and
+//! goes into the library with the site; `form:contact` is one of its `forms`.
 //!
 //! Pages must not set a font or page colours of their own: they inherit the
 //! theme, and use `var(--site-accent)` and the like for the rest.
 
 use crate::appearance::{StarterLook, SITE_NAME};
+use crate::forms;
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState};
 use axum::extract::{Path, Query};
@@ -19,6 +21,7 @@ use axum::http::{header, HeaderName};
 use axum::response::Html;
 use axum::routing::get;
 use axum::{Json, Router};
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use gesso_core::blocks;
 use gesso_core::changes::{extras_into_seo, NodeExtras};
 use gesso_core::content::{
@@ -26,6 +29,7 @@ use gesso_core::content::{
     FieldOptions, FieldType, Item, ItemStatus, Node, Page, Settings, Shape, SortKey, MAX_NAME_LEN,
     PUBLISHED_AT,
 };
+use gesso_core::sections::Sample;
 use gesso_db::published::{Approval, PublishedItem, PublishedPage};
 use gesso_render::{render_page, RenderOptions, RenderSite};
 use rust_embed::Embed;
@@ -48,9 +52,33 @@ pub struct Template {
     #[serde(default)]
     pub description: String,
     pub look: StarterLook,
+    /// What is made up and has to be replaced before visitors read it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<Sample>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<TemplatePicture>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<TemplateForm>,
     #[serde(default)]
     pub collections: Vec<TemplateCollection>,
     pub pages: Vec<TemplatePage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplatePicture {
+    /// `shop` is `templates/pictures/shop.webp`.
+    pub name: String,
+    /// Its description in the library.
+    pub alt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateForm {
+    pub id: String,
+    pub title: String,
+    pub fields: Vec<forms::Field>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -155,6 +183,41 @@ pub struct Instance {
     pub items: Vec<Item>,
     /// ID of a collection, and the page that lays out its items.
     pub templates: Vec<(String, Page)>,
+    pub pictures: Vec<Picture>,
+    /// Forms with their new ids.
+    pub forms: Vec<TemplateForm>,
+}
+
+/// A picture that a starter brings along.
+#[derive(Debug, Clone)]
+pub struct Picture {
+    /// File name for the library.
+    pub name: String,
+    pub alt: String,
+    /// Where it is once the library has it.
+    pub src: String,
+    pub bytes: std::borrow::Cow<'static, [u8]>,
+}
+
+impl Picture {
+    fn load(spec: &TemplatePicture) -> Result<Self, LoadError> {
+        let name = format!("{}.webp", spec.name);
+        let file = Files::get(&format!("pictures/{name}")).ok_or(LoadError::Invalid("picture"))?;
+        let hash = crate::media::content_hash(&file.data);
+        Ok(Self {
+            name,
+            alt: spec.alt.clone(),
+            src: format!("/media/{hash}.webp"),
+            bytes: file.data,
+        })
+    }
+}
+
+/// What the names of a file stand for on one site.
+struct Names<'a> {
+    site: &'a str,
+    /// `picture:shop` and `form:contact`.
+    own: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -202,6 +265,23 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
     validate_id(site_id).map_err(|_| LoadError::Invalid("site id"))?;
     let template = load(id)?;
     let now = gesso_db::now_ms();
+    let mut names = Names {
+        site: site_name,
+        own: HashMap::new(),
+    };
+    let mut pictures = Vec::with_capacity(template.pictures.len());
+    for spec in &template.pictures {
+        let picture = Picture::load(spec)?;
+        let own = format!("picture:{}", spec.name);
+        names.own.insert(own, picture.src.clone());
+        pictures.push(picture);
+    }
+    let mut forms = template.forms;
+    for form in &mut forms {
+        let own = format!("form:{}", form.id);
+        form.id = new_id();
+        names.own.insert(own, form.id.clone());
+    }
     let mut collections = Vec::with_capacity(template.collections.len());
     let mut items = Vec::new();
     let mut templates = Vec::new();
@@ -225,7 +305,7 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
                 seo: layout.seo.clone(),
                 tree: layout.tree.clone(),
             };
-            let page = materialize_page(&page, site_id, site_name)?;
+            let page = materialize_page(&page, site_id, &names)?;
             templates.push((collection.id.clone(), page));
         }
         collections.push((collection, fields));
@@ -236,7 +316,7 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
         if !slugs.insert(page.slug.as_str()) {
             return Err(LoadError::Invalid("duplicate slug"));
         }
-        pages.push(materialize_page(page, site_id, site_name)?);
+        pages.push(materialize_page(page, site_id, &names)?);
     }
     Ok(Instance {
         look: template.look,
@@ -244,11 +324,15 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
         collections,
         items,
         templates,
+        pictures,
+        forms,
     })
 }
 
 /// Insert the template's pages and collections into an existing site, which
 /// keeps its own theme and menu.
+///
+/// Pictures and forms are left to [`crate::import`], which makes new sites.
 ///
 /// Slug conflicts are checked first inside one `BEGIN IMMEDIATE` transaction
 /// so a failed apply leaves nothing behind. Template undo is not in this path;
@@ -338,6 +422,12 @@ fn map_db(err: gesso_db::DbError) -> LoadError {
         gesso_db::DbError::NotFound => LoadError::NotFound,
         _ => LoadError::Invalid("db"),
     }
+}
+
+/// The pictures that a starter puts into the library.
+pub(crate) fn pictures(template_id: &str) -> Result<Vec<Picture>, LoadError> {
+    let template = load(template_id)?;
+    template.pictures.iter().map(Picture::load).collect()
 }
 
 fn parse(bytes: &[u8], file_id: &str) -> Result<Template, LoadError> {
@@ -451,6 +541,9 @@ fn props_ok(kind: &str, props: &Map<String, Value>) -> bool {
         };
         let words = value.as_str().unwrap_or_default();
         let good = match (kind, key) {
+            // They are looked up when the site is made.
+            ("form", "form") => return words.starts_with("form:"),
+            ("image", "src") if words.starts_with("picture:") => return true,
             ("embed", "href") => gesso_render::parse_embed(words).is_some(),
             ("button", "label") => !words.is_empty() && words.len() <= 200,
             _ => true,
@@ -477,15 +570,15 @@ fn named_map(map: &Map<String, Value>, site_name: &str) -> Map<String, Value> {
 fn materialize_page(
     page: &TemplatePage,
     site_id: &str,
-    site_name: &str,
+    names: &Names<'_>,
 ) -> Result<Page, LoadError> {
     let mut extras = NodeExtras::new();
-    let mut tree = rewrite_node(&page.tree, site_name, &mut extras);
+    let mut tree = rewrite_node(&page.tree, names, &mut extras);
     let id = new_id();
     if tree.kind == "page" {
         tree.id.clone_from(&id);
     }
-    let mut seo = named_map(&page.seo, site_name);
+    let mut seo = named_map(&page.seo, names.site);
     extras_into_seo(&mut seo, &extras);
     let page = Page {
         id,
@@ -618,9 +711,15 @@ fn materialize_item(
     Ok(item)
 }
 
-fn rewrite_node(node: &TemplateNode, site_name: &str, extras: &mut NodeExtras) -> Node {
+fn rewrite_node(node: &TemplateNode, names: &Names<'_>, extras: &mut NodeExtras) -> Node {
+    let site_name = names.site;
     let id = new_id();
-    let props = named_map(&node.props, site_name);
+    let mut props = named_map(&node.props, site_name);
+    for value in props.values_mut() {
+        if let Some(own) = value.as_str().and_then(|name| names.own.get(name)) {
+            *value = own.as_str().into();
+        }
+    }
     let text = node
         .text
         .as_ref()
@@ -641,7 +740,7 @@ fn rewrite_node(node: &TemplateNode, site_name: &str, extras: &mut NodeExtras) -
         children: node
             .children
             .iter()
-            .map(|child| rewrite_node(child, site_name, extras))
+            .map(|child| rewrite_node(child, names, extras))
             .collect(),
     }
 }
@@ -705,7 +804,7 @@ async fn preview_template(
 
 /// Only the editor may frame a preview, and nothing in it runs or loads.
 const PREVIEW_POLICY: &str =
-    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox";
+    "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox";
 
 fn published_item(item: &Item) -> PublishedItem {
     PublishedItem {
@@ -724,6 +823,7 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
         pages,
         collections,
         items,
+        pictures,
         ..
     } = instantiate(id, &new_id(), name)?;
     let home = pages
@@ -764,7 +864,13 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
         })
         .collect();
     let rendered = render_page(&site, &site.pages[0], &RenderOptions::default());
-    Ok(rendered.map_err(|_| LoadError::Invalid("page"))?.html)
+    let mut html = rendered.map_err(|_| LoadError::Invalid("page"))?.html;
+    // The library has none of its pictures yet.
+    for picture in pictures {
+        let data = BASE64.encode(&picture.bytes);
+        html = html.replace(&picture.src, &format!("data:image/webp;base64,{data}"));
+    }
+    Ok(html)
 }
 
 async fn get_template(Path(id): Path<String>) -> Res<Json<Template>> {
@@ -830,6 +936,7 @@ mod tests {
                 "blog",
                 "changelog",
                 "journal",
+                "local-business",
                 "north-studio",
                 "portfolio",
                 "product-launch"
@@ -855,6 +962,83 @@ mod tests {
                 assert!(samples.count() >= 2, "{} {}", t.id, collection.slug);
                 let layout = inst.templates.iter().find(|(id, _)| *id == collection.id);
                 assert_eq!(collection.route.is_some(), layout.is_some(), "{}", t.id);
+            }
+        }
+    }
+
+    /// A shop owner starts with pictures and a form that work.
+    #[tokio::test]
+    async fn a_starter_brings_its_pictures_and_its_form() {
+        let app = crate::testkit::App::new().await;
+        let empty = "DELETE FROM sites";
+        sqlx::query(empty).execute(&app.pool).await.unwrap();
+        let owner = app.person("olga", "owner").await;
+        let body = serde_json::json!({ "title": "Rosa Flowers", "starter": "local-business" });
+        owner.post("/pages", body.clone()).await.expect(201);
+        let mut conn = app.pool.acquire().await.unwrap();
+        let site = gesso_db::sites::first_id_in(&mut conn).await.unwrap();
+        let site = site.unwrap();
+        drop(conn);
+        let pages = gesso_db::pages::list(&app.pool, &site).await.unwrap();
+        let stored = serde_json::to_string(&pages).unwrap();
+        assert!(!stored.contains("picture:") && !stored.contains("form:"));
+
+        let files: Vec<(String, String, String)> =
+            sqlx::query_as("SELECT id, ext, alt FROM media ORDER BY original_name")
+                .fetch_all(&app.pool)
+                .await
+                .unwrap();
+        assert_eq!(files.len(), 4);
+        for (id, ext, alt) in &files {
+            assert!(stored.contains(&format!("/media/{id}.{ext}")), "{alt}");
+            assert!(!alt.is_empty());
+        }
+        let (form, title): (String, String) = sqlx::query_as("SELECT id, title FROM forms")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        assert_eq!(title, "Contact");
+        assert!(stored.contains(&form));
+
+        // Another one is refused, and leaves the files of the first alone.
+        owner.post("/pages", body).await.expect(409);
+        let count = "SELECT count(*) FROM media";
+        let count: i64 = sqlx::query_scalar(count)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 4);
+    }
+
+    /// Otherwise nobody is told that they are made up.
+    #[test]
+    fn every_starter_names_what_it_made_up() {
+        for t in list().unwrap() {
+            assert_eq!(t.samples.is_empty(), t.id == "blank", "{}", t.id);
+            let mut words = Vec::new();
+            for node in all_nodes(&t) {
+                let props = ["text", "label"].map(|key| node.props.get(key));
+                words.extend(node.text.as_deref());
+                words.extend(props.into_iter().flatten().filter_map(Value::as_str));
+                let to = node.props.get("href").and_then(Value::as_str);
+                words.extend(to.and_then(|to| to.strip_prefix("mailto:")));
+            }
+            let data = t.collections.iter().flat_map(|c| &c.items);
+            words.extend(data.flat_map(|i| i.data.values()).filter_map(Value::as_str));
+            for sample in &t.samples {
+                assert!(
+                    words.contains(&sample.text.as_str()),
+                    "{}: {}",
+                    t.id,
+                    sample.text
+                );
+            }
+            for text in &words {
+                let fact = text.contains('@')
+                    || text.starts_with(['€', '$', '£'])
+                    || text.starts_with("0555");
+                let named = t.samples.iter().any(|sample| sample.text == *text);
+                assert!(named || !fact, "{}: {text}", t.id);
             }
         }
     }
@@ -930,7 +1114,7 @@ mod tests {
                 }
                 // Mail to the reserved example domain reaches nobody.
                 let ours = crate::appearance::page_slug(href).is_some_and(|s| slugs.contains(s))
-                    || href == "mailto:hello@example.com";
+                    || ["mailto:hello@example.com", "tel:05550100"].contains(&href);
                 assert!(ours, "{}: {href} leads away from the site", t.id);
             }
         }

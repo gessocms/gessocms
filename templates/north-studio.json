@@ -12,6 +12,20 @@
     "header": { "line": true },
     "footer": { "text": "Architecture, interiors and furniture.", "menu": true }
   },
+  "samples": [
+    { "text": "hello@example.com", "what": "mail" },
+    { "text": "We take on four projects a year.", "what": "claim" },
+    { "text": "It is how we keep the same people on a building from the first sketch to the last coat of oil. You will know everyone who works on yours by name.", "what": "claim" },
+    { "text": "{site} is a handful of architects and makers with a workshop on the ground floor. We draw by hand first, build models early, and visit the site every week.", "what": "claim" },
+    { "text": "Two visits and a long lunch. We measure the place, and ask what a good Tuesday there would be like.", "what": "claim" },
+    { "text": "Six to ten weeks of drawings and models at the table with you. Nothing is priced before you like it.", "what": "claim" },
+    { "text": "We run the site ourselves with builders we have known for years, and hand you the keys when it is finished.", "what": "claim" },
+    { "text": "Four rooms around a garden, so that every window looks at something green.", "what": "claim" },
+    { "text": "A customs shed turned reading room. The cranes stayed.", "what": "claim" },
+    { "text": "Ovens at the front, flour above, and one long table for whoever is early.", "what": "claim" },
+    { "text": "Thirty square metres of larch, built with the owners over two summers.", "what": "claim" },
+    { "text": "Cork, wool and curtains instead of glass walls for a team of twelve.", "what": "claim" }
+  ],
   "collections": [
     {
       "name": "Projects",

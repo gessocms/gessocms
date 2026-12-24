@@ -18,7 +18,8 @@ use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Form, Json, Router};
-use fields::{validate_answers, Field, Kind, Problems, MAX_FIELDS};
+pub(crate) use fields::Field;
+use fields::{validate_answers, Kind, Problems, MAX_FIELDS};
 use gesso_core::{content::new_id, roles::Permission};
 use gesso_db::{audit, DbError};
 use page::Frame;
@@ -230,6 +231,21 @@ pub(crate) async fn create_proposed(
     let fields: Vec<Field> =
         serde_json::from_value(form["fields"].clone()).map_err(DbError::from)?;
     let form = (id, title, fields.as_slice());
+    insert(conn, actor, site, form, &Settings::default()).await
+}
+
+/// Add a form that a starter brings along.
+pub(crate) async fn create_sample(
+    conn: &mut sqlx::SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+    form: &crate::templates::TemplateForm,
+) -> Res<()> {
+    let form = (
+        form.id.as_str(),
+        form.title.as_str(),
+        form.fields.as_slice(),
+    );
     insert(conn, actor, site, form, &Settings::default()).await
 }
 

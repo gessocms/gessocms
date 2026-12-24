@@ -11,6 +11,13 @@
     "header": { "line": true },
     "footer": { "text": "Repairs, habits and honest advice.", "menu": true }
   },
+  "samples": [
+    { "text": "hello@example.com", "what": "mail" },
+    { "text": "{site} is about repairing things, keeping them, and knowing when not to. It is written by people who do it at home, with ordinary tools.", "what": "claim" },
+    { "text": "We are not professionals. We repair our own things, make mistakes, and write down what worked so that you can skip the mistakes.", "what": "claim" },
+    { "text": "Ida Holm", "what": "claim" },
+    { "text": "Tomas Reyes", "what": "claim" }
+  ],
   "collections": [
     {
       "name": "Authors",

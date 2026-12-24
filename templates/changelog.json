@@ -8,6 +8,12 @@
     "header": { "line": true },
     "footer": { "text": "Release notes, newest first.", "menu": true }
   },
+  "samples": [
+    { "text": "Every release, in plain words. New here? The guide takes about five minutes.", "what": "claim" },
+    { "text": "Download it for your system, or install it with the package manager you already use.", "what": "claim" },
+    { "text": "example install", "what": "claim" },
+    { "text": "example new my-project\ncd my-project\nexample run", "what": "claim" }
+  ],
   "collections": [
     {
       "name": "Releases",

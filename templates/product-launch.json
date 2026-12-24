@@ -12,6 +12,18 @@
     "header": { "button": {"label": "Get started", "href": "/#pricing"} },
     "footer": { "text": "The week, planned on one page.", "menu": true }
   },
+  "samples": [
+    { "text": "hello@example.com", "what": "mail" },
+    { "text": "$8", "what": "price" },
+    { "text": "Free", "what": "price" },
+    { "text": "{site} shows a small team who is doing what, and when. No boards to maintain, no points to count, and nothing that rings after six.", "what": "claim" },
+    { "text": "for up to three people", "what": "claim" },
+    { "text": "Four weeks of history", "what": "claim" },
+    { "text": "No. {site} reads the calendar you already use, and only writes to it when you ask.", "what": "claim" },
+    { "text": "There is no trial. Small is free for as long as three of you are enough.", "what": "claim" },
+    { "text": "Yes. Every week exports as a plain file that opens in any spreadsheet.", "what": "claim" },
+    { "text": "A small team that got tired of its own planning tool. Write to us and one of us answers.", "what": "claim" }
+  ],
   "pages": [
     {
       "slug": "",
